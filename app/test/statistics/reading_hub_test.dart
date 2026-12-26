@@ -243,7 +243,7 @@ void main() {
         );
         expect(
           copied,
-          contains(spanish ? 'Perfil de NextReader' : 'NextReader Profile'),
+          contains(spanish ? 'Perfil de Omnira' : 'Omnira Profile'),
         );
         expect(copied, contains(spanish ? 'Insignias: 6/9' : 'Badges: 6/9'));
         expect(copied, contains(spanish ? '1 h 10 min' : '1h 10m'));

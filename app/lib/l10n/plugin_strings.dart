@@ -13,7 +13,7 @@ extension PluginStrings on AppStrings {
   String get pluginEmpty => _text('plugin.empty', 'No plugins installed');
   String get pluginEmptyHint => _text(
     'plugin.emptyHint',
-    'Choose a repository or a NextReader plugin file. You can keep reading without any plugins.',
+    'Choose a repository or an Omnira plugin file. You can keep reading without any plugins.',
   );
   String get pluginNoCatalog =>
       _text('plugin.noCatalog', 'This repository has no compatible plugins.');
@@ -68,7 +68,7 @@ extension PluginStrings on AppStrings {
   );
   String get pluginInvalid => _text(
     'plugin.invalid',
-    'Check the repository URL or choose a valid NextReader plugin JSON file.',
+    'Check the repository URL or choose a valid Omnira plugin JSON file.',
   );
   String get pluginStorage => _text(
     'plugin.storage',

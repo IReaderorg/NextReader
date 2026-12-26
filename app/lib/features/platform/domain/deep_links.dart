@@ -1,4 +1,4 @@
-// Pure-Dart OS Deep Link & Web multi-window URL parser for NextReader.
+// Pure-Dart OS Deep Link & Web multi-window URL parser for Omnira.
 // Supports `nextreader://` custom URL schemes and `/?book=...` web URLs.
 
 enum DeepLinkKind {

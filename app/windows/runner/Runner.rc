@@ -90,11 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "dev.nextreader" "\0"
-            VALUE "FileDescription", "NextReader" "\0"
+            VALUE "FileDescription", "Omnira" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "NextReader" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 dev.nextreader. All rights reserved." "\0"
             VALUE "OriginalFilename", "nextreader.exe" "\0"
+            // path_provider uses CompanyName and ProductName for existing libraries.
             VALUE "ProductName", "NextReader" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END

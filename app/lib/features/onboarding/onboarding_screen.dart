@@ -78,7 +78,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final tag = AppStrings.localeFor(settings.languageTag) ?? strings.locale;
     return SetupFrame(
       step: _flow.step,
-      title: strings.welcomeTo('NextReader'),
+      title: strings.welcomeTo(strings.appHomeTitle),
       subtitle: strings.welcomeSubtitle,
       symbol: const BrandMark(size: 120),
       content: SettingsGroup(

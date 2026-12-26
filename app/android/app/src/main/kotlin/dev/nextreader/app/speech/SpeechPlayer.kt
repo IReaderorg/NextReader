@@ -39,7 +39,7 @@ internal class SpeechPlayer(
         } else if (chapter.id != chapterId || target != window) {
             val metadata = MediaMetadata.Builder()
                 .setTitle(chapter.title)
-                .setArtist("NextReader")
+                .setArtist("Omnira")
                 .setMediaType(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER)
                 .build()
             val media = MediaItem.Builder()

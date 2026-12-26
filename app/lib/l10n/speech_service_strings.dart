@@ -102,7 +102,7 @@ extension SpeechServiceStrings on AppStrings {
       _text('speechService.stopToChange', 'Stop playback to change engines.');
   String get speechUseTrusted => _text(
     'speechService.useTrusted',
-    'Choose a trusted HTTPS server or a local HTTP server on the device running NextReader. Sign-in, access keys and redirects are unsupported.',
+    'Choose a trusted HTTPS server or a local HTTP server on the device running Omnira. Sign-in, access keys and redirects are unsupported.',
   );
   String get speechAddressHint => _text(
     'speechService.addressHint',

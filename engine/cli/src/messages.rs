@@ -75,7 +75,7 @@ pub(crate) fn failure(code: &str, es: bool) -> (&'static str, &'static str) {
         "permission" => (
             (
                 "Access was denied.",
-                "Check the profile owner, app lock and source permissions in NextReader.",
+                "Check the profile owner, app lock and source permissions in Omnira.",
             ),
             (
                 "Acceso denegado.",
@@ -85,11 +85,11 @@ pub(crate) fn failure(code: &str, es: bool) -> (&'static str, &'static str) {
         "verification_required" => (
             (
                 "The source requires interactive verification.",
-                "Open NextReader, complete verification and retry.",
+                "Open Omnira, complete verification and retry.",
             ),
             (
                 "La fuente requiere verificación interactiva.",
-                "Abre NextReader, completa la verificación y vuelve a intentarlo.",
+                "Abre Omnira, completa la verificación y vuelve a intentarlo.",
             ),
         ),
         "confirmation_required" => (

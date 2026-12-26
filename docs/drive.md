@@ -1,12 +1,12 @@
 # Google Drive backups
 
-Drive is optional. Reading, local backups and local restores work without a Google account. A [NextReader backup](backup.md) can include offline chapters, highlights, reading history and private notes. **The archive is compressed and unencrypted.** Approve an upload only if you want Google to store that content.
+Drive is optional. Reading, local backups and local restores work without a Google account. An [Omnira backup](backup.md) can include offline chapters, highlights, reading history and private notes. **The archive is compressed and unencrypted.** Approve an upload only if you want Google to store that content.
 
 ## Connect
 
 1. On Windows or in the local server browser, save a Google **Desktop app** OAuth client ID for a project with the Drive API enabled. Use the same Google project to access its existing [private app data folder](https://developers.google.com/workspace/drive/api/guides/appdata).
-2. Choose **Sign in with Google**. Open the link in the system browser on the computer running NextReader. Only the `drive.appdata` scope is requested. Keep the sign-in link private.
-3. Return to NextReader and choose **Finish connecting**. Provide the client secret if the client requires one. If needed, paste the full callback URL or the authorization code from this attempt. Start again after five minutes, cancellation, a host restart or a failed code exchange.
+2. Choose **Sign in with Google**. Open the link in the system browser on the computer running Omnira. Only the `drive.appdata` scope is requested. Keep the sign-in link private.
+3. Return to Omnira and choose **Finish connecting**. Provide the client secret if the client requires one. If needed, paste the full callback URL or the authorization code from this attempt. Start again after five minutes, cancellation, a host restart or a failed code exchange.
 
 The [desktop authorization flow](https://developers.google.com/identity/protocols/oauth2/native-app) uses PKCE and a temporary listener on a random local port. The engine checks the exact callback address and a one-use state value. A manual code still requires the matching in-memory PKCE verifier. A callback alone cannot establish a session. Android uses **Use an access token** for this workflow. It does not use a desktop loopback redirect.
 

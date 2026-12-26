@@ -19,7 +19,7 @@ pub(crate) enum Mode {
     name = "nextreader",
     version,
     propagate_version = true,
-    about = "Read, diagnose and automate a NextReader library",
+    about = "Read, diagnose and automate an Omnira library",
     after_help = "Start with nextreader doctor --json. Use dev profile create NAME for an isolated library. Run COMMAND --help for examples and options."
 )]
 pub(crate) struct Cli {

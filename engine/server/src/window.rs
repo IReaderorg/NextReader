@@ -26,7 +26,7 @@ pub struct DesktopOptions {
 impl DesktopOptions {
     pub fn new(data_dir: impl Into<PathBuf>) -> Self {
         Self {
-            title: "NextReader".into(),
+            title: "Omnira".into(),
             data_dir: data_dir.into(),
             show_main_window: true,
         }
@@ -34,7 +34,7 @@ impl DesktopOptions {
 
     pub fn headless(data_dir: impl Into<PathBuf>) -> Self {
         Self {
-            title: "NextReader".into(),
+            title: "Omnira".into(),
             data_dir: data_dir.into(),
             show_main_window: false,
         }
@@ -115,7 +115,7 @@ mod imp {
             };
             self.proxy
                 .send_event(UserEvent::Challenge(job))
-                .map_err(|_| "the NextReader window is closing".to_string())?;
+                .map_err(|_| "the Omnira window is closing".to_string())?;
             match receiver.recv_timeout(CHALLENGE_TIMEOUT + Duration::from_secs(10)) {
                 Ok(outcome) => outcome,
                 Err(RecvTimeoutError::Timeout) => {
@@ -148,7 +148,7 @@ mod imp {
     impl ReusableChallengeHost {
         fn new(target: &EventLoopWindowTarget<UserEvent>, data_dir: &Path) -> Result<Self, ()> {
             let window = WindowBuilder::new()
-                .with_title("Verify — NextReader")
+                .with_title("Verify — Omnira")
                 .with_inner_size(LogicalSize::new(1000.0, 780.0))
                 .with_min_inner_size(LogicalSize::new(560.0, 480.0))
                 .with_visible(false)
@@ -172,9 +172,9 @@ mod imp {
         fn begin_job(&mut self, url: &str) {
             let host = host_of(url);
             let title = if host.is_empty() {
-                "Verify — NextReader".to_string()
+                "Verify — Omnira".to_string()
             } else {
-                format!("Verify {host} — NextReader")
+                format!("Verify {host} — Omnira")
             };
             self.window.set_title(&title);
             self.hide();
@@ -262,11 +262,11 @@ mod imp {
         let base_url = server.base_url();
         if options.show_main_window {
             println!(
-                "NextReader window on {base_url} (data: {})",
+                "Omnira window on {base_url} (data: {})",
                 options.data_dir.display()
             );
         } else {
-            println!("NextReader server listening on {base_url}");
+            println!("Omnira server listening on {base_url}");
             println!("  data dir: {}", options.data_dir.display());
             match config.web_root.as_ref() {
                 Some(root) => println!("  web root: {}", root.display()),
@@ -288,7 +288,7 @@ mod imp {
                 .with_inner_size(LogicalSize::new(1280.0, 820.0))
                 .with_min_inner_size(LogicalSize::new(960.0, 600.0))
                 .build(&event_loop)
-                .map_err(|e| format!("cannot create the NextReader window: {e}"))?;
+                .map_err(|e| format!("cannot create the Omnira window: {e}"))?;
             main_id = Some(main_window.id());
 
             let webview_dir = options.data_dir.join("webview");

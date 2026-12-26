@@ -6,10 +6,10 @@
     "ar": "تحميل الصورة"
   },
   "artDetail.approval": {
-    "en": "Load a larger image from {0}? The host can see the request and the network address of the device running NextReader.",
-    "es": "¿Quieres cargar una imagen más grande de {0}? El servidor puede ver la solicitud y la dirección de red del dispositivo que ejecuta NextReader.",
-    "fa": "تصویر بزرگ‌تر از {0} بارگیری شود؟ میزبان می‌تواند درخواست و نشانی شبکهٔ دستگاهی را که NextReader روی آن اجرا می‌شود ببیند.",
-    "ar": "هل تريد تحميل صورة أكبر من {0}؟ يمكن للمضيف رؤية الطلب وعنوان شبكة الجهاز الذي يشغّل NextReader."
+    "en": "Load a larger image from {0}? The host can see the request and the network address of the device running Omnira.",
+    "es": "¿Quieres cargar una imagen más grande de {0}? El servidor puede ver la solicitud y la dirección de red del dispositivo que ejecuta Omnira.",
+    "fa": "تصویر بزرگ‌تر از {0} بارگیری شود؟ میزبان می‌تواند درخواست و نشانی شبکهٔ دستگاهی را که Omnira روی آن اجرا می‌شود ببیند.",
+    "ar": "هل تريد تحميل صورة أكبر من {0}؟ يمكن للمضيف رؤية الطلب وعنوان شبكة الجهاز الذي يشغّل Omnira."
   },
   "artDetail.save": {
     "en": "Save PNG",

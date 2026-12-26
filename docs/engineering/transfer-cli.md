@@ -46,7 +46,7 @@ The preview ID is an opaque 64-character fingerprint. Keep it with the local rep
 
 Older clients and `backup restore --yes` without an ID retain transactional re-planning at apply time. A changed library can change that result. Restoring an unchanged archive preserves stable book identities. Existing archives and schema versions are unchanged.
 
-Keep the `.nrb` extension for portable NextReader archives. Other file extensions select the existing IReader compatibility parser, which recognizes supported protobuf, gzip and ZIP backups. Legacy metadata may describe chapters for which no offline text was saved. The report identifies those gaps and unsupported fields. The importer never executes archived plugins.
+Keep the `.nrb` extension for portable Omnira archives. Other file extensions select the existing IReader compatibility parser, which recognizes supported protobuf, gzip and ZIP backups. Legacy metadata may describe chapters for which no offline text was saved. The report identifies those gaps and unsupported fields. The importer never executes archived plugins.
 
 ## Recover missing IReader text
 

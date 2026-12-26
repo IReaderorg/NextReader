@@ -1,4 +1,4 @@
-"""Inspect NextReader dependency boundaries and new architectural regressions."""
+"""Inspect Omnira dependency boundaries and new architectural regressions."""
 import argparse
 from collections import defaultdict, deque, Counter
 import json

@@ -199,7 +199,7 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Check for updates'), findsNothing);
-      expect(find.textContaining('Up to date · NextReader'), findsNothing);
+      expect(find.textContaining('Up to date · Omnira'), findsNothing);
     },
   );
 

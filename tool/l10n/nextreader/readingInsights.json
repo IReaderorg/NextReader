@@ -312,10 +312,10 @@
     "ar": "المتوسط في اليوم النشط: {0}"
   },
   "readingInsights.shareSummary": {
-    "en": "NextReader Profile · Level {0} {1}\nXP: {2} · Badges: {3}/{4}\nChapters read: {5} · Books: {6}\nTotal reading time: {7} · Current streak: {8}",
-    "es": "Perfil de NextReader · Nivel {0} {1}\nEXP: {2} · Insignias: {3}/{4}\nCapítulos leídos: {5} · Libros: {6}\nTiempo de lectura total: {7} · Racha actual: {8}",
-    "fa": "نمایهٔ NextReader · سطح {0} {1}\nامتیاز: {2} · نشان‌ها: {3} از {4}\nفصل‌های خوانده‌شده: {5} · کتاب‌ها: {6}\nکل زمان مطالعه: {7} · روزهای پیاپی فعلی: {8}",
-    "ar": "ملف NextReader · المستوى {0} {1}\nنقاط الخبرة: {2} · الشارات: {3} من {4}\nالفصول المقروءة: {5} · الكتب: {6}\nإجمالي وقت القراءة: {7} · السلسلة الحالية: {8}"
+    "en": "Omnira Profile · Level {0} {1}\nXP: {2} · Badges: {3}/{4}\nChapters read: {5} · Books: {6}\nTotal reading time: {7} · Current streak: {8}",
+    "es": "Perfil de Omnira · Nivel {0} {1}\nEXP: {2} · Insignias: {3}/{4}\nCapítulos leídos: {5} · Libros: {6}\nTiempo de lectura total: {7} · Racha actual: {8}",
+    "fa": "نمایهٔ Omnira · سطح {0} {1}\nامتیاز: {2} · نشان‌ها: {3} از {4}\nفصل‌های خوانده‌شده: {5} · کتاب‌ها: {6}\nکل زمان مطالعه: {7} · روزهای پیاپی فعلی: {8}",
+    "ar": "ملف Omnira · المستوى {0} {1}\nنقاط الخبرة: {2} · الشارات: {3} من {4}\nالفصول المقروءة: {5} · الكتب: {6}\nإجمالي وقت القراءة: {7} · السلسلة الحالية: {8}"
   },
   "readingInsights.earlier": {
     "en": "Earlier days",

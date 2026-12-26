@@ -21,7 +21,7 @@ extension StudioModelsStrings on AppStrings {
   String get studioSetup => _text('studioModels.setup', 'Set up');
   String get studioPluginSetup => _text(
     'studioModels.pluginSetup',
-    'NextReader cannot run the original plugin. Enter the URL, API method, ordered inputs and audio output index from your Gradio server. Use {0} for the text input. Test a sample before reading.',
+    'Omnira cannot run the original plugin. Enter the URL, API method, ordered inputs and audio output index from your Gradio server. Use {0} for the text input. Test a sample before reading.',
     const ['{text}'],
   );
   String get studioVox =>
@@ -48,7 +48,7 @@ extension StudioModelsStrings on AppStrings {
       _text('studioModels.spaceTemplates', 'Community Gradio templates');
   String get studioSpaceHint => _text(
     'studioModels.spaceHint',
-    'Open a template to review its server and inputs. Public Spaces may be offline or require different settings. NextReader uses the Gradio call API and needs WAV audio.',
+    'Open a template to review its server and inputs. Public Spaces may be offline or require different settings. Omnira uses the Gradio call API and needs WAV audio.',
   );
   String get studioSpaceSpeed =>
       _text('studioModels.spaceSpeed', 'Speed (0.5–2.0)');

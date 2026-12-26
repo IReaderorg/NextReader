@@ -10,7 +10,7 @@ The default typeface is Lora at 20 logical pixels with line height 1.55 and weig
 
 ### Local fonts
 
-On Android, Windows or the server-backed web app, open **Typography → Import Font** and select a trusted local TTF or OTF file up to 16 MiB. A single custom face can be active. Choosing another replaces the app's copy after the new one is usable. Delete Font removes the selected copy after confirmation and restores the previous built-in choice. The original file stays in place. On web, the browser sends a copy to the configured NextReader server. A standalone preview uses bundled fonts.
+On Android, Windows or the server-backed web app, open **Typography → Import Font** and select a trusted local TTF or OTF file up to 16 MiB. A single custom face can be active. Choosing another replaces the app's copy after the new one is usable. Delete Font removes the selected copy after confirmation and restores the previous built-in choice. The original file stays in place. On web, the browser sends a copy to the configured Omnira server. A standalone preview uses bundled fonts.
 
 The picker streams a bounded file into memory. A worker checks the [OpenType directory and checksums](https://learn.microsoft.com/en-us/typography/opentype/spec/otff), core tables, Unicode mapping, names and outline offsets before passing a face to [Flutter’s font loader](https://api.flutter.dev/flutter/services/FontLoader-class.html). This preflight rejects collections, web font containers and malformed data. It does not interpret every glyph or provide a sandbox for untrusted font programs. A stricter structural check can reject some otherwise renderable fonts. Use only local files from a trusted provider.
 
@@ -59,7 +59,7 @@ The lazy chapter list retains text for visible rows and a separate cache of up t
 
 ## Auto Scroll
 
-Tap Auto Scroll beside the progress slider in a scrollable chapter. The speed controls replace the slider while the chapter moves. The saved level ranges from 1 to 8 and defaults to 1. NextReader follows the active overlay in IReader's `AutoScrollSpeedControl.kt` and `ContinuousReaderMode.kt`. Each level moves one physical pixel per 16 milliseconds. Flutter's scroll position handles animation at the device refresh rate.
+Tap Auto Scroll beside the progress slider in a scrollable chapter. The speed controls replace the slider while the chapter moves. The saved level ranges from 1 to 8 and defaults to 1. Omnira follows the active overlay in IReader's `AutoScrollSpeedControl.kt` and `ContinuousReaderMode.kt`. Each level moves one physical pixel per 16 milliseconds. Flutter's scroll position handles animation at the device refresh rate.
 
 The reader stores only the speed. Touching the text, using a navigation key or wheel, opening a menu or sending the app to the background stops automatic scrolling. Returning to the app leaves it stopped. At the end it can advance once to an already downloaded chapter, then waits for user input. An unavailable chapter requires a manual action before any network request. In Infinite mode a single step stops at the next chapter boundary even when several more chapters have loaded. Automatic scrolling never closes a finished book.
 

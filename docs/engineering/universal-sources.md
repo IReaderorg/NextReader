@@ -2,7 +2,7 @@
 
 [Execution order](productivity-roadmap.md#execution-order) · [Current ABI and checks](source-compatibility.md) · [Source CLI](source-cli.md) · [Workflow inventory](workflow-inventory.md) · [UI checks](ireader-screen-coverage.md#sources-details-and-chapters)
 
-This is the implementation and verification plan for phases 11, 14–16, 20 and 22–29. **Keep the list of sources unchanged.** Work in the NextReader host and the separate `nextreader-sources` SDK, factory and build tools. Use the existing compiled modules, fixtures and data-only test vectors. No new sources, demos, site ports, registrations, hardcoded sites, remote index changes or publication. Read IReader and its `source-api` as a reference only.
+This is the implementation and verification plan for phases 11, 14–16, 20 and 22–29. **Keep the list of sources unchanged.** Work in the Omnira host and the separate `nextreader-sources` SDK, factory and build tools. Use the existing compiled modules, fixtures and data-only test vectors. No new sources, demos, site ports, registrations, hardcoded sites, remote index changes or publication. Read IReader and its `source-api` as a reference only.
 
 ## Baseline and compatibility
 
@@ -30,7 +30,7 @@ At `9052e8a` the build remaps local paths, folds duplicate code and verifies bot
 
 The read-only `source-api` reference at `1773288d520e` splits a family of sites into listing and search, detail, chapter list and content fetchers in `SourceFactory.kt`. Pre-fetched pages share the same parsing rules. Reuse that separation. Name the two chapter orders explicitly. The original factory reverses document order when its reverse flag is false, while the existing Rust helper reverses only on request. Test the final order and pagination across pages before adopting either default.
 
-`CatalogSource.kt`, `HttpSource.kt`, `simple/ChapterContent.kt` and `model/Page.kt` distinguish catalog types, optional capabilities, ordered prose and images, deferred pages, movie links and subtitles. Keep stable NextReader identifiers, including when a display name changes. The current external template ignores its chapter page argument. Exercise the next URL, last page and repeated-page refusal. Keep rules and selectors specific to any one site outside the app.
+`CatalogSource.kt`, `HttpSource.kt`, `simple/ChapterContent.kt` and `model/Page.kt` distinguish catalog types, optional capabilities, ordered prose and images, deferred pages, movie links and subtitles. Keep existing source identifiers stable when a display name changes. The current external template ignores its chapter page argument. Exercise the next URL, last page and repeated-page refusal. Keep rules and selectors specific to any one site outside the app.
 
 ## Delivery order
 
@@ -53,7 +53,7 @@ The migration baseline for app consumers is the upstream SDK at `5c60a27de8ae2f2
 
 ## Reader-controlled WebView actions
 
-Reference images 20–21 inform the linked-book globe and fetch menu. A tap requests the saved HTTPS address once with NextReader’s own identity. The request has no browser credentials, redirects or query parameters. Rust keeps a sanitized copy of at most 1 MiB. Android renders escaped text in a network-disabled WebView. The server UI, including WebView2, renders the same paragraphs. Interactive verification stays in the separate [checked browser flow](source-compatibility.md#browser-handoff-compatibility). A live page, protected page or sign-in form cannot be imported through this preview.
+Reference images 20–21 inform the linked-book globe and fetch menu. A tap requests the saved HTTPS address once using the app’s configured client identity. The request has no browser credentials, redirects or query parameters. Rust keeps a sanitized copy of at most 1 MiB. Android renders escaped text in a network-disabled WebView. The server UI, including WebView2, renders the same paragraphs. Interactive verification stays in the separate [checked browser flow](source-compatibility.md#browser-handoff-compatibility). A live page, protected page or sign-in form cannot be imported through this preview.
 
 The reader has three minutes to choose an advertised parser and approve one update. Preparation runs offline. The source, grant, book, local headings, document and action must still match. Cancel discards the review. Details preserve omitted fields. A complete list appends unseen chapters without overwriting existing headings or downloading chapter bodies. FreeWebNovel advertises details only. Test Source retains its original offline catalog.
 

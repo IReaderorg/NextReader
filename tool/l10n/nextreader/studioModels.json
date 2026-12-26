@@ -6,10 +6,10 @@
     "fa": "الگوهای Gradio جامعه"
   },
   "studioModels.spaceHint": {
-    "en": "Open a template to review its server and inputs. Public Spaces may be offline or require different settings. NextReader uses the Gradio call API and needs WAV audio.",
-    "es": "Abre una plantilla para revisar el servidor y las entradas. Los Spaces públicos pueden no estar disponibles o requerir otros ajustes. NextReader usa la API de llamadas de Gradio y necesita audio WAV.",
-    "ar": "افتح قالبًا لمراجعة الخادم والمدخلات. قد تتوقف المساحات العامة أو تحتاج إلى إعدادات مختلفة. يستخدم NextReader واجهة Gradio call ويتطلب صوت WAV.",
-    "fa": "برای بررسی سرور و ورودی‌ها یک الگو را باز کنید. ممکن است فضاهای عمومی آفلاین باشند یا تنظیمات متفاوتی بخواهند. NextReader به رابط فراخوانی Gradio و صدای WAV نیاز دارد."
+    "en": "Open a template to review its server and inputs. Public Spaces may be offline or require different settings. Omnira uses the Gradio call API and needs WAV audio.",
+    "es": "Abre una plantilla para revisar el servidor y las entradas. Los Spaces públicos pueden no estar disponibles o requerir otros ajustes. Omnira usa la API de llamadas de Gradio y necesita audio WAV.",
+    "ar": "افتح قالبًا لمراجعة الخادم والمدخلات. قد تتوقف المساحات العامة أو تحتاج إلى إعدادات مختلفة. يستخدم Omnira واجهة Gradio call ويتطلب صوت WAV.",
+    "fa": "برای بررسی سرور و ورودی‌ها یک الگو را باز کنید. ممکن است فضاهای عمومی آفلاین باشند یا تنظیمات متفاوتی بخواهند. Omnira به رابط فراخوانی Gradio و صدای WAV نیاز دارد."
   },
   "studioModels.spaceSpeed": {
     "en": "Speed (0.5–2.0)",
@@ -84,10 +84,10 @@
     "fa": "راه‌اندازی"
   },
   "studioModels.pluginSetup": {
-    "en": "NextReader cannot run the original plugin. Enter the URL, API method, ordered inputs and audio output index from your Gradio server. Use {0} for the text input. Test a sample before reading.",
-    "es": "NextReader no ejecuta el complemento original. Introduce la URL, el método de API, las entradas ordenadas y el índice de salida de audio del servidor Gradio. Usa {0} para el texto. Prueba una muestra antes de leer.",
-    "ar": "لا يستطيع NextReader تشغيل الإضافة الأصلية. أدخل رابط خادم Gradio واسم طريقة API والمدخلات بالترتيب وفهرس مخرج الصوت. استخدم {0} لإدخال النص. جرّب عينة قبل القراءة.",
-    "fa": "NextReader افزونهٔ اصلی را اجرا نمی‌کند. نشانی، نام تابع API، ورودی‌ها به ترتیب و شمارهٔ خروجی صدا را از سرور Gradio وارد کنید. برای متن از {0} استفاده کنید. پیش از خواندن یک نمونه را امتحان کنید."
+    "en": "Omnira cannot run the original plugin. Enter the URL, API method, ordered inputs and audio output index from your Gradio server. Use {0} for the text input. Test a sample before reading.",
+    "es": "Omnira no ejecuta el complemento original. Introduce la URL, el método de API, las entradas ordenadas y el índice de salida de audio del servidor Gradio. Usa {0} para el texto. Prueba una muestra antes de leer.",
+    "ar": "لا يستطيع Omnira تشغيل الإضافة الأصلية. أدخل رابط خادم Gradio واسم طريقة API والمدخلات بالترتيب وفهرس مخرج الصوت. استخدم {0} لإدخال النص. جرّب عينة قبل القراءة.",
+    "fa": "Omnira افزونهٔ اصلی را اجرا نمی‌کند. نشانی، نام تابع API، ورودی‌ها به ترتیب و شمارهٔ خروجی صدا را از سرور Gradio وارد کنید. برای متن از {0} استفاده کنید. پیش از خواندن یک نمونه را امتحان کنید."
   },
   "studioModels.vox": {
     "en": "High-quality speech synthesis",

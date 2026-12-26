@@ -2,7 +2,7 @@
 
 ## Ground rules
 
-Preserve user workflows, data and external integrations. Reproduce the current IReader screens, control behavior and typography in Flutter. Keep NextReader branding and use shared components. Work in small increments with a failing behavior test first. Keep the old app, data directories, identifiers and signing keys separate. Never execute old plugins during import.
+Preserve user workflows, data and external integrations. Reproduce the current IReader screens, control behavior and typography in Flutter. Keep Omnira branding and use shared components. Work in small increments with a failing behavior test first. Keep the old app, data directories, identifiers and signing keys separate. Never execute old plugins during import.
 
 The inventory lists tracked reference paths at the revision in BASELINE. It covers screens, routes, guides, SQL schemas, preference definitions, tests and platform services. A path is evidence to investigate, not proof of a shipped capability. Reconcile working-tree changes and later releases before cutover. Trace navigation, background jobs, shortcuts, settings, build flags and permission-dependent flows on each platform. Map every entry to a checklist item or document why it is internal, duplicate, planned or obsolete. Add missing behaviors as discovered. Keep separate Android, Windows, Linux, macOS and iOS results with fixture, test, commit and known differences. Require approval for omissions.
 

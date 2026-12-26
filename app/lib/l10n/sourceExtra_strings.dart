@@ -7,7 +7,7 @@ extension SourceExtraStrings on AppStrings {
       _text('sourceExtra.reportBroken', 'Report as broken');
   String get sourceReportBrokenHint => _text(
     'sourceExtra.reportBrokenHint',
-    'Open NextReader issues on GitHub. Nothing is posted or copied automatically.',
+    'Open Omnira issues on GitHub. Nothing is posted or copied automatically.',
   );
   String get sourceOver99 => _text('sourceExtra.over99', '99+');
   String get sourceBrowseSettings =>

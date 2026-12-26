@@ -24,16 +24,16 @@ The reference paths below are relative to the original IReader repository. Backu
 
 Separate LNReader and cloud JSON formats, old binary polymorphic page payloads and backups requiring checksum verification are outside this decoder’s coverage. Use IReader to re-export in the current local format where possible.
 
-## Restoring into NextReader
+## Restoring into Omnira
 
 Choose the most complete backup first. Preview counts new shelf books, duplicates and new chapters without offline text. Warnings describe the entire backup, including skipped entries. Preview opens an existing database read-only and rolls back its snapshot. If the library has never been opened, it uses memory and leaves the database path untouched.
 
-When you apply a restore, NextReader reads the backup again and checks identities inside a SQLite write transaction. An earlier preview can differ if the file or library has changed. All additions, memberships and source metadata commit together. A failed insert rolls the entire import back. Two concurrent imports of the same book can add it only once.
+When you apply a restore, Omnira reads the backup again and checks identities inside a SQLite write transaction. An earlier preview can differ if the file or library has changed. All additions, memberships and source metadata commit together. A failed insert rolls the entire import back. Two concurrent imports of the same book can add it only once.
 
 - Books with chapter records appear on the shelf. A chapter missing its text stays in the table of contents as unavailable. Its title, read flag and bookmark survive.
 - Books without any chapter records are saved as metadata only. They stay off the shelf until a later backup supplies chapters under the same source ID and book key.
 - Existing shelf entries matching the same source ID and book key are skipped, even if a later backup has extra chapters or offline text. This keeps newer bookmarks, edits and reading positions intact.
-- Restored books are marked as favorites. The reader resumes at the most recent matching history entry, falling back to the first unread chapter or the start of the book. Categories with the same trimmed name share an entry. A matching collection already in NextReader keeps its ID and existing members. The activity screen shows the most recent matching chapter as visited. Older per-chapter timestamps stay in the original source metadata.
+- Restored books are marked as favorites. The reader resumes at the most recent matching history entry, falling back to the first unread chapter or the start of the book. Categories with the same trimmed name share an entry. A matching collection already in Omnira keeps its ID and existing members. The activity screen shows the most recent matching chapter as visited. Older per-chapter timestamps stay in the original source metadata.
 - `legacy_books` retains source IDs, keys, descriptions, cover URLs and original category names. `legacy_chapters` keeps chapter keys, original ordering, numbers, page positions, timestamps and progress. The restore process never opens the stored URLs or installs extensions.
 
 ## Recovering missing offline text
@@ -53,7 +53,7 @@ notes, bookmarks, categories and progress. Recovery cannot add chapters
 or install or contact a source.
 
 A zero count means the selection has no eligible text. Ordinary restore
-still skips duplicates. Use it for a new library or a portable NextReader
+still skips duplicates. Use it for a new library or a portable Omnira
 archive. If the decoder had to skip unsupported pages, recovery rejects
 the whole file to avoid marking partial chapters as complete. Try a more
 complete local archive. When a file or the matches change during review,

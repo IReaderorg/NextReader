@@ -73,14 +73,14 @@ extension DiagnosticsStrings on AppStrings {
   );
   String diagnosticsAbout(String version) => _text(
     'diagnostics.about',
-    'NextReader {0} · Changelog & licenses',
+    'Omnira {0} · Changelog & licenses',
     [version],
   );
   String get diagnosticsTitle => _text('diagnostics.title', 'Diagnostics');
   String get diagnosticsHint =>
       _text('diagnostics.hint', 'Runtime, library health and copyable report');
   String get diagnosticsReport =>
-      _text('diagnostics.report', 'NextReader Diagnostics');
+      _text('diagnostics.report', 'Omnira Diagnostics');
   String get diagnosticsRefresh =>
       _text('diagnostics.refresh', 'Refresh diagnostics');
   String get diagnosticsRuntime => _text('diagnostics.runtime', 'Runtime');
@@ -187,7 +187,7 @@ extension DiagnosticsStrings on AppStrings {
   String get diagnosticsBuild =>
       _text('diagnostics.build', 'Installed version');
   String diagnosticsVersion(String version) =>
-      _text('diagnostics.version', 'NextReader v{0}', [version]);
+      _text('diagnostics.version', 'Omnira v{0}', [version]);
   String get diagnosticsRelease =>
       _text('diagnostics.release', 'This build has no online update feed.');
   String get diagnosticsChangelog =>

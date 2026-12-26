@@ -1,8 +1,10 @@
-# NextReader
+# Omnira
 
-NextReader is a Flutter and Rust migration of [IReader](https://github.com/IReaderorg/IReader). The Android and Windows apps can import books, install supported sources, read offline, track progress and narrate chapters. Migration is in progress. Check [feature coverage](PARITY.md) before switching libraries.
+Omnira is a Flutter and Rust migration of [IReader](https://github.com/IReaderorg/IReader). The Android and Windows apps can import books, install supported sources, read offline, track progress and narrate chapters. Migration is in progress. Check [feature coverage](PARITY.md) before switching libraries.
 
-The reference app and NextReader have independent installations and storage. NextReader uses Android package `dev.nextreader.app`. Keep your original books and IReader backups until you have checked your restored collection.
+**Upgrading from NextReader?** Omnira is the new name for the same app. Update your existing installation in place to keep your library, settings and downloads. The rename leaves the Android package `dev.nextreader.app`, profile paths, `.nrb` backup format and `nextreader` commands unchanged.
+
+IReader has its own installation and storage. Keep your original books and IReader backups until you have checked your restored collection in Omnira.
 
 ## Run the app
 
@@ -26,7 +28,7 @@ Run these commands from the repository root in PowerShell.
 | Explain the checks for local edits | `./tool/dev.ps1 verify -Changed -DryRun` or `python -B tool/dev.py verify --changed --dry-run` |
 | Check one feature and related contracts | `./tool/dev.ps1 verify -Feature downloads` |
 | Run the full suite including Windows and web | `./tool/dev.ps1 verify -Full` and optionally `-Device <android-id>` |
-| Run NextReader as a native Windows app (web UI in a desktop window) | `./tool/dev.ps1 app` |
+| Run Omnira as a native Windows app (web UI in a desktop window) | `./tool/dev.ps1 app` |
 | Run the web UI against the real Rust engine | `./tool/dev.ps1 serve` then open <http://127.0.0.1:8787> |
 | Check whether the web build is reusable | `./tool/dev.ps1 cache -Status -Json` or `python -B tool/dev.py cache status --json` |
 | Hot reload web screens against the server | `./tool/dev.ps1 web` (with `serve` running) |
@@ -50,8 +52,8 @@ The debug integration probe can light the display to draw synthetic content over
 ## Bring your library
 
 - In **Library**, open the overflow menu and choose **Import a file**. Choose EPUB, UTF-8 TXT or Markdown, or a [PDF with selectable text](docs/pdf.md).
-- In **More → Backup and restore**, choose **Restore backup**. Inspect the preview before applying. You can import a [supported IReader backup](docs/legacy-import.md) or a [NextReader .nrb backup](docs/backup.md). Backups are unencrypted.
-- In **Sources → Extensions**, add an external HTTPS repository URL or install a local `.wasm` source file. NextReader ships with **zero hardcoded sources or built-in repositories**. See [External Rust WebAssembly Sources](docs/wasm-sources.md) for the ABI v1 contract, `index.json` schema, security boundaries, and local CLI testing.
+- In **More → Backup and restore**, choose **Restore backup**. Inspect the preview before applying. You can import a [supported IReader backup](docs/legacy-import.md) or an [Omnira .nrb backup](docs/backup.md). Backups are unencrypted.
+- In **Sources → Extensions**, add an external HTTPS repository URL or install a local `.wasm` source file. Omnira ships with **zero hardcoded sources or built-in repositories**. See [External Rust WebAssembly Sources](docs/wasm-sources.md) for the ABI v1 contract, `index.json` schema, security boundaries, and local CLI testing.
 - Entries marked 18+ are hidden by default. **More → Settings → Security & Privacy → Show NSFW Content** controls discovery and network access for these sources. Labels come from the publisher. Hiding a source does not erase previously saved books. Enable [Adult Content Lock](docs/privacy.md) to require a separate PIN or password check during each session.
 
 See [affected-test selection](docs/engineering/smart-tests.md) for scopes, JSON reports and comparison against a full run. See the [productivity roadmap](docs/engineering/productivity-roadmap.md) and [engineering log](docs/engineering/progress.md) for current tooling and platform coverage.

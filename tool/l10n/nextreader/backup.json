@@ -48,10 +48,10 @@
     "ar": "حجم البيانات كبير جدًا للتحقق من الاستعادة بأمان. جرّب نسخة احتياطية أصغر."
   },
   "backup.restoreFailed": {
-    "en": "Couldn’t restore this backup. Choose an intact IReader or NextReader backup up to 128 MiB.",
-    "es": "No se pudo restaurar esta copia. Elige una copia de IReader o NextReader sin daños de hasta 128 MiB.",
-    "fa": "بازیابی ممکن نشد. نسخهٔ پشتیبان سالمی از IReader یا NextReader با حجم حداکثر ۱۲۸ مگابایت انتخاب کنید.",
-    "ar": "تعذّرت استعادة النسخة الاحتياطية. اختر نسخة سليمة من IReader أو NextReader لا يتجاوز حجمها 128 ميبي بايت."
+    "en": "Couldn’t restore this backup. Choose an intact IReader or Omnira backup up to 128 MiB.",
+    "es": "No se pudo restaurar esta copia. Elige una copia de IReader o Omnira sin daños de hasta 128 MiB.",
+    "fa": "بازیابی ممکن نشد. نسخهٔ پشتیبان سالمی از IReader یا Omnira با حجم حداکثر ۱۲۸ مگابایت انتخاب کنید.",
+    "ar": "تعذّرت استعادة النسخة الاحتياطية. اختر نسخة سليمة من IReader أو Omnira لا يتجاوز حجمها 128 ميبي بايت."
   },
   "backup.writeUnconfirmed": {
     "en": "Couldn’t confirm the backup. Check the destination before trying again.",
@@ -78,10 +78,10 @@
     "ar": "السؤال عن مكان حفظ كل نسخة احتياطية"
   },
   "backup.contents": {
-    "en": "Save your library, offline chapters, reading progress, bookmarks, categories, quotes, reviews and translations in a NextReader file.",
-    "es": "Guarda la biblioteca, los capítulos descargados, el progreso de lectura, los marcadores, las categorías, las citas, las reseñas y las traducciones en un archivo de NextReader.",
-    "fa": "کتابخانه، فصل‌های دانلودشده، پیشرفت مطالعه، نشانک‌ها، دسته‌ها، نقل‌قول‌ها، نقدها و ترجمه‌ها را در یک فایل NextReader ذخیره کنید.",
-    "ar": "احفظ مكتبتك والفصول المنزّلة وتقدّم القراءة والإشارات المرجعية والفئات والاقتباسات والمراجعات والترجمات في ملف NextReader."
+    "en": "Save your library, offline chapters, reading progress, bookmarks, categories, quotes, reviews and translations in an Omnira file.",
+    "es": "Guarda la biblioteca, los capítulos descargados, el progreso de lectura, los marcadores, las categorías, las citas, las reseñas y las traducciones en un archivo de Omnira.",
+    "fa": "کتابخانه، فصل‌های دانلودشده، پیشرفت مطالعه، نشانک‌ها، دسته‌ها، نقل‌قول‌ها، نقدها و ترجمه‌ها را در یک فایل Omnira ذخیره کنید.",
+    "ar": "احفظ مكتبتك والفصول المنزّلة وتقدّم القراءة والإشارات المرجعية والفئات والاقتباسات والمراجعات والترجمات في ملف Omnira."
   },
   "backup.saveAs": {
     "en": "Save backup as…",
@@ -90,10 +90,10 @@
     "ar": "حفظ النسخة الاحتياطية باسم…"
   },
   "backup.select": {
-    "en": "Choose an IReader backup or a NextReader .nrb file to review.",
-    "es": "Elige una copia de IReader o un archivo .nrb de NextReader para revisarlo.",
-    "fa": "نسخهٔ پشتیبان IReader یا فایل ‎.nrb از NextReader را برای بررسی انتخاب کنید.",
-    "ar": "اختر نسخة احتياطية من IReader أو ملف ‎.nrb من NextReader لمراجعته."
+    "en": "Choose an IReader backup or a .nrb file from Omnira or NextReader to review.",
+    "es": "Elige una copia de IReader o un archivo .nrb de Omnira o NextReader para revisarlo.",
+    "fa": "برای بررسی، نسخهٔ پشتیبان IReader یا فایل ‎.nrb از Omnira یا NextReader را انتخاب کنید.",
+    "ar": "اختر نسخة احتياطية من IReader أو ملف ‎.nrb من Omnira أو NextReader لمراجعته."
   },
   "backup.recoverText": {
     "en": "Recover missing text",
@@ -204,10 +204,10 @@
     "ar": "PDF نصي حتى 32 ميبي بايت"
   },
   "backup.nrb": {
-    "en": "NextReader .nrb",
-    "es": "NextReader .nrb",
-    "fa": "NextReader .nrb",
-    "ar": "NextReader .nrb"
+    "en": "Omnira .nrb",
+    "es": "Omnira .nrb",
+    "fa": "Omnira .nrb",
+    "ar": "Omnira .nrb"
   },
   "backup.legacy": {
     "en": "IReader legacy backup",
@@ -222,10 +222,10 @@
     "ar": "تحتوي النسخ الاحتياطية على الكتب وسجل القراءة والاقتباسات والمراجعات والترجمات دون تشفير. احفظها في مكان خاص. لا تشمل حزم المصادر أو بيانات تسجيل الدخول."
   },
   "backup.driveUnsupported": {
-    "en": "This library cannot restore NextReader files from Google Drive.",
-    "es": "Esta biblioteca no permite restaurar archivos de NextReader desde Google Drive.",
-    "fa": "این کتابخانه از بازیابی فایل‌های NextReader از Google Drive پشتیبانی نمی‌کند.",
-    "ar": "لا تدعم هذه المكتبة استعادة ملفات NextReader من Google Drive."
+    "en": "This library cannot restore Omnira files from Google Drive.",
+    "es": "Esta biblioteca no permite restaurar archivos de Omnira desde Google Drive.",
+    "fa": "این کتابخانه از بازیابی فایل‌های Omnira از Google Drive پشتیبانی نمی‌کند.",
+    "ar": "لا تدعم هذه المكتبة استعادة ملفات Omnira من Google Drive."
   },
   "backup.deleteDrive": {
     "en": "Delete backup",

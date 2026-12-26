@@ -217,7 +217,7 @@ extension ReadingRuleStrings on AppStrings {
       _text('readingRule.toHint', 'Language code, such as en or es');
   String get readingRuleApiKeyHint => _text(
     'readingRule.apiKeyHint',
-    'Enter an API key only when translating. NextReader never saves it.',
+    'Enter an API key only when translating. Omnira never saves it.',
   );
   String get readingRuleServerInvalid => _text(
     'readingRule.serverInvalid',

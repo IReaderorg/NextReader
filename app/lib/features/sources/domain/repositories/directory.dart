@@ -4,7 +4,7 @@ typedef RepositoryPreview = ({WasmRepoIndex index, Uri origin});
 typedef RepositoryReport = ({RepositoryPin pin, WasmRepoIndex index});
 
 /// A pin approves one external HTTPS `index.json` URL.
-/// Zero repositories are preinstalled in NextReader.
+/// Zero repositories are preinstalled in Omnira.
 final class RepositoryPin {
   RepositoryPin({
     required String name,

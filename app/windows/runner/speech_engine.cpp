@@ -502,7 +502,7 @@ class SpeechEngine::Impl {
       auto display = controls_.DisplayUpdater();
       display.Type(MediaPlaybackType::Music);
       display.MusicProperties().Title(winrt::to_hstring(state_.title));
-      display.MusicProperties().Artist(L"NextReader");
+      display.MusicProperties().Artist(L"Omnira");
       display.Update();
     } catch (const winrt::hresult_error&) {
       // An older desktop may not expose the system media transport.

@@ -9,7 +9,7 @@ $raw = & $tool.Source --profile $ProfileName --json --quiet database verify
 $code = $LASTEXITCODE
 $reply = $raw | ConvertFrom-Json
 if ($reply.version -ne 1 -or $reply.command -ne 'database verify') {
-    throw 'Unexpected NextReader response.'
+    throw 'Unexpected Omnira response.'
 }
 if ($code -or $reply.ok -ne $true) {
     Write-Output $reply.error.code

@@ -15,7 +15,7 @@ import time
 
 def assigned_port(line: str) -> int:
     match = re.fullmatch(
-        r"NextReader server listening on http://127\.0\.0\.1:([1-9][0-9]{0,4})",
+        r"(?:Omnira|NextReader) server listening on http://127\.0\.0\.1:([1-9][0-9]{0,4})",
         line.rstrip("\r\n"),
     )
     if not match or int(match[1]) > 65535:

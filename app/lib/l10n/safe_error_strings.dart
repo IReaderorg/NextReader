@@ -174,7 +174,7 @@ extension SafeErrorStrings on AppStrings {
   );
   String get safeVerifyInstructions => _text(
     'safeErrors.verifyInstructions',
-    'Complete the check above. NextReader continues automatically when the site loads.',
+    'Complete the check above. Omnira continues automatically when the site loads.',
   );
   String get safeVerifyNeedsBrowser => _text(
     'safeErrors.verifyNeedsBrowser',

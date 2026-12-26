@@ -1,4 +1,4 @@
-# NextReader Architecture & Pure Rust WASM Source Plan
+# Omnira Architecture & Pure Rust WASM Source Plan
 
 ## Core Rules
 

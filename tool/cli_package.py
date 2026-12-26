@@ -1,4 +1,4 @@
-"""Create and verify a local NextReader CLI archive for the current host."""
+"""Create and verify a local Omnira CLI archive for the current host."""
 import argparse
 import hashlib
 import json

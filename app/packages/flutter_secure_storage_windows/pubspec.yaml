@@ -1,5 +1,5 @@
 name: flutter_secure_storage_windows
-description: Native Windows DPAPI vault implementation for NextReader (no Visual Studio C++ ATL dependency).
+description: Native Windows DPAPI vault implementation for Omnira (no Visual Studio C++ ATL dependency).
 version: 4.2.2
 publish_to: none
 

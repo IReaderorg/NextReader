@@ -14,7 +14,7 @@ use std::{
 pub(crate) enum ContractCommand {
     /// Compare native and RPC behavior. Optionally audit a trusted checkout too.
     Verify {
-        /// Trust this absolute local NextReader checkout to run its tool/dev.py.
+        /// Trust this absolute local Omnira checkout to run its tool/dev.py.
         #[arg(long, value_name = "TRUSTED_ABSOLUTE_DIRECTORY")]
         project: Option<PathBuf>,
     },

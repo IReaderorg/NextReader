@@ -24,7 +24,7 @@ extension WebDavStrings on AppStrings {
   );
   String get davAuth => _text(
     'webdav.auth',
-    'Your username and app password go to this server once. NextReader does not save them.',
+    'Your username and app password go to this server once. Omnira does not save them.',
   );
   String get davUser => _text('webdav.user', 'Username');
   String get davPassword => _text('webdav.password', 'App password');

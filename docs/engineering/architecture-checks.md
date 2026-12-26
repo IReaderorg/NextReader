@@ -62,7 +62,7 @@ CLI envelope carries the same summary and a map of per-rule totals.
 Contract findings share the `contracts` key. The report and dependency
 operations also return production edge counts by ecosystem, distinct
 cross-feature file links, cycle counts and edges between recognized
-NextReader workspace packages. Source locations, feature names, third-party
+Omnira workspace packages. Source locations, feature names, third-party
 package names and example findings stay in the local Python report.
 
 A blocked CLI `check` exits with 9 and returns `architecture_regression`
@@ -77,7 +77,7 @@ with the local Python report.
 | Area | Evidence |
 | --- | --- |
 | Flutter | A new direct UI literal in a recognized control, a forbidden screen or domain import, a feature data adapter importing presentation, a network client in feature code, or a known parsing or storage call in a screen or shared control |
-| Localization | A missing dotted key used by typed NextReader messages, invalid local catalog entry, duplicate JSON key, or inconsistent placeholder or plural shape |
+| Localization | A missing dotted key used by typed Omnira messages, invalid local catalog entry, duplicate JSON key, or inconsistent placeholder or plural shape |
 | Rust | A domain reference to application adapters, filesystem, network or database code, or direct database use in the application API, CLI or server |
 | Cargo | A production crate cycle, an engine or source library depending on a frontend, or enabling the Flutter or desktop frontend in the CLI |
 | Persistence | A lowered or removed schema version, missing registered migration, changed registered SQL without a schema bump, or removed historical backup identifier |

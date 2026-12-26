@@ -14,10 +14,10 @@ extension AboutExtraStrings on AppStrings {
   String get aboutReleases => _text('aboutExtra.releases', 'Check for updates');
   String get aboutReleasesDetail => _text(
     'aboutExtra.releasesDetail',
-    'Compare your version with NextReader releases on GitHub.',
+    'Compare your version with Omnira releases on GitHub.',
   );
   String get aboutProject =>
-      _text('aboutExtra.project', 'NextReader on GitHub');
+      _text('aboutExtra.project', 'Omnira on GitHub');
   String get aboutIssues =>
       _text('aboutExtra.issues', 'Report an issue on GitHub');
 }

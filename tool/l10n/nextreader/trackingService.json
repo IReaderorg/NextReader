@@ -132,10 +132,10 @@
     "ar": "بانتظار المتصفح…"
   },
   "trackingService.callback": {
-    "en": "Return to NextReader to finish connecting your reading list.",
-    "es": "Vuelve a NextReader para terminar de conectar tu lista de lectura.",
-    "fa": "برای تکمیل اتصال فهرست مطالعه به NextReader برگردید.",
-    "ar": "عُد إلى NextReader لإكمال ربط قائمة القراءة."
+    "en": "Return to Omnira to finish connecting your reading list.",
+    "es": "Vuelve an Omnira para terminar de conectar tu lista de lectura.",
+    "fa": "برای تکمیل اتصال فهرست مطالعه به Omnira برگردید.",
+    "ar": "عُد إلى Omnira لإكمال ربط قائمة القراءة."
   },
   "trackingService.loadFailed": {
     "en": "Unable to open tracking",
@@ -252,10 +252,10 @@
     "ar": "الدخول ببريد Kitsu وكلمة المرور"
   },
   "trackingService.kitsuHint": {
-    "en": "NextReader sends these credentials to {0} to obtain a token. Your password is never saved.",
-    "es": "NextReader envía tus credenciales a {0} para obtener un token. Nunca guarda la contraseña.",
-    "fa": "NextReader برای دریافت توکن این اطلاعات را به {0} ارسال می‌کند. گذرواژه هرگز ذخیره نمی‌شود.",
-    "ar": "يرسل NextReader بيانات الدخول إلى {0} للحصول على رمز. لا تُحفظ كلمة المرور أبدًا."
+    "en": "Omnira sends these credentials to {0} to obtain a token. Your password is never saved.",
+    "es": "Omnira envía tus credenciales a {0} para obtener un token. Nunca guarda la contraseña.",
+    "fa": "Omnira برای دریافت توکن این اطلاعات را به {0} ارسال می‌کند. گذرواژه هرگز ذخیره نمی‌شود.",
+    "ar": "يرسل Omnira بيانات الدخول إلى {0} للحصول على رمز. لا تُحفظ كلمة المرور أبدًا."
   },
   "trackingService.kitsuUsername": {
     "en": "Kitsu email or username",
@@ -306,10 +306,10 @@
     "ar": "بعد الموافقة، ألصق الرمز المعروض أدناه أو استبدل رمز التفويض."
   },
   "trackingService.myAnimeListHint": {
-    "en": "NextReader waits two minutes for approval. Use a browser on the device running NextReader.",
-    "es": "NextReader esperará dos minutos tu aprobación. Usa un navegador en el dispositivo donde se ejecuta NextReader.",
-    "fa": "NextReader دو دقیقه منتظر تأیید می‌ماند. از مرورگری روی دستگاهی استفاده کنید که NextReader را اجرا می‌کند.",
-    "ar": "ينتظر NextReader الموافقة دقيقتين. استخدم متصفحًا على الجهاز الذي يشغّل NextReader."
+    "en": "Omnira waits two minutes for approval. Use a browser on the device running Omnira.",
+    "es": "Omnira esperará dos minutos tu aprobación. Usa un navegador en el dispositivo donde se ejecuta Omnira.",
+    "fa": "Omnira دو دقیقه منتظر تأیید می‌ماند. از مرورگری روی دستگاهی استفاده کنید که Omnira را اجرا می‌کند.",
+    "ar": "ينتظر Omnira الموافقة دقيقتين. استخدم متصفحًا على الجهاز الذي يشغّل Omnira."
   },
   "trackingService.open": {
     "en": "Open {0}",

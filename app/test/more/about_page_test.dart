@@ -32,7 +32,7 @@ void main() {
       expect(find.textContaining('Build type: Debug'), findsOneWidget);
       await tester.tap(find.byTooltip('Copy version info'));
       await tester.pumpAndSettle();
-      expect(copied, contains('NextReader v${AboutPage.appVersion}'));
+      expect(copied, contains('Omnira v${AboutPage.appVersion}'));
       expect(copied, contains('Debug'));
       expect(find.text('Version info copied to clipboard.'), findsOneWidget);
 

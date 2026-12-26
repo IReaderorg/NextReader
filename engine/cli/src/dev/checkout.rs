@@ -23,7 +23,7 @@ const MAX_BYTES: u64 = 256 * 1024;
 
 #[derive(Args)]
 pub(crate) struct Checkout {
-    /// Trust this absolute local NextReader checkout to run its tool/dev.py.
+    /// Trust this absolute local Omnira checkout to run its tool/dev.py.
     #[arg(long, value_name = "TRUSTED_ABSOLUTE_DIRECTORY")]
     project: PathBuf,
 }

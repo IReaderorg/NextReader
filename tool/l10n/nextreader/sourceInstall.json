@@ -6,10 +6,10 @@
     "ar": "إضافة مصدر خارجي"
   },
   "sourceInstall.intro": {
-    "en": "NextReader has no built-in sources. Enter the HTTPS address of a repository index (index.json) or choose a compiled Rust .wasm file.",
-    "es": "NextReader no incluye fuentes. Introduce la dirección HTTPS del índice de un repositorio (index.json) o elige un archivo .wasm compilado en Rust.",
-    "fa": "NextReader منبع داخلی ندارد. نشانی HTTPS فهرست یک مخزن (index.json) را وارد کنید یا یک فایل ‎.wasm کامپایل‌شده با Rust را انتخاب کنید.",
-    "ar": "لا يتضمن NextReader مصادر مدمجة. أدخل عنوان HTTPS لفهرس مستودع (index.json) أو اختر ملف ‎.wasm مترجمًا من Rust."
+    "en": "Omnira has no built-in sources. Enter the HTTPS address of a repository index (index.json) or choose a compiled Rust .wasm file.",
+    "es": "Omnira no incluye fuentes. Introduce la dirección HTTPS del índice de un repositorio (index.json) o elige un archivo .wasm compilado en Rust.",
+    "fa": "Omnira منبع داخلی ندارد. نشانی HTTPS فهرست یک مخزن (index.json) را وارد کنید یا یک فایل ‎.wasm کامپایل‌شده با Rust را انتخاب کنید.",
+    "ar": "لا يتضمن Omnira مصادر مدمجة. أدخل عنوان HTTPS لفهرس مستودع (index.json) أو اختر ملف ‎.wasm مترجمًا من Rust."
   },
   "sourceInstall.url": {
     "en": "Repository HTTPS URL (index.json)",
@@ -117,10 +117,10 @@
     "ar": "تعذّر تحميل المستودع. تحقق من عنوان الفهرس وحاول مجددًا."
   },
   "sourceInstall.inspectFailed": {
-    "en": "Could not open this .wasm file. Choose a compiled source compatible with NextReader.",
-    "es": "No se pudo abrir este archivo .wasm. Elige una fuente compilada compatible con NextReader.",
-    "fa": "این فایل ‎.wasm باز نشد. یک منبع کامپایل‌شدهٔ سازگار با NextReader انتخاب کنید.",
-    "ar": "تعذّر فتح ملف ‎.wasm هذا. اختر مصدرًا مترجمًا متوافقًا مع NextReader."
+    "en": "Could not open this .wasm file. Choose a compiled source compatible with Omnira.",
+    "es": "No se pudo abrir este archivo .wasm. Elige una fuente compilada compatible con Omnira.",
+    "fa": "این فایل ‎.wasm باز نشد. یک منبع کامپایل‌شدهٔ سازگار با Omnira انتخاب کنید.",
+    "ar": "تعذّر فتح ملف ‎.wasm هذا. اختر مصدرًا مترجمًا متوافقًا مع Omnira."
   },
   "sourceInstall.needsOrigins": {
     "en": "Enter at least one HTTPS origin to approve.",

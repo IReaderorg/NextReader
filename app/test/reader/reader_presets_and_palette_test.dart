@@ -231,7 +231,7 @@ void main() {
   );
 
   testWidgets(
-    'Ctrl+K inside NextReader opens palette and jumps directly to a book',
+    'Ctrl+K inside Omnira opens palette and jumps directly to a book',
     (tester) async {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpWidget(NextReader(library: PreviewLibrary()));

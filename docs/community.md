@@ -40,7 +40,7 @@ An interrupted post may already have arrived. Check Discord before retrying.
 
 Public service URLs require HTTPS. Local development with a Supabase
 fixture also permits an explicit HTTP loopback project. In server mode
-loopback is the machine running NextReader.
+loopback is the machine running Omnira.
 
 **Profile and rankings.** Updating a profile image stores its public HTTPS
 address. Loading an avatar or cover is separate. Personal donor standing
@@ -62,7 +62,7 @@ The optional [guarded title purchase migration](../supabase/nextreader_title_pur
 adds a signed-in purchase check and enforces one active title per account.
 It requires operator review and deployment on the Auth project. It does
 not change purchases made by other clients using the old function. The
-NextReader shop displays prices without enabling purchases if the guarded
+Omnira shop displays prices without enabling purchases if the guarded
 function is absent. No live purchase or deployment is recorded here.
 
 **Personal sync.** Sign in to the selected personal project or explicitly

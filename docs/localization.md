@@ -19,18 +19,18 @@ Use `context.l10n.library`, `context.l10n.bookAdded(title)` and `context.l10n.ru
 
 ## Coverage and fallback
 
-The catalog combines IReader messages with NextReader-specific labels. Only the requested locale is loaded. Typed English fallback is also compiled into the message accessors for startup and isolated widgets.
+The catalog combines IReader messages with Omnira-specific labels. Only the requested locale is loaded. Typed English fallback is also compiled into the message accessors for startup and isolated widgets.
 
 Coverage varies by language. Missing translations use the English fallback for that message. The importer prints current key counts for every locale. Local book and chapter reviews, chapter health reports and saved translation messages are available in English, Arabic, Persian and Spanish.
 
 - Reading Hub counters use the selected locale’s decimal digits and separators. Reading speed uses the corresponding IReader unit where available.
-- Some newer IReader controls such as Reading goals and Connect have English source strings only. Explanations specific to NextReader retain their original English until a verified translation is available.
+- Some newer IReader controls such as Reading goals and Connect have English source strings only. Explanations specific to Omnira retain their original English until a verified translation is available.
 - Android’s legacy `in` maps to Indonesian `id`.
 - IReader’s `values-my` file mixes Malay and Burmese. The selected navigation and workflow entries are primarily Malay. The importer maps them to `ms` and excludes Myanmar-script entries. Burmese is unavailable as a distinct interface language.
 - Chinese uses `zh-CN` and `zh-TW`. Traditional-script requests and Hong Kong or Macao locales select Traditional Chinese unless Simplified is explicitly requested.
 - The importer validates numbered and sequential string and integer arguments, preserves literal percent signs and supports Android plural quantities. The current English rule-count messages use separate singular and plural resource identifiers. The runtime selects the form with `intl` and inserts user-provided arguments once. Entries with damaged placeholders are omitted.
 
-## Add a NextReader message offline
+## Add an Omnira message offline
 
 Reuse an existing `AppStrings` accessor when it has the right meaning. For a new message, add a typed accessor in the feature’s `AppStrings` extension under `app/lib/l10n/`. Declare the file as a part of `app_strings.dart`. Pass the English fallback to `_text` or `_plural` and use the accessor through `context.l10n` in widgets.
 
@@ -74,4 +74,4 @@ flutter test --no-pub test/l10n
 dart analyze lib/l10n test/l10n
 ```
 
-Add upstream messages to `tool/l10n/catalog.json` using the exact XML identifiers. For formatted text, include the ordered argument names. An optional `english` field on a plain label may adjust capitalization or a trailing period or colon to fit the host screen. The importer rejects other wording changes and preserves the original translations. The welcome sentence has one special case. Its single IReader name becomes an app-name argument, so each supported language can welcome users to NextReader in its own word order. The importer derives their types from English. It checks the Apache license, writes changed files through a staging file and reports obsolete catalogs. When deliberately changing the upstream revision, update its reference in the importer and review the resulting resource diff and attribution. Keep generated catalogs and `catalog.g.dart` together in the same milestone.
+Add upstream messages to `tool/l10n/catalog.json` using the exact XML identifiers. For formatted text, include the ordered argument names. An optional `english` field on a plain label may adjust capitalization or a trailing period or colon to fit the host screen. The importer rejects other wording changes and preserves the original translations. The welcome sentence has one special case. Its single IReader name becomes an app-name argument, so each supported language can welcome users to Omnira in its own word order. The importer derives their types from English. It checks the Apache license, writes changed files through a staging file and reports obsolete catalogs. When deliberately changing the upstream revision, update its reference in the importer and review the resulting resource diff and attribution. Keep generated catalogs and `catalog.g.dart` together in the same milestone.

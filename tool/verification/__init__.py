@@ -1,4 +1,4 @@
-"""NextReader verification planning and execution."""
+"""Omnira verification planning and execution."""
 
 
 class VerificationError(ValueError):

@@ -54,10 +54,10 @@
     "ar": "هل تريد استخدام هذه الصورة خلف النص في جميع كتب هذه المكتبة؟"
   },
   "readerBackdrop.server": {
-    "en": "To prepare a preview, NextReader sends the photo you choose and its metadata to your local server.",
-    "es": "Para preparar una vista previa, NextReader envía la foto que elijas y sus metadatos a tu servidor local.",
-    "fa": "برای آماده کردن پیش‌نمایش، NextReader عکس انتخابی و فرادادهٔ آن را به سرور محلی شما می‌فرستد.",
-    "ar": "لإعداد المعاينة، يرسل NextReader الصورة التي تختارها وبياناتها الوصفية إلى الخادم المحلي."
+    "en": "To prepare a preview, Omnira sends the photo you choose and its metadata to your local server.",
+    "es": "Para preparar una vista previa, Omnira envía la foto que elijas y sus metadatos a tu servidor local.",
+    "fa": "برای آماده کردن پیش‌نمایش، Omnira عکس انتخابی و فرادادهٔ آن را به سرور محلی شما می‌فرستد.",
+    "ar": "لإعداد المعاينة، يرسل Omnira الصورة التي تختارها وبياناتها الوصفية إلى الخادم المحلي."
   },
   "readerBackdrop.resume": {
     "en": "Prepare a preview of the photo you selected?",
@@ -66,10 +66,10 @@
     "ar": "هل تريد إعداد معاينة للصورة التي اخترتها؟"
   },
   "readerBackdrop.unavailable": {
-    "en": "Available in the app or with the local NextReader server.",
-    "es": "Disponible en la aplicación o con el servidor local de NextReader.",
-    "fa": "در برنامه یا با سرور محلی NextReader در دسترس است.",
-    "ar": "متاح في التطبيق أو مع خادم NextReader المحلي."
+    "en": "Available in the app or with the local Omnira server.",
+    "es": "Disponible en la aplicación o con el servidor local de Omnira.",
+    "fa": "در برنامه یا با سرور محلی Omnira در دسترس است.",
+    "ar": "متاح في التطبيق أو مع خادم Omnira المحلي."
   },
   "readerBackdrop.hidden": {
     "en": "Background images are hidden in E-Ink, OLED and high contrast.",

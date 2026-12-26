@@ -256,14 +256,17 @@ final class DocumentSaver {
   final bool _browser;
 
   Future<bool> pluginResult(String filename, Uint8List bytes) {
-    final mime = switch (filename) {
-      'NextReader.txt' || 'NextReader.srt' => 'text/plain',
-      'NextReader.md' => 'text/markdown',
-      'NextReader.vtt' => 'text/vtt',
-      'NextReader.json' => 'application/json',
+    // Older engines return the original suggested filename. Only allow
+    // known export formats and supply a local name for the save dialog.
+    final (name, mime) = switch (filename) {
+      'NextReader.txt' || 'Omnira.txt' => ('Omnira.txt', 'text/plain'),
+      'NextReader.srt' || 'Omnira.srt' => ('Omnira.srt', 'text/plain'),
+      'NextReader.md' || 'Omnira.md' => ('Omnira.md', 'text/markdown'),
+      'NextReader.vtt' || 'Omnira.vtt' => ('Omnira.vtt', 'text/vtt'),
+      'NextReader.json' || 'Omnira.json' => ('Omnira.json', 'application/json'),
       _ => throw ArgumentError.value(filename, 'filename'),
     };
-    return _write(filename, mime, bytes);
+    return _write(name, mime, bytes);
   }
 
   Future<bool> _write(String name, String mime, Uint8List bytes) async {
@@ -272,11 +275,11 @@ final class DocumentSaver {
   }
 
   Future<bool> artwork(Uint8List bytes) =>
-      _write('NextReader-art.png', 'image/png', bytes);
+      _write('Omnira-art.png', 'image/png', bytes);
 
   Future<bool> backup(Uint8List bytes) {
     final date = DateTime.now().toIso8601String().substring(0, 10);
-    return _write('NextReader-$date.nrb', 'application/octet-stream', bytes);
+    return _write('Omnira-$date.nrb', 'application/octet-stream', bytes);
   }
 
   Future<bool> epub(String title, Uint8List bytes) {

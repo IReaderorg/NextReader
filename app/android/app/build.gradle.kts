@@ -48,7 +48,7 @@ android {
             require(owner.matches(Regex("[a-f0-9]{32}"))) { "Missing startup identifier." }
             manifestPlaceholders["startupOwner"] = "startup-v1-$owner"
         }
-        manifestPlaceholders["readerLabel"] = if (renderProbe || startupProbe) "NextReader tests" else "NextReader"
+        manifestPlaceholders["readerLabel"] = if (renderProbe || startupProbe) "Omnira tests" else "Omnira"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = if (nextreaderNano) maxOf(26, flutter.minSdkVersion) else flutter.minSdkVersion
@@ -74,7 +74,7 @@ android {
                     speechOwner.isNotEmpty() -> ".probe.voice"
                     else -> ".probe"
                 }
-                manifestPlaceholders["readerLabel"] = "NextReader tests"
+                manifestPlaceholders["readerLabel"] = "Omnira tests"
             }
         }
         release {

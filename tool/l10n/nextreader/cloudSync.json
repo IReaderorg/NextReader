@@ -30,10 +30,10 @@
     "ar": "فتح"
   },
   "cloudSync.linkInvalid": {
-    "en": "Enter a valid NextReader link.",
-    "es": "Introduce un enlace de NextReader válido.",
-    "fa": "یک پیوند معتبر NextReader وارد کنید.",
-    "ar": "أدخل رابط NextReader صالحًا."
+    "en": "Enter a valid Omnira link.",
+    "es": "Introduce un enlace de Omnira válido.",
+    "fa": "یک پیوند معتبر Omnira وارد کنید.",
+    "ar": "أدخل رابط Omnira صالحًا."
   },
   "cloudSync.linkBook": {
     "en": "Open book #{0}",
@@ -84,10 +84,10 @@
     "ar": "Supabase وGoogle Drive والنسخ الاحتياطية المحلية"
   },
   "cloudSync.wifiHint": {
-    "en": "Use NextReader on trusted devices over your local network",
-    "es": "Usa NextReader en dispositivos de confianza a través de tu red local",
-    "fa": "از NextReader در دستگاه‌های مورداعتماد در شبکهٔ محلی خود استفاده کنید",
-    "ar": "استخدم NextReader على أجهزة موثوقة عبر شبكتك المحلية"
+    "en": "Use Omnira on trusted devices over your local network",
+    "es": "Usa Omnira en dispositivos de confianza a través de tu red local",
+    "fa": "از Omnira در دستگاه‌های مورداعتماد در شبکهٔ محلی خود استفاده کنید",
+    "ar": "استخدم Omnira على أجهزة موثوقة عبر شبكتك المحلية"
   },
   "cloudSync.lanHint": {
     "en": "Set up server and device certificates using docs/web-server.md. Run the command on your computer to start sharing. Stop the server to end access.",
@@ -228,10 +228,10 @@
     "ar": "تُحفَظ ملفات ‎.nrb‎ دون تشفير في ‎Download/NextReader Backups‎ على هذا الجهاز. تتوقف الجدولة عند بلوغ الحد الذي تختاره ولا تحذف أي نسخة."
   },
   "cloudSync.scheduleConsent": {
-    "en": "The first copy can start now. Backups include offline chapters, reading history, notes and future books. Other people or apps with access to Downloads may read or sync them. Android may delay backups. Turning on app lock, approving a restore or updating NextReader stops this schedule.",
-    "es": "La primera copia puede empezar ahora. Se incluyen capítulos sin conexión, historial, notas y los libros que añadas. Otras personas o aplicaciones con acceso a Descargas podrían leer o sincronizar estos archivos. Android puede retrasar las copias. Activar el bloqueo de la aplicación, aprobar una restauración o actualizar NextReader detiene la programación.",
-    "fa": "اولین نسخه ممکن است همین حالا ایجاد شود. فصل‌های آفلاین، سابقهٔ مطالعه، یادداشت‌ها و کتاب‌هایی که بعداً اضافه می‌کنید نیز در نسخه‌ها قرار می‌گیرند. افراد یا برنامه‌هایی که به بارگیری‌ها دسترسی دارند ممکن است آن‌ها را بخوانند یا همگام کنند. Android ممکن است پشتیبان‌گیری را به تأخیر بیندازد. فعال کردن قفل برنامه، تأیید بازیابی یا به‌روزرسانی NextReader زمان‌بندی را متوقف می‌کند.",
-    "ar": "قد يبدأ النسخ الآن. تشمل النسخ الفصول المتاحة دون اتصال وسجل القراءة والملاحظات والكتب التي ستضيفها. يمكن لأشخاص أو تطبيقات أخرى لها صلاحية الوصول إلى التنزيلات قراءة الملفات أو مزامنتها. قد يؤخّر Android النسخ. تتوقف الجدولة عند تفعيل قفل التطبيق أو الموافقة على استعادة أو تحديث NextReader."
+    "en": "The first copy can start now. Backups include offline chapters, reading history, notes and future books. Other people or apps with access to Downloads may read or sync them. Android may delay backups. Turning on app lock, approving a restore or updating Omnira stops this schedule.",
+    "es": "La primera copia puede empezar ahora. Se incluyen capítulos sin conexión, historial, notas y los libros que añadas. Otras personas o aplicaciones con acceso a Descargas podrían leer o sincronizar estos archivos. Android puede retrasar las copias. Activar el bloqueo de la aplicación, aprobar una restauración o actualizar Omnira detiene la programación.",
+    "fa": "اولین نسخه ممکن است همین حالا ایجاد شود. فصل‌های آفلاین، سابقهٔ مطالعه، یادداشت‌ها و کتاب‌هایی که بعداً اضافه می‌کنید نیز در نسخه‌ها قرار می‌گیرند. افراد یا برنامه‌هایی که به بارگیری‌ها دسترسی دارند ممکن است آن‌ها را بخوانند یا همگام کنند. Android ممکن است پشتیبان‌گیری را به تأخیر بیندازد. فعال کردن قفل برنامه، تأیید بازیابی یا به‌روزرسانی Omnira زمان‌بندی را متوقف می‌کند.",
+    "ar": "قد يبدأ النسخ الآن. تشمل النسخ الفصول المتاحة دون اتصال وسجل القراءة والملاحظات والكتب التي ستضيفها. يمكن لأشخاص أو تطبيقات أخرى لها صلاحية الوصول إلى التنزيلات قراءة الملفات أو مزامنتها. قد يؤخّر Android النسخ. تتوقف الجدولة عند تفعيل قفل التطبيق أو الموافقة على استعادة أو تحديث Omnira."
   },
   "cloudSync.scheduleLocked": {
     "en": "Scheduled backups are unavailable with app lock. You can still save a manual backup.",
@@ -372,10 +372,10 @@
     "ar": "هل تريد مزامنة مواضع القراءة مع {0}؟ ستُرسل معرّفات الكتب والفصول والمواضع وأوقات القراءة. قد تغيّر البيانات الواردة تقدمك."
   },
   "cloudSync.libraryConsent": {
-    "en": "Send your library to {0}? This includes book identifiers, titles, authors, favorites, last read times and local NextReader links. Chapter text and covers stay on this device.",
-    "es": "¿Enviar tu biblioteca a {0}? Se incluyen identificadores, títulos, autores, favoritos, horas de lectura y enlaces locales de NextReader. Los textos y las portadas se quedan en el dispositivo.",
-    "fa": "کتابخانه به {0} ارسال شود؟ شناسه، عنوان، نویسنده، علاقه‌مندی‌ها، زمان آخرین مطالعه و پیوندهای محلی NextReader ارسال می‌شوند. متن فصل‌ها و جلدها روی دستگاه می‌مانند.",
-    "ar": "هل تريد إرسال المكتبة إلى {0}؟ يشمل ذلك معرّفات الكتب والعناوين والمؤلفين والمفضلة وآخر أوقات القراءة وروابط NextReader المحلية. ستبقى نصوص الفصول والأغلفة على الجهاز."
+    "en": "Send your library to {0}? This includes book identifiers, titles, authors, favorites, last read times and local Omnira links. Chapter text and covers stay on this device.",
+    "es": "¿Enviar tu biblioteca a {0}? Se incluyen identificadores, títulos, autores, favoritos, horas de lectura y enlaces locales de Omnira. Los textos y las portadas se quedan en el dispositivo.",
+    "fa": "کتابخانه به {0} ارسال شود؟ شناسه، عنوان، نویسنده، علاقه‌مندی‌ها، زمان آخرین مطالعه و پیوندهای محلی Omnira ارسال می‌شوند. متن فصل‌ها و جلدها روی دستگاه می‌مانند.",
+    "ar": "هل تريد إرسال المكتبة إلى {0}؟ يشمل ذلك معرّفات الكتب والعناوين والمؤلفين والمفضلة وآخر أوقات القراءة وروابط Omnira المحلية. ستبقى نصوص الفصول والأغلفة على الجهاز."
   },
   "cloudSync.manifest": {
     "en": "Also create a one-time IReader snapshot of these book details and identifiers. Existing snapshots are never replaced.",
@@ -510,10 +510,10 @@
     "ar": "تسجيل الدخول باستخدام Google"
   },
   "cloudSync.reply": {
-    "en": "Return to NextReader to finish connecting your account.",
-    "es": "Vuelve a NextReader para terminar de conectar tu cuenta.",
-    "fa": "برای تکمیل اتصال حساب به NextReader برگردید.",
-    "ar": "عُد إلى NextReader لإكمال ربط حسابك."
+    "en": "Return to Omnira to finish connecting your account.",
+    "es": "Vuelve an Omnira para terminar de conectar tu cuenta.",
+    "fa": "برای تکمیل اتصال حساب به Omnira برگردید.",
+    "ar": "عُد إلى Omnira لإكمال ربط حسابك."
   },
   "cloudSync.finish": {
     "en": "Finish connecting",
@@ -870,10 +870,10 @@
     "ar": "تعذّر إكمال العملية. أعِد المحاولة."
   },
   "cloudSync.manualBackup": {
-    "en": "NextReader does not create or delete local backups automatically.",
-    "es": "NextReader no crea ni elimina copias locales de forma automática.",
-    "fa": "NextReader به‌طور خودکار نسخهٔ پشتیبان محلی ایجاد یا حذف نمی‌کند.",
-    "ar": "لا ينشئ NextReader نسخًا احتياطية محلية ولا يحذفها تلقائيًا."
+    "en": "Omnira does not create or delete local backups automatically.",
+    "es": "Omnira no crea ni elimina copias locales de forma automática.",
+    "fa": "Omnira به‌طور خودکار نسخهٔ پشتیبان محلی ایجاد یا حذف نمی‌کند.",
+    "ar": "لا ينشئ Omnira نسخًا احتياطية محلية ولا يحذفها تلقائيًا."
   },
   "cloudSync.backupLocation": {
     "en": "Open {0} in {1} to save or restore a file.",

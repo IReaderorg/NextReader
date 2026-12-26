@@ -1,4 +1,6 @@
-# NextReader handoff to Antigravity
+# Omnira handoff to Antigravity
+
+This historical handoff uses the previous name NextReader. See [current progress](docs/engineering/progress.md) for recent work.
 
 20 December 2026 · **Paused for reassignment.** The in-flight milestones are closed. No push, publication or release by this session.
 

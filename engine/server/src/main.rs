@@ -12,8 +12,8 @@ fn usage() {
     eprintln!(
         "Usage: nextreader-server [--headless | --window] [--no-webview] [--lan] [--bind 127.0.0.1:8787] [--allow-origin <origin>] [--data-dir <dir>] [--web-root <dir>] [--web-gzip-dir <dir>]\n\
          \n\
-         Without flags the Windows build opens the NextReader desktop window (web UI in\n\
-         an embedded WebView2 window); other platforms serve the web UI only.\n\
+         By default, Windows opens Omnira in a desktop window with an embedded WebView2\n\
+         browser. Other platforms serve the web UI only.\n\
          --headless    serve the web UI on the loopback HTTP port (on Windows, still opens\n\
                        a native WebView2 verification window on demand for WASM sources)\n\
          --no-webview  disable the native WebView2 verification window in --headless mode\n\
@@ -132,7 +132,7 @@ fn run() -> Result<(), String> {
 
 fn serve(config: ServerConfig) -> Result<(), String> {
     let server = start(config.clone())?;
-    println!("NextReader server listening on {}", server.base_url());
+    println!("Omnira server listening on {}", server.base_url());
     println!("  data dir: {}", config.data_dir.display());
     match config.web_root.as_ref() {
         Some(root) => println!("  web root: {}", root.display()),

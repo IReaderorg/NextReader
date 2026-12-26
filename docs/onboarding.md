@@ -1,6 +1,6 @@
 # First-run setup
 
-NextReader uses the same three stages as IReader’s active Android onboarding screen. The Flutter page has no platform calls, credentials or network client. The host provides a single `OnboardingRepository` for the lifetime of setup and shows the library only after the completion write succeeds.
+Omnira uses the same three stages as IReader’s active Android onboarding screen. The Flutter page has no platform calls, credentials or network client. The host provides a single `OnboardingRepository` for the lifetime of setup and shows the library only after the completion write succeeds.
 
 | Stage | User choice | Persistence |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ Only **Get Started**, the storage actions and **Complete Setup** advance the flo
 
 ## Reference and scope
 
-The active IReader flow is in `MainActivity.kt` and `presentation/ui/onboarding/OnboardingScreen.kt`. It requires a shared storage folder and enables cloud options by default. NextReader offers private storage on every platform and requires explicit consent for optional services. The source-creation tutorial belongs to the separate source editor. It is outside the startup flow.
+The active IReader flow is in `MainActivity.kt` and `presentation/ui/onboarding/OnboardingScreen.kt`. It requires a shared storage folder and enables cloud options by default. Omnira offers private storage on every platform and requires explicit consent for optional services. The source-creation tutorial belongs to the separate source editor. It is outside the startup flow.
 
 ## Verification
 

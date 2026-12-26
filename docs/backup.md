@@ -1,4 +1,4 @@
-# NextReader library backups
+# Omnira library backups
 
 Keep a private copy of your `.nrb` file. A backup includes the book text, reading history, highlights and private notes in the library. It is compressed and **unencrypted**. Only import backups you trust. Use [IReader backup import](legacy-import.md) for files exported by IReader.
 
@@ -43,9 +43,9 @@ reading history and private notes. Anyone or any app with access to that
 folder may be able to read or sync them. Choose the cover option separately
 for this schedule. Changing the manual switch leaves an active schedule alone.
 
-Use **Refresh** to see how many copies NextReader saved for this schedule.
+Use **Refresh** to see how many copies Omnira saved for this schedule.
 The count measures successful publications, even if you later move the files.
-Reaching the limit stops the schedule. NextReader never rotates, deletes or
+Reaching the limit stops the schedule. Omnira never rotates, deletes or
 overwrites earlier copies. Check your files before approving another schedule.
 To change the interval, limit or image choice, stop and start again.
 

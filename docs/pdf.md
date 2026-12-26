@@ -1,6 +1,6 @@
 # Importing PDF books
 
-Select a local `.pdf` file with a readable text layer. NextReader reads the file offline and saves the extracted text for the reader and text-to-speech. The original PDF stays untouched. Importing the same content again keeps the existing book and its reading position.
+Select a local `.pdf` file with a readable text layer. Omnira reads the file offline and saves the extracted text for the reader and text-to-speech. The original PDF stays untouched. Importing the same content again keeps the existing book and its reading position.
 
 ## What to expect
 
@@ -12,7 +12,7 @@ Select a local `.pdf` file with a readable text layer. NextReader reads the file
 
 ### Chapter boundaries
 
-The chapter sizes follow the desktop implementation in IReader’s `domain/src/desktopMain/kotlin/ireader/domain/usecases/pdf/ImportPdf.kt`. Both NextReader platforms use the same Rust text adapter.
+The chapter sizes follow the desktop implementation in IReader’s `domain/src/desktopMain/kotlin/ireader/domain/usecases/pdf/ImportPdf.kt`. Both Omnira platforms use the same Rust text adapter.
 
 | Document length | Pages per chapter |
 | --- | ---: |

@@ -1,7 +1,7 @@
 {
   "syncConfig.manifestConflict": {
-    "en": "The cloud snapshot or library differs. NextReader left the snapshot untouched. Some book details may have synced. Retry without creating a snapshot.",
-    "es": "La instantánea o la biblioteca en la nube difiere. NextReader no modificó la instantánea. Algunos datos podrían haberse sincronizado. Reintenta sin crear una instantánea.",
+    "en": "The cloud snapshot or library differs. Omnira left the snapshot untouched. Some book details may have synced. Retry without creating a snapshot.",
+    "es": "La instantánea o la biblioteca en la nube difiere. Omnira no modificó la instantánea. Algunos datos podrían haberse sincronizado. Reintenta sin crear una instantánea.",
     "fa": "تصویر کتابخانه یا کتابخانهٔ ابری متفاوت است. تصویر موجود تغییر نکرد. ممکن است اطلاعات بعضی کتاب‌ها همگام شده باشد. بدون ساخت تصویر جدید دوباره تلاش کنید.",
     "ar": "تختلف لقطة المكتبة أو المكتبة السحابية. لم تتغير اللقطة. ربما تمت مزامنة بعض بيانات الكتب. أعد المحاولة دون إنشاء لقطة."
   },

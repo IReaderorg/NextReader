@@ -18,10 +18,10 @@
     "ar": "التشخيص والأصول وبصمة SHA-256 وإعادة التثبيت"
   },
   "sourceReport.heading": {
-    "en": "NextReader WASM Source Report",
-    "es": "Informe de la fuente WASM de NextReader",
-    "fa": "گزارش منبع WASM در NextReader",
-    "ar": "تقرير مصدر WASM في NextReader"
+    "en": "Omnira WASM Source Report",
+    "es": "Informe de la fuente WASM de Omnira",
+    "fa": "گزارش منبع WASM در Omnira",
+    "ar": "تقرير مصدر WASM في Omnira"
   },
   "sourceReport.id": {
     "en": "ID: {0}",

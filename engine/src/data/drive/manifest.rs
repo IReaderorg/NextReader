@@ -1,4 +1,4 @@
-//! Personal manifests live only in NextReader's existing Drive appDataFolder.
+//! Omnira keeps personal manifests in the existing Drive appDataFolder.
 //! A read grants one write attempt. A failed or ambiguous attempt requires a new read.
 use super::{
     account::Session,

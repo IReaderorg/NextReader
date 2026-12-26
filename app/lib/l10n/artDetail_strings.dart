@@ -4,7 +4,7 @@ extension ArtDetailStrings on AppStrings {
   String get artDetailLoad => _text('artDetail.load', 'Load image');
   String artDetailApproval(String value) => _text(
     'artDetail.approval',
-    'Load a larger image from {0}? The host can see the request and the network address of the device running NextReader.',
+    'Load a larger image from {0}? The host can see the request and the network address of the device running Omnira.',
     [value],
   );
   String get artDetailSave => _text('artDetail.save', 'Save PNG');

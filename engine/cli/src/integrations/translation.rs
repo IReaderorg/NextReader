@@ -53,7 +53,7 @@ pub(crate) struct RetryArgs {
 
 #[derive(Args)]
 struct ProviderArgs {
-    /// Must match the target language already configured in NextReader.
+    /// Must match the target language already configured in Omnira.
     #[arg(long)]
     target: String,
     /// Pin the current settings revision from rules list.

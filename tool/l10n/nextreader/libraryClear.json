@@ -42,10 +42,10 @@
     "ar": "اختر ملف ‎.nrb الذي حفظته للتو. سيقارنه التطبيق بمكتبتك الحالية ويعرض ما سيُمسح."
   },
   "libraryClear.web": {
-    "en": "Choose the .nrb file you just saved. Your browser will send this unencrypted file to the connected NextReader server for comparison and again if you confirm clearing. Continue only if you trust this server.",
-    "es": "Elige el archivo .nrb que acabas de guardar. El navegador enviará el archivo sin cifrar al servidor NextReader conectado para compararlo y otra vez si confirmas el borrado. Continúa solo si confías en el servidor.",
-    "fa": "پروندهٔ ‎.nrb ذخیره‌شده را انتخاب کنید. مرورگر پروندهٔ رمزگذاری‌نشده را برای مقایسه به سرور متصل NextReader می‌فرستد و پس از تأیید حذف دوباره ارسال می‌کند. فقط در صورت اعتماد به سرور ادامه دهید.",
-    "ar": "اختر ملف ‎.nrb الذي حفظته للتو. سيرسل المتصفح الملف غير المشفر إلى خادم NextReader المتصل للمقارنة ومرة أخرى إذا أكدت المسح. تابع فقط إذا كنت تثق بالخادم."
+    "en": "Choose the .nrb file you just saved. Your browser will send this unencrypted file to the connected Omnira server for comparison and again if you confirm clearing. Continue only if you trust this server.",
+    "es": "Elige el archivo .nrb que acabas de guardar. El navegador enviará el archivo sin cifrar al servidor Omnira conectado para compararlo y otra vez si confirmas el borrado. Continúa solo si confías en el servidor.",
+    "fa": "پروندهٔ ‎.nrb ذخیره‌شده را انتخاب کنید. مرورگر پروندهٔ رمزگذاری‌نشده را برای مقایسه به سرور متصل Omnira می‌فرستد و پس از تأیید حذف دوباره ارسال می‌کند. فقط در صورت اعتماد به سرور ادامه دهید.",
+    "ar": "اختر ملف ‎.nrb الذي حفظته للتو. سيرسل المتصفح الملف غير المشفر إلى خادم Omnira المتصل للمقارنة ومرة أخرى إذا أكدت المسح. تابع فقط إذا كنت تثق بالخادم."
   },
   "libraryClear.counts": {
     "en": "Books: {0}\nArchived books included: {1}\nChapters: {2}",

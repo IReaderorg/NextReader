@@ -17,7 +17,7 @@ import 'features/storage/domain/personal_sync.dart';
 import 'features/storage/data/sync_config_store.dart';
 import 'features/storage/storage_scope.dart';
 
-/// Typed composition container owning NextReader's cross-feature service graph
+/// Typed composition container owning Omnira's cross-feature service graph
 /// with explicit cache invalidation and lifecycle teardown (zero third-party
 /// DI frameworks required).
 final class AppServices {

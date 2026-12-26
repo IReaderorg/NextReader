@@ -3,7 +3,7 @@ part of 'app_strings.dart';
 extension SyncConfigStrings on AppStrings {
   String get syncManifestConflict => _text(
     'syncConfig.manifestConflict',
-    'The cloud snapshot or library differs. NextReader left the snapshot untouched. Some book details may have synced. Retry without creating a snapshot.',
+    'The cloud snapshot or library differs. Omnira left the snapshot untouched. Some book details may have synced. Retry without creating a snapshot.',
   );
   String get syncSetupGuide =>
       _text('syncConfig.setupGuide', 'Setup guide and saved projects');

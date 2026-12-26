@@ -3,11 +3,11 @@ part of 'app_strings.dart';
 extension AppUpdateStrings on AppStrings {
   String get appUpdateHint => _text(
     'appUpdate.hint',
-    'Check the latest stable NextReader release on GitHub.',
+    'Check the latest stable Omnira release on GitHub.',
   );
   String get appUpdateConsent => _text(
     'appUpdate.consent',
-    'Contact GitHub once to check the latest public NextReader release? Your version is compared locally. No files will be installed.',
+    'Contact GitHub once to check the latest public Omnira release? Your version is compared locally. No files will be installed.',
   );
   String get appUpdateUnknownBuild => _text(
     'appUpdate.unknownBuild',
@@ -28,7 +28,7 @@ extension AppUpdateStrings on AppStrings {
     'The release information could not be read. Check the releases page manually.',
   );
   String appUpdateAvailable(String version) =>
-      _text('appUpdate.available', 'NextReader {0} is available', [version]);
+      _text('appUpdate.available', 'Omnira {0} is available', [version]);
   String get appUpdateCurrent =>
       _text('appUpdate.current', 'No newer stable release');
   String appUpdateVersions(String installed, String latest) => _text(

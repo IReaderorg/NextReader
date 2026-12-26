@@ -1,8 +1,8 @@
-# NextReader terminal guide
+# Omnira terminal guide
 
 [Automation contract](cli-contract.md) · [Library and reading](library-cli.md) · [Sources and downloads](source-cli.md) · [Library update](update-cli.md) · [Files and recovery](transfer-cli.md) · [Translation, speech and accounts](integrations-cli.md) · [Test libraries](fixtures.md) · [Service simulations](services.md) · [Benchmarks](benchmarking.md) · [Capability matrix](capability-matrix.md)
 
-The terminal program runs the Rust engine directly or uses the local NextReader server. It builds independently of the Flutter SDK and the Windows WebView. The separate `nextreader-source` utility retains its existing arguments and provider-development workflow.
+The terminal program runs the Rust engine directly or uses the local Omnira server. It builds independently of the Flutter SDK and the Windows WebView. The separate `nextreader-source` utility retains its existing arguments and provider-development workflow.
 
 Use [checked reading progress](library-cli.md) when another reader can edit the same book. Review available guest choices with [source filters](source-cli.md). For [storage cleanup and health repair](storage-cleanup.md), keep the review ID with its selection, confirm explicitly and start a fresh review after a conflict. Repair queues a paused replacement. Network work needs a separate consented resume.
 

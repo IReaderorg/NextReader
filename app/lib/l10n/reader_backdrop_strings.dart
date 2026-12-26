@@ -26,7 +26,7 @@ extension ReaderBackdropStrings on AppStrings {
   );
   String get readerBackdropServer => _text(
     'readerBackdrop.server',
-    'To prepare a preview, NextReader sends the photo you choose and its metadata to your local server.',
+    'To prepare a preview, Omnira sends the photo you choose and its metadata to your local server.',
   );
   String get readerBackdropResume => _text(
     'readerBackdrop.resume',
@@ -34,7 +34,7 @@ extension ReaderBackdropStrings on AppStrings {
   );
   String get readerBackdropUnavailable => _text(
     'readerBackdrop.unavailable',
-    'Available in the app or with the local NextReader server.',
+    'Available in the app or with the local Omnira server.',
   );
   String get readerBackdropHidden => _text(
     'readerBackdrop.hidden',

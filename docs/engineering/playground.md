@@ -1,4 +1,4 @@
-# NextReader Playground
+# Omnira Playground
 
 Open one component without setting up a library, server or device profile. Use
 the search box to find its English ID or translated name. On a narrow window
@@ -71,7 +71,7 @@ preferences. ReaderAppearanceControls handles appearance settings.
 ReaderNavigation switches to the rail on wide viewports. The two source rows
 show the same InstalledSourceTile in management and discovery modes.
 Compare these controls with the [IReader references](ireader-screen-coverage.md),
-especially the shelf, chapter lists, reader and source hub. Preserve NextReader's
+especially the shelf, chapter lists, reader and source hub. Preserve Omnira's
 WebAssembly badge and project identity.
 
 The downloads story mounts DownloadsPage with a temporary PreviewLibrary,

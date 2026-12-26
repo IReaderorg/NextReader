@@ -21,7 +21,7 @@ extension OptionsStrings on AppStrings {
       _text('options.downloadConnection', 'Downloads can use mobile data');
   String get optionsTransferLimits => _text(
     'options.transferLimits',
-    'NextReader does not check Wi-Fi, charging or battery level before downloading. Pause downloads before leaving Wi-Fi.',
+    'Omnira does not check Wi-Fi, charging or battery level before downloading. Pause downloads before leaving Wi-Fi.',
   );
   String get optionsWebTransferLimits => _text(
     'options.webTransferLimits',
@@ -29,7 +29,7 @@ extension OptionsStrings on AppStrings {
   );
   String get optionsManualTransfers => _text(
     'options.manualTransfers',
-    'Check for updates manually. Keep NextReader or its server running and resume interrupted transfers in Downloads.',
+    'Check for updates manually. Keep Omnira or its server running and resume interrupted transfers in Downloads.',
   );
   String get optionsAlertLimits => _text(
     'options.alertLimits',
@@ -83,7 +83,7 @@ extension OptionsStrings on AppStrings {
   );
   String get optionsAndroidFallback => _text(
     'options.androidFallback',
-    'In Android settings, open Apps, select NextReader, then open Notifications.',
+    'In Android settings, open Apps, select Omnira, then open Notifications.',
   );
   String get optionsBackground =>
       _text('options.background', 'Downloads and updates');
@@ -91,7 +91,7 @@ extension OptionsStrings on AppStrings {
       _text('options.schedule', 'Background download scheduling');
   String get optionsScheduleHint => _text(
     'options.scheduleHint',
-    'Let Android download chapters you queue or resume, even when NextReader is closed.',
+    'Let Android download chapters you queue or resume, even when Omnira is closed.',
   );
   String get optionsScheduledTransfers => _text(
     'options.scheduledTransfers',
@@ -152,12 +152,12 @@ extension OptionsStrings on AppStrings {
     'options.unlockUnknown',
     'The Android and Windows apps can use the device’s unlock prompt.',
   );
-  String get optionsAbout => _text('options.about', 'About NextReader');
+  String get optionsAbout => _text('options.about', 'About Omnira');
   String optionsVersion(String version) =>
       _text('options.version', 'Version {0} · Flutter & Rust', [version]);
   String get optionsDescription => _text(
     'options.description',
-    'Read local ebooks and web novels in one library. NextReader follows the design of IReader and uses a Rust engine for storage and external sources.',
+    'Read local ebooks and web novels in one library. Omnira follows the design of IReader and uses a Rust engine for storage and external sources.',
   );
   String get optionsChangelog => _text('options.changelog', 'Changelog');
   String get optionsChangelogHint => _text(
@@ -200,13 +200,13 @@ extension OptionsStrings on AppStrings {
   );
   String get optionsBackupChange => _text(
     'options.backupChange',
-    'Lock the app or restrict adult content. Restore a NextReader .nrb archive or an older IReader backup.',
+    'Lock the app or restrict adult content. Restore an Omnira .nrb archive or an older IReader backup.',
   );
   String get optionsAddQuestion =>
       _text('options.addQuestion', 'How do I add novel sources?');
   String get optionsAddAnswer => _text(
     'options.addAnswer',
-    'NextReader has no built-in sources. In Sources, add an HTTPS repository index (index.json) or install a compiled .wasm file. Before installing, check the SHA-256 digest and review which sites the source can contact.',
+    'Omnira has no built-in sources. In Sources, add an HTTPS repository index (index.json) or install a compiled .wasm file. Before installing, check the SHA-256 digest and review which sites the source can contact.',
   );
   String get optionsVerifyQuestion => _text(
     'options.verifyQuestion',
@@ -220,7 +220,7 @@ extension OptionsStrings on AppStrings {
       _text('options.restoreQuestion', 'How do I move my IReader library?');
   String get optionsRestoreAnswer => _text(
     'options.restoreAnswer',
-    'Under More, open Backup and restore. Choose Restore backup and select your IReader backup or NextReader .nrb file. Review the preview before applying. Older plugins are never run during import.',
+    'Under More, open Backup and restore. Choose Restore backup and select your IReader backup or Omnira .nrb file. Review the preview before applying. Older plugins are never run during import.',
   );
   String get optionsTranslateQuestion => _text(
     'options.translateQuestion',
@@ -238,11 +238,11 @@ extension OptionsStrings on AppStrings {
   );
   String get optionsStorageQuestion => _text(
     'options.storageQuestion',
-    'Where does NextReader keep my data on Windows?',
+    'Where does Omnira keep my data on Windows?',
   );
   String get optionsStorageAnswer => _text(
     'options.storageAnswer',
-    'The library stays in the NextReader data folder. Windows protects the app’s credential vault with DPAPI for your user account. Exported .nrb backups are unencrypted and may include private notes. Keep them somewhere safe.',
+    'Omnira keeps your library in the existing NextReader data folder. Windows protects the app’s credential vault with DPAPI for your user account. Exported .nrb backups are unencrypted and may include private notes. Keep them somewhere safe.',
   );
   String get optionsTour =>
       _text('options.tour', 'Interactive Quick-Start Guide');

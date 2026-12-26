@@ -1,7 +1,7 @@
 part of 'app_strings.dart';
 
 extension AppHomeStrings on AppStrings {
-  String get appHomeTitle => _text('appHome.title', 'NextReader');
+  String get appHomeTitle => _text('appHome.title', 'Omnira');
   String get appHomeCallback => _text('appHome.callback', 'Sign-in verified.');
   String get appHomeCallbackFailed =>
       _text('appHome.callbackFailed', 'Could not verify sign-in. Try again.');

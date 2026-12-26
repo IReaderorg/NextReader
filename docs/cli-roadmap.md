@@ -1,4 +1,4 @@
-# NextReader command line roadmap and starting measurements
+# Omnira command line roadmap and starting measurements
 
 This work starts from 4374da5. The CLI has its own Cargo package and calls the engine directly or through the same bounded RPC operations as the other clients. The desktop window and generated Flutter bridge are optional dependencies of their own hosts. The CLI owns argument parsing, input and rendering, process lifetime and developer workloads.
 

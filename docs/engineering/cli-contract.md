@@ -1,4 +1,4 @@
-# NextReader automation contract v1
+# Omnira automation contract v1
 
 Use the [terminal guide](cli-reference.md) for installation and arguments. Invoke a specific executable with an argument array and `--json`. Pass `--quiet` to suppress progress. Read exactly one UTF-8 JSON object from stdout. Stderr is for human progress, build messages and timings. Keep streams separate and check both the process status and the document. An OS failure, hard kill, broken pipe or failed launcher may leave no complete document.
 

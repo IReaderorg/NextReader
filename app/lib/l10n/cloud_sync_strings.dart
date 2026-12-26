@@ -15,7 +15,7 @@ extension CloudSyncStrings on AppStrings {
       _text('cloudSync.linkInput', 'Test deep link URI');
   String get cloudDispatch => _text('cloudSync.dispatch', 'Dispatch');
   String get cloudLinkInvalid =>
-      _text('cloudSync.linkInvalid', 'Enter a valid NextReader link.');
+      _text('cloudSync.linkInvalid', 'Enter a valid Omnira link.');
   String cloudLinkBook(int value0) =>
       _text('cloudSync.linkBook', 'Open book #{0}', [formatNumber(value0)]);
   String cloudLinkReader(int value0, int value1) => _text(
@@ -32,7 +32,7 @@ extension CloudSyncStrings on AppStrings {
   );
   String get cloudWifiHint => _text(
     'cloudSync.wifiHint',
-    'Use NextReader on trusted devices over your local network',
+    'Use Omnira on trusted devices over your local network',
   );
   String get cloudWifi => _text('cloudSync.wifi', 'WiFi Sync');
   String get cloudNetworkTitle =>
@@ -92,7 +92,7 @@ extension CloudSyncStrings on AppStrings {
   String get cloudLocalTitle => _text('cloudSync.localTitle', 'Local backups');
   String get cloudManualBackup => _text(
     'cloudSync.manualBackup',
-    'NextReader does not create or delete local backups automatically.',
+    'Omnira does not create or delete local backups automatically.',
   );
   String get cloudManualCovers => _text(
     'cloudSync.manualCovers',
@@ -111,7 +111,7 @@ extension CloudSyncStrings on AppStrings {
   );
   String get cloudScheduleConsent => _text(
     'cloudSync.scheduleConsent',
-    'The first copy can start now. Backups include offline chapters, reading history, notes and future books. Other people or apps with access to Downloads may read or sync them. Android may delay backups. Turning on app lock, approving a restore or updating NextReader stops this schedule.',
+    'The first copy can start now. Backups include offline chapters, reading history, notes and future books. Other people or apps with access to Downloads may read or sync them. Android may delay backups. Turning on app lock, approving a restore or updating Omnira stops this schedule.',
   );
   String get cloudScheduleLocked => _text(
     'cloudSync.scheduleLocked',
@@ -178,7 +178,7 @@ extension CloudSyncStrings on AppStrings {
   );
   String cloudLibraryConsent(String value0) => _text(
     'cloudSync.libraryConsent',
-    'Send your library to {0}? This includes book identifiers, titles, authors, favorites, last read times and local NextReader links. Chapter text and covers stay on this device.',
+    'Send your library to {0}? This includes book identifiers, titles, authors, favorites, last read times and local Omnira links. Chapter text and covers stay on this device.',
     [value0],
   );
   String get cloudManifest => _text(
@@ -249,7 +249,7 @@ extension CloudSyncStrings on AppStrings {
   String get cloudStart => _text('cloudSync.start', 'Sign in with Google');
   String get cloudReply => _text(
     'cloudSync.reply',
-    'Return to NextReader to finish connecting your account.',
+    'Return to Omnira to finish connecting your account.',
   );
   String get cloudFinish => _text('cloudSync.finish', 'Finish connecting');
   String get cloudFinishHint => _text(

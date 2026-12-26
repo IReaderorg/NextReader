@@ -31,7 +31,7 @@ final class BilingualRows {
 }
 
 /// IReader keeps typography presets separate from the page and its colors.
-/// The two NextReader display presets retain their independent behavior.
+/// The two Omnira display presets retain their independent behavior.
 final class ReaderPreset {
   const ReaderPreset({
     required this.id,

@@ -1,15 +1,15 @@
 {
   "appUpdate.hint": {
-    "en": "Check the latest stable NextReader release on GitHub.",
-    "es": "Consulta la última versión estable de NextReader en GitHub.",
-    "fa": "جدیدترین نسخهٔ پایدار NextReader را در GitHub بررسی کنید.",
-    "ar": "تحقق من أحدث إصدار مستقر من NextReader على GitHub."
+    "en": "Check the latest stable Omnira release on GitHub.",
+    "es": "Consulta la última versión estable de Omnira en GitHub.",
+    "fa": "جدیدترین نسخهٔ پایدار Omnira را در GitHub بررسی کنید.",
+    "ar": "تحقق من أحدث إصدار مستقر من Omnira على GitHub."
   },
   "appUpdate.consent": {
-    "en": "Contact GitHub once to check the latest public NextReader release? Your version is compared locally. No files will be installed.",
-    "es": "¿Consultar GitHub una vez para buscar la última versión pública de NextReader? Tu versión se compara localmente. No se instalará ningún archivo.",
-    "fa": "برای یافتن آخرین نسخهٔ عمومی NextReader یک بار به GitHub وصل شویم؟ نسخهٔ شما به‌صورت محلی مقایسه می‌شود. هیچ فایلی نصب نمی‌شود.",
-    "ar": "هل تريد الاتصال بـ GitHub مرة واحدة للتحقق من أحدث إصدار عام من NextReader؟ ستتم مقارنة الإصدار محليًا ولن تُثبَّت أي ملفات."
+    "en": "Contact GitHub once to check the latest public Omnira release? Your version is compared locally. No files will be installed.",
+    "es": "¿Consultar GitHub una vez para buscar la última versión pública de Omnira? Tu versión se compara localmente. No se instalará ningún archivo.",
+    "fa": "برای یافتن آخرین نسخهٔ عمومی Omnira یک بار به GitHub وصل شویم؟ نسخهٔ شما به‌صورت محلی مقایسه می‌شود. هیچ فایلی نصب نمی‌شود.",
+    "ar": "هل تريد الاتصال بـ GitHub مرة واحدة للتحقق من أحدث إصدار عام من Omnira؟ ستتم مقارنة الإصدار محليًا ولن تُثبَّت أي ملفات."
   },
   "appUpdate.unknownBuild": {
     "en": "This build has no comparable version number. Check the releases page manually.",
@@ -42,10 +42,10 @@
     "ar": "تعذرت قراءة معلومات الإصدار. راجع صفحة الإصدارات يدويًا."
   },
   "appUpdate.available": {
-    "en": "NextReader {0} is available",
-    "es": "NextReader {0} está disponible",
-    "fa": "NextReader {0} در دسترس است",
-    "ar": "يتوفر NextReader {0}"
+    "en": "Omnira {0} is available",
+    "es": "Omnira {0} está disponible",
+    "fa": "Omnira {0} در دسترس است",
+    "ar": "يتوفر Omnira {0}"
   },
   "appUpdate.current": {
     "en": "No newer stable release",

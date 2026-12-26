@@ -1,4 +1,4 @@
-"""Verify response bodies for a fixed public asset set on local NextReader."""
+"""Verify response bodies for a fixed public asset set on local Omnira."""
 import argparse
 import http.client
 import json
@@ -104,7 +104,7 @@ class Parser(argparse.ArgumentParser):
 def main(args=None, *, root=ROOT):
     args = sys.argv[1:] if args is None else args
     parser = Parser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--port", type=int, required=True, help="Local NextReader HTTP port")
+    parser.add_argument("--port", type=int, required=True, help="Local Omnira HTTP port")
     parser.add_argument("--renderer", choices=("none", *RENDERERS), default="none")
     parser.add_argument("--require-gzip", action="store_true", help="Require a compressed main script")
     parser.add_argument("--json", action="store_true")

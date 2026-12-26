@@ -172,7 +172,7 @@ extension ReadingInsightsStrings on AppStrings {
     required String streak,
   }) => _text(
     'readingInsights.shareSummary',
-    'NextReader Profile · Level {0} {1}\nXP: {2} · Badges: {3}/{4}\nChapters read: {5} · Books: {6}\nTotal reading time: {7} · Current streak: {8}',
+    'Omnira Profile · Level {0} {1}\nXP: {2} · Badges: {3}/{4}\nChapters read: {5} · Books: {6}\nTotal reading time: {7} · Current streak: {8}',
     [
       formatNumber(level),
       rank,

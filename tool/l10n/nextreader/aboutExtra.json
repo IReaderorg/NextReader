@@ -30,16 +30,16 @@
     "ar": "التحقق من التحديثات"
   },
   "aboutExtra.releasesDetail": {
-    "en": "Compare your version with NextReader releases on GitHub.",
-    "es": "Compara tu versión con las versiones de NextReader en GitHub.",
-    "fa": "نسخه خود را با نسخه‌های NextReader در گیت‌هاب مقایسه کنید.",
-    "ar": "قارن نسختك بإصدارات NextReader على GitHub."
+    "en": "Compare your version with Omnira releases on GitHub.",
+    "es": "Compara tu versión con las versiones de Omnira en GitHub.",
+    "fa": "نسخه خود را با نسخه‌های Omnira در گیت‌هاب مقایسه کنید.",
+    "ar": "قارن نسختك بإصدارات Omnira على GitHub."
   },
   "aboutExtra.project": {
-    "en": "NextReader on GitHub",
-    "es": "NextReader en GitHub",
-    "fa": "NextReader در گیت‌هاب",
-    "ar": "NextReader على GitHub"
+    "en": "Omnira on GitHub",
+    "es": "Omnira en GitHub",
+    "fa": "Omnira در گیت‌هاب",
+    "ar": "Omnira على GitHub"
   },
   "aboutExtra.issues": {
     "en": "Report an issue on GitHub",

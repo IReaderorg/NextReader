@@ -91,7 +91,7 @@ void main() {
     await tester.pumpWidget(_app(const AboutPage(), 'es'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Acerca de NextReader'), findsOneWidget);
+    expect(find.text('Acerca de Omnira'), findsOneWidget);
     expect(find.text('Licencias de código abierto'), findsOneWidget);
     await _press(tester, find.text('Registro de cambios'));
     expect(

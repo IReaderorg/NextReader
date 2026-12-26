@@ -545,10 +545,10 @@
     "ar": "رمز اللغة، مثل en أو es"
   },
   "readingRule.apiKeyHint": {
-    "en": "Enter an API key only when translating. NextReader never saves it.",
-    "es": "Introduce la clave de API solo al traducir. NextReader no la guarda.",
-    "fa": "کلید API را فقط هنگام ترجمه وارد کنید. NextReader آن را ذخیره نمی‌کند.",
-    "ar": "أدخل مفتاح API عند الترجمة فقط. لا يحفظه NextReader."
+    "en": "Enter an API key only when translating. Omnira never saves it.",
+    "es": "Introduce la clave de API solo al traducir. Omnira no la guarda.",
+    "fa": "کلید API را فقط هنگام ترجمه وارد کنید. Omnira آن را ذخیره نمی‌کند.",
+    "ar": "أدخل مفتاح API عند الترجمة فقط. لا يحفظه Omnira."
   },
   "readingRule.serverInvalid": {
     "en": "Check the server URL, language codes and model. The source and target languages must be different.",

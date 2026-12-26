@@ -300,10 +300,10 @@
     "ar": "تعذّر إكمال التحقق. انتظر تحميل الصفحة ثم اضغط على متابعة."
   },
   "safeErrors.verifyInstructions": {
-    "en": "Complete the check above. NextReader continues automatically when the site loads.",
-    "es": "Completa la verificación de arriba. NextReader continuará cuando se cargue el sitio.",
-    "fa": "تأیید بالا را انجام دهید. پس از بارگیری سایت، NextReader خودکار ادامه می‌دهد.",
-    "ar": "أكمل التحقق أعلاه. يتابع NextReader تلقائيًا عند تحميل الموقع."
+    "en": "Complete the check above. Omnira continues automatically when the site loads.",
+    "es": "Completa la verificación de arriba. Omnira continuará cuando se cargue el sitio.",
+    "fa": "تأیید بالا را انجام دهید. پس از بارگیری سایت، Omnira خودکار ادامه می‌دهد.",
+    "ar": "أكمل التحقق أعلاه. يتابع Omnira تلقائيًا عند تحميل الموقع."
   },
   "safeErrors.verifyNeedsBrowser": {
     "en": "Verification needs a native browser.",

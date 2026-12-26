@@ -27,7 +27,7 @@ extension BackupStrings on AppStrings {
   );
   String get backupRestoreFailed => _text(
     'backup.restoreFailed',
-    'Couldn’t restore this backup. Choose an intact IReader or NextReader backup up to 128 MiB.',
+    'Couldn’t restore this backup. Choose an intact IReader or Omnira backup up to 128 MiB.',
   );
   String get backupWriteUnconfirmed => _text(
     'backup.writeUnconfirmed',
@@ -42,12 +42,12 @@ extension BackupStrings on AppStrings {
       _text('backup.askFolder', 'Ask where to save each backup');
   String get backupContents => _text(
     'backup.contents',
-    'Save your library, offline chapters, reading progress, bookmarks, categories, quotes, reviews and translations in a NextReader file.',
+    'Save your library, offline chapters, reading progress, bookmarks, categories, quotes, reviews and translations in an Omnira file.',
   );
   String get backupSaveAs => _text('backup.saveAs', 'Save backup as…');
   String get backupSelect => _text(
     'backup.select',
-    'Choose an IReader backup or a NextReader .nrb file to review.',
+    'Choose an IReader backup or a .nrb file from Omnira or NextReader to review.',
   );
 
   String get backupRecoverText =>
@@ -105,7 +105,7 @@ extension BackupStrings on AppStrings {
   String get backupEpub => _text('backup.epub', 'EPUB import/export');
   String get backupMarkdown => _text('backup.markdown', 'TXT / Markdown');
   String get backupPdf => _text('backup.pdf', 'Text PDF ≤ 32 MiB');
-  String get backupNrb => _text('backup.nrb', 'NextReader .nrb');
+  String get backupNrb => _text('backup.nrb', 'Omnira .nrb');
   String get backupLegacy => _text('backup.legacy', 'IReader legacy backup');
   String get backupPrivacy => _text(
     'backup.privacy',
@@ -113,7 +113,7 @@ extension BackupStrings on AppStrings {
   );
   String get backupDriveUnsupported => _text(
     'backup.driveUnsupported',
-    'This library cannot restore NextReader files from Google Drive.',
+    'This library cannot restore Omnira files from Google Drive.',
   );
   String get backupDeleteDrive => _text('backup.deleteDrive', 'Delete backup');
   String get backupManageNow =>

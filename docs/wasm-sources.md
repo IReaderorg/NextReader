@@ -1,6 +1,6 @@
 # External Rust WebAssembly Sources
 
-NextReader ships with **zero hardcoded sources and zero hardcoded repositories**. Every external source is a Rust crate compiled to `wasm32-unknown-unknown` (`.wasm`) and executed inside the Rust engine via **`wasmi`** (a pure-Rust interpreter with no JIT).
+Omnira ships with **zero hardcoded sources and zero hardcoded repositories**. Every external source is a Rust crate compiled to `wasm32-unknown-unknown` (`.wasm`) and executed inside the Rust engine via **`wasmi`** (a pure-Rust interpreter with no JIT).
 
 The same guest binary targets the Rust host on each supported platform. Browser handoff and device behavior still need platform-specific verification. See the [source compatibility matrix](engineering/source-compatibility.md) for the tested operations and limits.
 

@@ -1,11 +1,11 @@
 {
-    "name": "NextReader",
-    "short_name": "NextReader",
+    "name": "Omnira",
+    "short_name": "Omnira",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#114B40",
     "theme_color": "#114B40",
-    "description": "NextReader library preview.",
+    "description": "Omnira library preview.",
     "orientation": "any",
     "prefer_related_applications": false,
     "icons": [

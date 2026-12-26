@@ -16,7 +16,7 @@ From the repository root:
 ```
 
 This builds `app/build/web`, starts the server on a loopback port and opens a
-native **NextReader** window hosting the web UI in WebView2. The window title,
+native **Omnira** window hosting the web UI in WebView2. The window title,
 size, taskbar entry and WebView2 profile are owned by the app. The UI reaches
 the engine over loopback. Features such as translation and glossary sync can
 also contact the services you select. Pass `-Release` to run the optimized

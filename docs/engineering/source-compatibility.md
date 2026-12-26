@@ -76,7 +76,7 @@ If verification reports `source.conflict`, discard the rendered page and cookies
 
 ## Repeat the checks
 
-Use a previously reviewed, offline copy of the external source workspace. Build the two existing packages from its checked-in lockfile. Keep the output outside any reader profile. The commands below run from the NextReader root in PowerShell. Set `$External` and `$Output` to absolute local directories for the isolated source copy and build output.
+Use a previously reviewed, offline copy of the external source workspace. Build the two existing packages from its checked-in lockfile. Keep the output outside any reader profile. The commands below run from the repository root in PowerShell. Set `$External` and `$Output` to absolute local directories for the isolated source copy and build output.
 
 ```powershell
 cargo build --offline --locked --manifest-path "$External/Cargo.toml" --target-dir $Output --target wasm32-unknown-unknown --release -p source_en_testsource -p source_en_freewebnovel

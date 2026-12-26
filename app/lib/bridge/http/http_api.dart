@@ -87,7 +87,7 @@ final class HttpApiClient {
     } catch (error) {
       if (paper) throw const RpcFailure('paper.unavailable');
       throw RpcFailure(
-        'Cannot reach the NextReader server at $baseUrl: $error',
+        'Cannot reach the Omnira server at $baseUrl: $error',
       );
     }
     Object? decoded;
@@ -95,7 +95,7 @@ final class HttpApiClient {
       decoded = jsonDecode(utf8.decode(body));
     } catch (_) {
       throw RpcFailure(
-        'NextReader server returned an invalid response (HTTP $status).',
+        'Omnira server returned an invalid response (HTTP $status).',
       );
     }
     if (decoded is Map) {
@@ -112,7 +112,7 @@ final class HttpApiClient {
       if (message is String && message.isNotEmpty) throw RpcFailure(message);
     }
     throw RpcFailure(
-      'NextReader server request "$method" failed (HTTP $status).',
+      'Omnira server request "$method" failed (HTTP $status).',
     );
   }
 }

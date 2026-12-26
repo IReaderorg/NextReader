@@ -13,7 +13,7 @@ fn address(value: &str) -> Option<SocketAddr> {
 
 pub fn bind_address(value: &str) -> Result<SocketAddr, String> {
     address(value).ok_or_else(|| {
-        "NextReader requires a loopback bind address, for example 127.0.0.1:8787 or [::1]:8787."
+        "Omnira requires a loopback bind address, for example 127.0.0.1:8787 or [::1]:8787."
             .into()
     })
 }

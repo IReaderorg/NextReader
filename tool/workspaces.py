@@ -1,4 +1,4 @@
-"""Cooperative scope reservations for one NextReader checkout."""
+"""Cooperative scope reservations for one Omnira checkout."""
 import argparse
 from contextlib import nullcontext
 import json

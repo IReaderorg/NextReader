@@ -2,7 +2,7 @@
 
 Use **Tracking** in Settings or More to connect an account on Android, Windows or the Windows-backed web app. Open **Tracking** on a book to manage that book’s links. Opening either screen reads the library without contacting a tracker. A service can receive a title query, an account verification request or a progress update only through a chosen action or an automatic update you enabled.
 
-The browser sends sign-in details to the NextReader server running the library. Only enter credentials on a NextReader installation you trust. When you use a custom tracker, check its destination too.
+The browser sends sign-in details to the Omnira server running the library. Only enter credentials on an Omnira installation you trust. When you use a custom tracker, check its destination too.
 
 ## Connect a service
 

@@ -18,10 +18,10 @@
     "ar": "تعذّر إعداد المنشور. راجع المحتوى واستخدم اسم مستخدم عامًا بلا مسافات بدلًا من عنوان البريد الإلكتروني."
   },
   "discordActivity.audience": {
-    "en": "This server forwards the exact text below to its public community Discord channel for quotes and shares. NextReader cannot verify the channel name or who can read it. Only post what you have permission to publish.",
-    "es": "Este servidor reenvía el texto exacto que se muestra abajo a su canal público de Discord para citas y publicaciones. NextReader no puede verificar el nombre del canal ni quién puede leerlo. Comparte solo aquello que tengas permiso para publicar.",
-    "fa": "این سرور متن زیر را بدون تغییر به کانال عمومی نقل‌قول‌ها و نوشته‌های جامعه در دیسکورد می‌فرستد. NextReader نمی‌تواند نام کانال یا افرادی را که به آن دسترسی دارند تأیید کند. فقط مطالبی را بفرستید که اجازهٔ انتشارشان را دارید.",
-    "ar": "يرسل هذا الخادم النص أدناه كما هو إلى قناة المجتمع العامة على ديسكورد للاقتباسات والمشاركات. لا يستطيع NextReader التحقق من اسم القناة أو من يمكنه قراءتها. لا تشارك إلا ما لديك إذن بنشره."
+    "en": "This server forwards the exact text below to its public community Discord channel for quotes and shares. Omnira cannot verify the channel name or who can read it. Only post what you have permission to publish.",
+    "es": "Este servidor reenvía el texto exacto que se muestra abajo a su canal público de Discord para citas y publicaciones. Omnira no puede verificar el nombre del canal ni quién puede leerlo. Comparte solo aquello que tengas permiso para publicar.",
+    "fa": "این سرور متن زیر را بدون تغییر به کانال عمومی نقل‌قول‌ها و نوشته‌های جامعه در دیسکورد می‌فرستد. Omnira نمی‌تواند نام کانال یا افرادی را که به آن دسترسی دارند تأیید کند. فقط مطالبی را بفرستید که اجازهٔ انتشارشان را دارید.",
+    "ar": "يرسل هذا الخادم النص أدناه كما هو إلى قناة المجتمع العامة على ديسكورد للاقتباسات والمشاركات. لا يستطيع Omnira التحقق من اسم القناة أو من يمكنه قراءتها. لا تشارك إلا ما لديك إذن بنشره."
   },
   "discordActivity.favorites": {
     "en": "Share up to five favorites on Discord",

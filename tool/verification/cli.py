@@ -29,7 +29,7 @@ class _Parser(argparse.ArgumentParser):
 
 def parse(argv):
     parser = _Parser(prog="dev", allow_abbrev=False,
-                     description="Plan and execute the relevant NextReader checks.")
+                     description="Plan and execute the relevant Omnira checks.")
     parser.add_argument("command", choices=("verify", "test"))
     parser.add_argument("--changed", action="store_true", help="Include tracked and untracked changes")
     parser.add_argument("--base", metavar="REV", help="Compare against a Git revision (implies --changed)")

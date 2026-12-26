@@ -72,10 +72,10 @@
     "ar": "تم تجديد الوصول إلى الموقع."
   },
   "sourceAccount.disconnectHint": {
-    "en": "NextReader will forget this sign-in on this device. To revoke access on the website, use its account settings.",
-    "es": "NextReader olvidará esta sesión en este dispositivo. Para revocar el acceso en el sitio web, usa los ajustes de tu cuenta allí.",
+    "en": "Omnira will forget this sign-in on this device. To revoke access on the website, use its account settings.",
+    "es": "Omnira olvidará esta sesión en este dispositivo. Para revocar el acceso en el sitio web, usa los ajustes de tu cuenta allí.",
     "fa": "اطلاعات ورود از نکست‌ریدر در این دستگاه پاک می‌شود. برای لغو دسترسی در وب‌سایت، از تنظیمات حساب خود در آن سایت استفاده کنید.",
-    "ar": "سينسى NextReader تسجيل الدخول هذا على هذا الجهاز. لإلغاء الوصول على الموقع، استخدم إعدادات حسابك هناك."
+    "ar": "سينسى Omnira تسجيل الدخول هذا على هذا الجهاز. لإلغاء الوصول على الموقع، استخدم إعدادات حسابك هناك."
   },
   "sourceAccount.disconnected": {
     "en": "Sign-in removed from this device.",

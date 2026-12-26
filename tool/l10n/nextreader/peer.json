@@ -12,10 +12,10 @@
     "ar": "يتطلب الاقتران تثبيت التطبيق على الجهازين."
   },
   "peer.enable": {
-    "en": "Connect two installed NextReader apps on a trusted local network. Sharing starts only when you choose Send and tap Start.",
-    "es": "Conecta dos aplicaciones NextReader en una red local de confianza. Para compartir, elige Enviar y pulsa Iniciar.",
-    "fa": "دو برنامهٔ نصب‌شدهٔ NextReader را در شبکهٔ محلی مطمئن وصل کنید. برای اشتراک، ارسال و سپس شروع را بزنید.",
-    "ar": "اربط نسختين مثبتتين من NextReader على شبكة محلية موثوقة. لبدء المشاركة اختر إرسال ثم اضغط بدء."
+    "en": "Connect two installed Omnira apps on a trusted local network. Sharing starts only when you choose Send and tap Start.",
+    "es": "Conecta dos aplicaciones Omnira en una red local de confianza. Para compartir, elige Enviar y pulsa Iniciar.",
+    "fa": "دو برنامهٔ نصب‌شدهٔ Omnira را در شبکهٔ محلی مطمئن وصل کنید. برای اشتراک، ارسال و سپس شروع را بزنید.",
+    "ar": "اربط نسختين مثبتتين من Omnira على شبكة محلية موثوقة. لبدء المشاركة اختر إرسال ثم اضغط بدء."
   },
   "peer.send": {
     "en": "Send",

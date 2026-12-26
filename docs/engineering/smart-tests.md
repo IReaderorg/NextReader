@@ -1,4 +1,4 @@
-# Selecting NextReader checks
+# Selecting Omnira checks
 
 Start with a plan. The dry run reads Git status and checks whether test targets exist. It does not install packages, generate bindings, compile code or start devices.
 

@@ -1383,7 +1383,7 @@ void main() {
             (error) => error.toString(),
             'message',
             contains(
-              'Cannot reach the NextReader server at http://127.0.0.1:9',
+              'Cannot reach the Omnira server at http://127.0.0.1:9',
             ),
           ),
         ),

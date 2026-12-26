@@ -1,6 +1,6 @@
 # Reading statistics
 
-NextReader keeps an on-device log of timed reading and listening. Opening a book, changing a bookmark or marking a chapter read does not add reading time. Upgrading an existing library preserves its reading positions and starts the log empty. An IReader backup can supply chapter progress but does not tell NextReader how long the reader spent on each day.
+Omnira keeps an on-device log of timed reading and listening. Opening a book, changing a bookmark or marking a chapter read does not add reading time. Upgrading an existing library preserves its reading positions and starts the log empty. An IReader backup can supply chapter progress but does not tell Omnira how long the reader spent on each day.
 
 ## Recording activity
 
@@ -38,6 +38,6 @@ An earlier incorrect merge cannot be reconstructed from those values.
 
 The domain use cases and repository contract live in `engine/src/domain/statistics.rs`. SQLite schema version 7 stores one row per session, with an optional row for goal settings. A write transaction checks session identity and elapsed time before accepting the newest checkpoint. The dashboard groups these rows by date within a single read transaction. There is no independent counter to become inconsistent on retry.
 
-The reference behaviors follow IReader's `ReadingTimeEffect.kt`, `ForegroundReadingTime.kt`, `ReaderStatisticsViewModel.kt` and `ReadingChallengeRepositoryImpl.kt`. NextReader uses local calendar boundaries and distinct chapter and book completions. It does not import challenge rewards or synchronize statistics with a server.
+The reference behaviors follow IReader's `ReadingTimeEffect.kt`, `ForegroundReadingTime.kt`, `ReaderStatisticsViewModel.kt` and `ReadingChallengeRepositoryImpl.kt`. Omnira uses local calendar boundaries and distinct chapter and book completions. It does not import challenge rewards or synchronize statistics with a server.
 
 Run `cargo test --locked --offline --test statistics --jobs 2` from `engine/` after dependency setup. The tests use synthetic books and temporary libraries.

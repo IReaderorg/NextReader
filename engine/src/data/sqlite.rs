@@ -233,7 +233,7 @@ pub(super) fn schema_version(conn: &Connection, allow_initial_schema: bool) -> R
         return Err("profile.damaged".into());
     }
     if version > SCHEMA_VERSION {
-        return Err("This library requires a newer NextReader version.".into());
+        return Err("This library requires a newer version of Omnira.".into());
     }
     Ok(version)
 }

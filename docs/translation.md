@@ -40,7 +40,7 @@ provider key can be entered in the native client. Plain HTTP Ollama on a
 private IPv4 address is limited to port 11434 without credentials or
 redirects. Use it only on a trusted network.
 
-Omit credentials, query strings and fragments from the URL. A service on the same device can also use `http://127.0.0.1:5000` or `http://[::1]:5000` when device policy permits. The Rust engine contacts the provider directly. In the browser, loopback points to the Windows computer running NextReader. In the native phone app it points to the phone.
+Omit credentials, query strings and fragments from the URL. A service on the same device can also use `http://127.0.0.1:5000` or `http://[::1]:5000` when device policy permits. The Rust engine contacts the provider directly. In the browser, loopback points to the Windows computer running Omnira. In the native phone app it points to the phone.
 
 Choose a source language code or `auto`, then a target code such as `en`. Language support depends on the server. Saving settings does not contact it.
 

@@ -76,7 +76,7 @@ pub(crate) enum BackupCommand {
         #[arg(long)]
         preview_id: Option<String>,
     },
-    /// Merge a NextReader or legacy IReader archive. Requires --yes.
+    /// Merge an Omnira (.nrb) or legacy IReader archive. Requires --yes.
     Restore {
         file: PathBuf,
         /// Apply only if this archive and the library still match backup preview.

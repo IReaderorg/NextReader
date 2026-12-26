@@ -62,7 +62,7 @@ extension TrackingServiceStrings on AppStrings {
       _text('trackingService.pending', 'Waiting for your browser…');
   String get trackerCallback => _text(
     'trackingService.callback',
-    'Return to NextReader to finish connecting your reading list.',
+    'Return to Omnira to finish connecting your reading list.',
   );
   String get trackerLoadFailed =>
       _text('trackingService.loadFailed', 'Unable to open tracking');
@@ -129,7 +129,7 @@ extension TrackingServiceStrings on AppStrings {
   );
   String trackerKitsuHint(String host) => _text(
     'trackingService.kitsuHint',
-    'NextReader sends these credentials to {0} to obtain a token. Your password is never saved.',
+    'Omnira sends these credentials to {0} to obtain a token. Your password is never saved.',
     ['\u2068$host\u2069'],
   );
   String get trackerKitsuUsername =>
@@ -154,7 +154,7 @@ extension TrackingServiceStrings on AppStrings {
   );
   String get trackerMyAnimeListHint => _text(
     'trackingService.myAnimeListHint',
-    'NextReader waits two minutes for approval. Use a browser on the device running NextReader.',
+    'Omnira waits two minutes for approval. Use a browser on the device running Omnira.',
   );
   String trackerOpen(String provider) =>
       _text('trackingService.open', 'Open {0}', [provider]);

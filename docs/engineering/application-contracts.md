@@ -50,7 +50,7 @@ their existing reader calls. Update the server to use the new capabilities.
 
 Run `nextreader dev contracts verify` anywhere. It compares native calls and in-process server RPC responses on two temporary synthetic libraries. Each case checks an expected success or failure. This command works without Python, a checkout or an account.
 
-To audit the source as well, choose an absolute path to a local NextReader checkout you trust. The commands below use the current directory in a POSIX shell. In PowerShell, pass `(Get-Location).Path` for the project path.
+To audit the source as well, choose an absolute path to a local Omnira checkout you trust. The commands below use the current directory in a POSIX shell. In PowerShell, pass `(Get-Location).Path` for the project path.
 
 ```sh
 nextreader dev contracts verify --project "$PWD" --json

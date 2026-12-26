@@ -1,6 +1,6 @@
 # Translation, speech and account commands
 
-These commands share the reader's saved settings, application operations and vault. Select an isolated profile or an existing library first. Review provider destinations, account links and permissions in NextReader. A current profile selection alone never grants consent to send data.
+These commands share the reader's saved settings, application operations and vault. Select an isolated profile or an existing library first. Review provider destinations, account links and permissions in Omnira. A current profile selection alone never grants consent to send data.
 
 Use `--dry-run` to inspect the local plan. It skips legacy imports, key input, device registration, provider requests and publication. A preview cannot establish remote availability or account validity. Use `--consent` to authorize one operation, including one retry. `--yes` confirms replacement or recovery separately. `--json` keeps status on standard output and progress on standard error. Use `--offset` and `--page-size` to page metadata. Book chapter numbers start at one.
 
@@ -42,7 +42,7 @@ nextreader sync run --revision 12 --config-revision 4 --consent
 nextreader sync run --library --consent
 ```
 
-Status reports stored configuration, revisions and counts. It makes no sign-in attempt. A configured destination does not guarantee a current session. Conflict rows omit account identifiers, titles and private summaries. Resolve them in NextReader.
+Status reports stored configuration, revisions and counts. It makes no sign-in attempt. A configured destination does not guarantee a current session. Conflict rows omit account identifiers, titles and private summaries. Resolve them in Omnira.
 
 By default, sync processes previously queued progress with the current conflict strategy. An empty queue returns `not_found`. Add `--library` to send library metadata such as titles, authors, favorite flags and last-read times instead. `--include-manifest` explicitly adds the full list of library book identifiers. Specify either revision to detect intervening changes. The engine rechecks the approved destination and credential scope during sync. The configured service may support device-scoped guest sync. Account-bound work stays with its original account. Failed rows remain available for review. A partial failure returns an error with redacted counts.
 
@@ -54,12 +54,12 @@ nextreader tracking update --tracker kitsu --book 42 --chapter 10 --dry-run
 nextreader tracking update --tracker kitsu --book 42 --chapter 10 --status reading --consent
 ```
 
-Only a linked book on the selected tracker can be updated. Sign in and link the book in NextReader first. The reader's protected credential store handles authentication. An unavailable or unreadable account blocks the update. The chapter is the count to send. A decrease requires `--yes`. Omit `--status` to preserve the previous status, defaulting to reading for a new remote entry. Omit `--score` to preserve the rating. The engine checks provider capabilities and compares the remote record with the reviewed link before writing.
+Only a linked book on the selected tracker can be updated. Sign in and link the book in Omnira first. The reader's protected credential store handles authentication. An unavailable or unreadable account blocks the update. The chapter is the count to send. A decrease requires `--yes`. Omit `--status` to preserve the previous status, defaulting to reading for a new remote entry. Omit `--score` to preserve the rating. The engine checks provider capabilities and compares the remote record with the reviewed link before writing.
 
 ## Interruptions and recovery
 
 Set `--timeout` or use Ctrl+C. Each translation attempt receives a fresh in-memory request ID before submission. The reader checks for disconnects before dispatch. If the reply is lost, the CLI tries to cancel that attempt with a separate three-second transport budget. An older invocation cannot stop a later retry of the same job. Use matching reader and CLI versions for translation. Speech cancellation targets its own request ID.
 
-A provider may already have received the current batch before cancellation. Failed cleanup, an abrupt process exit or a lost connection can leave an accepted operation running. Inspect `translation queue` before deciding to retry. Sync and tracking operations honor cancellation at command boundaries. Their bounded provider calls can already be in progress when a deadline expires. An accepted remote write may persist. Review sync status or refresh the linked account in NextReader before deciding to retry. The CLI does not replay provider writes automatically.
+A provider may already have received the current batch before cancellation. Failed cleanup, an abrupt process exit or a lost connection can leave an accepted operation running. Inspect `translation queue` before deciding to retry. Sync and tracking operations honor cancellation at command boundaries. Their bounded provider calls can already be in progress when a deadline expires. An accepted remote write may persist. Review sync status or refresh the linked account in Omnira before deciding to retry. The CLI does not replay provider writes automatically.
 
 The integration checks use temporary databases, ephemeral loopback services and synthetic inputs. The protected-session tests use the Windows vault. The tracker dry-run test never contacts a public tracker. Run `cargo test --locked -p nextreader_cli --test integrations` from the engine workspace after building the CLI.

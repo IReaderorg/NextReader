@@ -507,7 +507,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(copied, isNotNull);
-      expect(copied, contains('NextReader Diagnostics'));
+      expect(copied, contains('Omnira Diagnostics'));
       expect(copied, contains('Books:'));
       expect(copied, contains('External WASM sources: 1 enabled · 2 visible'));
       expect(copied!.toLowerCase(), isNot(contains('lock:')));

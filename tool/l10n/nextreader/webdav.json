@@ -54,10 +54,10 @@
     "fa": "پرونده را در فضای موقت دریافت کنید و پیش از بازیابی تغییرات را ببینید. پیش‌نمایش پس از ۱۰ دقیقه منقضی می‌شود."
   },
   "webdav.auth": {
-    "en": "Your username and app password go to this server once. NextReader does not save them.",
-    "es": "Tu usuario y contraseña de aplicación se envían a este servidor una sola vez. NextReader no los guarda.",
-    "ar": "يُرسل اسم المستخدم وكلمة مرور التطبيق إلى هذا الخادم مرة واحدة ولا يحفظهما NextReader.",
-    "fa": "نام کاربری و گذرواژهٔ برنامه یک بار به این سرور ارسال می‌شوند و در NextReader ذخیره نمی‌شوند."
+    "en": "Your username and app password go to this server once. Omnira does not save them.",
+    "es": "Tu usuario y contraseña de aplicación se envían a este servidor una sola vez. Omnira no los guarda.",
+    "ar": "يُرسل اسم المستخدم وكلمة مرور التطبيق إلى هذا الخادم مرة واحدة ولا يحفظهما Omnira.",
+    "fa": "نام کاربری و گذرواژهٔ برنامه یک بار به این سرور ارسال می‌شوند و در Omnira ذخیره نمی‌شوند."
   },
   "webdav.user": {
     "en": "Username",

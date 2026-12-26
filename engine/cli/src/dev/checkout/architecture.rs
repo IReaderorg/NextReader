@@ -13,7 +13,7 @@ pub(crate) enum ArchitectureCommand {
     Check(Inspection),
     /// Count new, inherited and resolved findings by rule.
     Report(Inspection),
-    /// Summarize production edges, cycles and NextReader workspace dependencies.
+    /// Summarize production edges, cycles and Omnira workspace dependencies.
     Dependencies(Inspection),
 }
 

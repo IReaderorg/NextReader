@@ -26,7 +26,7 @@ extension SourceAccountStrings on AppStrings {
   String get sourceAccountRenewed =>
       _text('sourceAccount.renewed', 'Website access renewed.');
   String get sourceAccountDisconnectHint =>
-      _text('sourceAccount.disconnectHint', 'NextReader will forget this sign-in on this device. To revoke access on the website, use its account settings.');
+      _text('sourceAccount.disconnectHint', 'Omnira will forget this sign-in on this device. To revoke access on the website, use its account settings.');
   String get sourceAccountDisconnected =>
       _text('sourceAccount.disconnected', 'Sign-in removed from this device.');
   String get sourceAccountReplace =>

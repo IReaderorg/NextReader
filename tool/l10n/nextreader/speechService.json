@@ -210,10 +210,10 @@
     "ar": "أوقف التشغيل لتغيير المحرك."
   },
   "speechService.useTrusted": {
-    "en": "Choose a trusted HTTPS server or a local HTTP server on the device running NextReader. Sign-in, access keys and redirects are unsupported.",
-    "es": "Elige un servidor HTTPS de confianza o un servidor HTTP local en el dispositivo donde se ejecuta NextReader. No se admiten inicio de sesión, claves ni redirecciones.",
-    "fa": "یک سرور مطمئن HTTPS یا سرور HTTP محلی در دستگاهی که NextReader را اجرا می‌کند انتخاب کنید. ورود، کلید دسترسی و تغییر مسیر پشتیبانی نمی‌شوند.",
-    "ar": "اختر خادم HTTPS موثوقًا أو خادم HTTP محليًا على الجهاز الذي يشغّل NextReader. لا تتوفر إمكانية تسجيل الدخول أو استخدام المفاتيح أو إعادة التوجيه."
+    "en": "Choose a trusted HTTPS server or a local HTTP server on the device running Omnira. Sign-in, access keys and redirects are unsupported.",
+    "es": "Elige un servidor HTTPS de confianza o un servidor HTTP local en el dispositivo donde se ejecuta Omnira. No se admiten inicio de sesión, claves ni redirecciones.",
+    "fa": "یک سرور مطمئن HTTPS یا سرور HTTP محلی در دستگاهی که Omnira را اجرا می‌کند انتخاب کنید. ورود، کلید دسترسی و تغییر مسیر پشتیبانی نمی‌شوند.",
+    "ar": "اختر خادم HTTPS موثوقًا أو خادم HTTP محليًا على الجهاز الذي يشغّل Omnira. لا تتوفر إمكانية تسجيل الدخول أو استخدام المفاتيح أو إعادة التوجيه."
   },
   "speechService.addressHint": {
     "en": "Base URL only. Audio must be 16-bit PCM WAV.",

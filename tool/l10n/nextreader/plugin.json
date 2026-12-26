@@ -42,10 +42,10 @@
     "ar": "لا توجد إضافات مثبتة"
   },
   "plugin.emptyHint": {
-    "en": "Choose a repository or a NextReader plugin file. You can keep reading without any plugins.",
-    "es": "Elige un repositorio o un archivo de complemento de NextReader. Puedes seguir leyendo sin complementos.",
-    "fa": "یک مخزن یا فایل افزونهٔ NextReader را انتخاب کنید. بدون افزونه هم می‌توانید به خواندن ادامه دهید.",
-    "ar": "اختر مستودعًا أو ملف إضافة NextReader. يمكنك متابعة القراءة دون أي إضافات."
+    "en": "Choose a repository or an Omnira plugin file. You can keep reading without any plugins.",
+    "es": "Elige un repositorio o un archivo de complemento de Omnira. Puedes seguir leyendo sin complementos.",
+    "fa": "یک مخزن یا فایل افزونهٔ Omnira را انتخاب کنید. بدون افزونه هم می‌توانید به خواندن ادامه دهید.",
+    "ar": "اختر مستودعًا أو ملف إضافة Omnira. يمكنك متابعة القراءة دون أي إضافات."
   },
   "plugin.noCatalog": {
     "en": "This repository has no compatible plugins.",
@@ -156,10 +156,10 @@
     "ar": "تعذّر الوصول إلى مستودع الإضافات. تحقّق من الرابط والاتصال."
   },
   "plugin.invalid": {
-    "en": "Check the repository URL or choose a valid NextReader plugin JSON file.",
-    "es": "Comprueba la URL del repositorio o elige un archivo JSON de complemento válido de NextReader.",
-    "fa": "نشانی مخزن را بررسی یا فایل JSON معتبر افزونهٔ NextReader را انتخاب کنید.",
-    "ar": "تحقق من رابط المستودع أو اختر ملف JSON صالحًا لإضافة NextReader."
+    "en": "Check the repository URL or choose a valid Omnira plugin JSON file.",
+    "es": "Comprueba la URL del repositorio o elige un archivo JSON de complemento válido de Omnira.",
+    "fa": "نشانی مخزن را بررسی یا فایل JSON معتبر افزونهٔ Omnira را انتخاب کنید.",
+    "ar": "تحقق من رابط المستودع أو اختر ملف JSON صالحًا لإضافة Omnira."
   },
   "plugin.storage": {
     "en": "Could not access plugins on this device. Try again.",

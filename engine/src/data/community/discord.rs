@@ -147,16 +147,16 @@ pub fn message(
     let who = format!("**@\u{200b}{}**", share_line(username, 128)?);
     let content = match kind {
         "achievement" => format!(
-            "🏅 {who} unlocked the **{}** ({}) achievement on NextReader!",
+            "🏅 {who} unlocked the **{}** ({}) achievement on Omnira!",
             share_line(title, 256)?,
             share_line(detail, 64)?
         ),
         "level" if number > 0 => format!(
-            "⭐ {who} reached **Level {number} — {}** on NextReader!",
+            "⭐ {who} reached **Level {number} — {}** on Omnira!",
             share_line(title, 128)?
         ),
         "streak" if number > 0 => {
-            format!("🔥 {who} is on a **{number}-day** reading streak on NextReader!")
+            format!("🔥 {who} is on a **{number}-day** reading streak on Omnira!")
         }
         "review" if (1..=5).contains(&number) => format!(
             "📝 {who} reviewed **{}** {}{}\n> {}",
@@ -166,7 +166,7 @@ pub fn message(
             share_line(detail, 280)?,
         ),
         "favorites" if !titles.is_empty() => {
-            let mut list = format!("📚 {who}'s bookshelf on NextReader:");
+            let mut list = format!("📚 {who}'s bookshelf on Omnira");
             for name in titles.iter().take(5) {
                 list.push_str("\n• ");
                 list.push_str(&share_line(name, 320)?);
@@ -185,7 +185,7 @@ fn payload(post: &DiscordPost, image: &[u8]) -> Result<Value> {
     let book = field(&post.title, 512)?;
     let author = field(&post.author, 256)?;
     let mut body =
-        json!({"username":"NextReader","type":post.kind,"allowed_mentions":{"parse":[]}});
+        json!({"username":"Omnira","type":post.kind,"allowed_mentions":{"parse":[]}});
     let quote = match post.kind.as_str() {
         "share" => {
             // Proxies can discard allowed_mentions. Require the exact safe

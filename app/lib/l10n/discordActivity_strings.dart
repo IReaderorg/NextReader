@@ -13,7 +13,7 @@ extension DiscordActivityStrings on AppStrings {
   );
   String get discordActivityAudience => _text(
     'discordActivity.audience',
-    'This server forwards the exact text below to its public community Discord channel for quotes and shares. NextReader cannot verify the channel name or who can read it. Only post what you have permission to publish.',
+    'This server forwards the exact text below to its public community Discord channel for quotes and shares. Omnira cannot verify the channel name or who can read it. Only post what you have permission to publish.',
   );
   String get discordActivityFavorites => _text(
     'discordActivity.favorites',

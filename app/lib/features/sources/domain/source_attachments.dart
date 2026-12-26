@@ -16,7 +16,7 @@ typedef SourceAttachment = ({
 
 extension SourceAttachmentFile on SourceAttachment {
   bool get canExport => extension.isNotEmpty;
-  String get filename => 'NextReader.$extension';
+  String get filename => 'Omnira.$extension';
 }
 
 typedef SourceAttachmentCatalog = ({

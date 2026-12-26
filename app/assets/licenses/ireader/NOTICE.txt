@@ -1,6 +1,6 @@
-NextReader adapts IReader under the Apache License, Version 2.0.
+Omnira adapts IReader under the Apache License, Version 2.0.
 https://github.com/IReaderorg/IReader/tree/1773288d520e6e45fbd0f71abe347c12f1f5a4a8
 
 The Flutter interface adapts the library, tab controls, chapter typography,
 navigation, empty screen and missing cover artwork from the Compose project.
-NextReader has its own package identity, storage and branding.
+Omnira has its own package identity, storage and branding.

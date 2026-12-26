@@ -1,4 +1,4 @@
-//! Unified Rust SQLite key-value store (`app_kv`) backing NextReader app
+//! Unified Rust SQLite key-value store (`app_kv`) backing Omnira app
 //! preferences, category rules, sync configs, cloud sync queue, and
 //! TTS profiles identically across Windows native, Android, and `nextreader-server`.
 

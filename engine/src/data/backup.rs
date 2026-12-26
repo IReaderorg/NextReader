@@ -77,9 +77,9 @@ const MAX_BOOKS: usize = 10_000;
 const MAX_CHAPTERS: usize = 100_000;
 const MAX_COLLECTIONS: usize = 10_000;
 pub(super) const MAX_MEMBERSHIPS: usize = 250_000;
-const INVALID: &str = "The NextReader backup is incomplete or damaged.";
+const INVALID: &str = "The Omnira backup is incomplete or damaged.";
 /// Preserved across legacy engine callers and mapped to a stable terminal code.
-pub const LIMIT: &str = "This library exceeds NextReader backup limits.";
+pub const LIMIT: &str = "This library exceeds Omnira backup limits.";
 
 #[cfg(test)]
 #[test]
@@ -686,7 +686,7 @@ pub fn export_custom(db: &str, selection: BackupSelection) -> Result<Vec<u8>, St
 /// Keep Drive transfers off the bridge and in the app's private directory.
 pub(crate) fn export_file(db: &str) -> Result<File, String> {
     let parent = std::path::Path::new(db).parent().ok_or(INVALID)?;
-    let file = tempfile::tempfile_in(parent).map_err(|_| "Cannot create a NextReader backup.")?;
+    let file = tempfile::tempfile_in(parent).map_err(|_| "Cannot create an Omnira backup.")?;
     // The local backup switch does not change Drive's existing full export.
     let mut file = export_configured_to(db, file, Some(true))?;
     file.rewind().map_err(|_| INVALID)?;
@@ -717,7 +717,7 @@ fn backup_write_error(error: std::io::Error) -> String {
     if error.kind() == std::io::ErrorKind::FileTooLarge {
         LIMIT.into()
     } else {
-        "Cannot create a NextReader backup.".into()
+        "Cannot create an Omnira backup.".into()
     }
 }
 
@@ -865,7 +865,7 @@ fn write_snapshot_in<W: Write>(
     };
     writer
         .write_all(magic)
-        .map_err(|_| "Cannot create a NextReader backup.")?;
+        .map_err(|_| "Cannot create an Omnira backup.")?;
     let mut out = Frames {
         stream: GzEncoder::new(writer, Compression::fast()),
         remaining: MAX_EXPANDED,
@@ -1222,7 +1222,7 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
         && magic != PROVIDERS_MAGIC
         && magic != MEDIA_MAGIC
     {
-        return Err("Choose a supported NextReader .nrb backup.".into());
+        return Err("Choose a supported Omnira .nrb backup.".into());
     }
     let expected = info.len().checked_sub(MAGIC.len() as u64).ok_or(INVALID)?;
     let input = BufReader::new(file.take(expected + 1));

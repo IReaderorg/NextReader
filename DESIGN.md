@@ -1,8 +1,8 @@
 # IReader interface parity
 
-Match the active IReader screens and preference defaults at the revision in [BASELINE](BASELINE). Retain the approved folded N and the NextReader name. A shared Flutter control owns each repeated behavior. Use native keyboard, accessibility and touch handling. Do not ship an inactive destination to imitate a screenshot.
+Match the active IReader screens and preference defaults at the revision in [BASELINE](BASELINE). Use the Omnira name and the approved app mark. A shared Flutter control owns each repeated behavior. Use native keyboard, accessibility and touch handling. Do not ship an inactive destination to imitate a screenshot.
 
-| Reference in IReader | NextReader owner | Intended match |
+| Reference in IReader | Omnira owner | Intended match |
 | --- | --- | --- |
 | AppThemeViewModel, FontManager, AppTypography, Tachiyomi | app/lib/design/theme.dart | Default Roboto controls, Material type weights and line heights, blue #0057CE on #FDFBFF, light blue #AEC6FF on #1B1B1E, OLED and E-Ink |
 | MainStarterScreen, ModernBottomNavigation, HomeTitle | app/lib/design/navigation.dart | Library, Updates, History, Sources, More, 24 dp icons, 56 dp targets and a compact tablet rail |

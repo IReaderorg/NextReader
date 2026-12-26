@@ -151,7 +151,7 @@ final class SourceOrder {
 }
 
 /// External Rust WebAssembly source installed by the user.
-/// NextReader ships with zero hardcoded sources or repositories.
+/// Omnira ships with zero hardcoded sources or repositories.
 class Source {
   const Source({
     required this.id,

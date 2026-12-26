@@ -1,4 +1,4 @@
-# NextReader developer productivity roadmap
+# Omnira developer productivity roadmap
 
 [Progress and resume point](progress.md) · [Engineering priorities](../engineering-roadmap.md) · [CLI design and engine baseline](../cli-roadmap.md) · [Architecture](../../ARCHITECTURE.md) · [Contributor rules](../../AGENTS.md)
 
@@ -60,7 +60,7 @@ Review the [workflow inventory](workflow-inventory.md), screen checklist and [so
 
 Start phases 22–29 immediately. Prioritize the following evidence and fixes, overlapping independent work when safe. Use the [platform record](production-readiness.md) to track the status of each item.
 
-1. Audit actual IReader workflows and defaults against source, the [annotated screenshots](ireader-screen-coverage.md) and running NextReader clients. Include secondary features and workflows missing from screenshots. Classify gaps and deliberate differences. Keep IReader strictly read-only.
+1. Audit actual IReader workflows and defaults against source, the [annotated screenshots](ireader-screen-coverage.md) and running Omnira clients. Include secondary features and workflows missing from screenshots. Classify gaps and deliberate differences. Keep IReader strictly read-only.
 2. Profile an isolated production-like build on the authorized physical Samsung and repeat on older, lower-memory hardware. Measure cold and warm starts, shelf, route changes, reader gestures, chapter opening, jank, memory, battery and long-session behavior. Follow the [navigation checks](ireader-screen-coverage.md#navigation-and-motion) and record build and fixture conditions.
 3. Verify background downloads, process death, restart, offline reading, audible speech, lock-screen and headset controls. Test interruptions and recovery on the actual OS.
 4. Exercise persistence, safe migrations, EPUB, PDF, TXT and Markdown, document providers and backup/restore. Compare preview with apply after concurrent edits or interruption. Preserve progress, notes and local text.
@@ -137,7 +137,7 @@ Run phases 22–29 in parallel with the core CLI and shared engine. Prepare phas
 | Batch | Phase | Work and acceptance evidence |
 | --- | --- | --- |
 | 9 | 22. Parity audit | Compare active IReader defaults, screenshots, interactions and outcomes on each supported platform. Inventory every workflow in the release record. Link each row to proof or a classified gap, intended difference, blocker and regression risk. Use the sibling only as a read-only reference. |
-| 9 | 23. Missing features and Rust ownership | Reproduce and close confirmed gaps, incomplete actions and remaining business logic in Flutter. Require shared engine tests plus FFI, HTTP and CLI cases where applicable. Exercise offline, bounded jobs, retries, cancellation and permission refusal. Preserve NextReader identity. Do not add sources. |
+| 9 | 23. Missing features and Rust ownership | Reproduce and close confirmed gaps, incomplete actions and remaining business logic in Flutter. Require shared engine tests plus FFI, HTTP and CLI cases where applicable. Exercise offline, bounded jobs, retries, cancellation and permission refusal. Preserve Omnira identity. Do not add sources. |
 | 9 | 24. UI, accessibility and localization | Audit every screen and release locale. Eliminate app-authored UI literals. Verify visual states, focus, keyboard, screen readers, large text, narrow phones, tablet, desktop, E-Ink and RTL. Review goldens and test interactions for loading, success, empty and failure states. |
 | 10 | 25. Live compatibility | With authorized test accounts, verify existing external WASM repository upgrades, sign-in and challenges, translation, tracking, two-device cloud sync, production Supabase access policies, community, mail, payment reconciliation and moderator workflows where supported. Record refusal and recovery as well as success. Keep simulation and live evidence separate. |
 | 10 | 26. Physical performance | Measure startup, shelf, search, chapter open, frame times and jank, idle and background CPU, heat, battery and long-session memory on representative lower-end hardware. Agree targets per device and build using a baseline. Repeat after fixes with identical data and conditions. |

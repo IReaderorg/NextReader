@@ -65,17 +65,17 @@ void main() {
         locale: const Locale('es', 'MX'),
       );
       expect(find.byType(BrandMark), findsOneWidget);
-      expect(find.text('Bienvenido a NextReader'), findsOneWidget);
+      expect(find.text('Bienvenido an Omnira'), findsOneWidget);
       expect(find.text('Español'), findsOneWidget);
       expect(settings.languageTag, isEmpty);
       await choose(tester, 'Idioma de la aplicación');
       await choose(tester, 'English');
       expect(settings.languageTag, 'en');
-      expect(find.text('Welcome to NextReader'), findsOneWidget);
+      expect(find.text('Welcome to Omnira'), findsOneWidget);
       await choose(tester, 'Get Started');
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('Welcome to NextReader'), findsOneWidget);
+      expect(find.text('Welcome to Omnira'), findsOneWidget);
       expect(settings.languageTag, 'en');
     },
   );

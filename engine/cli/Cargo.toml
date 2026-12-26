@@ -1,6 +1,6 @@
 [package]
 name = "nextreader_cli"
-description = "NextReader headless application and developer tools"
+description = "Omnira headless application and developer tools"
 version = "0.1.0"
 edition = "2024"
 publish = false

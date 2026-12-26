@@ -102,10 +102,10 @@
     "ar": "إدارة قنوات الإشعارات وأذوناتها في Android."
   },
   "options.androidFallback": {
-    "en": "In Android settings, open Apps, select NextReader, then open Notifications.",
-    "es": "En los ajustes de Android, abre Aplicaciones, selecciona NextReader y entra en Notificaciones.",
-    "fa": "در تنظیمات Android، برنامه‌ها را باز کنید، NextReader را انتخاب کنید و سپس به اعلان‌ها بروید.",
-    "ar": "في إعدادات Android، افتح التطبيقات واختر NextReader ثم افتح الإشعارات."
+    "en": "In Android settings, open Apps, select Omnira, then open Notifications.",
+    "es": "En los ajustes de Android, abre Aplicaciones, selecciona Omnira y entra en Notificaciones.",
+    "fa": "در تنظیمات Android، برنامه‌ها را باز کنید، Omnira را انتخاب کنید و سپس به اعلان‌ها بروید.",
+    "ar": "في إعدادات Android، افتح التطبيقات واختر Omnira ثم افتح الإشعارات."
   },
   "options.background": {
     "en": "Downloads and updates",
@@ -120,10 +120,10 @@
     "ar": "جدولة التنزيلات في الخلفية"
   },
   "options.scheduleHint": {
-    "en": "Let Android download chapters you queue or resume, even when NextReader is closed.",
-    "es": "Permite que Android descargue los capítulos que pongas en cola o reanudes, incluso con NextReader cerrado.",
-    "fa": "اجازه دهید Android فصل‌هایی را که به صف می‌افزایید یا دانلودشان را از سر می‌گیرید، حتی وقتی NextReader بسته است دانلود کند.",
-    "ar": "اسمح لنظام Android بتنزيل الفصول التي تضيفها إلى قائمة الانتظار أو تستأنف تنزيلها حتى عند إغلاق NextReader."
+    "en": "Let Android download chapters you queue or resume, even when Omnira is closed.",
+    "es": "Permite que Android descargue los capítulos que pongas en cola o reanudes, incluso con Omnira cerrado.",
+    "fa": "اجازه دهید Android فصل‌هایی را که به صف می‌افزایید یا دانلودشان را از سر می‌گیرید، حتی وقتی Omnira بسته است دانلود کند.",
+    "ar": "اسمح لنظام Android بتنزيل الفصول التي تضيفها إلى قائمة الانتظار أو تستأنف تنزيلها حتى عند إغلاق Omnira."
   },
   "options.scheduledTransfers": {
     "en": "Pause or resume transfers in Downloads. Check for new chapters manually.",
@@ -258,10 +258,10 @@
     "ar": "يمكن لتطبيقَي Android وWindows استخدام شاشة فتح قفل الجهاز."
   },
   "options.about": {
-    "en": "About NextReader",
-    "es": "Acerca de NextReader",
-    "fa": "دربارهٔ NextReader",
-    "ar": "حول NextReader"
+    "en": "About Omnira",
+    "es": "Acerca de Omnira",
+    "fa": "دربارهٔ Omnira",
+    "ar": "حول Omnira"
   },
   "options.version": {
     "en": "Version {0} · Flutter & Rust",
@@ -270,10 +270,10 @@
     "ar": "الإصدار {0} · Flutter وRust"
   },
   "options.description": {
-    "en": "Read local ebooks and web novels in one library. NextReader follows the design of IReader and uses a Rust engine for storage and external sources.",
-    "es": "Lee libros locales y novelas web en una sola biblioteca. NextReader sigue el diseño de IReader y usa un motor en Rust para el almacenamiento y las fuentes externas.",
-    "fa": "کتاب‌های محلی و رمان‌های وب را در یک کتابخانه بخوانید. طراحی NextReader بر پایهٔ IReader است و برای ذخیره‌سازی و منابع خارجی از موتوری به زبان Rust استفاده می‌کند.",
-    "ar": "اقرأ الكتب المحلية وروايات الويب في مكتبة واحدة. يستند تصميم NextReader إلى IReader ويستخدم محرّكًا بلغة Rust للتخزين والمصادر الخارجية."
+    "en": "Read local ebooks and web novels in one library. Omnira follows the design of IReader and uses a Rust engine for storage and external sources.",
+    "es": "Lee libros locales y novelas web en una sola biblioteca. Omnira sigue el diseño de IReader y usa un motor en Rust para el almacenamiento y las fuentes externas.",
+    "fa": "کتاب‌های محلی و رمان‌های وب را در یک کتابخانه بخوانید. طراحی Omnira بر پایهٔ IReader است و برای ذخیره‌سازی و منابع خارجی از موتوری به زبان Rust استفاده می‌کند.",
+    "ar": "اقرأ الكتب المحلية وروايات الويب في مكتبة واحدة. يستند تصميم Omnira إلى IReader ويستخدم محرّكًا بلغة Rust للتخزين والمصادر الخارجية."
   },
   "options.changelog": {
     "en": "Changelog",
@@ -348,10 +348,10 @@
     "ar": "حدّد أهدافًا يومية وأسبوعية وشهرية. تابع أيام القراءة المتتالية والشارات ونسّق الاقتباسات المحفوظة."
   },
   "options.backupChange": {
-    "en": "Lock the app or restrict adult content. Restore a NextReader .nrb archive or an older IReader backup.",
-    "es": "Bloquea la aplicación o restringe el contenido para adultos. Restaura un archivo .nrb de NextReader o una copia anterior de IReader.",
-    "fa": "برنامه را قفل یا محتوای بزرگسالان را محدود کنید. بایگانی ‎.nrb برنامهٔ NextReader یا نسخهٔ پشتیبان قدیمی IReader را بازیابی کنید.",
-    "ar": "اقفل التطبيق أو قيّد محتوى البالغين. استعد أرشيف NextReader بصيغة ‎.nrb أو نسخة احتياطية قديمة من IReader."
+    "en": "Lock the app or restrict adult content. Restore an Omnira .nrb archive or an older IReader backup.",
+    "es": "Bloquea la aplicación o restringe el contenido para adultos. Restaura un archivo .nrb de Omnira o una copia anterior de IReader.",
+    "fa": "برنامه را قفل یا محتوای بزرگسالان را محدود کنید. بایگانی ‎.nrb برنامهٔ Omnira یا نسخهٔ پشتیبان قدیمی IReader را بازیابی کنید.",
+    "ar": "اقفل التطبيق أو قيّد محتوى البالغين. استعد أرشيف Omnira بصيغة ‎.nrb أو نسخة احتياطية قديمة من IReader."
   },
   "options.addQuestion": {
     "en": "How do I add novel sources?",
@@ -360,10 +360,10 @@
     "ar": "كيف أضيف مصادر للروايات؟"
   },
   "options.addAnswer": {
-    "en": "NextReader has no built-in sources. In Sources, add an HTTPS repository index (index.json) or install a compiled .wasm file. Before installing, check the SHA-256 digest and review which sites the source can contact.",
-    "es": "NextReader no incluye fuentes. En Fuentes, añade el índice de un repositorio HTTPS (index.json) o instala un archivo .wasm compilado. Antes de instalar, comprueba el valor SHA-256 y revisa a qué sitios puede conectarse la fuente.",
-    "fa": "NextReader منبع داخلی ندارد. در بخش منابع، فهرست مخزن HTTPS ‏(index.json) را اضافه کنید یا فایل کامپایل‌شدهٔ ‎.wasm را نصب کنید. پیش از نصب، مقدار SHA-256 و سایت‌هایی را که منبع اجازهٔ ارتباط با آن‌ها دارد بررسی کنید.",
-    "ar": "لا يتضمّن NextReader مصادر مدمجة. في قسم المصادر، أضف فهرس مستودع عبر HTTPS ‏(index.json) أو ثبّت ملف ‎.wasm مُجمّعًا. قبل التثبيت، تحقّق من بصمة SHA-256 وراجع المواقع التي يُسمح للمصدر بالاتصال بها."
+    "en": "Omnira has no built-in sources. In Sources, add an HTTPS repository index (index.json) or install a compiled .wasm file. Before installing, check the SHA-256 digest and review which sites the source can contact.",
+    "es": "Omnira no incluye fuentes. En Fuentes, añade el índice de un repositorio HTTPS (index.json) o instala un archivo .wasm compilado. Antes de instalar, comprueba el valor SHA-256 y revisa a qué sitios puede conectarse la fuente.",
+    "fa": "Omnira منبع داخلی ندارد. در بخش منابع، فهرست مخزن HTTPS ‏(index.json) را اضافه کنید یا فایل کامپایل‌شدهٔ ‎.wasm را نصب کنید. پیش از نصب، مقدار SHA-256 و سایت‌هایی را که منبع اجازهٔ ارتباط با آن‌ها دارد بررسی کنید.",
+    "ar": "لا يتضمّن Omnira مصادر مدمجة. في قسم المصادر، أضف فهرس مستودع عبر HTTPS ‏(index.json) أو ثبّت ملف ‎.wasm مُجمّعًا. قبل التثبيت، تحقّق من بصمة SHA-256 وراجع المواقع التي يُسمح للمصدر بالاتصال بها."
   },
   "options.verifyQuestion": {
     "en": "What if a site asks me to verify in a browser?",
@@ -384,10 +384,10 @@
     "ar": "كيف أنقل مكتبة IReader؟"
   },
   "options.restoreAnswer": {
-    "en": "Under More, open Backup and restore. Choose Restore backup and select your IReader backup or NextReader .nrb file. Review the preview before applying. Older plugins are never run during import.",
-    "es": "En Más, abre Copia de seguridad y restauración. Elige Restaurar copia y selecciona tu copia de IReader o tu archivo .nrb de NextReader. Revisa la vista previa antes de confirmar. La importación no ejecuta complementos antiguos.",
-    "fa": "در بخش بیشتر، پشتیبان‌گیری و بازیابی را باز کنید. بازیابی نسخهٔ پشتیبان را بزنید و نسخهٔ IReader یا فایل ‎.nrb برنامهٔ NextReader را انتخاب کنید. پیش از تأیید، پیش‌نمایش را بررسی کنید. افزونه‌های قدیمی هنگام ورود داده‌ها اجرا نمی‌شوند.",
-    "ar": "من قسم المزيد افتح النسخ الاحتياطي والاستعادة. اختر استعادة نسخة احتياطية وحدّد نسخة IReader أو ملف NextReader بصيغة ‎.nrb. راجع المعاينة قبل التأكيد. لا تُشغَّل الإضافات القديمة أثناء الاستيراد."
+    "en": "Under More, open Backup and restore. Choose Restore backup and select your IReader backup or Omnira .nrb file. Review the preview before applying. Older plugins are never run during import.",
+    "es": "En Más, abre Copia de seguridad y restauración. Elige Restaurar copia y selecciona tu copia de IReader o tu archivo .nrb de Omnira. Revisa la vista previa antes de confirmar. La importación no ejecuta complementos antiguos.",
+    "fa": "در بخش بیشتر، پشتیبان‌گیری و بازیابی را باز کنید. بازیابی نسخهٔ پشتیبان را بزنید و نسخهٔ IReader یا فایل ‎.nrb برنامهٔ Omnira را انتخاب کنید. پیش از تأیید، پیش‌نمایش را بررسی کنید. افزونه‌های قدیمی هنگام ورود داده‌ها اجرا نمی‌شوند.",
+    "ar": "من قسم المزيد افتح النسخ الاحتياطي والاستعادة. اختر استعادة نسخة احتياطية وحدّد نسخة IReader أو ملف Omnira بصيغة ‎.nrb. راجع المعاينة قبل التأكيد. لا تُشغَّل الإضافات القديمة أثناء الاستيراد."
   },
   "options.translateQuestion": {
     "en": "How can I filter and translate chapters?",
@@ -414,16 +414,16 @@
     "ar": "اضغط على سماعة الرأس في القارئ لاختيار صوت أو ضبط السرعة أو تعيين مؤقت النوم. يستخدم إصدار الويب أصوات المتصفح، لذا أبقِ علامة التبويب مفتوحة. تحتاج بعض الأصوات إلى اتصال بالشبكة."
   },
   "options.storageQuestion": {
-    "en": "Where does NextReader keep my data on Windows?",
-    "es": "¿Dónde guarda mis datos NextReader en Windows?",
-    "fa": "‏NextReader داده‌هایم را در Windows کجا نگه می‌دارد؟",
-    "ar": "أين يحفظ NextReader بياناتي على Windows؟"
+    "en": "Where does Omnira keep my data on Windows?",
+    "es": "¿Dónde guarda mis datos Omnira en Windows?",
+    "fa": "‏Omnira داده‌هایم را در Windows کجا نگه می‌دارد؟",
+    "ar": "أين يحفظ Omnira بياناتي على Windows؟"
   },
   "options.storageAnswer": {
-    "en": "The library stays in the NextReader data folder. Windows protects the app’s credential vault with DPAPI for your user account. Exported .nrb backups are unencrypted and may include private notes. Keep them somewhere safe.",
-    "es": "La biblioteca se guarda en la carpeta de datos de NextReader. Windows protege las credenciales de la aplicación con DPAPI para tu cuenta de usuario. Las copias .nrb exportadas no se cifran y pueden contener notas privadas. Guárdalas en un lugar seguro.",
-    "fa": "کتابخانه در پوشهٔ داده‌های NextReader ذخیره می‌شود. Windows با DPAPI و حساب کاربری شما از خزانهٔ اطلاعات ورود برنامه محافظت می‌کند. نسخه‌های پشتیبان ‎.nrb رمزگذاری نمی‌شوند و ممکن است شامل یادداشت‌های خصوصی باشند. آن‌ها را در مکانی امن نگه دارید.",
-    "ar": "تُحفظ المكتبة في مجلد بيانات NextReader. يحمي Windows خزنة بيانات الاعتماد باستخدام DPAPI المرتبط بحسابك. نُسخ ‎.nrb المُصدّرة غير مشفّرة وقد تحتوي على ملاحظات خاصة. احفظها في مكان آمن."
+    "en": "Omnira keeps your library in the existing NextReader data folder. Windows protects the app’s credential vault with DPAPI for your user account. Exported .nrb backups are unencrypted and may include private notes. Keep them somewhere safe.",
+    "es": "Omnira conserva tu biblioteca en la carpeta de datos original de NextReader. Windows protege las credenciales de la aplicación con DPAPI para tu cuenta de usuario. Las copias .nrb exportadas no se cifran y pueden contener notas privadas. Guárdalas en un lugar seguro.",
+    "fa": "Omnira کتابخانه را در همان پوشهٔ داده‌های NextReader نگه می‌دارد. Windows با DPAPI و حساب کاربری شما از خزانهٔ اطلاعات ورود برنامه محافظت می‌کند. نسخه‌های پشتیبان ‎.nrb رمزگذاری نمی‌شوند و ممکن است شامل یادداشت‌های خصوصی باشند. آن‌ها را در مکانی امن نگه دارید.",
+    "ar": "يحتفظ Omnira بمكتبتك في مجلد بيانات NextReader نفسه. يحمي Windows خزنة بيانات الاعتماد باستخدام DPAPI المرتبط بحسابك. نُسخ ‎.nrb المُصدّرة غير مشفّرة وقد تحتوي على ملاحظات خاصة. احفظها في مكان آمن."
   },
   "options.tour": {
     "en": "Interactive Quick-Start Guide",
@@ -546,10 +546,10 @@
     "ar": "قد تستخدم التنزيلات بيانات الجوّال"
   },
   "options.transferLimits": {
-    "en": "NextReader does not check Wi-Fi, charging or battery level before downloading. Pause downloads before leaving Wi-Fi.",
-    "es": "NextReader no comprueba la conexión wifi, la carga ni el nivel de batería. Pausa las descargas antes de desconectarte del wifi.",
-    "fa": "NextReader پیش از دانلود، اتصال وای‌فای، وضعیت شارژ یا میزان باتری را بررسی نمی‌کند. پیش از قطع وای‌فای، دانلودها را موقتاً متوقف کنید.",
-    "ar": "لا يتحقق NextReader من اتصال واي فاي أو الشحن أو مستوى البطارية قبل التنزيل. أوقف التنزيلات مؤقتًا قبل قطع اتصال واي فاي."
+    "en": "Omnira does not check Wi-Fi, charging or battery level before downloading. Pause downloads before leaving Wi-Fi.",
+    "es": "Omnira no comprueba la conexión wifi, la carga ni el nivel de batería. Pausa las descargas antes de desconectarte del wifi.",
+    "fa": "Omnira پیش از دانلود، اتصال وای‌فای، وضعیت شارژ یا میزان باتری را بررسی نمی‌کند. پیش از قطع وای‌فای، دانلودها را موقتاً متوقف کنید.",
+    "ar": "لا يتحقق Omnira من اتصال واي فاي أو الشحن أو مستوى البطارية قبل التنزيل. أوقف التنزيلات مؤقتًا قبل قطع اتصال واي فاي."
   },
   "options.webTransferLimits": {
     "en": "The server downloads chapters using its own connection. It does not check Wi-Fi, charging or battery level. Reading online also uses your device’s connection.",
@@ -558,10 +558,10 @@
     "ar": "ينزّل الخادم الفصول عبر اتصاله الخاص دون التحقق من واي فاي أو الشحن أو مستوى البطارية. تستخدم القراءة عبر الإنترنت اتصال جهازك أيضًا."
   },
   "options.manualTransfers": {
-    "en": "Check for updates manually. Keep NextReader or its server running and resume interrupted transfers in Downloads.",
-    "es": "Busca actualizaciones manualmente. Mantén NextReader o el servidor en ejecución y reanuda las transferencias interrumpidas en Descargas.",
-    "fa": "به‌روزرسانی‌ها را دستی بررسی کنید. NextReader یا سرور آن را باز نگه دارید و انتقال‌های قطع‌شده را از بخش دانلودها ادامه دهید.",
-    "ar": "تحقّق من التحديثات يدويًا. أبقِ NextReader أو خادمه قيد التشغيل واستأنف عمليات النقل المنقطعة من قسم التنزيلات."
+    "en": "Check for updates manually. Keep Omnira or its server running and resume interrupted transfers in Downloads.",
+    "es": "Busca actualizaciones manualmente. Mantén Omnira o el servidor en ejecución y reanuda las transferencias interrumpidas en Descargas.",
+    "fa": "به‌روزرسانی‌ها را دستی بررسی کنید. Omnira یا سرور آن را باز نگه دارید و انتقال‌های قطع‌شده را از بخش دانلودها ادامه دهید.",
+    "ar": "تحقّق من التحديثات يدويًا. أبقِ Omnira أو خادمه قيد التشغيل واستأنف عمليات النقل المنقطعة من قسم التنزيلات."
   },
   "options.alertLimits": {
     "en": "Download and new chapter alerts are unavailable. Saved quiet hours and playback preferences do not change system notifications.",

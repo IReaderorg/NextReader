@@ -10,7 +10,7 @@ void main() {
       registerAssetLicenses();
       registerAssetLicenses();
       final expected = {
-        'IReader translations': 'NextReader interface translations',
+        'IReader translations': 'Omnira interface translations',
         'IReader': '1773288d520e6e45fbd0f71abe347c12f1f5a4a8',
         'Iris UI Kit': 'Markus-Q',
         'Roboto': 'Copyright 2011 Google Inc.',

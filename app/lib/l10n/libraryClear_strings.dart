@@ -24,7 +24,7 @@ extension LibraryClearStrings on AppStrings {
   );
   String get libraryClearWeb => _text(
     'libraryClear.web',
-    'Choose the .nrb file you just saved. Your browser will send this unencrypted file to the connected NextReader server for comparison and again if you confirm clearing. Continue only if you trust this server.',
+    'Choose the .nrb file you just saved. Your browser will send this unencrypted file to the connected Omnira server for comparison and again if you confirm clearing. Continue only if you trust this server.',
   );
   String libraryClearCounts(int books, int archived, int chapters) => _text(
     'libraryClear.counts',

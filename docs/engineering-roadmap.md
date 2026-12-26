@@ -1,4 +1,4 @@
-# NextReader engineering roadmap
+# Omnira engineering roadmap
 
 [Architecture](../ARCHITECTURE.md) identifies owners. [Migration](../MIGRATION.md) tracks product parity. This roadmap records longer-term priorities and how to verify them. A planned capability belongs in [parity](../PARITY.md) only after testing its actual workflow.
 

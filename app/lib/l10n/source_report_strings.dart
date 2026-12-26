@@ -9,7 +9,7 @@ extension SourceReportStrings on AppStrings {
     'Diagnostics, origins, SHA-256 and reinstall',
   );
   String get sourceReportHeading =>
-      _text('sourceReport.heading', 'NextReader WASM Source Report');
+      _text('sourceReport.heading', 'Omnira WASM Source Report');
   String sourceReportId(String id) => _text('sourceReport.id', 'ID: {0}', [id]);
   String sourceReportVersion(int version) =>
       _text('sourceReport.version', 'Version: {0}', [version]);

@@ -496,7 +496,7 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: AboutPage()));
     await tester.pumpAndSettle();
 
-    expect(find.text('About NextReader'), findsOneWidget);
+    expect(find.text('About Omnira'), findsOneWidget);
     expect(find.text('Changelog'), findsOneWidget);
     expect(find.text('Help & FAQ'), findsOneWidget);
     expect(find.text('Open-source licenses'), findsOneWidget);

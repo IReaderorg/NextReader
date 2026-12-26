@@ -2,7 +2,7 @@ part of 'app_strings.dart';
 
 extension PlaygroundStrings on AppStrings {
   String get playgroundTitle =>
-      _text('playground.title', 'NextReader Playground');
+      _text('playground.title', 'Omnira Playground');
   String get playgroundCatalog =>
       _text('playground.catalog', 'Component catalog');
   String get playgroundOptions =>

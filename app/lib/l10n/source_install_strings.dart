@@ -5,7 +5,7 @@ extension SourceInstallStrings on AppStrings {
       _text('sourceInstall.title', 'Add external source');
   String get sourceInstallIntro => _text(
     'sourceInstall.intro',
-    'NextReader has no built-in sources. Enter the HTTPS address of a repository index (index.json) or choose a compiled Rust .wasm file.',
+    'Omnira has no built-in sources. Enter the HTTPS address of a repository index (index.json) or choose a compiled Rust .wasm file.',
   );
   String get sourceInstallUrl =>
       _text('sourceInstall.url', 'Repository HTTPS URL (index.json)');
@@ -67,7 +67,7 @@ extension SourceInstallStrings on AppStrings {
   );
   String get sourceInstallInspectFailed => _text(
     'sourceInstall.inspectFailed',
-    'Could not open this .wasm file. Choose a compiled source compatible with NextReader.',
+    'Could not open this .wasm file. Choose a compiled source compatible with Omnira.',
   );
   String get sourceInstallNeedsOrigins => _text(
     'sourceInstall.needsOrigins',

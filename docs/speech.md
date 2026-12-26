@@ -26,9 +26,9 @@ Opening the player uses exactly the words displayed in the reader, including an 
 
 On Android, open **TTS Settings** and **Select Voice** before playing to browse the device’s speech engines. Search by name or language, filter by locale, or limit the list to voices marked offline. Browsing a different engine uses a short-lived silent client and leaves the current selection unchanged. When an engine advertises an installer, **Download** opens its voice-data installer. Refresh the list after returning.
 
-Android reports network requirements and installation status through [Voice](https://developer.android.com/reference/android/speech/tts/Voice). NextReader prefers an installed offline voice in the default locale. Selecting a network voice requires confirmation for that specific engine and voice. The choice applies to subsequent chapters until the voice or engine changes. The app cannot verify what a third-party engine does internally. Only use an engine you trust. Install a local voice if the default engine cannot offer one.
+Android reports network requirements and installation status through [Voice](https://developer.android.com/reference/android/speech/tts/Voice). Omnira prefers an installed offline voice in the default locale. Selecting a network voice requires confirmation for that specific engine and voice. The choice applies to subsequent chapters until the voice or engine changes. The app cannot verify what a third-party engine does internally. Only use an engine you trust. Install a local voice if the default engine cannot offer one.
 
-Windows uses the same searchable picker with [installed Windows voices and language tags](https://learn.microsoft.com/en-us/uwp/api/windows.media.speechsynthesis.voiceinformation). The app must remain open. Web and WebView2 use the browser’s available speech voices. Some voices require network access. The browser tab must stay open and the browser may suspend playback or delay timers in the background. NextReader includes no bundled neural models or remote speech service credentials.
+Windows uses the same searchable picker with [installed Windows voices and language tags](https://learn.microsoft.com/en-us/uwp/api/windows.media.speechsynthesis.voiceinformation). The app must remain open. Web and WebView2 use the browser’s available speech voices. Some voices require network access. The browser tab must stay open and the browser may suspend playback or delay timers in the background. Omnira includes no bundled neural models or remote speech service credentials.
 
 ## Optional speech servers
 
@@ -36,7 +36,7 @@ The initial selection uses device or browser voices. Open **TTS Settings** while
 
 Open **Audio Studio** to save an engine profile in the current library. Tap a profile to make it the default for future sessions. Selecting **System Default** restores device or browser voices and keeps your profiles. Removing a selected profile also restores the system default. A competing edit in a different window must be reviewed before a new save.
 
-Only choose a service you run or trust. NextReader accepts an HTTPS origin with an optional port or an HTTP loopback address where device policy permits it. On native Android, `localhost` refers to the phone. In a browser it refers to the machine running the NextReader server. Credentials, access keys, queries and redirects are unsupported.
+Only choose a service you run or trust. Omnira accepts an HTTPS origin with an optional port or an HTTP loopback address where device policy permits it. On native Android, `localhost` refers to the phone. In a browser it refers to the machine running the Omnira server. Credentials, access keys, queries and redirects are unsupported.
 
 Saving a choice sends nothing to the voice provider. **Test synthesis** shows the destination and requests permission to send the sample. It reports the audio format and duration. Testing a sample does not grant access to any book.
 
@@ -44,23 +44,23 @@ Saving a choice sends nothing to the voice provider. **Test synthesis** shows th
 
 ### Piper and Kokoro
 
-Piper HTTP receives a JSON `text` field at `/` and an optional `voice` name. For Kokoro and other OpenAI-compatible servers, enter a model, voice and speed from 0.25 to 4.0. NextReader requests WAV audio from `/v1/audio/speech`.
+Piper HTTP receives a JSON `text` field at `/` and an optional `voice` name. For Kokoro and other OpenAI-compatible servers, enter a model, voice and speed from 0.25 to 4.0. Omnira requests WAV audio from `/v1/audio/speech`.
 
 ### Coqui
 
-NextReader submits a form to [Coqui’s `/api/tts` endpoint](https://coqui-tts.readthedocs.io/en/latest/server.html). The app supplies the `text` field. Use the optional `speaker_id` and `language_id` fields only if your model requires them. You can use your own offline model through a local server.
+Omnira submits a form to [Coqui’s `/api/tts` endpoint](https://coqui-tts.readthedocs.io/en/latest/server.html). The app supplies the `text` field. Use the optional `speaker_id` and `language_id` fields only if your model requires them. You can use your own offline model through a local server.
 
 ### Gradio
 
-Enter the API name and an ordered JSON array of inputs. Include `"{text}"` exactly once. For example, `["{text}", "en", 1.0]` suits an endpoint that accepts text, language and speed in that order. Use only strings, numbers, booleans and nulls. Pick the zero-based audio output index. NextReader submits to [Gradio’s call API](https://github.com/gradio-app/gradio/blob/main/gradio/routes.py) at `/gradio_api/call/{name}`. Enable **Legacy Gradio endpoint** only for servers using [`/call/{name}`](https://github.com/gradio-app/gradio/blob/main/guides/09_gradio-clients-and-lite/03_querying-gradio-apps-with-curl.md). The server must return an event ID, a complete event with an array of outputs and a same-origin Gradio audio file. NextReader never probes other endpoints when a request fails.
+Enter the API name and an ordered JSON array of inputs. Include `"{text}"` exactly once. For example, `["{text}", "en", 1.0]` suits an endpoint that accepts text, language and speed in that order. Use only strings, numbers, booleans and nulls. Pick the zero-based audio output index. Omnira submits to [Gradio’s call API](https://github.com/gradio-app/gradio/blob/main/gradio/routes.py) at `/gradio_api/call/{name}`. Enable **Legacy Gradio endpoint** only for servers using [`/call/{name}`](https://github.com/gradio-app/gradio/blob/main/guides/09_gradio-clients-and-lite/03_querying-gradio-apps-with-curl.md). The server must return an event ID, a complete event with an array of outputs and a same-origin Gradio audio file. Omnira never probes other endpoints when a request fails.
 
 ### Limits and playback
 
-The app accepts uncompressed 16-bit PCM WAV, mono or stereo at 8–96 kHz, up to 6 MiB and 90 seconds per passage. A synthesis request times out after 45 seconds, including all Gradio stages. Samples and playback requests share the 320-unit limit. Audio stays in memory. Pausing, seeking and resuming can repeat a short passage, and slow servers can introduce gaps. Speed works on Android, Windows and the web. Android also supports pitch for server audio. Windows and browser pitch controls apply to system voices. If the Flutter session or server becomes unavailable, playback stops. NextReader does not forward the text to another provider.
+The app accepts uncompressed 16-bit PCM WAV, mono or stereo at 8–96 kHz, up to 6 MiB and 90 seconds per passage. A synthesis request times out after 45 seconds, including all Gradio stages. Samples and playback requests share the 320-unit limit. Audio stays in memory. Pausing, seeking and resuming can repeat a short passage, and slow servers can introduce gaps. Speed works on Android, Windows and the web. Android also supports pitch for server audio. Windows and browser pitch controls apply to system voices. If the Flutter session or server becomes unavailable, playback stops. Omnira does not forward the text to another provider.
 
 Before playback, Rust checks the WAV structure against the actual payload length. The audio data must be the final chunk. The parser accepts at most 64 chunks and a data header beginning within the first 64 KiB.
 
-Web and WebView2 send each request through the configured NextReader server. For long paragraphs the server computes safe passage boundaries once. Web Audio plays the validated WAV in the current tab. The browser checks that audio output is available before it sends text for synthesis. If playback fails, open the player and choose **Play** to authorize a new session.
+Web and WebView2 send each request through the configured Omnira server. For long paragraphs the server computes safe passage boundaries once. Web Audio plays the validated WAV in the current tab. The browser checks that audio output is available before it sends text for synthesis. If playback fails, open the player and choose **Play** to authorize a new session.
 
 ## State and ownership
 

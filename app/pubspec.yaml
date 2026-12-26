@@ -1,5 +1,5 @@
 name: nextreader
-description: NextReader for novels and ebooks.
+description: Omnira for novels, ebooks and illustrated stories.
 publish_to: none
 version: 0.1.0+1
 
@@ -27,7 +27,7 @@ dependencies:
   shared_preferences_platform_interface: ^2.4.2
   url_launcher: ^6.3.3
 
-# Route Windows secure storage to NextReader's native Win32 DPAPI runner channel
+# Route Windows secure storage to Omnira's native Win32 DPAPI runner channel
 # (`app/windows/runner/vault_plugin.cpp`) instead of the upstream C++ ATL plugin.
 dependency_overrides:
   flutter_secure_storage_windows:

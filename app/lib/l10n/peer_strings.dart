@@ -8,7 +8,7 @@ extension PeerStrings on AppStrings {
   );
   String get peerEnable => _text(
     'peer.enable',
-    'Connect two installed NextReader apps on a trusted local network. Sharing starts only when you choose Send and tap Start.',
+    'Connect two installed Omnira apps on a trusted local network. Sharing starts only when you choose Send and tap Start.',
   );
   String get peerSend => _text('peer.send', 'Send');
   String get peerReceive => _text('peer.receive', 'Receive');

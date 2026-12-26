@@ -114,10 +114,10 @@
     "ar": "مصادر WASM والنسخ الاحتياطي والترجمة والنطق"
   },
   "diagnostics.about": {
-    "en": "NextReader {0} · Changelog & licenses",
-    "es": "NextReader {0} · Cambios y licencias",
-    "fa": "NextReader {0} · تغییرات و مجوزها",
-    "ar": "NextReader {0} · التغييرات والتراخيص"
+    "en": "Omnira {0} · Changelog & licenses",
+    "es": "Omnira {0} · Cambios y licencias",
+    "fa": "Omnira {0} · تغییرات و مجوزها",
+    "ar": "Omnira {0} · التغييرات والتراخيص"
   },
   "diagnostics.title": {
     "en": "Diagnostics",
@@ -132,10 +132,10 @@
     "ar": "بيئة التشغيل وسلامة المكتبة وتقرير قابل للنسخ"
   },
   "diagnostics.report": {
-    "en": "NextReader Diagnostics",
-    "es": "Diagnóstico de NextReader",
-    "fa": "گزارش عیب‌یابی NextReader",
-    "ar": "تشخيص NextReader"
+    "en": "Omnira Diagnostics",
+    "es": "Diagnóstico de Omnira",
+    "fa": "گزارش عیب‌یابی Omnira",
+    "ar": "تشخيص Omnira"
   },
   "diagnostics.refresh": {
     "en": "Refresh diagnostics",
@@ -378,10 +378,10 @@
     "ar": "الإصدار المثبّت"
   },
   "diagnostics.version": {
-    "en": "NextReader v{0}",
-    "es": "NextReader v{0}",
-    "fa": "NextReader نسخهٔ {0}",
-    "ar": "NextReader الإصدار {0}"
+    "en": "Omnira v{0}",
+    "es": "Omnira v{0}",
+    "fa": "Omnira نسخهٔ {0}",
+    "ar": "Omnira الإصدار {0}"
   },
   "diagnostics.release": {
     "en": "This build has no online update feed.",
