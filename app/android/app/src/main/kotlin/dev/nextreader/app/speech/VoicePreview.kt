@@ -1,10 +1,15 @@
 package dev.nextreader.app.speech
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import androidx.core.content.ContextCompat
 import androidx.media3.common.util.UnstableApi
 import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.LinkedBlockingQueue
@@ -65,7 +70,12 @@ internal class VoicePreview private constructor(
     private var initialized = false
     @Volatile private var closed = false
     @Volatile private var sample: String? = text
-    private var client: PreviewEngine? = null // worker only
+    private var client: TextToSpeech? = null // worker only
+    private val outputChange = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) cancel()
+        }
+    }
 
     private fun dispatch(operation: () -> Unit) {
         if (closed) return
@@ -81,11 +91,21 @@ internal class VoicePreview private constructor(
     }
 
     private fun open() {
+        // The speech service need not be running. A disconnect while this
+        // engine is loading must also cancel the pending sample.
+        try {
+            ContextCompat.registerReceiver(
+                context, outputChange, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        } catch (_: RuntimeException) {
+            return finish(null)
+        }
         main.postDelayed(timeout, 60_000L)
         dispatch {
             check(engine in context.speechEngines())
             if (!closed) {
-                client = PreviewEngine(context, engine) { status ->
+                client = context.speechClient(engine) { status ->
                     // onInit may run before the constructor returns. Queue
                     // preparation behind construction on the same worker.
                     main.post { ready(status) }
@@ -100,7 +120,7 @@ internal class VoicePreview private constructor(
         if (status != TextToSpeech.SUCCESS) return finish(null)
         dispatch {
             val tts = checkNotNull(client)
-            check(!tts.fellBack && engine in context.speechEngines())
+            check(tts.matchesEngine(engine) && engine in context.speechEngines())
             val target = tts.voices.orEmpty().singleOrNull { it.name == expected.id }
             check(target != null && expected.matches(target.describe()))
             check(tts.setVoice(target) == TextToSpeech.SUCCESS)
@@ -116,7 +136,7 @@ internal class VoicePreview private constructor(
         if (!audio.acquire()) return finish(null)
         dispatch {
             val tts = checkNotNull(client)
-            check(expected.matches(tts.voice?.describe()) && !tts.fellBack)
+            check(expected.matches(tts.voice?.describe()) && tts.matchesEngine(engine))
             val text = sample ?: return@dispatch
             sample = null
             if (!closed) {
@@ -147,6 +167,7 @@ internal class VoicePreview private constructor(
         reply = null
         sample = null
         main.removeCallbacks(timeout)
+        runCatching { context.unregisterReceiver(outputChange) }
         if (SpeechHost.preview === this) SpeechHost.preview = null
         audio.abandon()
         worker.execute {
@@ -157,22 +178,5 @@ internal class VoicePreview private constructor(
         }
         if (completed == null) result.error("speech_unavailable", null, null)
         else result.success(completed)
-    }
-}
-
-/** Android can consult the default engine if the requested package fails
- * to bind. Reject that client even if another engine exposes the same voice.
- * The lookup may happen inside the superclass constructor. */
-private class PreviewEngine(
-    context: Context,
-    engine: String,
-    listener: TextToSpeech.OnInitListener,
-) : TextToSpeech(context, listener, engine) {
-    @Volatile private lateinit var fallback: Unit
-    val fellBack get() = ::fallback.isInitialized
-
-    override fun getDefaultEngine(): String? {
-        fallback = Unit
-        return null
     }
 }

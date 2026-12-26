@@ -6,6 +6,31 @@ import org.junit.Test
 
 class SpeechProtocolTest {
     @Test
+    fun explicitEngineCannotUseTheDefaultOrAnotherClientWithTheSameVoice() {
+        val requested = "test.engine"
+        assertEquals(true, acceptsSpeechClient("", null, fellBack = false))
+        assertEquals(true, acceptsSpeechClient(requested, requested, fellBack = false))
+        assertEquals(false, acceptsSpeechClient(requested, requested, fellBack = true))
+        assertEquals(false, acceptsSpeechClient(requested, null, fellBack = false))
+        assertEquals(false, acceptsSpeechClient(requested, "other.engine", fellBack = false))
+        assertEquals(false, acceptsSpeechClient("", requested, fellBack = false))
+    }
+
+    @Test
+    fun privatePlaybackRedactsOnlyTheExternalTitle() {
+        val args = mapOf("id" to "a", "title" to "Book · Chapter", "text" to "By sea.")
+        val regular = Chapter.from(args)
+        val privateChapter = Chapter.from(args + ("remember" to false))
+        assertEquals(regular.title, regular.mediaTitle)
+        assertEquals("Omnira", privateChapter.mediaTitle)
+        val session = PlaybackSession(privateChapter)
+        assertEquals(regular.id, session.snapshot()["id"])
+        assertEquals(regular.title, session.snapshot()["title"])
+        assertEquals(false, session.canSavePosition)
+        assertEquals("Omnira", session.replace("a", privateChapter.copy(id = "b"))?.chapter?.mediaTitle)
+    }
+
+    @Test
     fun aBoundVoiceMustKeepItsInstalledIdentityLanguageAndNetworkRequirement() {
         val selected = DeviceVoice("local", "en-US", "English", online = false)
         assertEquals(true, selected.matches(selected.copy(language = "Inglés")))

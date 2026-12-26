@@ -26,6 +26,7 @@ internal class SpeechPlayer(
     ).build()
     private var commands = defaults
     private var chapterId: String? = null
+    private var mediaTitle: String? = null
     private var window: SpeechQueue.ParagraphWindow? = null
     private var items: List<MediaItemData> = emptyList()
     private var status: String = "idle"
@@ -36,9 +37,9 @@ internal class SpeechPlayer(
         val target = playback?.window
         if (chapter == null || target == null) {
             items = emptyList()
-        } else if (chapter.id != chapterId || target != window) {
+        } else if (chapter.id != chapterId || chapter.mediaTitle != mediaTitle || target != window) {
             val metadata = MediaMetadata.Builder()
-                .setTitle(chapter.title)
+                .setTitle(chapter.mediaTitle)
                 .setArtist("Omnira")
                 .setMediaType(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER)
                 .build()
@@ -54,6 +55,7 @@ internal class SpeechPlayer(
             }
         }
         chapterId = chapter?.id
+        mediaTitle = chapter?.mediaTitle
         window = target
         commands = defaults.buildUpon().apply {
             if (playback?.canPrevious == true) {

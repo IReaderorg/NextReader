@@ -221,12 +221,12 @@ class SpeechService : MediaSessionService() {
         val token = ++generation
         main.postDelayed(timeout, 15_000)
         try {
-            val selected = SpeechHost.options.engine.ifEmpty { null }
-            if (selected != null && selected !in applicationContext.speechEngines()) {
+            val selected = SpeechHost.options.engine
+            if (selected.isNotEmpty() && selected !in applicationContext.speechEngines()) {
                 end("This speech engine was removed. Select another voice.")
                 return
             }
-            engine = TextToSpeech(applicationContext, { status ->
+            engine = applicationContext.speechClient(selected) { status ->
                 main.post {
                     if (ownsSession && token == generation && playback != null) {
                         try {
@@ -236,7 +236,7 @@ class SpeechService : MediaSessionService() {
                         }
                     }
                 }
-            }, selected)
+            }
         } catch (_: RuntimeException) {
             end("No Android speech engine is available.")
         }
@@ -452,7 +452,8 @@ class SpeechService : MediaSessionService() {
             return
         }
         val result = runCatching {
-            engine?.speak(part.text, TextToSpeech.QUEUE_FLUSH, null, part.id)
+            engine?.takeIf { it.matchesEngine(SpeechHost.options.engine) }
+                ?.speak(part.text, TextToSpeech.QUEUE_FLUSH, null, part.id)
         }.getOrNull()
         if (result != TextToSpeech.SUCCESS) {
             end("Android could not speak this text. Check the selected voice.")

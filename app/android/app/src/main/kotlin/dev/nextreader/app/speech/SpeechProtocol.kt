@@ -14,6 +14,8 @@ internal data class Chapter(
     val localOnly: Boolean = false,
 ) {
     val storageBook = if (slot.isEmpty()) book else ListeningPositions.currentBook(book)
+    // The local controls still need the exact title. Only Media3 uses this value.
+    val mediaTitle get() = if (remember) title else "Omnira"
 
     companion object {
         fun from(args: Map<*, *>): Chapter {
@@ -43,6 +45,11 @@ internal data class Chapter(
         }
     }
 }
+
+/** A voice name alone cannot identify its provider. Only an unbound
+ * preference may use Android's default client. */
+internal fun acceptsSpeechClient(requested: String, explicit: String?, fellBack: Boolean): Boolean =
+    !fellBack && (if (requested.isEmpty()) explicit == null else explicit == requested)
 
 internal data class DeviceVoice(
     val id: String,
