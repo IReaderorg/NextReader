@@ -13,11 +13,14 @@ class PlaybackBar extends StatelessWidget {
     required this.toggle,
     required this.previousChapter,
     required this.nextChapter,
+    this.previousChapterTitle,
+    this.nextChapterTitle,
     required this.previousParagraph,
     required this.nextParagraph,
     required this.settings,
   });
   final String label;
+  final String? previousChapterTitle, nextChapterTitle;
   final bool playing;
   final VoidCallback? toggle,
       previousChapter,
@@ -29,8 +32,15 @@ class PlaybackBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    String destination(String action, String? title) =>
+        title == null || title.trim().isEmpty
+        ? action
+        : strings.readerOptionValue(action, title);
     final style = IconButton.styleFrom(
       minimumSize: const Size.square(Space.target),
+      padding: EdgeInsets.zero,
+      visualDensity: VisualDensity.standard,
     );
     Widget button(
       String label,
@@ -40,20 +50,20 @@ class PlaybackBar extends StatelessWidget {
     ) => IconButton(
       tooltip: label,
       style: style,
-      icon: Icon(icon),
+      icon: Icon(icon, textDirection: TextDirection.ltr),
       iconSize: size,
       onPressed: onTap,
     );
     final back = button(
-      strings.previousChapter,
-      Icons.fast_rewind_rounded,
+      destination(strings.previousChapter, previousChapterTitle),
+      rtl ? Icons.fast_forward_rounded : Icons.fast_rewind_rounded,
       24,
       previousChapter,
     );
     final transport = [
       button(
         strings.previousParagraph,
-        Icons.skip_previous_rounded,
+        rtl ? Icons.skip_next_rounded : Icons.skip_previous_rounded,
         28,
         previousParagraph,
       ),
@@ -66,14 +76,14 @@ class PlaybackBar extends StatelessWidget {
       ),
       button(
         strings.nextParagraph,
-        Icons.skip_next_rounded,
+        rtl ? Icons.skip_previous_rounded : Icons.skip_next_rounded,
         28,
         nextParagraph,
       ),
     ];
     final forward = button(
-      strings.nextChapter,
-      Icons.fast_forward_rounded,
+      destination(strings.nextChapter, nextChapterTitle),
+      rtl ? Icons.fast_rewind_rounded : Icons.fast_forward_rounded,
       24,
       nextChapter,
     );
@@ -91,19 +101,25 @@ class PlaybackBar extends StatelessWidget {
         children: buttons,
       ),
     );
+    final paragraphControls = Material(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      shape: const StadiumBorder(),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: transport,
+      ),
+    );
     return ReadingBottomBar(
       child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: Space.sm,
-          vertical: Space.xs,
-        ),
+        padding: const EdgeInsets.symmetric(vertical: Space.xs),
         child: LayoutBuilder(
           builder: (context, box) => box.maxWidth >= Space.target * 6
-              ? row([back, ...transport, forward, configure])
+              ? row([back, paragraphControls, forward, configure])
               : Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    row(transport),
+                    paragraphControls,
                     row([back, configure, forward]),
                   ],
                 ),

@@ -664,9 +664,17 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     };
 
     void toggleControls() => setState(() => _fullscreen = !_fullscreen);
+    final chapterCursor = _jumpTarget ?? _controls.offset;
     VoidCallback? jump(int direction) {
-      final target = (_jumpTarget ?? _controls.offset) + direction;
+      final target = chapterCursor + direction;
       return _canSelect(target) ? () => _selectChapter(target) : null;
+    }
+
+    String? destinationTitle(int direction) {
+      if (book == null) return null;
+      final index = book.index + chapterCursor + direction;
+      if (index < 0 || index >= book.chapters.length) return null;
+      return book.chapters[index].title;
     }
 
     VoidCallback? step(bool forward) {
@@ -677,6 +685,17 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     final title = book == null
         ? _controls.selected.title
         : book.chapters[book.index + _controls.offset].title;
+    final availableWidth =
+        MediaQuery.sizeOf(context).width - MediaQuery.paddingOf(context).horizontal;
+    final titleWidth = MediaQuery.textScalerOf(context).scale(16) * 10;
+    final compact = book != null && availableWidth < 56 + 4 * 48 + titleWidth;
+    final translateIcon = Icon(
+      Icons.translate_rounded,
+      color: _controls.translated ? theme.colorScheme.primary : null,
+    );
+    void translate() =>
+        unawaited(_run(() => _textVersion(translated: true, request: true)));
+
     return PopScope<void>(
       onPopInvokedWithResult: (popped, _) {
         if (!popped || _leaving) return;
@@ -784,11 +803,15 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
             : AppBar(
                 leading: const BackButton(),
                 titleSpacing: 0,
-                title: Text(
-                  title,
-                  style: theme.textTheme.titleMedium,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                title: Tooltip(
+                  message: title,
+                  excludeFromSemantics: true,
+                  child: Text(
+                    title,
+                    style: theme.textTheme.titleMedium,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
                 actions: [
                   if (book != null)
@@ -797,26 +820,39 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                       tooltip: labels.content,
                       onPressed: () => _scaffold.currentState?.openDrawer(),
                     ),
-                  IconButton(
-                    icon: const Icon(Icons.fullscreen_rounded),
-                    tooltip: labels.fullscreen,
-                    onPressed: toggleControls,
-                  ),
-                  if (book != null)
-                    IconButton(
-                      icon: Icon(
-                        Icons.translate_rounded,
-                        color: _controls.translated
-                            ? theme.colorScheme.primary
-                            : null,
+                  if (compact)
+                    MenuAnchor(
+                      menuChildren: [
+                        MenuItemButton(
+                          leadingIcon: const Icon(Icons.fullscreen_rounded),
+                          onPressed: toggleControls,
+                          child: Text(labels.fullscreen),
+                        ),
+                        MenuItemButton(
+                          leadingIcon: translateIcon,
+                          onPressed: awaiting ? null : translate,
+                          child: Text(labels.translateChapter),
+                        ),
+                      ],
+                      builder: (context, controller, _) => IconButton(
+                        tooltip: labels.more,
+                        icon: const Icon(Icons.more_vert),
+                        onPressed: () => controller.isOpen
+                            ? controller.close()
+                            : controller.open(),
                       ),
+                    )
+                  else
+                    IconButton(
+                      icon: const Icon(Icons.fullscreen_rounded),
+                      tooltip: labels.fullscreen,
+                      onPressed: toggleControls,
+                    ),
+                  if (book != null && !compact)
+                    IconButton(
+                      icon: translateIcon,
                       tooltip: labels.translateChapter,
-                      onPressed: awaiting
-                          ? null
-                          : () => _run(
-                              () =>
-                                  _textVersion(translated: true, request: true),
-                            ),
+                      onPressed: awaiting ? null : translate,
                     ),
                   SleepTimerTile(
                     minutes: state.minutes,
@@ -898,6 +934,8 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                 toggle: awaiting ? null : () => _run(_toggle),
                 previousChapter: jump(-1),
                 nextChapter: jump(1),
+                previousChapterTitle: destinationTitle(-1),
+                nextChapterTitle: destinationTitle(1),
                 previousParagraph: step(false),
                 nextParagraph: step(true),
                 settings: () => _scaffold.currentState?.openEndDrawer(),

@@ -1,4 +1,6 @@
 import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/rendering.dart' show ScrollDirection;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart';
@@ -53,6 +55,7 @@ class ListeningText extends StatefulWidget {
 class _ListeningTextState extends State<ListeningText> {
   ChapterBody? _body;
   Offset? _down;
+  bool _browsing = false;
 
   @override
   void didChangeDependencies() {
@@ -63,6 +66,12 @@ class _ListeningTextState extends State<ListeningText> {
   @override
   void didUpdateWidget(ListeningText oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.passages.text != oldWidget.passages.text ||
+        widget.followSpeech != oldWidget.followSpeech ||
+        widget.paged != oldWidget.paged) {
+      _browsing = false;
+      _body = null;
+    }
     if (((widget.highlight || widget.followSpeech) &&
             widget.focus != oldWidget.focus) ||
         widget.passages != oldWidget.passages ||
@@ -73,10 +82,38 @@ class _ListeningTextState extends State<ListeningText> {
     }
   }
 
+  bool _onScroll(ScrollNotification event) {
+    if (_browsing || !widget.followSpeech || event.depth != 0) return false;
+    // The reader's scrollbar uses jumpTo while dragging. The shared text
+    // reveal also uses jumpTo, but only from a post-frame callback.
+    final manual = event is UserScrollNotification &&
+            event.direction != ScrollDirection.idle ||
+        event is ScrollUpdateNotification &&
+            (event.dragDetails != null ||
+                (_down != null &&
+                    SchedulerBinding.instance.schedulerPhase ==
+                        SchedulerPhase.idle));
+    if (manual) _setBrowsing(true);
+    return false;
+  }
+
+  void _setBrowsing(bool value) {
+    if (_browsing == value) return;
+    setState(() {
+      _browsing = value;
+      _body = null;
+    });
+  }
+
+  void _seek(int offset) {
+    _setBrowsing(false);
+    widget.onSeek(offset);
+  }
+
   void _seekParagraph(int offset) {
     if (widget.fullscreen || !widget.canSeek) return;
     final target = widget.passages.atOrNear(offset);
-    if (target != null) widget.onSeek(target.start);
+    if (target != null) _seek(target.start);
   }
 
   ChapterBody _content(BuildContext context) {
@@ -89,7 +126,7 @@ class _ListeningTextState extends State<ListeningText> {
       focus: range == null
           ? null
           : TextRange(start: range.start, end: range.end),
-      followFocus: widget.followSpeech,
+      followFocus: widget.followSpeech && !_browsing,
       focusStyle: widget.highlight ? mark : null,
       onTapOffset: _seekParagraph,
     );
@@ -135,20 +172,43 @@ class _ListeningTextState extends State<ListeningText> {
         child: Column(
           children: [
             Expanded(
-              child: Listener(
-                behavior: HitTestBehavior.translucent,
-                onPointerDown: (e) => _down = e.position,
-                onPointerUp: (e) {
-                  final down = _down;
-                  _down = null;
-                  if (!widget.fullscreen ||
-                      down == null ||
-                      (down - e.position).distance > 10) {
-                    return;
-                  }
-                  widget.toggleControls();
-                },
-                child: SizedBox.expand(child: content),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  NotificationListener<ScrollNotification>(
+                    onNotification: _onScroll,
+                    child: Listener(
+                      behavior: HitTestBehavior.translucent,
+                      onPointerDown: (e) => _down = e.position,
+                      onPointerCancel: (_) => _down = null,
+                      onPointerUp: (e) {
+                        final down = _down;
+                        _down = null;
+                        if (!widget.fullscreen ||
+                            down == null ||
+                            (down - e.position).distance > 10) {
+                          return;
+                        }
+                        widget.toggleControls();
+                      },
+                      child: SizedBox.expand(child: content),
+                    ),
+                  ),
+                  if (_browsing && widget.focus != null)
+                    PositionedDirectional(
+                      end: Space.lg,
+                      bottom: Space.sm,
+                      child: IconButton.filledTonal(
+                        tooltip: labels.listeningFlowReturnToSpeech,
+                        constraints: const BoxConstraints.tightFor(
+                          width: 48,
+                          height: 48,
+                        ),
+                        onPressed: () => _setBrowsing(false),
+                        icon: const Icon(Icons.my_location_rounded),
+                      ),
+                    ),
+                ],
               ),
             ),
             if (!widget.fullscreen)
@@ -157,7 +217,7 @@ class _ListeningTextState extends State<ListeningText> {
                 offset: widget.offset,
                 position: widget.position,
                 translated: widget.translated,
-                seek: widget.canSeek ? widget.onSeek : null,
+                seek: widget.canSeek ? _seek : null,
               ),
           ],
         ),

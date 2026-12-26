@@ -12,6 +12,7 @@ import '../design/theme.dart';
 part 'catalog.g.dart';
 part 'language_picker.dart';
 part 'workflow_strings.dart';
+part 'listeningFlow_strings.dart';
 part 'video_strings.dart';
 part 'player_transport_strings.dart';
 part 'offline_caption_strings.dart';

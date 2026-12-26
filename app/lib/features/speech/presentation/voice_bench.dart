@@ -35,6 +35,8 @@ class StudioVoiceBench extends StatefulWidget {
 }
 
 class _VoiceBenchState extends State<StudioVoiceBench> {
+  final _filters = VoicePickerFilters();
+  Completer<void>? _starting;
   late final TextEditingController _sample;
   late final StreamSubscription<SpeechState> _subscription;
   SpeechState? _state;
@@ -47,6 +49,13 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
     super.initState();
     _subscription = speechRepository.changes.listen(
       (state) {
+        final starting = _starting;
+        if (starting != null &&
+            !starting.isCompleted &&
+            state.phase != SpeechPhase.idle &&
+            (state.chapterId == _preview || state.phase == SpeechPhase.failed)) {
+          starting.complete();
+        }
         final before = _state;
         if (before != null &&
             before.phase == state.phase &&
@@ -60,7 +69,16 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
             before.serverIssue == state.serverIssue) {
           return;
         }
-        if (mounted) setState(() => _state = state);
+        if (mounted) {
+          setState(() {
+            if (_ours && (state.chapterId != _preview ||
+                state.phase == SpeechPhase.idle ||
+                state.phase == SpeechPhase.failed)) {
+              _preview = null;
+            }
+            _state = state;
+          });
+        }
       },
       onError: (Object _) {
         if (mounted) {
@@ -170,8 +188,20 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
       remember: false,
       server: server,
     );
+    // Platform command completion can precede the first playback event.
+    // Keep voice changes and repeat taps locked across that gap.
+    final starting = Completer<void>();
+    _starting = starting;
     _preview = sample.id;
-    await speechRepository.play(sample, offset: 0);
+    try {
+      await speechRepository.play(sample, offset: 0);
+      if (mounted && _idle) {
+        await starting.future.timeout(const Duration(seconds: 5));
+      }
+    } finally {
+      _starting = null;
+      if (!_ours || _idle) _preview = null;
+    }
   }
 
   @override
@@ -181,6 +211,21 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
     final voices = voiceRepository;
     final server = widget.server;
     final blocked = !_idle && !_ours;
+    final voiceName = state == null || state.voice.isEmpty
+        ? s.systemDefault
+        : state.voices[state.voice] ?? state.voice;
+    final pickVoice = !widget.enabled || _busy || !_idle ||
+            state == null || voices == null || server != null
+        ? null
+        : () => showVoicePicker(
+            context,
+            repository: voices,
+            engine: state.engine,
+            voice: state.voice,
+            filters: _filters,
+            active: () => mounted && widget.enabled &&
+                widget.server == null && _idle,
+          );
     if (widget.name case final name?) {
       final theme = Theme.of(context);
       final colors = theme.colorScheme;
@@ -201,6 +246,18 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
                   color: colors.onPrimary,
                 ),
               ),
+              if (server == null && voices != null && state != null)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: colors.onPrimary,
+                    ),
+                    onPressed: pickVoice,
+                    icon: const Icon(Icons.record_voice_over_outlined),
+                    label: Text(voiceName),
+                  ),
+                ),
               const SizedBox(height: Space.sm),
               TextField(
                 controller: _sample,
@@ -278,21 +335,8 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
                     ActionTile(
                       icon: Icons.record_voice_over_outlined,
                       title: s.voice,
-                      subtitle: state.voice.isEmpty
-                          ? s.systemDefault
-                          : state.voices[state.voice] ?? state.voice,
-                      onTap: _busy || !_idle
-                          ? null
-                          : () => showVoicePicker(
-                              context,
-                              repository: voices,
-                              engine: state.engine,
-                              voice: state.voice,
-                              active: () => mounted &&
-                                  widget.enabled &&
-                                  widget.server == null &&
-                                  _idle,
-                            ),
+                      subtitle: voiceName,
+                      onTap: pickVoice,
                     )
                   else if (server != null)
                     ListTile(

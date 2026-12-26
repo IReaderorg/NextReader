@@ -1965,6 +1965,7 @@
   "listeningExtra.keyUnavailable": "API keys require an HTTPS voice server and the Android or Windows app. Anonymous playback is still available.",
   "listeningExtra.keyUse": "The device app includes any API key saved for this exact address.",
   "listeningExtra.keySaved": "Key saved on this device. Tap to replace or remove.",
+  "listeningFlow.returnToSpeech": "Return to spoken text",
   "mediaBackup.titles": "Saved media titles to add · {0}. Opening them may require a separate installation and permission.",
   "mediaBackup.local": "Local titles or editions to keep · {0}",
   "mediaBackup.resumes": "Illustrated reading positions to restore · {0}",

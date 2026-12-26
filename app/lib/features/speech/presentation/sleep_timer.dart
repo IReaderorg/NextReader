@@ -16,9 +16,18 @@ class SleepTimerTile extends StatefulWidget {
     required this.onChanged,
     this.now = DateTime.now,
     this.compact = false,
-  });
+  }) : _isHeading = false;
+
+  const SleepTimerTile._heading({
+    required this.minutes,
+    required this.deadline,
+    required this.now,
+  }) : _isHeading = true,
+       compact = false,
+       onChanged = null;
 
   final int minutes;
+  final bool _isHeading;
   final bool compact;
   final DateTime? deadline;
   final ValueChanged<int>? onChanged;
@@ -97,36 +106,79 @@ class _SleepTimerTileState extends State<SleepTimerTile>
   Future<void> _choose() async {
     final minutes = await sheet<int>(
       context,
-      _DurationChoices(current: widget.minutes),
+      _DurationChoices(
+        current: widget.minutes,
+        heading: SleepTimerTile._heading(
+          minutes: widget.minutes,
+          deadline: widget.deadline,
+          now: widget.now,
+        ),
+      ),
     );
     if (mounted && minutes != null) widget.onChanged?.call(minutes);
   }
 
   @override
-  Widget build(BuildContext context) => widget.compact
-      ? IconButton(
-          tooltip: widget.minutes == 0
-              ? context.l10n.sleepTimer
-              : context.l10n.timerStatus(_remaining),
-          icon: Badge(
-            isLabelVisible: widget.minutes != 0,
-            label: Text(_remaining, textScaler: TextScaler.noScaling),
-            offset: const Offset(-12, -6),
-            child: const Icon(Icons.bedtime_outlined),
-          ),
-          onPressed: widget.onChanged == null ? null : _choose,
-        )
-      : ActionTile(
-          icon: Icons.bedtime_outlined,
-          title: context.l10n.sleepTimer,
-          subtitle: _remaining,
-          onTap: widget.onChanged == null ? null : _choose,
-        );
+  Widget build(BuildContext context) {
+    final labels = context.l10n;
+    final remaining = _remaining;
+    final active = widget.minutes != 0 || widget.deadline != null;
+    final status = active ? labels.timerStatus(remaining) : labels.sleepTimer;
+    if (widget._isHeading) {
+      return Semantics(
+        header: true,
+        child: Text(status, style: Theme.of(context).textTheme.titleLarge),
+      );
+    }
+    if (!widget.compact) {
+      return ActionTile(
+        icon: Icons.bedtime_outlined,
+        title: labels.sleepTimer,
+        subtitle: remaining,
+        onTap: widget.onChanged == null ? null : _choose,
+      );
+    }
+    return IconButton(
+      tooltip: status,
+      onPressed: widget.onChanged == null ? null : _choose,
+      style: IconButton.styleFrom(
+        minimumSize: const Size.square(Space.target),
+        padding: EdgeInsets.zero,
+        visualDensity: VisualDensity.standard,
+        foregroundColor: active ? Theme.of(context).colorScheme.primary : null,
+      ),
+      icon: active
+          ? ExcludeSemantics(
+              child: SizedBox.square(
+                dimension: Space.target,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.bedtime_rounded, size: 20),
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          remaining,
+                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: IconTheme.of(context).color,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : const Icon(Icons.bedtime_outlined),
+    );
+  }
 }
 
 class _DurationChoices extends StatefulWidget {
-  const _DurationChoices({required this.current});
+  const _DurationChoices({required this.current, required this.heading});
   final int current;
+  final Widget heading;
   @override
   State<_DurationChoices> createState() => _DurationChoicesState();
 }
@@ -152,6 +204,11 @@ class _DurationChoicesState extends State<_DurationChoices> {
   @override
   Widget build(BuildContext context) {
     final labels = context.l10n;
+    final durations = <int>{
+      0, 5, 10, 15, 30, 45, 60, 90, 120,
+      if (widget.current >= _minimum && widget.current <= _maximum)
+        widget.current,
+    }.toList()..sort();
     final valid =
         _custom != null && _custom! >= _minimum && _custom! <= _maximum;
     return SingleChildScrollView(
@@ -160,16 +217,13 @@ class _DurationChoicesState extends State<_DurationChoices> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            labels.sleepTimer,
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
+          widget.heading,
           const SizedBox(height: Space.md),
           Wrap(
             spacing: Space.sm,
             runSpacing: Space.xs,
             children: [
-              for (final value in const [0, 5, 10, 15, 30, 45, 60, 90, 120])
+              for (final value in durations)
                 ChoiceChip(
                   selected: value == widget.current,
                   label: Text(
@@ -182,12 +236,14 @@ class _DurationChoicesState extends State<_DurationChoices> {
           const SizedBox(height: Space.md),
           TextField(
             keyboardType: TextInputType.number,
+            textInputAction: TextInputAction.done,
             inputFormatters: [
               FilteringTextInputFormatter.allow(_digits),
               LengthLimitingTextInputFormatter(3),
             ],
             decoration: InputDecoration(
               labelText: labels.timerRange(_minimum, _maximum),
+              errorMaxLines: 3,
               errorText: _custom != null && !valid
                   ? labels.timerInvalid(_minimum, _maximum)
                   : null,

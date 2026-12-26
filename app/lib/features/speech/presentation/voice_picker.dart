@@ -8,12 +8,20 @@ import '../../../l10n/app_strings.dart';
 import '../../security/security_controller.dart';
 import '../domain/voices.dart';
 
+/// Kept only for the lifetime of the bench comparing voices.
+class VoicePickerFilters {
+  String query = '';
+  String? language;
+  bool offline = false;
+}
+
 Future<void> showVoicePicker(
   BuildContext context, {
   required VoiceRepository repository,
   required String engine,
   required String voice,
   bool Function()? active,
+  VoicePickerFilters? filters,
 }) => Navigator.of(context).push<void>(
   MaterialPageRoute(
     builder: (_) => _VoicePicker(
@@ -21,6 +29,7 @@ Future<void> showVoicePicker(
       engine: engine,
       voice: voice,
       active: active,
+      filters: filters,
     ),
   ),
 );
@@ -31,11 +40,13 @@ class _VoicePicker extends StatefulWidget {
     required this.engine,
     required this.voice,
     required this.active,
+    required this.filters,
   });
   final VoiceRepository repository;
   final String engine;
   final String voice;
   final bool Function()? active;
+  final VoicePickerFilters? filters;
 
   @override
   State<_VoicePicker> createState() => _VoicePickerState();
@@ -57,10 +68,17 @@ class _VoicePickerState extends State<_VoicePicker> {
   bool _installing = false;
   late final AppLifecycleListener _lifecycle;
   late String _engine = widget.engine;
+  String? _initialEngine;
 
   @override
   void initState() {
     super.initState();
+    final filters = widget.filters;
+    if (filters != null) {
+      _search.text = filters.query;
+      _language = filters.language;
+      _offline = filters.offline;
+    }
     _lifecycle = AppLifecycleListener(
       onResume: () {
         if (_installing) {
@@ -74,11 +92,26 @@ class _VoicePickerState extends State<_VoicePicker> {
 
   @override
   void dispose() {
+    final filters = widget.filters;
+    if (filters != null) {
+      filters.query = _search.text;
+      filters.language = _language;
+      filters.offline = _offline;
+    }
     _revision++;
     _filter?.cancel();
     _lifecycle.dispose();
     _search.dispose();
     super.dispose();
+  }
+
+  void _clearFilters() {
+    setState(() {
+      _search.clear();
+      _language = null;
+      _offline = false;
+      _filterVoices();
+    });
   }
 
   void _filterVoices() {
@@ -121,8 +154,15 @@ class _VoicePickerState extends State<_VoicePicker> {
         if (!mounted) return;
         if (revision != _revision) continue;
         _catalog = result;
+        _initialEngine ??= widget.engine.isEmpty ? result.engine : widget.engine;
         _engine = result.engine;
-        _languages = {for (final v in result.voices) v.tag: v.language};
+        _languages = {
+          for (final v in result.voices)
+            if (v.tag.isNotEmpty)
+              v.tag: v.language.isEmpty || v.language == v.tag
+                  ? v.tag
+                  : '${v.language} (${v.tag})',
+        };
         if (!_languages.containsKey(_language)) _language = null;
         _filterVoices();
       } on Exception {
@@ -226,6 +266,8 @@ class _VoicePickerState extends State<_VoicePicker> {
     final catalog = _catalog;
     final colors = Theme.of(context).colorScheme;
     final voices = _voices;
+    final filtered =
+        _offline || _language != null || _search.text.trim().isNotEmpty;
     return Scaffold(
       appBar: AppBar(
         title: Text(labels.voiceSelection),
@@ -242,6 +284,7 @@ class _VoicePickerState extends State<_VoicePicker> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: Space.rail),
             child: CustomScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               slivers: [
                 if (_loading || _choosing)
                   const SliverToBoxAdapter(child: LinearProgressIndicator()),
@@ -259,7 +302,7 @@ class _VoicePickerState extends State<_VoicePicker> {
                                   ? _engine
                                   : null,
                               options: catalog.engines,
-                              onChanged: _load,
+                              onChanged: _choosing ? null : _load,
                             ),
                           const SizedBox(height: Space.sm),
                           TextField(
@@ -304,6 +347,11 @@ class _VoicePickerState extends State<_VoicePicker> {
                                   _filterVoices();
                                 }),
                               ),
+                              if (filtered)
+                                TextButton(
+                                  onPressed: _choosing ? null : _clearFilters,
+                                  child: Text(labels.clearFilters),
+                                ),
                               if (catalog.canInstall)
                                 TextButton.icon(
                                   onPressed: _loading || _choosing || _failed
@@ -334,7 +382,7 @@ class _VoicePickerState extends State<_VoicePicker> {
                     hasScrollBody: false,
                     child: Center(
                       child: Text(
-                        _search.text.isNotEmpty
+                        filtered && catalog?.voices.isNotEmpty == true
                             ? labels.noResultsFound
                             : labels.noVoicesAvailable,
                       ),
@@ -346,7 +394,7 @@ class _VoicePickerState extends State<_VoicePicker> {
                     itemBuilder: (_, index) {
                       final v = voices[index];
                       final selected =
-                          (widget.engine.isEmpty || widget.engine == _engine) &&
+                          _initialEngine == _engine &&
                           widget.voice == v.id;
                       return ListTile(
                         selected: selected,
@@ -389,7 +437,7 @@ class _Choice extends StatelessWidget {
   final String label;
   final String? value;
   final Map<String, String> options;
-  final ValueChanged<String> onChanged;
+  final ValueChanged<String>? onChanged;
 
   @override
   Widget build(BuildContext context) => DropdownButtonFormField<String>(
@@ -404,8 +452,10 @@ class _Choice extends StatelessWidget {
           child: Text(item.value, maxLines: 1, overflow: TextOverflow.ellipsis),
         ),
     ],
-    onChanged: (v) {
-      if (v != null) onChanged(v);
-    },
+    onChanged: onChanged == null
+        ? null
+        : (v) {
+            if (v != null) onChanged?.call(v);
+          },
   );
 }

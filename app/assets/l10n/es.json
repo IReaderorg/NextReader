@@ -1965,6 +1965,7 @@
   "listeningExtra.keyUnavailable": "Las claves API requieren un servidor de voz HTTPS y la aplicación para Android o Windows. La reproducción anónima sigue disponible.",
   "listeningExtra.keyUse": "La aplicación del dispositivo incluye la clave API guardada para esta dirección exacta, si existe.",
   "listeningExtra.keySaved": "Clave guardada en este dispositivo. Toca para reemplazarla o eliminarla.",
+  "listeningFlow.returnToSpeech": "Volver al texto en lectura",
   "mediaBackup.titles": "Títulos multimedia guardados que se añadirán · {0}. Para abrirlos puede ser necesario instalar un complemento y conceder permiso.",
   "mediaBackup.local": "Títulos o ediciones locales que se conservarán · {0}",
   "mediaBackup.resumes": "Posiciones de lectura ilustrada que se restaurarán · {0}",
