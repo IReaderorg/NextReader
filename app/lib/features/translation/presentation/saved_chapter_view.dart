@@ -56,6 +56,7 @@ class _SavedChapterViewState extends State<_SavedChapterView>
     with WidgetsBindingObserver {
   final _readerFocus = FocusNode();
   final _findField = FocusNode();
+  final _pages = GlobalKey<_SavedPagesState>();
   SavedTranslationView? _view;
   SavedTranslation? _saved;
   ChapterFind? _find;
@@ -177,6 +178,28 @@ class _SavedChapterViewState extends State<_SavedChapterView>
     _readerFocus.requestFocus();
   }
 
+  void _jumpToPage() {
+    final saved = _saved;
+    final pages = _pages.currentState;
+    if (saved == null || pages == null || !_foreground || !_visible ||
+        _find != null || _findField.hasFocus || !widget.current() ||
+        !TickerMode.valuesOf(context).enabled || ModalRoute.isCurrentOf(context) != true) return;
+    final repository = widget.repository;
+    final view = _view;
+    final security = SecurityScope.maybeOf(context);
+    final reading = ReadingScope.maybeOf(context);
+    final incognito = reading?.incognito;
+    // The dialog takes focus and covers this route. Keep ownership checks
+    // live while the pager handles the route, gestures and layout revision.
+    pages.jumpToPage(() => mounted && _foreground && _find == null &&
+        identical(_saved, saved) && _view == view &&
+        saved.bookId == widget.bookId && saved.chapterIndex == widget.chapterIndex &&
+        identical(widget.repository, repository) && widget.current() &&
+        identical(SecurityScope.maybeOf(context), security) &&
+        identical(ReadingScope.maybeOf(context), reading) &&
+        reading?.incognito == incognito);
+  }
+
   void _openFind() {
     final view = _view;
     final Object owner = widget.repository;
@@ -226,7 +249,7 @@ class _SavedChapterViewState extends State<_SavedChapterView>
     });
   }
 
-  Widget _body(BuildContext context, SavedTranslation saved) {
+  Widget _body(BuildContext context, SavedTranslation saved, {required bool paged}) {
     final s = context.l10n;
     final title = _savedTitle(s, saved.chapterIndex, saved.title);
     final details = Column(
@@ -243,7 +266,6 @@ class _SavedChapterViewState extends State<_SavedChapterView>
       ],
     );
     final search = _find;
-    final paged = saved.text.length > 24576;
     final content = ChapterBody(
       text: saved.text,
       focus: _match,
@@ -279,7 +301,9 @@ class _SavedChapterViewState extends State<_SavedChapterView>
             Expanded(
               child: paged
                   ? _SavedPages(
+                      key: _pages,
                       content: content,
+                      onJump: search == null ? _jumpToPage : null,
                       // Leave room for the passage above a landscape keyboard.
                       showControls: box.maxHeight >= Space.target * (search == null ? 3 : 6),
                     )
@@ -311,6 +335,7 @@ class _SavedChapterViewState extends State<_SavedChapterView>
     final s = context.l10n;
     final saved = _saved;
     final canFind = saved != null && _view != null;
+    final paged = saved != null && saved.text.length > 24576;
     return PopScope<void>(
       canPop: _find == null,
       onPopInvokedWithResult: (popped, _) {
@@ -323,12 +348,16 @@ class _SavedChapterViewState extends State<_SavedChapterView>
             const SingleActivator(LogicalKeyboardKey.keyF, meta: true): _openFind,
           },
           if (_find != null)
-            const SingleActivator(LogicalKeyboardKey.escape): _closeFind,
+            const SingleActivator(LogicalKeyboardKey.escape): _closeFind
+          else if (paged)
+            const SingleActivator(LogicalKeyboardKey.keyG, includeRepeats: false): _jumpToPage,
         },
         child: Focus(
           focusNode: _readerFocus,
           autofocus: true,
           child: Scaffold(
+            // Only inline Find needs to resize the measured text viewport.
+            resizeToAvoidBottomInset: !paged || _find != null,
             appBar: _find != null ? null : AppBar(
               title: Text(s.savedTranslationChapter(widget.chapterIndex + 1)),
               actions: [
@@ -341,6 +370,7 @@ class _SavedChapterViewState extends State<_SavedChapterView>
               ],
             ),
             body: SafeArea(
+              maintainBottomViewPadding: paged && _find == null,
               child: Align(
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
@@ -348,7 +378,7 @@ class _SavedChapterViewState extends State<_SavedChapterView>
                   child: _loading
                       ? const LinearProgressIndicator()
                       : saved != null
-                      ? _body(context, saved)
+                      ? _body(context, saved, paged: paged)
                       : SingleChildScrollView(
                           child: EmptyPanel(
                             title: s.savedTranslationLoadFailed,
@@ -377,9 +407,15 @@ class _SavedChapterViewState extends State<_SavedChapterView>
 }
 
 class _SavedPages extends StatefulWidget {
-  const _SavedPages({required this.content, required this.showControls});
+  const _SavedPages({
+    super.key,
+    required this.content,
+    required this.showControls,
+    required this.onJump,
+  });
   final ChapterBody content;
   final bool showControls;
+  final VoidCallback? onJump;
 
   @override
   State<_SavedPages> createState() => _SavedPagesState();
@@ -388,6 +424,11 @@ class _SavedPages extends StatefulWidget {
 class _SavedPagesState extends State<_SavedPages> {
   final _pager = GlobalKey<PagedChapterState>();
   final _progress = ValueNotifier<(PageProgress?, double?)>((null, null));
+
+  void jumpToPage(bool Function() current) {
+    if (widget.onJump == null || (_progress.value.$1?.count ?? 0) < 2) return;
+    unawaited(_pager.currentState?.jumpToPage(current: current));
+  }
 
   @override
   void dispose() {
@@ -425,6 +466,15 @@ class _SavedPagesState extends State<_SavedPages> {
             final position = progress == null
                 ? s.readerProgressPercent((fraction * 100).round())
                 : s.imageReaderPage(progress.page + 1, progress.count);
+            final jump = progress != null && progress.count > 1 ? widget.onJump : null;
+            final counter = Center(
+              child: Text(
+                position,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+              ),
+            );
             return SizedBox(
               height: Space.target,
               child: Row(
@@ -448,12 +498,17 @@ class _SavedPagesState extends State<_SavedPages> {
                   Expanded(
                     child: Semantics(
                       liveRegion: true,
-                      child: Text(
-                        position,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                      ),
+                      button: jump == null ? null : true,
+                      child: jump == null
+                          ? counter
+                          : Tooltip(
+                              message: s.imageReaderJump,
+                              child: InkWell(
+                                borderRadius: Space.control,
+                                onTap: jump,
+                                child: counter,
+                              ),
+                            ),
                     ),
                   ),
                   IconButton(
