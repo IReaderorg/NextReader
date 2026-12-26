@@ -13,6 +13,60 @@ import 'reader_appearance_controls.dart';
 class ReaderNavigationControls extends StatelessWidget {
   const ReaderNavigationControls({super.key, required this.settings});
   final ReadingPreferences settings;
+  static const _modeKey = ValueKey('reader-navigation-mode');
+
+  static List<String> searchLabels(BuildContext context, Widget item) {
+    final s = context.l10n;
+    if (item is _ReaderSwitch) return [item.title];
+    if (item is Column && item.key == _modeKey) {
+      return [
+        s.readingMode, s.pageMode, s.scrollMode, s.readerInfinite, s.readerInfiniteLabel,
+      ];
+    }
+    if (item is ReaderAppearanceControls) {
+      return [s.appearance, s.quotePaper, s.backgroundColor, s.textColor];
+    }
+    if (item is _LayoutOptions) {
+      return [s.margins, s.textAlignment, s.readerSeparateMargins, s.readerContentPadding];
+    }
+    if (item is ReaderScrollbarControls) {
+      return [
+        s.showScrollbar,
+        if (item.settings.readerOptions.showScrollbar) ...[
+          s.readerScrollbarDrag,
+          s.optionsScrollbarWidth,
+          s.optionsScrollbarPadding,
+        ],
+      ];
+    }
+    if (item is _ScrollOptions) {
+      return [s.autoScroll, s.optionsAutoScrollSpeed, s.optionsAutoScrollInterval];
+    }
+    if (item is _NavigationOptions) {
+      final options = item.settings.readerOptions;
+      return [
+        s.navigationControls,
+        s.pageTransitions,
+        if (options.mode == ReadingMode.paged) ...[
+          s.tapZones,
+          if (options.tapZones) s.invertTapping,
+        ],
+        if (_NavigationOptions.supportsVolume) ...[
+          s.volumeKeyNavigation,
+          if (options.volumeKeys) s.invertVolumeKeys,
+        ],
+      ];
+    }
+    if (item is _ReadingBreakSettings) {
+      return [
+        s.readingBreakTitle,
+        if (!item.compact) s.readingBreakEnable,
+        if (item.settings.readerOptions.readingBreakReminderEnabled)
+          s.readingBreakInterval,
+      ];
+    }
+    return const [];
+  }
 
   @override
   Widget build(BuildContext context) => Column(
@@ -33,6 +87,7 @@ class ReaderNavigationControls extends StatelessWidget {
 
     return [
       Column(
+        key: _modeKey,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(strings.readingMode, style: heading),
@@ -484,6 +539,8 @@ class _ScrollOptions extends StatelessWidget {
 
 class _NavigationOptions extends StatelessWidget {
   const _NavigationOptions({required this.settings});
+  static bool get supportsVolume =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   final ReadingPreferences settings;
 
   @override
@@ -533,7 +590,7 @@ class _NavigationOptions extends StatelessWidget {
               ),
             ),
         ],
-        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
+        if (supportsVolume) ...[
           _ReaderSwitch(
             settings, strings.volumeKeyNavigation, options.volumeKeys,
             (current, value) => current.copyWith(volumeKeys: value),

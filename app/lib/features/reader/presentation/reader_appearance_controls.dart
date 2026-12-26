@@ -158,8 +158,29 @@ class ReaderAppearanceControls extends StatelessWidget {
   });
   final ReadingPreferences settings;
   final bool showBackdrop;
+
+  static const _headingKey = Key('reader-appearance-heading');
+  static const _paperKey = Key('reader-paper-options');
+
+  static List<String> searchLabels(BuildContext context, Widget item) {
+    final s = context.l10n;
+    return switch (item) {
+      _ReaderBrightness() => [s.customBrightness, s.brightness],
+      ReaderBackdropChoice() => [s.readerBackdropTitle],
+      ReaderColorChoice(:final label) => [label],
+      _ when item.key == _headingKey => [s.appearance],
+      _ when item.key == _paperKey => [s.quotePaper],
+      _ => const [],
+    };
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: sections(context),
+  );
+
+  List<Widget> sections(BuildContext context) {
     final theme = Theme.of(context);
     final heading = theme.textTheme.titleMedium;
     final strings = context.l10n;
@@ -167,10 +188,9 @@ class ReaderAppearanceControls extends StatelessWidget {
     void save(ReaderOptions next) =>
         savePreference(context, () => settings.saveReaderOptions(next));
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
+    return [
         Wrap(
+          key: _headingKey,
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
@@ -223,8 +243,7 @@ class ReaderAppearanceControls extends StatelessWidget {
           ),
         ),
         const SizedBox(height: Space.lg),
-      ],
-    );
+    ];
   }
 
   Widget _paperChoices(BuildContext context, ValueChanged<ReaderOptions> save) {
@@ -314,6 +333,7 @@ class ReaderAppearanceControls extends StatelessWidget {
     );
     final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
     return LayoutBuilder(
+      key: _paperKey,
       builder: (context, bounds) {
         if (bounds.maxWidth < 320 * scale) {
           return Column(

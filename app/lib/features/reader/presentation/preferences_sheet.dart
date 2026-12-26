@@ -1,3 +1,5 @@
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/controls.dart' show notify;
 import 'package:nextreader/design/theme.dart';
@@ -9,9 +11,12 @@ import '../../translation/translation.dart';
 import '../domain/bilingual.dart';
 import '../domain/reader_font.dart';
 import 'reader_appearance_controls.dart';
+import 'reader_backdrop_choice.dart' show ReaderBackdropChoice;
 import 'reader_font_choice.dart';
 import 'font_browser.dart';
 import 'reader_navigation_controls.dart';
+
+part 'reader_setting_finder.dart';
 
 /// Persistent reading choices. Chapter commands live in the reader action sheet.
 class PreferencesSheet extends StatefulWidget {
@@ -42,6 +47,8 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
   int _fontRequest = 0;
   late bool _reduced;
   late final List<ValueNotifier<Record>> _sections;
+  final _lists = List.generate(3, (_) => _SettingList());
+  bool _finding = false;
 
   bool get _reduceMotion => widget.settings.readerOptions.reducedMotion ||
       widget.settings.palette == Palette.ink;
@@ -151,23 +158,27 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
     for (final section in _sections) {
       section.dispose();
     }
+    for (final list in _lists) {
+      list.dispose();
+    }
     _fontSearch.dispose();
     super.dispose();
   }
 
-  Widget _tabBar(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final strings = context.l10n;
-    final labels = [
+  List<String> _tabNames(AppStrings strings) => [
       strings.reader,
       strings.general,
       strings.readerColors,
       strings.readerFonts,
     ];
+
+  Widget _tabBar(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final labels = _tabNames(context.l10n);
     return LayoutBuilder(
       builder: (context, box) {
         final scroll =
-            box.maxWidth < 320 ||
+            box.maxWidth < 360 ||
             MediaQuery.textScalerOf(context).scale(14) > 17 ||
             labels.any((label) => label.length > 10);
         return TabBar(
@@ -338,7 +349,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         Text(strings.readerPresetFontKept, style: theme.textTheme.bodySmall),
         const SizedBox(height: Space.sm),
       ],
-      ReaderTypeControls(
+      _KeepSettings(child: ReaderTypeControls(
         key: ObjectKey(settings),
         serif: settings.serif,
         fonts: fonts,
@@ -366,7 +377,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => _openFonts(context, suggested),
         ),
-      ),
+      )),
       if (widget.navigation != null) ...[
         const SizedBox(height: Space.sm),
         ...widget.navigation!(context, settings),
@@ -432,7 +443,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         ),
       ),
       const SizedBox(height: Space.sm),
-      readerTranslationControls(),
+      _KeepSettings(child: readerTranslationControls()),
       SwitchListTile.adaptive(
         key: const Key('reader-save-translations'),
         contentPadding: EdgeInsets.zero,
@@ -567,7 +578,8 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
     final settings = widget.settings;
     final theme = Theme.of(context);
     return [
-      ReaderAppearanceControls(settings: settings),
+      for (final row in ReaderAppearanceControls(settings: settings).sections(context))
+        if (row is ReaderBackdropChoice) _KeepSettings(child: row) else row,
       const Divider(height: 28),
       Text(context.l10n.theme, style: theme.textTheme.titleSmall),
       const SizedBox(height: Space.sm),
@@ -730,20 +742,22 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
     ];
   }
 
+  List<Widget> _rows(BuildContext context, int tab) => switch (tab) {
+    0 => _readerTab(context),
+    1 => _generalTab(context),
+    _ => _colorsTab(context),
+  };
+
   Widget _page(BuildContext context, int tab, StateSetter refresh) {
     final fonts = widget.settings.fonts;
     final page = ListView(
       key: PageStorageKey(('reader-settings', tab)),
+      controller: tab == 3 ? null : _lists[tab].scroll,
       primary: false,
       padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.xl),
-      children: [
-        ...switch (tab) {
-          0 => _readerTab(context),
-          1 => _generalTab(context),
-          2 => _colorsTab(context),
-          _ => _fontsTab(context, refresh),
-        },
-      ],
+      children: tab == 3
+          ? _fontsTab(context, refresh)
+          : _lists[tab].attach(_rows(context, tab)),
     );
     if (tab == 3 && fonts != null && fonts.catalog != null) {
       return FontBrowser(
@@ -765,11 +779,30 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
       animationDuration: reduced
           ? Duration.zero
           : const Duration(milliseconds: 140),
+      child: Builder(builder: (context) => _sheet(context, reduced)),
+    );
+  }
+
+  Widget _sheet(BuildContext context, bool reduced) => CallbackShortcuts(
+    bindings: {
+      const SingleActivator(LogicalKeyboardKey.keyF, control: true):
+          () => _findSetting(context),
+      const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
+          () => _findSetting(context),
+    },
+    child: Focus(
+      autofocus: true,
+      skipTraversal: true,
       child: Column(
         children: [
           Row(
             children: [
               Expanded(child: Builder(builder: _tabBar)),
+              IconButton(
+                tooltip: context.l10n.searchSettings,
+                icon: const Icon(Icons.search_rounded),
+                onPressed: () => _findSetting(context),
+              ),
               const CloseButton(),
             ],
           ),
@@ -778,11 +811,13 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
               physics: reduced ? const NeverScrollableScrollPhysics() : null,
               children: [
                 for (var tab = 0; tab < _pages; tab++)
-                  ListenableBuilder(
-                    listenable: _sections[tab],
-                    builder: (context, _) => StatefulBuilder(
-                      builder: (context, refresh) =>
-                          _page(context, tab, refresh),
+                  _KeepSettings(
+                    child: ListenableBuilder(
+                      listenable: _sections[tab],
+                      builder: (context, _) => StatefulBuilder(
+                        builder: (context, refresh) =>
+                            _page(context, tab, refresh),
+                      ),
                     ),
                   ),
               ],
@@ -790,6 +825,6 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
           ),
         ],
       ),
-    );
-  }
+    ),
+  );
 }
