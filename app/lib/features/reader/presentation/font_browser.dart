@@ -50,7 +50,8 @@ String _style(AppStrings s, String variant) {
 class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
   final _search = TextEditingController();
   final _savedSearch = TextEditingController();
-  final _list = ScrollController(keepScrollOffset: false);
+  final _list = ScrollController();
+  final _listSlot = Object();
   // Only metadata is paged here. Preview requests start in the specimen sheet.
   final _pages = <int, List<FontFamilyEntry>>{};
   final _wanted = <int>{};
@@ -63,6 +64,7 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
   List<SavedFace> _saved = const [];
   List<SavedFace> _ordered = const [];
   int? _savedBytes;
+  bool _savedKnown = false;
   bool _largest = false, _currentOnly = false;
   _Section _section = _Section.builtIn;
   String _catalogQuery = '';
@@ -125,6 +127,7 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
     _savedSearch.clear();
     _lastStyle = _downloadingStyle = null;
     _largest = _currentOnly = false;
+    _savedKnown = false;
     _setSaved(const []);
     _scripts = const [];
     _order = 'popular';
@@ -236,14 +239,18 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
     _ordered = [for (final entry in entries) entry.$2];
   }
 
-  void _resetPages() {
+  void _stopBrowsing() {
     _timer?.cancel();
     _revision++;
-    _pages.clear();
     _wanted.clear();
-    _total = _shown = 0;
     _failedOffset = _visiblePage = null;
     _loading = _failed = false;
+  }
+
+  void _resetPages() {
+    _stopBrowsing();
+    _pages.clear();
+    _total = _shown = 0;
   }
 
   void _reload({bool typing = false}) {
@@ -259,7 +266,7 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
   }
 
   void _approachingEnd() {
-    if (!_list.hasClients || _section != _Section.google ||
+    if (_list.positions.length != 1 || _section != _Section.google ||
         _loading || _failed || _shown >= _total || _shown == 0) {
       return;
     }
@@ -272,8 +279,10 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
   }
 
   void _request(int offset) {
-    if (_fetching == offset || _failedOffset == offset ||
-        _pages.containsKey(offset)) return;
+    if (_failedOffset == offset) return;
+    final rows = _pages[offset];
+    if (_section == _Section.google && rows != null &&
+        (rows.length >= _pageSize || offset + rows.length >= _shown)) return;
     _wanted.add(offset);
     if (_wanted.length > 3) _wanted.remove(_wanted.first);
     if (_queued || _fetching != null) return;
@@ -290,7 +299,7 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
     // A previous filter may still own the local catalog read. Only queue
     // the latest revision, even if it also starts at offset zero.
     if (_fetching != null) {
-      if (_loading && _shown == 0) _wanted.add(offset);
+      if (_section == _Section.saved || _loading && _shown == 0) _wanted.add(offset);
       return;
     }
     final revision = _revision;
@@ -336,7 +345,10 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
             if (_shown > _total) _shown = _total;
           }
         }
-        if (_savedRevision == savedRevision) _setSaved(result.downloads);
+        if (_savedRevision == savedRevision) {
+          _setSaved(result.downloads);
+          _savedKnown = mine || result.downloads.isNotEmpty;
+        }
       });
     } on ReaderFontFailure {
       if (mounted && revision == _revision) {
@@ -348,7 +360,10 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
     } finally {
       if (mounted) {
         _fetching = null;
-        if (revision == _revision) setState(() => _loading = false);
+        if (revision == _revision) {
+          _wanted.remove(offset);
+          setState(() => _loading = false);
+        }
         if (_wanted.isNotEmpty) _request(_wanted.last);
       }
     }
@@ -357,28 +372,45 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
   void _switch(_Section next) {
     if (_section == next) return;
     FocusScope.of(context).unfocus();
-    setState(() => _section = next);
-    if (next == _Section.builtIn) {
-      _resetPages();
-    } else {
-      _reload();
-    }
+    // Both sections have their own scroll position. Keep the bounded local
+    // metadata window so PageStorage can restore a deep list immediately.
+    _stopBrowsing();
+    setState(() {
+      _section = next;
+      _loading = next == _Section.google && _shown == 0 ||
+          next == _Section.saved && !_savedKnown;
+    });
+    if (_loading) unawaited(_load(0));
   }
 
-  Future<void> _favorite(FontFamilyEntry entry) async {
+  Future<void> _favorite(FontFamilyEntry entry, int row) async {
     if (_busy || !_current(_owner)) return;
     final owner = _owner;
-    final revision = _revision;
+    final filters = (_catalogQuery, _script, _category, _order, _favorites);
     setState(() => _busy = true);
     try {
       await widget.catalog.favorite(entry.name, !entry.favorite);
       if (!_current(owner)) return;
-      if (revision != _revision) {
-        if (_section == _Section.google) _reload();
-        return;
-      }
       if (_favorites) {
-        _reload();
+        if (filters != (_catalogQuery, _script, _category, _order, _favorites)) {
+          // A different filter can have a different insertion point. Do
+          // not reuse the previous list's ordinal in that result set.
+          if (_section == _Section.google) {
+            _reload();
+          } else {
+            _pages.clear();
+            _total = _shown = 0;
+          }
+          return;
+        }
+        // Keep the remaining variable-height rows in place. Only the gap
+        // at the end of this page and later pages need new local metadata.
+        if (_section == _Section.google) _stopBrowsing();
+        final affected = row ~/ _pageSize * _pageSize;
+        _pages[affected]?.removeWhere((item) => item.name == entry.name);
+        _pages.removeWhere((offset, _) => offset > affected);
+        if (_total > 0) _total--;
+        if (_shown > _total) _shown = _total;
       } else {
         for (final page in _pages.values) {
           final index = page.indexWhere((f) => f.name == entry.name);
@@ -488,9 +520,7 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
           setState(
             () => _setSaved([
               for (final item in _saved)
-                if (item.font.digest != face.font.digest &&
-                    (item.family != face.family ||
-                        item.variant != face.variant))
+                if (item.family != face.family || item.variant != face.variant)
                   item,
               face,
             ]),
@@ -704,7 +734,7 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
     final owner = _owner;
     final enabled = !_busy && !_loading && !widget.fonts.busy;
     return ListTile(
-      key: ValueKey(row.font.digest),
+      key: ValueKey((row.family, row.variant, row.font.digest)),
       contentPadding: EdgeInsets.zero,
       selected: active,
       leading: IconButton(
@@ -759,20 +789,23 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
                   current: () => _current(owner),
                 );
                 if (_current(owner) && removed) {
-                  _previews.remove(row.family, row.variant);
+                  for (final face in _saved) {
+                    if (face.font.digest == row.font.digest) {
+                      _previews.remove(face.family, face.variant);
+                    }
+                  }
                   _compared.remove(row.font.digest);
-                  _setSaved([
+                  setState(() => _setSaved([
                     for (final face in _saved)
                       if (face.font.digest != row.font.digest) face,
-                  ]);
-                  if (_section == _Section.saved) _reload();
+                  ]));
                 }
               },
       ),
     );
   }
 
-  Widget _familyRow(FontFamilyEntry row, Map<String, String> categories) {
+  Widget _familyRow(FontFamilyEntry row, int index, Map<String, String> categories) {
     final s = context.l10n;
     final saved = _offline[row.name];
     final count = saved == null ? 0 : row.variants.where(saved.containsKey).length;
@@ -791,7 +824,7 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
       ].join('\n')),
       leading: IconButton(
         tooltip: row.favorite ? s.bookUnfavorite : s.bookFavorite,
-        onPressed: _busy ? null : () => _favorite(row),
+        onPressed: _busy ? null : () => _favorite(row, index),
         icon: Icon(
           row.favorite ? Icons.star_rounded : Icons.star_border_rounded,
         ),
@@ -814,7 +847,7 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
         _pages.remove(offset);
         _pages[offset] = rows;
       }
-      return _familyRow(rows[index - offset], categories);
+      return _familyRow(rows[index - offset], index, categories);
     }
     if (_failedOffset == offset) {
       if (index == offset) {
@@ -881,7 +914,7 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
           child: _section == _Section.builtIn
               ? widget.builtins
               : ListView.builder(
-                  key: ValueKey(_section),
+                  key: PageStorageKey((_listSlot, _owner, _section)),
                   controller: _list,
                   padding: const EdgeInsets.fromLTRB(
                     Space.page,
@@ -904,7 +937,8 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
                                   enabled: !_busy,
                                   onImported: () {
                                     if (_current(owner) && _section == _Section.saved) {
-                                      _reload();
+                                      _savedKnown = false;
+                                      unawaited(_load(0));
                                     }
                                   },
                                 ),
@@ -1132,7 +1166,7 @@ class _Specimen extends StatefulWidget {
 
 enum _Transfer { idle, downloading, stopping, cannotStop, cancelled, failed }
 
-class _SpecimenState extends State<_Specimen> {
+class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
   final _previewOwner = Object();
   late String _variant;
   Future<Uint8List?>? _image;
@@ -1154,6 +1188,7 @@ class _SpecimenState extends State<_Specimen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final preferred = widget.preferred;
     _variant = preferred != null && widget.variants.contains(preferred)
         ? preferred
@@ -1202,8 +1237,30 @@ class _SpecimenState extends State<_Specimen> {
     widget.previews.detach(_previewOwner);
   }
 
+  // The browser drops its preview window on these events. A completed
+  // FutureBuilder also holds the PNG until the sheet releases its future.
+  void _releaseSample() {
+    if (_image == null) return;
+    _detachPreview();
+    setState(() {
+      _image = null;
+      _previewStopped = false;
+    });
+  }
+
+  @override
+  void didHaveMemoryPressure() => _releaseSample();
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.detached ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) _releaseSample();
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _detachPreview();
     super.dispose();
   }
