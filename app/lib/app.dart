@@ -1342,21 +1342,27 @@ class _HomeState extends State<_Home> {
         subtitle: s.appHomeStorageHint,
         icon: Icons.cleaning_services_outlined,
         category: s.appHomeTools,
-        onSelected: () => showStorageCleanup(
-          context,
-          onDiagnostics: () => Navigator.push<void>(
+        onSelected: () async {
+          await showStorageCleanup(
             context,
-            MaterialPageRoute(
-              builder: (_) => DiagnosticsPage(library: widget.library),
+            onDiagnostics: () => Navigator.push<void>(
+              context,
+              MaterialPageRoute(
+                builder: (_) => DiagnosticsPage(library: library),
+              ),
             ),
-          ),
-        ),
+          );
+          if (current()) _refresh();
+        },
       ),
       CommandAction(
         title: s.downloads,
         icon: Icons.download_outlined,
         category: s.appHomeTools,
-        onSelected: () => showDownloads(context),
+        onSelected: () async {
+          await showDownloads(context);
+          if (current()) _refresh();
+        },
       ),
       CommandAction(
         title: s.appHomeTranslation,

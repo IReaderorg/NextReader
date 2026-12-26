@@ -148,6 +148,53 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a completed download appears when leaving Ctrl+K Downloads', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    SharedPreferences.setMockInitialValues({
+      'shelfView.v1': ShelfView(filters: {ShelfRule.downloaded: true}).encode(),
+    });
+    addTearDown(() => SharedPreferences.setMockInitialValues({}));
+    final catalog = TestCatalog();
+    final library = PreviewLibrary(empty: true);
+    final book = await library.linkSource(testSource.id, catalog.current);
+    final linked = (await library.linkedBook(book.id))!;
+    final downloads = SourceLibrary(
+      library,
+      SourceRegistry(Store()),
+      catalog,
+      QueueProbe(),
+    );
+    addTearDown(downloads.dispose);
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      NextReader(library: library, downloads: downloads, preferences: prefs),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(book.title), findsNothing);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Downloads');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, 'Downloads'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DownloadsPage), findsOneWidget);
+
+    await library.storeLinked(
+      book.id,
+      linked.revision,
+      0,
+      catalog.chapters.first.url,
+      'Offline content',
+    );
+    await _back(tester, ReaderTab.library);
+    expect(find.text(book.title), findsOneWidget);
+  });
+
   testWidgets('a slow repeat and switching tabs never open a shortcut', (
     tester,
   ) async {
