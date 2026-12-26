@@ -1940,6 +1940,7 @@
   "leaderboardExtra.badges": "الشارات المملوكة",
   "leaderboardExtra.rarity": "أعلى ندرة للشارات",
   "leaderboardExtra.unranked": "ترتيبك غير متاح.",
+  "libraryCare.discordPublicApproval": "أوافق على مشاركة هذا المنشور علنًا على ديسكورد.",
   "libraryCare.optional": "الأقسام الاختيارية المحددة: {0} من {1}",
   "libraryCare.notices": "تفاصيل الاستعادة ({0})",
   "libraryClear.title": "مسح كل الكتب",

@@ -369,7 +369,10 @@ class _ReadingRuleListState extends State<ReadingRuleList>
   (ReadingRules, RuleKind, int?)? _indexed;
   final _scoped = <TextRule>[];
   final _filtersByPattern = <(String, bool, bool), TextRule>{};
-  String? _shownQuery;
+  bool? _enabled;
+  TermType? _type;
+  (String, bool?, TermType?)? _shownQuery;
+  bool get _filtered => search.isNotEmpty || _enabled != null || _type != null;
   List<TextRule> _shown = const [];
 
   @override
@@ -387,11 +390,13 @@ class _ReadingRuleListState extends State<ReadingRuleList>
     // Saving a model reloads the suite. Keep the chosen book and query with
     // the existing route's scroll offset, never in the saved preferences.
     final previous = storage.readState(context, identifier: _location);
-    if (previous is (int?, String?, String)) {
+    if (previous is (int?, String?, String, bool?, TermType?)) {
       scope = previous.$1;
       scopeTitle = previous.$2;
       _query.text = previous.$3;
       search = _query.text.trim().toLowerCase();
+      _enabled = previous.$4;
+      _type = previous.$5;
     }
   }
 
@@ -399,7 +404,7 @@ class _ReadingRuleListState extends State<ReadingRuleList>
   void deactivate() {
     _storage?.writeState(
       context,
-      (scope, scopeTitle, _query.text),
+      (scope, scopeTitle, _query.text, _enabled, _type),
       identifier: _location,
     );
     super.deactivate();
@@ -433,15 +438,19 @@ class _ReadingRuleListState extends State<ReadingRuleList>
         }
       }
     }
-    if (_shownQuery != search) {
-      _shownQuery = search;
-      _shown = search.isEmpty
+    final query = (search, _enabled, _type);
+    if (_shownQuery != query) {
+      _shownQuery = query;
+      _shown = !_filtered
           ? List<TextRule>.of(_scoped, growable: false)
-          : _scoped.where((entry) =>
-              entry.source.toLowerCase().contains(search) ||
-              entry.target.toLowerCase().contains(search) ||
-              entry.note.toLowerCase().contains(search),
-            ).toList(growable: false);
+          : _scoped.where((entry) {
+              if (_enabled != null && entry.enabled != _enabled) return false;
+              if (_type != null && entry.type != _type) return false;
+              return search.isEmpty ||
+                  entry.source.toLowerCase().contains(search) ||
+                  entry.target.toLowerCase().contains(search) ||
+                  entry.note.toLowerCase().contains(search);
+            }).toList(growable: false);
     }
     return _shown;
   }
@@ -449,8 +458,12 @@ class _ReadingRuleListState extends State<ReadingRuleList>
   void _search(String value, {bool immediate = false}) {
     _debounce?.cancel();
     final next = value.trim().toLowerCase();
-    if (next == search) return;
+    if (next == search) {
+      setState(() {});
+      return;
+    }
     if (!immediate && next.isNotEmpty && _scoped.length > 80) {
+      setState(() {});
       _debounce = Timer(
         const Duration(milliseconds: 150),
         () => setState(() => search = next),
@@ -458,6 +471,16 @@ class _ReadingRuleListState extends State<ReadingRuleList>
     } else {
       setState(() => search = next);
     }
+  }
+
+  void _clearFilters() {
+    _debounce?.cancel();
+    _query.clear();
+    setState(() {
+      search = '';
+      _enabled = null;
+      _type = null;
+    });
   }
 
   late Future<List<TextRule>>? _presets = switch (widget.repository) {
@@ -497,9 +520,11 @@ class _ReadingRuleListState extends State<ReadingRuleList>
   Future<void> _chooseBook(RuleTools tools) async {
     final book = await sheet<RuleBook>(
       context,
-      _RuleBookPicker(tools: tools, kind: widget.kind),
+      _RuleBookPicker(tools: tools, kind: widget.kind, selectedId: scope),
     );
-    if (book == null || !mounted) return;
+    if (book == null || !mounted || !identical(tools, widget.repository)) {
+      return;
+    }
     setState(() {
       scope = book.id;
       scopeTitle = book.title;
@@ -542,6 +567,7 @@ class _ReadingRuleListState extends State<ReadingRuleList>
         repository: widget.repository,
         kind: widget.kind,
         bookId: scope,
+        bookTitle: scopeTitle,
         entry: entry,
         revision: rules.revision,
         onConflict: _reload,
@@ -666,18 +692,27 @@ class _ReadingRuleListState extends State<ReadingRuleList>
                             ),
                             if (!glossary &&
                                 entries.length > 1 &&
-                                search.isEmpty)
+                                !_filtered &&
+                                _query.text.trim().isEmpty)
                               PopupMenuButton<int>(
                                 enabled: !_busy,
                                 tooltip: s.readingRuleReorder,
-                                onSelected: (direction) => _change(
-                                  revision,
-                                  () => widget.repository.moveRule(
-                                    entry.id,
-                                    direction,
-                                    revision: revision,
-                                  ),
-                                ),
+                                onSelected: (direction) {
+                                  if (!mounted ||
+                                      scope != entry.bookId ||
+                                      _filtered ||
+                                      _query.text.trim().isNotEmpty) {
+                                    return;
+                                  }
+                                  _change(
+                                    revision,
+                                    () => widget.repository.moveRule(
+                                      entry.id,
+                                      direction,
+                                      revision: revision,
+                                    ),
+                                  );
+                                },
                                 itemBuilder: (_) => [
                                   if (index > 1)
                                     PopupMenuItem(
@@ -755,32 +790,51 @@ class _ReadingRuleListState extends State<ReadingRuleList>
       'brackets' => (s.cleanupBrackets, s.suiteBrackets),
       _ => (preset.source, s.readingRuleRemoveLines),
     };
-    return SwitchListTile.adaptive(
+    final rule = current ??
+        TextRule(
+          id: '',
+          source: preset.source,
+          target: preset.target,
+          kind: preset.kind,
+          bookId: scope,
+          enabled: true,
+          isRegex: preset.isRegex,
+          matchCase: preset.matchCase,
+        );
+    return Column(
       key: ValueKey(preset.id),
-      title: Text(label),
-      subtitle: Text(hint),
-      contentPadding: EdgeInsets.zero,
-      value: current?.enabled ?? false,
-      onChanged: _busy || _reloadFailed
-          ? null
-          : (enabled) {
-              final rule =
-                  current?.toggle() ??
-                  TextRule(
-                    id: '',
-                    source: preset.source,
-                    target: preset.target,
-                    kind: preset.kind,
-                    bookId: scope,
-                    enabled: enabled,
-                    isRegex: preset.isRegex,
-                    matchCase: preset.matchCase,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SwitchListTile.adaptive(
+          title: Text(label),
+          subtitle: Text(hint),
+          contentPadding: EdgeInsets.zero,
+          value: current?.enabled ?? false,
+          onChanged: _busy || _reloadFailed
+              ? null
+              : (enabled) {
+                  if (scope != rule.bookId) return;
+                  _change(
+                    revision,
+                    () => widget.repository.putRule(
+                      rule.enabled == enabled ? rule : rule.toggle(),
+                      revision: revision,
+                    ),
                   );
-              _change(
-                revision,
-                () => widget.repository.putRule(rule, revision: revision),
-              );
-            },
+                },
+        ),
+        if (widget.repository case final RuleTools tools)
+          Semantics(
+            label: label,
+            child: TextButton.icon(
+              icon: const Icon(Icons.preview_outlined),
+              label: Text(s.cleanupPreview),
+              onPressed: _busy || _reloadFailed
+                  ? null
+                  : () => showRulePreview(context, tools, rule),
+            ),
+          ),
+      ],
     );
   }
 
@@ -790,7 +844,6 @@ class _ReadingRuleListState extends State<ReadingRuleList>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (widget.onUpdated != null) ...[
-          if (_presets case final presets?) _presetGroup(presets),
           Row(
             children: [
               Expanded(
@@ -819,7 +872,12 @@ class _ReadingRuleListState extends State<ReadingRuleList>
               ChoiceChip(
                 label: Text(s.categoryRuleAllBooks),
                 selected: scope == null,
-                onSelected: _busy ? null : (_) => setState(() => scope = null),
+                onSelected: _busy
+                    ? null
+                    : (_) => setState(() {
+                        scope = null;
+                        scopeTitle = null;
+                      }),
               ),
               if (widget.bookId != null)
                 ChoiceChip(
@@ -844,16 +902,48 @@ class _ReadingRuleListState extends State<ReadingRuleList>
             MetadataLabel(scopeTitle!, maxLines: 2),
           const SizedBox(height: Space.md),
         ],
+        if (_presets case final presets?) _presetGroup(presets),
         _RuleSearchField(
           controller: _query,
           onChanged: _search,
           onSubmitted: (value) => _search(value, immediate: true),
         ),
-        if (count > 0) ...[
+        if (_scoped.isNotEmpty || _filtered) ...[
+          const SizedBox(height: Space.sm),
+          Wrap(
+            spacing: Space.sm,
+            children: [
+              for (final status in [true, false])
+                FilterChip(
+                  label: Text(status ? s.enabled : s.disabled),
+                  selected: _enabled == status,
+                  onSelected: (selected) => setState(
+                    () => _enabled = selected ? status : null,
+                  ),
+                ),
+              if (glossary)
+                for (final type in TermType.values)
+                  FilterChip(
+                    label: Text(type.label(s)),
+                    selected: _type == type,
+                    onSelected: (selected) => setState(
+                      () => _type = selected ? type : null,
+                    ),
+                  ),
+              if (_filtered)
+                TextButton(
+                  onPressed: _clearFilters,
+                  child: Text(s.clearFilters),
+                ),
+            ],
+          ),
           const SizedBox(height: Space.xs),
-          Text(
-            s.cleanupCount(s.formatNumber(count)),
-            style: Theme.of(context).textTheme.labelMedium,
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              s.cleanupCount(s.formatNumber(count)),
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
           ),
         ],
         const SizedBox(height: Space.md),
@@ -874,7 +964,7 @@ class _ReadingRuleListState extends State<ReadingRuleList>
         if (count == 0) ...[
           const SizedBox(height: Space.section),
           Text(
-            search.isNotEmpty
+            _filtered
                 ? s.noMatchesFound
                 : switch (widget.kind) {
                     RuleKind.glossary => s.readingRuleEmptyGlossary,

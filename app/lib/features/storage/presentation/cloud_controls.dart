@@ -31,6 +31,8 @@ String _message(AppStrings s, CloudIssue issue) => switch (issue) {
 
 class _CloudPanel extends StatefulWidget {
   const _CloudPanel({
+    required this.backupBusy,
+    required this.runExclusive,
     required this.localRestores,
     required this.store,
     required this.config,
@@ -38,6 +40,8 @@ class _CloudPanel extends StatefulWidget {
     required this.onChanged,
   });
   final CloudSyncStore store;
+  final bool backupBusy;
+  final Future<void> Function(Future<void> Function()) runExclusive;
   final int localRestores;
   final SyncConfig config;
   final bool hasLibrary;
@@ -54,13 +58,14 @@ class _CloudPanelState extends State<_CloudPanel> {
   CloudSyncState? _snapshot;
   int? _recoveryRevision;
   CloudIssue? _failure;
-  bool _busy = false;
+  bool _running = false;
+  bool get _busy => _running || widget.backupBusy;
   bool _reloadPending = false;
 
   @override
   void initState() {
     super.initState();
-    _run(widget.store.load);
+    _execute(widget.store.load);
   }
 
   @override
@@ -69,18 +74,22 @@ class _CloudPanelState extends State<_CloudPanel> {
     if (widget.localRestores != oldWidget.localRestores) {
       // A local backup can restore a conflict policy. Preserve the current
       // transfer if the restore finishes while this page is behind a route.
-      if (_busy) {
+      if (_running) {
         _reloadPending = true;
       } else {
-        _run(widget.store.load);
+        _execute(widget.store.load);
       }
     }
   }
 
-  Future<void> _run(_CloudCommand command) async {
-    if (_busy || !mounted) return;
+  Future<void> _run(_CloudCommand command) =>
+      widget.runExclusive(() => _execute(command));
+
+  // Read-only loads can also run during initialization and after a restore.
+  Future<void> _execute(_CloudCommand command) async {
+    if (_running || !mounted) return;
     setState(() {
-      _busy = true;
+      _running = true;
       _failure = null;
     });
     try {
@@ -126,10 +135,10 @@ class _CloudPanelState extends State<_CloudPanel> {
       }
     } finally {
       if (mounted) {
-        setState(() => _busy = false);
+        setState(() => _running = false);
         if (_reloadPending) {
           _reloadPending = false;
-          unawaited(_run(widget.store.load));
+          unawaited(_execute(widget.store.load));
         }
       }
     }
@@ -543,7 +552,7 @@ class _CloudPanelState extends State<_CloudPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _busy
+        _running
             ? Semantics(liveRegion: true, child: Text(s.loading))
             : const SizedBox.shrink(),
         _DriveControls(

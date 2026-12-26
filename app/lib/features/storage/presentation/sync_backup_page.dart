@@ -71,6 +71,7 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
   bool _failed = false;
   bool _saving = false;
   int _localRestores = 0;
+  bool _backupBusy = false;
   final _drive = GlobalKey();
   final _personal = GlobalKey();
   final _webDav = GlobalKey();
@@ -424,6 +425,26 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
     ]);
   }
 
+  // Acquire synchronously so even taps before the next rebuild cannot start
+  // another provider action while a transfer or review is pending.
+  Future<void> _runBackupAction(Future<void> Function() action) async {
+    if (!mounted || _backupBusy || ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
+    setState(() => _backupBusy = true);
+    try {
+      await action();
+    } finally {
+      if (mounted) setState(() => _backupBusy = false);
+    }
+  }
+
+  void _restored() {
+    if (!mounted) return;
+    setState(() => _localRestores++);
+    widget.onChanged?.call();
+  }
+
   Widget _backup() {
     final s = context.l10n;
     return _Section(s.cloudLocalTitle, [
@@ -452,21 +473,19 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: OutlinedButton.icon(
-            onPressed: _saving
+            onPressed: _saving || _backupBusy
                 ? null
-                : () => Navigator.push<void>(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => BackupPage(
-                        library: library,
-                        onChanged: () {
-                          if (!mounted) return;
-                          setState(() => _localRestores++);
-                          widget.onChanged?.call();
-                        },
+                : () => _runBackupAction(() async {
+                    await Navigator.push<void>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => BackupPage(
+                          library: library,
+                          onChanged: _restored,
+                        ),
                       ),
-                    ),
-                  ),
+                    );
+                  }),
             icon: const Icon(Icons.settings_backup_restore_rounded),
             label: Text(s.backupManageNow),
           ),
@@ -536,6 +555,8 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                             KeyedSubtree(
                               key: _drive,
                               child: _CloudPanel(
+                                backupBusy: _backupBusy,
+                                runExclusive: _runBackupAction,
                                 localRestores: _localRestores,
                                 store: _cloud,
                                 config: config,
@@ -555,7 +576,9 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                               key: _webDav,
                               child: WebDavControls(
                                 store: webDavStore,
-                                onChanged: widget.onChanged,
+                                backupBusy: _backupBusy,
+                                runExclusive: _runBackupAction,
+                                onChanged: _restored,
                               ),
                             ),
                         ],

@@ -1,9 +1,14 @@
 part of 'settings_page.dart';
 
 class _RuleBookPicker extends StatefulWidget {
-  const _RuleBookPicker({required this.tools, required this.kind});
+  const _RuleBookPicker({
+    required this.tools,
+    required this.kind,
+    required this.selectedId,
+  });
   final RuleTools tools;
   final RuleKind kind;
+  final int? selectedId;
 
   @override
   State<_RuleBookPicker> createState() => _RuleBookPickerState();
@@ -159,6 +164,7 @@ class _RuleBookPickerState extends State<_RuleBookPicker> {
             final book = rows![index - 1];
             return ListTile(
               key: ValueKey(book.id),
+              selected: widget.selectedId == book.id,
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: Space.md,
                 vertical: Space.sm,
@@ -176,7 +182,9 @@ class _RuleBookPickerState extends State<_RuleBookPicker> {
                   Text(s.cleanupCount(s.formatNumber(book.count))),
                 ],
               ),
-              trailing: const Icon(Icons.chevron_right),
+              trailing: widget.selectedId == book.id
+                  ? const Icon(Icons.check_rounded)
+                  : const Icon(Icons.chevron_right),
               onTap: () {
                 if (identical(_books, rows) &&
                     _query.text.trim() == _applied &&

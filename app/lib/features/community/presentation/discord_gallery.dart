@@ -24,17 +24,31 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
     final owner = SecurityScope.maybeOf(context);
     final session = owner?.coverSession;
     final reading = ReadingScope.maybeOf(context);
-    if (owner?.sealed == true || reading?.incognito == true) return;
+    if (owner?.sealed == true ||
+        reading?.incognito == true ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        !identical(sharing, widget.repository)) {
+      return;
+    }
+    final title = widget.bookTitle;
+    final author = widget.bookAuthor;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => DiscordArtPage(
           sharing: sharing,
-          bookTitle: widget.bookTitle,
-          bookAuthor: widget.bookAuthor,
+          bookTitle: title,
+          bookAuthor: author,
+          currentDraft: () =>
+              mounted &&
+              identical(widget.repository, sharing) &&
+              widget.bookTitle == title &&
+              widget.bookAuthor == author,
           onPosted: (receipt) {
             if (!mounted ||
                 owner?.sealed == true ||
                 session != owner?.coverSession ||
+                !identical(owner, SecurityScope.maybeOf(context)) ||
+                !identical(reading, ReadingScope.maybeOf(context)) ||
                 reading?.incognito == true ||
                 !identical(sharing, widget.repository)) {
               return;
@@ -51,6 +65,7 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
   }
 
   Future<void> _approved({bool book = false}) async {
+    final repository = widget.repository;
     final title = book ? widget.bookTitle : '';
     if (book) {
       final owner = SecurityScope.maybeOf(context);
@@ -59,6 +74,9 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
       final session = owner?.coverSession;
       bool allowed() =>
           mounted &&
+          identical(repository, widget.repository) &&
+          identical(owner, SecurityScope.maybeOf(context)) &&
+          identical(reading, ReadingScope.maybeOf(context)) &&
           session == owner?.coverSession &&
           owner?.sealed != true &&
           reading?.incognito != true &&
@@ -81,7 +99,7 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => _ApprovedArtworkPage(
-          repository: widget.repository,
+          repository: repository,
           bookTitle: title,
         ),
       ),
@@ -99,11 +117,13 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final security = SecurityScope.maybeOf(context);
-    final receipts = sharing.recentArtwork(security?.coverSession);
-    final recent = List<ArtworkReceipt>.of(receipts, growable: false);
     final private =
         security?.sealed == true ||
         ReadingScope.maybeOf(context)?.incognito == true;
+    final receipts = private
+        ? const <ArtworkReceipt>[]
+        : sharing.recentArtwork(security?.coverSession);
+    final recent = List<ArtworkReceipt>.of(receipts, growable: false);
     final hasBook =
         widget.bookTitle.isNotEmpty && repository is CharacterArtDetails;
     return Scaffold(

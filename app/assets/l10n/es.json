@@ -1909,6 +1909,7 @@
   "leaderboardExtra.badges": "Insignias obtenidas",
   "leaderboardExtra.rarity": "Mayor rareza de insignia",
   "leaderboardExtra.unranked": "Tu puesto no está disponible.",
+  "libraryCare.discordPublicApproval": "Acepto compartir esta publicación públicamente en Discord.",
   "libraryCare.optional": "Secciones opcionales seleccionadas: {0} de {1}",
   "libraryCare.notices": "Detalles de la restauración ({0})",
   "libraryClear.title": "Borrar todos los libros",

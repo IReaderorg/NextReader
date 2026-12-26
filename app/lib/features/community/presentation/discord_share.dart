@@ -8,6 +8,7 @@ import '../../../design/controls.dart';
 import '../../../design/input_prompt.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../../settings.dart' show ReadingPreferences;
 import '../../security/security_controller.dart';
 import '../community_services.dart';
 import 'community_controls.dart';
@@ -16,6 +17,47 @@ import 'generate_artwork.dart';
 /// Only one reviewed post can be in flight, even when the profile exposes
 /// several entry points. Never queue a second tap behind a network request.
 bool _sharingActivity = false;
+bool _reviewingPost = false;
+
+// An approval belongs to a single uninterrupted session. Remember even a
+// short incognito interval while a prompt or destination lookup is open.
+class _PostSession {
+  _PostSession(BuildContext context)
+    : security = SecurityScope.maybeOf(context),
+      reading = ReadingScope.maybeOf(context),
+      page = ModalRoute.of(context) {
+    session = security?.coverSession;
+    security?.addListener(_observe);
+    reading?.addListener(_observe);
+    _observe();
+  }
+
+  final SecurityController? security;
+  final ReadingPreferences? reading;
+  final ModalRoute<dynamic>? page;
+  late final int? session;
+  bool expired = false;
+
+  void _observe() {
+    if (security?.coverSession != session ||
+        security?.sealed == true ||
+        reading?.incognito == true) {
+      expired = true;
+    }
+  }
+
+  bool current(BuildContext context) =>
+      context.mounted &&
+      !expired &&
+      page?.isCurrent == true &&
+      identical(security, SecurityScope.maybeOf(context)) &&
+      identical(reading, ReadingScope.maybeOf(context));
+
+  void dispose() {
+    security?.removeListener(_observe);
+    reading?.removeListener(_observe);
+  }
+}
 
 Future<void> shareDiscordActivity(
   BuildContext context, {
@@ -28,17 +70,11 @@ Future<void> shareDiscordActivity(
   List<String> titles = const [],
 }) async {
   if (_sharingActivity) return;
-  final security = SecurityScope.maybeOf(context);
-  final settings = ReadingScope.maybeOf(context);
-  final route = ModalRoute.of(context);
-  final session = security?.coverSession;
+  final review = _PostSession(context);
   bool allowed() =>
-      context.mounted &&
-      route?.isCurrent == true &&
-      security?.coverSession == session &&
-      security?.sealed == false &&
-      settings?.incognito == false;
+      review.current(context) && review.security != null && review.reading != null;
   if (!allowed()) {
+    review.dispose();
     notify(context, context.l10n.discordRestricted);
     return;
   }
@@ -72,12 +108,14 @@ Future<void> shareDiscordActivity(
       image: Uint8List(0),
       title: '',
       text: message,
+      alias: username,
     );
   } catch (_) {
     if (context.mounted && allowed()) {
       notify(context, context.l10n.discordActivityInvalid);
     }
   } finally {
+    review.dispose();
     _sharingActivity = false;
   }
 }
@@ -92,40 +130,57 @@ Future<bool> shareToDiscord(
   String character = '',
   String model = '',
   String prompt = '',
+  String alias = '',
+  VoidCallback? onUncertain,
+  bool Function()? currentDraft,
+  bool uncertain = false,
   DiscordSharing? sharing,
 }) async {
+  if (_reviewingPost) return false;
   final repository =
       sharing ??
       AppServicesScope.maybeOf(context)?.community ??
       communityRepository;
-  final security = SecurityScope.maybeOf(context);
-  final settings = ReadingScope.maybeOf(context);
-  final route = ModalRoute.of(context);
-  final session = security?.coverSession;
-  bool allowed() =>
-      context.mounted &&
-      route?.isCurrent == true &&
-      security?.coverSession == session &&
-      security?.sealed != true &&
-      settings?.incognito != true;
+  final review = _PostSession(context);
+  bool allowed() => review.current(context) && (currentDraft?.call() ?? true);
   if (repository is! DiscordSharing || !allowed()) {
+    review.dispose();
     notify(context, context.l10n.discordRestricted);
     return false;
   }
   var sending = false;
+  _reviewingPost = true;
   try {
     final destination = await repository.discordDestination();
     if (!context.mounted || !allowed()) return false;
-    final approved = await showDialog<bool>(
-      context: context,
-      builder: (context) {
+    var consent = false;
+    Widget dialog() => StatefulBuilder(
+      builder: (context, update) {
         final s = context.l10n;
+        if (review.expired || currentDraft?.call() == false) {
+          return AlertDialog(
+            scrollable: true,
+            content: Text(s.discordRestricted),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(s.cancel),
+              ),
+            ],
+          );
+        }
         return AlertDialog(
+          insetPadding: const EdgeInsets.all(Space.md),
           scrollable: true,
           title: Text(s.discordReview),
           content: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (uncertain)
+                Text(
+                  s.discordUncertain,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
               Text(
                 kind == 'share' ? s.discordActivityAudience : s.discordAudience,
               ),
@@ -136,11 +191,17 @@ Future<bool> shareToDiscord(
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               const SizedBox(height: Space.md),
+              if (alias.isNotEmpty) ...[
+                Text(s.communityUsername, style: Theme.of(context).textTheme.labelLarge),
+                Text(alias),
+                const SizedBox(height: Space.sm),
+              ],
               if (kind == 'share')
                 SelectableText(text)
               else
                 Image.memory(
                   image,
+                  semanticLabel: s.artPreview,
                   height: 190,
                   cacheHeight: 420,
                   fit: BoxFit.contain,
@@ -159,6 +220,14 @@ Future<bool> shareToDiscord(
                     child: Text(value),
                   ),
               if (text.characters.length > 2000) Text(s.discordExcerpt),
+              const Divider(),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: Text(s.discordPublicApproval),
+                value: consent,
+                onChanged: (value) => update(() => consent = value == true),
+              ),
             ],
           ),
           actions: [
@@ -167,14 +236,27 @@ Future<bool> shareToDiscord(
               child: Text(s.cancel),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(context, true),
+              onPressed: consent ? () => Navigator.pop(context, true) : null,
               child: Text(s.discordPost),
             ),
           ],
         );
       },
     );
-    if (approved != true || !allowed()) return false;
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (_) => ListenableBuilder(
+        listenable: Listenable.merge([review.security, review.reading]),
+        builder: (_, _) => dialog(),
+      ),
+    );
+    if (approved != true || !consent || !allowed()) return false;
+    final current = await repository.discordDestination();
+    if (!context.mounted || !allowed()) return false;
+    if (current != destination) {
+      notify(context, context.l10n.communityFailure(CommunityIssue.stale));
+      return false;
+    }
     sending = true;
     await repository.postToDiscord(
       destination: destination,
@@ -188,24 +270,25 @@ Future<bool> shareToDiscord(
       prompt: prompt,
     );
     if (context.mounted && allowed()) notify(context, context.l10n.discordSent);
-    return true;
+    return allowed();
   } catch (error) {
     if (context.mounted && allowed()) {
       final issue = communityIssue(error);
-      notify(
-        context,
-        sending &&
-                {
-                  CommunityIssue.partial,
-                  CommunityIssue.timeout,
-                  CommunityIssue.stale,
-                  CommunityIssue.unavailable,
-                }.contains(issue)
-            ? context.l10n.discordUncertain
-            : context.l10n.communityFailure(issue),
-      );
+      final unknown = sending && {
+        CommunityIssue.partial,
+        CommunityIssue.timeout,
+        CommunityIssue.stale,
+        CommunityIssue.unavailable,
+      }.contains(issue);
+      if (unknown) onUncertain?.call();
+      notify(context, unknown
+          ? context.l10n.discordUncertain
+          : context.l10n.communityFailure(issue));
     }
     return false;
+  } finally {
+    review.dispose();
+    _reviewingPost = false;
   }
 }
 
@@ -214,6 +297,7 @@ class DiscordArtPage extends StatefulWidget {
     super.key,
     required this.sharing,
     this.onPosted,
+    this.currentDraft,
     this.bookTitle = '',
     this.bookAuthor = '',
   });
@@ -223,6 +307,7 @@ class DiscordArtPage extends StatefulWidget {
 
   final DiscordSharing sharing;
   final ValueChanged<ArtworkReceipt>? onPosted;
+  final bool Function()? currentDraft;
 
   @override
   State<DiscordArtPage> createState() => _DiscordArtPageState();
@@ -241,7 +326,54 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
   bool _includePrompt = false;
   bool _busy = false;
   bool _generating = false;
-  bool get _blocked => _busy || _generating;
+  bool _uncertain = false;
+  bool _restricted = false;
+  bool get _blocked => _busy || _generating || _restricted;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final security = SecurityScope.maybeOf(context);
+    final reading = ReadingScope.maybeOf(context);
+    _restricted = security?.sealed == true || reading?.incognito == true;
+    if (_restricted) _generating = false;
+    // A native picker may temporarily obscure the app. Conceal the editor
+    // during that pause and discard the draft on an actual lock or privacy change.
+    if (security?.session.locked == true || reading?.incognito == true) {
+      _clearDraft();
+    }
+  }
+
+  @override
+  void didUpdateWidget(DiscordArtPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.sharing, oldWidget.sharing) ||
+        widget.bookTitle != oldWidget.bookTitle ||
+        widget.bookAuthor != oldWidget.bookAuthor) {
+      _clearDraft();
+    }
+  }
+
+  int _draft = 0;
+
+  void _clearDraft() {
+    _draft++;
+    _character.clear();
+    _description.clear();
+    _book.clear();
+    _author.clear();
+    _image = null;
+    _model = _prompt = '';
+    _generate = _includePrompt = _generating = false;
+    _uncertain = false;
+  }
+
+  bool _current(int draft) =>
+      mounted &&
+      draft == _draft &&
+      !_restricted &&
+      (widget.currentDraft?.call() ?? true) &&
+      ModalRoute.of(context)?.isCurrent == true;
 
   @override
   void dispose() {
@@ -268,33 +400,36 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
 
   Future<void> _select() async {
     if (_blocked) return;
+    final draft = _draft;
     FocusScope.of(context).unfocus();
     setState(() => _busy = true);
     try {
       final image = await widget.sharing.pickArtwork();
-      if (mounted && image != null) _use(image);
+      if (image != null && _current(draft)) _use(image);
     } catch (error) {
-      if (mounted) notify(context, communityErrorText(context.l10n, error));
+      if (_current(draft)) notify(context, communityErrorText(context.l10n, error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _save() async {
+    final draft = _draft;
     final bytes = _image;
     if (bytes == null || _blocked) return;
     setState(() => _busy = true);
     try {
       final saved = await widget.sharing.saveArtwork(bytes);
-      if (mounted && saved) notify(context, context.l10n.artSaved);
+      if (_current(draft) && saved) notify(context, context.l10n.artSaved);
     } catch (_) {
-      if (mounted) notify(context, context.l10n.artSaveFailed);
+      if (_current(draft)) notify(context, context.l10n.artSaveFailed);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _post() async {
+    final draft = _draft;
     final image = _image;
     if (image == null || _blocked) return;
     final receipt = (
@@ -323,10 +458,18 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
       character: receipt.character,
       model: receipt.model,
       prompt: _includePrompt ? _prompt : '',
+      uncertain: _uncertain,
+      currentDraft: () => mounted &&
+          draft == _draft &&
+          (widget.currentDraft?.call() ?? true),
+      onUncertain: () {
+        if (_current(draft)) setState(() => _uncertain = true);
+      },
     );
     if (!mounted) return;
     setState(() => _busy = false);
     if (posted &&
+        _current(draft) &&
         route?.isCurrent == true &&
         security?.coverSession == session &&
         security?.sealed != true) {
@@ -423,6 +566,18 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
   Widget build(BuildContext context) {
     final s = context.l10n;
     final theme = Theme.of(context);
+    final draft = _draft;
+    if (_restricted) {
+      return Scaffold(
+        appBar: AppBar(title: Text(s.discordArt)),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(Space.lg),
+            child: Text(s.discordRestricted),
+          ),
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
@@ -558,16 +713,31 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
                         character: _character,
                         book: _book,
                         initialPrompt: _description.text,
-                        onBusy: (busy) => setState(() => _generating = busy),
-                        onResult: (result) => _use(
-                          result.bytes,
-                          model: result.model,
-                          prompt: result.prompt,
-                        ),
+                        onBusy: (busy) {
+                          if (mounted && draft == _draft) {
+                            setState(() => _generating = busy);
+                          }
+                        },
+                        onResult: (result) {
+                          if (!_current(draft)) return;
+                          _use(
+                            result.bytes,
+                            model: result.model,
+                            prompt: result.prompt,
+                          );
+                        },
                       ),
                     ),
                   ],
                   const SizedBox(height: Space.lg),
+                  if (_uncertain)
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        s.discordUncertain,
+                        style: TextStyle(color: theme.colorScheme.error),
+                      ),
+                    ),
                   FilledButton.icon(
                     onPressed: _blocked || _image == null ? null : _post,
                     icon: const Icon(Icons.cloud_upload_outlined),

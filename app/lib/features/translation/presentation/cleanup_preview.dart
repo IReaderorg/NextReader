@@ -62,17 +62,42 @@ class _CleanupPresetsState extends State<_CleanupPresets> {
   }
 }
 
+void showRulePreview(
+  BuildContext context,
+  RuleTools tools,
+  TextRule entry, {
+  String sample = '',
+  ValueChanged<String>? onSample,
+}) {
+  sheet<void>(
+    context,
+    _RulePreview(
+      tools: tools,
+      entry: entry.enabled ? entry : entry.toggle(),
+      sample: sample,
+      onSample: onSample,
+    ),
+  );
+}
+
 class _RulePreview extends StatefulWidget {
-  const _RulePreview({required this.tools, required this.entry});
+  const _RulePreview({
+    required this.tools,
+    required this.entry,
+    required this.sample,
+    required this.onSample,
+  });
   final RuleTools tools;
   final TextRule entry;
+  final String sample;
+  final ValueChanged<String>? onSample;
 
   @override
   State<_RulePreview> createState() => _RulePreviewState();
 }
 
 class _RulePreviewState extends State<_RulePreview> {
-  final _text = TextEditingController();
+  late final _text = TextEditingController(text: widget.sample);
   Future<String>? _result;
 
   @override
@@ -92,15 +117,21 @@ class _RulePreviewState extends State<_RulePreview> {
           Text(s.cleanupPreview, style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: Space.md),
           Text(s.cleanupPrivate),
+          const SizedBox(height: Space.sm),
+          SelectableText(widget.entry.source),
           const SizedBox(height: Space.md),
           TextField(
-            autofocus: true,
+            autofocus: widget.sample.isEmpty,
+            autocorrect: false,
+            enableSuggestions: false,
+            enableIMEPersonalizedLearning: false,
             controller: _text,
             minLines: 3,
             maxLines: 7,
             maxLength: 4096,
             decoration: InputDecoration(labelText: s.cleanupSample),
-            onChanged: (_) {
+            onChanged: (value) {
+              widget.onSample?.call(value);
               if (_result != null) setState(() => _result = null);
             },
           ),
@@ -119,9 +150,11 @@ class _RulePreviewState extends State<_RulePreview> {
                         : () {
                             FocusScope.of(context).unfocus();
                             setState(
-                              () => _result = widget.tools.previewRule(
-                                widget.entry,
-                                _text.text,
+                              () => _result = Future<String>.sync(
+                                () => widget.tools.previewRule(
+                                  widget.entry,
+                                  _text.text,
+                                ),
                               ),
                             );
                           },

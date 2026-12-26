@@ -1909,6 +1909,7 @@
   "leaderboardExtra.badges": "Badges owned",
   "leaderboardExtra.rarity": "Highest badge rarity",
   "leaderboardExtra.unranked": "Your rank is unavailable.",
+  "libraryCare.discordPublicApproval": "I approve sharing this post publicly on Discord.",
   "libraryCare.optional": "Optional sections selected: {0} of {1}",
   "libraryCare.notices": "Restore details ({0})",
   "libraryClear.title": "Clear all books",

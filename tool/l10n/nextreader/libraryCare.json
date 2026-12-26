@@ -1,4 +1,10 @@
 {
+  "libraryCare.discordPublicApproval": {
+    "en": "I approve sharing this post publicly on Discord.",
+    "es": "Acepto compartir esta publicación públicamente en Discord.",
+    "fa": "با انتشار عمومی این پست در دیسکورد موافقم.",
+    "ar": "أوافق على مشاركة هذا المنشور علنًا على ديسكورد."
+  },
   "libraryCare.optional": {
     "en": "Optional sections selected: {0} of {1}",
     "es": "Secciones opcionales seleccionadas: {0} de {1}",

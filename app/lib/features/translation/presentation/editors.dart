@@ -584,6 +584,7 @@ class RuleEditor extends StatefulWidget {
     required this.revision,
     required this.onConflict,
     this.entry,
+    this.bookTitle,
   });
   final TranslationRepository repository;
   final RuleKind kind;
@@ -591,12 +592,14 @@ class RuleEditor extends StatefulWidget {
   final int revision;
   final Future<void> Function() onConflict;
   final TextRule? entry;
+  final String? bookTitle;
 
   @override
   State<RuleEditor> createState() => _RuleEditorState();
 }
 
 class _RuleEditorState extends State<RuleEditor> {
+  String _sample = '';
   late final source = TextEditingController(text: widget.entry?.source);
   late final target = TextEditingController(text: widget.entry?.target);
   late final note = TextEditingController(text: widget.entry?.note);
@@ -691,6 +694,8 @@ class _RuleEditorState extends State<RuleEditor> {
               ? s.categoryRuleAllBooks
               : s.readingRuleBookOnly,
         ),
+        if (widget.bookId != null && widget.bookTitle != null)
+          MetadataLabel(widget.bookTitle!, maxLines: 3),
         TextField(
           key: const ValueKey('rule-source'),
           controller: source,
@@ -794,9 +799,12 @@ class _RuleEditorState extends State<RuleEditor> {
           OutlinedButton.icon(
             icon: const Icon(Icons.preview_outlined),
             label: Text(s.cleanupPreview),
-            onPressed: () => sheet<void>(
+            onPressed: () => showRulePreview(
               context,
-              _RulePreview(tools: tools, entry: _draft()),
+              tools,
+              _draft(),
+              sample: _sample,
+              onSample: (text) => _sample = text,
             ),
           ),
         TextField(
