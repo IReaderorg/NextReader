@@ -2209,6 +2209,10 @@
   "options.updatedAt": "Última actualización el {0} a las {1}",
   "options.downloadNew": "Descargar capítulos nuevos",
   "options.downloadNewHint": "Al actualizar un libro o la biblioteca, añadir los capítulos nuevos a la cola para leerlos sin conexión.",
+  "options.settingsResultCount": {
+    "one": "{0} resultado",
+    "other": "{0} resultados"
+  },
   "organize.archive": "Archivar",
   "organize.unarchive": "Desarchivar",
   "organize.pin": "Fijar arriba",

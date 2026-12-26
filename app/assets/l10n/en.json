@@ -2209,6 +2209,10 @@
   "options.updatedAt": "Last updated {0} at {1}",
   "options.downloadNew": "Download new chapters",
   "options.downloadNewHint": "Queue new chapters for offline reading when you update a book or the library.",
+  "options.settingsResultCount": {
+    "one": "{0} result",
+    "other": "{0} results"
+  },
   "organize.archive": "Archive",
   "organize.unarchive": "Unarchive",
   "organize.pin": "Pin to top",

@@ -1,9 +1,13 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb, listEquals;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/controls.dart';
 import '../../design/navigation.dart';
 import '../../design/theme.dart';
 import '../../l10n/app_strings.dart';
+import '../../platform/validated_wifi.dart' show supportsValidatedWifi;
 import '../../settings.dart';
 import '../community/presentation/community_hub_page.dart';
 import '../community/presentation/feature_store_page.dart';
@@ -24,6 +28,7 @@ import '../tracking/tracking.dart';
 import '../translation/translation.dart';
 import 'presentation/library_schedule_controls.dart';
 import 'presentation/preference_pages.dart';
+import 'presentation/reader_controls.dart' show paletteLabel;
 
 Future<void> showSettings(
   BuildContext context, {
@@ -48,18 +53,43 @@ class _SettingEntry {
     required this.title,
     this.subtitle,
     String keywords = '',
-    List<String> options = const [],
+    this.options = const [],
     required this.onTap,
-  }) : _terms = [title, subtitle ?? '', keywords, ...options].join(' ').toLowerCase();
+  }) : _keywords = keywords;
 
   final IconData icon;
   final String title;
   final String? subtitle;
-  final String _terms;
+  final List<String> options;
+  final String _keywords;
+  late final _terms = [title, subtitle ?? '', _keywords, ...options].join(' ').toLowerCase();
+  late final _heading = title.toLowerCase();
+  late final _labels = [for (final label in options) label.toLowerCase()];
   final VoidCallback onTap;
 
   bool matches(List<String> terms, [String section = '']) =>
       terms.every((word) => _terms.contains(word) || section.contains(word));
+
+  // Show the actual switch or field that made this destination match, even
+  // when part of the query names the parent page. Never show keyword aliases.
+  String? detail(List<String> terms) {
+    if (terms.isEmpty || options.isEmpty || terms.every(_heading.contains)) {
+      return subtitle;
+    }
+    var best = 0;
+    var result = subtitle;
+    for (final (index, label) in _labels.indexed) {
+      var score = 0;
+      for (final word in terms) {
+        if (!_heading.contains(word) && label.contains(word)) score++;
+      }
+      if (score > best) {
+        result = options[index];
+        best = score;
+      }
+    }
+    return result;
+  }
 }
 
 class _SettingSection {
@@ -73,6 +103,12 @@ class _SettingSection {
   final IconData icon;
   final List<_SettingEntry> entries;
 }
+
+typedef _SettingHit = ({
+  _SettingSection section,
+  _SettingEntry entry,
+  String? detail,
+});
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({
@@ -94,39 +130,111 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   final TextEditingController _searchController = TextEditingController();
-  final _query = ValueNotifier<String>('');
+  final _field = FocusNode();
+  final _hits = ValueNotifier<List<_SettingHit>>(const []);
   final _results = ScrollController(keepScrollOffset: false);
+  late List<_SettingSection> _catalog;
+  Record? _catalogInputs;
+  String _query = '';
   bool _searching = false;
+  bool _covered = false;
+  double? _returnOffset;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _refreshCatalog(context);
+    if (ModalRoute.isCurrentOf(context) == false) {
+      _covered = true;
+    } else if (_covered) {
+      _covered = false;
+      final offset = _returnOffset;
+      _returnOffset = null;
+      if (offset == null) return;
+      final query = _query;
+      // Dismissing a keyboard or changing settings on a nested route can
+      // resize the viewport while this route is offstage.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_searching || _covered || _query != query ||
+            !_results.hasClients) return;
+        final position = _results.position;
+        if (!position.hasContentDimensions || position.isScrollingNotifier.value) return;
+        final target = offset.clamp(position.minScrollExtent, position.maxScrollExtent);
+        if ((position.pixels - target).abs() >= .5) _results.jumpTo(target);
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(SettingsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _refreshCatalog(context);
+  }
 
   @override
   void dispose() {
     _searchController.dispose();
-    _query.dispose();
+    _field.dispose();
+    _hits.dispose();
     _results.dispose();
     super.dispose();
   }
 
-  void _toggleSearch() {
-    if (_searching) {
-      FocusScope.of(context).unfocus();
-      _clearSearch();
-    }
-    setState(() => _searching = !_searching);
+  void _openSearch() {
+    if (!_searching) setState(() => _searching = true);
+    _field.requestFocus();
+  }
+
+  void _closeSearch() {
+    if (!_searching) return;
+    _field.unfocus();
+    _searchController.clear();
+    _search('');
+    setState(() => _searching = false);
   }
 
   void _clearSearch() {
     _searchController.clear();
     _search('');
+    _field.requestFocus();
   }
 
   void _search(String text) {
     final next = text.trim().toLowerCase();
-    if (next == _query.value) return;
+    if (next == _query) return;
+    _returnOffset = null;
+    final toggleCount = next.isEmpty != _query.isEmpty;
+    _query = next;
+    final hits = _matchingRows();
+    if (!toggleCount && listEquals(hits, _hits.value)) return;
     if (_results.hasClients && _results.offset != 0) _results.jumpTo(0);
-    _query.value = next;
+    _hits.value = hits;
   }
 
-  List<_SettingSection> _sections(BuildContext context) {
+  void _open(_SettingEntry entry) {
+    if (_covered || ModalRoute.of(context)?.isCurrent == false) return;
+    _returnOffset = _searching && _results.hasClients ? _results.offset : null;
+    if (_field.hasFocus) _field.unfocus();
+    entry.onTap();
+  }
+
+  void _submit(String text) {
+    _search(text);
+    if (_query.isEmpty) return;
+    final hits = _hits.value;
+    if (hits.length == 1) {
+      _open(hits.single.entry);
+      return;
+    }
+    for (final row in hits) {
+      if (row.entry._heading == _query) {
+        _open(row.entry);
+        return;
+      }
+    }
+  }
+
+  void _refreshCatalog(BuildContext context) {
     final strings = context.l10n;
     final activity = context
         .dependOnInheritedWidgetOfExactType<StatisticsScope>()
@@ -134,13 +242,20 @@ class _SettingsPageState extends State<SettingsPage> {
     final downloads = context
         .dependOnInheritedWidgetOfExactType<DownloadScope>()
         ?.downloads;
+    final inputs = (
+      strings, activity, downloads, downloads?.queue.pacing,
+      widget.library, widget.settings, widget.onDiagnostics != null,
+      widget.settings.fonts != null, widget.settings.systemAccents != null,
+    );
+    if (_catalogInputs == inputs) return;
+    _catalogInputs = inputs;
 
     Future<void> openDownloads() async {
       await showDownloads(context);
       if (context.mounted) widget.onChanged();
     }
 
-    return [
+    _catalog = [
       _SettingSection(
         title: strings.appearanceTheme,
         icon: Icons.palette_rounded,
@@ -152,8 +267,10 @@ class _SettingsPageState extends State<SettingsPage> {
             keywords: 'language translation updater history confirm exit back',
             options: [
               strings.appLanguage,
+              strings.generalLanguages,
               strings.generalHistoryTab,
               strings.generalUpdates,
+              strings.checkForUpdates,
               strings.optionsConfirmExit,
             ],
             onTap: () => showGeneralPreferences(
@@ -179,6 +296,7 @@ class _SettingsPageState extends State<SettingsPage> {
               strings.optionsAccentColor,
               strings.optionsSecondaryColor,
               strings.appearanceToolbar,
+              strings.optionsThemeManagement,
               strings.optionsExportTheme,
               strings.optionsSaveTheme,
               strings.optionsBackupAllThemes,
@@ -187,6 +305,8 @@ class _SettingsPageState extends State<SettingsPage> {
               strings.optionsHideBackdrop,
               strings.optionsUseFloatingReadButton,
               strings.optionsRelativeTimestamps,
+              for (final palette in Palette.classics) paletteLabel(context, palette),
+              for (final palette in Palette.reference) paletteLabel(context, palette),
             ],
             onTap: () => showAppearancePreferences(context, widget.settings),
           ),
@@ -217,22 +337,60 @@ class _SettingsPageState extends State<SettingsPage> {
               strings.display,
             ),
             keywords:
-                'font size serif margins brightness keep screen on volume keys',
+                'font size serif margins brightness keep screen on volume keys '
+                'auto scroll wifi preloading line spacing gestures',
             options: [
               strings.fontSize,
               strings.fontWeight,
+              strings.lineHeight,
+              strings.readerSerif,
+              strings.paragraphSpacing,
+              strings.paragraphIndent,
+              strings.optionsLetterSpacing,
               if (widget.settings.fonts != null) strings.importFont,
+              strings.displaySettings,
+              strings.showPageNumber,
+              strings.showCurrentTime,
               strings.margins,
+              strings.readerSeparateMargins,
+              strings.readerHorizontalMargin,
+              strings.readerVerticalMargin,
+              strings.readerContentPadding,
               strings.customBrightness,
+              strings.backgroundColor,
+              strings.textColor,
+              strings.textAlignment,
               strings.readingMode,
+              strings.pageMode,
+              strings.scrollMode,
+              strings.readerInfiniteLabel,
               strings.keepScreenOn,
               strings.readerTextShadow,
               strings.showScrollbar,
+              strings.readerScrollbarDrag,
+              strings.optionsScrollbarWidth,
+              strings.optionsScrollbarPadding,
               strings.reducedAnimations,
               strings.autoScroll,
+              strings.optionsAutoScrollSpeed,
+              strings.optionsAutoScrollInterval,
+              strings.navigationControls,
+              strings.pageTransitions,
+              strings.tapZones,
+              strings.invertTapping,
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
+                strings.immersiveMode,
+                strings.volumeKeyNavigation,
+                strings.invertVolumeKeys,
+              ],
+              strings.bionicReading,
               strings.selectableMode,
+              strings.paragraphTranslationMenu,
+              strings.showReadingTime,
               strings.readingBreakTitle,
+              strings.readingBreakInterval,
               strings.optionsPreloadNextChapter,
+              if (supportsValidatedWifi) strings.readerWifiPreload,
               strings.optionsReadingSpeed,
             ],
             onTap: () => showReaderPreferences(context, widget.settings),
@@ -245,6 +403,17 @@ class _SettingsPageState extends State<SettingsPage> {
               strings.glossary,
             ),
             keywords: 'ai translate bilingual openai deepseek libretranslate',
+            options: [
+              strings.suiteModels,
+              strings.suiteStyle,
+              strings.suiteCleanup,
+              strings.cleanupPresets,
+              strings.readingRuleFilters,
+              strings.readingRuleRegex,
+              strings.sharingTitle,
+              strings.readingRuleSavedQueue,
+              strings.readingRuleSync,
+            ],
             onTap: () => showTranslationSettings(context),
           ),
           _SettingEntry(
@@ -252,6 +421,19 @@ class _SettingsPageState extends State<SettingsPage> {
             title: strings.speechStudio,
             subtitle: strings.appHomeStudioHint,
             keywords: 'tts speech voice listen audio neural',
+            options: [
+              strings.studioVoices,
+              strings.studioModels,
+              strings.studioPlayback,
+              strings.studioHighlights,
+              strings.speechEngines,
+              strings.speechAddEngine,
+              strings.listeningPlayback,
+              strings.autoNextChapter,
+              strings.speechFollow,
+              strings.ttsPauseOnExit,
+              strings.listeningCache,
+            ],
             onTap: () => showAudioStudio(context),
           ),
         ],
@@ -266,6 +448,18 @@ class _SettingsPageState extends State<SettingsPage> {
             subtitle: strings.communityPair(strings.layout, strings.categories),
             keywords: 'grid columns list collections smart rules tabs badges',
             options: [
+              strings.sortBy,
+              strings.scheduleDirection,
+              strings.ascending,
+              strings.descending,
+              strings.columns,
+              strings.compactLayout,
+              strings.comfortableLayout,
+              strings.coverOnlyLayout,
+              strings.listLayout,
+              strings.shelfGridPortrait,
+              strings.shelfGridLandscape,
+              strings.filingDefaultChoice,
               strings.shelfAutomatic,
               strings.optionsLibraryFab,
               strings.readerShowCharacterArt,
@@ -273,8 +467,17 @@ class _SettingsPageState extends State<SettingsPage> {
               strings.optionsLastUpdateTime,
               if (widget.library is RefreshDownloads) strings.optionsDownloadNew,
               strings.similarSettings,
+              strings.similarShow,
+              strings.similarLimit,
+              strings.similarMode,
               strings.badges,
-              if (LibraryScheduleControls.supported) strings.scheduleLibrary,
+              if (LibraryScheduleControls.supported) ...[
+                strings.scheduleLibrary,
+                strings.scheduleInterval,
+                strings.scheduleAlerts,
+                strings.scheduleQueue,
+                strings.optionsCharging,
+              ],
             ],
             onTap: () => showLibraryPreferences(
               context,
@@ -305,6 +508,18 @@ class _SettingsPageState extends State<SettingsPage> {
               title: strings.appHomeStorage,
               subtitle: strings.appHomeStorageHint,
               keywords: 'cache disk space evict clear storage',
+              options: [
+                strings.maintenanceCaches,
+                strings.storageHubClearImageCache,
+                strings.maintenanceNetwork,
+                strings.networkAdvanced,
+                strings.maintenanceClearDownloads,
+                strings.maintenanceCovers,
+                strings.filingReset,
+                strings.storageHubResetReader,
+                strings.storageHubResetThemes,
+                strings.storageHubResetLibrary,
+              ],
               onTap: () async {
                 await showStorageCleanup(
                   context,
@@ -333,6 +548,14 @@ class _SettingsPageState extends State<SettingsPage> {
             title: strings.cloudTitle,
             subtitle: strings.cloudSettingsHint,
             keywords: 'supabase cloud schedule automatic backup sync',
+            options: [
+              strings.supabaseConfiguration,
+              strings.readingProgressSyncAcrossDevices,
+              strings.cloudSyncLibrary,
+              strings.cloudImportConfig,
+              strings.cloudExportConfig,
+              strings.cloudBackupLocation,
+            ],
             onTap: () => showSyncAndBackupConfig(
               context,
               library: widget.library,
@@ -344,6 +567,7 @@ class _SettingsPageState extends State<SettingsPage> {
             title: strings.cloudWifi,
             subtitle: strings.cloudWifiHint,
             keywords: 'lan local network server port phone browser',
+            options: [strings.cloudEnableLan, strings.cloudPort, strings.peerTitle],
             onTap: () => showSyncAndBackupConfig(
               context,
               library: widget.library,
@@ -356,6 +580,14 @@ class _SettingsPageState extends State<SettingsPage> {
             title: strings.backupAndRestore,
             subtitle: strings.saveLibrary,
             keywords: 'export import restore snapshot archive',
+            options: [
+              strings.createBackup,
+              strings.restoreBackup,
+              strings.backupFolder,
+              strings.backupCustomize,
+              strings.backupSelect,
+              strings.backupRecoverText,
+            ],
             onTap: () => Navigator.push<void>(
               context,
               MaterialPageRoute(
@@ -426,6 +658,7 @@ class _SettingsPageState extends State<SettingsPage> {
               title: strings.leaderboard,
               subtitle: strings.leaderboardRefreshHint,
               keywords: strings.communityHubKeywords,
+              options: [strings.leaderboardRefreshReading, strings.leaderboardRefreshDonations],
               onTap: () => showLeaderboardPreferences(context, widget.settings),
             ),
           ],
@@ -439,7 +672,25 @@ class _SettingsPageState extends State<SettingsPage> {
             title: strings.securityPrivacy,
             subtitle: strings.storageHubPrivacyHint,
             keywords: 'lock pin biometric incognito adult 18+',
-            options: [strings.incognitoMode, strings.readingStatistics],
+            options: [
+              strings.incognitoMode,
+              strings.readingStatistics,
+              strings.appLock,
+              strings.enableAppLock,
+              strings.usePin,
+              strings.usePassword,
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows)
+                strings.safeWindowsHello
+              else
+                strings.useBiometric,
+              strings.lockAfterInactivity,
+              strings.secureScreen,
+              strings.blockScreenshotsAndScreenRecording,
+              strings.adultContentLock,
+              strings.hideContent,
+              strings.blurLibraryCoversUntilTapped,
+              if (downloads != null) strings.showNsfwContent,
+            ],
             onTap: () => showPrivacyPreferences(context, widget.settings),
           ),
           _SettingEntry(
@@ -447,6 +698,7 @@ class _SettingsPageState extends State<SettingsPage> {
             title: strings.storageHubPlatform,
             subtitle: strings.storageHubPlatformHint,
             keywords: 'notifications background schedule deep links multi window biometric wifi battery',
+            options: [strings.cloudLinkTitle, strings.optionsUnlock],
             onTap: () => showPlatformSettingsPage(
               context,
               onDownloads: downloads == null ? null : openDownloads,
@@ -458,79 +710,103 @@ class _SettingsPageState extends State<SettingsPage> {
               title: strings.readingHub,
               subtitle: strings.readingActivity,
               keywords: 'statistics streak goals quotes badges time',
+              options: [strings.statsMyQuotes, strings.statsFavoriteGenres, strings.resetStatistics],
               onTap: () => showReadingHub(context, repository: activity.clock),
             ),
-          if (widget.onDiagnostics case final open?)
+          if (widget.onDiagnostics != null)
             _SettingEntry(
               icon: Icons.monitor_heart_outlined,
               title: strings.diagnosticsTitle,
               subtitle: strings.storageHubDiagnosticsHint,
               keywords: 'diagnostics report runtime health errors',
-              onTap: open,
+              onTap: () => widget.onDiagnostics?.call(),
             ),
         ],
       ),
     ];
+    _hits.value = _matchingRows();
   }
 
-  Widget _body(List<_SettingSection> sections, String query) {
-    final s = context.l10n;
-    final terms = query.isEmpty ? const <String>[] : query.split(RegExp(r'\s+'));
-    final visible = <(_SettingSection, List<_SettingEntry>)>[];
-    for (final section in sections) {
-      final rows = terms.isEmpty
-          ? section.entries
-          : [for (final entry in section.entries) if (entry.matches(terms)) entry];
-      if (rows.isNotEmpty) visible.add((section, rows));
-    }
-    // A group label is a fallback. Searching for “Appearance” should not also
-    // return every sibling under Appearance & Theme.
-    if (visible.isEmpty) {
-      for (final section in sections) {
-        final title = section.title.toLowerCase();
-        final rows = [
-          for (final entry in section.entries)
-            if (entry.matches(terms, title)) entry,
-        ];
-        if (rows.isNotEmpty) visible.add((section, rows));
+  static final _space = RegExp(r'\s+');
+
+  List<_SettingHit> _matchingRows() {
+    final terms = _query.isEmpty ? const <String>[] : _query.split(_space);
+    final hits = <_SettingHit>[];
+    void collect({required bool withSection}) {
+      for (final section in _catalog) {
+        final title = withSection ? section.title.toLowerCase() : '';
+        for (final entry in section.entries) {
+          if (terms.isEmpty || entry.matches(terms, title)) {
+            hits.add((section: section, entry: entry, detail: entry.detail(terms)));
+          }
+        }
       }
     }
-    if (visible.isEmpty) {
-      return EmptyPanel(
-        icon: Icons.search_off_rounded,
-        title: s.noMatchingSettings,
-        message: s.settingsNoMatchHint,
-        action: FilledButton.tonal(
-          onPressed: _clearSearch,
-          child: Text(s.clearSearch),
+
+    // Group names are a fallback. Searching for Appearance should not also
+    // show its siblings solely because the section is Appearance & Theme.
+    collect(withSection: false);
+    if (hits.isEmpty) collect(withSection: true);
+    return hits;
+  }
+
+  Widget _body(List<_SettingHit> hits) {
+    final s = context.l10n;
+    if (hits.isEmpty) {
+      return Semantics(
+        liveRegion: true,
+        child: EmptyPanel(
+          icon: Icons.search_off_rounded,
+          title: s.noMatchingSettings,
+          message: s.settingsNoMatchHint,
+          action: FilledButton.tonal(
+            onPressed: _clearSearch,
+            child: Text(s.clearSearch),
+          ),
         ),
       );
+    }
+    final groups = <List<_SettingHit>>[];
+    for (final hit in hits) {
+      if (groups.isEmpty || groups.last.first.section != hit.section) {
+        groups.add([]);
+      }
+      groups.last.add(hit);
     }
     return ListView.separated(
       key: PageStorageKey(('settings', _searching)),
       controller: _searching ? _results : null,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, Space.xl),
-      itemCount: visible.length,
+      itemCount: groups.length,
       separatorBuilder: (_, _) => const SizedBox(height: Space.lg),
       itemBuilder: (context, index) {
-        final (section, rows) = visible[index];
+        final rows = groups[index];
+        final section = rows.first.section;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (index == 0 && _query.isNotEmpty)
+              Semantics(
+                liveRegion: true,
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.only(start: Space.lg, bottom: Space.xs),
+                  child: Text(
+                    s.settingsResultCount(hits.length),
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                ),
+              ),
             SectionHeader(section.title, icon: section.icon),
             SettingsGroup(
               children: [
-                for (final entry in rows)
+                for (final row in rows)
                   ActionTile(
-                    key: ValueKey(entry.title),
-                    icon: entry.icon,
-                    title: entry.title,
-                    subtitle: entry.subtitle,
-                    onTap: () {
-                      FocusScope.of(context).unfocus();
-                      entry.onTap();
-                    },
+                    key: ValueKey(row.entry.title),
+                    icon: row.entry.icon,
+                    title: row.entry.title,
+                    subtitle: row.detail,
+                    onTap: () => _open(row.entry),
                   ),
               ],
             ),
@@ -543,16 +819,39 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
-    // The destinations depend on locale and installed services. Individual
-    // preference writes do not change this page's labels or actions.
-    final sections = _sections(context);
+    final page = Scaffold(
+      appBar: _toolbar(strings),
+      body: SafeArea(
+        top: false,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: ValueListenableBuilder<List<_SettingHit>>(
+              valueListenable: _hits,
+              builder: (_, hits, _) => _body(hits),
+            ),
+          ),
+        ),
+      ),
+    );
     return PopScope<void>(
       canPop: !_searching,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped && _searching) _toggleSearch();
+        if (!popped) _closeSearch();
       },
-      child: Scaffold(
-        appBar: AppBar(
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.keyF, control: true): _openSearch,
+          const SingleActivator(LogicalKeyboardKey.keyF, meta: true): _openSearch,
+          if (_searching) const SingleActivator(LogicalKeyboardKey.escape): _closeSearch,
+        },
+        child: Focus(autofocus: true, skipTraversal: true, child: page),
+      ),
+    );
+  }
+
+  AppBar _toolbar(AppStrings strings) => AppBar(
           toolbarHeight: (MediaQuery.textScalerOf(context).scale(18) * 1.6 + Space.lg)
               .clamp(kToolbarHeight, 112.0)
               .toDouble(),
@@ -560,21 +859,25 @@ class _SettingsPageState extends State<SettingsPage> {
               ? IconButton(
                   tooltip: strings.closeSearch,
                   icon: const Icon(Icons.arrow_back_rounded),
-                  onPressed: _toggleSearch,
+                  onPressed: _closeSearch,
                 )
               : null,
           titleSpacing: _searching ? 0 : null,
           title: _searching
               ? TextField(
                   controller: _searchController,
-                  autofocus: true,
+                  focusNode: _field,
+                  enableSuggestions: false,
+                  autocorrect: false,
                   textInputAction: TextInputAction.search,
                   onChanged: _search,
-                  onTapOutside: (_) => FocusScope.of(context).unfocus(),
+                  onSubmitted: _submit,
+                  onTapOutside: (_) => _field.unfocus(),
                   decoration: InputDecoration(
                     hintText: strings.searchSettingsHint,
                     border: InputBorder.none,
                     isDense: true,
+                    suffixIconConstraints: const BoxConstraints(minHeight: Space.target),
                     suffixIcon: ValueListenableBuilder<TextEditingValue>(
                       valueListenable: _searchController,
                       builder: (context, value, _) => value.text.isEmpty
@@ -597,24 +900,8 @@ class _SettingsPageState extends State<SettingsPage> {
               IconButton(
                 tooltip: strings.searchSettings,
                 icon: const Icon(Icons.search_rounded),
-                onPressed: _toggleSearch,
+                onPressed: _openSearch,
               ),
           ],
-        ),
-        body: SafeArea(
-          top: false,
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: ValueListenableBuilder<String>(
-                valueListenable: _query,
-                builder: (_, query, _) => _body(sections, query),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+        );
 }

@@ -80,8 +80,15 @@ class _LockIssueTextState extends State<LockIssueText> {
   }
 
   @override
-  Widget build(BuildContext context) => Text(
-    widget.issue.label(context.l10n, retry: widget.session.retryIn),
-    style: TextStyle(color: Theme.of(context).colorScheme.error),
-  );
+  Widget build(BuildContext context) {
+    final retry = widget.session.retryIn;
+    return Semantics(
+      // A retry countdown should not interrupt the user every second.
+      liveRegion: retry <= Duration.zero,
+      child: Text(
+        widget.issue.label(context.l10n, retry: retry),
+        style: TextStyle(color: Theme.of(context).colorScheme.error),
+      ),
+    );
+  }
 }

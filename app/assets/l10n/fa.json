@@ -2169,6 +2169,9 @@
   "options.updatedAt": "آخرین به‌روزرسانی {0} ساعت {1}",
   "options.downloadNew": "دانلود فصل‌های جدید",
   "options.downloadNewHint": "هنگام به‌روزرسانی کتاب یا کتابخانه، فصل‌های جدید را برای مطالعه آفلاین به صف اضافه کنید.",
+  "options.settingsResultCount": {
+    "other": "{0} نتیجه"
+  },
   "organize.archive": "بایگانی",
   "organize.unarchive": "خروج از بایگانی",
   "organize.pin": "سنجاق به بالا",

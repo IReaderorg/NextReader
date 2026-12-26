@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/motion.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../domain/onboarding.dart';
@@ -16,6 +17,7 @@ class SetupFrame extends StatelessWidget {
     required this.actions,
     this.content,
     this.error,
+    this.busy = false,
   });
   final SetupStep step;
   final String title;
@@ -24,11 +26,17 @@ class SetupFrame extends StatelessWidget {
   final List<Widget> actions;
   final Widget? content;
   final String? error;
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final welcome = step == SetupStep.welcome;
+    final size = MediaQuery.sizeOf(context);
+    final compact = size.width < 360 ||
+        size.height - MediaQuery.viewInsetsOf(context).bottom < Space.tablet ||
+        MediaQuery.textScalerOf(context).scale(16) > 22;
+    final gap = compact ? Space.lg : Space.xl;
     return Scaffold(
       body: SafeArea(
         child: Align(
@@ -41,40 +49,41 @@ class SetupFrame extends StatelessWidget {
                 child: ConstrainedBox(
                   constraints: BoxConstraints(minHeight: box.maxHeight),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      Space.xl,
-                      Space.lg,
-                      Space.xl,
-                      Space.xl,
-                    ),
+                    padding: EdgeInsets.fromLTRB(gap, Space.lg, gap, gap),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _Progress(step),
                         Padding(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: Space.xl,
-                          ),
+                          padding: EdgeInsets.symmetric(vertical: gap),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Center(child: ExcludeSemantics(child: symbol)),
+                              Center(
+                                child: ExcludeSemantics(
+                                  child: compact
+                                      ? SizedBox.square(
+                                          dimension: 64,
+                                          child: FittedBox(child: symbol),
+                                        )
+                                      : symbol,
+                                ),
+                              ),
                               SizedBox(
-                                height: welcome ? Space.section : Space.xl,
+                                height: welcome && !compact ? Space.section : gap,
                               ),
                               Semantics(
                                 header: true,
                                 liveRegion: true,
                                 child: Text(
                                   title,
-                                  style:
-                                      (welcome
-                                              ? theme.textTheme.headlineLarge
-                                              : theme.textTheme.headlineMedium)
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.bold,
-                                          ),
+                                  style: (compact
+                                          ? theme.textTheme.headlineSmall
+                                          : welcome
+                                          ? theme.textTheme.headlineLarge
+                                          : theme.textTheme.headlineMedium)
+                                      ?.copyWith(fontWeight: FontWeight.bold),
                                   textAlign: TextAlign.center,
                                 ),
                               ),
@@ -87,7 +96,7 @@ class SetupFrame extends StatelessWidget {
                                 ),
                               ),
                               if (content != null) ...[
-                                const SizedBox(height: Space.section),
+                                SizedBox(height: compact ? Space.lg : Space.section),
                                 content!,
                               ],
                             ],
@@ -96,6 +105,10 @@ class SetupFrame extends StatelessWidget {
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
+                            if (busy) ...[
+                              const LoadingBar(),
+                              const SizedBox(height: Space.md),
+                            ],
                             if (error != null) ...[
                               Semantics(
                                 liveRegion: true,

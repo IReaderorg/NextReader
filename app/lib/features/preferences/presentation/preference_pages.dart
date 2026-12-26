@@ -401,7 +401,7 @@ Future<void> showGeneralPreferences(
   content: (context) {
     final s = context.l10n;
     final pacing = context
-        .getInheritedWidgetOfExactType<DownloadScope>()
+        .dependOnInheritedWidgetOfExactType<DownloadScope>()
         ?.downloads
         .queue
         .pacing;
@@ -581,6 +581,20 @@ Future<void> showReaderPreferences(
   context,
   settings,
   title: (s) => s.reader,
+  observe: () => (
+    settings.readerOptions,
+    settings.size,
+    settings.leading,
+    settings.serif,
+    settings.appTypeface,
+    settings.palette,
+    settings.fonts?.active,
+    settings.showPageNumber,
+    settings.showCurrentTime,
+    settings.keepScreenOn,
+    settings.preloadNextChapter,
+    settings.preloadOnWifi,
+  ),
   content: (context) {
     final strings = context.l10n;
     return [
@@ -592,10 +606,17 @@ Future<void> showReaderPreferences(
       SectionHeader(strings.displaySettings),
       SettingsGroup(children: settings.displayControls(context)),
       const SizedBox(height: Space.lg),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-        child: ReaderNavigationControls(settings: settings),
-      ),
+      // Reuse the quick sheet's lazy sections, including the full page's
+      // appearance controls. Keep the same insets and reading order.
+      for (final section in ReaderNavigationControls.sections(
+        context,
+        settings,
+        showBackdrop: true,
+      ))
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+          child: section,
+        ),
     ];
   },
 );
@@ -607,6 +628,11 @@ Future<void> showLeaderboardPreferences(
   context,
   settings,
   title: (s) => s.leaderboard,
+  observe: () => (
+    settings.leaderboardRefresh,
+    settings.donationLeaderboardRefresh,
+    settings.savingLeaderboardRefresh,
+  ),
   content: (context) => [
     SettingsGroup(
       children: [
@@ -626,6 +652,17 @@ Future<void> showLibraryPreferences(
   context,
   settings,
   title: (s) => s.library,
+  observe: () => (
+    settings.shelfView,
+    settings.layout,
+    settings.columns,
+    settings.landscapeColumns,
+    settings.showLibraryFab,
+    settings.showCharacterArtInDetails,
+    settings.onlyUpdateOnFinding,
+    settings.showLastUpdateTime,
+    settings.downloadNewChapters,
+  ),
   content: (context) {
     final strings = context.l10n;
     final shelf = ShelfView.decode(settings.shelfView);
@@ -743,6 +780,7 @@ Future<void> showSimilarPreferences(
   context,
   settings,
   title: (s) => s.similarSettings,
+  observe: () => (settings.similarTitles,),
   content: (context) => [_SimilarControls(settings)],
 );
 
@@ -875,6 +913,7 @@ Future<void> showPrivacyPreferences(
   context,
   settings,
   title: (s) => s.securityPrivacy,
+  observe: () => (settings.incognito, settings.trackReading),
   content: (context) {
     final strings = context.l10n;
     return [
@@ -896,7 +935,7 @@ Future<void> showPrivacyPreferences(
                 savePreference(context, () => settings.update(trackReading: v)),
           ),
           if (context
-                  .getInheritedWidgetOfExactType<DownloadScope>()
+                  .dependOnInheritedWidgetOfExactType<DownloadScope>()
                   ?.downloads
                   .registry
               case final registry?)

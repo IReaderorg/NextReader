@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/motion.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../domain/app_lock.dart';
@@ -110,25 +111,38 @@ class _LockScreenState extends State<_LockScreen> {
   }
 
   Future<void> _submit(
-    SecurityController controller, {
+    SecurityController controller,
+    int session, {
     bool device = false,
   }) async {
-    if (controller.busy) return;
+    bool active() =>
+        mounted &&
+        controller.coverSession == session &&
+        controller.ready &&
+        !controller.obscured &&
+        controller.session.locked &&
+        identical(
+          context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier,
+          controller,
+        ) &&
+        ModalRoute.of(context)?.isCurrent == true;
+    if (controller.busy || !active()) return;
     final auth = controller.session;
     final message = context.l10n.unlockApp;
-    final value = input.text;
+    final value = device ? '' : input.text;
+    FocusScope.of(context).unfocus();
     input.clear();
-    if (mounted) setState(() => error = null);
+    setState(() => error = null);
     try {
       final success = await controller.run(
         () => device
             ? auth.unlockDevice(() => controller.authenticate(message))
             : auth.unlock(value),
       );
-      if (!mounted || success) return;
+      if (success || !active()) return;
       setState(() => error = device ? LockIssue.device : LockIssue.wrongCode);
     } catch (failure) {
-      if (mounted) {
+      if (active()) {
         setState(() => error = lockIssue(failure, fallback: LockIssue.verify));
       }
     }
@@ -139,6 +153,7 @@ class _LockScreenState extends State<_LockScreen> {
     final controller = SecurityScope.maybeOf(context)!;
     final strings = context.l10n;
     final theme = Theme.of(context);
+    final session = controller.coverSession;
     final credential = controller.ready ? controller.profile.credential : null;
     return PopScope(
       canPop: false,
@@ -159,18 +174,24 @@ class _LockScreenState extends State<_LockScreen> {
                       size: 44,
                     ),
                     const SizedBox(height: Space.lg),
-                    Text(
-                      strings.appHomeTitle,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.headlineSmall,
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        strings.appHomeTitle,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.headlineSmall,
+                      ),
                     ),
                     const SizedBox(height: Space.xl),
                     if (controller.failed ||
                         !controller.ready && controller.screenUnavailable) ...[
-                      Text(
-                        controller.failed
-                            ? strings.safeLockRead
-                            : strings.safeLockCapture,
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          controller.failed
+                              ? strings.safeLockRead
+                              : strings.safeLockCapture,
+                        ),
                       ),
                       const SizedBox(height: Space.md),
                       FilledButton(
@@ -184,13 +205,13 @@ class _LockScreenState extends State<_LockScreen> {
                           child: Text(strings.safeLockSkipCapture),
                         ),
                     ] else if (controller.obscured || !controller.ready) ...[
-                      if (!controller.obscured) const LinearProgressIndicator(),
+                      if (!controller.obscured) const LoadingBar(),
                     ] else if (credential != null) ...[
                       SecretEntry(
                         kind: credential.kind,
                         controller: input,
                         enabled: !controller.busy,
-                        onSubmit: () => _submit(controller),
+                        onSubmit: () => _submit(controller, session),
                       ),
                       if (error != null)
                         Padding(
@@ -201,18 +222,18 @@ class _LockScreenState extends State<_LockScreen> {
                       FilledButton(
                         onPressed: controller.busy
                             ? null
-                            : () => _submit(controller),
+                            : () => _submit(controller, session),
                         child: Text(strings.unlockApp),
                       ),
                       if (controller.profile.deviceUnlock)
                         TextButton.icon(
                           onPressed: controller.busy
                               ? null
-                              : () => _submit(controller, device: true),
+                              : () => _submit(controller, session, device: true),
                           icon: const Icon(Icons.fingerprint),
                           label: Text(strings.authenticateWithBiometric),
                         ),
-                      if (controller.busy) const LinearProgressIndicator(),
+                      if (controller.busy) const LoadingBar(),
                     ],
                   ],
                 ),

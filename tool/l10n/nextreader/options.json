@@ -1159,5 +1159,26 @@
     "es": "Al actualizar un libro o la biblioteca, añadir los capítulos nuevos a la cola para leerlos sin conexión.",
     "fa": "هنگام به‌روزرسانی کتاب یا کتابخانه، فصل‌های جدید را برای مطالعه آفلاین به صف اضافه کنید.",
     "ar": "أضف الفصول الجديدة إلى قائمة التنزيل للقراءة دون اتصال عند تحديث كتاب أو المكتبة."
+  },
+  "options.settingsResultCount": {
+    "en": {
+      "one": "{0} result",
+      "other": "{0} results"
+    },
+    "es": {
+      "one": "{0} resultado",
+      "other": "{0} resultados"
+    },
+    "fa": {
+      "other": "{0} نتیجه"
+    },
+    "ar": {
+      "zero": "لا توجد نتائج ({0})",
+      "one": "نتيجة واحدة ({0})",
+      "two": "نتيجتان ({0})",
+      "few": "{0} نتائج",
+      "many": "{0} نتيجة",
+      "other": "{0} نتيجة"
+    }
   }
 }

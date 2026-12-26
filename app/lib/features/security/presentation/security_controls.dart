@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart'
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
+import '../../../design/motion.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
@@ -11,6 +12,16 @@ import '../security_controller.dart';
 import 'lock_issues.dart';
 import 'secret_entry.dart';
 
+bool _current(BuildContext context, SecurityController owner, int session) =>
+    context.mounted &&
+    !owner.sealed &&
+    owner.coverSession == session &&
+    identical(
+      context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier,
+      owner,
+    ) &&
+    ModalRoute.of(context)?.isCurrent != false;
+
 class SecurityControls extends StatelessWidget {
   const SecurityControls({super.key});
 
@@ -18,6 +29,8 @@ class SecurityControls extends StatelessWidget {
     BuildContext context,
     SecurityController controller,
   ) async {
+    final session = controller.coverSession;
+    if (controller.busy || !_current(context, controller, session)) return;
     final l = context.l10n;
     final kind = await showDialog<SecretKind>(
       context: context,
@@ -42,27 +55,32 @@ class SecurityControls extends StatelessWidget {
         ],
       ),
     );
-    if (kind != null && context.mounted) {
+    if (kind != null && context.mounted && _current(context, controller, session)) {
       await _change(context, controller, kind: kind);
     }
   }
 
-  Future<void> _change(
+  static Future<void> _change(
     BuildContext context,
     SecurityController controller, {
     SecretKind? kind,
     bool? device,
     _AdultAction? adult,
-  }) => showDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) => _CredentialDialog(
-      owner: controller,
-      kind: kind,
-      device: device,
-      adult: adult,
-    ),
-  );
+  }) async {
+    final session = controller.coverSession;
+    if (controller.busy || !_current(context, controller, session)) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _CredentialDialog(
+        owner: controller,
+        session: session,
+        kind: kind,
+        device: device,
+        adult: adult,
+      ),
+    );
+  }
 
   String _delay(BuildContext context, LockDelay value) {
     final l = context.l10n;
@@ -71,11 +89,17 @@ class SecurityControls extends StatelessWidget {
     return l.communityMinutes(value.time!.inMinutes);
   }
 
-  Future<void> _save(BuildContext context, Future<void> operation) async {
+  Future<void> _save(
+    BuildContext context,
+    SecurityController owner,
+    Future<void> Function() save,
+  ) async {
+    final session = owner.coverSession;
+    if (owner.busy || !_current(context, owner, session)) return;
     try {
-      await operation;
+      await save();
     } catch (error) {
-      if (context.mounted) {
+      if (context.mounted && _current(context, owner, session)) {
         notify(context, lockIssue(error).label(context.l10n));
       }
     }
@@ -88,7 +112,7 @@ class SecurityControls extends StatelessWidget {
     final l = context.l10n;
     final profile = controller.profile;
     final lock = controller.session;
-    final saving = controller.busy;
+    final saving = controller.busy || controller.sealed;
     final windows = defaultTargetPlatform == TargetPlatform.windows;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -150,6 +174,7 @@ class SecurityControls extends StatelessWidget {
                 onTap: saving
                     ? null
                     : () async {
+                        final session = controller.coverSession;
                         final result = await showDialog<LockDelay>(
                           context: context,
                           builder: (dialog) => SimpleDialog(
@@ -167,10 +192,13 @@ class SecurityControls extends StatelessWidget {
                             ],
                           ),
                         );
-                        if (result != null && context.mounted) {
+                        if (result != null &&
+                            context.mounted &&
+                            _current(context, controller, session)) {
                           await _save(
                             context,
-                            controller.run(
+                            controller,
+                            () => controller.run(
                               () => lock.changePrivacy(delay: result),
                             ),
                           );
@@ -196,7 +224,11 @@ class SecurityControls extends StatelessWidget {
               value: profile.secureScreen,
               onChanged: saving
                   ? null
-                  : (value) => _save(context, controller.setScreen(value)),
+                  : (value) => _save(
+                      context,
+                      controller,
+                      () => controller.setScreen(value),
+                    ),
             ),
             if (!profile.protected)
               ActionTile(
@@ -228,7 +260,11 @@ class SecurityControls extends StatelessWidget {
               value: profile.hideCovers,
               onChanged: saving
                   ? null
-                  : (value) => _save(context, controller.setHideCovers(value)),
+                  : (value) => _save(
+                      context,
+                      controller,
+                      () => controller.setHideCovers(value),
+                    ),
             ),
           ],
         ),
@@ -278,14 +314,13 @@ class AdultAccessButton extends StatelessWidget {
     return OutlinedButton.icon(
       icon: Icon(locked ? Icons.lock_open_outlined : Icons.lock_outline),
       label: Text(locked ? l.safeUnlockAdult : l.adultContentLock),
-      onPressed: owner.busy
+      onPressed: owner.busy || owner.sealed
           ? null
           : locked
-          ? () => showDialog<void>(
-              context: context,
-              barrierDismissible: false,
-              builder: (_) =>
-                  _CredentialDialog(owner: owner, adult: _AdultAction.unlock),
+          ? () => SecurityControls._change(
+              context,
+              owner,
+              adult: _AdultAction.unlock,
             )
           : owner.lockAdult,
     );
@@ -295,12 +330,13 @@ class AdultAccessButton extends StatelessWidget {
 class _CredentialDialog extends StatefulWidget {
   const _CredentialDialog({
     required this.owner,
+    required this.session,
     this.kind,
     this.device,
     this.adult,
   });
   final SecurityController owner;
-  final SecretKind? kind;
+  final int session;
   final bool? device;
   final _AdultAction? adult;
   @override
@@ -313,25 +349,48 @@ class _CredentialDialogState extends State<_CredentialDialog> {
   final current = TextEditingController();
   final next = TextEditingController();
   final confirm = TextEditingController();
+  final currentFocus = FocusNode();
+  final nextFocus = FocusNode();
+  final confirmFocus = FocusNode();
   bool saving = false;
   LockIssue? error;
   _Validation? validation;
-  int? generation;
+  bool expired = false;
+
+  bool get _active =>
+      mounted &&
+      !expired &&
+      widget.owner.coverSession == widget.session &&
+      !widget.owner.sealed &&
+      ModalRoute.of(context)?.isCurrent == true;
+
   bool get disable =>
       widget.kind == null && widget.device == null && widget.adult == null;
+
+  void _clear() {
+    current.clear();
+    next.clear();
+    confirm.clear();
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final controller = SecurityScope.maybeOf(context) ?? widget.owner;
-    if (generation != null && generation != controller.coverSession) {
-      error = null;
-      validation = null;
-      current.clear();
-      next.clear();
-      confirm.clear();
+    if (!expired &&
+        (!identical(widget.owner, controller) ||
+            controller.coverSession != widget.session ||
+            controller.sealed)) {
+      _expire();
     }
-    generation = controller.coverSession;
+  }
+
+  void _expire() {
+    expired = true;
+    saving = false;
+    validation = null;
+    error = LockIssue.changed;
+    _clear();
   }
 
   @override
@@ -339,12 +398,15 @@ class _CredentialDialogState extends State<_CredentialDialog> {
     current.dispose();
     next.dispose();
     confirm.dispose();
+    currentFocus.dispose();
+    nextFocus.dispose();
+    confirmFocus.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
-    if (saving) return;
     final owner = widget.owner;
+    if (!_active || saving || owner.busy) return;
     final lock = owner.session;
     final kind = widget.kind;
     final l = context.l10n;
@@ -355,6 +417,8 @@ class _CredentialDialogState extends State<_CredentialDialog> {
           ? _Validation.mismatch
           : null;
       if (issue != null) {
+        _clear();
+        (owner.profile.protected ? currentFocus : nextFocus).requestFocus();
         setState(() {
           error = null;
           validation = issue;
@@ -362,14 +426,16 @@ class _CredentialDialogState extends State<_CredentialDialog> {
         return;
       }
     }
+    final code = current.text;
+    final change = next.text;
+    FocusScope.of(context).unfocus();
+    _clear();
     setState(() {
       saving = true;
       validation = null;
       error = null;
     });
     try {
-      final code = current.text;
-      final change = next.text;
       await owner.run(() async {
         if (kind != null) {
           await lock.setSecret(kind, change, current: code);
@@ -383,33 +449,47 @@ class _CredentialDialogState extends State<_CredentialDialog> {
           await lock.setDeviceUnlock(
             enabled,
             code,
-            () => owner.authenticate(l.authenticateToConfirmChange),
+            () => _active
+                ? owner.authenticate(l.authenticateToConfirmChange)
+                : Future.value(false),
           );
         } else {
           await lock.disable(code);
         }
       });
-      if (mounted) Navigator.pop(context);
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          saving = false;
-          error = lockIssue(e);
-          current.clear();
-        });
+      if (!mounted || expired) return;
+      if (_active) {
+        Navigator.pop(context);
+      } else {
+        setState(_expire);
       }
+    } catch (e) {
+      if (!mounted || expired) return;
+      if (!_active) {
+        setState(_expire);
+        return;
+      }
+      setState(() {
+        saving = false;
+        error = lockIssue(e);
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final kind = widget.kind;
-    final previous = widget.owner.profile.credential;
+    final previous = expired ? null : widget.owner.profile.credential;
+    final enabled = !saving && !expired && !widget.owner.busy;
     final l = context.l10n;
     return PopScope(
       canPop: !saving,
       child: AlertDialog(
         scrollable: true,
+        insetPadding: const EdgeInsets.symmetric(
+          horizontal: Space.lg,
+          vertical: Space.sm,
+        ),
         title: Text(
           widget.adult != null
               ? l.adultContentLock
@@ -428,59 +508,76 @@ class _CredentialDialogState extends State<_CredentialDialog> {
                 kind: previous.kind,
                 controller: current,
                 current: true,
-                enabled: !saving,
+                focusNode: currentFocus,
+                enabled: enabled,
+                nextFocus: kind == null ? null : nextFocus,
                 onSubmit: kind == null ? _submit : null,
               ),
               const SizedBox(height: Space.lg),
             ],
-            if (kind != null) ...[
+            if (!expired && kind != null) ...[
               Text(
                 kind == SecretKind.pin
                     ? l.enterPinToSecureApp
                     : l.enterAPasswordToSecure,
               ),
               const SizedBox(height: Space.lg),
-              SecretEntry(kind: kind, controller: next, enabled: !saving),
+              SecretEntry(
+                kind: kind,
+                controller: next,
+                focusNode: nextFocus,
+                nextFocus: confirmFocus,
+                enabled: enabled,
+              ),
               const SizedBox(height: Space.lg),
               SecretEntry(
                 kind: kind,
                 controller: confirm,
+                focusNode: confirmFocus,
                 confirm: true,
-                enabled: !saving,
+                enabled: enabled,
                 onSubmit: _submit,
               ),
             ],
             if (validation case final issue?)
-              Text(switch (issue) {
-                _Validation.invalid =>
-                  kind == SecretKind.pin
-                      ? l.enterPinToSecureApp
-                      : l.enterAPasswordToSecure,
-                _Validation.mismatch =>
-                  kind == SecretKind.pin
-                      ? l.pinsDoNotMatch
-                      : l.passwordsDoNotMatch,
-              }, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  switch (issue) {
+                    _Validation.invalid => kind == SecretKind.pin
+                        ? l.enterPinToSecureApp
+                        : l.enterAPasswordToSecure,
+                    _Validation.mismatch => kind == SecretKind.pin
+                        ? l.pinsDoNotMatch
+                        : l.passwordsDoNotMatch,
+                  },
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
             if (error case final issue?)
               LockIssueText(issue, widget.owner.session),
-            if (saving) const LinearProgressIndicator(),
+            if (saving) const LoadingBar(),
           ],
         ),
         actions: [
           TextButton(
-            onPressed: saving ? null : () => Navigator.pop(context),
+            onPressed: saving ? null : () {
+              _clear();
+              Navigator.pop(context);
+            },
             child: Text(l.cancel),
           ),
-          FilledButton(
-            onPressed: saving ? null : _submit,
-            child: Text(
-              widget.adult == _AdultAction.unlock
-                  ? l.unlockApp
-                  : disable
-                  ? l.disable
-                  : l.save,
+          if (!expired)
+            FilledButton(
+              onPressed: enabled ? _submit : null,
+              child: Text(
+                widget.adult == _AdultAction.unlock
+                    ? l.safeUnlockAdult
+                    : disable
+                    ? l.disable
+                    : l.save,
+              ),
             ),
-          ),
         ],
       ),
     );

@@ -2244,6 +2244,14 @@
   "options.updatedAt": "آخر تحديث في {0} الساعة {1}",
   "options.downloadNew": "تنزيل الفصول الجديدة",
   "options.downloadNewHint": "أضف الفصول الجديدة إلى قائمة التنزيل للقراءة دون اتصال عند تحديث كتاب أو المكتبة.",
+  "options.settingsResultCount": {
+    "zero": "لا توجد نتائج ({0})",
+    "one": "نتيجة واحدة ({0})",
+    "two": "نتيجتان ({0})",
+    "few": "{0} نتائج",
+    "many": "{0} نتيجة",
+    "other": "{0} نتيجة"
+  },
   "organize.archive": "أرشفة",
   "organize.unarchive": "إلغاء الأرشفة",
   "organize.pin": "تثبيت في الأعلى",
