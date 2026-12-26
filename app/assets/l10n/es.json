@@ -2254,6 +2254,7 @@
   "listeningExtra.removeChapterHint": "Otros capítulos con las mismas frases y la misma voz también pueden perder estos fragmentos.",
   "listeningExtra.chapterChanged": "El audio guardado ha cambiado. Revisa los fragmentos actuales e inténtalo de nuevo.",
   "listeningExtra.totalCache": "Todo el audio guardado · {0} KiB",
+  "listeningFlow.videoSpeedUnavailable": "Esta velocidad de reproducción no está disponible para este contenido.",
   "listeningFlow.cacheTransferFinished": "Descarga finalizada. La reproducción sin conexión se detiene si falta algún clip.",
   "listeningFlow.shelfSeason": "Temporada",
   "listeningFlow.shelfEdition": "Edición",

@@ -2285,6 +2285,7 @@
   "listeningExtra.removeChapterHint": "قد تفقد فصول أخرى تستخدم العبارات نفسها بهذا الصوت هذه المقاطع أيضًا.",
   "listeningExtra.chapterChanged": "تغيّر الصوت المحفوظ. راجع المقاطع الحالية وأعد المحاولة.",
   "listeningExtra.totalCache": "إجمالي الصوت المحفوظ · {0} KiB",
+  "listeningFlow.videoSpeedUnavailable": "سرعة التشغيل هذه غير متاحة لهذا المحتوى.",
   "listeningFlow.cacheTransferFinished": "اكتمل التنزيل. يتوقف التشغيل دون اتصال إذا كان أحد المقاطع مفقودًا.",
   "listeningFlow.shelfSeason": "الموسم",
   "listeningFlow.shelfEdition": "الإصدار",

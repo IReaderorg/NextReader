@@ -1,6 +1,10 @@
 part of 'app_strings.dart';
 
 extension ListeningFlowStrings on AppStrings {
+  String get listeningVideoSpeedUnavailable => _text(
+    'listeningFlow.videoSpeedUnavailable',
+    'This playback speed is unavailable for this media.',
+  );
   String get listeningCacheTransferFinished => _text(
     'listeningFlow.cacheTransferFinished',
     'Download finished. Offline playback stops if a clip is missing.',

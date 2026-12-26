@@ -2215,6 +2215,7 @@
   "listeningExtra.removeChapterHint": "ممکن است فصل‌های دیگری هم که عبارت‌های یکسانی را با این صدا دارند، این قطعه‌ها را از دست بدهند.",
   "listeningExtra.chapterChanged": "صدای ذخیره‌شده تغییر کرد. قطعه‌های فعلی را بررسی کنید و دوباره تلاش کنید.",
   "listeningExtra.totalCache": "کل صدای ذخیره‌شده · {0} کیبی‌بایت",
+  "listeningFlow.videoSpeedUnavailable": "این سرعت پخش برای این رسانه در دسترس نیست.",
   "listeningFlow.cacheTransferFinished": "دانلود تمام شد. اگر قطعه‌ای موجود نباشد، پخش آفلاین متوقف می‌شود.",
   "listeningFlow.shelfSeason": "فصل",
   "listeningFlow.shelfEdition": "نسخه",

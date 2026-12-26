@@ -1,4 +1,10 @@
 {
+  "listeningFlow.videoSpeedUnavailable": {
+    "en": "This playback speed is unavailable for this media.",
+    "es": "Esta velocidad de reproducción no está disponible para este contenido.",
+    "fa": "این سرعت پخش برای این رسانه در دسترس نیست.",
+    "ar": "سرعة التشغيل هذه غير متاحة لهذا المحتوى."
+  },
   "listeningFlow.cacheTransferFinished": {
     "en": "Download finished. Offline playback stops if a clip is missing.",
     "es": "Descarga finalizada. La reproducción sin conexión se detiene si falta algún clip.",

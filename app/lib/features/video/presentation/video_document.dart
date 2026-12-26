@@ -141,6 +141,7 @@ input[type=range] {margin:0;min-width:48px;height:48px;accent-color:var(--primar
 #controls button[aria-pressed=true] {background:var(--tonal);color:var(--on-tonal)}
 #controls select {max-width:min(36vw,14rem);text-overflow:ellipsis}
 #controls #speed {max-width:min(40vw,9rem)}
+#speedNotice {flex-basis:100%;text-align:center;overflow-wrap:anywhere;color:var(--detail)}
 #controls select:disabled {opacity:.5;cursor:default}
 #files {display:flex;align-items:center;gap:6px;max-width:100%;flex:1 1 270px;min-width:0}
 #queue {flex:1;min-width:0;text-overflow:ellipsis}
@@ -231,7 +232,8 @@ input[type=range] {margin:0;min-width:48px;height:48px;accent-color:var(--primar
     </button>
   </div>
   <div id="controls">
-    <select id="speed" title="$speed" aria-label="$speed"></select>
+    <select id="speed" hidden disabled dir="ltr" title="$speed" aria-label="$speed"></select>
+    <span id="speedNotice" hidden role="status">${escape(s.listeningVideoSpeedUnavailable)}</span>
     <select id="variant" hidden aria-label="${escape(s.videoQuality)}" title="${escape(s.videoQuality)}">
       <option value="">${escape(s.videoAutomatic)}</option>
     </select>
@@ -277,6 +279,7 @@ const _mediaScript = r'''
   const input = byId('input');
   const queue = byId('queue');
   const speed = byId('speed');
+  const speedNotice = byId('speedNotice');
   const scrub = byId('position');
   const toggle = byId('toggle');
   const episodeAction = byId('episodeAction');
@@ -289,6 +292,7 @@ const _mediaScript = r'''
   const address = /^http:\/\/127\.0\.0\.1:\d{1,5}\/[0-9a-f]{64}$/;
   let files = [], index = 0, objectURL = '', current = '';
   let resume = null, rate = 1, generation = 0;
+  let speedReady = false, encrypted = false;
   let adaptive = null, playback = null, pending = null, accepted = null, deadline;
   let lastQualityRequest = 0;
   let preferred = {audio:'', quality:''};
@@ -1181,7 +1185,7 @@ const _mediaScript = r'''
     byId('retry').disabled = busy || changing;
     byId('variant').disabled = byId('language').disabled = busy || changing;
     toggle.disabled = changing;
-    speed.disabled = changing;
+    speed.disabled = !speedReady || speedLocked();
     fullscreen.disabled = changing || playback?.seekable === false;
     byId('stage').setAttribute('aria-busy', String(changing));
     showRendition();
@@ -1279,7 +1283,11 @@ const _mediaScript = r'''
     byId('notice').hidden = true;
     byId('variant').hidden = byId('language').hidden = true;
     video.pause();
-    video.defaultPlaybackRate = rate;
+    // Let a new decoder start at its own default. Restore the session
+    // choice only once this resource is known to support on-demand playback.
+    speedReady = encrypted = false;
+    speed.hidden = speed.disabled = speedNotice.hidden = true;
+    for (const option of speed.options) option.disabled = false;
     if (adaptive) {
       adaptive.close();
       adaptive = null;
@@ -1400,7 +1408,6 @@ const _mediaScript = r'''
   video.addEventListener('loadedmetadata', () => {
     if (!resume || video.currentSrc !== current || generation !== resume.generation) return;
     nativeTracks(true);
-    video.playbackRate = rate;
     if (!adaptive) {
       if (playback?.seekable !== false && Number.isFinite(resume.position) && resume.position > 0) {
         if (Number.isFinite(video.duration) && video.duration > 0) {
@@ -1414,6 +1421,7 @@ const _mediaScript = r'''
       if (resume.play) play();
     }
     resume = null;
+    syncSpeed();
     if (track && rows.length) {
       for (const native of textTracks()) native.mode = 'disabled';
       ensureTrack();
@@ -1428,6 +1436,7 @@ const _mediaScript = r'''
     if (current && video.error && video.currentSrc === current) failure();
   });
   video.addEventListener('seeked', () => {
+    syncSpeed(true);
     redraw();
     publishPosition();
   });
@@ -1436,18 +1445,10 @@ const _mediaScript = r'''
     if (interactive) select(index + 1);
     else advancing = true;
   });
-  video.addEventListener('ratechange', () => {
-    if (resume || !Number.isFinite(video.playbackRate)) return;
-    rate = video.playbackRate;
-    if (![...speed.options].some(option => +option.value === rate)) {
-      speed.add(new Option(rate + '×', rate));
-    }
-    speed.value = String(rate);
-  });
-
   function select(number) {
     if (!files[number]) return;
     const previous = objectURL;
+    rate = 1;
     preferred = {audio:'', quality:''};
     index = number;
     queue.value = String(index);
@@ -1465,13 +1466,82 @@ const _mediaScript = r'''
     goTo(video.currentTime + seconds);
   }
 
-  for (const value of [.5, .75, 1, 1.25, 1.5, 1.75, 2]) {
-    const label = value.toLocaleString(document.documentElement.lang) + '×';
-    speed.add(new Option(label, value, value === 1, value === 1));
+  const rates = [.5, .75, 1, 1.25, 1.5, 1.75, 2];
+  const speedLabel = value => value.toLocaleString(document.documentElement.lang) + '×';
+  for (const value of rates) {
+    speed.add(new Option(speedLabel(value), value, value === 1, value === 1));
   }
+  function supportsSpeed() {
+    return current && video.currentSrc === current && !resume && !video.error &&
+      video.readyState >= 1 && Number.isFinite(video.duration) && video.duration > 0 &&
+      !adaptive && playback?.format !== 'dash' && !playback?.live &&
+      playback?.seekable !== false && !encrypted && !video.mediaKeys &&
+      Number.isFinite(video.playbackRate) && video.playbackRate > 0;
+  }
+  function speedLocked() {
+    return busy || !interactive || !onStage || !!pending || !!accepted ||
+      !!restoreTrack || recovering || video.seeking || video.controls || document.hidden;
+  }
+  function showRate() {
+    // A native full-screen control may choose a speed outside the presets.
+    // Keep at most one such value, and never offer it as a new choice.
+    rate = video.playbackRate;
+    if (speed.options.length > rates.length) speed.remove(rates.length);
+    const index = rates.indexOf(rate);
+    if (index >= 0) {
+      speed.options[index].disabled = false;
+    } else {
+      const actual = new Option(speedLabel(rate), rate);
+      actual.disabled = true;
+      speed.add(actual);
+    }
+    speed.value = String(rate);
+  }
+  function applyRate(requested) {
+    try {
+      if (video.playbackRate !== requested) video.playbackRate = requested;
+    } catch (_) {
+      // Some WebViews expose the property but reject individual speeds.
+    }
+    showRate();
+    speedNotice.hidden = rate === requested;
+    const index = rates.indexOf(requested);
+    if (index >= 0) speed.options[index].disabled = rate !== requested;
+  }
+  function syncSpeed(afterSeek = false) {
+    if (!supportsSpeed()) {
+      speedReady = false;
+      speed.hidden = speed.disabled = speedNotice.hidden = true;
+      return;
+    }
+    speed.hidden = false;
+    speed.disabled = speedLocked();
+    if (!speedReady || (afterSeek && !video.controls && video.playbackRate !== rate)) {
+      speedReady = true;
+      applyRate(rate);
+    } else if (!video.seeking && rate !== video.playbackRate) {
+      showRate();
+      speedNotice.hidden = true;
+    }
+  }
+  video.addEventListener('encrypted', () => {
+    if (video.currentSrc !== current) return;
+    encrypted = true;
+    syncSpeed();
+  });
+  for (const event of ['durationchange','canplay','ratechange','seeking','error',
+      'emptied','webkitendfullscreen']) {
+    video.addEventListener(event, () => syncSpeed());
+  }
+  document.addEventListener('fullscreenchange', () => syncSpeed());
+  document.addEventListener('visibilitychange', () => syncSpeed());
   speed.onchange = () => {
-    rate = Number(speed.value);
-    video.playbackRate = rate;
+    const requested = Number(speed.value);
+    if (!supportsSpeed() || speed.disabled || speedLocked() || !rates.includes(requested)) {
+      speed.value = String(rate);
+      return;
+    }
+    applyRate(requested);
   };
   byId('back').onclick = () => seek(-10);
   byId('forward').onclick = () => seek(10);
