@@ -358,6 +358,9 @@ class ActivityPageState extends State<ActivityPage> {
   SourceLibrary? _downloads;
   ReadingPreferences? _prefs;
   bool _replacing = false;
+  // The shell owns progress and cancellation. Only suppress repeat refresh
+  // gestures here so navigation stays available during the source check.
+  bool _refreshing = false;
   bool _working = false;
   bool get _busy => _working;
   set _busy(bool value) {
@@ -511,7 +514,12 @@ class ActivityPageState extends State<ActivityPage> {
           _offset > pageSize ? pageSize * 2 : pageSize,
         ));
       } else {
-        _load(reset: true);
+        final refreshingUpdates = _refreshing && !widget.history &&
+            !replaced && !_selecting && !_searching && _canRemember;
+        unawaited(_load(
+          reset: true,
+          count: refreshingUpdates ? _refreshCount : pageSize,
+        ));
       }
     }
   }
@@ -665,7 +673,7 @@ class ActivityPageState extends State<ActivityPage> {
     }
   }
 
-  Future<void> _loadCategories({bool reloadOnReset = true}) async {
+  Future<void> _loadCategories() async {
     if (widget.history || _sealed) return;
     final ticket = ++_categoriesGeneration;
     try {
@@ -683,7 +691,7 @@ class ActivityPageState extends State<ActivityPage> {
           _clearPage();
         }
       });
-      if (missingSelected && reloadOnReset) {
+      if (missingSelected) {
         await _load(reset: true);
       }
     } catch (_) {
@@ -1320,37 +1328,54 @@ class ActivityPageState extends State<ActivityPage> {
     }
   }
 
+  // Keep the existing viewport attached while reloading a bounded window.
+  // Don't jump back to an old offset if the user scrolls during a check.
+  int get _refreshCount => _offset > pageSize && _offset <= pageSize * 2
+      ? pageSize * 2
+      : pageSize;
+
   Future<void> _refresh() async {
-    if (_busy || _selecting || _replacing || _invalidSearch) return;
+    if (!mounted || _refreshing || _busy || _selecting || loading ||
+        _invalidSearch || _sealed || _searchDebounce?.isActive == true ||
+        ModalRoute.isCurrentOf(context) == false) return;
     if (widget.history || _searching) {
       // Pulling down in a local search must not start a library-wide update.
-      await _load(reset: true);
+      await _load(reset: true, count: _refreshCount);
       return;
     }
     final owner = generation;
     final session = _session;
     final filter = _filter;
-    if (filter.kind == ActivityFilterKind.all) {
-      await widget.onRefresh();
-    } else {
-      final refresh = widget.onRefreshBooks;
-      if (refresh == null) {
-        await _load(reset: true);
+    final library = widget.library;
+    final incognito = _prefs?.incognito;
+    final refresh = widget.onRefreshBooks;
+    final scoped = filter.kind != ActivityFilterKind.all;
+    bool current() => mounted && owner == generation &&
+        identical(library, widget.library) && session == _session &&
+        _security?.coverSession == session && _security?.sealed != true &&
+        _prefs?.incognito == incognito && filter == _filter &&
+        !_searching && !_selecting && !widget.history &&
+        ModalRoute.isCurrentOf(context) != false;
+
+    var resolving = scoped && refresh != null;
+    setState(() {
+      _refreshing = true;
+      if (resolving) _busy = true;
+    });
+    try {
+      if (!scoped) {
+        await widget.onRefresh();
+      } else if (refresh == null) {
+        // A host without scoped refresh may only re-read the local feed.
+        await _load(reset: true, count: _refreshCount);
         return;
-      }
-      final library = widget.library;
-      var resolving = true;
-      setState(() => _busy = true);
-      try {
+      } else {
         final ids = filter.kind == ActivityFilterKind.category
             ? await library.members(filter.categoryId!)
             : (await library.queryShelf(
                 ShelfView(overrides: const {ShelfDisplay.hideCategorized}),
               )).ids;
-        if (!mounted || owner != generation || library != widget.library ||
-            session != _session || filter != _filter) return;
-        // The shell owns the cancellable refresh. Don't hold navigation
-        // while background work continues.
+        if (!current()) return;
         resolving = false;
         setState(() => _busy = false);
         if (ids.isEmpty) {
@@ -1358,17 +1383,27 @@ class ActivityPageState extends State<ActivityPage> {
         } else {
           await refresh(ids);
         }
-      } catch (_) {
-        if (mounted) notify(context, context.l10n.shelfCategoryUpdateFailed);
-      } finally {
-        if (mounted && resolving) setState(() => _busy = false);
+      }
+      // The shell usually publishes a new revision. Only reload here for
+      // hosts that didn't already invalidate this window.
+      await WidgetsBinding.instance.endOfFrame;
+      if (!current() || _busy) return;
+      await _loadCategories();
+      if (!current() || _busy) return;
+      await _load(reset: true, count: _refreshCount);
+    } catch (_) {
+      if (current()) {
+        final s = context.l10n;
+        notify(context, scoped ? s.shelfCategoryUpdateFailed : s.appHomeUpdateFailed);
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _refreshing = false;
+          if (resolving) _busy = false;
+        });
       }
     }
-    await WidgetsBinding.instance.endOfFrame;
-    if (!mounted || generation != owner || session != _session || _busy) return;
-    await _loadCategories(reloadOnReset: false);
-    if (!mounted || generation != owner || session != _session || _busy) return;
-    await _load(reset: true);
   }
 
   Future<void> _clear([Book? book]) async {
@@ -1878,7 +1913,7 @@ class ActivityPageState extends State<ActivityPage> {
                     ),
                   IconButton(
                     tooltip: s.refresh,
-                    onPressed: loading || _busy ? null : _refresh,
+                    onPressed: loading || _busy || _refreshing ? null : _refresh,
                     icon: const Icon(Icons.refresh_rounded),
                   ),
                 ],
@@ -1899,6 +1934,7 @@ class ActivityPageState extends State<ActivityPage> {
                     itemBuilder: (context) => [
                       if (!showQuickActions) ...[
                         PopupMenuItem(
+                            enabled: !_refreshing,
                           value: _UpdateMenuAction.refresh,
                           child: Text(s.refresh),
                         ),

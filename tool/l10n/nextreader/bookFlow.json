@@ -196,5 +196,35 @@
     "es": "No se pudo confirmar la eliminación. Vuelve a analizar la biblioteca antes de reintentar.",
     "fa": "حذف تأیید نشد. پیش از تلاش دوباره، کتابخانه را بازبینی کنید.",
     "ar": "تعذّر تأكيد الحذف. أعد فحص المكتبة قبل المحاولة مجددًا."
+  },
+  "bookFlow.checkBook": {
+    "en": "Check this book for new chapters",
+    "es": "Buscar capítulos nuevos de este libro",
+    "fa": "بررسی فصل‌های جدید این کتاب",
+    "ar": "البحث عن فصول جديدة لهذا الكتاب"
+  },
+  "bookFlow.privateRefresh": {
+    "en": "Leave incognito mode to check this book for new chapters.",
+    "es": "Sal del modo incógnito para buscar capítulos nuevos de este libro.",
+    "fa": "برای بررسی فصل‌های جدید این کتاب از حالت ناشناس خارج شوید.",
+    "ar": "اخرج من وضع التصفح المتخفي للبحث عن فصول جديدة لهذا الكتاب."
+  },
+  "bookFlow.editionChanged": {
+    "en": "The book’s source or edition changed. Review the chapter list before checking again.",
+    "es": "La fuente o la edición del libro ha cambiado. Revisa la lista de capítulos antes de volver a buscar.",
+    "fa": "منبع یا نسخهٔ کتاب تغییر کرده است. پیش از بررسی دوباره، فهرست فصل‌ها را مرور کنید.",
+    "ar": "تغيّر مصدر الكتاب أو نسخته. راجع قائمة الفصول قبل البحث مجددًا."
+  },
+  "bookFlow.stoppingCheck": {
+    "en": "Stopping the chapter check…",
+    "es": "Deteniendo la búsqueda de capítulos…",
+    "fa": "در حال توقف بررسی فصل‌ها…",
+    "ar": "جارٍ إيقاف البحث عن الفصول…"
+  },
+  "bookFlow.checkEnded": {
+    "en": "Chapter check stopped. Any chapters already saved are kept.",
+    "es": "Se detuvo la búsqueda de capítulos. Se conservan los capítulos ya guardados.",
+    "fa": "بررسی فصل‌ها متوقف شد. فصل‌های ذخیره‌شده حفظ می‌شوند.",
+    "ar": "توقّف البحث عن الفصول. ستبقى الفصول التي حُفظت بالفعل."
   }
 }

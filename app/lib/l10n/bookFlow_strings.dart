@@ -175,4 +175,29 @@ extension BookFlowStrings on AppStrings {
     'bookFlow.cleanupUnknown',
     'Removal could not be confirmed. Rescan the library before trying again.',
   );
+
+  String get bookFlowCheckBook => _text(
+    'bookFlow.checkBook',
+    'Check this book for new chapters',
+  );
+
+  String get bookFlowPrivateRefresh => _text(
+    'bookFlow.privateRefresh',
+    'Leave incognito mode to check this book for new chapters.',
+  );
+
+  String get bookFlowEditionChanged => _text(
+    'bookFlow.editionChanged',
+    'The book’s source or edition changed. Review the chapter list before checking again.',
+  );
+
+  String get bookFlowStoppingCheck => _text(
+    'bookFlow.stoppingCheck',
+    'Stopping the chapter check…',
+  );
+
+  String get bookFlowCheckEnded => _text(
+    'bookFlow.checkEnded',
+    'Chapter check stopped. Any chapters already saved are kept.',
+  );
 }

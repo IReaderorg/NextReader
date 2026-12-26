@@ -66,6 +66,8 @@ typedef _BookData = ({
 
 typedef _BookDownload = ({DownloadJob job, bool active, DownloadIssue? issue});
 
+enum _BookCheck { running, stopping }
+
 int _startChapter(Book book, _BookData data) {
   final resume = book.finished ? 0 : book.chapter;
   bool readable(int index) =>
@@ -149,6 +151,14 @@ class _BookPageState extends State<BookPage> {
           : _readChapters());
       if (!mounted || request != _refreshRequest) return current;
       if (updated != null) book = updated;
+      final link = current.link;
+      final edition = (link?.sourceId, link?.details.book.url, link?.revision);
+      if (_edition != null && edition != _edition) {
+        // Ordinals from a replaced source must not target its successor.
+        _selection.clear();
+        _anchor = null;
+      }
+      _edition = edition;
       final target = _anchor;
       if (_selection.active || target != null) {
         final visible = _query.value.results(current.rows, current.prepared);
@@ -271,6 +281,9 @@ class _BookPageState extends State<BookPage> {
   bool _loading = false;
   bool get busy => _applying || _loading;
   int _refreshRequest = 0;
+  (String?, Uri?, int?)? _edition;
+  _BookCheck? _bookCheck;
+  int _checkAttempt = 0;
 
   Future<void> _resume(_BookData shown) async {
     if (busy) return;
@@ -812,6 +825,116 @@ class _BookPageState extends State<BookPage> {
     }
   }
 
+  Future<void> _checkBook(LinkedBook shown) async {
+    if (busy || _selection.active || !_canTransfer ||
+        !identical(service.library, widget.library)) return;
+    final settings = widget.settings;
+    if (settings.incognito) {
+      notify(context, context.l10n.bookFlowPrivateRefresh);
+      return;
+    }
+    final id = book.id;
+    final request = _refreshRequest;
+    final attempt = ++_checkAttempt;
+    final sameSession = _transferGuard();
+    var revoked = false;
+    var reported = false;
+    void privacyChanged() {
+      if (settings.incognito) revoked = true;
+    }
+    bool active() => !revoked && sameSession() &&
+        identical(settings, widget.settings) && !settings.incognito &&
+        attempt == _checkAttempt;
+    bool stopped() => !active() || _bookCheck == _BookCheck.stopping ||
+        request != _refreshRequest;
+
+    setState(() {
+      _applying = true;
+      _bookCheck = _BookCheck.running;
+    });
+    settings.addListener(privacyChanged);
+    try {
+      // Check the displayed edition before requesting any remote data. The
+      // service rechecks grants and passes its own revision to the writer.
+      final target = (await widget.library.refreshTargets([id])).singleOrNull;
+      if (stopped()) {
+        if (active() && _bookCheck == _BookCheck.running) {
+          notify(context, context.l10n.bookFlowListChanged);
+        }
+        return;
+      }
+      if (target == null || target.bookId != id ||
+          target.sourceId != shown.sourceId || target.revision != shown.revision ||
+          target.book.url != shown.details.book.url) {
+        throw const SourceFailure(SourceIssue.changed);
+      }
+      final added = await service.refresh(id, cancelled: stopped);
+      if (!active()) return;
+      // A late stop can arrive after the write. Always reconcile the local
+      // list and never interpret the cancellation sentinel as an empty update.
+      final interrupted = stopped();
+      _refresh();
+      if (!interrupted || added > 0 && _bookCheck == _BookCheck.stopping) {
+        final s = context.l10n;
+        reported = true;
+        notify(context, added > 0 ? s.shelfNewChapters(added) : s.noNewChapters);
+      } else if (_bookCheck == _BookCheck.running) {
+        notify(context, context.l10n.bookFlowListChanged);
+      }
+    } catch (error) {
+      if (!active()) return;
+      if (stopped()) {
+        _refresh();
+        return;
+      }
+      final s = context.l10n;
+      if (error is DownloadException) {
+        // Waking the queue can fail after new chapters were already saved.
+        _refresh();
+        _queueMessage(s.queueIssue(error.issue), active);
+        return;
+      }
+      final issue = error is SourceFailure ? error.issue : null;
+      if (issue == SourceIssue.changed || issue == SourceIssue.noLink) {
+        _refresh();
+        notify(context, s.bookFlowEditionChanged);
+        return;
+      }
+      final website = (issue == SourceIssue.verificationRequired ||
+              issue == SourceIssue.authentication || issue == SourceIssue.nativeVerification) &&
+          AppServicesScope.maybeOf(context)?.openBookWebView != null;
+      final retry = issue?.canRetry ?? false;
+      final reviewLinks = _providers != null &&
+          (issue == SourceIssue.disabled || issue == SourceIssue.removed);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(issue?.label(s) ?? s.shelfRefreshBookFailed),
+        action: !website && !retry && !reviewLinks ? null : SnackBarAction(
+          label: website ? s.bookWebsite : reviewLinks ? s.providerLinks : s.retry,
+          onPressed: () {
+            if (!active() || busy || _selection.active || request != _refreshRequest) return;
+            if (reviewLinks) {
+              unawaited(_action('providers'));
+            } else {
+              unawaited(website ? _website(shown) : _checkBook(shown));
+            }
+          },
+        ),
+      ));
+    } finally {
+      settings.removeListener(privacyChanged);
+      if (mounted) {
+        final stopping = _bookCheck == _BookCheck.stopping;
+        setState(() {
+          _bookCheck = null;
+          _applying = false;
+        });
+        if (stopping && !reported && active()) {
+          notify(context, context.l10n.bookFlowCheckEnded);
+        }
+      }
+    }
+  }
+
   Future<void> _action(String action) async {
     if (busy) return;
     setState(() => _applying = true);
@@ -933,17 +1056,6 @@ class _BookPageState extends State<BookPage> {
           if (mounted && changed) {
             _refresh();
             if (mounted) notify(context, context.l10n.bookLinksUpdated);
-          }
-        case 'refresh':
-          final added = await service.refresh(book.id);
-          _refresh();
-          if (mounted) {
-            notify(
-              context,
-              added == 0
-                  ? context.l10n.noNewChapters
-                  : context.l10n.shelfNewChapters(added),
-            );
           }
         case 'queue':
           await showDownloads(context);
@@ -1135,14 +1247,7 @@ class _BookPageState extends State<BookPage> {
           if (mounted) Navigator.pop(context);
       }
     } catch (_) {
-      if (mounted) {
-        notify(
-          context,
-          action == 'refresh'
-              ? context.l10n.shelfRefreshBookFailed
-              : context.l10n.error,
-        );
-      }
+      if (mounted) notify(context, context.l10n.error);
     } finally {
       if (mounted) setState(() => _applying = false);
     }
@@ -1403,10 +1508,29 @@ class _BookPageState extends State<BookPage> {
             color: book.favorite && !busy ? theme.colorScheme.primary : null,
           ),
         ),
-        if (current?.link != null)
+        if (_bookCheck != null)
           IconButton(
-            tooltip: s.update,
-            onPressed: busy ? null : () => _action('refresh'),
+            tooltip: _bookCheck == _BookCheck.stopping
+                ? s.bookFlowStoppingCheck
+                : s.appHomeStopUpdate,
+            onPressed: _bookCheck == _BookCheck.running
+                ? () => setState(() => _bookCheck = _BookCheck.stopping)
+                : null,
+            icon: const SizedBox.square(
+              dimension: 24,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  LoadingSpinner(strokeWidth: 2),
+                  Icon(Icons.stop_rounded, size: 16),
+                ],
+              ),
+            ),
+          )
+        else if (current?.link case final link?)
+          IconButton(
+            tooltip: s.bookFlowCheckBook,
+            onPressed: busy ? null : () => _checkBook(link),
             icon: const Icon(Icons.sync_rounded),
           ),
         IconButton(
