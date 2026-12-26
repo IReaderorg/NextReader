@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:nextreader/design/motion.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../security/security_controller.dart';
 import '../domain/library.dart';
 import '../domain/opds.dart';
 import 'epub_transfer_sheet.dart';
@@ -35,18 +38,101 @@ class _BrowserState extends State<_Browser> {
   double _unfilteredOffset = 0;
   int _request = 0;
   int _position = 0;
-  bool _confirming = false;
+  SecurityController? _security;
+  int? _session;
+  bool _sealed = false;
+  DialogRoute<bool>? _review;
+  OpdsRequest<OpdsPage>? _browse;
+  OpdsRequest<Book>? _incoming;
+  bool _stopping = false, _stopFailed = false;
   Book? _completed;
   OpdsPage? _page;
   String? _current;
   String? _failed;
   bool _loading = false;
   bool _importing = false;
-  bool get _busy => _loading || _importing || _confirming || _completed != null;
+  bool get _busy =>
+      _sealed || _loading || _importing || _review != null || _completed != null;
   double get _offset => _scroll.hasClients ? _scroll.offset : 0;
+
+  bool _active(int request) =>
+      mounted &&
+      request == _request &&
+      !_sealed &&
+      _security?.sealed != true &&
+      _session == _security?.coverSession &&
+      ModalRoute.isCurrentOf(context) == true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final security = SecurityScope.maybeOf(context);
+    if (identical(security, _security)) return;
+    _security?.removeListener(_privacyChanged);
+    _security = security;
+    _security?.addListener(_privacyChanged);
+    _privacyChanged(reset: true);
+  }
+
+  void _privacyChanged({bool reset = false}) {
+    final session = _security?.coverSession;
+    final sealed = _security?.sealed == true;
+    if (!reset && session == _session && sealed == _sealed) return;
+    setState(() {
+      _session = session;
+      _sealed = sealed;
+      _stopBrowse();
+      _dismissReview();
+    });
+    _stopImport();
+  }
+
+  void _dismissReview() {
+    final review = _review;
+    _review = null;
+    if (review == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (review.isActive) review.navigator?.removeRoute(review);
+    });
+  }
+
+  void _stopBrowse() {
+    _request++;
+    final transfer = _browse;
+    _browse = null;
+    _loading = false;
+    if (transfer != null) unawaited(_cancel(transfer.cancel));
+  }
+
+  void _stopImport() {
+    final transfer = _incoming;
+    if (transfer == null || _stopping) return;
+    // Keep the import slot until its result arrives. An acknowledged stop
+    // can still race a successful transaction.
+    setState(() => _stopping = true);
+    unawaited(_cancel(transfer.cancel));
+  }
+
+  Future<void> _cancel(Future<void> Function() stop) async {
+    try {
+      await stop();
+    } catch (_) {
+      // Abandoned pages are already detached. An import still has a reader
+      // waiting for its final outcome, even when cancellation failed.
+      if (mounted && identical(stop, _incoming?.cancel)) {
+        setState(() => _stopFailed = true);
+      }
+    }
+  }
 
   @override
   void dispose() {
+    _security?.removeListener(_privacyChanged);
+    _dismissReview();
+    _stopBrowse();
+    final transfer = _incoming;
+    _incoming = null;
+    if (transfer != null && !_stopping) unawaited(_cancel(transfer.cancel));
     _address.dispose();
     _query.dispose();
     _scroll.dispose();
@@ -89,15 +175,14 @@ class _BrowserState extends State<_Browser> {
   }
 
   void _back() {
+    if (_sealed) return;
     if (_completed case final book?) {
       Navigator.of(context).pop(book);
       return;
     }
-    if (_importing || _confirming) return;
+    if (_importing || _review != null) return;
     if (_loading) {
-      // The repository owns the transport. Ignore any late page or failure.
-      _request++;
-      setState(() => _loading = false);
+      setState(_stopBrowse);
     } else if (_searching) {
       _toggleSearch();
     } else if (_history.isNotEmpty) {
@@ -108,17 +193,18 @@ class _BrowserState extends State<_Browser> {
   }
 
   Future<void> _open(String address) async {
-    if (_busy) return;
+    if (_busy || !_active(_request)) return;
     FocusScope.of(context).unfocus();
     final url = address.trim();
     final request = ++_request;
-    setState(() {
-      _failed = null;
-      _loading = true;
-    });
+    setState(() => _loading = true);
     try {
-      final page = await widget.catalog.browseOpds(url);
-      if (!mounted || request != _request) return;
+      final catalog = widget.catalog;
+      final transfer = _browse = catalog is CancellableOpdsCatalog
+          ? catalog.browseRequest(url)
+          : null;
+      final page = await (transfer?.result ?? catalog.browseOpds(url));
+      if (!_active(request) || page == null) return;
       final previous = _page;
       if (previous != null && url != _current) {
         if (_history.length == 12) _history.removeAt(0);
@@ -132,11 +218,14 @@ class _BrowserState extends State<_Browser> {
       }
       _show(url, page, 0);
     } catch (_) {
-      if (!mounted || request != _request) return;
+      if (!_active(request)) return;
       setState(() => _failed = url);
       if (_scroll.hasClients) _scroll.jumpTo(0);
     } finally {
-      if (mounted && request == _request) setState(() => _loading = false);
+      if (mounted && request == _request) {
+        _browse = null;
+        setState(() => _loading = false);
+      }
     }
   }
 
@@ -158,14 +247,14 @@ class _BrowserState extends State<_Browser> {
   }
 
   Future<void> _select(OpdsEntry entry) async {
-    if (_busy) return;
+    if (_busy || !_active(_request)) return;
     if (entry.format == 'browse') {
       await _open(entry.url);
       return;
     }
+    FocusScope.of(context).unfocus();
     final request = _request;
-    setState(() => _confirming = true);
-    final approved = await showDialog<bool>(
+    final review = DialogRoute<bool>(
       context: context,
       builder: (context) {
         final s = context.l10n;
@@ -201,34 +290,65 @@ class _BrowserState extends State<_Browser> {
           ],
         );
       },
-    ).whenComplete(() {
-      _confirming = false;
-      if (mounted) setState(() {});
+    );
+    setState(() => _review = review);
+    final approved = await Navigator.of(context, rootNavigator: true)
+        .push(review)
+        .whenComplete(() {
+          if (mounted && identical(_review, review)) {
+            setState(() => _review = null);
+          }
+        });
+    if (approved != true || !_active(request) || _busy) return;
+    setState(() {
+      _importing = true;
+      _stopping = _stopFailed = false;
     });
-    if (!mounted || approved != true || _busy || request != _request ||
-        ModalRoute.of(context)?.isCurrent != true) return;
-    setState(() => _importing = true);
     try {
-      final book = await widget.catalog.importOpds(entry);
-      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+      final catalog = widget.catalog;
+      final transfer = _incoming = catalog is CancellableOpdsCatalog
+          ? catalog.importRequest(entry)
+          : null;
+      final book = await (transfer?.result ?? catalog.importOpds(entry));
+      if (!mounted) return;
+      if (book == null) {
+        if (_active(request)) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(context.l10n.cancelled)),
+          );
+        }
+      } else if (_active(request)) {
         Navigator.of(context).pop(book);
-      } else if (mounted) {
+      } else {
+        // A save may finish after a lock or another route covers us. Let
+        // the reader return to that book explicitly when this page resumes.
+        _completed = book;
+      }
+    } catch (error) {
+      if (!mounted || !_active(request)) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(importFailureMessage(context.l10n, error, online: true)),
+        ),
+      );
+    } finally {
+      if (mounted) {
         setState(() {
-          _completed = book;
+          _incoming = null;
           _importing = false;
         });
       }
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _importing = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(importFailureMessage(context.l10n, error, online: true))),
-      );
     }
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Visibility(
+    visible: !_sealed,
+    maintainState: true,
+    child: _catalog(context),
+  );
+
+  Widget _catalog(BuildContext context) {
     final s = context.l10n;
     final page = _page;
     final next = page?.next;
@@ -273,13 +393,19 @@ class _BrowserState extends State<_Browser> {
             overflow: TextOverflow.ellipsis,
           ),
           actions: [
-            if (page != null && page.entries.isNotEmpty)
+            if (_loading && _browse != null)
+              IconButton(
+                tooltip: s.cancel,
+                onPressed: _back,
+                icon: const Icon(Icons.stop_rounded),
+              ),
+            if (!_loading && page != null && page.entries.isNotEmpty)
               IconButton(
                 tooltip: _searching ? s.closeSearch : s.search,
                 onPressed: _busy ? null : _toggleSearch,
                 icon: Icon(_searching ? Icons.search_off_rounded : Icons.search_rounded),
               ),
-            if (next != null && !_searching)
+            if (!_loading && next != null && !_searching)
               IconButton(
                 tooltip: s.nextPage,
                 onPressed: _busy ? null : () => _open(next),
@@ -291,6 +417,32 @@ class _BrowserState extends State<_Browser> {
           child: Column(
             children: [
               if (_loading || _importing) const LoadingBar(),
+              if (_importing && _incoming != null)
+                Padding(
+                  padding: Space.gutter,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            _stopFailed
+                                ? s.opdsCancelFailed
+                                : _stopping
+                                ? s.opdsStopping
+                                : s.opdsImporting,
+                          ),
+                        ),
+                      ),
+                      if (!_stopping)
+                        IconButton(
+                          tooltip: s.cancelDownload,
+                          onPressed: _stopImport,
+                          icon: const Icon(Icons.stop_rounded),
+                        ),
+                    ],
+                  ),
+                ),
               if (_completed case final book?)
                 ListTile(
                   title: Text(book.title, maxLines: 2, overflow: TextOverflow.ellipsis),

@@ -104,6 +104,37 @@ pub fn browse_opds(url: String) -> Result<crate::domain::OpdsPage, String> {
     crate::data::opds::browse(&url)
 }
 
+/// Browsing and acquisition are separate, explicitly initiated requests.
+/// Neither operation becomes a background subscription to the catalog.
+pub fn browse_opds_request(
+    db: String,
+    url: String,
+    operation_id: String,
+) -> Result<Option<crate::domain::OpdsPage>, String> {
+    crate::data::opds::browse_request(&db, &url, &operation_id)
+}
+
+pub fn import_opds_request(
+    db: String,
+    url: String,
+    format: String,
+    title: String,
+    operation_id: String,
+) -> Result<Option<BookSummary>, String> {
+    let Some(book) =
+        crate::data::opds::download_request(&db, &url, &format, &title, &operation_id)?
+    else {
+        return Ok(None);
+    };
+    // The local insert is the commit boundary. A late cancellation must still
+    // return this book to the caller rather than suggesting another import.
+    local::save_import(&db, book).map(Some)
+}
+
+pub fn cancel_opds(db: String, operation_id: String) -> Result<(), String> {
+    crate::data::opds::cancel(&db, &operation_id)
+}
+
 pub fn import_opds(
     db: String,
     url: String,
@@ -727,6 +758,14 @@ pub fn reading_statistics(db: String, today: u32) -> Result<ReadingStatistics, S
 
 pub fn set_reading_goals(db: String, goals: ReadingGoals) -> Result<(), String> {
     statistics::save_reading_goals(&mut crate::data::statistics::open(&db)?, goals)
+}
+
+pub fn replace_reading_goals(
+    db: String,
+    expected: ReadingGoals,
+    goals: ReadingGoals,
+) -> Result<bool, String> {
+    statistics::replace_reading_goals(&mut crate::data::statistics::open(&db)?, expected, goals)
 }
 
 pub fn clear_reading_statistics(db: String) -> Result<(), String> {

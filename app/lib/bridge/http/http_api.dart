@@ -244,6 +244,43 @@ Future<BookSummary> importOpds({
   BookSummary.fromJson,
 );
 
+// The existing operations accept an optional scoped cancellation ID. An
+// older server can finish the original transfer. Never retry an acquisition.
+Future<OpdsPage?> browseOpdsRequest({
+  required String db,
+  required String url,
+  required String operationId,
+}) async {
+  final value = await httpApiClient.call('browse_opds', {
+    'url': url,
+    'operationId': operationId,
+  });
+  return value == null ? null : _one(value, OpdsPage.fromJson);
+}
+
+Future<BookSummary?> importOpdsRequest({
+  required String db,
+  required String url,
+  required String format,
+  required String title,
+  required String operationId,
+}) async {
+  final value = await httpApiClient.call('import_opds', {
+    'url': url,
+    'format': format,
+    'title': title,
+    'operationId': operationId,
+  });
+  return value == null ? null : _one(value, BookSummary.fromJson);
+}
+
+Future<void> cancelOpds({
+  required String db,
+  required String operationId,
+}) async {
+  await httpApiClient.call('cancel_opds', {'operationId': operationId});
+}
+
 Future<BookSummary> importFile({
   required String db,
   required String path,
@@ -1911,6 +1948,15 @@ Future<void> setReadingGoals({
 }) async {
   await httpApiClient.call('set_reading_goals', {'goals': goals.toJson()});
 }
+
+Future<bool> replaceReadingGoals({
+  required String db,
+  required ReadingGoals expected,
+  required ReadingGoals goals,
+}) async => await httpApiClient.call('replace_reading_goals', {
+  'expected': expected.toJson(),
+  'goals': goals.toJson(),
+}) as bool;
 
 Future<void> clearReadingStatistics({required String db}) async {
   await httpApiClient.call('clear_reading_statistics');

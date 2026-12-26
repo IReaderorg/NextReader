@@ -60,6 +60,11 @@ abstract interface class StatisticsRepository {
   Future<void> clearReadingStatistics();
 }
 
+/// Return false on a concurrent goal edit. Storage failures remain errors.
+abstract interface class ReviewedReadingGoals {
+  Future<bool> replaceReadingGoals(ReadingGoals expected, ReadingGoals goals);
+}
+
 /// Calendar fields are intentional. Converting local midnight to a UTC instant
 /// would shift the date in positive offsets and around daylight saving changes.
 int readingDay(DateTime now) =>
@@ -111,16 +116,33 @@ final class SaveReadingGoals {
   const SaveReadingGoals(this._repository);
   final StatisticsRepository _repository;
 
+  ReadingGoals _parse(String daily, String weekly, String monthly) => (
+    dailyMinutes: GoalPeriod.daily.parse(daily),
+    weeklyMinutes: GoalPeriod.weekly.parse(weekly),
+    monthlyMinutes: GoalPeriod.monthly.parse(monthly),
+  );
+
   Future<void> call({
     required String daily,
     required String weekly,
     required String monthly,
   }) async {
-    final goals = (
-      dailyMinutes: GoalPeriod.daily.parse(daily),
-      weeklyMinutes: GoalPeriod.weekly.parse(weekly),
-      monthlyMinutes: GoalPeriod.monthly.parse(monthly),
-    );
-    await _repository.setReadingGoals(goals);
+    await _repository.setReadingGoals(_parse(daily, weekly, monthly));
+  }
+
+  /// The editor has just compared [expected] with its reviewed snapshot.
+  /// Legacy repositories retain that guard. Never retry a failed comparison
+  /// through the unconditional write.
+  Future<bool> replace({
+    required ReadingGoals expected,
+    required String daily,
+    required String weekly,
+    required String monthly,
+  }) async {
+    if (_repository case final ReviewedReadingGoals writer) {
+      return writer.replaceReadingGoals(expected, _parse(daily, weekly, monthly));
+    }
+    await call(daily: daily, weekly: weekly, monthly: monthly);
+    return true;
   }
 }

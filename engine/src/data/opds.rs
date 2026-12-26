@@ -1,12 +1,20 @@
 //! Anonymous OPDS 1 Atom and OPDS 2 JSON catalogs. A page is never permission
 //! to fetch another page or acquire a publication.
-use super::{local, service_http};
+use super::{
+    local, service_http,
+    wasm_sources::jobs::{self, Job},
+};
 use crate::domain::{OpdsEntry, OpdsPage};
 use nextreader_source_host::policy::validate_public_https_url;
+use nextreader_source_host::runtime::sha256_hex;
 use roxmltree::Node;
 use serde_json::Value;
-use std::io::{self, Read, Seek};
+use std::io::{self, BufWriter, Seek, Write};
 use std::path::Path;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 use url::Url;
 
 const INVALID: &str = "opds.invalid";
@@ -14,6 +22,49 @@ const LIMIT: &str = "opds.limit";
 const NETWORK: &str = "opds.network";
 const MAX_PAGE: usize = 4 * 1024 * 1024;
 const MAX_ENTRIES: usize = 1000;
+
+fn request_key(db: &str, operation: &str) -> Result<String, String> {
+    if !(16..=96).contains(&operation.len())
+        || !operation
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+    {
+        return Err(INVALID.into());
+    }
+    Ok(sha256_hex(format!("opds/{db}/{operation}").as_bytes()))
+}
+
+pub fn cancel(db: &str, operation: &str) -> Result<(), String> {
+    jobs::cancel_scoped(request_key(db, operation)?).map_err(|_| "opds.busy".into())
+}
+
+fn request<T>(
+    db: &str,
+    operation: &str,
+    run: impl FnOnce(&AtomicBool) -> Result<T, String>,
+) -> Result<Option<T>, String> {
+    let job = match Job::start_scoped(request_key(db, operation)?) {
+        Ok(job) => job,
+        Err(error) if error == "source.cancelled" => return Ok(None),
+        Err(_) => return Err("opds.busy".into()),
+    };
+    let cancelled = Arc::clone(&job.0);
+    let result = run(&cancelled);
+    // Close the cancellation window before handing a prepared book to the
+    // caller. A late stop cannot undo a library commit already in progress.
+    drop(job);
+    if cancelled.load(Ordering::Acquire) {
+        return Ok(None);
+    }
+    result.map(Some)
+}
+
+fn current(cancelled: &AtomicBool) -> Result<(), String> {
+    if cancelled.load(Ordering::Acquire) {
+        return Err("opds.cancelled".into());
+    }
+    Ok(())
+}
 
 fn address(raw: &str) -> Result<Url, String> {
     if raw.len() > 4096 || raw.chars().any(char::is_control) {
@@ -30,10 +81,19 @@ fn resolve(base: &Url, href: &str) -> Option<Url> {
     address(base.join(href).ok()?.as_str()).ok()
 }
 
-fn fetch(raw: &str, accept: &str, limit: usize) -> Result<(Url, service_http::Response), String> {
+fn fetch(
+    raw: &str,
+    accept: &str,
+    limit: usize,
+    cancelled: &AtomicBool,
+    output: &mut dyn Write,
+) -> Result<(Url, service_http::StreamReport), String> {
     let mut url = address(raw)?;
     for _ in 0..=4 {
-        let response = service_http::send("GET", url.as_str(), &[("Accept", accept)], None, limit)?;
+        current(cancelled)?;
+        let response =
+            service_http::public_get_into(url.as_str(), accept, limit, cancelled, output)?;
+        current(cancelled)?;
         match response.status {
             200 => return Ok((url, response)),
             301 | 302 | 303 | 307 | 308 => {
@@ -48,6 +108,25 @@ fn fetch(raw: &str, accept: &str, limit: usize) -> Result<(Url, service_http::Re
 }
 
 pub fn download(raw: &str, format: &str, title: &str) -> Result<local::Import, String> {
+    download_with(raw, format, title, &AtomicBool::new(false))
+}
+
+pub fn download_request(
+    db: &str,
+    raw: &str,
+    format: &str,
+    title: &str,
+    operation: &str,
+) -> Result<Option<local::Import>, String> {
+    request(db, operation, |flag| download_with(raw, format, title, flag))
+}
+
+fn download_with(
+    raw: &str,
+    format: &str,
+    title: &str,
+    cancelled: &AtomicBool,
+) -> Result<local::Import, String> {
     let mime = match format {
         "epub" => "application/epub+zip",
         "cbz" => "application/vnd.comicbook+zip, application/x-cbz",
@@ -55,12 +134,15 @@ pub fn download(raw: &str, format: &str, title: &str) -> Result<local::Import, S
         _ => return Err(INVALID.into()),
     };
     let limit = local::import_limit(format)?.min(128 * 1024 * 1024);
-    let (_, mut response) = fetch(raw, mime, limit as usize)?;
-    let mut file = tempfile::tempfile().map_err(|_| "opds.storage")?;
-    let size = io::copy(&mut response.body, &mut file).map_err(service_http::stream_error)?;
+    current(cancelled)?;
+    let file = tempfile::tempfile().map_err(|_| "opds.storage")?;
+    let mut output = BufWriter::with_capacity(64 * 1024, file);
+    let (_, response) = fetch(raw, mime, limit as usize, cancelled, &mut output)?;
+    let size = response.written as u64;
     if size == 0 || size > limit || response.content_length.is_some_and(|n| n != size) {
         return Err(INVALID.into());
     }
+    let mut file = output.into_inner().map_err(|_| "opds.storage")?;
     file.rewind().map_err(|_| "opds.storage")?;
     // Metadata only. Never open the catalog title as a path.
     let name: String = title
@@ -73,26 +155,40 @@ pub fn download(raw: &str, format: &str, title: &str) -> Result<local::Import, S
     } else {
         name.trim()
     };
+    current(cancelled)?;
     local::load_import_file(file, Path::new(&format!("{stem}.{format}")))
         .map_err(|_| INVALID.into())
 }
 
 pub fn browse(raw: &str) -> Result<OpdsPage, String> {
-    let (base, mut response) = fetch(
+    browse_with(raw, &AtomicBool::new(false))
+}
+
+pub fn browse_request(
+    db: &str,
+    raw: &str,
+    operation: &str,
+) -> Result<Option<OpdsPage>, String> {
+    request(db, operation, |flag| browse_with(raw, flag))
+}
+
+fn browse_with(raw: &str, cancelled: &AtomicBool) -> Result<OpdsPage, String> {
+    let mut bytes = Vec::new();
+    let (base, _) = fetch(
         raw,
         "application/opds+json, application/atom+xml, application/json, application/xml",
         MAX_PAGE,
+        cancelled,
+        &mut bytes,
     )?;
-    let mut text = String::new();
-    response
-        .body
-        .read_to_string(&mut text)
-        .map_err(service_http::stream_error)?;
+    let text = std::str::from_utf8(&bytes)
+        .map_err(|_| service_http::stream_error(io::ErrorKind::InvalidData.into()))?;
     let text = text.trim_start_matches('\u{feff}').trim_start();
     if text.starts_with('{') {
-        json_page(&base, &serde_json::from_str(text).map_err(|_| INVALID)?)
+        let root = serde_json::from_str(text).map_err(|_| INVALID)?;
+        json_page(&base, &root, cancelled)
     } else {
-        atom_page(&base, text)
+        atom_page(&base, text, cancelled)
     }
 }
 
@@ -178,7 +274,7 @@ fn child_text(node: Node<'_, '_>, name: &str) -> String {
         .unwrap_or_default()
 }
 
-fn atom_page(base: &Url, text: &str) -> Result<OpdsPage, String> {
+fn atom_page(base: &Url, text: &str, cancelled: &AtomicBool) -> Result<OpdsPage, String> {
     let doc = roxmltree::Document::parse_with_options(
         text,
         roxmltree::ParsingOptions {
@@ -188,6 +284,7 @@ fn atom_page(base: &Url, text: &str) -> Result<OpdsPage, String> {
         },
     )
     .map_err(|_| INVALID)?;
+    current(cancelled)?;
     let root = doc.root_element();
     if !matches!(root.tag_name().name(), "feed" | "entry") {
         return Err(INVALID.into());
@@ -202,6 +299,7 @@ fn atom_page(base: &Url, text: &str) -> Result<OpdsPage, String> {
         .children()
         .filter(|n| n.tag_name().name() == "link" && n.attribute("rel") == Some("next"))
     {
+        current(cancelled)?;
         page.next = xml_base(&base, link)
             .and_then(|b| resolve(&b, link.attribute("href")?))
             .map(String::from);
@@ -213,6 +311,7 @@ fn atom_page(base: &Url, text: &str) -> Result<OpdsPage, String> {
         .chain(root.children())
         .filter(|n| n.tag_name().name() == "entry")
     {
+        current(cancelled)?;
         let Some(parent) = (if item == root {
             Some(base.clone())
         } else {
@@ -229,6 +328,7 @@ fn atom_page(base: &Url, text: &str) -> Result<OpdsPage, String> {
             .collect::<Vec<_>>()
             .join(", ");
         for link in item.children().filter(|n| n.tag_name().name() == "link") {
+            current(cancelled)?;
             if let Some(format) = format_for(
                 link.attribute("type").unwrap_or_default(),
                 link.attribute("rel").unwrap_or_default(),
@@ -258,7 +358,8 @@ fn text(value: &Value) -> &str {
     value.as_str().unwrap_or_default()
 }
 
-fn json_page(base: &Url, root: &Value) -> Result<OpdsPage, String> {
+fn json_page(base: &Url, root: &Value, cancelled: &AtomicBool) -> Result<OpdsPage, String> {
+    current(cancelled)?;
     if !["navigation", "publications", "groups", "metadata"]
         .iter()
         .any(|k| root.get(*k).is_some())
@@ -275,7 +376,9 @@ fn json_page(base: &Url, root: &Value) -> Result<OpdsPage, String> {
         entries: vec![],
     };
     for group in std::iter::once(root).chain(list(&root["groups"])) {
+        current(cancelled)?;
         for nav in list(&group["navigation"]) {
+            current(cancelled)?;
             if let Some(url) = resolve(base, text(&nav["href"])) {
                 add(&mut page, url, text(&nav["title"]), "", "browse")?;
             }
@@ -287,6 +390,7 @@ fn json_page(base: &Url, root: &Value) -> Result<OpdsPage, String> {
             books
         };
         for book in books {
+            current(cancelled)?;
             let metadata = &book["metadata"];
             if !metadata.is_object() {
                 continue;
@@ -298,6 +402,7 @@ fn json_page(base: &Url, root: &Value) -> Result<OpdsPage, String> {
                 .collect::<Vec<_>>()
                 .join(", ");
             for link in list(&book["links"]) {
+                current(cancelled)?;
                 if let Some(format) = names(&link["rel"])
                     .iter()
                     .find_map(|r| format_for(text(&link["type"]), text(r)))

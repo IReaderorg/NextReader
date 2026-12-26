@@ -1,6 +1,6 @@
 part of 'native_library.dart';
 
-mixin _NativeStatistics implements StatisticsRepository {
+mixin _NativeStatistics implements StatisticsRepository, ReviewedReadingGoals {
   Future<String> get _db;
 
   @override
@@ -17,15 +17,27 @@ mixin _NativeStatistics implements StatisticsRepository {
       listening: session.listening,
     ),
   );
-  @override
-  Future<void> setReadingGoals(ReadingGoals goals) async => api.setReadingGoals(
-    db: await _db,
-    goals: wire.ReadingGoals(
-      dailyMinutes: goals.dailyMinutes,
-      weeklyMinutes: goals.weeklyMinutes,
-      monthlyMinutes: goals.monthlyMinutes,
-    ),
+
+  wire.ReadingGoals _goals(ReadingGoals value) => wire.ReadingGoals(
+    dailyMinutes: value.dailyMinutes,
+    weeklyMinutes: value.weeklyMinutes,
+    monthlyMinutes: value.monthlyMinutes,
   );
+
+  @override
+  Future<void> setReadingGoals(ReadingGoals goals) async =>
+      api.setReadingGoals(db: await _db, goals: _goals(goals));
+
+  @override
+  Future<bool> replaceReadingGoals(
+    ReadingGoals expected,
+    ReadingGoals goals,
+  ) async => api.replaceReadingGoals(
+    db: await _db,
+    expected: _goals(expected),
+    goals: _goals(goals),
+  );
+
   @override
   Future<void> clearReadingStatistics() async =>
       api.clearReadingStatistics(db: await _db);

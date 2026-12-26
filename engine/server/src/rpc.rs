@@ -205,18 +205,26 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             string(params, "currentVersion")?,
             bool_of(params, "approved")?,
         )?),
-        "browse_opds" => encode(api::browse_opds(string(params, "url")?)?),
-        "import_opds" => {
-            // Complete any pending preference migration, then release the
-            // server lock before the fetch. The library owns its insert transaction.
-            drop(collection_lock(state)?);
-            encode(api::import_opds(
-                db(),
-                string(params, "url")?,
-                string(params, "format")?,
-                string(params, "title")?,
-            )?)
+        "browse_opds" => {
+            let url = string(params, "url")?;
+            match opt_string(params, "operationId")? {
+                Some(id) => encode(api::browse_opds_request(db(), url, id)?),
+                None => encode(api::browse_opds(url)?),
+            }
         }
+        "import_opds" => {
+            // Complete preference migration before the transfer. Never hold
+            // the collection lock during remote IO or while requesting cancel.
+            drop(collection_lock(state)?);
+            let url = string(params, "url")?;
+            let format = string(params, "format")?;
+            let title = string(params, "title")?;
+            match opt_string(params, "operationId")? {
+                Some(id) => encode(api::import_opds_request(db(), url, format, title, id)?),
+                None => encode(api::import_opds(db(), url, format, title)?),
+            }
+        }
+        "cancel_opds" => encode(api::cancel_opds(db(), string(params, "operationId")?)?),
         "cloud_load"
         | "personal_sync_status"
         | "personal_sync_configure"
@@ -1051,6 +1059,14 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             let _guard = lock(&state.db_lock);
             encode(api::set_reading_goals(
                 db(),
+                typed::<ReadingGoals>(params, "goals")?,
+            )?)
+        }
+        "replace_reading_goals" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::replace_reading_goals(
+                db(),
+                typed::<ReadingGoals>(params, "expected")?,
                 typed::<ReadingGoals>(params, "goals")?,
             )?)
         }

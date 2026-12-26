@@ -6,6 +6,15 @@ import 'statistics.dart';
 typedef ReadingPlace = ({int bookId, int index});
 typedef _Activity = ({ReadingPlace place, bool listening});
 
+extension ReadingGoalEdits on StatisticsRepository {
+  /// The clock checkpoints reads. Resolve the writer on its backing store
+  /// so only repositories with atomic goal updates advertise that capability.
+  SaveReadingGoals get goalWriter {
+    final owner = this;
+    return SaveReadingGoals(owner is ReadingClock ? owner.repository : owner);
+  }
+}
+
 /// One monotonic stopwatch, shared by reading and narration. A checkpoint
 /// always carries the cumulative duration for one chapter, mode and civil day.
 class ReadingClock implements StatisticsRepository {

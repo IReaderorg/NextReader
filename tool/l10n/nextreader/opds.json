@@ -40,5 +40,23 @@
     "es": "No se pudo importar el libro. Inténtalo de nuevo o elige otro formato.",
     "fa": "کتاب وارد نشد. دوباره تلاش کنید یا قالب دیگری برگزینید.",
     "ar": "تعذر استيراد الكتاب. أعد المحاولة أو اختر صيغة أخرى."
+  },
+  "opds.importing": {
+    "en": "Downloading and importing book…",
+    "es": "Descargando e importando el libro…",
+    "fa": "در حال دانلود و وارد کردن کتاب…",
+    "ar": "جارٍ تنزيل الكتاب واستيراده…"
+  },
+  "opds.stopping": {
+    "en": "Cancelling… A save already in progress will finish.",
+    "es": "Cancelando… Si el libro ya se está guardando, se terminará de guardar.",
+    "fa": "در حال لغو… اگر ذخیرهٔ کتاب شروع شده باشد، به پایان می‌رسد.",
+    "ar": "جارٍ الإلغاء… إذا بدأ حفظ الكتاب بالفعل فسيكتمل."
+  },
+  "opds.cancelFailed": {
+    "en": "Could not confirm cancellation. Waiting for the import result.",
+    "es": "No se pudo confirmar la cancelación. Esperando el resultado de la importación.",
+    "fa": "لغو تأیید نشد. در انتظار نتیجهٔ وارد کردن کتاب.",
+    "ar": "تعذّر تأكيد الإلغاء. في انتظار نتيجة الاستيراد."
   }
 }

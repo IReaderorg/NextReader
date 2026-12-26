@@ -311,6 +311,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   OfflineMedia dco_decode_box_autoadd_offline_media(dynamic raw);
 
   @protected
+  OpdsPage dco_decode_box_autoadd_opds_page(dynamic raw);
+
+  @protected
   PersonalCaptions dco_decode_box_autoadd_personal_captions(dynamic raw);
 
   @protected
@@ -1367,6 +1370,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   OfflineMedia? dco_decode_opt_box_autoadd_offline_media(dynamic raw);
 
   @protected
+  OpdsPage? dco_decode_opt_box_autoadd_opds_page(dynamic raw);
+
+  @protected
   PersonalCaptions? dco_decode_opt_box_autoadd_personal_captions(dynamic raw);
 
   @protected
@@ -2372,6 +2378,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   OfflineMedia sse_decode_box_autoadd_offline_media(
     SseDeserializer deserializer,
   );
+
+  @protected
+  OpdsPage sse_decode_box_autoadd_opds_page(SseDeserializer deserializer);
 
   @protected
   PersonalCaptions sse_decode_box_autoadd_personal_captions(
@@ -3790,6 +3799,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  OpdsPage? sse_decode_opt_box_autoadd_opds_page(SseDeserializer deserializer);
+
+  @protected
   PersonalCaptions? sse_decode_opt_box_autoadd_personal_captions(
     SseDeserializer deserializer,
   );
@@ -5026,6 +5038,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_offline_media(
     OfflineMedia self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_opds_page(
+    OpdsPage self,
     SseSerializer serializer,
   );
 
@@ -6832,6 +6850,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_offline_media(
     OfflineMedia? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_opds_page(
+    OpdsPage? self,
     SseSerializer serializer,
   );
 

@@ -184,6 +184,35 @@ Future<void> webdavFinish({
 Future<OpdsPage> browseOpds({required String url}) =>
     RustLib.instance.api.crateApiBrowseOpds(url: url);
 
+/// Browsing and acquisition are separate, explicitly initiated requests.
+/// Neither operation becomes a background subscription to the catalog.
+Future<OpdsPage?> browseOpdsRequest({
+  required String db,
+  required String url,
+  required String operationId,
+}) => RustLib.instance.api.crateApiBrowseOpdsRequest(
+  db: db,
+  url: url,
+  operationId: operationId,
+);
+
+Future<BookSummary?> importOpdsRequest({
+  required String db,
+  required String url,
+  required String format,
+  required String title,
+  required String operationId,
+}) => RustLib.instance.api.crateApiImportOpdsRequest(
+  db: db,
+  url: url,
+  format: format,
+  title: title,
+  operationId: operationId,
+);
+
+Future<void> cancelOpds({required String db, required String operationId}) =>
+    RustLib.instance.api.crateApiCancelOpds(db: db, operationId: operationId);
+
 Future<BookSummary> importOpds({
   required String db,
   required String url,
@@ -861,6 +890,16 @@ Future<void> setReadingGoals({
   required String db,
   required ReadingGoals goals,
 }) => RustLib.instance.api.crateApiSetReadingGoals(db: db, goals: goals);
+
+Future<bool> replaceReadingGoals({
+  required String db,
+  required ReadingGoals expected,
+  required ReadingGoals goals,
+}) => RustLib.instance.api.crateApiReplaceReadingGoals(
+  db: db,
+  expected: expected,
+  goals: goals,
+);
 
 Future<void> clearReadingStatistics({required String db}) =>
     RustLib.instance.api.crateApiClearReadingStatistics(db: db);

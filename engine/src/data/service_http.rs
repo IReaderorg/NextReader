@@ -62,7 +62,8 @@ macro_rules! service_client {
 pub(crate) mod gradio;
 mod provider;
 pub(crate) use provider::{
-    lan_ollama, ollama_bytes, post_provider_json, provider_bytes, provider_events, trusted_endpoint,
+    StreamReport, lan_ollama, ollama_bytes, post_provider_json, provider_bytes, provider_events,
+    public_get_into, trusted_endpoint,
 };
 
 fn client() -> Result<&'static Client, String> {

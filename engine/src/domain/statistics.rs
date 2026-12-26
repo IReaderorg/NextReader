@@ -173,6 +173,15 @@ pub trait StatisticsRepository {
     fn checkpoint(&mut self, session: &ReadingSession) -> Result<bool, String>;
     fn snapshot(&mut self, today: u32) -> Result<ReadingSnapshot, String>;
     fn set_goals(&mut self, goals: &ReadingGoals) -> Result<(), String>;
+    /// Compare and write atomically. Older repositories must not silently
+    /// downgrade a reviewed change to an unconditional write.
+    fn replace_goals(
+        &mut self,
+        _expected: &ReadingGoals,
+        _goals: &ReadingGoals,
+    ) -> Result<bool, String> {
+        Err("statistics.goals.unsupported".into())
+    }
     fn reset_sessions(&mut self) -> Result<(), String>;
 }
 
@@ -218,6 +227,17 @@ pub fn save_reading_goals(
 ) -> Result<(), String> {
     validate_goals(&goals)?;
     repo.set_goals(&goals)
+}
+
+/// Return false if the goals changed since the editor opened.
+pub fn replace_reading_goals(
+    repo: &mut impl StatisticsRepository,
+    expected: ReadingGoals,
+    goals: ReadingGoals,
+) -> Result<bool, String> {
+    validate_goals(&expected)?;
+    validate_goals(&goals)?;
+    repo.replace_goals(&expected, &goals)
 }
 
 pub fn record_reading(

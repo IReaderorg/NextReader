@@ -1,3 +1,4 @@
+import 'dart:math' show Random;
 import 'dart:typed_data';
 
 import '../features/library/domain/opds.dart';
@@ -67,7 +68,7 @@ class NativeLibrary
         RefreshDownloads,
         BulkRefreshLibrary,
         BookUpdatePolicyStore,
-        OpdsCatalog,
+        CancellableOpdsCatalog,
         LibraryDiagnosticsReader,
         ChapterImageReader,
         PreparedChapterReader,
@@ -403,23 +404,84 @@ class NativeLibrary
       (await api.listBooks(db: await _db)).map(_book).toList();
 
   @override
-  Future<OpdsPage> browseOpds(String url) async {
-    final page = await api.browseOpds(url: url);
-    return (
-      title: page.title,
-      next: page.next,
-      entries: [
-        for (final item in page.entries)
-          (
-            title: item.title,
-            author: item.author,
-            format: item.format,
-            url: item.url,
-            host: item.host,
-          ),
-      ],
-    );
+  Future<OpdsPage> browseOpds(String url) async =>
+      _opdsPage(await api.browseOpds(url: url));
+
+  OpdsPage _opdsPage(wire.OpdsPage page) => (
+    title: page.title,
+    next: page.next,
+    entries: [
+      for (final item in page.entries)
+        (
+          title: item.title,
+          author: item.author,
+          format: item.format,
+          url: item.url,
+          host: item.host,
+        ),
+    ],
+  );
+
+  static final _opdsRandom = Random.secure();
+
+  OpdsRequest<T> _opdsRequest<T>(
+    Future<T?> Function(String db, String id) run,
+  ) {
+    final id = List.generate(
+      4,
+      (_) => _opdsRandom.nextInt(0x7fffffff).toRadixString(16).padLeft(8, '0'),
+    ).join();
+    String? database;
+    var stopped = false;
+    var finished = false;
+
+    Future<T?> start() async {
+      try {
+        final db = await _db;
+        if (stopped) return null;
+        database = db;
+        return await run(db, id);
+      } finally {
+        finished = true;
+      }
+    }
+
+    Future<void> cancel() async {
+      if (stopped || finished) return;
+      stopped = true;
+      final db = database;
+      if (db != null) {
+        await api.cancelOpds(db: db, operationId: id);
+      }
+    }
+
+    return (result: start(), cancel: cancel);
   }
+
+  @override
+  OpdsRequest<OpdsPage> browseRequest(String url) =>
+      _opdsRequest<OpdsPage>((db, id) async {
+        final page = await api.browseOpdsRequest(
+          db: db,
+          url: url,
+          operationId: id,
+        );
+        return page == null ? null : _opdsPage(page);
+      });
+
+  @override
+  OpdsRequest<Book> importRequest(OpdsEntry entry) => _opdsRequest<Book>(
+    (db, id) => _importing<Book?>(() async {
+      final result = await api.importOpdsRequest(
+        db: db,
+        url: entry.url,
+        format: entry.format,
+        title: entry.title,
+        operationId: id,
+      );
+      return result == null ? null : _book(result);
+    }),
+  );
 
   Future<T> _importing<T>(Future<T> Function() request) async {
     try {

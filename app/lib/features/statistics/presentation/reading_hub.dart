@@ -11,6 +11,7 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../domain/quotes.dart';
 import '../../security/security_controller.dart';
+import '../domain/reading_clock.dart';
 import '../domain/statistics.dart';
 import '../reading_activity.dart';
 import 'draft_guard.dart';
@@ -152,10 +153,10 @@ class _ReadingHubState extends State<ReadingHub> {
           final latest = await repository.readingStatistics(
             readingDay(DateTime.now()),
           );
-          changedElsewhere = latest.goals != data.goals;
+          changedElsewhere = changedElsewhere || latest.goals != data.goals;
           return latest.goals;
         },
-        save: SaveReadingGoals(repository),
+        save: repository.goalWriter,
       ),
       enableDrag: false,
     );

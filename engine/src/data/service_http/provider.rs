@@ -194,6 +194,61 @@ fn receive(
     cancelled: &AtomicBool,
     mut complete: impl FnMut(&[u8]) -> Result<bool, String>,
 ) -> Result<(u16, Vec<u8>), String> {
+    let mut bytes = Vec::new();
+    let report = transfer(request, max_bytes, timeout, cancelled, false, |status, chunk| {
+        bytes.extend_from_slice(chunk);
+        if status == 200 {
+            complete(&bytes)
+        } else {
+            Ok(false)
+        }
+    })?;
+    Ok((report.status, bytes))
+}
+
+pub(crate) struct StreamReport {
+    pub status: u16,
+    pub location: Option<String>,
+    pub content_length: Option<u64>,
+    pub written: usize,
+}
+
+/// One anonymous, public GET. The adapter decides whether a redirect is
+/// allowed. Never copy a redirect or error body into the document.
+pub(crate) fn public_get_into(
+    raw: &str,
+    accept: &str,
+    max_bytes: usize,
+    cancelled: &AtomicBool,
+    output: &mut dyn std::io::Write,
+) -> Result<StreamReport, String> {
+    // Keep public document requests outside the optional local provider policy.
+    let url = destination(raw)?;
+    let request = provider_client()?
+        .http
+        .get(url)
+        .headers(request_headers(&[("Accept", accept)])?);
+    transfer(
+        request,
+        max_bytes,
+        super::transfer_timeout(max_bytes, 0),
+        cancelled,
+        true,
+        |_, chunk| {
+            output.write_all(chunk).map_err(super::stream_error)?;
+            Ok(false)
+        },
+    )
+}
+
+fn transfer(
+    request: reqwest::RequestBuilder,
+    max_bytes: usize,
+    timeout: Duration,
+    cancelled: &AtomicBool,
+    success_only: bool,
+    mut write: impl FnMut(u16, &[u8]) -> Result<bool, String>,
+) -> Result<StreamReport, String> {
     if timeout.is_zero() {
         return Err(TIMEOUT.into());
     }
@@ -202,26 +257,37 @@ fn receive(
     client.runtime.block_on(async {
         let mut response = Box::pin(async {
             let mut response = request.send().await.map_err(network_error)?;
-            if response
-                .content_length()
-                .is_some_and(|n| n > max_bytes as u64)
-            {
+            let content_length = response.content_length();
+            if content_length.is_some_and(|n| n > max_bytes as u64) {
                 return Err(LIMIT.into());
             }
-            let mut bytes = Vec::new();
+            let mut report = StreamReport {
+                status: response.status().as_u16(),
+                content_length,
+                location: None,
+                written: 0,
+            };
+            if success_only && report.status != 200 {
+                report.location = response
+                    .headers()
+                    .get(super::LOCATION)
+                    .and_then(|value| value.to_str().ok())
+                    .map(str::to_owned);
+                return Ok(report);
+            }
             while let Some(chunk) = response.chunk().await.map_err(network_error)? {
-                if chunk.len() > max_bytes - bytes.len() {
+                if chunk.len() > max_bytes - report.written {
                     return Err(LIMIT.into());
                 }
-                bytes.extend_from_slice(&chunk);
                 if cancelled.load(Ordering::Acquire) {
                     return Err(CANCELLED.into());
                 }
-                if response.status().as_u16() == 200 && complete(&bytes)? {
+                report.written += chunk.len();
+                if write(report.status, &chunk)? {
                     break;
                 }
             }
-            Ok((response.status().as_u16(), bytes))
+            Ok(report)
         });
         // Keep polling the same request. Dropping it interrupts a pending
         // connect or read without sending a second request.

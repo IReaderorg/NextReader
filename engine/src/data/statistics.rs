@@ -303,6 +303,24 @@ impl StatisticsRepository for SqliteLibrary {
     fn set_goals(&mut self, value: &ReadingGoals) -> Result<(), String> {
         set_goals(self.connection(), value).map_err(db_error)
     }
+
+    fn replace_goals(
+        &mut self,
+        expected: &ReadingGoals,
+        value: &ReadingGoals,
+    ) -> Result<bool, String> {
+        let tx = self
+            .connection()
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(db_error)?;
+        if goals(&tx).map_err(db_error)?.unwrap_or_default() != *expected {
+            return Ok(false);
+        }
+        set_goals(&tx, value).map_err(db_error)?;
+        tx.commit().map_err(db_error)?;
+        Ok(true)
+    }
+
     fn reset_sessions(&mut self) -> Result<(), String> {
         self.connection()
             .execute("DELETE FROM reading_sessions", [])

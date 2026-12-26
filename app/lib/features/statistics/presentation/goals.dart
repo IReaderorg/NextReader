@@ -167,7 +167,7 @@ class _GoalEditorState extends State<_GoalEditor> {
 
   // The repository saves all three periods together. Refresh untouched
   // fields and leave overlapping edits available for explicit review.
-  void _reviewChanges(ReadingGoals latest) {
+  void _reviewChanges(ReadingGoals latest, {bool conflict = false}) {
     final previous = _baseline;
     _baseline = latest;
     for (final period in GoalPeriod.values) {
@@ -179,19 +179,35 @@ class _GoalEditorState extends State<_GoalEditor> {
       }
     }
     _dirty = _hasEdits;
-    _reviewing = _dirty;
-    _saved = !_dirty;
+    _reviewing = conflict || _dirty;
+    _saved = !_reviewing;
     _saving = false;
+  }
+
+  void _saveFailed() {
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      _failed = true;
+    });
   }
 
   Future<void> _save() async {
     if (_saving || !_dirty || ModalRoute.isCurrentOf(context) != true) return;
-    if (!widget.current()) {
-      setState(() => _failed = true);
-      return;
-    }
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
+    bool current({bool reportFailure = true}) {
+      if (mounted &&
+          widget.current() &&
+          security?.coverSession == session &&
+          ModalRoute.isCurrentOf(context) == true) {
+        return true;
+      }
+      if (reportFailure) _saveFailed();
+      return false;
+    }
+
+    if (!current()) return;
     setState(() {
       _saving = true;
       _failed = false;
@@ -199,26 +215,27 @@ class _GoalEditorState extends State<_GoalEditor> {
     });
     try {
       final latest = await widget.read();
-      if (!mounted) return;
-      if (!widget.current() ||
-          security?.coverSession != session ||
-          ModalRoute.isCurrentOf(context) != true) {
-        setState(() {
-          _saving = false;
-          _failed = true;
-        });
-        return;
-      }
+      if (!current()) return;
       if (latest != _baseline) {
         setState(() => _reviewChanges(latest));
         return;
       }
-      await widget.save(
+      final saved = await widget.save.replace(
+        expected: latest,
         daily: _fields[GoalPeriod.daily]!.text,
         weekly: _fields[GoalPeriod.weekly]!.text,
         monthly: _fields[GoalPeriod.monthly]!.text,
       );
-      if (mounted) setState(() => _saved = true);
+      if (saved) {
+        if (mounted) setState(() => _saved = true);
+        return;
+      }
+      // Another edit landed after the read. Keep typed fields intact and
+      // require an explicit save even if the stored values changed back.
+      if (!current()) return;
+      final updated = await widget.read();
+      if (!current()) return;
+      setState(() => _reviewChanges(updated, conflict: true));
     } on GoalPeriod catch (period) {
       if (mounted) {
         setState(() {
@@ -226,19 +243,13 @@ class _GoalEditorState extends State<_GoalEditor> {
           _invalid = period;
         });
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && !_saving && _invalid == period &&
-              ModalRoute.isCurrentOf(context) == true) {
+          if (current(reportFailure: false) && !_saving && _invalid == period) {
             _focus[period]!.requestFocus();
           }
         });
       }
     } catch (_) {
-      if (mounted) {
-        setState(() {
-          _saving = false;
-          _failed = true;
-        });
-      }
+      _saveFailed();
     }
   }
 

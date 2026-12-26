@@ -22,4 +22,16 @@ extension OpdsStrings on AppStrings {
     'opds.importFailed',
     'Could not import this book. Try again or choose another format.',
   );
+  String get opdsImporting => _text(
+    'opds.importing',
+    'Downloading and importing book…',
+  );
+  String get opdsStopping => _text(
+    'opds.stopping',
+    'Cancelling… A save already in progress will finish.',
+  );
+  String get opdsCancelFailed => _text(
+    'opds.cancelFailed',
+    'Could not confirm cancellation. Waiting for the import result.',
+  );
 }
