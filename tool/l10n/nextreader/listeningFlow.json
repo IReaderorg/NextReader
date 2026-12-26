@@ -1,4 +1,16 @@
 {
+  "listeningFlow.shelfSeason": {
+    "en": "Season",
+    "es": "Temporada",
+    "fa": "فصل",
+    "ar": "الموسم"
+  },
+  "listeningFlow.shelfEdition": {
+    "en": "Edition",
+    "es": "Edición",
+    "fa": "نسخه",
+    "ar": "الإصدار"
+  },
   "listeningFlow.captionLarge": {
     "en": "Large",
     "es": "Grande",

@@ -2255,6 +2255,8 @@
   "listeningExtra.removeChapterHint": "قد تفقد فصول أخرى تستخدم العبارات نفسها بهذا الصوت هذه المقاطع أيضًا.",
   "listeningExtra.chapterChanged": "تغيّر الصوت المحفوظ. راجع المقاطع الحالية وأعد المحاولة.",
   "listeningExtra.totalCache": "إجمالي الصوت المحفوظ · {0} KiB",
+  "listeningFlow.shelfSeason": "الموسم",
+  "listeningFlow.shelfEdition": "الإصدار",
   "listeningFlow.captionLarge": "كبير",
   "listeningFlow.captionExtraLarge": "كبير جدًا",
   "listeningFlow.captionBlack": "أسود معتم",

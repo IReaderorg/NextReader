@@ -1,6 +1,10 @@
 part of 'app_strings.dart';
 
 extension ListeningFlowStrings on AppStrings {
+  String get listeningShelfSeason =>
+      _text('listeningFlow.shelfSeason', 'Season');
+  String get listeningShelfEdition =>
+      _text('listeningFlow.shelfEdition', 'Edition');
   String get listeningCaptionLarge =>
       _text('listeningFlow.captionLarge', 'Large');
   String get listeningCaptionExtraLarge =>

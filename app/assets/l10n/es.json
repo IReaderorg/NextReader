@@ -2224,6 +2224,8 @@
   "listeningExtra.removeChapterHint": "Otros capítulos con las mismas frases y la misma voz también pueden perder estos fragmentos.",
   "listeningExtra.chapterChanged": "El audio guardado ha cambiado. Revisa los fragmentos actuales e inténtalo de nuevo.",
   "listeningExtra.totalCache": "Todo el audio guardado · {0} KiB",
+  "listeningFlow.shelfSeason": "Temporada",
+  "listeningFlow.shelfEdition": "Edición",
   "listeningFlow.captionLarge": "Grande",
   "listeningFlow.captionExtraLarge": "Muy grande",
   "listeningFlow.captionBlack": "Negro opaco",

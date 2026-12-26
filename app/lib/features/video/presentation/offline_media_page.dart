@@ -16,6 +16,7 @@ import '../video_services.dart';
 import 'video_timeline.dart' show playbackTime;
 
 part 'offline_caption_review.dart';
+part 'offline_shelf_filters.dart';
 
 enum _MediaFilter { all, video, audio, resume, unfinished }
 enum _MediaAction { play, pause, resume, subtitle, remove }
@@ -68,6 +69,12 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
   String _query = '';
   List<String> _terms = const [];
   _MediaFilter _filter = _MediaFilter.all;
+  final _narrow = <_ShelfField, Object>{};
+  Map<_ShelfField, List<Object>> _options = const {};
+  List<int>? _matchesAt;
+  Locale? _matchLocale;
+  bool _hasResume = false;
+  double? _shelfOffset, _pendingOffset;
   bool _searching = false;
   SecurityController? _security;
   int? _session;
@@ -142,6 +149,11 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
     _terms = const [];
     _searching = false;
     _filter = _MediaFilter.all;
+    _narrow.clear();
+    _options = const {};
+    _matchesAt = null;
+    _hasResume = false;
+    _shelfOffset = _pendingOffset = null;
     _positions.clear();
     _items = null;
     _details = const {};
@@ -203,6 +215,26 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
     );
   }
 
+  void _invalidateRows() {
+    _matchesAt = null;
+    final items = _items ?? const <MediaFile>[];
+    _hasResume = items.any(_hasPosition);
+    _options = _shelfOptions(items, _details);
+  }
+
+  void _restoreOffset() {
+    final offset = _pendingOffset;
+    if (offset == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_visible || !_scroll.hasClients || _pendingOffset != offset) return;
+      _pendingOffset = null;
+      final position = _scroll.position;
+      if (!position.isScrollingNotifier.value) {
+        _scroll.jumpTo(offset.clamp(position.minScrollExtent, position.maxScrollExtent).toDouble());
+      }
+    });
+  }
+
   Future<void> _refresh({bool tick = false}) async {
     if (_listing || !_visible || _working) return;
     _timer?.cancel();
@@ -251,19 +283,23 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
       final next = matched == null
           ? rows
           : [matched, for (final row in rows) if (row.id != matched.id) row];
-      if (!tick || !listEquals(next, _items) || !mapEquals(library.details, _details) ||
+      final metadataChanged = !tick || !mapEquals(library.details, _details) ||
+          !_sameShelfRows(_items, next);
+      if (metadataChanged || !listEquals(next, _items) ||
           _matching?.id != id || _issue != issue) {
         setState(() {
           _items = next;
           _details = library.details;
           _matching = matched;
           _issue = issue;
+          if (metadataChanged) _invalidateRows();
         });
+        _restoreOffset();
       }
       if (completed && _security?.sealed == false) {
         _timer = Timer(Duration.zero, _refresh);
-      } else if (_items!.any((row) => row.state == FileState.downloading)) {
-        _timer = Timer(const Duration(seconds: 1), () => _refresh(tick: true));
+      } else {
+        _pollTransfers();
       }
     } catch (error) {
       if (_active(revision) && _visible) {
@@ -272,6 +308,13 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
       }
     } finally {
       if (_active(revision)) _listing = false;
+    }
+  }
+
+  void _pollTransfers() {
+    if (_items?.any((row) => row.state == FileState.downloading) == true) {
+      _timer?.cancel();
+      _timer = Timer(const Duration(seconds: 1), () => _refresh(tick: true));
     }
   }
 
@@ -545,7 +588,10 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
     if (!approved || !_current(revision)) return;
     try {
       await videoHistory.clear(approved: () => _current(revision));
-      if (_active(revision)) _positions.clear();
+      if (_active(revision)) {
+        _positions.clear();
+        _invalidateRows();
+      }
       if (_current(revision)) notify(context, s.videoHistoryCleared);
     } on PlaybackFailure {
       if (_current(revision)) notify(context, s.videoHistoryIssue);
@@ -553,17 +599,16 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
   });
 
   void _picker(MediaFile? previous) {
-    _search.clear();
-    if (_scroll.hasClients) _scroll.jumpTo(0);
+    final offset = _pendingOffset ?? (_scroll.hasClients ? _scroll.offset : 0.0);
+    if (_previous == null) _shelfOffset = offset;
+    _pendingOffset = previous == null ? _shelfOffset ?? offset : offset;
+    if (previous == null) _shelfOffset = null;
     setState(() {
       _previous = previous;
       _items = null;
+      _matchesAt = null;
       _matching = null;
       _issue = null;
-      _query = '';
-      _terms = const [];
-      _searching = false;
-      _filter = _MediaFilter.all;
     });
   }
 
@@ -630,6 +675,7 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
         _details = Map.of(_details)..remove(item.id);
       }
       _items = _items?.where((row) => row.id != item.id).toList(growable: false);
+      _invalidateRows();
       if (_matching?.id == item.id) _matching = null;
       if (_items?.isEmpty == true) {
         _search.clear();
@@ -637,6 +683,7 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
         _terms = const [];
         _searching = false;
         _filter = _MediaFilter.all;
+        _narrow.clear();
       }
     }
   });
@@ -943,9 +990,11 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
     );
   }
 
-  void _filterBy(_MediaFilter filter, String query) {
+  void _filterBy(_MediaFilter filter, String query, {bool changed = false}) {
     final text = query.trim().toLowerCase();
-    if (_filter == filter && _query == text) return;
+    if (!changed && _filter == filter && _query == text) return;
+    _matchesAt = null;
+    _shelfOffset = _pendingOffset = null;
     if (_scroll.hasClients) _scroll.jumpTo(0);
     setState(() {
       _query = text;
@@ -972,8 +1021,12 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
       _MediaFilter.resume => _hasPosition(item),
       _MediaFilter.unfinished => item.state != FileState.ready,
     };
-    if (!included || _terms.isEmpty) return included;
+    if (!included) return false;
     final edition = _details[item.id];
+    for (final entry in _narrow.entries) {
+      if (entry.key.value(edition) != entry.value) return false;
+    }
+    if (_terms.isEmpty) return true;
     final episode = edition?.episode;
     final season = episode?.season;
     final number = episode?.episode;
@@ -994,6 +1047,62 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
       ],
     ].join(' ').toLowerCase();
     return _terms.every(metadata.contains);
+  }
+
+  void _setField(_ShelfField field, Object? value) {
+    if (value == null) {
+      _narrow.remove(field);
+    } else {
+      _narrow[field] = value;
+    }
+    _filterBy(_filter, _query, changed: true);
+  }
+
+  Future<void> _pickField(_ShelfField field) async {
+    final options = _options[field];
+    if (options == null) {
+      _setField(field, null);
+      return;
+    }
+    final interrupted = _listing;
+    int? issued;
+    await _act((revision) async {
+      issued = revision;
+      final choice = await sheet<int>(
+        context,
+        _ShelfFieldPicker(field, options, _narrow[field], (route) {
+          if (route == null || !route.isCurrent) return;
+          if (_working && _active(revision)) {
+            _review = route;
+          } else {
+            _dismissReview(route);
+          }
+        }),
+      );
+      if (choice == null || !_current(revision)) return;
+      _setField(field, choice < 0 ? null : options[choice]);
+    }, refresh: interrupted);
+    if (!interrupted && issued == _revision && _current(_revision)) {
+      _pollTransfers();
+    }
+  }
+
+  Widget _fieldChip(AppStrings s, _ShelfField field) {
+    final value = _narrow[field];
+    final name = field.label(s);
+    final label = value == null
+        ? name
+        : field == _ShelfField.season
+            ? field.display(s, value)
+            : s.readerOptionValue(name, field.display(s, value));
+    return InputChip(
+      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      tooltip: label,
+      selected: value != null,
+      onPressed: _working ? null : () => _pickField(field),
+      onDeleted: value == null || _working ? null : () => _setField(field, null),
+      deleteButtonTooltipMessage: s.clear,
+    );
   }
 
   Widget _header(AppStrings s, List<MediaFile>? rows, bool noResults) {
@@ -1037,7 +1146,7 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
             message: s.videoOfflineEmpty,
             icon: Icons.video_library_outlined,
           ),
-        if ((rows?.length ?? 0) > 1 || _filter != _MediaFilter.all)
+        if ((rows?.length ?? 0) > 1 || _filter != _MediaFilter.all || _narrow.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(bottom: Space.md),
             child: Wrap(
@@ -1046,8 +1155,7 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
               children: [
                 for (final option in _MediaFilter.values)
                   if ((_previous == null || option != _MediaFilter.unfinished) &&
-                      (option != _MediaFilter.resume || _filter == option ||
-                      rows?.any(_hasPosition) == true))
+                      (option != _MediaFilter.resume || _filter == option || _hasResume))
                     ChoiceChip(
                       label: Text(switch (option) {
                         _MediaFilter.all => s.all,
@@ -1059,6 +1167,9 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
                       selected: _filter == option,
                       onSelected: (_) => _filterBy(option, _query),
                     ),
+                for (final field in _ShelfField.values)
+                  if (_options.containsKey(field) || _narrow.containsKey(field))
+                    _fieldChip(s, field),
               ],
             ),
           ),
@@ -1070,9 +1181,12 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
             action: TextButton(
               onPressed: () {
                 _search.clear();
-                _filterBy(_MediaFilter.all, '');
+                _narrow.clear();
+                _filterBy(_MediaFilter.all, '', changed: true);
               },
-              child: Text(s.clearSearch),
+              child: Text(_narrow.isEmpty && _filter == _MediaFilter.all
+                  ? s.clearSearch
+                  : s.clearFilters),
             ),
           ),
       ],
@@ -1085,16 +1199,23 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
     final items = _items;
     // The local store caps the shelf at 128 entries. Filtering already
     // displayed metadata must never ask a provider or open a player ticket.
-    final rows = items?.where((item) => _matches(s, item)).toList(growable: false) ??
-        const <MediaFile>[];
+    if (_matchLocale != s.locale) {
+      _matchLocale = s.locale;
+      _matchesAt = null;
+    }
+    final rows = _matchesAt ??= [
+      if (items != null)
+        for (var i = 0; i < items.length; i++)
+          if (_matches(s, items[i])) i,
+    ];
     return PopScope<void>(
       canPop: !_searching && _previous == null,
       onPopInvokedWithResult: (popped, _) {
         if (popped) return;
-        if (_searching) {
-          _closeSearch();
-        } else if (_previous != null) {
+        if (_previous != null) {
           _closePicker();
+        } else if (_searching) {
+          _closeSearch();
         }
       },
       child: Scaffold(
@@ -1151,7 +1272,7 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
                               itemCount: 1 + rows.length,
                               itemBuilder: (_, index) => index == 0
                                   ? _header(s, items, rows.isEmpty)
-                                  : _item(rows[index - 1]),
+                                  : _item(items![rows[index - 1]]),
                             ),
                           ),
                   ),
