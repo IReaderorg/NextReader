@@ -1,6 +1,18 @@
 part of 'app_strings.dart';
 
 extension ReadingFlowStrings on AppStrings {
+  String get readingFlowFitPage =>
+      _text('readingFlow.fitPage', 'Fit whole page');
+  String get readingFlowFitHeight =>
+      _text('readingFlow.fitHeight', 'Fit to height');
+  String get readingFlowCoverFirst =>
+      _text('readingFlow.coverFirst', 'Two pages · cover first');
+  String get readingFlowPairFirst =>
+      _text('readingFlow.pairFirst', 'Two pages · pair from page one');
+  String get readingFlowPanLeft =>
+      _text('readingFlow.panLeft', 'Pan left');
+  String get readingFlowPanRight =>
+      _text('readingFlow.panRight', 'Pan right');
   String get readingFlowListenFromHere =>
       _text('readingFlow.listenFromHere', 'Listen from here');
   String get readingFlowContinueFind =>

@@ -1,4 +1,40 @@
 {
+  "readingFlow.fitPage": {
+    "en": "Fit whole page",
+    "es": "Ajustar página completa",
+    "fa": "نمایش کامل صفحه",
+    "ar": "عرض الصفحة كاملة"
+  },
+  "readingFlow.fitHeight": {
+    "en": "Fit to height",
+    "es": "Ajustar al alto",
+    "fa": "تنظیم با ارتفاع صفحه",
+    "ar": "ملاءمة الارتفاع"
+  },
+  "readingFlow.coverFirst": {
+    "en": "Two pages · cover first",
+    "es": "Dos páginas · portada separada",
+    "fa": "دو صفحه · جلد جداگانه",
+    "ar": "صفحتان · الغلاف منفردًا"
+  },
+  "readingFlow.pairFirst": {
+    "en": "Two pages · pair from page one",
+    "es": "Dos páginas · emparejar desde la primera",
+    "fa": "دو صفحه · جفت‌سازی از صفحهٔ اول",
+    "ar": "صفحتان · بدء الاقتران من الصفحة الأولى"
+  },
+  "readingFlow.panLeft": {
+    "en": "Pan left",
+    "es": "Desplazar a la izquierda",
+    "fa": "حرکت به چپ",
+    "ar": "التحريك إلى اليسار"
+  },
+  "readingFlow.panRight": {
+    "en": "Pan right",
+    "es": "Desplazar a la derecha",
+    "fa": "حرکت به راست",
+    "ar": "التحريك إلى اليمين"
+  },
   "readingFlow.listenFromHere": {
     "en": "Listen from here",
     "es": "Escuchar desde aquí",

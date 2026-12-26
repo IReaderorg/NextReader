@@ -1,0 +1,91 @@
+part of 'image_viewer.dart';
+
+enum _PageFit { contain, width, height }
+
+extension _PageGeometry on ImageChapterViewerState {
+  // Match the centered row and gutter-facing image alignments in _pagedContent.
+  Rect _artBounds(int page) {
+    final size = widget.size;
+    final viewport = Offset.zero & size;
+    if (size.isEmpty || _strip != null || page < 0 || page >= _count) {
+      return viewport;
+    }
+
+    final spread = _spread(page);
+    final first = _first(spread);
+    final last = _last(spread);
+    final art = _panelArt(first, size, first, last, _rtl);
+    if (first == last) return art;
+    return art.expandToInclude(_panelArt(last, size, first, last, _rtl));
+  }
+
+  Rect _panelArt(int page, Size viewport, int first, int last, bool rtl) {
+    var slot = Offset.zero & viewport;
+    if (viewport.isEmpty || page < 0 || page >= _count) return slot;
+    var alignment = Alignment.center;
+    if (first != last) {
+      final left = (page == first) != rtl;
+      final width = _panelWidth(page, viewport);
+      final other = _panelWidth(page == first ? last : first, viewport);
+      final inset = (viewport.width - width - other - Space.xs) / 2;
+      final x = left ? inset : viewport.width - inset - width;
+      slot = Rect.fromLTWH(x, 0, width, viewport.height);
+      alignment = left ? Alignment.centerRight : Alignment.centerLeft;
+    }
+    final item = widget.pictures.images.items[page];
+    final ratio = _unknownSize(page) ? _learned[page] : item.height / item.width;
+    if (ratio == null || !ratio.isFinite || ratio <= 0) return slot;
+    final width = math.min(slot.width, slot.height / ratio);
+    return alignment.inscribe(Size(width, width * ratio), slot);
+  }
+
+  ({double minX, double maxX, double minY, double maxY}) _panLimits(
+    double scale,
+  ) => _limitsFor(_artBounds(_location.value.page), scale);
+
+  ({double minX, double maxX, double minY, double maxY}) _limitsFor(
+    Rect art,
+    double scale,
+  ) {
+    // Bounds are translations in viewport pixels, after scaling the art.
+    (double, double) axis(double start, double end, double extent) {
+      final min = extent - end * scale;
+      final max = -start * scale;
+      if (min <= max) return (min, max);
+      final centered = ((min + max) / 2).clamp((1 - scale) * extent, 0.0);
+      return (centered, centered);
+    }
+
+    final (minX, maxX) = axis(art.left, art.right, widget.size.width);
+    final (minY, maxY) = axis(art.top, art.bottom, widget.size.height);
+    return (minX: minX, maxX: maxX, minY: minY, maxY: maxY);
+  }
+
+  Matrix4 _fitTransform(
+    _PageFit fit, {
+    Offset? focal,
+    double? manualScale,
+    bool end = false,
+  }) {
+    final size = widget.size;
+    final art = _artBounds(_location.value.page);
+    if (art.isEmpty || size.isEmpty) return Matrix4.identity();
+    final requested = switch (fit) {
+      _PageFit.contain => 1.0,
+      _PageFit.width => size.width / art.width,
+      _PageFit.height => size.height / art.height,
+    };
+    final scale = (manualScale ?? requested).clamp(1.0, 4.0);
+    if (scale <= 1.001) return Matrix4.identity();
+    final limits = _limitsFor(art, scale);
+    var x = _rtl != end ? limits.minX : limits.maxX;
+    var y = end ? limits.minY : limits.maxY;
+    if (focal != null && focal.isFinite) {
+      x = (size.width / 2 - (art.left + focal.dx * art.width) * scale)
+          .clamp(limits.minX, limits.maxX);
+      y = (size.height / 2 - (art.top + focal.dy * art.height) * scale)
+          .clamp(limits.minY, limits.maxY);
+    }
+    return Matrix4.diagonal3Values(scale, scale, 1)..setTranslationRaw(x, y, 0);
+  }
+}
