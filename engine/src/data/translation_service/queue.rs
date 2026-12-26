@@ -76,6 +76,25 @@ pub(super) fn snapshot(
     })
 }
 
+/// Compare the real stored rows, never the interrupted projection of work
+/// running under another owner. Any mismatch rolls back the entire selection.
+pub(super) fn remove_reviewed(
+    tx: &rusqlite::Transaction<'_>,
+    tasks: &[Task],
+) -> Result<(), Issue> {
+    let mut remove = tx.prepare(&format!(
+        "DELETE FROM translation_jobs WHERE id=?1 AND foreground=0
+         AND status IN ('completed','failed','cancelled') AND issue IS NOT 'interrupted'
+         RETURNING {FIELDS}"
+    ))?;
+    for expected in tasks {
+        if remove.query_row([&expected.id], row).optional()?.as_ref() != Some(expected) {
+            return Err(Issue::Stale);
+        }
+    }
+    Ok(())
+}
+
 pub(super) struct Job {
     pub task: Task,
     pub owner: String,

@@ -1,4 +1,40 @@
 {
+  "libraryCare.libraryCareClearJobCount": {
+    "en": "Clear queue records ({0})?",
+    "es": "¿Borrar registros de la cola ({0})?",
+    "fa": "سابقه‌های صف پاک شوند ({0})؟",
+    "ar": "هل تريد مسح سجلات قائمة الانتظار ({0})؟"
+  },
+  "libraryCare.libraryCareClearJobScope": {
+    "en": "Only the records listed below will be cleared. Hidden, queued, running and interrupted tasks stay in the queue.",
+    "es": "Solo se borrarán los registros de abajo. Las tareas ocultas, pendientes, en curso o interrumpidas permanecerán en la cola.",
+    "fa": "فقط سابقه‌های فهرست زیر پاک می‌شوند. کارهای پنهان، در انتظار، در حال اجرا و متوقف‌شده در صف می‌مانند.",
+    "ar": "ستُمسح السجلات المدرجة أدناه فقط. تبقى المهام المخفية والمنتظرة والجارية والمنقطعة في قائمة الانتظار."
+  },
+  "libraryCare.libraryCareLegacyJobScope": {
+    "en": "This older version clears inactive records across all books, including tasks that finish during review.",
+    "es": "Esta versión anterior borra los registros inactivos de todos los libros, incluidas las tareas que terminen durante la revisión.",
+    "fa": "این نسخهٔ قدیمی سابقه‌های غیرفعال همهٔ کتاب‌ها را پاک می‌کند، از جمله کارهایی که هنگام مرور به پایان می‌رسند.",
+    "ar": "يمسح هذا الإصدار القديم السجلات غير النشطة لجميع الكتب، بما فيها المهام التي تنتهي أثناء المراجعة."
+  },
+  "libraryCare.libraryCareHiddenJobs": {
+    "en": "Background tasks outside this view · {0}",
+    "es": "Tareas en segundo plano fuera de esta vista · {0}",
+    "fa": "کارهای پس‌زمینه خارج از این نما · {0}",
+    "ar": "مهام الخلفية خارج هذا العرض · {0}"
+  },
+  "libraryCare.libraryCareClearJobsStale": {
+    "en": "The queue changed. Review the current tasks before clearing again.",
+    "es": "La cola ha cambiado. Revisa las tareas actuales antes de volver a borrarlas.",
+    "fa": "صف تغییر کرده است. پیش از پاک‌سازی دوباره، کارهای فعلی را مرور کنید.",
+    "ar": "تغيّرت قائمة الانتظار. راجع المهام الحالية قبل محاولة المسح مجددًا."
+  },
+  "libraryCare.libraryCareClearJobsUpgrade": {
+    "en": "Update the app and server to clear only the reviewed queue records. Individual task controls are still available.",
+    "es": "Actualiza la aplicación y el servidor para borrar solo los registros revisados de la cola. Aún puedes gestionar cada tarea por separado.",
+    "fa": "برای پاک‌کردن فقط سابقه‌های بررسی‌شدهٔ صف، برنامه و سرور را به‌روز کنید. کنترل‌های جداگانهٔ هر کار همچنان در دسترس‌اند.",
+    "ar": "حدّث التطبيق والخادم لمسح سجلات قائمة الانتظار التي راجعتها فقط. تظل أدوات التحكم بكل مهمة متاحة."
+  },
   "libraryCare.libraryCareDriveProviderOrder": {
     "en": "Drive order",
     "es": "Orden de Drive",

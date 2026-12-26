@@ -133,6 +133,7 @@ fn dispatch_checked(
         | "translation_search_page"
         | "translation_start_exclusive"
         | "translation_state"
+        | "translation_clear_reviewed"
         | "translation_control"
         | "speech_profiles_load"
         | "speech_render"

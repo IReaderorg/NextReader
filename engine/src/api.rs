@@ -3558,6 +3558,7 @@ pub fn wasm_compare_cancel(dir: String, token: String) -> Result<(), String> {
 use crate::data::translation_service;
 use crate::domain::translation_service::{
     NextTranslation, TranslationAction, TranslationModel, TranslationRequest, TranslationState,
+    TranslationTaskRecord,
 };
 
 pub fn translation_models(
@@ -3692,6 +3693,15 @@ pub fn translation_start(
 
 pub fn translation_state(db: String) -> Result<TranslationState, String> {
     translation_service::state(&db)
+}
+
+/// Compare the exact reviewed background records and clear only those jobs.
+/// Saved translations are independent of queue history.
+pub fn translation_clear_reviewed(
+    db: String,
+    tasks: Vec<TranslationTaskRecord>,
+) -> Result<TranslationState, String> {
+    translation_service::clear_reviewed(&db, tasks)
 }
 
 pub fn translation_control(

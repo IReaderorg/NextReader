@@ -118,6 +118,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
   final _jobSearch = TextEditingController();
   Set<String> _savedJobs = const {};
   bool _activeJobs = false, _canClearJobs = false;
+  bool _clearUnsupported = false;
   bool _foreground = true, _visible = false;
   int? _polling;
   TranslationIssue? _issue;
@@ -211,6 +212,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     _tasks = const [];
     _savedJobs = const {};
     _activeJobs = _canClearJobs = false;
+    _clearUnsupported = false;
     _polling = null;
     _saved = _legacy = null;
     if (!_locked) {
@@ -257,8 +259,20 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     super.dispose();
   }
 
-  Future<void> _syncQueue([TranslationAction? action, String? id]) async {
+  void _resumePolling({bool refresh = false}) {
+    if ((_visible || refresh && _foreground) && !_editing && (_activeJobs || refresh)) {
+      _timer?.cancel();
+      _timer = Timer(const Duration(milliseconds: 600), _syncQueue);
+    }
+  }
+
+  Future<void> _syncQueue({
+    TranslationAction? action,
+    String? id,
+    List<TranslationTask>? reviewed,
+  }) async {
     if (_editing || !_owns(_scope)) return;
+    if (action == TranslationAction.clear && reviewed == null && !_legacyClear) return;
     if (action != null && (_issue != null || !_foreground ||
         ModalRoute.of(context)?.isCurrent == false)) return;
     if (action == null && (!_visible || _polling != null)) return;
@@ -269,9 +283,18 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     _polling = action == null ? request : null;
     if (action != null) setState(() => _editing = true);
     try {
-      final state = action == null
-          ? await widget.service.state()
-          : await widget.service.control(action, id: id);
+      final TranslationSnapshot state;
+      if (reviewed != null) {
+        final Object owner = widget.service;
+        if (owner is! ReviewedTranslationQueue) {
+          throw const TranslationFailure(TranslationIssue.unavailable);
+        }
+        state = await owner.clearReviewed(reviewed);
+      } else {
+        state = action == null
+            ? await widget.service.state()
+            : await widget.service.control(action, id: id);
+      }
       if (!mounted || request != _revision) return;
       final tasks = <TranslationTask>[];
       final counts = <_JobGroup, int>{};
@@ -308,11 +331,26 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
           }
         }
       });
-      if (_visible && _activeJobs) {
-        _timer = Timer(const Duration(milliseconds: 600), _syncQueue);
-      }
+      _resumePolling();
     } catch (failure) {
       if (!mounted || request != _revision) return;
+      if (action == TranslationAction.clear) {
+        final issue = failure is TranslationFailure ? failure.issue : TranslationIssue.storage;
+        setState(() {
+          _editing = false;
+          _clearUnsupported = reviewed != null && issue == TranslationIssue.unavailable;
+        });
+        if (!_clearUnsupported && _foreground && ModalRoute.isCurrentOf(context) == true) {
+          final s = context.l10n;
+          notify(context, issue == TranslationIssue.stale
+              ? s.libraryCareClearJobsStale
+              : translationIssueMessage(s, issue));
+        }
+        // A rejected clear does not invalidate per-job controls. Only read
+        // the latest queue, even when the host lacks the reviewed operation.
+        _resumePolling(refresh: true);
+        return;
+      }
       setState(() {
         _editing = false;
         _issue = failure is TranslationFailure
@@ -357,25 +395,151 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
           s.translationRemoveTaskHint,
         ) &&
         _current(scope, session)) {
-      await _syncQueue(TranslationAction.dismiss, task.id);
+      await _syncQueue(action: TranslationAction.dismiss, id: task.id);
     }
   }
 
   bool _canClear(TranslationTask task) =>
       !task.isActive && task.issue != TranslationIssue.interrupted;
 
-  Future<void> _clear() async {
+  bool get _legacyClear => widget.service is! ReviewedTranslationQueue &&
+      widget.bookId == null && _group == null && _jobSearch.text.trim().isEmpty &&
+      !_collapsed;
+
+  Future<void> _clear(TranslationSnapshot queue, List<TranslationTask> visible) async {
     final scope = _scope;
-    final session = _security?.coverSession;
-    final s = context.l10n;
-    // The engine clears all inactive jobs even when the list is filtered.
-    if (!await confirmReaderAction(
-      context,
-      s.translationClearTasks,
-      s.translationClearTasksHint,
-      action: s.clear,
-    )) return;
-    if (_current(scope, session)) await _syncQueue(TranslationAction.clear);
+    final security = _security;
+    final session = security?.coverSession;
+    final reading = ReadingScope.maybeOf(context);
+    final legacy = _legacyClear;
+    if (_editing || _deleting || _issue != null || _collapsed || !_foreground ||
+        !_current(scope, session) || !identical(queue, _queue) || _clearUnsupported ||
+        !legacy && widget.service is! ReviewedTranslationQueue) return;
+    if (reading?.incognito == true) {
+      notify(context, context.l10n.catalogTextPrivacy);
+      return;
+    }
+    final jobs = List<TranslationTask>.unmodifiable(visible.where(_canClear));
+    if (jobs.isEmpty) return;
+    final hidden = queue.background().length - visible.length;
+    final filters = (_group, _jobSearch.text);
+    final service = widget.service;
+    final bookId = widget.bookId;
+    var revoked = false;
+    bool current() => !revoked && _owns(scope) && _foreground &&
+        security?.coverSession == session && reading?.incognito != true &&
+        identical(ReadingScope.maybeOf(context), reading) &&
+        identical(widget.service, service) && identical(_queue, queue) &&
+        widget.bookId == bookId && !_collapsed && filters == (_group, _jobSearch.text);
+    void revoke() {
+      revoked = true;
+      if (scope == _scope) _dismissReview();
+    }
+    void watchAccess() {
+      if (security?.sealed == true || security?.session.adultLocked == true ||
+          security?.coverSession != session || reading?.incognito == true || !_foreground) {
+        revoke();
+      }
+    }
+
+    // Freeze the displayed snapshot and invalidate any older in-flight poll.
+    // The reviewed operation checks these same records in the transaction.
+    _timer?.cancel();
+    _revision++;
+    _polling = null;
+    setState(() => _editing = true);
+    FocusScope.of(context).unfocus();
+    final privacy = Listenable.merge([security, reading])..addListener(watchAccess);
+    final lifecycle = AppLifecycleListener(onStateChange: (state) {
+      if (state != AppLifecycleState.resumed) revoke();
+    });
+    final bool? approved;
+    try {
+      approved = await showDialog<bool>(
+        context: context,
+        builder: (dialog) {
+          final route = ModalRoute.of(dialog)!;
+          if (!current() || !identical(SecurityScope.maybeOf(dialog), security)) {
+            scheduleMicrotask(() {
+              if (route.isActive) route.navigator?.removeRoute(route);
+            });
+            return const SizedBox.shrink();
+          }
+          _review = route;
+          final s = dialog.l10n;
+          final details = [
+            if (legacy) s.libraryCareLegacyJobScope else s.libraryCareClearJobScope,
+            if (bookId == null) s.categoryRuleAllBooks else s.readingRuleBook(bookId),
+            if (filters.$1 case final group?) group.label(s, queue.paused),
+            if (filters.$2.trim().isNotEmpty) s.communityPair(s.search, filters.$2),
+            s.bookFlowSelectionScope(jobs.length, visible.length),
+            if (hidden > 0) s.libraryCareHiddenJobs(hidden),
+            s.translationClearTasksHint,
+          ];
+          final title = legacy ? s.translationClearTasks : s.libraryCareClearJobCount(jobs.length);
+          return AlertDialog(
+            semanticLabel: title,
+            content: SizedBox(
+              width: 480,
+              height: MediaQuery.sizeOf(dialog).height * .5,
+              child: ListView.builder(
+                primary: false,
+                itemCount: jobs.length + 1,
+                itemBuilder: (_, index) {
+                  if (index == 0) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Semantics(
+                          header: true,
+                          child: Text(title, style: Theme.of(dialog).textTheme.titleLarge),
+                        ),
+                        const SizedBox(height: Space.md),
+                        Text(details.join('\n\n')),
+                      ],
+                    );
+                  }
+                  final task = jobs[index - 1];
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(_jobTitle(task, s)),
+                    subtitle: Text(s.communityPair(
+                      s.readingRuleBook(task.bookId),
+                      _JobGroup.of(task).label(s, queue.paused),
+                    )),
+                  );
+                },
+              ),
+            ),
+            actions: [
+              TextButton(
+                autofocus: true,
+                onPressed: () => Navigator.pop(dialog, false),
+                child: Text(s.cancel),
+              ),
+              FilledButton(
+                onPressed: () {
+                  if (route.isCurrent && identical(_review, route) && current()) {
+                    Navigator.pop(dialog, true);
+                  }
+                },
+                child: Text(s.clear),
+              ),
+            ],
+          );
+        },
+      );
+    } finally {
+      lifecycle.dispose();
+      privacy.removeListener(watchAccess);
+      if (mounted && scope == _scope) {
+        _review = null;
+        setState(() => _editing = false);
+        _resumePolling();
+      }
+    }
+    if (approved != true || !current() || !_current(scope, session)) return;
+    await _syncQueue(action: TranslationAction.clear, reviewed: legacy ? null : jobs);
   }
 
   // Call inside a state change. A native query cannot be stopped mid-read,
@@ -717,6 +881,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
                     _requested = 0;
                   }
                   _deleteUnsupported = false;
+                  _clearUnsupported = false;
                   _reload();
                   unawaited(_syncQueue());
                 },
@@ -827,6 +992,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
       count: _tasks.length,
     );
     final disabled = _editing || _issue != null;
+    final filters = (_group, _jobSearch.text);
     final query = _jobSearch.text.trim().toLowerCase();
     final filtered = _group != null || query.isNotEmpty;
     final chapter = _chapterNumber(strings, query);
@@ -838,6 +1004,9 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
                 chapter != null && task.chapterIndex == chapter - 1 ||
                 task.title.toLowerCase().contains(query);
           }).toList(growable: false);
+    final clearable = !_collapsed && _canClearJobs && tasks.any(_canClear);
+    final needsUpgrade = _clearUnsupported ||
+        widget.service is! ReviewedTranslationQueue && !_legacyClear;
     final actions = [
       if (_tasks.isNotEmpty)
         IconButton(
@@ -852,15 +1021,17 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
           onPressed: disabled
               ? null
               : () => _syncQueue(
-                  queue.paused ? TranslationAction.resume : TranslationAction.pause,
+                  action: queue.paused ? TranslationAction.resume : TranslationAction.pause,
                 ),
           child: Text(queue.paused
               ? strings.libraryCareResumeJobs
               : strings.libraryCarePauseJobs),
         ),
-      if (_canClearJobs)
+      if (clearable && !needsUpgrade)
         TextButton(
-          onPressed: disabled ? null : _clear,
+          onPressed: disabled || _deleting ? null : () {
+            if (filters == (_group, _jobSearch.text)) _clear(queue, tasks);
+          },
           child: Text(strings.clear),
         ),
     ];
@@ -874,6 +1045,11 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
               Wrap(alignment: WrapAlignment.end, children: actions),
               if (!_collapsed && (_tasks.length > 3 || filtered))
                 _queueFilters(strings, queue.paused),
+              if (clearable && needsUpgrade)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(strings.libraryCareClearJobsUpgrade),
+                ),
             ],
           ),
         ),
@@ -1079,8 +1255,8 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     );
   }
 
-  String _jobTitle(TranslationTask task) {
-    final strings = context.l10n;
+  String _jobTitle(TranslationTask task, [AppStrings? labels]) {
+    final strings = labels ?? context.l10n;
     final index = task.chapterIndex;
     final title = task.title.trim();
     if (index == null) return title.isEmpty ? strings.savedTranslationQueue : title;
@@ -1180,7 +1356,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
               icon: const Icon(Icons.close_rounded),
               onPressed: disabled
                   ? null
-                  : () => _syncQueue(TranslationAction.cancel, task.id),
+                  : () => _syncQueue(action: TranslationAction.cancel, id: task.id),
             )
           : null,
     );

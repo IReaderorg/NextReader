@@ -91,6 +91,12 @@ abstract interface class FollowingTranslation {
   });
 }
 
+/// Clears job history only when every reviewed row still matches.
+/// Hosts without this operation must not widen a filtered selection.
+abstract interface class ReviewedTranslationQueue {
+  Future<TranslationSnapshot> clearReviewed(List<TranslationTask> tasks);
+}
+
 abstract interface class TranslationService {
   /// Only submit on explicit approval of the settings revision shown.
   /// A foreground request carries [text]. A queue request uses local indices.

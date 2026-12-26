@@ -2801,6 +2801,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "translation_start_exclusive"
         | "translation_start"
         | "translation_state"
+        | "translation_clear_reviewed"
         | "translation_control"
         | "translation_result"
         | "translation_bilingual_columns"

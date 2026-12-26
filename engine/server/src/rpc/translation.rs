@@ -122,6 +122,18 @@ pub(super) fn dispatch(
             encode(api::translation_start(db, request)?)
         }
         "translation_state" => encode(api::translation_state(db)?),
+        "translation_clear_reviewed" => {
+            if params.len() != 1
+                || !params.get("tasks").and_then(Value::as_array)
+                    .is_some_and(|rows| (1..=256).contains(&rows.len()))
+            {
+                return Err(REJECTED.into());
+            }
+            encode(api::translation_clear_reviewed(
+                db,
+                typed(params, "tasks").map_err(|_| REJECTED)?,
+            )?)
+        }
         "translation_control" => encode(api::translation_control(
             db,
             typed(params, "action").map_err(|_| REJECTED)?,

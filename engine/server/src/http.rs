@@ -360,6 +360,7 @@ fn route_post(state: &ServerState, request: Request, socket: &TcpStream) -> Resp
                 matches!(
                     method,
                     "terminal_update_book" | "translation_start_exclusive" | "translation_control"
+                    | "translation_clear_reviewed"
                 ) && update::disconnected(socket)
             };
             match rpc::terminal_with_cancel(state, method, params, &cancelled) {

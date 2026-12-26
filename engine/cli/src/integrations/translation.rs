@@ -50,6 +50,12 @@ pub(crate) enum TranslationCommand {
     },
     /// List persistent jobs and their retry IDs. Foreground UI work stays private.
     Queue(ListArgs),
+    /// Remove finished queue entries only. Review with --dry-run, apply with --yes.
+    Clear {
+        /// Opaque ID from translation queue. Repeat for up to 256 distinct jobs.
+        #[arg(long = "id", required = true)]
+        ids: Vec<String>,
+    },
     /// Resume a failed or cancelled job under its original settings and glossary choice.
     Retry(RetryArgs),
 }
@@ -201,6 +207,45 @@ pub(super) fn opaque(id: &str) -> bool {
     id.len() == 32 && id.bytes().all(|c| c.is_ascii_hexdigit())
 }
 
+fn clear(ctx: &Context, ids: &[String]) -> CliResult<Value> {
+    if ids.len() > 256 {
+        return Err(CliError::new("limit"));
+    }
+    let mut selected = std::collections::HashSet::with_capacity(ids.len());
+    if ids.is_empty() || ids.iter().any(|id| !opaque(id) || !selected.insert(id.as_str())) {
+        return Err(CliError::new("invalid_input"));
+    }
+    ctx.confirm()?;
+    let current = state(ctx)?;
+    let mut tasks = Vec::with_capacity(ids.len());
+    for id in ids {
+        let job = jobs::find(&current, id)?;
+        // A task owned by another reader can appear failed while still active.
+        if job.issue == Some(Issue::Interrupted)
+            || !matches!(job.status, Status::Completed | Status::Failed | Status::Cancelled)
+        {
+            return Err(CliError::new("busy"));
+        }
+        tasks.push(job);
+    }
+    ctx.check()?;
+    if ctx.dry_run {
+        let items: Vec<_> = tasks.into_iter().map(jobs::summary).collect();
+        return Ok(json!({"dryRun":true,"selected":ids.len(),"removed":0,"items":items}));
+    }
+
+    // Send one exact reviewed selection. Never retry a write or use the
+    // older translation_control clear-all action on an unsupported host.
+    let remaining: State = serde_json::from_value(ctx.rpc(
+        "translation_clear_reviewed",
+        json!({"tasks":tasks,"confirmed":true}),
+    )?)?;
+    if remaining.tasks.iter().any(|job| selected.contains(job.id.as_str())) {
+        return Err(CliError::new("contract"));
+    }
+    Ok(json!({"dryRun":false,"selected":ids.len(),"removed":ids.len()}))
+}
+
 fn retry(ctx: &Context, args: RetryArgs) -> CliResult<Value> {
     if !opaque(&args.id) {
         return Err(CliError::new("invalid_input"));
@@ -285,6 +330,7 @@ pub(crate) fn run(ctx: &Context, command: TranslationCommand) -> CliResult<Value
             }
             find(ctx, book, chapter - 1, from_utf16, if_revision)
         }
+        TranslationCommand::Clear { ids } => clear(ctx, &ids),
         TranslationCommand::Retry(args) => retry(ctx, args),
         TranslationCommand::Queue(args) => {
             let state = state(ctx)?;

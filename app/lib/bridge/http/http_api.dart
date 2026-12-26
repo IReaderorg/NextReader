@@ -5697,6 +5697,16 @@ Future<TranslationState> translationState({required String db}) async => _one(
   TranslationState.fromJson,
 );
 
+Future<TranslationState> translationClearReviewed({
+  required String db,
+  required List<TranslationTaskRecord> tasks,
+}) async => _one(
+  await httpApiClient.call('translation_clear_reviewed', {
+    'tasks': [for (final task in tasks) task.toJson()],
+  }),
+  TranslationState.fromJson,
+);
+
 Future<TranslationState> translationControl({
   required String db,
   required TranslationAction action,

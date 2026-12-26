@@ -8,7 +8,9 @@ use nextreader_engine::data::translation_service::{
 };
 use nextreader_engine::domain::{
     tracking::{TrackingAction, TrackingChange},
-    translation_service::TranslationAction,
+    translation_service::{
+        TranslationAction, TranslationIssue, TranslationTaskRecord, TranslationTaskStatus,
+    },
 };
 
 const REJECTED: &str = "profile.unsafe";
@@ -122,6 +124,39 @@ pub(super) fn call(
             only(&["submission", "replaceExisting", "requestId"])?;
             let request = typed(args, "submission").map_err(|_| REJECTED)?;
             return encode(attempt()?.start(&db(), request)?);
+        }
+        "translation_clear_reviewed" => {
+            only(&["tasks", "confirmed"])?;
+            if params["confirmed"] != true {
+                return Err("translation.confirmation".into());
+            }
+            let rows = params["tasks"].as_array().ok_or(REJECTED)?;
+            if !(1..=256).contains(&rows.len()) {
+                return Err("translation.rejected".into());
+            }
+            let tasks: Vec<TranslationTaskRecord> = typed(args, "tasks").map_err(|_| REJECTED)?;
+            let mut ids = std::collections::HashSet::with_capacity(tasks.len());
+            for task in &tasks {
+                if task.id.len() != 32 || !task.id.bytes().all(|b| b.is_ascii_hexdigit())
+                    || !ids.insert(task.id.as_str()) || task.foreground
+                {
+                    return Err(REJECTED.into());
+                }
+                if task.issue == Some(TranslationIssue::Interrupted)
+                    || !matches!(task.status, TranslationTaskStatus::Completed
+                        | TranslationTaskStatus::Failed | TranslationTaskStatus::Cancelled)
+                {
+                    return Err("translation.busy".into());
+                }
+            }
+            if cancelled() {
+                return Err("translation.cancelled".into());
+            }
+            drop(collection_lock(state)?);
+            if cancelled() {
+                return Err("translation.cancelled".into());
+            }
+            return encode(api::translation_clear_reviewed(db(), tasks)?);
         }
         "translation_control" => {
             let action: TranslationAction = typed(args, "action").map_err(|_| REJECTED)?;

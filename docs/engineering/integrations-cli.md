@@ -20,6 +20,13 @@ nextreader translation queue
 nextreader translation retry --id "$JOB" --target fa --consent
 ```
 
+To remove finished entries from queue history, use the job IDs shown by
+`translation queue`. Preview with `nextreader translation clear --id "$JOB" --dry-run`.
+Repeat `--id` for up to 256 distinct jobs. Replace `--dry-run` with `--yes`
+to read those jobs again and clear that selection. The write compares the
+records read by that command. Running, queued, interrupted and foreground
+jobs are excluded. Saved translations stay in the library.
+
 Rule previews accept up to 8,192 bytes of UTF-8 from a file or pipe. The
 default report gives byte counts and whether the text changed. Use
 `--output` to write a new text file. Omit `--book` for global rules.

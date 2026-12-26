@@ -25,6 +25,13 @@ boundaries. Original offsets remain separate. Earlier hosts can read saved
 chapters without translated Find. Local CLI search returns only positions
 and a continuation revision. It never needs a provider.
 
+The optional `translation_clear_reviewed` operation accepts 1–256 distinct
+inactive background tasks from the current queue. Rust compares the displayed
+records in the same transaction before clearing them. A stale selection
+changes nothing. The saved chapters are independent. Require a matching host
+for scoped cleanup. Never retry a rejected batch as a global clear. The
+terminal also requires explicit confirmation. Verification is pending.
+
 The web client can request `resultEncoding: "bytes-v1"` on the existing RPC
 envelope for covers, thumbnails, illustrated pages, EPUBs, notebooks and
 portable backups. The same handlers can return the original JSON result.

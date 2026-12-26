@@ -4363,6 +4363,14 @@ Future<TranslationState> translationStart({
 Future<TranslationState> translationState({required String db}) =>
     RustLib.instance.api.crateApiTranslationState(db: db);
 
+/// Compare the exact reviewed background records and clear only those jobs.
+/// Saved translations are independent of queue history.
+Future<TranslationState> translationClearReviewed({
+  required String db,
+  required List<TranslationTaskRecord> tasks,
+}) =>
+    RustLib.instance.api.crateApiTranslationClearReviewed(db: db, tasks: tasks);
+
 Future<TranslationState> translationControl({
   required String db,
   required TranslationAction action,

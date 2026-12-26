@@ -24,7 +24,7 @@ use crate::domain::translation_service::{
 };
 use rusqlite::{Connection, TransactionBehavior, params};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::PathBuf,
     sync::{
         Arc, Mutex, OnceLock,
@@ -95,12 +95,17 @@ struct Session {
 type Shared = Arc<Mutex<Session>>;
 
 impl Session {
-    fn maintain(&mut self, conn: &mut Connection) -> Result<(), Issue> {
-        self.catalog.retain(|_, grant| grant.valid());
+    fn ensure_owner(&mut self, conn: &Connection) -> Result<(), Issue> {
         if self.owner.is_empty() {
             self.owner =
                 conn.query_row("SELECT lower(hex(randomblob(16)))", [], |row| row.get(0))?;
         }
+        Ok(())
+    }
+
+    fn maintain(&mut self, conn: &mut Connection) -> Result<(), Issue> {
+        self.catalog.retain(|_, grant| grant.valid());
+        self.ensure_owner(conn)?;
         if !self.failed.contains(&true) && !self.views.values().any(Foreground::expired) {
             return Ok(());
         }
@@ -382,6 +387,43 @@ pub fn state(db: &str) -> Result<State, String> {
         local.prune(&state);
         Ok(state)
     })
+}
+
+/// Remove only the settled background records the reader actually reviewed.
+/// Skip general session maintenance here: expiring a foreground result or
+/// settling an unrelated failed worker is outside this approval.
+pub fn clear_reviewed(db: &str, tasks: Vec<Task>) -> Result<State, String> {
+    let run = || {
+        if tasks.is_empty() {
+            return Err(Issue::Rejected);
+        }
+        if tasks.len() > MAX_TASKS {
+            return Err(Issue::TooLarge);
+        }
+        let mut ids = HashSet::with_capacity(tasks.len());
+        for task in &tasks {
+            let id = checked_id(Some(&task.id))?;
+            if task.foreground
+                || matches!(task.status, Status::Queued | Status::Running)
+                || task.issue == Some(Issue::Interrupted)
+                || !ids.insert(id)
+            {
+                return Err(Issue::Rejected);
+            }
+        }
+        let mut library = SqliteLibrary::open_existing(db).map_err(|_| Issue::Storage)?;
+        let shared = session(db)?;
+        let mut local = shared.lock().map_err(|_| Issue::Storage)?;
+        let conn = library.connection();
+        local.ensure_owner(conn)?;
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        queue::remove_reviewed(&tx, &tasks)?;
+        let state = queue::snapshot(&tx, &local.owner, vec![])?;
+        tx.commit()?;
+        local.prune(&state);
+        Ok(state)
+    };
+    run().map_err(Issue::public)
 }
 
 pub fn control(

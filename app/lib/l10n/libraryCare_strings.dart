@@ -1,6 +1,38 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String libraryCareClearJobCount(int count) => _text(
+    'libraryCare.libraryCareClearJobCount',
+    'Clear queue records ({0})?',
+    [formatNumber(count)],
+  );
+
+  String get libraryCareClearJobScope => _text(
+    'libraryCare.libraryCareClearJobScope',
+    'Only the records listed below will be cleared. Hidden, queued, running and interrupted tasks stay in the queue.',
+  );
+
+  String get libraryCareLegacyJobScope => _text(
+    'libraryCare.libraryCareLegacyJobScope',
+    'This older version clears inactive records across all books, including tasks that finish during review.',
+  );
+
+  String libraryCareHiddenJobs(int count) => _text(
+    'libraryCare.libraryCareHiddenJobs',
+    'Background tasks outside this view · {0}',
+    [formatNumber(count)],
+  );
+
+  String get libraryCareClearJobsStale => _text(
+    'libraryCare.libraryCareClearJobsStale',
+    'The queue changed. Review the current tasks before clearing again.',
+  );
+
+  String get libraryCareClearJobsUpgrade => _text(
+    'libraryCare.libraryCareClearJobsUpgrade',
+    'Update the app and server to clear only the reviewed queue records. Individual task controls are still available.',
+  );
+
   String get libraryCareDriveProviderOrder => _text(
     'libraryCare.libraryCareDriveProviderOrder',
     'Drive order',
