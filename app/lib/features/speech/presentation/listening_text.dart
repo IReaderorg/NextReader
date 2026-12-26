@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart';
@@ -18,6 +19,8 @@ class ListeningText extends StatefulWidget {
     super.key,
     required this.passages,
     required this.offset,
+    this.position,
+    this.canSeek = true,
     required this.focus,
     required this.highlight,
     this.followSpeech = true,
@@ -32,6 +35,8 @@ class ListeningText extends StatefulWidget {
   });
   final SpeechPassages passages;
   final int offset;
+  final ValueListenable<int>? position;
+  final bool canSeek;
   final SpokenRange? focus;
   final ReadingPreferences settings;
   final ListeningStyle style;
@@ -58,7 +63,8 @@ class _ListeningTextState extends State<ListeningText> {
   @override
   void didUpdateWidget(ListeningText oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.focus != oldWidget.focus ||
+    if (((widget.highlight || widget.followSpeech) &&
+            widget.focus != oldWidget.focus) ||
         widget.passages != oldWidget.passages ||
         widget.style != oldWidget.style ||
         widget.followSpeech != oldWidget.followSpeech ||
@@ -67,9 +73,15 @@ class _ListeningTextState extends State<ListeningText> {
     }
   }
 
+  void _seekParagraph(int offset) {
+    if (widget.fullscreen || !widget.canSeek) return;
+    final target = widget.passages.atOrNear(offset);
+    if (target != null) widget.onSeek(target.start);
+  }
+
   ChapterBody _content(BuildContext context) {
     final text = widget.passages.text;
-    final range = widget.focus;
+    final range = widget.highlight || widget.followSpeech ? widget.focus : null;
     final colors = Theme.of(context).colorScheme;
     final mark = listeningMark(widget.style, colors);
     return ChapterBody(
@@ -79,11 +91,7 @@ class _ListeningTextState extends State<ListeningText> {
           : TextRange(start: range.start, end: range.end),
       followFocus: widget.followSpeech,
       focusStyle: widget.highlight ? mark : null,
-      onTapOffset: (offset) {
-        if (widget.fullscreen) return;
-        final target = widget.passages.at(offset.clamp(0, text.length - 1));
-        if (target != null) widget.onSeek(target.start);
-      },
+      onTapOffset: _seekParagraph,
     );
   }
 
@@ -95,8 +103,6 @@ class _ListeningTextState extends State<ListeningText> {
     if (widget.passages.first == null) {
       return Center(child: Text(labels.noContentAvailable));
     }
-    final style = Theme.of(context).textTheme;
-    final number = widget.passages.progress(widget.offset);
     final fraction = (widget.offset / text.length).clamp(0.0, 1.0);
     final padding = EdgeInsets.symmetric(
       horizontal: MediaQuery.sizeOf(context).width >= Space.rail
@@ -146,26 +152,127 @@ class _ListeningTextState extends State<ListeningText> {
               ),
             ),
             if (!widget.fullscreen)
-              Padding(
-                padding: const EdgeInsets.only(bottom: Space.sm),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      '${labels.formatNumber(number.current)}/${labels.formatNumber(number.total)}',
-                      style: style.labelSmall,
-                    ),
-                    if (widget.translated) ...[
-                      const SizedBox(width: Space.sm),
-                      Icon(
-                        Icons.translate_rounded,
-                        size: 14,
-                        semanticLabel: labels.translated,
-                      ),
-                    ],
-                  ],
+              _ListeningProgress(
+                passages: widget.passages,
+                offset: widget.offset,
+                position: widget.position,
+                translated: widget.translated,
+                seek: widget.canSeek ? widget.onSeek : null,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Keep drag previews local. Only a completed gesture may request a new
+/// passage, and the chapter must still own the gesture at release.
+class _ListeningProgress extends StatefulWidget {
+  const _ListeningProgress({
+    required this.passages,
+    required this.offset,
+    required this.position,
+    required this.translated,
+    required this.seek,
+  });
+
+  final SpeechPassages passages;
+  final int offset;
+  final ValueListenable<int>? position;
+  final bool translated;
+  final ValueChanged<int>? seek;
+
+  @override
+  State<_ListeningProgress> createState() => _ListeningProgressState();
+}
+
+class _ListeningProgressState extends State<_ListeningProgress> {
+  double? _drag;
+
+  @override
+  void didUpdateWidget(_ListeningProgress oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.passages != oldWidget.passages || widget.seek == null) {
+      _drag = null;
+    }
+  }
+
+  int _offset(double fraction) =>
+      (fraction * (widget.passages.text.length - 1)).round();
+
+  void _release(double value) {
+    if (_drag == null) return;
+    setState(() => _drag = null);
+    if (widget.seek == null) return;
+    final target = widget.passages.atOrNear(_offset(value));
+    if (target != null) widget.seek!(target.start);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final labels = context.l10n;
+    final position = widget.position;
+    final number = widget.passages.progress(
+      _drag == null ? widget.offset : _offset(_drag!),
+    );
+    final slider = position != null && number.total > 1;
+    final caption = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text(
+            labels.chapterRatio(number.current, number.total),
+            style: Theme.of(context).textTheme.labelSmall,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        if (widget.translated) ...[
+          const SizedBox(width: Space.xs),
+          Icon(
+            Icons.translate_rounded,
+            size: 14,
+            semanticLabel: labels.translated,
+          ),
+        ],
+      ],
+    );
+    if (!slider) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: Space.sm),
+        child: caption,
+      );
+    }
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 680),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(end: Space.lg),
+        child: Row(
+          children: [
+            Expanded(
+              child: ValueListenableBuilder<int>(
+                valueListenable: position,
+                builder: (context, cursor, _) => Slider(
+                  key: const Key('listening-progress'),
+                  value: _drag ??
+                      (cursor / (widget.passages.text.length - 1))
+                          .clamp(0.0, 1.0),
+                  semanticFormatterCallback: (value) =>
+                      labels.readerProgressPercent((value * 100).round()),
+                  onChanged: widget.seek == null
+                      ? null
+                      : (value) => setState(() => _drag = value),
+                  onChangeEnd: widget.seek == null ? null : _release,
                 ),
               ),
+            ),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width * .35,
+              ),
+              child: caption,
+            ),
           ],
         ),
       ),

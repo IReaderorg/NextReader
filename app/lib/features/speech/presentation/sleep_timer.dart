@@ -28,13 +28,30 @@ class SleepTimerTile extends StatefulWidget {
   State<SleepTimerTile> createState() => _SleepTimerTileState();
 }
 
-class _SleepTimerTileState extends State<SleepTimerTile> {
+class _SleepTimerTileState extends State<SleepTimerTile>
+    with WidgetsBindingObserver {
   Timer? _ticker;
+  bool _visible = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _visible = TickerMode.of(context) && ModalRoute.isCurrentOf(context) != false;
     _sync();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _sync();
+    if (state == AppLifecycleState.resumed && _visible && mounted) {
+      setState(() {});
+    }
   }
 
   @override
@@ -44,18 +61,23 @@ class _SleepTimerTileState extends State<SleepTimerTile> {
   }
 
   void _sync() {
-    if (widget.deadline == null) {
+    final deadline = widget.deadline;
+    if (!_visible ||
+        deadline == null ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+        !deadline.isAfter(widget.now())) {
       _ticker?.cancel();
       _ticker = null;
     } else {
       _ticker ??= Timer.periodic(const Duration(seconds: 1), (_) {
-        if (mounted) setState(() {});
+        if (mounted) setState(_sync);
       });
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _ticker?.cancel();
     super.dispose();
   }

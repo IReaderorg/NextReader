@@ -26,6 +26,7 @@ class ListeningSettings extends StatelessWidget {
     required this.repository,
     required this.run,
     required this.voiceManager,
+    this.canChooseVoice,
     this.server,
     this.cacheChapter,
     this.setServer,
@@ -51,6 +52,7 @@ class ListeningSettings extends StatelessWidget {
   final SpeechRepository repository;
   final Future<void> Function(Future<void> Function()) run;
   final VoiceRepository? voiceManager;
+  final bool Function()? canChooseVoice;
   final SpeechServer? server;
   final Narration? cacheChapter;
   final ValueChanged<SpeechServer?>? setServer;
@@ -285,6 +287,7 @@ class ListeningSettings extends StatelessWidget {
                                     repository: manager,
                                     engine: state.engine,
                                     voice: state.voice,
+                                    active: canChooseVoice,
                                   ),
                             icon: const Icon(
                               Icons.record_voice_over_outlined,
@@ -406,7 +409,7 @@ class ListeningSettings extends StatelessWidget {
                         paged ? labels.speechPages : labels.speechScroll,
                       ),
                       value: paged,
-                      onChanged: setPaged,
+                      onChanged: awaiting ? null : setPaged,
                     ),
                     if (prefs != null)
                       SwitchListTile.adaptive(

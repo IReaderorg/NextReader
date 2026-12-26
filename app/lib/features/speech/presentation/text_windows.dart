@@ -18,7 +18,9 @@ final class TextWindows {
   /// Follow long, unwrapped paragraphs without changing skip behavior.
   SpokenRange? focus(int offset, SpokenRange? target) {
     if (target == null || target.end - target.start <= 768) return target;
-    final visible = range(indexOf(offset));
+    // Platform offsets can land in a paragraph's trimmed leading/trailing
+    // whitespace. Always intersect a window that overlaps the spoken text.
+    final visible = range(indexOf(offset.clamp(target.start, target.end - 1)));
     return (
       start: target.start > visible.start ? target.start : visible.start,
       end: target.end < visible.end ? target.end : visible.end,

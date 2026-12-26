@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart';
 import '../../../design/controls.dart';
+import '../../../design/theme.dart' show Space;
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
 import '../../library/domain/library.dart';
@@ -17,7 +18,9 @@ import '../../translation/translation.dart';
 import '../domain/listening_book.dart';
 import '../domain/playback_controls.dart';
 import '../domain/listening_preferences.dart';
+import '../domain/listening_style.dart';
 import '../domain/narration_sequence.dart';
+import '../domain/passage.dart';
 import '../domain/playback.dart';
 import '../domain/speech.dart';
 import '../domain/speech_server.dart';
@@ -164,6 +167,10 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
   bool _visible = false;
   SecurityController? _security;
   (int, int)? _privacy;
+  int _session = 0;
+  int _selection = 0;
+  int _resumeRequest = 0;
+  late bool _private = _settings.incognito;
   late final _display = DisplayRequest(
     onUnavailable: () {
       if (mounted && _visible && _security?.sealed != true && !_leaving) {
@@ -173,6 +180,11 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
   );
 
   void _syncWake() {
+    if (_settings.incognito != _private) {
+      _private = _settings.incognito;
+      _session++;
+      _olderFor = null;
+    }
     if (!_canQueueLocal()) _controls.revokeLocal();
     _display.update(
       _visible &&
@@ -196,7 +208,11 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     final session = owner == null
         ? null
         : (owner.coverSession, owner.artRevision);
-    if (_privacy != session || owner?.sealed == true) _controls.revokeLocal();
+    if (_privacy != session || owner?.sealed == true) {
+      _session++;
+      _olderFor = null;
+      _controls.revokeLocal();
+    }
     _privacy = session;
   }
 
@@ -217,13 +233,22 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) _controls.revokeLocal();
+    if (state != AppLifecycleState.resumed) {
+      _session++;
+      _olderFor = null;
+      _controls.revokeLocal();
+    } else if (mounted && !_leaving) {
+      // Reconcile the most recent background event once, without replaying
+      // every word callback received while the route was covered.
+      setState(() {});
+    }
     _syncWake();
   }
 
   final _scaffold = GlobalKey<ScaffoldState>();
   late final _settings = widget.settings ?? ReadingPreferences(null);
   late final _paper = ReadingPreferences.preview(_settings);
+  ListeningStyle? _paperStyle;
   StreamSubscription<ListeningOptions>? _preferenceChanges;
   late final _controls = PlaybackControls(
     opened: widget.chapter,
@@ -235,21 +260,101 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     available: widget.chapterAvailable,
     allowLocal: _canQueueLocal,
   );
-  TextWindows? _follow;
+  TextWindows? _follow, _windows;
+  final _position = ValueNotifier<int>(0);
+  final _marker = ValueNotifier<({SpokenRange? focus, int window})?>(
+    null,
+  );
   bool _fullscreen = false;
   bool _paged = false;
   bool _leaving = false;
   String Function(AppStrings)? _failure;
   bool _translationMissing = false;
   bool _busy = false;
+  int? _jumpTarget;
+  int _jumpRevision = 0;
   String? _olderFor;
   late SpeechServer? _server = widget.activeServer;
   late final StreamSubscription<void> _updates;
-  // Back can arrive after a playback event but before StreamBuilder draws it.
+  late final StreamSubscription<SpeechState> _speech;
+  bool _streamFailed = false;
+  // Back can arrive after a playback event but before the next frame.
   SpeechState? _latest;
-  late final Stream<SpeechState> _states = widget.repository.changes.map(
-    (state) => _latest = state,
-  );
+
+  bool get _present =>
+      mounted &&
+      !_leaving &&
+      _visible &&
+      _security?.sealed != true &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+  void _onSpeech(SpeechState state) {
+    if (!mounted || _leaving) return;
+    final previous = _latest;
+    final selected = _controls.selected;
+    _latest = state;
+    _controls.update(state);
+    final changed = !identical(selected, _controls.selected) ||
+        previous?.chapterId != state.chapterId;
+    if (changed) _selection++;
+    if (changed || previous?.hasPosition != state.hasPosition) {
+      _olderFor = null;
+      _resumeRequest++;
+    }
+    final refresh = _streamFailed ||
+        previous == null ||
+        !identical(selected, _controls.selected) ||
+        !_sameTransport(previous, state);
+    _streamFailed = false;
+    if (!_present) return;
+    if (refresh) {
+      setState(() {});
+    } else if (_controls.active) {
+      _updateProgress(state);
+    }
+  }
+
+  // Chrome, drawers and voice controls do not depend on word timings.
+  // Compare just the displayed voice label, even when a platform emits a
+  // fresh catalog map with each playback event.
+  bool _sameTransport(SpeechState a, SpeechState b) =>
+      a.chapterId == b.chapterId &&
+      a.phase == b.phase &&
+      a.resumeOnFocus == b.resumeOnFocus &&
+      a.canPrevious == b.canPrevious &&
+      a.canNext == b.canNext &&
+      a.hasPosition == b.hasPosition &&
+      a.minutes == b.minutes &&
+      a.sleepDeadline == b.sleepDeadline &&
+      a.title == b.title &&
+      a.engine == b.engine &&
+      a.voice == b.voice &&
+      a.online == b.online &&
+      a.voices[a.voice] == b.voices[b.voice] &&
+      a.rate == b.rate &&
+      a.pitch == b.pitch &&
+      a.error == b.error &&
+      a.serverIssue == b.serverIssue;
+
+  void _updateProgress(SpeechState state) {
+    final passages = _controls.passages;
+    final cursor = _controls.cursor.clamp(0, passages.text.length);
+    if (!identical(_follow?.text, passages.text)) {
+      _follow = TextWindows(passages.text, step: 256);
+      _windows = TextWindows(passages.text);
+    }
+    final end = _controls.active && state.offset == cursor
+        ? state.mergedEnd
+        : null;
+    final target = passages.highlightAt(
+      cursor,
+      end,
+      sentence: widget.preferences?.value.sentences == true,
+    );
+    final focus = _follow!.focus(cursor, target);
+    _position.value = cursor;
+    _marker.value = (focus: focus, window: _windows!.indexOf(cursor));
+  }
 
   @override
   void initState() {
@@ -260,13 +365,27 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     _settings.addListener(_syncPaper);
     readingRulesChanged.addListener(_controls.revokeLocal);
     _preferenceChanges = widget.preferences?.changes.listen((options) {
+      if (!mounted || _leaving) return;
       if (!options.autoNext) _controls.revokeLocal();
-      _syncPaper();
+      if (identical(options.style, _paperStyle)) {
+        // A sleep, queue or highlighting preference does not change font
+        // metrics. Keep every mounted text window's reading scope intact.
+        setState(() {});
+      } else {
+        _syncPaper();
+      }
     });
     _syncPaper();
     _updates = _controls.sequence.updates.listen((_) {
-      if (mounted) setState(() {});
+      if (_present) setState(() {});
     });
+    _latest = _controls.sequence.latest;
+    _speech = widget.repository.changes.listen(
+      _onSpeech,
+      onError: (Object _) {
+        if (mounted && !_leaving) setState(() => _streamFailed = true);
+      },
+    );
   }
 
   @override
@@ -277,8 +396,11 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     readingRulesChanged.removeListener(_controls.revokeLocal);
     _display.update(false);
     _controls.detach();
+    unawaited(_speech.cancel());
     unawaited(_updates.cancel());
     unawaited(_preferenceChanges?.cancel());
+    _position.dispose();
+    _marker.dispose();
     _settings.removeListener(_syncPaper);
     _paper.dispose();
     if (widget.settings == null) _settings.dispose();
@@ -289,6 +411,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
   // size, alignment and palette. Changes here never overwrite reading paper.
   void _syncPaper() {
     final style = (widget.preferences?.value ?? const ListeningOptions()).style;
+    _paperStyle = style;
     _paper.size = style.size.toDouble();
     _paper.serif = _settings.serif;
     _paper.leading = _settings.leading;
@@ -308,9 +431,11 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     final security = _security;
     final generation = security?.coverSession;
     final private = _settings.incognito;
+    final session = _session;
     return () =>
         mounted &&
         !_leaving &&
+        _session == session &&
         identical(security, _security) &&
         security?.sealed != true &&
         security?.coverSession == generation &&
@@ -326,17 +451,19 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     final source = widget.book!;
     final offset = _controls.offset;
     final chapter = _controls.selected;
+    final selection = _selection;
     final permitted = _permission();
     bool same() =>
         permitted() &&
+        selection == _selection &&
         offset == _controls.offset &&
-        chapter.id == _controls.selected.id;
+        identical(chapter, _controls.selected);
     if (!same()) return;
     if (rules || request) _controls.revokeLocal();
     String? added;
     if (request) {
       final raw = await source.raw(offset);
-      if (!mounted || !same()) return;
+      if (!mounted || !same() || ModalRoute.isCurrentOf(context) != true) return;
       added = await showChapterTranslation(
         context,
         bookId: source.book.id,
@@ -366,13 +493,58 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       rulesChanged: rules,
       permitted: permitted,
     );
-    if (!request && !rules && permitted()) {
+    if (!request &&
+        !rules &&
+        permitted() &&
+        _controls.offset == offset &&
+        _controls.translated == translated) {
       try {
         await _settings.update(readTranslatedAloud: translated);
       } catch (_) {
         throw const ListeningSaveFailure();
       }
     }
+  }
+
+  // Only an idle local read can be superseded. The platform owns an active
+  // compare-and-switch until it reports the accepted chapter.
+  bool get _retarget => _jumpTarget != null && !_controls.active;
+
+  bool _canSelect(int target) =>
+      _latest != null &&
+      !_streamFailed &&
+      (!_busy || _retarget) &&
+      (_controls.canJump(target) || (_retarget && target == _controls.offset));
+
+  void _selectChapter(int target) {
+    if (!_present || !_canSelect(target) || target == _jumpTarget) return;
+    final permitted = _permission();
+    if (!permitted()) return;
+    _jumpRevision++;
+    if (_retarget) {
+      setState(() => _jumpTarget = target);
+      return;
+    }
+    _jumpTarget = target;
+    unawaited(_run(() async {
+      try {
+        while (permitted()) {
+          final next = _jumpTarget;
+          if (next == null || next == _controls.offset) return;
+          final request = _jumpRevision;
+          bool current() => permitted() && request == _jumpRevision;
+          try {
+            await _controls.jump(next, permitted: current);
+          } catch (_) {
+            if (current()) rethrow;
+          }
+          if (request == _jumpRevision || _controls.active) return;
+        }
+      } finally {
+        _jumpTarget = null;
+        _olderFor = null;
+      }
+    }));
   }
 
   Future<void> _toggle() async {
@@ -396,7 +568,8 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
   }
 
   Future<void> _run(Future<void> Function() command) async {
-    if (_busy) return;
+    if (_busy || !mounted || _leaving) return;
+    final session = _session;
     setState(() {
       _busy = true;
       _failure = null;
@@ -426,7 +599,15 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     } catch (_) {
       _failure = (labels) => labels.speechLoadFailed;
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && !_leaving) {
+        setState(() {
+          _busy = false;
+          if (session != _session) {
+            _failure = null;
+            _translationMissing = false;
+          }
+        });
+      }
     }
   }
 
@@ -435,41 +616,28 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     preferences: _paper,
     child: ListenableBuilder(
       listenable: _paper,
-      builder: (context, _) => StreamBuilder<SpeechState>(
-        stream: _states,
-        initialData: _controls.sequence.latest,
-        builder: _player,
-      ),
+      builder: (context, _) => _player(context),
     ),
   );
 
-  Widget _player(BuildContext context, AsyncSnapshot<SpeechState> event) {
+  Widget _player(BuildContext context) {
     final theme = Theme.of(context);
     final labels = context.l10n;
     final prefs = widget.preferences;
     final options = prefs?.value ?? const ListeningOptions();
     final book = widget.book;
-    final state = event.data ?? const SpeechState();
+    final state = _latest ?? const SpeechState();
     _controls.update(state);
     final continued = _controls.continued;
     final active = _controls.active;
     final action = _controls.action;
     final playing = action == SpeechAction.pause;
-    final awaiting = !event.hasData || _busy;
+    final awaiting = _latest == null || _streamFailed || _busy;
     final passages = _controls.passages;
-    final cursor = _controls.cursor;
-    if (_follow?.text != passages.text) {
-      _follow = TextWindows(passages.text, step: 256);
-    }
-    final mergedEnd = active && state.offset == cursor ? state.mergedEnd : null;
-    final target = passages.highlightAt(
-      cursor,
-      mergedEnd,
-      sentence: options.sentences,
-    );
-    final focus = mergedEnd != null && mergedEnd > cursor
-        ? target
-        : _follow!.focus(cursor, target);
+    final selected = _controls.selected;
+    final chapterId = selected.id;
+    final permitted = _permission();
+    _updateProgress(state);
     final issue =
         _failure?.call(labels) ??
         (_server?.offline == true && state.phase == SpeechPhase.failed
@@ -477,7 +645,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
             : state.serverIssue?.message(labels)) ??
         (state.error == 'speech.voice'
             ? labels.voiceChooseFailed
-            : event.hasError ||
+            : _streamFailed ||
                   state.error != null ||
                   state.phase == SpeechPhase.failed
             ? _server == null
@@ -496,13 +664,9 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     };
 
     void toggleControls() => setState(() => _fullscreen = !_fullscreen);
-    void select(int target) =>
-        _run(() => _controls.jump(target, permitted: _permission()));
     VoidCallback? jump(int direction) {
-      final target = _controls.offset + direction;
-      return awaiting || !_controls.canJump(target)
-          ? null
-          : () => select(target);
+      final target = (_jumpTarget ?? _controls.offset) + direction;
+      return _canSelect(target) ? () => _selectChapter(target) : null;
     }
 
     VoidCallback? step(bool forward) {
@@ -533,11 +697,13 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                 chapters: book.chapters,
                 current: book.index + _controls.offset,
                 canOpen: (index) => book.available(index - book.index),
-                onSelect: awaiting
+                onSelect: awaiting && !_retarget
                     ? null
                     : (index) {
                         final offset = index - book.index;
-                        if (offset != _controls.offset) select(offset);
+                        if (offset != _controls.offset || _retarget) {
+                          _selectChapter(offset);
+                        }
                       },
               ),
         endDrawer: ListeningSettings(
@@ -545,10 +711,24 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
           repository: widget.repository,
           run: _run,
           voiceManager: widget.voiceManager,
+          canChooseVoice: () =>
+              mounted &&
+              !_leaving &&
+              !_streamFailed &&
+              _server == null &&
+              identical(selected, _controls.selected),
           server: _server,
           cacheChapter: _controls.selected,
           setServer: widget.serversEnabled
-              ? (value) => setState(() => _server = value)
+              ? (value) {
+                  if (!permitted() ||
+                      !identical(selected, _controls.selected) ||
+                      _controls.active) {
+                    return;
+                  }
+                  _controls.revokeLocal();
+                  setState(() => _server = value);
+                }
               : null,
           preferences: prefs,
           settings: _settings,
@@ -652,9 +832,15 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
               ),
         body: Column(
           children: [
-            if ((_busy || (active && state.phase == SpeechPhase.preparing)) &&
-                ModalRoute.isCurrentOf(context) != false)
-              const LinearProgressIndicator(),
+            // A changing viewport height would repaginate the chapter on
+            // both edges of every playback command.
+            SizedBox(
+              height: Space.xs,
+              child: _present &&
+                      (_busy || (active && state.phase == SpeechPhase.preparing))
+                  ? const LinearProgressIndicator()
+                  : null,
+            ),
             if (issue != null || other)
               Semantics(
                 liveRegion: true,
@@ -669,25 +855,37 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                 ),
               ),
             Expanded(
-              child: ListeningText(
-                key: ValueKey(_controls.selected.id),
-                passages: passages,
-                offset: cursor,
-                focus: focus,
-                highlight: options.highlight,
-                followSpeech: options.followSpeech,
-                settings: _paper,
-                style: options.style,
-                paged: prefs?.value.paged ?? _paged,
-                translated: book?.isTranslated == true,
-                onSeek: (offset) {
-                  if (!awaiting) _run(() => _controls.seek(offset));
-                },
-                onBoundary: (action) {
-                  jump(action == ReadingAction.forward ? 1 : -1)?.call();
-                },
-                fullscreen: _fullscreen,
-                toggleControls: toggleControls,
+              child: ValueListenableBuilder(
+                valueListenable: _marker,
+                builder: (context, marker, _) => ListeningText(
+                  key: ValueKey(chapterId),
+                  passages: passages,
+                  offset: _position.value,
+                  position: _position,
+                  canSeek: !awaiting && _present,
+                  focus: marker?.focus,
+                  highlight: options.highlight,
+                  followSpeech: options.followSpeech,
+                  settings: _paper,
+                  style: options.style,
+                  paged: prefs?.value.paged ?? _paged,
+                  translated: book?.isTranslated == true,
+                  onSeek: (offset) {
+                    if (awaiting || !_present ||
+                        !identical(selected, _controls.selected) ||
+                        !permitted()) {
+                      return;
+                    }
+                    unawaited(_run(() => _controls.seek(offset)));
+                  },
+                  onBoundary: (action) {
+                    if (_present && identical(selected, _controls.selected)) {
+                      jump(action == ReadingAction.forward ? 1 : -1)?.call();
+                    }
+                  },
+                  fullscreen: _fullscreen,
+                  toggleControls: toggleControls,
+                ),
               ),
             ),
           ],
@@ -709,42 +907,54 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
   }
 
   Future<void> _settingsOpened(bool open) async {
+    final request = ++_resumeRequest;
     if (!open) {
       if (_olderFor != null) setState(() => _olderFor = null);
       return;
     }
     final id = _controls.selected.id;
+    final permitted = _permission();
+    bool current() =>
+        permitted() &&
+        request == _resumeRequest &&
+        _controls.selected.id == id &&
+        _scaffold.currentState?.isEndDrawerOpen == true;
+    if (!permitted()) return;
     try {
-      if (await _controls.hasPreviousPosition() &&
-          mounted &&
-          _scaffold.currentState?.isEndDrawerOpen == true) {
+      if (await _controls.hasPreviousPosition() && current()) {
         setState(() => _olderFor = id);
       }
     } on MissingPluginException {
       // An older host has no explicit recovery operation.
     } on PlatformException {
-      if (mounted) {
+      if (current()) {
         setState(() => _failure = (labels) => labels.speechUnavailable);
       }
     }
   }
 
   Future<void> _recoverPosition() async {
+    final permitted = _permission();
+    if (!permitted() || _olderFor != _controls.selected.id) return;
     _scaffold.currentState?.closeEndDrawer();
     await _run(
-      () => _controls.recoverPosition(() {
+      () => _controls.recoverPosition(() async {
+        if (!permitted()) return false;
         final labels = context.l10n;
-        return confirmReaderAction(
+        final approved = await confirmReaderAction(
           context,
           labels.speechOlderConfirm,
           labels.speechOlderDuplicate,
           action: labels.speechOlderUse,
         );
+        return approved && permitted();
       }),
     );
   }
 
   Future<void> _clearResume() async {
+    final permitted = _permission();
+    if (!permitted()) return;
     final labels = context.l10n;
     final confirmed = await confirmReaderAction(
       context,
@@ -752,7 +962,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       labels.speechClearDetail,
       action: labels.clear,
     );
-    if (mounted && confirmed) {
+    if (confirmed && permitted() && _latest?.hasPosition == true) {
       await _run(() => widget.repository.command(SpeechAction.clearResume));
     }
   }

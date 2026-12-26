@@ -42,10 +42,11 @@ Future<bool?> _approveDiscovery(
   BuildContext context,
   SpeechServer server,
   SpeechCatalog catalog,
+  bool Function() current,
 ) async {
   final url = Uri.parse(server.address).replace(path: catalog.path);
   final hasKey = speechKeys.supports(server) && await speechKeys.has(server);
-  if (!context.mounted || ModalRoute.of(context)?.isCurrent != true) {
+  if (!context.mounted || !current()) {
     return null;
   }
   var useKey = false;

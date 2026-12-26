@@ -29,12 +29,16 @@ class _ListeningViewportState extends State<ListeningViewport> {
   late int _target = _windows.indexOf(widget.cursor);
   int _revision = 0;
   Widget? _visible;
+  final _plain = <int, ChapterBody>{};
 
   @override
   void didUpdateWidget(ListeningViewport oldWidget) {
     super.didUpdateWidget(oldWidget);
     final chapter = widget.content.text != oldWidget.content.text;
     if (chapter) _windows = TextWindows(widget.content.text);
+    if (chapter || widget.content.onTapOffset != oldWidget.content.onTapOffset) {
+      _plain.clear();
+    }
     final next = _windows.indexOf(widget.cursor);
     final lostTarget =
         (!oldWidget.content.followFocus ||
@@ -100,12 +104,8 @@ class _ListeningViewportState extends State<ListeningViewport> {
         final range = _windows.range(index);
         final current = index == _target;
         final content = widget.content;
-        final source = current || !content.followFocus
-            ? content
-            : ChapterBody(text: content.text, onTapOffset: content.onTapOffset);
-        final window = source.window(
-          TextRange(start: range.start, end: range.end),
-        );
+        final bounds = TextRange(start: range.start, end: range.end);
+        final window = _window(content, index, bounds, current);
         return Padding(
           key: current ? _active : null,
           padding: EdgeInsets.only(
@@ -120,5 +120,42 @@ class _ListeningViewportState extends State<ListeningViewport> {
         );
       },
     );
+  }
+
+  ChapterBody _window(
+    ChapterBody content,
+    int index,
+    TextRange range,
+    bool current,
+  ) {
+    final focus = content.focus;
+    final marked = focus != null &&
+        focus.start < range.end &&
+        focus.end > range.start;
+    if (!marked && content.spans == null &&
+        content.onAnnotate == null && content.onTranslate == null) {
+      // Reusing a neighboring, unmarked window also preserves its selection
+      // while word callbacks change the active passage.
+      final cached = _plain[index];
+      if (cached != null) return cached;
+      if (_plain.length >= 4) _plain.remove(_plain.keys.first);
+      return _plain[index] = ChapterBody(
+        text: content.text,
+        onTapOffset: content.onTapOffset,
+      ).window(range);
+    }
+    if (current || !content.followFocus) return content.window(range);
+    // A clip may span a block boundary. Paint both sides but only let the
+    // block that owns the actual cursor move the viewport.
+    return ChapterBody(
+      text: content.text,
+      spans: content.spans,
+      focus: focus,
+      focusStyle: content.focusStyle,
+      followFocus: false,
+      onTapOffset: content.onTapOffset,
+      onAnnotate: content.onAnnotate,
+      onTranslate: content.onTranslate,
+    ).window(range);
   }
 }

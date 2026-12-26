@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../security/security_controller.dart';
 import '../domain/speech_server.dart';
 import '../speech_services.dart';
 import 'speech_messages.dart';
@@ -16,7 +17,11 @@ Future<bool> confirmSynthesis(
 }) async {
   final labels = context.l10n;
   final provider = server.kind.label(labels);
-  return await showDialog<bool>(
+  final owner = SecurityScope.maybeOf(context);
+  final session = owner?.coverSession;
+  final route = ModalRoute.of(context);
+  if (owner?.sealed == true || route?.isCurrent != true) return false;
+  final approved = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           scrollable: true,
@@ -54,8 +59,12 @@ Future<bool> confirmSynthesis(
             ),
           ],
         ),
-      ) ??
-      false;
+      );
+  return approved == true &&
+      context.mounted &&
+      route?.isCurrent == true &&
+      owner?.sealed != true &&
+      owner?.coverSession == session;
 }
 
 Future<void> showServerPicker(
@@ -205,6 +214,18 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
   Future<void> _discover(SpeechCatalog catalog) async {
     final draft = _draft();
     if (_saving || draft == null) return;
+    final owner = SecurityScope.maybeOf(context);
+    final session = owner?.coverSession;
+    final route = ModalRoute.of(context);
+    bool permitted() =>
+        owner?.sealed != true && owner?.coverSession == session;
+    bool current() => mounted && permitted() && route?.isCurrent == true;
+    if (!current()) return;
+    void revoke() {
+      if (!permitted()) _discovery.cancel();
+    }
+
+    owner?.addListener(revoke);
     setState(() {
       _discovering = true;
       _saving = true;
@@ -212,15 +233,11 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
     });
     try {
       final server = await _discovery.validate(draft);
-      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
-      final useKey = await _approveDiscovery(context, server, catalog);
-      if (!mounted ||
-          useKey == null ||
-          ModalRoute.of(context)?.isCurrent != true) {
-        return;
-      }
+      if (!mounted || !current()) return;
+      final useKey = await _approveDiscovery(context, server, catalog, current);
+      if (!mounted || useKey == null || !current()) return;
       final items = await _discovery.discover(server, catalog, useKey: useKey);
-      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      if (!mounted || !current()) return;
       if (items.isEmpty) {
         notify(context, context.l10n.speechNoOptions);
         return;
@@ -234,12 +251,13 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
           selected: field.text,
         ),
       );
-      if (mounted && selected != null) field.text = selected;
+      if (current() && selected != null) field.text = selected;
     } on SynthesisFailure catch (failure) {
-      if (mounted && failure.issue != SpeechIssue.cancelled) {
+      if (mounted && current() && failure.issue != SpeechIssue.cancelled) {
         notify(context, context.l10n.speechDiscoveryFailed);
       }
     } finally {
+      owner?.removeListener(revoke);
       if (mounted) {
         setState(() {
           _discovering = false;

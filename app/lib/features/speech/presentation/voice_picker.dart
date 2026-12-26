@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../security/security_controller.dart';
 import '../domain/voices.dart';
 
 Future<void> showVoicePicker(
@@ -10,10 +13,15 @@ Future<void> showVoicePicker(
   required VoiceRepository repository,
   required String engine,
   required String voice,
+  bool Function()? active,
 }) => Navigator.of(context).push<void>(
   MaterialPageRoute(
-    builder: (_) =>
-        _VoicePicker(repository: repository, engine: engine, voice: voice),
+    builder: (_) => _VoicePicker(
+      repository: repository,
+      engine: engine,
+      voice: voice,
+      active: active,
+    ),
   ),
 );
 
@@ -22,10 +30,12 @@ class _VoicePicker extends StatefulWidget {
     required this.repository,
     required this.engine,
     required this.voice,
+    required this.active,
   });
   final VoiceRepository repository;
   final String engine;
   final String voice;
+  final bool Function()? active;
 
   @override
   State<_VoicePicker> createState() => _VoicePickerState();
@@ -35,6 +45,10 @@ class _VoicePickerState extends State<_VoicePicker> {
   VoiceCatalog? _catalog;
   String? _language;
   final _search = TextEditingController();
+  Timer? _filter;
+  List<DeviceVoice> _voices = const [];
+  Map<String, String> _languages = const {};
+  int _revision = 0;
   bool _offline = false;
   bool _loading = false;
   bool _failed = false;
@@ -60,39 +74,84 @@ class _VoicePickerState extends State<_VoicePicker> {
 
   @override
   void dispose() {
+    _revision++;
+    _filter?.cancel();
     _lifecycle.dispose();
     _search.dispose();
     super.dispose();
   }
 
+  void _filterVoices() {
+    _filter?.cancel();
+    _voices = _catalog?.filtered(
+          tag: _language,
+          query: _search.text,
+          offlineOnly: _offline,
+        ).toList(growable: false) ??
+        const [];
+  }
+
+  void _query(String value) {
+    _filter?.cancel();
+    if (value.isEmpty || (_catalog?.voices.length ?? 0) <= 80) {
+      setState(_filterVoices);
+      return;
+    }
+    _filter = Timer(const Duration(milliseconds: 120), () {
+      if (mounted) setState(_filterVoices);
+    });
+  }
+
   Future<void> _load(String engine) async {
-    if (_loading || _choosing) return;
+    if (!mounted || _choosing) return;
+    final running = _loading;
+    _revision++;
     setState(() {
       _loading = true;
       _failed = false;
       _engine = engine;
     });
-    try {
-      final result = await widget.repository.voiceCatalog(engine);
-      if (!mounted) return;
-      _catalog = result;
-      _engine = result.engine;
-      if (!result.voices.any((v) => v.tag == _language)) _language = null;
-    } on Exception {
-      _failed = true;
-    } finally {
-      if (mounted) setState(() => _loading = false);
+    if (running) return;
+    // Platform discovery may still be switching engines. Serialize calls
+    // and retain only the last choice or installer refresh.
+    while (mounted) {
+      final revision = _revision;
+      try {
+        final result = await widget.repository.voiceCatalog(_engine);
+        if (!mounted) return;
+        if (revision != _revision) continue;
+        _catalog = result;
+        _engine = result.engine;
+        _languages = {for (final v in result.voices) v.tag: v.language};
+        if (!_languages.containsKey(_language)) _language = null;
+        _filterVoices();
+      } on Exception {
+        if (!mounted) return;
+        if (revision != _revision) continue;
+        _failed = true;
+      }
+      setState(() => _loading = false);
+      return;
     }
   }
 
+  bool _active() {
+    if (!mounted || ModalRoute.isCurrentOf(context) != true) return false;
+    if (SecurityScope.maybeOf(context)?.sealed == true) return false;
+    if (widget.active?.call() != false) return true;
+    notify(context, context.l10n.speechMoved);
+    return false;
+  }
+
   Future<void> _install() async {
-    if (_loading || _choosing) return;
+    if (_loading || _choosing || _failed || !_active()) return;
+    final revision = _revision;
     _installing = true;
     try {
       await widget.repository.installVoices(_engine);
     } on Exception {
       _installing = false;
-      if (!mounted) return;
+      if (!mounted || revision != _revision || !_active()) return;
       notify(context, context.l10n.voiceInstallFailed);
     }
   }
@@ -103,12 +162,25 @@ class _VoicePickerState extends State<_VoicePicker> {
         _confirming ||
         _loading ||
         _failed ||
+        _filter?.isActive == true ||
         !voice.installed ||
-        catalog == null) {
+        catalog == null ||
+        !_voices.contains(voice) ||
+        !_active()) {
       return;
     }
     final engine = catalog.engine;
     final route = ModalRoute.of(context);
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    final revision = _revision;
+    bool current() =>
+        mounted &&
+        route?.isCurrent == true &&
+        security?.sealed != true &&
+        security?.coverSession == session &&
+        revision == _revision &&
+        widget.active?.call() != false;
     if (voice.online) {
       final labels = context.l10n;
       final name = catalog.engines[engine] ?? engine;
@@ -123,8 +195,7 @@ class _VoicePickerState extends State<_VoicePicker> {
           action: labels.continueAction,
         );
         // A device installer can refresh the catalog while this dialog is open.
-        if (!mounted ||
-            route?.isCurrent != true ||
+        if (!current() ||
             !agreed ||
             _loading ||
             _failed ||
@@ -139,9 +210,9 @@ class _VoicePickerState extends State<_VoicePicker> {
     setState(() => _choosing = true);
     try {
       await widget.repository.chooseVoice(engine, voice);
-      if (mounted && route?.isCurrent == true) Navigator.of(context).pop();
+      if (mounted && current()) Navigator.of(context).pop();
     } on Exception {
-      if (mounted && route?.isCurrent == true) {
+      if (mounted && current()) {
         notify(context, context.l10n.voiceChooseFailed);
       }
     } finally {
@@ -154,19 +225,7 @@ class _VoicePickerState extends State<_VoicePicker> {
     final labels = context.l10n;
     final catalog = _catalog;
     final colors = Theme.of(context).colorScheme;
-    final voices =
-        catalog
-            ?.filtered(
-              tag: _language,
-              query: _search.text,
-              offlineOnly: _offline,
-            )
-            .toList() ??
-        const <DeviceVoice>[];
-    final languages = {
-      for (final v in catalog?.voices ?? const <DeviceVoice>[])
-        v.tag: v.language,
-    };
+    final voices = _voices;
     return Scaffold(
       appBar: AppBar(
         title: Text(labels.voiceSelection),
@@ -206,7 +265,8 @@ class _VoicePickerState extends State<_VoicePicker> {
                           TextField(
                             controller: _search,
                             textInputAction: TextInputAction.search,
-                            onChanged: (_) => setState(() {}),
+                            onChanged: _query,
+                            onSubmitted: (_) => setState(_filterVoices),
                             decoration: InputDecoration(
                               labelText: labels.searchVoices,
                               prefixIcon: const Icon(Icons.search),
@@ -215,7 +275,10 @@ class _VoicePickerState extends State<_VoicePicker> {
                                   : IconButton(
                                       tooltip: labels.clear,
                                       icon: const Icon(Icons.close),
-                                      onPressed: () => setState(_search.clear),
+                                      onPressed: () {
+                                        _search.clear();
+                                        _query('');
+                                      },
                                     ),
                             ),
                           ),
@@ -223,10 +286,11 @@ class _VoicePickerState extends State<_VoicePicker> {
                           _Choice(
                             label: labels.language,
                             value: _language ?? '',
-                            options: {'': labels.all, ...languages},
-                            onChanged: (v) => setState(
-                              () => _language = v.isEmpty ? null : v,
-                            ),
+                            options: {'': labels.all, ..._languages},
+                            onChanged: (v) => setState(() {
+                              _language = v.isEmpty ? null : v;
+                              _filterVoices();
+                            }),
                           ),
                           Wrap(
                             alignment: WrapAlignment.spaceBetween,
@@ -235,12 +299,16 @@ class _VoicePickerState extends State<_VoicePicker> {
                               FilterChip(
                                 label: Text(labels.offline),
                                 selected: _offline,
-                                onSelected: (value) =>
-                                    setState(() => _offline = value),
+                                onSelected: (value) => setState(() {
+                                  _offline = value;
+                                  _filterVoices();
+                                }),
                               ),
                               if (catalog.canInstall)
                                 TextButton.icon(
-                                  onPressed: _install,
+                                  onPressed: _loading || _choosing || _failed
+                                      ? null
+                                      : _install,
                                   icon: const Icon(Icons.download_outlined),
                                   label: Text(labels.download),
                                 ),

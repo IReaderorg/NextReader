@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../security/security_controller.dart';
 import '../domain/speech.dart';
 import '../domain/speech_server.dart';
 import '../speech_services.dart';
@@ -46,12 +47,17 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
     super.initState();
     _subscription = speechRepository.changes.listen(
       (state) {
-        if (widget.name != null &&
-            _state?.phase == state.phase &&
-            _state?.chapterId == state.chapterId &&
-            _state?.rate == state.rate &&
-            _state?.pitch == state.pitch &&
-            _state?.online == state.online) {
+        final before = _state;
+        if (before != null &&
+            before.phase == state.phase &&
+            before.chapterId == state.chapterId &&
+            before.rate == state.rate &&
+            before.pitch == state.pitch &&
+            before.online == state.online &&
+            before.voice == state.voice &&
+            before.engine == state.engine &&
+            before.voices[before.voice] == state.voices[state.voice] &&
+            before.serverIssue == state.serverIssue) {
           return;
         }
         if (mounted) setState(() => _state = state);
@@ -77,13 +83,24 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
   bool get _idle =>
       _state?.phase == SpeechPhase.idle || _state?.phase == SpeechPhase.failed;
 
-  @override
-  void dispose() {
+  void _stopPreview() {
     if (_ours && !_idle) {
+      _preview = null;
       unawaited(
         speechRepository.command(SpeechAction.stop).catchError((Object _) {}),
       );
     }
+  }
+
+  @override
+  void didUpdateWidget(StudioVoiceBench oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.server != oldWidget.server || !widget.enabled) _stopPreview();
+  }
+
+  @override
+  void dispose() {
+    _stopPreview();
     unawaited(_subscription.cancel());
     _sample.dispose();
     super.dispose();
@@ -107,6 +124,13 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
       return;
     }
     final server = widget.server;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    final route = ModalRoute.of(context);
+    final engine = _state?.engine;
+    final voice = _state?.voice;
+    final online = _state?.online;
+    if (!_idle || security?.sealed == true || !widget.enabled) return;
     final s = context.l10n;
     final text = _sample.text.trim();
     if (text.isEmpty || text.length > 320) {
@@ -125,7 +149,21 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
         return;
       }
     }
-    if (!mounted || !_idle) return;
+    // A consent dialog can outlive a profile, voice or foreground session.
+    // Never redirect an approved sample to the newly selected destination.
+    if (!mounted ||
+        !_idle ||
+        !widget.enabled ||
+        route?.isCurrent != true ||
+        security?.sealed == true ||
+        security?.coverSession != session ||
+        _sample.text.trim() != text ||
+        widget.server != server ||
+        _state?.engine != engine ||
+        _state?.voice != voice ||
+        _state?.online != online) {
+      return;
+    }
     final sample = Narration(
       title: s.listeningBench,
       text: text,
@@ -250,6 +288,10 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
                               repository: voices,
                               engine: state.engine,
                               voice: state.voice,
+                              active: () => mounted &&
+                                  widget.enabled &&
+                                  widget.server == null &&
+                                  _idle,
                             ),
                     )
                   else if (server != null)

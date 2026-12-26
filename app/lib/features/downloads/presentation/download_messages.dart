@@ -4,6 +4,7 @@ import '../domain/downloads.dart';
 extension DownloadMessages on AppStrings {
   String problem(Object? error) => switch (error) {
     DownloadException(:final issue) => queueIssue(issue),
+    DownloadIssue issue => queueIssue(issue),
     _ => downloadStorageIssue,
   };
 
