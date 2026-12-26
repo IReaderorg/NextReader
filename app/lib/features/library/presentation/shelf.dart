@@ -196,7 +196,11 @@ class LibraryShelfState extends State<LibraryShelf> {
   late ShelfView view = ShelfView.decode(_savedView);
   final selection = ShelfSelection();
   final _selectionEdits = ValueNotifier(0);
-  final _searchScroll = ScrollController(keepScrollOffset: false);
+  // Search offsets stay local to this shelf. Never put search text or a
+  // succession of query keys in the home route's PageStorage.
+  final _searchScroll = ScrollController();
+  PageStorageBucket _searchPosition = PageStorageBucket();
+  Object? _searchGeometry;
   // Only a completed query owns actionable IDs. Preview tiles are read-only.
   List<int> get scope => _pages?.snapshot.ids ?? const [];
   List<ShelfTab> _tabs = const [];
@@ -265,7 +269,10 @@ class LibraryShelfState extends State<LibraryShelf> {
     if (changed ||
         !identical(widget.library, oldWidget.library) ||
         widget.revision != oldWidget.revision) {
-      _reload();
+      _reload(keepSearchPosition: searching && !changed &&
+          identical(widget.library, oldWidget.library) &&
+          identical(widget.settings, oldWidget.settings) &&
+          !widget.settings.incognito && !_sealed);
     }
   }
 
@@ -331,10 +338,12 @@ class LibraryShelfState extends State<LibraryShelf> {
     bool debounce = false,
     bool retryStale = true,
     bool keepPreview = false,
+    bool keepSearchPosition = false,
   }) {
     _debounce?.cancel();
     _nextSearch = null;
     final visible = _pages;
+    if (!keepSearchPosition) _searchGeometry = null;
     if (!keepPreview) {
       _searchPreview.clear();
     } else if (visible != null) {
@@ -1270,6 +1279,7 @@ class LibraryShelfState extends State<LibraryShelf> {
     final page = pages.snapshot.category;
     final strings = context.l10n;
     if (pages.snapshot.ids.isEmpty) {
+      if (searching && identical(pages, _pages)) _searchGeometry = null;
       if (_archiveOpen && !searching) {
         return EmptyPanel(
           icon: Icons.archive_outlined,
@@ -1326,13 +1336,16 @@ class LibraryShelfState extends State<LibraryShelf> {
     // Saving another tab's rules must not invalidate this tab's scroll
     // position or put the entire category preference table in every key.
     final active = _archiveOpen ? view.archive : view;
-    return RefreshIndicator(
+    final columns = widget.settings.columnsFor(MediaQuery.orientationOf(context));
+    final list = RefreshIndicator(
       onRefresh: widget.onRefresh,
       notificationPredicate: (n) => !selection.active && !busy && n.depth == 0,
       child: BookViewport(
         controller: searching ? _searchScroll : null,
         key: searching
-            ? ValueKey(_shownSearch)
+            ? widget.settings.incognito
+                ? const ValueKey('private-search')
+                : const PageStorageKey('shelf-search')
             : PageStorageKey((
                 _archiveOpen ? 'archive' : 'library',
                 page,
@@ -1345,7 +1358,7 @@ class LibraryShelfState extends State<LibraryShelf> {
                 widget.settings.layout,
               )),
         layout: widget.settings.layout,
-        columns: widget.settings.columnsFor(MediaQuery.orientationOf(context)),
+        columns: columns,
         itemCount: pages.snapshot.ids.length,
         canDeferBuild: (i) => pages.at(i)?.hasCover == false,
         itemBuilder: (context, i, layout) {
@@ -1406,6 +1419,27 @@ class LibraryShelfState extends State<LibraryShelf> {
           );
         },
       ),
+    );
+    if (!searching) return list;
+    // Replace the one bucket rather than adding a key for every desktop
+    // resize. An old read-only preview cannot seed the next query's offset.
+    final geometry = (
+      widget.settings.layout,
+      columns,
+      MediaQuery.sizeOf(context).width,
+      MediaQuery.textScalerOf(context).scale(14),
+      _security?.coverSession,
+      widget.settings.incognito,
+      identical(pages, _pages),
+    );
+    if (_searchGeometry != geometry) {
+      _searchGeometry = geometry;
+      _searchPosition = PageStorageBucket();
+    }
+    return PageStorage(
+      key: ValueKey(_shownSearch),
+      bucket: _searchPosition,
+      child: list,
     );
   }
 }
