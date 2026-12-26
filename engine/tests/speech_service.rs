@@ -405,3 +405,89 @@ fn gradio_stops_oversized_live_events_before_downloading_any_file() {
     );
     assert!(listener.accept().is_err());
 }
+
+#[test]
+fn seven_day_cleanup_requires_a_current_review_and_preserves_the_saved_voice() {
+    use nextreader_engine::{
+        api, data::sqlite::evict_path, domain::speech_profiles::SpeechProfile,
+    };
+    use std::{fs, time::SystemTime};
+
+    let root = tempfile::tempdir().expect("profile directory");
+    let db = root
+        .path()
+        .join("speech.sqlite3")
+        .to_string_lossy()
+        .into_owned();
+    let mut server = settings(Kind::Piper, "http://localhost:5000");
+    server.speaker = "amy".into();
+    let profile = SpeechProfile {
+        id: String::new(),
+        name: "Narrator".into(),
+        server,
+    };
+    let saved = api::speech_profile_save(db.clone(), profile, 0).expect("save voice");
+    let id = saved.items[0].id.clone();
+    let active = api::speech_profile_select(db.clone(), Some(id.clone()), saved.revision)
+        .expect("select voice");
+    assert_eq!(active.active_id, Some(id));
+    assert_eq!(active.items[0].server.speaker, "amy");
+
+    assert_eq!(api::speech_cache_size(db.clone(), false).expect("empty"), 0);
+    let cache = fs::read_dir(root.path())
+        .expect("profile")
+        .map(|entry| entry.expect("entry"))
+        .find(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("speech-cache-v1-")
+        })
+        .expect("profile cache")
+        .path();
+    let old = cache.join(format!("{}.wav", "a".repeat(64)));
+    let recent = cache.join(format!("{}.wav", "b".repeat(64)));
+    let audio = pcm();
+    fs::write(&old, &audio).expect("old clip");
+    fs::write(&recent, &audio).expect("recent clip");
+    let now = SystemTime::now();
+    let age = |days: u64| {
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&old)
+            .expect("open clip")
+            .set_modified(now - Duration::from_secs(86_400 * days))
+            .expect("set age");
+    };
+    age(9);
+    let review = api::speech_aged_inventory(db.clone(), 7).expect("review");
+    assert_eq!((review.clips, review.bytes as usize), (1, audio.len()));
+    assert_eq!(
+        api::speech_clear_aged_inventory(db.clone(), 6, review.revision.clone())
+            .expect_err("same files, unapproved age"),
+        "speech.stale"
+    );
+    age(8); // Same eligible name, size and count, different timestamp.
+    assert_eq!(
+        api::speech_clear_aged_inventory(db.clone(), 7, review.revision.clone())
+            .expect_err("changed clip"),
+        "speech.stale"
+    );
+    assert_eq!(fs::read(&old).expect("old preserved"), audio);
+    assert_eq!(fs::read(&recent).expect("recent preserved"), audio);
+
+    let fresh = api::speech_aged_inventory(db.clone(), 7).expect("review again");
+    assert_eq!((fresh.clips, fresh.bytes as usize), (1, audio.len()));
+    assert_ne!(fresh.revision, review.revision);
+    api::speech_clear_aged_inventory(db.clone(), 7, fresh.revision).expect("approved cleanup");
+    assert!(!old.try_exists().expect("old clip removed"));
+    assert_eq!(fs::read(&recent).expect("recent retained"), audio);
+    let left = api::speech_cache_inventory(db.clone()).expect("remaining clips");
+    assert_eq!((left.clips, left.bytes as usize), (1, audio.len()));
+    evict_path(&db);
+    assert_eq!(
+        api::speech_profiles_load(db.clone()).expect("reopen"),
+        active
+    );
+    evict_path(&db);
+}

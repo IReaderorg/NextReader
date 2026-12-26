@@ -42,6 +42,137 @@ fn attach_pages(lib: &Library) {
 }
 
 #[test]
+fn portable_recovery_preserves_local_chapters_and_separates_text_from_images() {
+    use nextreader_engine::{
+        api,
+        domain::linked::{LinkedChapter, LinkedDetails},
+    };
+
+    let lib = Library::new(false);
+    fs::create_dir_all(&lib.root).expect("profile");
+    let source = lib.db().display().to_string();
+    let archive = lib.work.path().join("portable.nrb").display().to_string();
+    let target = lib.work.path().join("restored.db").display().to_string();
+    let book = |name: &str| LinkedDetails {
+        source_id: "source-test".into(),
+        book_url: format!("https://fiction.example/{name}"),
+        title: name.into(),
+        author: "Iris".into(),
+        synopsis: String::new(),
+        genres: None,
+        publication_status: None,
+        chapters: ["First", "Second", "Third"]
+            .map(|title| LinkedChapter {
+                title: title.into(),
+                url: format!("https://fiction.example/{name}/{title}"),
+                uploaded_at_ms: None,
+            })
+            .to_vec(),
+    };
+    let link = |db: &str, details: &LinkedDetails| {
+        api::link_source_book(db.into(), details.clone())
+            .expect("link")
+            .id
+    };
+    let save = |db: &str, id, chapter: &LinkedChapter, body: &str| {
+        api::store_download(db.into(), id, chapter.url.clone(), body.into()).expect("download");
+    };
+    let mut river = book("River");
+    let lake = book("Lake");
+    let first = link(&source, &river);
+    assert_eq!(first, 1);
+    save(&source, first, &river.chapters[0], "A🌊 test");
+    save(&source, first, &river.chapters[1], "River text");
+    save(&source, first, &river.chapters[2], "Old copy");
+    save(
+        &source,
+        link(&source, &lake),
+        &lake.chapters[0],
+        "Lake text",
+    );
+    attach_pages(&lib);
+    lib.put(
+        "portable.nrb",
+        api::backup_library(source.clone()).expect("backup"),
+    );
+    api::release_idle_library(source);
+
+    // Destination IDs and ordinals differ from the archive. Match by linked keys.
+    let other = link(&target, &lake);
+    save(&target, other, &lake.chapters[1], "Local lake");
+    river.chapters.reverse();
+    let id = link(&target, &river);
+    assert_ne!(id, first);
+    let text = || api::recover_portable_options(target.clone(), archive.clone()).expect("text");
+    let art = || {
+        api::recover_portable_illustrated_options(target.clone(), archive.clone()).expect("images")
+    };
+    let recover = |token: &str, slot| {
+        api::recover_portable_selected(target.clone(), archive.clone(), token.into(), vec![slot])
+    };
+    let pictures = |token: &str| {
+        api::recover_portable_illustrated_selected(
+            target.clone(),
+            archive.clone(),
+            token.into(),
+            vec![0],
+        )
+    };
+    let read = |book, index| api::read_prepared_chapter(target.clone(), book, index);
+    let old = text();
+    assert_eq!((old.books, old.chapters), (2, 3));
+    save(&target, id, &river.chapters[0], "Local edition");
+    api::bookmark(target.clone(), id, 0, true).expect("bookmark");
+    api::set_position(target.clone(), id, 0, 0.375).expect("progress");
+    let position = api::reader_position(target.clone(), id).expect("position");
+    let stale = Err("restore.stale".to_owned());
+    assert_eq!(recover(&old.preview_id, 0), stale);
+    assert!(read(id, 1).is_err());
+
+    let prose = text();
+    let pages = art();
+    assert_eq!((prose.books, prose.chapters), (2, 2));
+    assert_eq!((pages.books, pages.chapters), (1, 1));
+    assert_eq!(pages.choices.expect("illustrated book")[0].slot, 0);
+    assert_eq!(pictures(&prose.preview_id), stale);
+    let restored = recover(&prose.preview_id, 0).expect("River text only");
+    assert_eq!((restored.books, restored.chapters), (1, 1));
+    assert!(read(id, 2).is_err());
+    let restored = pictures(&pages.preview_id).expect("River pictures");
+    assert_eq!((restored.books, restored.chapters), (1, 1));
+
+    api::release_idle_library(target.clone());
+    assert_eq!(recover(&prose.preview_id, 1), stale);
+    assert_eq!(pictures(&pages.preview_id), stale);
+    let remaining = text();
+    assert_eq!((remaining.books, remaining.chapters), (1, 1));
+    assert_eq!(remaining.choices.expect("unselected book")[0].slot, 1);
+    assert_eq!(art().chapters, 0);
+    assert!(read(other, 0).is_err());
+    assert_eq!(read(other, 1).expect("other book").original, "Local lake");
+    assert_eq!(read(id, 0).expect("kept").original, "Local edition");
+    assert_eq!(read(id, 1).expect("recovered").original, "River text");
+    assert!(api::contents(target.clone(), id).expect("contents")[0].bookmarked);
+    assert_eq!(
+        api::reader_position(target.clone(), id).expect("reopen"),
+        position
+    );
+    let chapter = read(id, 2).expect("illustrated chapter");
+    assert_eq!(chapter.original, "A🌊 test");
+    let images = chapter.images.expect("image manifest");
+    assert_eq!(images.items.len(), 2);
+    for (item, expected) in images.items.iter().zip([(0, 0), (3, 3)]) {
+        assert_eq!((item.sequence, item.offset), expected);
+    }
+    let png = |sequence| {
+        api::read_chapter_image(target.clone(), id, 2, sequence, images.revision.clone())
+            .expect("PNG")
+    };
+    assert_ne!(png(0), png(3));
+    api::release_idle_library(target);
+}
+
+#[test]
 fn illustrated_chapter_arriving_after_review_blocks_legacy_text_recovery() {
     for remote in [false, true] {
         let lib = Library::new(remote);
