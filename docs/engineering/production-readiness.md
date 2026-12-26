@@ -25,6 +25,8 @@ Baseline on 26 December 2026 at `afa1ea31`. **12 of 12 selected workflows have i
 
 **Changes after `c2c6e452` through `106d35eb`** — Lock-aware reading (04), queue and worker interruption (06), restored illustrated position (07), speech lifecycle (08), playback catalog, cancellation and streams (09), sync approvals (11) and backup scheduling (12). Start with 01–04 including schema 54, then 06 and [backup v19](../backup.md#what-travels-with-the-library) in 12. Counts remain unchanged. See the [1.0 handoff](../../RELEASE_HANDOFF.md).
 
+**Focused verification through `97efaa7a`** — Results for imports (01–02), shelf and chapter navigation (03–04), selected downloads (06), speech cleanup (08), playback (09), private selections (10–11) and restore (12) are in the [validation log](../../RELEASE_HANDOFF.md#validation-log). These runs used several revisions. Repeat the matrix on one candidate. Four app bridge signatures still fail compatibility against the release baseline.
+
 **Source API status for gates 23 and 25** — Existing ABI 1 novels and optional factories remain unchanged. Media and extractor signatures are frozen at SDK `00cb069`, pending [compatibility results](source-compatibility.md) for both guest styles, alternate hosts, upgrade, offline reopen and rollback. The standalone [CLI](source-cli.md) still lacks verified distribution artifacts and trusted digests. No publication is authorized.
 
 ### Release gates
@@ -49,7 +51,7 @@ Keep these IDs fixed. Attach fixes to the affected row. Put new proposals in the
 
 At each milestone, report only changes since the previous revision, updated counts, blockers and the next open outcome. Link implementation commits in the coding column. Mark verification passed only with a candidate revision, platform and result in the [progress log](progress.md). Reopen affected rows after changes. Keep failed, blocked and deferred checks visible.
 
-**Next when verification resumes** — Start with 01–04 on one disposable library, then interrupt a download and exercise 06 and 12. Compare chapter opening and shelf navigation against the [prior measurements](rendering.md) before claiming a speed improvement.
+**Next on a frozen release candidate** — Start with 01–04 on one disposable library, then interrupt a download and exercise 06 and 12. Compare chapter opening and shelf navigation against the [prior measurements](rendering.md) before claiming a speed improvement.
 
 ## Active product work
 
