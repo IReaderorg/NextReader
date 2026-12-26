@@ -1,6 +1,6 @@
 part of 'native_library.dart';
 
-mixin _NativeNotebook implements Notebook {
+mixin _NativeNotebook implements Notebook, NotebookIndex {
   Future<String> get _db;
 
   Note _note(wire.ReaderAnnotation row) => (
@@ -75,6 +75,81 @@ mixin _NativeNotebook implements Notebook {
     ))
       _note(row),
   ];
+
+  @override
+  Future<List<Note>> findNotes(
+    int bookId, {
+    required String query,
+    int? index,
+    int? color,
+    bool notesOnly = false,
+    int offset = 0,
+    int limit = 50,
+  }) async {
+    if (query.trim().isEmpty && color == null && !notesOnly) {
+      return notes(bookId, index: index, offset: offset, limit: limit);
+    }
+    try {
+      final rows = await api.findAnnotations(
+        db: await _db,
+        bookId: bookId,
+        index: index,
+        query: query,
+        color: color,
+        notesOnly: notesOnly,
+        offset: offset,
+        limit: limit,
+      );
+      return [for (final row in rows) _note(row)];
+    } catch (error, stack) {
+      if (error.toString() == 'notebook.upgrade') {
+        Error.throwWithStackTrace(NotebookIndexIssue.upgrade, stack);
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<List<NotebookBookmark>> findBookmarks(
+    int bookId, {
+    required String query,
+    int offset = 0,
+    int limit = 50,
+  }) async {
+    try {
+      final page = await api.chapterPage(
+        db: await _db,
+        query: wire.ChapterQuery(
+          bookId: bookId,
+          order: wire.ChapterOrder.source,
+          descending: false,
+          search: query.trim().isEmpty ? null : query,
+          filters: [
+            wire.ChapterConstraint(
+              filter: wire.ChapterFilter.bookmarked,
+              include: true,
+            ),
+          ],
+          offset: offset,
+          limit: limit,
+        ),
+      );
+      return [
+        for (final entry in page.items)
+          (
+            index: entry.index,
+            title: entry.title,
+            available: entry.available,
+            wasRead: entry.wasRead,
+          ),
+      ];
+    } catch (error, stack) {
+      if (error.toString() == 'notebook.upgrade') {
+        Error.throwWithStackTrace(NotebookIndexIssue.upgrade, stack);
+      }
+      rethrow;
+    }
+  }
 
   @override
   Future<TextResults> searchText(

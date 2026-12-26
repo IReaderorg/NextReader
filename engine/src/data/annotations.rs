@@ -1,9 +1,13 @@
 //! Persistent annotations are stored independently of the chapter download.
-use super::sqlite::{SqliteLibrary, db_error};
-use crate::domain::annotations::{
-    AnchorCursor, AnnotationDraft, AnnotationRepository, CHANGED_PASSAGE, ChapterVisitor,
-    MAX_ANNOTATIONS, ReaderAnnotation, relocate,
+use super::{
+    collection_page,
+    sqlite::{SqliteLibrary, db_error},
 };
+use crate::domain::annotations::{
+    AnchorCursor, AnnotationDraft, AnnotationFilter, AnnotationRepository, CHANGED_PASSAGE,
+    ChapterVisitor, MAX_ANNOTATIONS, ReaderAnnotation, relocate,
+};
+use crate::domain::collection_page::{AnnotationEntry, INVALID, validate_page};
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
 
@@ -96,6 +100,109 @@ fn by_id(conn: &Connection, id: u32) -> Result<StoredAnnotation, String> {
         .optional()
         .map_err(db_error)?
         .ok_or_else(|| CONFLICT.into())
+}
+
+fn field<'a>(row: &'a Row<'_>, column: usize) -> Result<&'a str, String> {
+    row.get_ref(column)
+        .map_err(db_error)?
+        .as_str()
+        .map_err(|_| collection_page::STORAGE.into())
+}
+
+/// Keep color, note and chapter restrictions in SQLite. For Unicode queries borrow
+/// the two text columns while stepping the cursor. Only hydrate the matching
+/// page, without collecting the entire notebook or looking up skipped bodies.
+fn matching_page<T>(
+    conn: &Connection,
+    book_id: u32,
+    index: Option<u32>,
+    filter: &AnnotationFilter,
+    mut offset: u32,
+    limit: u32,
+    mut project: impl FnMut(&Row<'_>) -> Result<T, String>,
+) -> Result<Vec<T>, String> {
+    let scope = if index.is_some() {
+        "ordinal=?2"
+    } else {
+        "?2 IS NULL"
+    };
+    let mut statement = conn
+        .prepare(&format!(
+            "{SELECT_MARKS} WHERE book_id=?1 AND {scope} AND (?3 IS NULL OR color=?3)
+             AND (?4=0 OR octet_length(note)>0)
+             ORDER BY ordinal,start_utf16,id LIMIT ?5 OFFSET ?6"
+        ))
+        .map_err(db_error)?;
+    let (take, skip) = if filter.needs_text() {
+        (-1_i64, 0)
+    } else {
+        (i64::from(limit), offset)
+    };
+    let mut rows = statement
+        .query(params![book_id, index, filter.color, filter.notes_only, take, skip])
+        .map_err(db_error)?;
+    let mut page = Vec::new();
+    while page.len() < limit as usize {
+        let Some(row) = rows.next().map_err(db_error)? else {
+            break;
+        };
+        if filter.needs_text() {
+            if !filter.matches_text(field(row, 5)?, field(row, 6)?) {
+                continue;
+            }
+            if offset > 0 {
+                offset -= 1;
+                continue;
+            }
+        }
+        page.push(project(row)?);
+    }
+    Ok(page)
+}
+
+/// Same read-only projection as the collection listing. Never resolve a
+/// chapter or copy a private string into the result without explicit opt-in.
+#[allow(clippy::too_many_arguments)]
+pub fn annotation_search_page(
+    db: &str,
+    book_id: u32,
+    index: Option<u32>,
+    query: String,
+    color: Option<u32>,
+    notes_only: bool,
+    include_text: bool,
+    offset: u32,
+    limit: u32,
+) -> Result<Vec<AnnotationEntry>, String> {
+    validate_page(offset, limit)?;
+    if book_id == 0 {
+        return Err(INVALID.into());
+    }
+    let filter = AnnotationFilter::new(&query, color, notes_only).map_err(|_| INVALID)?;
+    collection_page::read(db, |conn| {
+        let count = collection_page::check_book(conn, book_id)?;
+        if index.is_some_and(|ordinal| ordinal >= count) {
+            return Err(collection_page::MISSING.into());
+        }
+        matching_page(conn, book_id, index, &filter, offset, limit, |row| {
+            let note = field(row, 6)?;
+            Ok(AnnotationEntry {
+                id: row.get(0).map_err(collection_page::storage)?,
+                book_id,
+                index: row.get(2).map_err(collection_page::storage)?,
+                revision: row.get(8).map_err(collection_page::storage)?,
+                color: row.get(7).map_err(collection_page::storage)?,
+                updated_at: row.get(9).map_err(collection_page::storage)?,
+                has_note: !note.is_empty(),
+                quote: if include_text {
+                    Some(field(row, 5)?.to_owned())
+                } else {
+                    None
+                },
+                note: include_text.then(|| note.to_owned()),
+            })
+        })
+    })
 }
 
 impl AnnotationRepository for SqliteLibrary {
@@ -214,29 +321,29 @@ impl AnnotationRepository for SqliteLibrary {
         offset: u32,
         limit: u32,
     ) -> Result<Vec<ReaderAnnotation>, String> {
+        self.find(book_id, index, &AnnotationFilter::default(), offset, limit)
+    }
+
+    fn find(
+        &mut self,
+        book_id: u32,
+        index: Option<u32>,
+        filter: &AnnotationFilter,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<ReaderAnnotation>, String> {
         let conn = self.connection();
-        let mut query = conn
-            .prepare(&format!(
-                "{SELECT_MARKS} WHERE book_id=?1 AND (?2 IS NULL OR ordinal=?2)
-            ORDER BY ordinal,start_utf16,id LIMIT ?3 OFFSET ?4"
-            ))
-            .map_err(db_error)?;
-        let rows = query
-            .query_map(params![book_id, index, limit, offset], stored)
-            .map_err(db_error)?;
         let mut current = None;
         let mut text = None;
         let mut cursor = AnchorCursor::default();
-        let mut items = Vec::new();
-        for row in rows {
-            let mark = row.map_err(db_error)?;
+        matching_page(conn, book_id, index, filter, offset, limit, |row| {
+            let mark = stored(row).map_err(db_error)?;
             if current != Some(mark.item.index) {
                 current = Some(mark.item.index);
                 cursor = AnchorCursor::default();
                 text = chapter(conn, book_id, mark.item.index)?;
             }
-            items.push(mark.resolve(text.as_ref(), &mut cursor));
-        }
-        Ok(items)
+            Ok(mark.resolve(text.as_ref(), &mut cursor))
+        })
     }
 }

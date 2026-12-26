@@ -536,10 +536,17 @@ Future<List<ChapterInfo>> contents({
 Future<ChapterPage> chapterPage({
   required String db,
   required ChapterQuery query,
-}) async => _one(
-  await httpApiClient.call('chapter_page', {'query': query.toJson()}),
-  ChapterPage.fromJson,
-);
+}) async {
+  try {
+    final result = await httpApiClient.call('chapter_page', {
+      'query': query.toJson(),
+    });
+    return _one(result, ChapterPage.fromJson);
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'chapter_page'") rethrow;
+    throw const RpcFailure('notebook.upgrade');
+  }
+}
 
 Future<ChapterText> chapterText({
   required String db,
@@ -1379,6 +1386,33 @@ Future<void> deleteAnnotation({
   });
 }
 
+Future<List<ReaderAnnotation>> findAnnotations({
+  required String db,
+  required int bookId,
+  int? index,
+  required String query,
+  int? color,
+  required bool notesOnly,
+  required int offset,
+  required int limit,
+}) async {
+  try {
+    final result = await httpApiClient.call('find_annotations', {
+      'bookId': bookId,
+      'index': index,
+      'query': query,
+      'color': color,
+      'notesOnly': notesOnly,
+      'offset': offset,
+      'limit': limit,
+    });
+    return _many(result, ReaderAnnotation.fromJson);
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'find_annotations'") rethrow;
+    throw const RpcFailure('notebook.upgrade');
+  }
+}
+
 Future<List<ReaderAnnotation>> listAnnotations({
   required String db,
   required int bookId,
@@ -1394,6 +1428,35 @@ Future<List<ReaderAnnotation>> listAnnotations({
   }),
   ReaderAnnotation.fromJson,
 );
+
+Future<List<AnnotationEntry>> annotationSearchPage({
+  required String db,
+  required int bookId,
+  int? index,
+  required String query,
+  int? color,
+  required bool notesOnly,
+  required bool includeText,
+  required int offset,
+  required int limit,
+}) async {
+  try {
+    final result = await httpApiClient.call('annotation_search_page', {
+      'bookId': bookId,
+      'index': index,
+      'query': query,
+      'color': color,
+      'notesOnly': notesOnly,
+      'includeText': includeText,
+      'offset': offset,
+      'limit': limit,
+    });
+    return _many(result, AnnotationEntry.fromJson);
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'annotation_search_page'") rethrow;
+    throw const RpcFailure('notebook.upgrade');
+  }
+}
 
 Future<List<AnnotationEntry>> annotationPage({
   required String db,

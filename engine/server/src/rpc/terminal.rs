@@ -113,6 +113,7 @@ fn dispatch_checked(
         | "preview_category_rules"
         | "quote_page"
         | "annotation_page"
+        | "annotation_search_page"
         | "shelf_page"
         | "storage_list"
         | "storage_preview"

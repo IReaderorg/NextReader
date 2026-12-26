@@ -622,7 +622,13 @@ class _BookPageState extends State<BookPage> {
           );
           if (mounted && focus != null && focus.bookId == book.id) {
             final snapshot = await data;
-            if (mounted) await _open(snapshot.rows, focus.index, focus: focus);
+            if (mounted) {
+              await _open(
+                snapshot.rows,
+                focus.index,
+                focus: focus.isBookmark ? null : focus,
+              );
+            }
           }
         case 'updatePolicy':
           final Object store = widget.library;

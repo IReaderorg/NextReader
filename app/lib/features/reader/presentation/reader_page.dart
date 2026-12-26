@@ -636,7 +636,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           search: choice == 'search',
         );
         if (mounted && result != null && result.bookId == widget.book.id) {
-          await _open(result.index, focus: result);
+          await _open(result.index, focus: result.isBookmark ? null : result);
         }
       case 'original':
         setState(() => showOriginal = !showOriginal);

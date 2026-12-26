@@ -73,9 +73,13 @@ nextreader --profile demo category rules apply --dry-run
 nextreader --profile demo library mark-read --book 2,3 --dry-run
 nextreader --profile demo bookmarks list --book 2
 nextreader --profile demo annotations list --book 2 --chapter 1
+nextreader --profile demo annotations list --book 2 --search lighthouse --notes-only --color 2
+nextreader --profile demo bookmarks list --book 2 --search coast
 nextreader --profile demo quotes list
 nextreader --profile demo book remove 2 --dry-run
 ```
+
+Annotation search matches highlighted passages and notes before paging. Use `--notes-only` for written notes and `--color` for a highlight index from 0 to 5. Text stays private unless you request `--include-text`. Bookmark search matches chapter titles. Search arguments can appear in shell history.
 
 Select up to 128 distinct IDs with repeated or comma-separated `--book` or `--chapter` options. Chapter flags and shelf changes each run in a single transaction. Whole-book read flags leave the saved position intact. Removing a book, clearing memberships and favorites with `library unfile`, removing membership with `category assign --remove`, and clearing bookmarks require `--yes`. Review the selection with `--dry-run` first.
 

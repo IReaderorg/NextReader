@@ -3,6 +3,8 @@ use unicode_segmentation::GraphemeCursor;
 
 pub(crate) const CONTEXT_CHARS: usize = 32;
 pub(crate) const MAX_ANNOTATIONS: u32 = 1_000;
+const MAX_PAGE: u32 = 250;
+const MAX_COLOR: u32 = 5;
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -34,6 +36,50 @@ pub struct ReaderAnnotation {
 }
 
 pub type ChapterVisitor<'a> = dyn FnMut(u32, &str, &str) -> Result<bool, String> + 'a;
+
+/// Compile the literal once per request. A blank query can still restrict
+/// the notebook to one color or to highlights carrying a note.
+#[derive(Default)]
+pub struct AnnotationFilter {
+    pub(crate) color: Option<u32>,
+    pub(crate) notes_only: bool,
+    literal: Option<regex::Regex>,
+}
+
+impl AnnotationFilter {
+    pub(crate) fn new(query: &str, color: Option<u32>, notes_only: bool) -> Result<Self, String> {
+        if query.chars().nth(256).is_some() || query.contains('\0') {
+            return Err("Search for a word or phrase up to 256 characters.".into());
+        }
+        if color.is_some_and(|value| value > MAX_COLOR) {
+            return Err("Select a highlight color.".into());
+        }
+        let query = query.trim();
+        Ok(Self {
+            color,
+            notes_only,
+            literal: (!query.is_empty())
+                .then(|| literal_search(query))
+                .transpose()?,
+        })
+    }
+
+    pub(crate) fn needs_text(&self) -> bool {
+        self.literal.is_some()
+    }
+
+    pub fn matches(&self, color: u32, quote: &str, note: &str) -> bool {
+        self.color.is_none_or(|value| value == color)
+            && (!self.notes_only || !note.is_empty())
+            && self.matches_text(quote, note)
+    }
+
+    pub(crate) fn matches_text(&self, quote: &str, note: &str) -> bool {
+        self.literal
+            .as_ref()
+            .is_none_or(|literal| literal.is_match(quote) || literal.is_match(note))
+    }
+}
 
 pub trait AnnotationRepository {
     fn set_flags(
@@ -68,10 +114,52 @@ pub trait AnnotationRepository {
         offset: u32,
         limit: u32,
     ) -> Result<Vec<ReaderAnnotation>, String>;
+
+    /// Alternate repositories can keep their existing paged implementation.
+    /// SQLite overrides this to skip anchor resolution for rejected hits.
+    fn find(
+        &mut self,
+        book_id: u32,
+        index: Option<u32>,
+        filter: &AnnotationFilter,
+        mut offset: u32,
+        limit: u32,
+    ) -> Result<Vec<ReaderAnnotation>, String> {
+        validate_annotation_page(limit)?;
+        let chapters = if index.is_some() {
+            1
+        } else {
+            super::linked::MAX_CHAPTERS
+        };
+        let mut selected = Vec::new();
+        let mut start = 0;
+        while start < MAX_ANNOTATIONS * chapters as u32 {
+            let rows = self.list(book_id, index, start, MAX_PAGE)?;
+            let last_page = rows.len() < MAX_PAGE as usize;
+            start += rows.len() as u32;
+            for item in rows {
+                if !filter.matches(item.color, &item.quote, &item.note) {
+                    continue;
+                }
+                if offset > 0 {
+                    offset -= 1;
+                    continue;
+                }
+                selected.push(item);
+                if selected.len() == limit as usize {
+                    return Ok(selected);
+                }
+            }
+            if last_page {
+                break;
+            }
+        }
+        Ok(selected)
+    }
 }
 
 pub(crate) fn validate_note(note: &str, color: u32) -> Result<(), String> {
-    if color > 5 || note.len() > 16 * 1024 || note.contains('\0') {
+    if color > MAX_COLOR || note.len() > 16 * 1024 || note.contains('\0') {
         return Err("Select a highlight color and keep the note within 16 KiB.".into());
     }
     Ok(())
@@ -126,10 +214,35 @@ pub fn list_annotations(
     offset: u32,
     limit: u32,
 ) -> Result<Vec<ReaderAnnotation>, String> {
-    if !(1..=250).contains(&limit) {
+    validate_annotation_page(limit)?;
+    repo.list(book_id, index, offset, limit)
+}
+
+fn validate_annotation_page(limit: u32) -> Result<(), String> {
+    if !(1..=MAX_PAGE).contains(&limit) {
         return Err("Request between 1 and 250 annotations.".into());
     }
-    repo.list(book_id, index, offset, limit)
+    Ok(())
+}
+
+/// Offset and limit count matching annotations in original chapter order.
+#[allow(clippy::too_many_arguments)]
+pub fn find_annotations(
+    repo: &mut impl AnnotationRepository,
+    book_id: u32,
+    index: Option<u32>,
+    query: String,
+    color: Option<u32>,
+    notes_only: bool,
+    offset: u32,
+    limit: u32,
+) -> Result<Vec<ReaderAnnotation>, String> {
+    validate_annotation_page(limit)?;
+    let filter = AnnotationFilter::new(&query, color, notes_only)?;
+    if color.is_none() && !notes_only && !filter.needs_text() {
+        return repo.list(book_id, index, offset, limit);
+    }
+    repo.find(book_id, index, &filter, offset, limit)
 }
 
 fn boundary(text: &str, byte: usize) -> bool {
@@ -352,6 +465,14 @@ fn heading(title: &str) -> String {
     format!("{prefix}…")
 }
 
+fn literal_search(query: &str) -> Result<regex::Regex, String> {
+    regex::RegexBuilder::new(&regex::escape(query))
+        .case_insensitive(true)
+        .size_limit(1 << 20)
+        .build()
+        .map_err(|_| "Try a shorter search phrase.".into())
+}
+
 /// Queries are literal, case-insensitive and constrained to complete graphemes.
 /// The cursor points to the next unprocessed match or chapter, never a row ID.
 pub fn search_book(
@@ -369,11 +490,7 @@ pub fn search_book(
     if !(1..=100).contains(&limit) {
         return Err("Request between 1 and 100 search results.".into());
     }
-    let literal = regex::RegexBuilder::new(&regex::escape(query))
-        .case_insensitive(true)
-        .size_limit(1 << 20)
-        .build()
-        .map_err(|_| "Try a shorter search phrase.")?;
+    let literal = literal_search(query)?;
     let mut page = SearchPage::default();
     let mut chapters = 0;
     let mut bytes = 0;

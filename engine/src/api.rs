@@ -479,6 +479,29 @@ pub fn list_annotations(
         limit,
     )
 }
+#[allow(clippy::too_many_arguments)]
+pub fn find_annotations(
+    db: String,
+    book_id: u32,
+    index: Option<u32>,
+    query: String,
+    color: Option<u32>,
+    notes_only: bool,
+    offset: u32,
+    limit: u32,
+) -> Result<Vec<ReaderAnnotation>, String> {
+    annotations::find_annotations(
+        &mut crate::data::annotations::open(&db)?,
+        book_id,
+        index,
+        query,
+        color,
+        notes_only,
+        offset,
+        limit,
+    )
+}
+
 pub fn search_book(
     db: String,
     book_id: u32,
@@ -2284,6 +2307,31 @@ pub fn quote_page(
     limit: u32,
 ) -> Result<Vec<QuoteSummary>, String> {
     collection_page::quote_page(&db, query, include_text, offset, limit)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn annotation_search_page(
+    db: String,
+    book_id: u32,
+    index: Option<u32>,
+    query: String,
+    color: Option<u32>,
+    notes_only: bool,
+    include_text: bool,
+    offset: u32,
+    limit: u32,
+) -> Result<Vec<AnnotationEntry>, String> {
+    crate::data::annotations::annotation_search_page(
+        &db,
+        book_id,
+        index,
+        query,
+        color,
+        notes_only,
+        include_text,
+        offset,
+        limit,
+    )
 }
 
 pub fn annotation_page(

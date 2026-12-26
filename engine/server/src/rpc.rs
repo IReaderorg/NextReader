@@ -832,6 +832,19 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 u32_of(params, "limit")?,
             )?)
         }
+        "find_annotations" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::find_annotations(
+                db(),
+                u32_of(params, "bookId")?,
+                opt_u32(params, "index")?,
+                string(params, "query")?,
+                opt_u32(params, "color")?,
+                bool_of(params, "notesOnly")?,
+                u32_of(params, "offset")?,
+                u32_of(params, "limit")?,
+            )?)
+        }
         "search_book" => {
             let _guard = lock(&state.db_lock);
             encode(api::search_book(
@@ -1102,6 +1115,20 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             encode(api::quote_page(
                 db(),
                 opt_string(params, "query")?,
+                bool_of(params, "includeText")?,
+                u32_of(params, "offset")?,
+                u32_of(params, "limit")?,
+            )?)
+        }
+        "annotation_search_page" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::annotation_search_page(
+                db(),
+                u32_of(params, "bookId")?,
+                opt_u32(params, "index")?,
+                string(params, "query")?,
+                opt_u32(params, "color")?,
+                bool_of(params, "notesOnly")?,
                 bool_of(params, "includeText")?,
                 u32_of(params, "offset")?,
                 u32_of(params, "limit")?,

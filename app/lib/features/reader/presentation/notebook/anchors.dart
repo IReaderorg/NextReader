@@ -6,8 +6,8 @@ import '../../../../design/chapter_body.dart';
 import '../../../../l10n/app_strings.dart';
 import '../../../library/domain/notebook.dart';
 
-/// A target has meaning only in the exact source chapter and is rechecked
-/// against its original quote or literal search before it can scroll the page.
+/// A chapter bookmark has no text range. Other targets are rechecked against
+/// their original quote or literal search before scrolling the page.
 final class NotebookTarget {
   const NotebookTarget._(
     this.bookId,
@@ -15,7 +15,17 @@ final class NotebookTarget {
     this.start,
     this.end,
     this._match,
-    this._isSearch,
+    this._isSearch, {
+    this.isBookmark = false,
+  });
+  factory NotebookTarget.bookmark(int bookId, int index) => NotebookTarget._(
+    bookId,
+    index,
+    0,
+    0,
+    '',
+    false,
+    isBookmark: true,
   );
   factory NotebookTarget.note(Note note) => NotebookTarget._(
     note.bookId,
@@ -33,9 +43,11 @@ final class NotebookTarget {
   final int end;
   final String _match;
   final bool _isSearch;
+  final bool isBookmark;
 
   TextRange? resolve(String text, {required int bookId, required int index}) {
-    if (this.bookId != bookId ||
+    if (isBookmark ||
+        this.bookId != bookId ||
         this.index != index ||
         _match.isEmpty ||
         !validRange(text, start, end)) {

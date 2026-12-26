@@ -27,9 +27,12 @@ pub(super) fn operation(name: &str) -> &'static str {
         | "chapter_text" => "reading",
         "reading_statistics" | "clear_reading_statistics" => "statistics",
         "link_source_book" | "library update" => "migration",
-        "create_annotation" | "edit_annotation" | "delete_annotation" | "list_annotations" => {
-            "annotations"
-        }
+        "create_annotation"
+        | "edit_annotation"
+        | "delete_annotation"
+        | "list_annotations"
+        | "find_annotations"
+        | "annotation_search_page" => "annotations",
         "set_favorite"
         | "remove_book"
         | "save_book"

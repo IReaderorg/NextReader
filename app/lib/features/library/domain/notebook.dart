@@ -22,6 +22,36 @@ typedef TextHit = ({
 });
 typedef TextResults = ({List<TextHit> hits, SearchCursor? next});
 
+typedef NotebookBookmark = ({
+  int index,
+  String title,
+  bool available,
+  bool wasRead,
+});
+
+enum NotebookIndexIssue { upgrade }
+
+/// Whole-book filtering before pagination. The regular notebook remains
+/// usable with older adapters that provide only a single page of results.
+abstract interface class NotebookIndex {
+  Future<List<Note>> findNotes(
+    int bookId, {
+    required String query,
+    int? index,
+    int? color,
+    bool notesOnly = false,
+    int offset = 0,
+    int limit = 50,
+  });
+
+  Future<List<NotebookBookmark>> findBookmarks(
+    int bookId, {
+    required String query,
+    int offset = 0,
+    int limit = 50,
+  });
+}
+
 abstract interface class Notebook {
   Future<Note> annotate(
     int bookId,

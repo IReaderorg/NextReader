@@ -587,6 +587,26 @@ Future<List<ReaderAnnotation>> listAnnotations({
   limit: limit,
 );
 
+Future<List<ReaderAnnotation>> findAnnotations({
+  required String db,
+  required int bookId,
+  int? index,
+  required String query,
+  int? color,
+  required bool notesOnly,
+  required int offset,
+  required int limit,
+}) => RustLib.instance.api.crateApiFindAnnotations(
+  db: db,
+  bookId: bookId,
+  index: index,
+  query: query,
+  color: color,
+  notesOnly: notesOnly,
+  offset: offset,
+  limit: limit,
+);
+
 Future<SearchPage> searchBook({
   required String db,
   required int bookId,
@@ -2780,6 +2800,28 @@ Future<List<QuoteSummary>> quotePage({
 }) => RustLib.instance.api.crateApiQuotePage(
   db: db,
   query: query,
+  includeText: includeText,
+  offset: offset,
+  limit: limit,
+);
+
+Future<List<AnnotationEntry>> annotationSearchPage({
+  required String db,
+  required int bookId,
+  int? index,
+  required String query,
+  int? color,
+  required bool notesOnly,
+  required bool includeText,
+  required int offset,
+  required int limit,
+}) => RustLib.instance.api.crateApiAnnotationSearchPage(
+  db: db,
+  bookId: bookId,
+  index: index,
+  query: query,
+  color: color,
+  notesOnly: notesOnly,
   includeText: includeText,
   offset: offset,
   limit: limit,

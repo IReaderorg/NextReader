@@ -90,7 +90,9 @@ class _NotebookBodyState extends State<NotebookBody> {
   void _target() {
     final target = widget.target;
     _focus = null;
-    if (target == null || widget.text != widget.original) return;
+    if (target == null || target.isBookmark || widget.text != widget.original) {
+      return;
+    }
     _focus = target.resolve(
       widget.text,
       bookId: widget.bookId,

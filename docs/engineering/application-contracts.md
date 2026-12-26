@@ -15,6 +15,11 @@ The reader previews the number of entries affected by clearing History or Update
 The Rust write compares the approved scope again in the same transaction. An
 older server must be updated to clear the whole list from this UI.
 
+The notebook uses `find_annotations` for filtered pages and `chapter_page`
+for book-specific bookmarks. The terminal uses `annotation_search_page`
+to omit private content by default. Older servers can still list unfiltered
+notes. They require an upgrade for annotation search.
+
 Book and chapter review editors use `review_change` to compare the entire
 previous record in the write transaction, even when timestamps match.
 An absent expected record means create. An absent replacement means delete.

@@ -72,7 +72,7 @@ fn snapshot<T>(
     })
 }
 
-fn check_book(conn: &Connection, id: u32) -> Result<u32, String> {
+pub(super) fn check_book(conn: &Connection, id: u32) -> Result<u32, String> {
     conn.query_row("SELECT chapter_count FROM books WHERE id=?", [id], |row| {
         row.get(0)
     })

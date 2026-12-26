@@ -84,6 +84,15 @@ pub(crate) enum AnnotationsCommand {
         book: Option<u32>,
         #[arg(long, requires = "book")]
         chapter: Option<u32>,
+        /// Match a literal phrase in the passage or note, up to 256 characters.
+        #[arg(long, requires = "book")]
+        search: Option<String>,
+        /// Restrict to one highlight color (0 through 5).
+        #[arg(long, requires = "book", value_parser = clap::value_parser!(u32).range(0..=5))]
+        color: Option<u32>,
+        /// Only include highlights with a note. Private text remains opt-in.
+        #[arg(long, requires = "book")]
+        notes_only: bool,
         #[arg(long, default_value_t = 0)]
         offset: u32,
         /// Include private notes and highlighted passages.
@@ -98,6 +107,9 @@ pub(crate) enum BookmarksCommand {
     List {
         #[arg(long)]
         book: Option<u32>,
+        /// Match chapter titles in this book before paging.
+        #[arg(long, requires = "book")]
+        search: Option<String>,
         #[arg(long, default_value_t = 0)]
         offset: u32,
         #[arg(long)]
@@ -270,20 +282,42 @@ pub(super) fn annotations(
     AnnotationsCommand::List {
         book,
         chapter,
+        search,
+        color,
+        notes_only,
         offset,
         include_text,
     }: AnnotationsCommand,
 ) -> CliResult<Value> {
     let index = chapter.map(chapter_index).transpose()?;
-    page(ctx,offset,ctx.rpc("annotation_page",json!({
-        "bookId":book,"index":index,"includeText":include_text,"offset":offset,"limit":ctx.page_size,
-    }))?)
+    let rows = if search.is_some() || color.is_some() || notes_only {
+        // A server without filtered reads must not silently return every mark.
+        let book = book.ok_or_else(invalid)?;
+        ctx.rpc(
+            "annotation_search_page",
+            json!({
+                "bookId": book, "index": index, "query": search.unwrap_or_default(),
+                "color": color, "notesOnly": notes_only, "includeText": include_text,
+                "offset": offset, "limit": ctx.page_size,
+            }),
+        )?
+    } else {
+        ctx.rpc(
+            "annotation_page",
+            json!({
+                "bookId": book, "index": index, "includeText": include_text,
+                "offset": offset, "limit": ctx.page_size,
+            }),
+        )?
+    };
+    page(ctx, offset, rows)
 }
 
 pub(super) fn bookmarks(
     ctx: &Context,
     BookmarksCommand::List {
         book,
+        search,
         offset,
         descending,
     }: BookmarksCommand,
@@ -294,7 +328,7 @@ pub(super) fn bookmarks(
             book_id: book,
             order: ChapterOrder::Source,
             descending,
-            search: None,
+            search,
             offset,
             limit: ctx.page_size,
             filters: vec![ChapterConstraint {

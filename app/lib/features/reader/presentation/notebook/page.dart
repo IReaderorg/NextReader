@@ -41,25 +41,63 @@ class _NotebookPage extends StatefulWidget {
   State<_NotebookPage> createState() => _NotebookPageState();
 }
 
+enum _NotebookMode { notes, bookmarks, text }
+
+/// Each list keeps its own last complete page across tab switches. A null
+/// page still needs loading, while an empty page is a completed search.
+final class _NotebookBatch<T> {
+  List<T>? items;
+  int offset = 0;
+  int requested = 0;
+  String query = '';
+  bool more = false;
+
+  void reset() {
+    items = null;
+    offset = 0;
+    requested = 0;
+    query = '';
+    more = false;
+  }
+}
+
 class _NotebookPageState extends State<_NotebookPage> {
   static const _limit = 50;
   final _query = TextEditingController();
   final _filter = TextEditingController();
+  final _bookmarkQuery = TextEditingController();
+  final _field = FocusNode();
   final _scroll = ScrollController();
   PageStorageBucket _positions = PageStorageBucket();
-  late bool _search = widget.search;
+  final _bookmarkPositions = PageStorageBucket();
+  late _NotebookMode _mode =
+      widget.search ? _NotebookMode.text : _NotebookMode.notes;
+  bool get _search => _mode == _NotebookMode.text;
+  bool get _bookmarks => _mode == _NotebookMode.bookmarks;
+  NotebookIndex? get _catalog => switch (widget.notebook) {
+    final NotebookIndex index => index,
+    _ => null,
+  };
+  TextEditingController get _input =>
+      _search ? _query : _bookmarks ? _bookmarkQuery : _filter;
   late int? _index = widget.index;
   int _generation = 0;
   Future<void>? _activeRead;
+  Timer? _typing;
   bool _leaving = false;
   bool _dialog = false;
   bool _deleting = false;
   bool _loading = false;
+  bool _notesOnly = false;
+  HighlightColor? _color;
   _NoteIssue? _error;
-  int _offset = 0;
-  int _requestedOffset = 0;
-  bool _moreNotes = false;
-  List<Note> _notes = const [];
+  final _notePage = _NotebookBatch<Note>();
+  final _bookmarkPage = _NotebookBatch<NotebookBookmark>();
+  _NotebookBatch<Object> get _batch => _bookmarks ? _bookmarkPage : _notePage;
+  List<Note> get _notes => _notePage.items ?? const [];
+  List<NotebookBookmark> get _chapters => _bookmarkPage.items ?? const [];
+  bool get _filtered => _input.text.trim().isNotEmpty ||
+      (!_bookmarks && (_notesOnly || _color != null));
   List<Note> _visibleNotes = const [];
   final _history = <SearchCursor?>[];
   TextResults? _results;
@@ -76,6 +114,9 @@ class _NotebookPageState extends State<_NotebookPage> {
 
   @override
   void dispose() {
+    _typing?.cancel();
+    _field.dispose();
+    _bookmarkQuery.dispose();
     _scroll.dispose();
     _query.dispose();
     _filter.dispose();
@@ -90,6 +131,7 @@ class _NotebookPageState extends State<_NotebookPage> {
   }
 
   void _interrupt() {
+    _typing?.cancel();
     _generation++;
     _loading = false;
     _error = null;
@@ -103,22 +145,21 @@ class _NotebookPageState extends State<_NotebookPage> {
     _term = '';
   }
 
-  void _changeMode() {
-    if (_blocked) return;
+  void _changeMode(_NotebookMode mode) {
+    if (_blocked || !_current || mode == _mode) return;
+    if (mode == _NotebookMode.bookmarks && _catalog == null) return;
     FocusScope.of(context).unfocus();
     setState(() {
-      // Keep the last complete page when returning to the same scope.
       _interrupt();
-      _search = !_search;
+      _mode = mode;
     });
-    if (!_search && _notes.isEmpty) unawaited(_loadNotes(_offset));
+    if (!_search && _batch.items == null) unawaited(_loadPage(_batch.offset));
   }
 
-  // Only filter the bounded page already on screen. Full-book text search
-  // uses the notebook scanner and keeps its own query and cursor history.
+  // Old notebook implementations expose only one bounded page at a time.
   void _filterPage() {
     final term = _filter.text.trim().toLowerCase();
-    _visibleNotes = term.isEmpty
+    _visibleNotes = _catalog != null || term.isEmpty
         ? _notes
         : _notes.where((note) {
             return note.note.toLowerCase().contains(term) ||
@@ -126,16 +167,55 @@ class _NotebookPageState extends State<_NotebookPage> {
           }).toList(growable: false);
   }
 
+  void _filterChanged({bool immediate = false}) {
+    if (_blocked || _search) return;
+    final term = _input.text.trim();
+    if (!immediate && _catalog != null && _batch.query == term) return;
+    _top();
+    if (_catalog == null) {
+      setState(_filterPage);
+      return;
+    }
+    setState(() {
+      _interrupt();
+      _batch.reset();
+      _batch.query = term;
+      if (!_bookmarks) _visibleNotes = const [];
+      _loading = true;
+    });
+    if (immediate || term.isEmpty) {
+      unawaited(_loadPage(0));
+    } else {
+      _typing = Timer(const Duration(milliseconds: 220), () {
+        if (mounted && !_blocked) unawaited(_loadPage(0));
+      });
+    }
+  }
+
+  void _clearFilters({bool ordinaryNotes = false}) {
+    if (_blocked || !_current) return;
+    if (ordinaryNotes) {
+      _mode = _NotebookMode.notes;
+      _bookmarkQuery.clear();
+      _bookmarkPage.reset();
+      _positions = PageStorageBucket();
+    }
+    _input.clear();
+    if (!_bookmarks) {
+      _notesOnly = false;
+      _color = null;
+    }
+    _filterChanged(immediate: true);
+  }
+
   void _changeScope(bool chapter) {
-    if (_blocked || chapter == (_index != null)) return;
+    if (_blocked || _bookmarks || chapter == (_index != null)) return;
     _top();
     setState(() {
       _resetSearch();
       _positions = PageStorageBucket();
-      _notes = const [];
+      _notePage.reset();
       _visibleNotes = const [];
-      _moreNotes = false;
-      _offset = 0;
       _index = chapter ? widget.index : null;
     });
     if (!_search) {
@@ -164,11 +244,13 @@ class _NotebookPageState extends State<_NotebookPage> {
     Future<void> run() async {
       try {
         await operation(request);
-      } catch (_) {
+      } catch (error) {
         if (mounted && request == _generation) {
           setState(() {
             _loading = false;
-            _error = failure;
+            _error = error == NotebookIndexIssue.upgrade
+                ? _NoteIssue.upgrade
+                : failure;
           });
         }
       }
@@ -179,36 +261,95 @@ class _NotebookPageState extends State<_NotebookPage> {
     if (identical(_activeRead, active)) _activeRead = null;
   }
 
+  Future<void> _loadPage(int offset) {
+    if (_bookmarks) {
+      final query = _bookmarkQuery.text.trim();
+      return _loadBatch(
+        _bookmarkPage,
+        offset,
+        (start) => _catalog!.findBookmarks(
+          widget.bookId,
+          query: query,
+          offset: start,
+          limit: _limit + 1,
+        ),
+        _NoteIssue.bookmarks,
+      );
+    }
+    return _loadNotes(offset);
+  }
+
   Future<void> _loadNotes(int offset) {
-    _requestedOffset = offset;
+    final catalog = _catalog;
+    final query = _filter.text.trim();
     final scope = _index;
-    return _read((request) async {
-      var start = offset;
-      while (true) {
-        final notes = await widget.notebook.notes(
+    final color = _color?.index;
+    final only = _notesOnly;
+    return _loadBatch(
+      _notePage,
+      offset,
+      (start) {
+        if (catalog != null && (query.isNotEmpty || color != null || only)) {
+          return catalog.findNotes(
+            widget.bookId,
+            query: query,
+            index: scope,
+            color: color,
+            notesOnly: only,
+            offset: start,
+            limit: _limit + 1,
+          );
+        }
+        // Plain pages stay usable when the server predates indexed search.
+        return widget.notebook.notes(
           widget.bookId,
           index: scope,
           offset: start,
           limit: _limit + 1,
         );
+      },
+      _NoteIssue.load,
+    );
+  }
+
+  Future<void> _loadBatch<T>(
+    _NotebookBatch<T> batch,
+    int offset,
+    Future<List<T>> Function(int) fetch,
+    _NoteIssue failure,
+  ) {
+    _typing?.cancel();
+    if (_catalog != null && !_within(_input.text.trim(), 256)) {
+      setState(() {
+        _interrupt();
+        _error = _NoteIssue.query;
+      });
+      return Future<void>.value();
+    }
+    batch.query = _input.text.trim();
+    batch.requested = offset;
+    return _read((request) async {
+      var start = offset;
+      while (true) {
+        final page = await fetch(start);
         if (!mounted || request != _generation) return;
-        // A deletion can empty the final page. If a larger change emptied
-        // earlier pages too, go straight to the first instead of walking them.
-        if (notes.isEmpty && start > 0) {
+        // An edit may remove the final match. Try the preceding page, then
+        // the first if a larger change emptied several pages at once.
+        if (page.isEmpty && start > 0) {
           start = start == offset ? (start - _limit).clamp(0, start) : 0;
           continue;
         }
-        if (_offset != start) _top();
+        if (batch.offset != start) _top();
         setState(() {
-          _notes = notes.take(_limit).toList(growable: false);
-          _filterPage();
-          _offset = start;
-          _moreNotes = notes.length > _limit;
+          batch.items = page.take(_limit).toList(growable: false);
+          batch.offset = start;
+          batch.more = page.length > _limit;
+          if (!_bookmarks) _filterPage();
           _loading = false;
         });
         return;
       }
-    }, _NoteIssue.load);
+    }, failure);
   }
 
   void _typed(String value) {
@@ -278,7 +419,7 @@ class _NotebookPageState extends State<_NotebookPage> {
       return;
     }
     _leaving = true;
-    _generation++;
+    _interrupt();
     Navigator.pop(context, target);
   }
 
@@ -291,13 +432,13 @@ class _NotebookPageState extends State<_NotebookPage> {
       } else if (_history.isNotEmpty) {
         unawaited(_find(cursor: _history.last, back: true));
       }
-    } else if (forward ? _moreNotes : _offset > 0) {
-      unawaited(_loadNotes(_offset + (forward ? _limit : -_limit)));
+    } else if (forward ? _batch.more : _batch.offset > 0) {
+      unawaited(_loadPage(_batch.offset + (forward ? _limit : -_limit)));
     }
   }
 
   Future<void> _update(Note note) async {
-    if (_blocked || _loading || !_current || _search) return;
+    if (!_canEdit(note)) return;
     final request = _generation;
     _dialog = true;
     try {
@@ -315,11 +456,13 @@ class _NotebookPageState extends State<_NotebookPage> {
       _dialog = false;
     }
     // A conflict may also have updated the stored note while editing.
-    if (mounted && !_leaving && request == _generation) await _loadNotes(_offset);
+    if (mounted && !_leaving && request == _generation) {
+      await _loadNotes(_notePage.offset);
+    }
   }
 
   Future<void> _delete(Note note) async {
-    if (_blocked || _loading || !_current || _search) return;
+    if (!_canEdit(note)) return;
     final revision = _generation;
     _dialog = true;
     bool? confirmed;
@@ -341,11 +484,19 @@ class _NotebookPageState extends State<_NotebookPage> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context, false),
+              onPressed: () {
+                if (ModalRoute.isCurrentOf(context) == true) {
+                  Navigator.pop(context, false);
+                }
+              },
               child: Text(context.l10n.cancel),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(context, true),
+              onPressed: () {
+                if (ModalRoute.isCurrentOf(context) == true) {
+                  Navigator.pop(context, true);
+                }
+              },
               child: Text(context.l10n.delete),
             ),
           ],
@@ -370,8 +521,14 @@ class _NotebookPageState extends State<_NotebookPage> {
     } finally {
       if (mounted) setState(() => _deleting = false);
     }
-    if (mounted && !_leaving && request == _generation) await _loadNotes(_offset);
+    if (mounted && !_leaving && request == _generation) {
+      await _loadNotes(_notePage.offset);
+    }
   }
+
+  bool _canEdit(Note note) =>
+      !_blocked && !_loading && _current &&
+      _mode == _NotebookMode.notes && _visibleNotes.contains(note);
 
   Widget _note(Note note) {
     final color = HighlightColor
@@ -410,7 +567,9 @@ class _NotebookPageState extends State<_NotebookPage> {
         ListTile(
           onTap: _loading || note.status != null
               ? null
-              : () => _open(NotebookTarget.note(note)),
+              : () {
+                  if (_canEdit(note)) _open(NotebookTarget.note(note));
+                },
           title: Text(note.quote, maxLines: 4, overflow: TextOverflow.ellipsis),
           subtitle: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -422,6 +581,32 @@ class _NotebookPageState extends State<_NotebookPage> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _bookmark(NotebookBookmark chapter) {
+    final s = context.l10n;
+    return ListTile(
+      key: ValueKey(chapter.index),
+      leading: const Icon(Icons.bookmark_rounded),
+      title: MetadataLabel(chapter.title, maxLines: 2),
+      subtitle: Wrap(
+        spacing: Space.md,
+        runSpacing: Space.xs,
+        children: [
+          Text(s.savedTranslationChapter(chapter.index + 1)),
+          Text(chapter.wasRead ? s.read : s.unread),
+          if (!chapter.available) Text(s.noteBookmarkOnline),
+        ],
+      ),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: _loading
+          ? null
+          : () {
+              if (_bookmarks && _chapters.contains(chapter)) {
+                _open(NotebookTarget.bookmark(widget.bookId, chapter.index));
+              }
+            },
     );
   }
 
@@ -463,7 +648,7 @@ class _NotebookPageState extends State<_NotebookPage> {
 
   Widget _resultsList() {
     final s = context.l10n;
-    if (_loading && (_search || _notes.isEmpty)) {
+    if (_loading && (_search || _batch.items == null)) {
       return _status(const LoadingSpinner());
     }
     final issue = _error;
@@ -473,68 +658,166 @@ class _NotebookPageState extends State<_NotebookPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(issue.message(s), textAlign: TextAlign.center),
-            TextButton(
-              onPressed: () => _search
-                  ? _find(cursor: _requestedCursor, back: _requestedBack)
-                  : _loadNotes(_requestedOffset),
-              child: Text(s.retry),
-            ),
+            if (issue == _NoteIssue.upgrade)
+              TextButton(
+                onPressed: () => _clearFilters(ordinaryNotes: true),
+                child: Text(s.clearFilters),
+              )
+            else
+              TextButton(
+                onPressed: () => _search
+                    ? _find(cursor: _requestedCursor, back: _requestedBack)
+                    : _loadPage(_batch.requested),
+                child: Text(s.retry),
+              ),
           ],
         ),
       );
     }
-    final count = _search ? (_results?.hits.length ?? 0) : _visibleNotes.length;
+    if (issue == _NoteIssue.query) return const SliverToBoxAdapter();
+    final entries = _visibleNotes;
+    final chapters = _chapters;
+    final hits = _results?.hits ?? const <TextHit>[];
+    final mode = _mode;
+    final count = switch (mode) {
+      _NotebookMode.notes => entries.length,
+      _NotebookMode.bookmarks => chapters.length,
+      _NotebookMode.text => hits.length,
+    };
     if (count == 0) {
-      final message = !_search
-          ? (_notes.isEmpty ? s.noteEmpty : s.noMatchesFound)
-          : _results == null
-          ? s.noteSearchHint
-          : _results!.next != null
-          ? s.noteMoreSearch
-          : s.noMatchesFound;
-      return _status(Text(message, textAlign: TextAlign.center));
+      final message = switch (mode) {
+        _NotebookMode.notes when !_filtered => s.noteEmpty,
+        _NotebookMode.bookmarks when !_filtered => s.noteBookmarkEmpty,
+        _NotebookMode.text when _results == null => s.noteSearchHint,
+        _NotebookMode.text when _results?.next != null => s.noteMoreSearch,
+        _ => s.noMatchesFound,
+      };
+      return _status(
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(message, textAlign: TextAlign.center),
+            if (!_search && _filtered)
+              TextButton(
+                onPressed: _clearFilters,
+                child: Text(s.clearFilters),
+              ),
+          ],
+        ),
+      );
     }
     return SliverList.separated(
       itemCount: count,
       separatorBuilder: (_, _) => const Divider(height: 1),
-      itemBuilder: (_, i) =>
-          _search ? _hit(_results!.hits[i]) : _note(_visibleNotes[i]),
+      itemBuilder: (_, i) => switch (mode) {
+        _NotebookMode.notes => _note(entries[i]),
+        _NotebookMode.bookmarks => _bookmark(chapters[i]),
+        _NotebookMode.text => _hit(hits[i]),
+      },
     );
   }
 
-  Widget _filters(AppStrings s) => Padding(
-    padding: const EdgeInsets.symmetric(
-      horizontal: Space.page,
-      vertical: Space.sm,
-    ),
-    child: Column(
-      children: [
-        if (widget.index != null)
-          Wrap(
-            spacing: Space.sm,
-            alignment: WrapAlignment.center,
+  Widget _colorMenu(AppStrings s) => PopupMenuButton<int>(
+    tooltip: s.noteIndexColor,
+    initialValue: _color?.index ?? -1,
+    enabled: !_deleting,
+    onSelected: (index) {
+      if (!_current || _blocked || _mode != _NotebookMode.notes) return;
+      final color = index < 0 ? null : HighlightColor.values[index];
+      if (_color == color) return;
+      _color = color;
+      _filterChanged(immediate: true);
+    },
+    itemBuilder: (_) => [
+      CheckedPopupMenuItem(
+        value: -1,
+        checked: _color == null,
+        child: Text(s.all),
+      ),
+      for (final color in HighlightColor.values)
+        CheckedPopupMenuItem(
+          value: color.index,
+          checked: color == _color,
+          child: Row(
             children: [
-              for (final chapter in [true, false])
-                ChoiceChip(
-                  label: Text(chapter ? s.noteThisChapter : s.noteWholeBook),
-                  selected: chapter == (_index != null),
-                  onSelected: _deleting ? null : (_) => _changeScope(chapter),
-                ),
+              Icon(Icons.circle, color: color.color, size: Space.lg),
+              const SizedBox(width: Space.sm),
+              Flexible(child: Text(color.label(s))),
             ],
           ),
-        if (_search || _notes.isNotEmpty) ...[
-          if (widget.index != null) const SizedBox(height: Space.sm),
+        ),
+    ],
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: Space.target),
+      child: Chip(
+        avatar: _color == null
+            ? const Icon(Icons.palette_outlined, size: Space.page)
+            : Icon(Icons.circle, color: _color!.color, size: Space.lg),
+        label: Text(_color?.label(s) ?? s.noteIndexColor),
+      ),
+    ),
+  );
+
+  void _focusInput() {
+    if (!_current || _blocked) return;
+    _top();
+    _field.requestFocus();
+  }
+
+  void _clearQuery() {
+    if (_blocked) return;
+    _input.clear();
+    if (_search) {
+      setState(_resetSearch);
+    } else {
+      _filterChanged(immediate: true);
+    }
+  }
+
+  Widget _filters(AppStrings s) {
+    final indexed = _catalog != null;
+    final label = switch (_mode) {
+      _NotebookMode.bookmarks => s.searchChapters,
+      _NotebookMode.text => s.search,
+      _NotebookMode.notes =>
+        indexed ? s.noteIndexQuery : s.languageFlowFilterNotes,
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: Space.page,
+        vertical: Space.sm,
+      ),
+      child: Column(
+        children: [
+          if (widget.index != null && !_bookmarks) ...[
+            Wrap(
+              spacing: Space.sm,
+              alignment: WrapAlignment.center,
+              children: [
+                for (final chapter in [true, false])
+                  ChoiceChip(
+                    label: Text(chapter ? s.noteThisChapter : s.noteWholeBook),
+                    selected: chapter == (_index != null),
+                    onSelected: _deleting ? null : (_) => _changeScope(chapter),
+                  ),
+              ],
+            ),
+            const SizedBox(height: Space.sm),
+          ],
           TextField(
-            key: ValueKey(_search),
-            controller: _search ? _query : _filter,
+            key: ValueKey(_mode),
+            focusNode: _field,
+            controller: _input,
             autofocus: _search && _results == null,
             enabled: !_deleting,
             autocorrect: false,
             enableSuggestions: false,
             enableIMEPersonalizedLearning: false,
-            textInputAction: _search ? TextInputAction.search : TextInputAction.done,
+            textInputAction: _search || indexed
+                ? TextInputAction.search
+                : TextInputAction.done,
             decoration: InputDecoration(
-              labelText: _search ? s.search : s.languageFlowFilterNotes,
+              labelText: label,
               errorText: _error == _NoteIssue.query ? s.noteQueryLength : null,
               errorMaxLines: 4,
               prefixIcon: _search
@@ -545,56 +828,104 @@ class _NotebookPageState extends State<_NotebookPage> {
                     )
                   : const Icon(Icons.filter_list_rounded),
               suffixIcon: ValueListenableBuilder<TextEditingValue>(
-                valueListenable: _search ? _query : _filter,
+                valueListenable: _input,
                 builder: (context, value, _) => value.text.isEmpty
                     ? const SizedBox.shrink()
                     : IconButton(
                         tooltip: s.clearSearch,
                         icon: const Icon(Icons.clear_rounded),
-                        onPressed: () {
-                          if (_search) {
-                            _query.clear();
-                            setState(_resetSearch);
-                          } else {
-                            _filter.clear();
-                            setState(_filterPage);
-                          }
-                        },
+                        onPressed: _deleting ? null : _clearQuery,
                       ),
               ),
             ),
-            onChanged: _search ? _typed : (_) => setState(_filterPage),
-            onSubmitted: _search ? (_) => _find() : null,
+            onChanged: _search ? _typed : (_) => _filterChanged(),
+            onSubmitted: (_) {
+              if (_search) {
+                unawaited(_find());
+              } else {
+                _field.unfocus();
+                if (_typing?.isActive == true) _filterChanged(immediate: true);
+              }
+            },
           ),
+          if (_mode == _NotebookMode.notes && indexed) ...[
+            const SizedBox(height: Space.xs),
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: Space.sm,
+              children: [
+                FilterChip(
+                  label: Text(s.noteIndexNotesOnly),
+                  selected: _notesOnly,
+                  onSelected: _deleting
+                      ? null
+                      : (enabled) {
+                          _notesOnly = enabled;
+                          _filterChanged(immediate: true);
+                        },
+                ),
+                _colorMenu(s),
+                if (_notesOnly || _color != null)
+                  IconButton(
+                    tooltip: s.clearFilters,
+                    onPressed: _deleting ? null : _clearFilters,
+                    icon: const Icon(Icons.filter_alt_off_rounded),
+                  ),
+              ],
+            ),
+          ],
         ],
-      ],
-    ),
-  );
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
-    final back = _search ? _history.isNotEmpty : _offset > 0;
-    final next = _search ? _results?.next != null : _moreNotes;
+    final back = _search ? _history.isNotEmpty : _batch.offset > 0;
+    final next = _search ? _results?.next != null : _batch.more;
+    final title = switch (_mode) {
+      _NotebookMode.notes => s.bookNotes,
+      _NotebookMode.bookmarks => s.bookmarks,
+      _NotebookMode.text => s.search,
+    };
     return PopScope<NotebookTarget>(
       canPop: !_deleting,
       onPopInvokedWithResult: (popped, _) {
         if (popped) {
           _leaving = true;
-          _generation++;
+          _interrupt();
         }
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text(_search ? s.search : s.bookNotes),
+          title: Text(title, overflow: TextOverflow.ellipsis),
           actions: [
-            IconButton(
-              tooltip: _search ? s.bookNotes : s.search,
-              onPressed: _deleting ? null : _changeMode,
-              icon: Icon(
-                _search ? Icons.sticky_note_2_outlined : Icons.search_rounded,
+            if (_mode != _NotebookMode.notes)
+              IconButton(
+                tooltip: s.bookNotes,
+                onPressed: _deleting
+                    ? null
+                    : () => _changeMode(_NotebookMode.notes),
+                icon: const Icon(Icons.sticky_note_2_outlined),
               ),
-            ),
+            if (!_bookmarks && _catalog != null)
+              IconButton(
+                tooltip: s.bookmarks,
+                onPressed: _deleting
+                    ? null
+                    : () => _changeMode(_NotebookMode.bookmarks),
+                icon: const Icon(Icons.bookmarks_outlined),
+              ),
+            if (!_search)
+              IconButton(
+                tooltip: s.search,
+                onPressed: _deleting
+                    ? null
+                    : () => _changeMode(_NotebookMode.text),
+                icon: const Icon(Icons.search_rounded),
+              ),
           ],
         ),
         body: SafeArea(
@@ -605,20 +936,31 @@ class _NotebookPageState extends State<_NotebookPage> {
               child: Stack(
                 children: [
                   PageStorage(
-                    bucket: _positions,
-                    child: CustomScrollView(
-                      key: PageStorageKey((_search, _index)),
-                      controller: _scroll,
-                      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                      slivers: [
-                        if (widget.index != null || _search || _notes.isNotEmpty)
-                          SliverToBoxAdapter(child: _filters(s)),
-                        _resultsList(),
-                      ],
+                    bucket: _bookmarks ? _bookmarkPositions : _positions,
+                    child: CallbackShortcuts(
+                      bindings: {
+                        const SingleActivator(LogicalKeyboardKey.keyF, control: true):
+                            _focusInput,
+                        const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
+                            _focusInput,
+                      },
+                      child: Focus(
+                        autofocus: !_search,
+                        skipTraversal: true,
+                        child: CustomScrollView(
+                          key: PageStorageKey((_mode, _bookmarks ? null : _index)),
+                          controller: _scroll,
+                          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                          slivers: [
+                            SliverToBoxAdapter(child: _filters(s)),
+                            _resultsList(),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
-                  if (_loading && !_search && _notes.isNotEmpty)
-                    const LinearProgressIndicator(),
+                  if (_loading && !_search && _batch.items != null)
+                    const LoadingBar(),
                 ],
               ),
             ),
@@ -642,7 +984,7 @@ class _NotebookPageState extends State<_NotebookPage> {
                       liveRegion: true,
                       child: Text(
                         s.savedMediaPage(
-                          _search ? _history.length + 1 : _offset ~/ _limit + 1,
+                          _search ? _history.length + 1 : _batch.offset ~/ _limit + 1,
                         ),
                       ),
                     ),

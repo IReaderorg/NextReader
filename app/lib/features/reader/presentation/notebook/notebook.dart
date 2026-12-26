@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../design/chapter_body.dart';
@@ -21,6 +22,8 @@ part 'page.dart';
 
 enum _NoteIssue {
   load,
+  bookmarks,
+  upgrade,
   query,
   search,
   copy,
@@ -30,6 +33,8 @@ enum _NoteIssue {
 
   String message(AppStrings labels) => switch (this) {
     _NoteIssue.load => labels.noteLoadFailed,
+    _NoteIssue.bookmarks => labels.noteBookmarkFailed,
+    _NoteIssue.upgrade => labels.noteIndexUpgrade,
     _NoteIssue.query => labels.noteQueryLength,
     _NoteIssue.search => labels.noteSearchFailed,
     _NoteIssue.copy => labels.noteCopyFailed,

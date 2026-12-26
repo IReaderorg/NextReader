@@ -1,0 +1,44 @@
+{
+  "noteIndex.noteIndexQuery": {
+    "en": "Search notes and highlights",
+    "es": "Buscar notas y subrayados",
+    "fa": "جست‌وجو در یادداشت‌ها و بخش‌های برجسته",
+    "ar": "البحث في الملاحظات والتظليلات"
+  },
+  "noteIndex.noteIndexNotesOnly": {
+    "en": "Notes only",
+    "es": "Solo notas",
+    "fa": "فقط یادداشت‌ها",
+    "ar": "الملاحظات فقط"
+  },
+  "noteIndex.noteIndexColor": {
+    "en": "Highlight color",
+    "es": "Color de resaltado",
+    "fa": "رنگ برجسته‌سازی",
+    "ar": "لون التظليل"
+  },
+  "noteIndex.noteIndexUpgrade": {
+    "en": "Update the server to search all notes and bookmarks.",
+    "es": "Actualiza el servidor para buscar en todas las notas y marcadores.",
+    "fa": "برای جست‌وجو در همهٔ یادداشت‌ها و نشانک‌ها، سرور را به‌روز کنید.",
+    "ar": "حدّث الخادم للبحث في جميع الملاحظات والإشارات المرجعية."
+  },
+  "noteIndex.noteBookmarkEmpty": {
+    "en": "No bookmarked chapters in this book.",
+    "es": "Este libro no tiene capítulos con marcador.",
+    "fa": "هیچ فصلی از این کتاب نشانک ندارد.",
+    "ar": "لا توجد فصول بإشارات مرجعية في هذا الكتاب."
+  },
+  "noteIndex.noteBookmarkFailed": {
+    "en": "Could not load bookmarks. Try again.",
+    "es": "No se pudieron cargar los marcadores. Inténtalo de nuevo.",
+    "fa": "نشانک‌ها بارگیری نشدند. دوباره تلاش کنید.",
+    "ar": "تعذّر تحميل الإشارات المرجعية. أعِد المحاولة."
+  },
+  "noteIndex.noteBookmarkOnline": {
+    "en": "Not saved offline",
+    "es": "Sin conexión no disponible",
+    "fa": "برای استفادهٔ آفلاین ذخیره نشده",
+    "ar": "غير محفوظ للقراءة دون اتصال"
+  }
+}
