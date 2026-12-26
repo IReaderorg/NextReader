@@ -9,7 +9,7 @@ use crate::domain::{
     Chapter, ReaderPosition, hex_digest,
     reading_rules::{
         ChapterImageLocation, ChapterImages, ChapterPreload, ChapterPreloadEntry, OpenedChapter,
-        PreparedChapter, TextRule, apply, apply_with_offsets,
+        PreparedChapter, RuleKind, TextRule, apply, apply_with_offsets,
     },
     valid_position_revision,
 };
@@ -28,9 +28,18 @@ struct Snapshot {
     manifest: Option<Manifest>,
 }
 
-fn snapshot(conn: &Connection, id: u32, index: u32) -> Result<Snapshot, String> {
-    let raw = chapter_in(conn, id, index)?;
-    let manifest = manifest_in(conn, id, index, &raw.text)?;
+fn snapshot(
+    conn: &Connection,
+    id: u32,
+    index: u32,
+    raw: Chapter,
+    check_images: bool,
+) -> Result<Snapshot, String> {
+    let manifest = if check_images {
+        manifest_in(conn, id, index, &raw.text)?
+    } else {
+        None
+    };
     if raw.text.is_empty() && manifest.is_none() {
         return Err(STORAGE.into());
     }
@@ -115,7 +124,7 @@ fn enter(
                 Some((snapshot, key)) if expected == key => snapshot,
                 _ => return Ok(None),
             },
-            None => snapshot(&tx, id, index)?,
+            None => snapshot(&tx, id, index, chapter_in(&tx, id, index)?, true)?,
         };
         // Keep the text readable even if we cannot authorize a later write.
         let position = position::current(&tx, id).ok();
@@ -157,12 +166,13 @@ fn candidate(
     id: u32,
     index: u32,
 ) -> Result<Option<(Snapshot, String)>, String> {
-    // Reject oversized text before copying a chapter. Image payloads stay
-    // in SQLite; manifest_in validates the revision over all image metadata.
+    // Read the bounded title and body with the identity fields. The image
+    // join proves when no manifest exists; validate every present set below.
     let seed = conn
-        .query_row(
+        .prepare_cached(
             "SELECT b.digest,b.link_revision,b.title,b.author,coalesce(l.source_id,''),
-                coalesce(l.book_url,''),coalesce(k.chapter_url,'')
+                coalesce(l.book_url,''),coalesce(k.chapter_url,''),
+                c.title,c.body,i.book_id IS NOT NULL
          FROM books b JOIN chapters c ON c.book_id=b.id AND c.ordinal=?2
          LEFT JOIN linked_books l ON l.book_id=b.id
          LEFT JOIN linked_chapters k ON k.book_id=b.id AND k.ordinal=c.ordinal
@@ -174,6 +184,9 @@ fn candidate(
            AND octet_length(coalesce(l.source_id,''))<=512
            AND octet_length(coalesce(l.book_url,''))<=8192
            AND octet_length(coalesce(k.chapter_url,''))<=8192",
+        )
+        .map_err(db_error)?
+        .query_row(
             params![id, index, PRELOAD_BYTES as u32],
             |row| {
                 let mut digest = Sha256::new()
@@ -186,15 +199,19 @@ fn candidate(
                 for column in 2..=6 {
                     field(&mut digest, row.get_ref(column)?.as_str()?.as_bytes());
                 }
-                Ok(digest)
+                // Preserve fallback to a normal open for unreadable chapter cells.
+                let raw = row
+                    .get(7)
+                    .and_then(|title| row.get(8).map(|text| Chapter { title, text }));
+                Ok((digest, raw, row.get::<_, bool>(9)?))
             },
         )
         .optional()
         .map_err(db_error)?;
-    let Some(mut digest) = seed else {
+    let Some((mut digest, Ok(raw), check_images)) = seed else {
         return Ok(None);
     };
-    let Ok(snapshot) = snapshot(conn, id, index) else {
+    let Ok(snapshot) = snapshot(conn, id, index, raw, check_images) else {
         // A bad manifest or unreadable text must take the normal open path.
         return Ok(None);
     };
@@ -226,21 +243,26 @@ fn prepare_chapter(
         rules,
         manifest,
     } = snapshot;
-    let mut offsets: Vec<_> = manifest
-        .as_ref()
-        .map(|m| {
-            m.images
-                .iter()
-                .map(|location| Some(location.text_offset as usize))
-                .collect()
-        })
-        .unwrap_or_default();
-    let display = if rules.is_empty() {
-        None
-    } else {
+    // Glossary terms participate in preload identity but never change the
+    // display. Only a display edit needs a second set of image boundaries.
+    let mut offsets = Vec::new();
+    let display = if rules
+        .iter()
+        .any(|rule| rule.enabled && rule.kind != RuleKind::Glossary)
+    {
+        if let Some(set) = &manifest {
+            offsets.extend(
+                set
+                    .images
+                    .iter()
+                    .map(|location| Some(location.text_offset as usize)),
+            );
+        }
         apply_with_offsets(&rules, id, &raw.text, false, &mut offsets)
             .ok()
             .filter(|text| text != &raw.text)
+    } else {
+        None
     };
     let images = manifest
         .map(|m| prepared_images(m, &raw.text, display.as_deref(), offsets))
@@ -275,10 +297,11 @@ fn prepared_images(
     let mut original = utf16(text);
     let mut prepared = display.map(utf16);
     let mut items = Vec::with_capacity(manifest.images.len());
-    for (location, marker) in manifest.images.into_iter().zip(offsets) {
+    let mut offsets = offsets.into_iter();
+    for location in manifest.images {
         let offset = original(location.text_offset as usize)?;
         let prepared_offset = match &mut prepared {
-            Some(advance) => marker.map(advance).transpose()?,
+            Some(advance) => offsets.next().ok_or(STORAGE)?.map(advance).transpose()?,
             None => Some(offset),
         };
         items.push(ChapterImageLocation {

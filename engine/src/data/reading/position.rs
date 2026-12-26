@@ -14,14 +14,17 @@ pub(super) fn current(conn: &Connection, id: u32) -> Result<ReaderPosition, Stri
     // Bind to identity, source replacement, current position, and the visit
     // affected by clearing history. Do not copy headings, content or URLs.
     let position = conn
-        .query_row(
+        .prepare_cached(
             "SELECT b.digest,b.link_revision,b.chapter_count,b.chapter,b.progress,b.last_read,
                 c.visited_at,c.was_read
          FROM books b JOIN chapters c ON c.book_id=b.id AND c.ordinal=b.chapter
          WHERE b.id=? AND length(b.digest)=32",
+        )
+        .map_err(storage)?
+        .query_row(
             [id],
             |row| {
-                let digest: Vec<u8> = row.get(0)?;
+                let digest = row.get_ref(0)?.as_blob()?;
                 let link_revision: u32 = row.get(1)?;
                 let chapter_count = row.get(2)?;
                 let chapter: u32 = row.get(3)?;
