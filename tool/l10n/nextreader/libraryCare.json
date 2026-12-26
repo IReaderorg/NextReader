@@ -1,4 +1,10 @@
 {
+  "libraryCare.libraryCareOwnedBadges": {
+    "en": "Owned badges",
+    "es": "Insignias en propiedad",
+    "fa": "نشان‌های من",
+    "ar": "الشارات المملوكة"
+  },
   "libraryCare.libraryCareTrackerLastKnown": {
     "en": "Last known tracker values",
     "es": "Últimos valores conocidos del servicio",

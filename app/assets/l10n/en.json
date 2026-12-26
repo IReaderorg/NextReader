@@ -2095,6 +2095,7 @@
   "leaderboardExtra.badges": "Badges owned",
   "leaderboardExtra.rarity": "Highest badge rarity",
   "leaderboardExtra.unranked": "Your rank is unavailable.",
+  "libraryCare.libraryCareOwnedBadges": "Owned badges",
   "libraryCare.libraryCareTrackerLastKnown": "Last known tracker values",
   "libraryCare.libraryCareTrackerRestore": "Restore last known tracker values",
   "libraryCare.libraryCareTrackerUnsupported": "This tracker cannot accept the saved status. Choose a supported status.",

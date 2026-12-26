@@ -1,6 +1,11 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCareOwnedBadges => _text(
+    'libraryCare.libraryCareOwnedBadges',
+    'Owned badges',
+  );
+
   String get libraryCareTrackerLastKnown => _text(
     'libraryCare.libraryCareTrackerLastKnown',
     'Last known tracker values',

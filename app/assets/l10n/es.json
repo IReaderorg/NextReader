@@ -2095,6 +2095,7 @@
   "leaderboardExtra.badges": "Insignias obtenidas",
   "leaderboardExtra.rarity": "Mayor rareza de insignia",
   "leaderboardExtra.unranked": "Tu puesto no está disponible.",
+  "libraryCare.libraryCareOwnedBadges": "Insignias en propiedad",
   "libraryCare.libraryCareTrackerLastKnown": "Últimos valores conocidos del servicio",
   "libraryCare.libraryCareTrackerRestore": "Restaurar los últimos valores conocidos del servicio",
   "libraryCare.libraryCareTrackerUnsupported": "Este servicio no admite el estado guardado. Elige un estado compatible.",
