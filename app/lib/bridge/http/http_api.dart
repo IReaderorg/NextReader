@@ -35,6 +35,37 @@ final class HttpApiClient {
 
   final String baseUrl;
   final http.Client _client;
+  bool _documents = false;
+  static const _documentMethods = {
+    'import_upload',
+    'restore_backup_preview_upload',
+    'restore_backup_checked_upload',
+    'recover_legacy_preview_upload',
+    'recover_legacy_checked_upload',
+    'storage_clear_books_upload',
+  };
+
+  static Uint8List _frame(
+    String method,
+    Map<String, dynamic> params,
+    List<int> bytes,
+  ) {
+    final fields = Map<String, dynamic>.of(params)..remove('data');
+    final metadata = utf8.encode(
+      jsonEncode({'method': method, 'params': fields}),
+    );
+    if (metadata.length > 16 * 1024) throw const RpcFailure('transfer.limit');
+    if (bytes is! Uint8List && bytes.any((byte) => byte < 0 || byte > 255)) {
+      throw const RpcFailure('transfer.invalid');
+    }
+    // Allocate the raw request once. The document never enters JSON.
+    final start = 4 + metadata.length;
+    final frame = Uint8List(start + bytes.length);
+    ByteData.sublistView(frame).setUint32(0, metadata.length, Endian.big);
+    frame.setRange(4, start, metadata);
+    frame.setRange(start, frame.length, bytes);
+    return frame;
+  }
 
   String? get _paperOrigin {
     final uri = Uri.tryParse(baseUrl);
@@ -62,18 +93,46 @@ final class HttpApiClient {
     if (paper && _paperOrigin == null) {
       throw const RpcFailure('paper.unavailable');
     }
+    final data = params['data'];
+    final document = data is List<int> && _documentMethods.contains(method)
+        ? data
+        : null;
+    final raw = _documents && document != null && document.length > 256 * 1024
+        ? document
+        : null;
+    bool advertised = false;
     final int status;
     final Uint8List body;
     try {
       final request = http.Request('POST', Uri.parse('$baseUrl/rpc'))
-        ..followRedirects = !paper
-        ..headers['content-type'] = 'application/json'
-        ..body = jsonEncode({'method': method, 'params': params});
+        ..followRedirects = !paper && raw == null;
+      if (raw != null) {
+        request
+          ..headers['content-type'] = 'application/vnd.nextreader.document.v1'
+          ..bodyBytes = _frame(method, params, raw);
+      } else {
+        final payload = document == null
+            ? params
+            : (Map<String, dynamic>.of(params)..['data'] = _b64(document));
+        request
+          ..headers['content-type'] = 'application/json'
+          ..body = jsonEncode({'method': method, 'params': payload});
+      }
+      // The write may already have reached the server. Never replay it
+      // using another encoding, including after a redirect or disconnect.
       final response = await _client.send(request);
       status = response.statusCode;
-      if (paper && status >= 300 && status < 400) {
+      if ((paper || raw != null) && status >= 300 && status < 400) {
         await response.stream.listen(null).cancel();
+        if (raw != null) throw const RpcFailure('transfer.redirect');
         throw const RpcFailure('paper.unavailable');
+      }
+      if (!_documents && raw == null && status >= 200 && status < 300) {
+        advertised = response.headers.entries.any(
+          (header) =>
+              header.key.toLowerCase() == 'nextreader-document' &&
+              header.value.trim() == '1',
+        );
       }
       body = paper
           ? await readBoundedBytes(
@@ -86,6 +145,10 @@ final class HttpApiClient {
       rethrow;
     } catch (error) {
       if (paper) throw const RpcFailure('paper.unavailable');
+      if (raw != null) {
+        // A transport exception can include request details.
+        throw RpcFailure('Cannot reach the Omnira server at $baseUrl.');
+      }
       throw RpcFailure(
         'Cannot reach the Omnira server at $baseUrl: $error',
       );
@@ -107,7 +170,10 @@ final class HttpApiClient {
           // A diagnostic observer must never change the request outcome.
         }
       }
-      if (decoded['ok'] == true) return decoded['result'];
+      if (decoded['ok'] == true) {
+        if (advertised) _documents = true;
+        return decoded['result'];
+      }
       final message = decoded['error'];
       if (message is String && message.isNotEmpty) throw RpcFailure(message);
     }
@@ -201,7 +267,7 @@ Future<BookSummary> importUpload({
 }) async => _one(
   await httpApiClient.call('import_upload', {
     'name': name,
-    'data': _b64(bytes),
+    'data': bytes,
   }),
   BookSummary.fromJson,
 );
@@ -718,7 +784,7 @@ Future<RestorePreview> restoreBackupPreviewUpload({
 }) async => _one(
   await httpApiClient.call('restore_backup_preview_upload', {
     'name': name,
-    'data': _b64(bytes),
+    'data': bytes,
   }),
   RestorePreview.fromJson,
 );
@@ -731,7 +797,7 @@ Future<RestoreReport> restoreBackupCheckedUpload({
 }) async => _one(
   await httpApiClient.call('restore_backup_checked_upload', {
     'name': name,
-    'data': _b64(bytes),
+    'data': bytes,
     'previewId': previewId,
   }),
   RestoreReport.fromJson,
@@ -764,7 +830,7 @@ Future<LegacyRecoveryReview> recoverLegacyPreviewUpload({
 }) async => _one(
   await httpApiClient.call('recover_legacy_preview_upload', {
     'name': name,
-    'data': _b64(bytes),
+    'data': bytes,
   }),
   LegacyRecoveryReview.fromJson,
 );
@@ -777,7 +843,7 @@ Future<LegacyRecoveryReview> recoverLegacyCheckedUpload({
 }) async => _one(
   await httpApiClient.call('recover_legacy_checked_upload', {
     'name': name,
-    'data': _b64(bytes),
+    'data': bytes,
     'previewId': previewId,
   }),
   LegacyRecoveryReview.fromJson,
@@ -1001,7 +1067,7 @@ Future<LibraryClearReview> storageClearBooksUpload({
 }) async => _one(
   await httpApiClient.call('storage_clear_books_upload', {
     'name': name,
-    'data': _b64(bytes),
+    'data': bytes,
     'previewId': previewId,
   }),
   LibraryClearReview.fromJson,

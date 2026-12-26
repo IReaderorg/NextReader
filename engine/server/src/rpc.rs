@@ -12,6 +12,7 @@ pub use terminal::{terminal, terminal_with_cancel, transfer};
 mod tracking;
 mod translation;
 mod upload;
+pub(crate) use upload::dispatch_document;
 
 use crate::ServerState;
 use crate::challenge::{ChallengeRequest, ChallengeSolver, SolvedChallenge, parse_challenge};
@@ -181,6 +182,11 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         Value::Object(map) => map,
         _ => return Err("'params' must be an object".into()),
     };
+    if method.ends_with("_upload")
+        && let Some(document) = upload::Document::parse(method, params)?
+    {
+        return document.json(state, params);
+    }
     let db = || state.db_path();
     let dir = || state.sources_dir();
 
@@ -211,7 +217,6 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 string(params, "title")?,
             )?)
         }
-        "import_upload" => upload::import(state, params),
         "cloud_load"
         | "personal_sync_status"
         | "personal_sync_configure"
@@ -623,43 +628,28 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 encode(api::restore_backup(db(), path, apply)?)
             }
         }
-        "restore_backup_upload" => upload::restore_upload(
-            state,
-            params,
-            upload::RestoreMode::Legacy(bool_of(params, "apply")?),
-        ),
+        "restore_backup_upload" => {
+            upload::Document::Restore(upload::RestoreMode::Legacy(bool_of(params, "apply")?))
+                .json(state, params)
+        }
         "restore_backup_preview" => upload::restore_path(
             state,
             Path::new(&string(params, "path")?),
             upload::RestoreMode::Preview,
         ),
-        "restore_backup_preview_upload" => {
-            upload::restore_upload(state, params, upload::RestoreMode::Preview)
-        }
         "restore_backup_checked" => upload::restore_path(
             state,
             Path::new(&string(params, "path")?),
             upload::RestoreMode::checked(params)?,
         ),
-        "restore_backup_checked_upload" => {
-            upload::restore_upload(state, params, upload::RestoreMode::checked(params)?)
-        }
         "recover_legacy_preview" => upload::restore_path(
             state,
             Path::new(&string(params, "path")?),
             upload::RestoreMode::RecoveryPreview,
         ),
-        "recover_legacy_preview_upload" => {
-            upload::restore_upload(state, params, upload::RestoreMode::RecoveryPreview)
-        }
         "recover_legacy_checked" => upload::restore_path(
             state,
             Path::new(&string(params, "path")?),
-            upload::RestoreMode::recovery_checked(params)?,
-        ),
-        "recover_legacy_checked_upload" => upload::restore_upload(
-            state,
-            params,
             upload::RestoreMode::recovery_checked(params)?,
         ),
         "backup_library" => {
@@ -1182,7 +1172,6 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 opt_string(params, "previewId")?,
             )?)
         }
-        "storage_clear_books_upload" => upload::clear_books(state, params),
         "storage_all_preview" => {
             let _guard = collection_lock(state)?;
             encode(api::storage_all_preview(db())?)

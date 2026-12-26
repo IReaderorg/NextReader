@@ -126,8 +126,20 @@ The test uses temporary OpenSSL certificates and a disposable library.
 `{"ok": true, "result": ...}` or `{"ok": false, "error": "..."}`. Method names
 are the snake_case names of `nextreader_engine::api`; the server injects the
 database path and WASM sources directory, and encodes `Vec<u8>` values as
-base64. Two extra methods exist for browser uploads: `import_upload`
-(`name`, `data`) and `restore_backup_upload` (`name`, `data`, `apply`).
+base64. Browser uploads send the selected name and bytes. A file name
+never authorizes a path on the server.
+
+After a successful JSON response with `NextReader-Document: 1`, the browser
+can send files larger than 256 KiB to the same endpoint using
+`application/vnd.nextreader.document.v1`. A four-byte big-endian length
+precedes up to 16 KiB of UTF-8 JSON with `method` and `params` (without
+`data`), then the original bytes. This covers book imports, reviewed backup
+and recovery operations, and the backup required to clear books. The server
+streams into a temporary file before invoking the same reader operations.
+The browser still holds the selected bytes and a request buffer. Smaller
+files, older servers and legacy restore calls keep JSON. A failed transfer
+never triggers an automatic second write.
+
 Server-backed platform methods (`vault_read`, `vault_replace`,
 `storage_backup_dir`, `storage_write_backup`, `font_save`, `font_read`,
 `font_collect`, `prefs_get_all`, `prefs_set`, `prefs_remove`, `prefs_clear`,

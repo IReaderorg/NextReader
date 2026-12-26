@@ -1,5 +1,6 @@
-//! Minimal HTTP/1.1 server: static web build + JSON RPC endpoint.
+//! HTTP/1.1 server for the web reader, JSON RPC and bounded document transfers.
 
+mod document;
 mod update;
 mod web_gzip;
 
@@ -116,6 +117,7 @@ pub(super) fn exchange(
         if !expectation.eq_ignore_ascii_case("100-continue")
             || request.method != "POST"
             || request.path != "/rpc"
+            || headers.document_upload()
         {
             return write_response(
                 &mut stream,
@@ -142,6 +144,13 @@ pub(super) fn exchange(
         }
         write!(stream, "\r\n")?;
         stream.flush()?;
+    }
+    // Authorization and connection deadlines also apply to this framing.
+    // The bytes already read with the headers belong to the same body.
+    if request.method == "POST" && request.path == "/rpc" && headers.document_upload() {
+        let response = document::receive(state, &headers, &request.body, &mut stream);
+        write_response(&mut stream, &response, false, origin)?;
+        return stream.flush();
     }
     if let Err(message) = read_body(&mut stream, &headers, &mut request.body) {
         return write_response(
@@ -316,7 +325,7 @@ fn route_post(state: &ServerState, request: Request, socket: &TcpStream) -> Resp
     } else {
         Trace::start(&state.config.data_dir, None, Layer::Http, method)
     };
-    let mut response = trace_scope::during(trace.as_ref(), || {
+    rpc_response(trace, method, request_bytes, || {
         if terminal {
             let cancelled = || {
                 matches!(
@@ -331,7 +340,16 @@ fn route_post(state: &ServerState, request: Request, socket: &TcpStream) -> Resp
         } else {
             rpc::envelope(state, method, params)
         }
-    });
+    })
+}
+
+fn rpc_response(
+    trace: Option<Trace>,
+    method: &str,
+    request_bytes: u64,
+    operation: impl FnOnce() -> Value,
+) -> Response {
+    let mut response = trace_scope::during(trace.as_ref(), operation);
     let Some(trace) = trace else {
         return Response::json(200, "OK", response);
     };
@@ -469,15 +487,23 @@ fn write_response(
         format!(
             "Access-Control-Allow-Origin: {value}\r\n\
              Access-Control-Allow-Headers: content-type\r\n\
+             Access-Control-Expose-Headers: NextReader-Document\r\n\
              Access-Control-Allow-Methods: GET, HEAD, POST, OPTIONS\r\n"
         )
     } else {
         String::new()
     };
+    // Advertise the optional representation without an extra negotiation
+    // request. Older web clients continue to send JSON to the same endpoint.
+    let upload = if response.status == 200 && response.content_type.starts_with("application/json") {
+        "NextReader-Document: 1\r\n"
+    } else {
+        ""
+    };
     let head = format!(
         "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\n\
          Connection: close\r\n{}X-Content-Type-Options: nosniff\r\n\
-         X-Frame-Options: SAMEORIGIN\r\n{cors}Cache-Control: no-store\r\n\r\n",
+         X-Frame-Options: SAMEORIGIN\r\n{cors}{upload}Cache-Control: no-store\r\n\r\n",
         response.status,
         response.reason,
         response.content_type,

@@ -121,6 +121,14 @@ impl Headers {
         Ok(headers)
     }
 
+    /// A binary document is a distinct, non-simple RPC content type. Do
+    /// not accept parameters or content-type lists for this framing.
+    pub(super) fn document_upload(&self) -> bool {
+        self.content_type.as_deref().is_some_and(|value| {
+            value.eq_ignore_ascii_case("application/vnd.nextreader.document.v1")
+        })
+    }
+
     pub fn authorize<'a>(
         &self,
         local: SocketAddr,
@@ -191,6 +199,7 @@ impl Headers {
         }
         if method == "POST"
             && path == "/rpc"
+            && !self.document_upload()
             && !self
                 .content_type
                 .as_deref()

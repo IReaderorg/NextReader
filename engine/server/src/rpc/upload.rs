@@ -1,5 +1,5 @@
-//! Browser uploads are a bounded JSON transport. Decode each payload into
-//! an anonymous handle. The supplied name is document metadata only.
+//! Stage browser documents in anonymous handles before acquiring a library
+//! lock. The supplied name is metadata only, never a path on the server.
 use super::{
     BASE64, ServerState, collection_lock, encode, invalid, lock, transfer::archive_error, value,
 };
@@ -16,6 +16,7 @@ use std::{
 };
 
 const BAD_DATA: &str = "parameter 'data' is not valid base64";
+const INVALID: &str = "transfer.invalid";
 const LIMIT: &str = "transfer.limit";
 const STORAGE: &str = "transfer.storage";
 
@@ -48,49 +49,145 @@ fn decode(data: &str, limit: u64) -> Result<File, String> {
     if data.is_empty() || !data.len().is_multiple_of(4) {
         return Err(BAD_DATA.into());
     }
+    stage(DecoderReader::new(data.as_bytes(), &BASE64), limit, None)
+}
+
+fn stage(source: impl Read, limit: u64, length: Option<u64>) -> Result<File, String> {
+    let bound = length.unwrap_or(limit);
+    if bound > limit {
+        return Err(LIMIT.into());
+    }
+    if length == Some(0) {
+        return Err(INVALID.into());
+    }
+    // Both readers end at the document boundary. Allow one extra byte to
+    // detect an overlong frame or an oversized final block of base64.
+    let mut source = source.take(bound + 1);
     let mut file = tempfile::tempfile().map_err(|_| STORAGE)?;
-    let mut source = DecoderReader::new(data.as_bytes(), &BASE64).take(limit + 1);
     let bytes = io::copy(&mut source, &mut file).map_err(|error| match error.kind() {
-        io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => BAD_DATA,
+        io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => {
+            if length.is_some() { INVALID } else { BAD_DATA }
+        }
+        io::ErrorKind::ConnectionAborted | io::ErrorKind::ConnectionReset if length.is_some() => {
+            INVALID
+        }
         _ => STORAGE,
     })?;
     if bytes > limit {
         return Err(LIMIT.into());
     }
+    if length.is_some_and(|expected| bytes != expected) {
+        return Err(INVALID.into());
+    }
     file.rewind().map_err(|_| STORAGE)?;
     Ok(file)
 }
 
-fn payload(params: &Map<String, Value>, limit: u64) -> Result<File, String> {
-    let text = value(params, "data")?
-        .as_str()
-        .ok_or_else(|| invalid("data"))?;
-    decode(text, limit)
+pub(super) enum Document<'a> {
+    Import,
+    Restore(RestoreMode<'a>),
+    ClearBooks,
 }
 
-pub(super) fn import(state: &ServerState, params: &Map<String, Value>) -> Result<Value, String> {
+impl<'a> Document<'a> {
+    // This is the complete allowlist for framed documents. Legacy apply is
+    // constructed only by the existing JSON route, outside this parser.
+    pub(super) fn parse(
+        method: &str,
+        params: &'a Map<String, Value>,
+    ) -> Result<Option<Self>, String> {
+        Ok(Some(match method {
+            "import_upload" => Self::Import,
+            "restore_backup_preview_upload" => Self::Restore(RestoreMode::Preview),
+            "restore_backup_checked_upload" => Self::Restore(RestoreMode::checked(params)?),
+            "recover_legacy_preview_upload" => Self::Restore(RestoreMode::RecoveryPreview),
+            "recover_legacy_checked_upload" => Self::Restore(RestoreMode::recovery_checked(params)?),
+            "storage_clear_books_upload" => Self::ClearBooks,
+            _ => return Ok(None),
+        }))
+    }
+
+    pub(super) fn json(
+        self,
+        state: &ServerState,
+        params: &Map<String, Value>,
+    ) -> Result<Value, String> {
+        self.execute(state, params, |limit| {
+            let text = value(params, "data")?
+                .as_str()
+                .ok_or_else(|| invalid("data"))?;
+            decode(text, limit)
+        })
+    }
+
+    fn execute(
+        self,
+        state: &ServerState,
+        params: &Map<String, Value>,
+        open: impl FnOnce(u64) -> Result<File, String>,
+    ) -> Result<Value, String> {
+        match self {
+            Self::Import => import(state, params, open),
+            Self::Restore(mode) => restore_upload(state, params, mode, open),
+            Self::ClearBooks => clear_books(state, params, open),
+        }
+    }
+}
+
+/// The authenticated HTTP owner supplies a reader bounded to this frame's
+/// raw bytes. Do not forward arbitrary methods or params to JSON dispatch.
+pub(crate) fn dispatch_document(
+    state: &ServerState,
+    method: &str,
+    params: &Value,
+    reader: &mut dyn Read,
+    length: u64,
+) -> Result<Value, String> {
+    let params = params.as_object().ok_or(INVALID)?;
+    let document = Document::parse(method, params)?.ok_or(INVALID)?;
+    let permits_review = matches!(
+        &document,
+        Document::ClearBooks
+            | Document::Restore(RestoreMode::Checked(_) | RestoreMode::RecoveryChecked(_))
+    );
+    if params.keys().any(|key| match key.as_str() {
+        "name" => false,
+        "previewId" => !permits_review,
+        _ => true,
+    }) {
+        return Err(INVALID.into());
+    }
+    document.execute(state, params, |limit| stage(reader, limit, Some(length)))
+}
+
+fn import(
+    state: &ServerState,
+    params: &Map<String, Value>,
+    open: impl FnOnce(u64) -> Result<File, String>,
+) -> Result<Value, String> {
     let path = name(params, "book.epub")?;
     let extension = path
         .extension()
         .and_then(|ext| ext.to_str())
         .unwrap_or_default()
         .to_ascii_lowercase();
-    let file = payload(params, local::import_limit(&extension)?)?;
+    let file = open(local::import_limit(&extension)?)?;
     let book = local::load_import_file(file, path)?;
     let _guard = lock(&state.db_lock);
     encode(local::save_import(&state.db_path(), book).map_err(archive_error)?)
 }
 
 /// A browser upload never supplies a path on the server.
-pub(super) fn clear_books(
+fn clear_books(
     state: &ServerState,
     params: &Map<String, Value>,
+    open: impl FnOnce(u64) -> Result<File, String>,
 ) -> Result<Value, String> {
     if restore::legacy_path(name(params, "backup.nrb")?) {
         return Err("libraryClear.backup".into());
     }
     let preview = super::opt_string(params, "previewId")?;
-    let file = payload(params, backup::MAX_FILE as u64).map_err(|error| {
+    let file = open(backup::MAX_FILE as u64).map_err(|error| {
         if error == LIMIT {
             "libraryClear.limit"
         } else {
@@ -158,10 +255,11 @@ pub(super) fn restore_path(
     restore(state, file, old, mode)
 }
 
-pub(super) fn restore_upload(
+fn restore_upload(
     state: &ServerState,
     params: &Map<String, Value>,
     mode: RestoreMode<'_>,
+    open: impl FnOnce(u64) -> Result<File, String>,
 ) -> Result<Value, String> {
     let path = name(params, "backup.nrb").map_err(|error| mode.upload_error(error))?;
     let old = restore::legacy_path(path);
@@ -171,7 +269,7 @@ pub(super) fn restore_upload(
     } else {
         backup::MAX_FILE
     };
-    let file = payload(params, limit as u64).map_err(|error| mode.upload_error(error))?;
+    let file = open(limit as u64).map_err(|error| mode.upload_error(error))?;
     restore(state, file, old, mode)
 }
 
