@@ -146,6 +146,18 @@ class ReaderPage extends StatefulWidget {
   State<ReaderPage> createState() => _ReaderPageState();
 }
 
+// The book owns the reviewed revision. Individual chapter viewers can come
+// and go without re-reading it or committing their temporary controls.
+class _BookLayoutSession {
+  _BookLayoutSession(this.owner);
+  final (Record, Record) owner;
+  bool requested = false, ready = false, saving = false;
+  bool localOnly = false;
+  int edits = 0;
+  ImageBookLayoutState? review;
+  ImageBookLayout? choice;
+}
+
 class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   late int index = widget.start;
   late final scroll = _ReaderScroll(
@@ -203,6 +215,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   var _imageViewer = GlobalKey<ImageChapterViewerState>();
   bool _imagePreview = false;
   double? _previewPosition;
+  int? _previewPage;
+  late _BookLayoutSession _layouts = _BookLayoutSession(_layoutOwner);
   bool get _hasImages => _images?.items.isNotEmpty == true;
   bool get _viewingImages =>
       _hasImages && (_imagePreview || original?.text.isEmpty == true);
@@ -534,6 +548,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   void _syncDisplay() {
     final active = _displayActive;
+    _syncBookLayout(active);
     if (!active) _openingSavedFind = null;
     _stream.currentState?.syncActivity();
     _syncOfflinePreload();
@@ -864,6 +879,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       // translation is still tied to the same raw chapter.
       _displayTranslation(_showSaved);
     });
+    _syncBookLayout(_displayActive);
   }
 
   // Retry a local edition without reopening the route, fetching a chapter
@@ -1550,6 +1566,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _pages.value = null;
       _spoken = null;
       _timedText = null;
+      _previewPage = null;
       _previewPosition = null;
       _focus = notebook;
       _imagePreview = false;
@@ -1745,6 +1762,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _pager = GlobalKey<PagedChapterState>();
       _imageViewer = GlobalKey<ImageChapterViewerState>();
       _imagePreview = false;
+      _previewPage = null;
       _previewPosition = null;
       fraction = target == _resume.chapter ? _resume.progress : 0;
       index = target;
@@ -1971,6 +1989,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       unawaited(_save());
       setState(() {
         index = section.index;
+        _previewPage = null;
         _previewPosition = null;
         _setTranslation(null);
         original = section.original;
@@ -2228,7 +2247,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   void _horizontal(bool right) {
     if (!_acceptsInput) return;
     if (_viewingImages) {
-      final forward = right != (widget.settings.imageReadingMode == 'rtl');
+      final forward = right != (_imageMode == 'rtl');
       _move(forward ? ReadingAction.forward : ReadingAction.backward);
     } else if (_paged) {
       _move(right ? ReadingAction.forward : ReadingAction.backward);
@@ -2798,7 +2817,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   void _setImagePreview(bool show) {
     if (closing || !_hasImages || original?.text.isNotEmpty != true) return;
     _auto.stop();
-    if (show && _previewPosition == null) {
+    if (show && _previewPosition == null && _previewPage == null) {
       final items = _images!.items;
       final offset = (fraction * original!.text.length).round();
       var nearest = 0;
@@ -2808,12 +2827,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           nearest = i;
         }
       }
-      _previewPosition = items.length == 1
-          ? 0
-          : nearest /
-              (widget.settings.imageReadingMode == 'webtoon'
-                  ? items.length
-                  : items.length - 1);
+      // Paged and strip fractions use different denominators. A book-level
+      // layout may still be loading when the preview is first requested.
+      _previewPage = nearest;
     }
     setState(() {
       _imagePreview = show;
@@ -2838,10 +2854,132 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     );
   }
 
+  (Record, Record) get _layoutOwner => (
+    (ObjectKey(widget.library), widget.book.id, widget.settings.incognito),
+    (ObjectKey(_security), _security?.coverSession,
+        _security?.session.adultLocked, _security?.sealed),
+  );
+
+  bool get _layoutAccess => widget.library is BookImageLayouts &&
+      widget.library is ChapterImageReader && !widget.settings.incognito &&
+      _security?.sealed == false;
+
+  String get _imageMode => _layouts.choice?.mode ?? widget.settings.imageReadingMode;
+
+  void _syncBookLayout(bool active) {
+    final owner = _layoutOwner;
+    if (_layouts.owner != owner) {
+      final previous = _layouts;
+      _layouts = _BookLayoutSession(owner);
+      // Retire the revision immediately on lock. Keep the mounted viewport
+      // stable while unlocking the same book, never across privacy modes.
+      if (previous.owner.$1 == owner.$1 && _imageViewer.currentState != null) {
+        _layouts.choice = previous.choice;
+      }
+    }
+    if (!active || !_hasImages || !_layoutAccess || _layouts.requested) return;
+    _layouts.requested = true;
+    unawaited(_loadBookLayout(_layouts, widget.library as BookImageLayouts));
+  }
+
+  Future<void> _loadBookLayout(_BookLayoutSession session, BookImageLayouts library) async {
+    final id = widget.book.id;
+    final mode = widget.settings.imageReadingMode;
+    ImageBookLayoutState? review;
+    try {
+      review = await library.imageBookLayout(id);
+    } catch (_) {
+      // Failure is not proof that no override exists. Never route a change
+      // to global preferences just because the local review failed.
+      session.localOnly = true;
+    }
+    if (!mounted || closing || !identical(session, _layouts) ||
+        session.owner != _layoutOwner || !_layoutAccess) return;
+    final snapshot = review;
+    void accept() {
+      session.ready = true;
+      if (snapshot == null) return;
+      session.localOnly = true;
+      if (snapshot.revision.isEmpty) return;
+      session.review = snapshot;
+      if (session.edits == 0 && mode == widget.settings.imageReadingMode) {
+        session.choice = snapshot.layout;
+      }
+    }
+    // Inline illustrations share this book-wide snapshot, but completing
+    // the read must not rebuild prose or move its reading position.
+    if (_viewingImages) {
+      setState(accept);
+    } else {
+      accept();
+    }
+  }
+
+  Future<void> _saveBookLayout(
+    _BookLayoutSession session,
+    ImageBookLayout? choice,
+    bool Function() currentView,
+  ) async {
+    final review = session.review;
+    if (session.saving || review == null || !_layoutAccess ||
+        (choice == null && review.layout == null)) return;
+    final library = widget.library as BookImageLayouts;
+    final id = widget.book.id;
+    final edits = session.edits;
+    final viewer = _imageViewer.currentState;
+    final mode = _imageMode;
+    bool current() => currentView() && identical(session, _layouts) &&
+        viewer != null && identical(viewer, _imageViewer.currentState) && mode == _imageMode &&
+        session.owner == _layoutOwner && _layoutAccess && edits == session.edits &&
+        session.review == review && !_drawerOpen && _readerRoute?.isCurrent == true &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (!current()) return;
+    setState(() => session.saving = true);
+    try {
+      final saved = await library.saveImageBookLayout(
+        id, review.revision, choice, current: current,
+      );
+      if (!current()) return;
+      if (saved.revision.isEmpty || saved.layout != choice) {
+        throw ImageLayoutIssue.stale;
+      }
+      session.review = saved;
+      session.choice = saved.layout;
+      final labels = context.l10n;
+      notify(context, choice == null
+          ? labels.readingFlowLayoutReset
+          : labels.readingFlowLayoutSaved);
+    } catch (issue) {
+      if (!current()) return;
+      final stale = issue == ImageLayoutIssue.stale;
+      // Never replay a rejected choice against another device's revision.
+      if (stale || issue == ImageLayoutIssue.unavailable) session.review = null;
+      final labels = context.l10n;
+      notify(context, stale
+          ? labels.readingFlowLayoutChanged
+          : labels.readingFlowLayoutFailed);
+    } finally {
+      if (mounted && identical(session, _layouts)) {
+        setState(() => session.saving = false);
+      }
+    }
+  }
+
   Widget _imageContent(bool last) {
     final revision = generation;
     final settings = widget.settings;
+    final layouts = _layouts;
+    if (_layoutAccess && !layouts.ready && _imageViewer.currentState == null) {
+      return const Center(child: LoadingSpinner());
+    }
+    final mode = _imageMode;
+    final controlled = settings.incognito || layouts.choice != null ||
+        layouts.localOnly || (_layoutAccess && !layouts.ready);
     final pictures = _pictures(_images!, index, prepared: false);
+    final count = pictures.images.items.length;
+    final preview = _previewPosition ?? (count < 2
+        ? 0.0
+        : (_previewPage ?? 0) / (mode == 'webtoon' ? count : count - 1));
     final local = pictures.reader;
     final owns = _editionGuard();
     final onPageTool = local == null || !widget.book.isLocal ||
@@ -2865,16 +3003,33 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         revision == generation &&
         !closing &&
         _viewingImages &&
+        identical(layouts, _layouts) &&
+        identical(_images, pictures.images) &&
         _security?.sealed != true;
+    bool layoutCurrent() => current() && owns() && layouts.owner == _layoutOwner;
+    void choose(ImageBookLayout layout) {
+      if (!layoutCurrent() || layout == layouts.choice) return;
+      setState(() {
+        layouts.edits++;
+        layouts.choice = layout;
+      });
+    }
     return LayoutBuilder(
       builder: (context, box) => ImageChapterViewer(
         key: _imageViewer,
         pictures: pictures,
         onPageTool: onPageTool,
         size: box.biggest,
-        mode: settings.imageReadingMode,
+        mode: mode,
+        bookLayout: layouts.choice,
+        onLayoutChanged: controlled ? choose : null,
+        hasSavedLayout: layouts.review?.layout != null,
+        savingLayout: layouts.saving,
+        onSaveLayout: _layoutAccess && layouts.review != null
+            ? (choice) => unawaited(_saveBookLayout(layouts, choice, layoutCurrent))
+            : null,
         options: settings.readerOptions,
-        initialFraction: _imagePreview ? _previewPosition ?? 0 : fraction,
+        initialFraction: _imagePreview ? preview : fraction,
         chrome: chrome,
         firstChapter: index == 0,
         lastChapter: last,
@@ -2882,10 +3037,21 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         onAction: _move,
         onChapters: () => _scaffold.currentState?.openDrawer(),
         onSettings: _showPreferences,
-        onMode: (mode) {
-          if (!current() || mode == settings.imageReadingMode) return;
+        onMode: (next) {
+          if (!layoutCurrent() || next == _imageMode) return;
+          if (controlled) {
+            final layout = layouts.choice;
+            choose((
+              mode: next,
+              fit: layout?.fit ?? 'contain',
+              paired: layout?.paired ?? false,
+              cover: layout?.cover ?? true,
+              wide: layout?.wide ?? false,
+            ));
+            return;
+          }
           unawaited(
-            savePreference(context, () => settings.saveImageReadingMode(mode)),
+            savePreference(context, () => settings.saveImageReadingMode(next)),
           );
         },
         onProgress: (next) {

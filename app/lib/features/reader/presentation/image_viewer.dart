@@ -11,6 +11,7 @@ import 'package:nextreader/design/reading_bottom_bar.dart';
 import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
+import '../../library/domain/library.dart' show ImageBookLayout;
 import '../domain/reader_options.dart';
 import 'chapter_illustrations.dart';
 
@@ -211,6 +212,11 @@ class ImageChapterViewer extends StatefulWidget {
     this.onSettings,
     this.onPageTool,
     this.followSource,
+    this.bookLayout,
+    this.onLayoutChanged,
+    this.onSaveLayout,
+    this.hasSavedLayout = false,
+    this.savingLayout = false,
   });
 
   final ChapterIllustrations pictures;
@@ -227,6 +233,10 @@ class ImageChapterViewer extends StatefulWidget {
   /// The zero-based image ordinal within this chapter, never a spread index.
   final Future<void> Function(int page)? onPageTool;
   final bool? followSource;
+  final ImageBookLayout? bookLayout;
+  final ValueChanged<ImageBookLayout>? onLayoutChanged;
+  final ValueChanged<ImageBookLayout?>? onSaveLayout;
+  final bool hasSavedLayout, savingLayout;
 
   @override
   State<ImageChapterViewer> createState() => ImageChapterViewerState();
@@ -246,6 +256,29 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   bool _missingSizes = false;
   _WideSpreads? _layout;
   _PageFit _fit = _PageFit.contain;
+  ImageBookLayout get _currentLayout => (
+    mode: widget.mode,
+    fit: _fit.name,
+    paired: _twoPages,
+    cover: _cover,
+    wide: _widePages,
+  );
+
+  (bool, bool, bool) get _bookPairing {
+    final layout = widget.bookLayout;
+    return (layout?.paired ?? false, layout?.cover ?? true, layout?.wide ?? false);
+  }
+
+  _PageFit get _bookFit => switch (widget.bookLayout?.fit) {
+    'width' => _PageFit.width,
+    'height' => _PageFit.height,
+    _ => _PageFit.contain,
+  };
+
+  void _setPairing((bool, bool, bool) pairing) {
+    if (_cover != pairing.$2) _layout = null;
+    (_twoPages, _cover, _widePages) = pairing;
+  }
   bool _manualZoom = false;
   bool _fitPending = false;
   bool _pageToolBusy = false;
@@ -317,15 +350,17 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _twoPages = PageStorage.maybeOf(context)?.readState(
-      context,
-      identifier: _spreadChoice,
-    ) == true;
-    final storage = PageStorage.maybeOf(context);
-    _cover = storage?.readState(context, identifier: _coverChoice) != false;
-    _widePages = storage?.readState(context, identifier: _wideChoice) == true;
-    final fit = storage?.readState(context, identifier: _fitChoice);
-    if (fit is _PageFit) _fit = fit;
+    if (widget.onLayoutChanged != null) {
+      _setPairing(_bookPairing);
+      _fit = _bookFit;
+    } else {
+      final storage = PageStorage.maybeOf(context);
+      _twoPages = storage?.readState(context, identifier: _spreadChoice) == true;
+      _cover = storage?.readState(context, identifier: _coverChoice) != false;
+      _widePages = storage?.readState(context, identifier: _wideChoice) == true;
+      final fit = storage?.readState(context, identifier: _fitChoice);
+      if (fit is _PageFit) _fit = fit;
+    }
     _zoom.addListener(_zoomChanged);
     _zoomMotion = AnimationController(
       vsync: this,
@@ -352,13 +387,25 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     final changed = oldWidget.pictures != widget.pictures;
     final switched =
         (oldWidget.mode == 'webtoon') != (widget.mode == 'webtoon');
+    final controlled = widget.onLayoutChanged != null;
+    final pairing = controlled && _bookPairing != (_twoPages, _cover, _widePages)
+        ? _bookPairing
+        : null;
+    final fitChanged = controlled && _fit != _bookFit;
+    if (fitChanged) _fit = _bookFit;
+    // On a live spread, capture the old panel's focal point before applying
+    // new pairing rules. A strip or fresh controller has no spread to retain.
+    if (pairing != null && (changed || switched || _strip != null)) {
+      _setPairing(pairing);
+    }
     if (changed || switched) {
       _reconfigure(changed: changed, switched: switched);
       return;
     }
     final before = oldWidget.size;
     final after = widget.size;
-    if (before == after && oldWidget.mode == widget.mode) return;
+    if (before == after && oldWidget.mode == widget.mode &&
+        (_strip != null || pairing == null && !fitChanged)) return;
     _zoomMotion.stop();
     if (_strip != null) {
       _reflow();
@@ -372,13 +419,17 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       }
       return;
     }
-    _reframe(before, oldWidget.mode == 'rtl');
+    _reframe(before, oldWidget.mode == 'rtl', pairing: pairing);
   }
 
   void _setSpread(bool paired, bool cover, {bool? widePages}) {
     final wide = widePages ?? _widePages;
     if (!_canPair || (_twoPages == paired && _cover == cover && _widePages == wide)) return;
     setState(() => _reframe(widget.size, _rtl, pairing: (paired, cover, wide)));
+    if (widget.onLayoutChanged case final update?) {
+      update(_currentLayout);
+      return;
+    }
     final storage = PageStorage.maybeOf(context);
     storage?.writeState(context, _twoPages, identifier: _spreadChoice);
     storage?.writeState(context, _cover, identifier: _coverChoice);
@@ -416,12 +467,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
         ((center.dy - oldArt.top) / oldArt.height).clamp(0.0, 1.0),
       );
     }
-    if (pairing != null) {
-      if (_cover != pairing.$2) _layout = null;
-      _twoPages = pairing.$1;
-      _cover = pairing.$2;
-      _widePages = pairing.$3;
-    }
+    if (pairing != null) _setPairing(pairing);
     if (paired != _paired || pairing != null) {
       _reconfigure();
     } else {
@@ -448,6 +494,17 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   }
 
   void _reconfigure({bool changed = false, bool switched = false}) {
+    final handoff = switched && !changed;
+    final scale = handoff && widget.onLayoutChanged != null &&
+            _manualZoom && _zoomed && !widget.size.isEmpty
+        ? _zoom.value.getMaxScaleOnAxis().clamp(1.0, 4.0)
+        : null;
+    var page = _location.value.page;
+    if (scale != null && _strip != null) {
+      // Panning a zoomed strip can hide the scroll controller's anchor.
+      final visible = _visible.value;
+      page = page.clamp(visible.first, visible.last);
+    }
     _turnTarget = null;
     _fitPending = false;
     final old = _scroll;
@@ -468,11 +525,12 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     _pointers.clear();
     // Paged fit resets the transform after attaching the new spread map.
     // Notifying the old controller here could request an unrelated page.
-    if (widget.mode == 'webtoon') _resetZoom();
+    if (widget.mode == 'webtoon' && scale == null) _resetZoom();
     _configure(
       changed ? widget.initialFraction : _fraction,
-      page: switched && !changed ? _location.value.page : null,
+      page: handoff ? page : null,
     );
+    if (scale != null) _restoreModeZoom(page, scale);
     final active = _scroll;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       old.dispose();
@@ -480,6 +538,37 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
         widget.onProgress(_fraction);
       }
     });
+  }
+
+  void _restoreModeZoom(int page, double scale) {
+    _zoomMotion.stop();
+    _manualZoom = true;
+    final size = widget.size;
+    final strip = _strip;
+    if (strip != null) {
+      // The final panels may share one clamped scroll position. Bring the
+      // requested panel into the zoomed viewport without moving the list.
+      final offset = _scroll.initialScrollOffset;
+      final top = (strip.offsets[page] - offset)
+          .clamp(0.0, size.height - size.height / scale);
+      _zoom.value = Matrix4.diagonal3Values(scale, scale, 1)
+        ..setTranslationRaw((1 - scale) * size.width / 2, -top * scale, 0);
+      _stripWindow(strip, offset);
+      return;
+    }
+    final spread = _spread(page);
+    final panel = this._panelArt(page, size, _first(spread), _last(spread), _rtl);
+    final bounds = this._artBounds(page);
+    if (panel.isEmpty || bounds.isEmpty) return;
+    final y = panel.top + math.min(panel.height, size.height / scale) / 2;
+    _zoom.value = this._fitTransform(
+      _fit,
+      manualScale: scale,
+      focal: Offset(
+        (panel.center.dx - bounds.left) / bounds.width,
+        (y - bounds.top) / bounds.height,
+      ),
+    );
   }
 
   void _configure(double saved, {int? page}) {
@@ -798,7 +887,11 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       _fit = fit;
       _applyFit();
     });
-    PageStorage.maybeOf(context)?.writeState(context, fit, identifier: _fitChoice);
+    if (widget.onLayoutChanged case final update?) {
+      update(_currentLayout);
+    } else {
+      PageStorage.maybeOf(context)?.writeState(context, fit, identifier: _fitChoice);
+    }
   }
 
   void _resetView() {
@@ -1311,6 +1404,8 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       final pictures = widget.pictures;
       final mode = widget.mode;
       final controller = _scroll;
+      final layout = _currentLayout;
+      final canSave = widget.onSaveLayout != null;
       // The bar may be inset in landscape or a narrow desktop pane. Keep
       // the counter and chapters visible and fold only the tools that don't fit.
       final counterWidth = math.max(Space.target * 2, unit * 7 + Space.md);
@@ -1380,20 +1475,34 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
             ),
           PopupMenuButton<Object>(
             // A menu opened on another spread must not focus a new pair.
-            key: _paired ? ValueKey((controller, first, last)) : null,
-            tooltip: overflow || widget.onPageTool != null
+            key: canSave || widget.onLayoutChanged != null
+                ? ValueKey((
+                    controller, layout, widget.bookLayout, canSave,
+                    widget.hasSavedLayout, widget.savingLayout,
+                    _paired ? (first, last) : null,
+                  ))
+                : _paired ? ValueKey((controller, first, last)) : null,
+            tooltip: overflow || widget.onPageTool != null || canSave
                 ? s.readerActions
                 : [s.imageReaderMode, modes[widget.mode]].whereType<String>().join(' · '),
             icon: overflow ? const Icon(Icons.more_vert_rounded)
                 : Icon(icon, semanticLabel: modes[widget.mode]),
             onSelected: (choice) {
               if (!mounted || pictures != widget.pictures || mode != widget.mode) return;
+              if ((canSave || widget.onLayoutChanged != null) &&
+                  (controller != _scroll || layout != _currentLayout ||
+                      ModalRoute.isCurrentOf(context) != true)) return;
               if (choice is _PageToolChoice) {
                 unawaited(_openPageTool(choice));
                 return;
               }
               if (choice is! String) return;
               switch (choice) {
+                case 'save-layout':
+                case 'default-layout':
+                  final reset = choice == 'default-layout';
+                  if (widget.savingLayout || reset && !widget.hasSavedLayout) return;
+                  widget.onSaveLayout?.call(reset ? null : layout);
                 case 'one-page':
                   _setSpread(false, _cover);
                 case 'two-pages':
@@ -1487,6 +1596,20 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
                   checked: _fit == _PageFit.height && !_manualZoom,
                   child: Text(s.readingFlowFitHeight),
                 ),
+              ],
+              if (canSave) ...[
+                const PopupMenuDivider(),
+                PopupMenuItem(
+                  value: 'save-layout',
+                  enabled: !widget.savingLayout,
+                  child: Text(s.readingFlowSaveLayout),
+                ),
+                if (widget.hasSavedLayout)
+                  PopupMenuItem(
+                    value: 'default-layout',
+                    enabled: !widget.savingLayout,
+                    child: Text(s.readingFlowDefaultLayout),
+                  ),
               ],
               const PopupMenuDivider(),
               PopupMenuItem(

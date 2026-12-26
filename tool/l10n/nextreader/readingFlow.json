@@ -419,6 +419,42 @@
     "fa": "جستجو در ترجمهٔ ذخیره‌شده",
     "ar": "البحث في الترجمة المحفوظة"
   },
+  "readingFlow.saveLayout": {
+    "en": "Save layout for this book",
+    "es": "Guardar el diseño para este libro",
+    "fa": "ذخیرهٔ چیدمان برای این کتاب",
+    "ar": "حفظ التخطيط لهذا الكتاب"
+  },
+  "readingFlow.defaultLayout": {
+    "en": "Use default layout",
+    "es": "Usar el diseño predeterminado",
+    "fa": "استفاده از چیدمان پیش‌فرض",
+    "ar": "استخدام التخطيط الافتراضي"
+  },
+  "readingFlow.layoutSaved": {
+    "en": "Layout saved for this book.",
+    "es": "Se guardó el diseño para este libro.",
+    "fa": "چیدمان برای این کتاب ذخیره شد.",
+    "ar": "حُفظ التخطيط لهذا الكتاب."
+  },
+  "readingFlow.layoutReset": {
+    "en": "This book now uses the default layout.",
+    "es": "Este libro ahora usa el diseño predeterminado.",
+    "fa": "این کتاب اکنون با چیدمان پیش‌فرض نمایش داده می‌شود.",
+    "ar": "يستخدم هذا الكتاب الآن التخطيط الافتراضي."
+  },
+  "readingFlow.layoutChanged": {
+    "en": "The saved layout changed. Reopen this book before saving again.",
+    "es": "El diseño guardado ha cambiado. Vuelve a abrir este libro antes de guardar de nuevo.",
+    "fa": "چیدمان ذخیره‌شده تغییر کرده است. پیش از ذخیرهٔ مجدد، این کتاب را دوباره باز کنید.",
+    "ar": "تغيّر التخطيط المحفوظ. أعد فتح هذا الكتاب قبل الحفظ مجددًا."
+  },
+  "readingFlow.layoutFailed": {
+    "en": "Could not save this book’s layout. Try again.",
+    "es": "No se pudo guardar el diseño de este libro. Inténtalo de nuevo.",
+    "fa": "چیدمان این کتاب ذخیره نشد. دوباره تلاش کنید.",
+    "ar": "تعذّر حفظ تخطيط هذا الكتاب. حاول مجددًا."
+  },
   "readingFlow.pageText": {
     "en": "Read or translate page text",
     "es": "Leer o traducir el texto de la página",

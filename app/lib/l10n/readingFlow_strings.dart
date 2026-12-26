@@ -234,4 +234,22 @@ extension ReadingFlowStrings on AppStrings {
       _text('readingFlow.pageText', 'Read or translate page text');
   String get readingFlowFindSaved =>
       _text('readingFlow.findSaved', 'Find in saved translation');
+  String get readingFlowSaveLayout =>
+      _text('readingFlow.saveLayout', 'Save layout for this book');
+  String get readingFlowDefaultLayout =>
+      _text('readingFlow.defaultLayout', 'Use default layout');
+  String get readingFlowLayoutSaved =>
+      _text('readingFlow.layoutSaved', 'Layout saved for this book.');
+  String get readingFlowLayoutReset => _text(
+    'readingFlow.layoutReset',
+    'This book now uses the default layout.',
+  );
+  String get readingFlowLayoutChanged => _text(
+    'readingFlow.layoutChanged',
+    'The saved layout changed. Reopen this book before saving again.',
+  );
+  String get readingFlowLayoutFailed => _text(
+    'readingFlow.layoutFailed',
+    'Could not save this book’s layout. Try again.',
+  );
 }
