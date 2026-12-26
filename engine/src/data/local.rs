@@ -29,7 +29,7 @@ pub fn save(db: &str, manuscript: Manuscript) -> Result<BookSummary, String> {
 pub struct Import {
     book: Manuscript,
     digest: [u8; 32],
-    // A prior importer used synthetic headings for these same EPUB chapters.
+    // A prior importer used synthetic EPUB headings or grouped CBZ pages differently.
     legacy_digest: Option<[u8; 32]>,
     pages: Vec<(u32, Vec<ChapterImage>)>,
     // Import hint only. Page order, book identity and portable data do not
@@ -55,9 +55,12 @@ pub fn load_named_import(path: &Path, name: &Path) -> Result<Import, String> {
 }
 
 pub fn load_import_file(file: File, path: &Path) -> Result<Import, String> {
-    let mut legacy = Vec::new();
+    let mut legacy = PriorImport::default();
     let (book, parsed, rtl, metadata) = read_parts(file, path, Some(&mut legacy))?;
-    let mut import = prepare_with_headings(book, parsed, legacy)?;
+    let mut import = prepare_with_headings(book, parsed, legacy.epub_titles)?;
+    if let Some(digest) = legacy.comic_digest.filter(|d| d != &import.digest) {
+        import.legacy_digest = Some(digest);
+    }
     import.rtl = rtl && !import.pages.is_empty();
     import.details = details::normalize(metadata);
     Ok(import)
@@ -245,10 +248,18 @@ pub fn load_file(file: File, path: &Path) -> Result<Manuscript, String> {
 
 type ImportedParts = (Manuscript, epub::ImportedPages, bool, ImportedBookDetails);
 
+// Keep only enough information for the older content identity. Comic
+// boundaries can change as well as titles, so keep the original digest.
+#[derive(Default)]
+struct PriorImport {
+    epub_titles: Vec<(usize, String)>,
+    comic_digest: Option<[u8; 32]>,
+}
+
 fn read_parts(
     file: File,
     path: &Path,
-    legacy: Option<&mut Vec<(usize, String)>>,
+    legacy: Option<&mut PriorImport>,
 ) -> Result<ImportedParts, String> {
     let extension = path
         .extension()
@@ -268,12 +279,14 @@ fn read_parts(
     let bytes = read_book(file, limit)?;
     if extension == "epub" {
         return match legacy {
-            Some(originals) => epub::parse_import_with_navigation(&bytes, Some(originals)),
+            Some(old) => epub::parse_import_with_navigation(&bytes, Some(&mut old.epub_titles)),
             None => epub::parse_import_with_details(&bytes),
         };
     }
     if extension == "cbz" {
-        return super::cbz::parse_import_with_details(&bytes, title);
+        return super::cbz::parse_import_with_details(
+            &bytes, title, legacy.map(|old| &mut old.comic_digest),
+        );
     }
     let text = String::from_utf8(bytes).map_err(|_| "Please use a UTF-8 text file.")?;
     if text.contains('\0') {

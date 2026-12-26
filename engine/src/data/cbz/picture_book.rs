@@ -7,7 +7,8 @@ use crate::data::{
     epub::{self, ImportedPages},
     wasm_sources::parts::{MAX_ALT, MAX_IMAGES, MAX_PARTS, MAX_PIXELS, MAX_STORED},
 };
-use crate::domain::{Chapter, Manuscript, linked};
+use crate::domain::{Chapter, Illustrations, Manuscript, digest_with_illustrations, linked};
+use std::collections::BTreeMap;
 
 #[derive(Default)]
 struct Pending {
@@ -205,7 +206,16 @@ impl PictureBook {
         Ok(())
     }
 
-    pub(in crate::data) fn finish(mut self) -> Result<(Manuscript, ImportedPages), String> {
+    pub(super) fn image_count(&self) -> usize {
+        self.image_count
+    }
+
+    pub(in crate::data) fn finish(self) -> Result<(Manuscript, ImportedPages), String> {
+        let ready = self.complete()?;
+        Ok((ready.book, ready.pages))
+    }
+
+    fn complete(mut self) -> Result<Self, String> {
         self.flush()?;
         let count = self.book.chapters.len();
         if count == 0 {
@@ -219,11 +229,7 @@ impl PictureBook {
             } else if pictures_only {
                 let pages = self.pages.get(&(index as u32)).ok_or(INVALID)?;
                 let last = first + pages.len() - 1;
-                let range = if first == last {
-                    first.to_string()
-                } else {
-                    format!("{first}–{last}")
-                };
+                let range = page_range(first, last);
                 first = last + 1;
                 range
             } else {
@@ -232,6 +238,84 @@ impl PictureBook {
             self.remaining = self.remaining.checked_sub(heading.len()).ok_or(LIMIT)?;
             chapter.title = heading;
         }
-        Ok((self.book, self.pages))
+        Ok(self)
     }
+
+    /// ComicInfo can split existing folder and budget groups, never combine
+    /// them. Page positions here already account for strips split on import.
+    pub(super) fn finish_comic(
+        self,
+        mut bookmarks: BTreeMap<usize, String>,
+        legacy: Option<&mut Option<[u8; 32]>>,
+    ) -> Result<(Manuscript, ImportedPages), String> {
+        if bookmarks.is_empty() {
+            return self.finish();
+        }
+        let ready = self.complete()?;
+        let mut book = ready.book;
+        let pages = ready.pages;
+        let total = ready.image_count;
+        let mut start = 0;
+        for group in pages.values() {
+            // Unmarked prefixes retain a page-range heading. None of the
+            // original storage boundaries can disappear in the new outline.
+            bookmarks.entry(start).or_default();
+            start += group.len();
+        }
+        if start != total || bookmarks.len() > epub::MAX_CHAPTERS ||
+            bookmarks.last_key_value().is_some_and(|(&i, _)| i >= total)
+        {
+            return Ok((book, pages));
+        }
+        let original = book.chapters.iter().map(|c| c.title.len()).sum::<usize>();
+        let mut budget = ready.remaining + original;
+        let mut sections = Vec::with_capacity(bookmarks.len());
+        let mut starts = bookmarks.into_iter().peekable();
+        while let Some((first, name)) = starts.next() {
+            let end = starts.peek().map_or(total, |(position, _)| *position);
+            let name = if name.is_empty() { page_range(first + 1, end) } else { name };
+            let Some(left) = budget.checked_sub(name.len()) else {
+                // Metadata is optional. A large outline cannot invalidate the comic.
+                return Ok((book, pages));
+            };
+            budget = left;
+            sections.push((name, end - first));
+        }
+
+        if let Some(legacy) = legacy {
+            // Reuse pixel digests computed during the first and only decode.
+            // Reimport of an existing book must not renumber saved chapters.
+            let mut images = Illustrations::default();
+            for (&ordinal, group) in &pages {
+                for (page, pixels) in group {
+                    images.record(ordinal, page.sequence, page.text_offset, page.alt.as_deref(), *pixels)?;
+                }
+            }
+            *legacy = Some(digest_with_illustrations(
+                &book.title,
+                &book.author,
+                book.chapters.iter().map(|c| (c.title.as_str(), c.text.as_str())),
+                images,
+            )?);
+        }
+
+        let mut tiles = pages.into_values().flatten();
+        let mut grouped = ImportedPages::new();
+        book.chapters.clear();
+        for (index, (title, count)) in sections.into_iter().enumerate() {
+            let mut group = Vec::with_capacity(count);
+            for sequence in 0..count {
+                let (mut page, digest) = tiles.next().ok_or(INVALID)?;
+                page.sequence = sequence as u32;
+                group.push((page, digest));
+            }
+            grouped.insert(index as u32, group);
+            book.chapters.push(Chapter { title, text: String::new() });
+        }
+        Ok((book, grouped))
+    }
+}
+
+fn page_range(first: usize, last: usize) -> String {
+    if first == last { first.to_string() } else { format!("{first}–{last}") }
 }

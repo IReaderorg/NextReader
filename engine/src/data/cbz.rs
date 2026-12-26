@@ -10,6 +10,7 @@ use crate::domain::{ImportedBookDetails, Manuscript};
 use archive::Archive;
 use image::{DynamicImage, RgbaImage, metadata::Orientation};
 use roxmltree::{Document, ParsingOptions};
+use std::collections::BTreeMap;
 
 mod archive;
 mod picture_book;
@@ -45,10 +46,30 @@ struct ComicInfo {
     author: Option<String>,
     right_to_left: bool,
     front_cover: Option<usize>,
+    bookmarks: BTreeMap<usize, String>,
     details: ImportedBookDetails,
 }
 
-fn front_cover(root: roxmltree::Node<'_, '_>, images: &[archive::Page]) -> Option<usize> {
+fn bookmark_label(raw: &str) -> Option<&str> {
+    let text = epub::detail_label(raw, 512)?;
+    if matches!(text, "." | "..")
+        || text.contains(['/', '\\'])
+        || matches!(text.as_bytes(), [drive, b':', ..] if drive.is_ascii_alphabetic())
+        || raw.chars().any(|c| {
+            c.is_control()
+                || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}'
+                    | '\u{2066}'..='\u{2069}')
+        })
+    {
+        return None;
+    }
+    Some(text)
+}
+
+fn page_hints(
+    root: roxmltree::Node<'_, '_>,
+    images: &[archive::Page],
+) -> Option<(Option<usize>, BTreeMap<usize, String>)> {
     let mut lists = root.descendants().filter(|n| n.has_tag_name("Pages"));
     let list = lists.next()?;
     if lists.next().is_some() || list.parent() != Some(root)
@@ -60,8 +81,15 @@ fn front_cover(root: roxmltree::Node<'_, '_>, images: &[archive::Page]) -> Optio
     {
         return None;
     }
+    // Image numbers exclude non-image members and precede any tall-page split.
+    // A hint is unambiguous only if ZIP and natural order agree at its index.
+    let mut members: Vec<_> = images.iter().map(|image| image.index).collect();
+    members.sort_unstable();
+    let same_order = |index: usize| members[index] == images[index].index;
     let mut seen = vec![false; images.len()];
     let mut cover = None;
+    let mut bookmarks = BTreeMap::new();
+    let mut remaining = 64 * 1024;
     for page in root.descendants().filter(|n| n.has_tag_name("Page")) {
         if page.parent() != Some(list) || page.tag_name().namespace().is_some()
             || page.has_children() || page.attributes().any(|a| a.namespace().is_some())
@@ -87,15 +115,23 @@ fn front_cover(root: roxmltree::Node<'_, '_>, images: &[archive::Page]) -> Optio
                 return None;
             }
         }
+        if same_order(index)
+            && let Some(text) = page.attribute("Bookmark").and_then(bookmark_label)
+        {
+            if text.len() > remaining {
+                // Discard the whole oversized outline, preserving the cover hint.
+                bookmarks.clear();
+                remaining = 0;
+            } else {
+                remaining -= text.len();
+                bookmarks.insert(index, text.to_owned());
+            }
+        }
     }
-    let index = cover?;
-    // Image numbers exclude non-image members and precede any tall-page split.
-    // If ZIP and natural image order disagree here, keep the filename fallback.
-    let member = images[index].index;
-    (images.iter().filter(|p| p.index < member).count() == index).then_some(index)
+    Some((cover.filter(|&index| same_order(index)), bookmarks))
 }
 
-// ComicInfo is optional. Read bounded scalar fields and a local page hint.
+// ComicInfo is optional. Read bounded scalar fields and local page hints.
 // No external references or URLs are loaded.
 fn metadata(bytes: &[u8], images: &[archive::Page]) -> Option<ComicInfo> {
     let text = std::str::from_utf8(bytes).ok()?;
@@ -162,11 +198,13 @@ fn metadata(bytes: &[u8], images: &[archive::Page]) -> Option<ComicInfo> {
         language: scalar("LanguageISO", 64),
         series: scalar("Series", 512),
     };
+    let (front_cover, bookmarks) = page_hints(root, images).unwrap_or_default();
     Some(ComicInfo {
         title: field("Title"),
         author: field("Writer").or_else(|| field("Author")),
         right_to_left,
-        front_cover: front_cover(root, images),
+        front_cover,
+        bookmarks,
         details,
     })
 }
@@ -273,12 +311,13 @@ pub(in crate::data) fn parse_import(
     bytes: &[u8],
     title: String,
 ) -> Result<(Manuscript, ImportedPages), String> {
-    parse_import_with_details(bytes, title).map(|(book, pages, _, _)| (book, pages))
+    parse_import_with_details(bytes, title, None).map(|(book, pages, _, _)| (book, pages))
 }
 
 pub(in crate::data) fn parse_import_with_details(
     bytes: &[u8],
     title: String,
+    legacy: Option<&mut Option<[u8; 32]>>,
 ) -> Result<(Manuscript, ImportedPages, bool, ImportedBookDetails), String> {
     let mut archive = Archive::open(bytes)?;
     let info = match archive.info {
@@ -292,12 +331,17 @@ pub(in crate::data) fn parse_import_with_details(
         .or_else(|| archive.pages.iter().position(|page| page.cover()))
         .unwrap_or(0);
 
+    let mut labels = info.bookmarks;
+    let mut bookmarks = BTreeMap::new();
     for index in 0..archive.pages.len() {
         let member = archive.pages[index].index;
         let raw = archive.read(member)?;
         let new_group = index > 0 && archive.pages[index].folder() != archive.pages[index - 1].folder();
+        if let Some(text) = labels.remove(&index) {
+            bookmarks.insert(book.image_count(), text);
+        }
         book.archive_page(&raw, new_group, index == cover_index)?;
     }
-    let (book, pages) = book.finish()?;
+    let (book, pages) = book.finish_comic(bookmarks, legacy)?;
     Ok((book, pages, info.right_to_left, info.details))
 }

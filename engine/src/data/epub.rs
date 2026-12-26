@@ -138,7 +138,7 @@ fn link_word(word: &str) -> bool {
             })
 }
 
-fn detail_label(value: &str, max: usize) -> Option<&str> {
+pub(super) fn detail_label(value: &str, max: usize) -> Option<&str> {
     if value.len() > max {
         return None;
     }
