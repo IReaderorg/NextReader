@@ -953,6 +953,22 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 string(params, "stamp")?,
             )?)
         }
+        "chapter_catalog_batch" => {
+            // Check the request shape before duplicating any stamp strings.
+            let stamps = value(params, "stamps")?.as_array().ok_or("chapterFlags.invalid")?;
+            if !(1..=8).contains(&stamps.len())
+                || stamps.iter().any(|stamp| stamp.as_str().map(str::len) != Some(64))
+            {
+                return Err("chapterFlags.invalid".into());
+            }
+            drop(collection_lock(state)?);
+            encode(api::chapter_catalog_batch(
+                db(),
+                u32_of(params, "bookId")?,
+                u32_of(params, "start")?,
+                string_list(params, "stamps")?,
+            )?)
+        }
         "chapter_catalog" => {
             drop(collection_lock(state)?);
             encode(api::chapter_catalog(db(), u32_of(params, "bookId")?)?)

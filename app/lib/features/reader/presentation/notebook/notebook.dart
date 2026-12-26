@@ -10,7 +10,7 @@ import '../../../../design/theme.dart';
 import '../../../../design/motion.dart';
 import '../../../translation/translation.dart' show showChapterTranslation;
 import '../../../../l10n/app_strings.dart';
-import '../../../library/domain/library.dart' show LibraryRepository;
+import '../../../library/domain/library.dart' show ChapterLookup, LibraryRepository;
 import '../../../library/domain/notebook.dart';
 import '../../../security/security_controller.dart' show SecurityScope;
 import '../../../translation/domain/saved_translation.dart'
@@ -39,13 +39,13 @@ Future<NotebookTarget?> _resolveNotebookSelection(
 ) async {
   if (!result.isBookmark || notebook is! LibraryRepository) return result;
   try {
-    final chapters = await notebook.contents(bookId);
+    final row = result.bookId == bookId
+        ? await (notebook as LibraryRepository).headingAt(bookId, result.index)
+        : null;
     if (!context.mounted || !current() || ModalRoute.isCurrentOf(context) == false) {
       return null;
     }
-    final index = result.index;
-    if (result.bookId == bookId && index >= 0 && index < chapters.length &&
-        chapters[index].bookmarked && chapters[index].title == result.title) {
+    if (row != null && row.bookmarked && row.title == result.title) {
       return result;
     }
     notify(context, context.l10n.readingFlowBookmarkChanged);

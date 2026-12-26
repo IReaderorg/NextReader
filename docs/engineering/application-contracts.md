@@ -112,7 +112,11 @@ before clearing. Both operations are app-only.
 
 Book Details and reading start with `open_chapter_catalog`. It includes up
 to 512 headings, read and bookmark revisions, and a stamp for each remaining
-`chapter_catalog_page`. The app assembles the list before exposing any rows.
+`chapter_catalog_page`. For larger books the app sends up to four stamps
+per `chapter_catalog_batch`. The engine accepts one to eight consecutive
+pages in a single snapshot and ends a batch at the next page boundary
+after 256 KiB of titles. A server missing this method still receives the
+same stamps one at a time. Only a complete list reaches the screen.
 A mismatch discards the read. The app can read up to 100,000 imported
 chapters, with 8 KiB per title and a 16 MiB total title budget. Source limits
 remain unchanged. Older hosts use `chapter_catalog` or the original contents

@@ -660,20 +660,41 @@ class NativeLibrary
         throw ChapterFlagsIssue.unavailable;
       }
       final rows = plan.rows.map(_heading).toList(growable: rest.isNotEmpty);
-      for (final stamp in rest) {
+      // Keep each decode small on older devices. A long-title response may
+      // end at an earlier page boundary. Only consume stamps for rows read.
+      var batch = true;
+      for (var offset = 0; offset < rest.length;) {
         requireCurrent();
-        final page = await api.chapterCatalogPage(
+        final count = batch ? min(4, rest.length - offset) : 1;
+        List<wire.ChapterInfo>? page;
+        if (count > 1) {
+          page = await api.chapterCatalogBatch(
+            db: db,
+            bookId: bookId,
+            start: rows.length,
+            stamps: rest.sublist(offset, offset + count),
+          );
+          requireCurrent();
+          // Only the HTTP adapter's exact missing-method case returns null.
+          if (page == null) batch = false;
+        }
+        page ??= await api.chapterCatalogPage(
           db: db,
           bookId: bookId,
           start: rows.length,
-          stamp: stamp,
+          stamp: rest[offset],
         );
         requireCurrent();
-        if (page.length != min(pageSize, total - rows.length)) {
+        final remaining = total - rows.length;
+        final maxRows = min(remaining, (batch ? count : 1) * pageSize);
+        if (page.isEmpty || page.length > maxRows ||
+            (page.length != remaining && page.length % pageSize != 0)) {
           throw ChapterFlagsIssue.stale;
         }
         rows.addAll(page.map(_heading));
+        offset += (page.length + pageSize - 1) ~/ pageSize;
       }
+      if (rows.length != total) throw ChapterFlagsIssue.stale;
       return (
         rows: rows,
         readRevision: plan.readRevision,

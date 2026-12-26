@@ -179,7 +179,7 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
       // download, bypassing the review and changing the proposed matches.
       final chapters = plan.rows.isEmpty
           ? const <ChapterInfo>[]
-          : await widget.owner.library.contents(plan.providerBookId);
+          : await _providerHeadings(plan.providerBookId);
       if (!_current) return;
       for (final row in plan.rows) {
         final target = row.targetIndex;
@@ -242,6 +242,25 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<List<ChapterInfo>> _providerHeadings(int id) async {
+    final library = widget.owner.library;
+    if (library is ReviewedChapters) {
+      try {
+        final catalog = await (library as ReviewedChapters).chapterCatalog(
+          id,
+          current: () => _current,
+        );
+        if (catalog != null) return catalog.rows;
+      } on ChapterFlagsIssue catch (issue) {
+        throw ProviderLinkFailure(issue == ChapterFlagsIssue.stale
+            ? ProviderLinkIssue.stale
+            : ProviderLinkIssue.unavailable);
+      }
+    }
+    if (!_current) throw const ProviderLinkFailure(ProviderLinkIssue.stale);
+    return library.contents(id);
   }
 
   Future<void> _choose(MigrationRow row) async {
@@ -309,7 +328,7 @@ class _ProviderRecoveryPageState extends State<_ProviderRecoveryPage> {
     if (!_current || ModalRoute.isCurrentOf(context) != true) {
       throw const ProviderLinkFailure(ProviderLinkIssue.stale);
     }
-    final chapters = await widget.owner.library.contents(subset.providerBookId);
+    final chapters = await _providerHeadings(subset.providerBookId);
     for (final row in selected) {
       final index = row.targetIndex!;
       if (index >= chapters.length || !chapters[index].available ||

@@ -816,6 +816,20 @@ Future<List<ChapterInfo>> chapterCatalogPage({
   stamp: stamp,
 );
 
+/// Fetch consecutive, individually stamped ranges from the same opening.
+/// A response can stop on an earlier page boundary to bound title bytes.
+Future<List<ChapterInfo>> chapterCatalogBatch({
+  required String db,
+  required int bookId,
+  required int start,
+  required List<String> stamps,
+}) => RustLib.instance.api.crateApiChapterCatalogBatch(
+  db: db,
+  bookId: bookId,
+  start: start,
+  stamps: stamps,
+);
+
 /// The returned changed ordinals plus the new revision support one-shot undo.
 Future<ChapterFlagChange> changeChapterFlags({
   required String db,

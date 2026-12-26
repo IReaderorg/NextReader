@@ -2175,6 +2175,27 @@ Future<List<ChapterInfo>> chapterCatalogPage({
   ChapterInfo.fromJson,
 );
 
+Future<List<ChapterInfo>?> chapterCatalogBatch({
+  required String db,
+  required int bookId,
+  required int start,
+  required List<String> stamps,
+}) async {
+  try {
+    return _many(
+      await httpApiClient.call('chapter_catalog_batch', {
+        'bookId': bookId,
+        'start': start,
+        'stamps': stamps,
+      }),
+      ChapterInfo.fromJson,
+    );
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'chapter_catalog_batch'") rethrow;
+    return null;
+  }
+}
+
 Future<ChapterCatalog?> chapterCatalog({
   required String db,
   required int bookId,

@@ -739,6 +739,19 @@ pub fn chapter_catalog_page(
     })
 }
 
+/// Fetch consecutive, individually stamped ranges from the same opening.
+/// A response can stop on an earlier page boundary to bound title bytes.
+pub fn chapter_catalog_batch(
+    db: String,
+    book_id: u32,
+    start: u32,
+    stamps: Vec<String>,
+) -> Result<Vec<ChapterInfo>, String> {
+    measured_query(&db, "contents", || {
+        crate::data::annotations::chapter_catalog_batch(&db, book_id, start, &stamps)
+    })
+}
+
 /// The returned changed ordinals plus the new revision support one-shot undo.
 pub fn change_chapter_flags(
     db: String,

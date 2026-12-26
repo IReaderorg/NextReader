@@ -19,6 +19,8 @@ const STALE: &str = "chapterFlags.stale";
 const INVALID: &str = "chapterFlags.invalid";
 const UNAVAILABLE: &str = "chapterFlags.unavailable";
 const PAGE: u32 = 512;
+const MAX_PAGES: usize = 8;
+const TITLE_TARGET: usize = 256 * 1024;
 // Legacy and portable archives can carry more chapters than one linked
 // source. Neither the source limit nor the edit batch size changes.
 const MAX_CATALOG: u32 = 100_000;
@@ -228,28 +230,66 @@ pub fn chapter_catalog_page(
     start: u32,
     stamp: &str,
 ) -> Result<Vec<ChapterInfo>, String> {
-    if book_id == 0 || start == 0 || start >= MAX_CATALOG || start % PAGE != 0
-        || !valid_position_revision(stamp)
+    catalog_pages(db, book_id, start, &[stamp])
+}
+
+pub fn chapter_catalog_batch(
+    db: &str,
+    book_id: u32,
+    start: u32,
+    stamps: &[String],
+) -> Result<Vec<ChapterInfo>, String> {
+    catalog_pages(db, book_id, start, stamps)
+}
+
+fn catalog_pages(
+    db: &str,
+    book_id: u32,
+    start: u32,
+    stamps: &[impl AsRef<str>],
+) -> Result<Vec<ChapterInfo>, String> {
+    if book_id == 0
+        || start == 0
+        || start >= MAX_CATALOG
+        || start % PAGE != 0
+        || !(1..=MAX_PAGES).contains(&stamps.len())
+        || stamps.iter().any(|stamp| !valid_position_revision(stamp.as_ref()))
     {
+        return Err(INVALID.into());
+    }
+    let span = stamps.len() as u32 * PAGE;
+    let last = start + span - PAGE;
+    if last >= MAX_CATALOG {
         return Err(INVALID.into());
     }
     read(db, |conn| {
         let (base, total) = edition(conn, book_id)?;
-        if start >= total {
+        if last >= total {
             return Err(MISSING.into());
         }
-        let count = PAGE.min(total - start);
-        let mut hash = page_hash(&base, start);
-        let mut rows = Vec::with_capacity(count as usize);
-        visit(conn, book_id, start, count, false, |ordinal, item| {
-            stamp_row(&mut hash, ordinal, &item);
-            rows.push(item.into_info());
-        })?;
-        if hex_digest(&hash.finalize()) != stamp {
-            return Err(MISSING.into());
+        let mut rows = Vec::with_capacity(span.min(total - start) as usize);
+        let mut bytes = 0;
+        for (page, stamp) in stamps.iter().enumerate() {
+            let offset = start + page as u32 * PAGE;
+            let count = PAGE.min(total - offset);
+            let mut hash = page_hash(&base, offset);
+            visit(conn, book_id, offset, count, false, |ordinal, item| {
+                stamp_row(&mut hash, ordinal, &item);
+                bytes += item.title.len();
+                rows.push(item.into_info());
+            })?;
+            if hex_digest(&hash.finalize()) != stamp.as_ref() {
+                return Err(MISSING.into());
+            }
+            // A continuation always begins at a reviewed page boundary,
+            // even when one page alone exceeds the preferred payload size.
+            if bytes >= TITLE_TARGET {
+                break;
+            }
         }
         Ok(rows)
-    }).map_err(guarded_error)
+    })
+    .map_err(guarded_error)
 }
 
 pub fn review_chapter_flags(
