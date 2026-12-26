@@ -354,52 +354,6 @@ extension LibraryCareStrings on AppStrings {
     [formatNumber(hours)],
   );
 
-  String get libraryCareStopFailed => _text(
-    'libraryCare.libraryCareStopFailed',
-    'Could not confirm that sharing stopped. Try again or wait for the code to expire.',
-  );
-
-  String get libraryCareForgetPeer => _text(
-    'libraryCare.libraryCareForgetPeer',
-    'Remove this saved address? This does not revoke a code already shared.',
-  );
-
-  String get libraryCareProjectDraft => _text(
-    'libraryCare.libraryCareProjectDraft',
-    'Save or discard your project edits before changing connections.',
-  );
-
-  String get profileReviewChanges => _text(
-    'libraryCare.profileReviewChanges',
-    'Review profile changes',
-  );
-
-  String get profileFieldVisibility => _text(
-    'libraryCare.profileFieldVisibility',
-    'Changed profile fields may be public. Only share details you want others to see.',
-  );
-
-  String get profileActivityEmpty => _text(
-    'libraryCare.profileActivityEmpty',
-    'No recent activity.',
-  );
-
-  String get libraryCareKeyCleared => _text(
-    'libraryCare.libraryCareKeyCleared',
-    'The address changed. Enter the key for this project.',
-  );
-
-  String get libraryCareScheduleReview => _text(
-    'libraryCare.libraryCareScheduleReview',
-    'Schedule settings changed. Review them again before starting backups.',
-  );
-
-  String libraryCareScheduleInterval(int hours) => _text(
-    'libraryCare.libraryCareScheduleInterval',
-    'Backup interval in hours: {0}',
-    [formatNumber(hours)],
-  );
-
   String quoteResultsShown(int count) => _text(
     'libraryCare.quoteResultsShown',
     'Quotes shown: {0}',
