@@ -14,6 +14,7 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
   List<TrackerInfo> _accounts = const [];
   TrackIssue? _issue;
   bool _busy = false;
+  bool get _active => mounted && ModalRoute.isCurrentOf(context) == true;
 
   @override
   void initState() {
@@ -60,7 +61,7 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
             s.trackingExtraConsent,
             action: s.save,
           ) ||
-          !mounted) {
+          !_active || _policy != old) {
         return;
       }
     }
@@ -79,7 +80,7 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
     setState(() => _busy = true);
     try {
       final books = await widget.sync.linked(account);
-      if (!mounted) return;
+      if (!_active) return;
       final s = context.l10n;
       if (books.isEmpty) {
         notify(context, s.trackingExtraEmpty);
@@ -91,12 +92,22 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
             appBar: AppBar(title: Text(account.tracker.display(context.l10n))),
             body: SafeArea(
               child: ListView.builder(
-                itemCount: books.length,
+                itemCount: books.length + 1,
                 itemBuilder: (context, index) {
-                  final book = books[index];
+                  if (index == 0) {
+                    return Padding(
+                      padding: const EdgeInsets.all(Space.page),
+                      child: Text(account.identity(context.l10n)),
+                    );
+                  }
+                  final book = books[index - 1];
                   return ListTile(
                     title: Text(book.title),
-                    trailing: const Icon(Icons.chevron_right_rounded),
+                    subtitle: Text(context.l10n.trackerLocalProgress(
+                      book.chapter,
+                      book.chapterCount,
+                    )),
+                    trailing: const Icon(Icons.arrow_forward_rounded),
                     onTap: () => Navigator.pop(context, book),
                   );
                 },
@@ -105,11 +116,13 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
           ),
         ),
       );
-      if (selected == null || !mounted) return;
+      if (selected == null || !_active) return;
       final fresh = await widget.service.accounts(bookId: selected.id);
-      if (!mounted) return;
-      final current = fresh.firstWhere((a) => a.tracker == account.tracker);
-      if (current.revision != account.revision || current.link == null) {
+      if (!_active) return;
+      final current = fresh.where((a) => a.tracker == account.tracker).firstOrNull;
+      if (current == null || !current.connected || current.unreadable ||
+          current.name != account.name || current.host != account.host ||
+          current.revision != account.revision || current.link == null) {
         notify(context, context.l10n.trackerStale);
         return;
       }
@@ -154,7 +167,7 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
     final wifiSupported =
         !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
     final linked = _accounts.where(
-      (account) => account.connected && account.count > 0,
+      (account) => account.connected && !account.unreadable && account.count > 0,
     );
     return Scaffold(
       appBar: AppBar(title: Text(s.trackingExtraSettings)),

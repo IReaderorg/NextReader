@@ -62,6 +62,10 @@ class QuotesPage extends StatefulWidget {
 
 class _QuotesPageState extends State<QuotesPage> {
   late Future<List<SavedQuote>> _quotes = widget.repository.load();
+  late Future<int?> _total = _count();
+  final _awayFromTop = ValueNotifier(false);
+  double _unfilteredOffset = 0;
+  bool _compact = false;
   final _search = TextEditingController();
   Timer? _debounce;
   final _scroll = ScrollController(keepScrollOffset: false);
@@ -70,6 +74,25 @@ class _QuotesPageState extends State<QuotesPage> {
   List<SavedQuote>? _layoutRows;
   double? _layoutScale;
   Widget? _layout;
+
+  Future<int?> _count() async {
+    try {
+      return await widget.repository.count();
+    } catch (_) {
+      // The collection remains usable even when its separate count fails.
+      return null;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(() {
+      if (_scroll.hasClients && _scroll.position.hasViewportDimension) {
+        _awayFromTop.value = _scroll.offset > _scroll.position.viewportDimension;
+      }
+    });
+  }
 
   @override
   void didUpdateWidget(QuotesPage oldWidget) {
@@ -81,6 +104,9 @@ class _QuotesPageState extends State<QuotesPage> {
     _showSearch = false;
     _layoutRows = null;
     _layout = null;
+    _unfilteredOffset = 0;
+    _awayFromTop.value = false;
+    _total = _count();
     _quotes = widget.repository.load();
   }
 
@@ -89,6 +115,7 @@ class _QuotesPageState extends State<QuotesPage> {
     _debounce?.cancel();
     _search.dispose();
     _scroll.dispose();
+    _awayFromTop.dispose();
     super.dispose();
   }
 
@@ -96,13 +123,31 @@ class _QuotesPageState extends State<QuotesPage> {
     _debounce?.cancel();
     if (!mounted) return;
     final query = _search.text;
-    if ((top || query != _query) && _scroll.hasClients) _scroll.jumpTo(0);
+    if (_query.isEmpty && query.isNotEmpty && _scroll.hasClients) {
+      _unfilteredOffset = _scroll.offset;
+    }
+    final restoring = query.isEmpty && _query.isNotEmpty && !top;
+    if (top || query != _query) {
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+      _awayFromTop.value = false;
+    }
     if (query != _query) {
       _layoutRows = null;
       _layout = null;
     }
     final request = widget.repository.load(query: query);
+    if (restoring && _unfilteredOffset > 0) {
+      unawaited(request.then<void>((_) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !identical(request, _quotes) || !_scroll.hasClients) return;
+          _scroll.jumpTo(
+            _unfilteredOffset.clamp(0.0, _scroll.position.maxScrollExtent).toDouble(),
+          );
+        });
+      }, onError: (Object _) {}));
+    }
     setState(() {
+      if (query == _query || query.isEmpty) _total = _count();
       _query = query;
       _quotes = request;
     });
@@ -150,12 +195,10 @@ class _QuotesPageState extends State<QuotesPage> {
       initial: quote,
     );
     if (!mounted || !saved || !identical(repository, widget.repository)) return;
-    if (quote == null) {
-      // Newest cards are first. A previous filter may hide this one.
-      _search.clear();
-      _showSearch = false;
-    }
-    _refresh(top: quote == null);
+    // Keep an active search and its reading position, even if a new quote
+    // does not match it. Clearing search returns to the full gallery.
+    if (_search.text != _query && _search.text.isNotEmpty) _total = _count();
+    _refresh(top: quote == null && _search.text.isEmpty);
   }
 
   Future<void> _delete(SavedQuote quote) async {
@@ -164,7 +207,7 @@ class _QuotesPageState extends State<QuotesPage> {
     final accepted = await confirmReaderAction(
       context,
       labels.quoteDelete,
-      labels.statsRemove,
+      [labels.statsRemove, quote.bookTitle, quote.text].join('\n\n'),
       action: labels.quoteDelete,
     );
     bool current() => mounted && identical(repository, widget.repository);
@@ -179,6 +222,22 @@ class _QuotesPageState extends State<QuotesPage> {
   }
 
   Widget _gallery(List<SavedQuote> list) {
+    if (_compact) {
+      return SliverList.builder(
+        itemCount: list.length,
+        itemBuilder: (_, index) {
+          final quote = list[index];
+          return _SavedQuoteCard(
+            key: ValueKey((widget.repository, quote.id, quote.updatedAtMs)),
+            repository: widget.repository,
+            quote: quote,
+            compact: true,
+            onEdit: () => _edit(quote),
+            onDelete: () => _delete(quote),
+          );
+        },
+      );
+    }
     // The delegate may run on every scroll. Retain the column plan until
     // either the viewport or the result set changes. No offscreen text is
     // laid out, no card is rendered for export and no book lookup is needed.
@@ -277,10 +336,30 @@ class _QuotesPageState extends State<QuotesPage> {
           autofocus: true,
           skipTraversal: true,
           child: Scaffold(
-            floatingActionButton: FloatingActionButton(
-              tooltip: s.quoteNew,
-              onPressed: () => _edit(),
-              child: const Icon(Icons.add_rounded),
+            floatingActionButton: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ValueListenableBuilder<bool>(
+                  valueListenable: _awayFromTop,
+                  builder: (context, visible, _) => !visible
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsetsDirectional.only(end: Space.sm),
+                          child: IconButton.filledTonal(
+                            tooltip: s.activityBackToTop,
+                            onPressed: () {
+                              if (_scroll.hasClients) _scroll.jumpTo(0);
+                            },
+                            icon: const Icon(Icons.vertical_align_top_rounded),
+                          ),
+                        ),
+                ),
+                FloatingActionButton(
+                  tooltip: s.quoteNew,
+                  onPressed: () => _edit(),
+                  child: const Icon(Icons.add_rounded),
+                ),
+              ],
             ),
             body: SafeArea(
               child: Column(
@@ -360,27 +439,48 @@ class _QuotesPageState extends State<QuotesPage> {
         physics: const AlwaysScrollableScrollPhysics(),
         semanticChildCount: list.length,
         slivers: [
+          if (waiting) const SliverToBoxAdapter(child: LoadingBar()),
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: Space.md),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Semantics(
-                  liveRegion: _showSearch,
-                  child: Material(
-                    color: theme.colorScheme.secondaryContainer,
-                    borderRadius: Space.pill,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.xs),
-                      child: Text(
-                        strings.quoteCount(list.length),
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: theme.colorScheme.onSecondaryContainer,
+              child: Wrap(
+                spacing: Space.sm,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  FutureBuilder<int?>(
+                    future: _total,
+                    builder: (context, count) {
+                      final total = count.connectionState == ConnectionState.done
+                          ? count.data
+                          : null;
+                      return Semantics(
+                        liveRegion: _showSearch,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (_query.isNotEmpty || total != list.length)
+                              Text(strings.quoteResultsShown(list.length)),
+                            if (total != null)
+                              Text(strings.quoteCount(total), style: theme.textTheme.labelLarge)
+                            else if (count.connectionState == ConnectionState.done)
+                              TextButton.icon(
+                                onPressed: () => setState(() => _total = _count()),
+                                icon: const Icon(Icons.refresh),
+                                label: Text(strings.quoteCountFailed),
+                              ),
+                          ],
                         ),
-                      ),
-                    ),
+                      );
+                    },
                   ),
-                ),
+                  IconButton(
+                    tooltip: _compact ? strings.quoteCardGallery : strings.quoteCompactList,
+                    onPressed: () => setState(() => _compact = !_compact),
+                    icon: Icon(_compact ? Icons.grid_view_rounded : Icons.view_list_rounded),
+                  ),
+                ],
               ),
             ),
           ),
@@ -440,6 +540,7 @@ Future<void> _exportCard(
 class _SavedQuoteCard extends StatefulWidget {
   const _SavedQuoteCard({
     super.key,
+    this.compact = false,
     required this.repository,
     required this.quote,
     required this.onEdit,
@@ -448,6 +549,7 @@ class _SavedQuoteCard extends StatefulWidget {
 
   final QuoteRepository repository;
   final SavedQuote quote;
+  final bool compact;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
@@ -477,17 +579,7 @@ class _SavedQuoteCardState extends State<_SavedQuoteCard> {
   Widget build(BuildContext context) {
     final strings = context.l10n;
     final quote = widget.quote;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: Space.md),
-      child: QuoteCard(
-        galleryId: quote.id,
-        text: quote.text,
-        bookTitle: quote.bookTitle,
-        author: quote.author,
-        chapterTitle: quote.chapterTitle,
-        style: quote.style,
-        onEdit: _exporting ? null : widget.onEdit,
-        actions: [
+    final actions = <Widget>[
           // Keep the action locked until dismissal, without animating a card
           // behind the non-opaque export sheet.
           if (_exporting && ModalRoute.isCurrentOf(context) != false)
@@ -503,7 +595,7 @@ class _SavedQuoteCardState extends State<_SavedQuoteCard> {
               onSelected: (action) => action(),
               key: ValueKey(('quote-menu', quote.id)),
               tooltip: strings.moreOptions,
-              iconColor: _galleryInk(quote.id),
+              iconColor: widget.compact ? null : _galleryInk(quote.id),
               itemBuilder: (_) => [
                 PopupMenuItem(
                   value: widget.onEdit,
@@ -523,7 +615,32 @@ class _SavedQuoteCardState extends State<_SavedQuoteCard> {
                 ),
               ],
             ),
-        ],
+    ];
+    if (widget.compact) {
+      return ListTile(
+        title: Text(quote.text, maxLines: 3, overflow: TextOverflow.ellipsis),
+        subtitle: Text(
+          [quote.bookTitle, quote.author, quote.chapterTitle]
+              .where((value) => value.isNotEmpty)
+              .join(' · '),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        onTap: _exporting ? null : widget.onEdit,
+        trailing: actions.single,
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Space.md),
+      child: QuoteCard(
+        galleryId: quote.id,
+        text: quote.text,
+        bookTitle: quote.bookTitle,
+        author: quote.author,
+        chapterTitle: quote.chapterTitle,
+        style: quote.style,
+        onEdit: _exporting ? null : widget.onEdit,
+        actions: actions,
       ),
     );
   }
@@ -806,6 +923,7 @@ class _QuoteEditorSheetState extends State<QuoteEditorSheet> {
   }
 
   bool _failed = false;
+  bool _retryExport = false;
   bool _saving = false;
   bool _saved = false;
 
@@ -885,6 +1003,7 @@ class _QuoteEditorSheetState extends State<QuoteEditorSheet> {
     if (_saving) return;
     setState(() {
       _saving = true;
+      _retryExport = export;
       _failed = false;
     });
     try {
@@ -925,6 +1044,7 @@ class _QuoteEditorSheetState extends State<QuoteEditorSheet> {
             dirty: value != initial,
             child: AlertDialog(
               title: Text(label),
+              insetPadding: const EdgeInsets.all(Space.md),
               scrollable: true,
               content: TextFormField(
                 key: ValueKey(key),
@@ -934,6 +1054,7 @@ class _QuoteEditorSheetState extends State<QuoteEditorSheet> {
                 maxLines: multiline ? 10 : 1,
                 textInputAction: multiline ? TextInputAction.newline : TextInputAction.done,
                 decoration: InputDecoration(
+                  labelText: label,
                   counterText: s.statsProgress(value.length, limit),
                   errorText: tooLong ? s.statsQuoteTooLong(limit) : null,
                   errorMaxLines: 5,
@@ -990,6 +1111,7 @@ class _QuoteEditorSheetState extends State<QuoteEditorSheet> {
       draft: draft,
       busy: _saving,
       failed: _failed,
+      onRetry: ready ? () => _save(export: _retryExport) : null,
       saved: _saved,
       dirty: _dirty,
       warning: tooLong == null

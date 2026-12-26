@@ -180,6 +180,7 @@ class _QuoteStoryEditor extends StatelessWidget {
     required this.draft,
     required this.busy,
     required this.failed,
+    required this.onRetry,
     required this.saved,
     required this.dirty,
     required this.warning,
@@ -200,6 +201,7 @@ class _QuoteStoryEditor extends StatelessWidget {
   final ValueChanged<int> onMove, onSelected;
   final VoidCallback onEditQuote, onEditBook, onEditAuthor, onEditChapter;
   final VoidCallback? onSave, onSaveExport, onShare;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -363,7 +365,20 @@ class _QuoteStoryEditor extends StatelessWidget {
                 padding: const EdgeInsets.all(Space.md),
                 child: Semantics(
                   liveRegion: true,
-                  child: Text(s.quoteSaveFailed),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(s.quoteSaveFailed),
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: TextButton.icon(
+                          onPressed: onRetry,
+                          icon: const Icon(Icons.refresh),
+                          label: Text(s.retry),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -432,17 +447,22 @@ class _QuoteStoryEditor extends StatelessWidget {
                       color: ink.withValues(alpha: .38),
                     ),
                     const SizedBox(height: Space.lg),
-                    InkWell(
-                      onTap: busy ? null : onEditQuote,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: Space.lg),
-                        child: Text(
-                          s.statsQuotePreview(quote),
-                          textAlign: TextAlign.center,
-                          style: text.copyWith(
-                            fontSize: 28,
-                            height: 1.43,
-                            fontStyle: FontStyle.italic,
+                    Semantics(
+                      label: s.quoteEdit,
+                      button: true,
+                      enabled: !busy,
+                      child: InkWell(
+                        onTap: busy ? null : onEditQuote,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: Space.lg),
+                          child: Text(
+                            s.statsQuotePreview(quote),
+                            textAlign: TextAlign.center,
+                            style: text.copyWith(
+                              fontSize: 28,
+                              height: 1.43,
+                              fontStyle: FontStyle.italic,
+                            ),
                           ),
                         ),
                       ),
@@ -472,15 +492,16 @@ class _QuoteStoryEditor extends StatelessWidget {
                         style: text.copyWith(fontSize: 16),
                       ),
                     ),
-                    if (draft.chapterTitle.isNotEmpty)
-                      TextButton(
-                        onPressed: busy ? null : onEditChapter,
-                        child: Text(
-                          draft.chapterTitle,
-                          textAlign: TextAlign.center,
-                          style: text,
-                        ),
+                    TextButton(
+                      onPressed: busy ? null : onEditChapter,
+                      child: Text(
+                        draft.chapterTitle.isEmpty
+                            ? s.quoteChapter
+                            : draft.chapterTitle,
+                        textAlign: TextAlign.center,
+                        style: text,
                       ),
+                    ),
                   ],
                 ),
               ),

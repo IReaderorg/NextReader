@@ -31,7 +31,12 @@ class _LinkTitleState extends _TrackerSheet<_LinkTitle> {
     final approved = await confirmReaderAction(
       context,
       strings.trackerLinkPrompt,
-      strings.trackerLinkHint(result.title, widget.info.destination(strings)),
+      [
+        widget.book.title,
+        widget.info.identity(strings),
+        strings.trackerLinkHint(result.title, widget.info.destination(strings)),
+        result.details(strings),
+      ].join('\n\n'),
       action: strings.trackerLink,
     );
     if (approved) {
@@ -50,10 +55,12 @@ class _LinkTitleState extends _TrackerSheet<_LinkTitle> {
   Widget build(BuildContext context) {
     final strings = context.l10n;
     return panel(widget.info.tracker.display(strings), [
+      Text(strings.trackerConnectedAs(widget.info.name)),
+      Text(widget.book.title, style: Theme.of(context).textTheme.titleMedium),
       Text(strings.trackerSearchHint(widget.info.destination(strings))),
       TextField(
         controller: _query,
-        enabled: !busy,
+        enabled: !blocked,
         maxLength: 200,
         decoration: InputDecoration(labelText: strings.bookTitle),
         textInputAction: TextInputAction.search,
@@ -63,7 +70,7 @@ class _LinkTitleState extends _TrackerSheet<_LinkTitle> {
         onSubmitted: (_) => _search(),
       ),
       FilledButton(
-        onPressed: busy ? null : _search,
+        onPressed: blocked ? null : _search,
         child: Text(strings.search),
       ),
       if (_results case final results?)
@@ -76,13 +83,10 @@ class _LinkTitleState extends _TrackerSheet<_LinkTitle> {
                 ActionTile(
                   icon: Icons.link_rounded,
                   title: result.title,
-                  subtitle: result.chapters > 0
-                      ? strings.trackerResult(
-                          strings.trackerChapters(result.chapters),
-                          result.id,
-                        )
-                      : strings.trackerResultId(result.id),
-                  onTap: busy ? null : () => _link(result),
+                  subtitle: result.details(strings),
+                  onTap: blocked || issue == TrackIssue.conflict
+                      ? null
+                      : () => _link(result),
                 ),
             ],
           ),
@@ -100,7 +104,14 @@ class _EditTracking extends StatefulWidget {
 }
 
 class _EditTrackingState extends _TrackerSheet<_EditTracking> {
-  TrackingLink get _link => widget.info.link!;
+  @override
+  bool get reloadOnConflict => false;
+
+  late TrackerInfo _account = widget.info;
+  TrackingLink get _link => _account.link!;
+  bool _needsReview = false;
+  bool _statusEdited = false;
+  final _summary = GlobalKey();
   late final _chapter = TextEditingController(
     text: widget.book.chapter.toString(),
   );
@@ -121,15 +132,54 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
     TrackingAction action, {
     bool? enabled,
     Reading? reading,
-  }) => runAndClose(
-    () => widget.service.change(
-      widget.info,
-      action,
+  }) => runAndClose(() async {
+    try {
+      await widget.service.change(
+        _account,
+        action,
+        bookId: widget.book.id,
+        enabled: enabled,
+        reading: reading,
+      );
+    } on TrackingFailure catch (failure) {
+      if (failure.issue == TrackIssue.conflict) _needsReview = true;
+      rethrow;
+    }
+  });
+
+  String _match(AppStrings strings) => [
+    widget.book.title,
+    _account.identity(strings),
+    _link.title.title,
+    _link.title.details(strings),
+  ].join('\n');
+
+  Future<void> _refreshEntry() => run(() async {
+    await widget.service.change(
+      _account,
+      TrackingAction.refresh,
       bookId: widget.book.id,
-      enabled: enabled,
-      reading: reading,
-    ),
-  );
+    );
+    if (!mounted || !active) return;
+    _needsReview = true;
+    final accounts = await widget.service.accounts(bookId: widget.book.id);
+    if (!mounted || !active) return;
+    final fresh = accounts.where((a) => a.tracker == _account.tracker).firstOrNull;
+    if (fresh == null || !fresh.connected || fresh.unreadable ||
+        fresh.name != _account.name || fresh.host != _account.host ||
+        fresh.link?.title.id != _link.title.id) {
+      throw const TrackingFailure(TrackIssue.stale, 'refresh');
+    }
+    setState(() {
+      _account = fresh;
+      _needsReview = false;
+      if (!_statusEdited && _link.last != null) _status = _link.last!.status;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _summary.currentContext;
+      if (mounted && active && target != null) Scrollable.ensureVisible(target);
+    });
+  });
 
   Future<void> _send() async {
     final value = int.tryParse(_chapter.text.trim(), radix: 10);
@@ -145,11 +195,15 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
     );
     final lower = value < (_link.last?.chapter ?? 0);
     final strings = context.l10n;
-    final destination = widget.info.destination(strings);
     final approved = await confirmReaderAction(
       context,
       lower ? strings.trackerMoveBack : strings.trackerSendPrompt,
-      '${strings.trackerAccount(widget.info.name, destination)}\n${_link.title.title}\n${reading.label(strings)}',
+      [
+        _match(strings),
+        if (_link.last case final saved?)
+          strings.trackerAccount(_account.destination(strings), saved.label(strings)),
+        strings.trackerAccount(strings.trackerSend, reading.label(strings)),
+      ].join('\n\n'),
       action: strings.trackerSend,
     );
     if (approved) await _change(TrackingAction.send, reading: reading);
@@ -161,7 +215,10 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
         !await confirmReaderAction(
           context,
           strings.trackerAutomaticPrompt,
-          strings.trackerAutomaticHint(widget.info.destination(strings)),
+          [
+            _match(strings),
+            strings.trackerAutomaticHint(_account.destination(strings)),
+          ].join('\n\n'),
           action: strings.enable,
         )) {
       return;
@@ -174,7 +231,7 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
     final approved = await confirmReaderAction(
       context,
       strings.trackerUnlinkPrompt,
-      strings.trackerUnlinkHint,
+      [_match(strings), strings.trackerUnlinkHint].join('\n\n'),
       action: strings.trackerUnlink,
     );
     if (approved) await _change(TrackingAction.unlink);
@@ -184,33 +241,51 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
   Widget build(BuildContext context) {
     final saved = _link.last;
     final strings = context.l10n;
-    final provider = widget.info.tracker.display(strings);
+    final provider = _account.destination(strings);
     return panel(_link.title.title, [
-      Text(
-        saved == null
-            ? strings.trackerMissingEntry(provider)
-            : strings.trackerAccount(provider, saved.label(strings)),
-      ),
-      TextField(
-        controller: _chapter,
-        enabled: !busy,
-        keyboardType: TextInputType.number,
-        decoration: InputDecoration(
-          labelText: strings.chapter,
-          helperText: strings.trackerLocalProgress(
-            widget.book.chapter,
-            widget.book.chapterCount,
-          ),
-          helperMaxLines: 3,
+      Text(_link.title.details(strings)),
+      Text(_account.identity(strings)),
+      Semantics(
+        key: _summary,
+        liveRegion: true,
+        child: Text(
+          saved == null
+              ? strings.trackerMissingEntry(provider)
+              : strings.trackerAccount(provider, saved.label(strings)),
         ),
       ),
+      Text(widget.book.title, style: Theme.of(context).textTheme.titleMedium),
+      Text(strings.trackerLocalProgress(widget.book.chapter, widget.book.chapterCount)),
+      if (saved != null && saved.chapter != widget.book.chapter)
+        Wrap(
+          spacing: Space.sm,
+          runSpacing: Space.xs,
+          children: [
+            OutlinedButton(
+              onPressed: blocked ? null : () => _chapter.text = widget.book.chapter.toString(),
+              child: Text(strings.libraryCareUseLocalChapter),
+            ),
+            OutlinedButton(
+              onPressed: blocked ? null : () => _chapter.text = saved.chapter.toString(),
+              child: Text(strings.libraryCareUseRemoteChapter),
+            ),
+          ],
+        ),
+      TextField(
+        controller: _chapter,
+        enabled: !blocked,
+        textDirection: TextDirection.ltr,
+        keyboardType: TextInputType.number,
+        decoration: InputDecoration(labelText: strings.chapter),
+      ),
       DropdownButtonFormField<ReadingStatus>(
+        key: ValueKey(_account.revision),
         initialValue: _status,
         isExpanded: true,
         decoration: InputDecoration(labelText: strings.status),
         items: [
           for (final state in ReadingStatus.values)
-            if (widget.info.rereading || state != ReadingStatus.repeating)
+            if (_account.rereading || state != ReadingStatus.repeating)
               DropdownMenuItem(
                 value: state,
                 child: Text(
@@ -219,11 +294,14 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
                 ),
               ),
         ],
-        onChanged: busy
+        onChanged: blocked
             ? null
-            : (value) => setState(() => _status = value ?? _status),
+            : (value) => setState(() {
+                _statusEdited = true;
+                _status = value ?? _status;
+              }),
       ),
-      if (widget.info.scores)
+      if (_account.scores)
         DropdownButtonFormField<int>(
           initialValue: _rating,
           isExpanded: true,
@@ -239,12 +317,12 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
             for (var n = 1; n <= 10; n++)
               DropdownMenuItem(value: n, child: Text(strings.trackerRating(n))),
           ],
-          onChanged: busy
+          onChanged: blocked
               ? null
               : (value) => setState(() => _rating = value ?? 0),
         ),
       FilledButton(
-        onPressed: busy ? null : _send,
+        onPressed: blocked || _needsReview ? null : _send,
         child: Text(strings.trackerSendUpdate),
       ),
       if (saved != null)
@@ -252,14 +330,14 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
           contentPadding: EdgeInsets.zero,
           title: Text(strings.trackerAutomatic),
           value: _link.automatic,
-          onChanged: busy ? null : _auto,
+          onChanged: blocked || (_needsReview && !_link.automatic) ? null : _auto,
         ),
       OutlinedButton(
-        onPressed: busy ? null : () => _change(TrackingAction.refresh),
+        onPressed: blocked ? null : _refreshEntry,
         child: Text(strings.trackerRefreshEntry),
       ),
       TextButton(
-        onPressed: busy ? null : _unlink,
+        onPressed: blocked ? null : _unlink,
         child: Text(strings.trackerUnlinkBook),
       ),
     ]);

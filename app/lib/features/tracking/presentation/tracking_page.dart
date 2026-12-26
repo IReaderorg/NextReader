@@ -75,19 +75,27 @@ class _TrackingPageState extends State<TrackingPage> {
   String _description(TrackerInfo info) {
     final strings = context.l10n;
     if (info.unreadable) return strings.trackerUnreadable;
-    if (info.issue case final problem?) return _message(strings, problem);
-    if (!info.connected) return strings.trackerConnectAccount;
-    if (widget.book == null) {
-      return strings.trackerAccount(
-        info.name,
-        strings.trackerLinked(info.count),
-      );
+    if (!info.connected) {
+      return info.issue == null
+          ? strings.trackerConnectAccount
+          : _message(strings, info.issue!);
     }
     final link = info.link;
-    if (link == null) return strings.trackerFind(info.destination(strings));
-    final detail = link.last?.label(strings) ?? strings.trackerLocally;
-    final status = link.automatic ? strings.trackerAutoStatus(detail) : detail;
-    return '${link.title.title}\n$status';
+    final detail = link?.last?.label(strings) ?? strings.trackerLocally;
+    return [
+      if (info.issue case final problem?) _message(strings, problem),
+      if (widget.book == null)
+        strings.trackerAccount(info.name, strings.trackerLinked(info.count))
+      else ...[
+        strings.trackerConnectedAs(info.name),
+        if (link == null)
+          strings.trackerFind(info.destination(strings))
+        else ...[
+          link.title.title,
+          link.automatic ? strings.trackerAutoStatus(detail) : detail,
+        ],
+      ],
+    ].join('\n');
   }
 
   @override
@@ -96,7 +104,16 @@ class _TrackingPageState extends State<TrackingPage> {
     final theme = Theme.of(context);
     final strings = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: Text(strings.tracking)),
+      appBar: AppBar(
+        title: Text(strings.tracking),
+        actions: [
+          IconButton(
+            tooltip: strings.refresh,
+            onPressed: _reload,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: FutureBuilder<List<TrackerInfo>>(
           future: _accounts ??= widget.service.accounts(bookId: book?.id),

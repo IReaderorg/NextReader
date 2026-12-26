@@ -65,10 +65,10 @@ extension _ApprovedPublication on _TranslationSheetState {
         title: Text(s.autoShareChapter),
         subtitle: Text(
           [
-            s.sharingPublic(chapter.endpoint),
+            s.sharingPublic('\u2066${chapter.endpoint}\u2069'),
             s.autoShareDisclosure,
             chapter.title,
-            chapter.author,
+            if (chapter.author.isNotEmpty) ...[s.author, chapter.author],
             chapter.chapter,
             s.readingRuleLanguagePair(server.source, server.target),
             server.provider.localizedLabel(s),
@@ -110,6 +110,7 @@ extension _ApprovedPublication on _TranslationSheetState {
       final after = await _preparePublication();
       if (!_canPublish) return;
       if (after == null ||
+          !identical(repository, widget.publication) ||
           after.sourceIdentity != before.sourceIdentity ||
           after.endpoint != before.endpoint ||
           after.revision != before.revision ||
@@ -138,7 +139,11 @@ extension _ApprovedPublication on _TranslationSheetState {
         target: server.target,
         options: _options!,
         foregroundJob: task.id,
-        stillApproved: () => _canPublish && task.id == _job && _publishing,
+        stillApproved: () =>
+            _canPublish &&
+            identical(repository, widget.publication) &&
+            task.id == _job &&
+            _publishing,
       );
       if (mounted && _canPublish) {
         notify(context, context.l10n.sharingPublished);

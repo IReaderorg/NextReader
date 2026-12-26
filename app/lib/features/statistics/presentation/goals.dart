@@ -46,10 +46,11 @@ class _GoalRow extends StatelessWidget {
     final fraction = period.fraction(value);
     final theme = Theme.of(context);
     final target = period.minutes(value.goals) * 60;
+    final actual = context.l10n.insightDuration(period.seconds(value));
     final status = fraction == null
-        ? context.l10n.tapToSetGoal
+        ? actual
         : context.l10n.insightGoalStatus(
-            context.l10n.insightDuration(period.seconds(value)),
+            actual,
             context.l10n.insightDuration(target),
           );
     return Material(
@@ -86,6 +87,8 @@ class _GoalRow extends StatelessWidget {
               ),
               const SizedBox(height: Space.xs),
               Text(status, style: theme.textTheme.bodyMedium),
+              if (fraction == null)
+                Text(context.l10n.tapToSetGoal, style: theme.textTheme.bodySmall),
               if (fraction != null) ...[
                 const SizedBox(height: Space.sm),
                 LinearProgressIndicator(
@@ -106,11 +109,13 @@ class _GoalRow extends StatelessWidget {
 class _GoalEditor extends StatefulWidget {
   const _GoalEditor({
     required this.goals,
+    required this.read,
     required this.save,
     required this.focus,
     required this.current,
   });
   final ReadingGoals goals;
+  final Future<ReadingGoals> Function() read;
   final SaveReadingGoals save;
   final GoalPeriod? focus;
   final bool Function() current;
@@ -119,15 +124,17 @@ class _GoalEditor extends StatefulWidget {
 }
 
 class _GoalEditorState extends State<_GoalEditor> {
-  late final _initial = {
-    for (final period in GoalPeriod.values)
-      period: period.minutes(widget.goals) == 0
-          ? ''
-          : period.minutes(widget.goals).toString(),
-  };
+  late ReadingGoals _baseline = widget.goals;
+  bool _reviewing = false;
+
+  String _initial(GoalPeriod period) {
+    final minutes = period.minutes(_baseline);
+    return minutes == 0 ? '' : minutes.toString();
+  }
+
   late final _fields = {
     for (final period in GoalPeriod.values)
-      period: TextEditingController(text: _initial[period]),
+      period: TextEditingController(text: _initial(period)),
   };
   final _focus = {for (final period in GoalPeriod.values) period: FocusNode()};
   bool _dirty = false;
@@ -146,28 +153,66 @@ class _GoalEditorState extends State<_GoalEditor> {
     super.dispose();
   }
 
+  bool get _hasEdits =>
+      _fields.entries.any((e) => e.value.text != _initial(e.key));
+
   void _changed(GoalPeriod period) {
-    final dirty = _fields.entries.any((e) => e.value.text != _initial[e.key]);
-    if (_dirty == dirty && !_failed && _invalid != period) return;
     setState(() {
-      _dirty = dirty;
+      _dirty = _hasEdits;
+      if (!_dirty) _reviewing = false;
       _failed = false;
       if (_invalid == period) _invalid = null;
     });
   }
 
+  // The repository saves all three periods together. Refresh untouched
+  // fields and leave overlapping edits available for explicit review.
+  void _reviewChanges(ReadingGoals latest) {
+    final previous = _baseline;
+    _baseline = latest;
+    for (final period in GoalPeriod.values) {
+      final old = period.minutes(previous);
+      if (old == period.minutes(latest)) continue;
+      final field = _fields[period]!;
+      if (field.text == (old == 0 ? '' : old.toString())) {
+        field.text = _initial(period);
+      }
+    }
+    _dirty = _hasEdits;
+    _reviewing = _dirty;
+    _saved = !_dirty;
+    _saving = false;
+  }
+
   Future<void> _save() async {
-    if (_saving) return;
+    if (_saving || !_dirty || ModalRoute.isCurrentOf(context) != true) return;
     if (!widget.current()) {
       setState(() => _failed = true);
       return;
     }
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
     setState(() {
       _saving = true;
       _failed = false;
       _invalid = null;
     });
     try {
+      final latest = await widget.read();
+      if (!mounted) return;
+      if (!widget.current() ||
+          security?.coverSession != session ||
+          ModalRoute.isCurrentOf(context) != true) {
+        setState(() {
+          _saving = false;
+          _failed = true;
+        });
+        return;
+      }
+      if (latest != _baseline) {
+        setState(() => _reviewChanges(latest));
+        return;
+      }
       await widget.save(
         daily: _fields[GoalPeriod.daily]!.text,
         weekly: _fields[GoalPeriod.weekly]!.text,
@@ -226,6 +271,13 @@ class _GoalEditorState extends State<_GoalEditor> {
             ),
             const SizedBox(height: Space.sm),
             Text(context.l10n.insightGoalHint),
+            if (_reviewing) ...[
+              const SizedBox(height: Space.md),
+              Semantics(
+                liveRegion: true,
+                child: Text(context.l10n.libraryCareGoalsChanged),
+              ),
+            ],
             for (final period in GoalPeriod.values) ...[
               const SizedBox(height: Space.lg),
               TextField(
@@ -249,6 +301,22 @@ class _GoalEditorState extends State<_GoalEditor> {
                   errorMaxLines: 4,
                 ),
               ),
+              if (_fields[period]!.text != _initial(period))
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    onPressed: _saving
+                        ? null
+                        : () {
+                            _fields[period]!.text = _initial(period);
+                            _changed(period);
+                          },
+                    icon: const Icon(Icons.undo_rounded),
+                    label: Text(
+                      context.l10n.libraryCareUseGoal(period.minutes(_baseline)),
+                    ),
+                  ),
+                ),
             ],
             if (_failed)
               Padding(
@@ -264,8 +332,8 @@ class _GoalEditorState extends State<_GoalEditor> {
             const SizedBox(height: Space.lg),
             if (_saving) const LoadingBar(),
             FilledButton(
-              onPressed: _saving ? null : _save,
-              child: Text(context.l10n.save),
+              onPressed: _saving || !_dirty ? null : _save,
+              child: Text(_failed ? context.l10n.retry : context.l10n.save),
             ),
           ],
         ),

@@ -322,7 +322,11 @@ class _ManageAccountState extends _TrackerSheet<_ManageAccount> {
       strings.trackerDisconnect(info.tracker.display(strings)),
       info.unreadable
           ? strings.trackerDisconnectUnknown
-          : '${strings.trackerLinked(info.count)}\n${strings.trackerDisconnectDetail}',
+          : [
+              info.identity(strings),
+              strings.trackerLinked(info.count),
+              strings.trackerDisconnectDetail,
+            ].join('\n\n'),
       action: strings.disconnect,
     );
     if (approved) {
@@ -337,20 +341,25 @@ class _ManageAccountState extends _TrackerSheet<_ManageAccount> {
     final info = widget.info;
     final strings = context.l10n;
     return panel(info.tracker.display(strings), [
-      if (!info.unreadable) Text(strings.trackerConnectedAs(info.name)),
+      if (!info.unreadable) ...[
+        Text(strings.trackerConnectedAs(info.name)),
+        if (info.host case final host? when host.isNotEmpty)
+          Text(host, textDirection: TextDirection.ltr),
+        Text(strings.trackerLinked(info.count)),
+      ],
       if (info.unreadable)
         Text(strings.trackerUnreadable)
       else if (info.issue case final issue?)
         Text(_message(strings, issue)),
       if (info.supportsRefresh)
-        _RefreshTokenFields(info, widget.service, busy, runAndClose),
+        _RefreshTokenFields(info, widget.service, blocked, runAndClose),
       if (info.unreadable)
         FilledButton(
           onPressed: busy ? null : () => Navigator.pop(context),
           child: Text(strings.retry),
         ),
       OutlinedButton(
-        onPressed: busy ? null : _disconnect,
+        onPressed: blocked ? null : _disconnect,
         child: Text(strings.disconnect),
       ),
     ]);

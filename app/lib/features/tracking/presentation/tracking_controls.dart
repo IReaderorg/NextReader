@@ -12,9 +12,21 @@ extension _TrackerText on Tracker {
 
 extension _AccountText on TrackerInfo {
   String destination(AppStrings strings) => host ?? tracker.display(strings);
+  String identity(AppStrings strings) => [
+    tracker.display(strings),
+    if (host case final address? when address.isNotEmpty)
+      '\u2068$address\u2069',
+    if (name.isNotEmpty) strings.trackerConnectedAs(name),
+  ].join('\n');
   bool get supportsRefresh =>
       !unreadable &&
       (tracker == Tracker.myAnimeList || tracker == Tracker.kitsu);
+}
+
+extension _MatchText on TrackerTitle {
+  String details(AppStrings strings) => chapters > 0
+      ? strings.trackerResult(strings.trackerChapters(chapters), id)
+      : strings.trackerResultId(id);
 }
 
 extension _StatusText on ReadingStatus {
@@ -84,6 +96,9 @@ abstract class _TrackerSheet<T extends StatefulWidget> extends State<T> {
   final _error = GlobalKey();
 
   bool get active => ModalRoute.of(context)?.isCurrent == true;
+  bool get expired => issue == TrackIssue.stale;
+  bool get blocked => busy || expired;
+  bool get reloadOnConflict => true;
 
   Future<void> runAndClose(Future<void> Function() operation) =>
       run(operation, close: true);
@@ -92,7 +107,7 @@ abstract class _TrackerSheet<T extends StatefulWidget> extends State<T> {
     Future<void> Function() operation, {
     bool close = false,
   }) async {
-    if (busy || !mounted || !active) return;
+    if (blocked || !mounted || !active) return;
     setState(() {
       busy = true;
       issue = null;
@@ -126,11 +141,15 @@ abstract class _TrackerSheet<T extends StatefulWidget> extends State<T> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(title, style: theme.textTheme.titleLarge),
-          for (final child in fields) ...[
-            const SizedBox(height: Space.lg),
-            child,
-          ],
+          Semantics(
+            header: true,
+            child: Text(title, style: theme.textTheme.titleLarge),
+          ),
+          if (!expired)
+            for (final child in fields) ...[
+              const SizedBox(height: Space.lg),
+              child,
+            ],
           if (busy && active)
             const Padding(
               padding: EdgeInsets.only(top: Space.lg),
@@ -140,14 +159,24 @@ abstract class _TrackerSheet<T extends StatefulWidget> extends State<T> {
             Padding(
               key: _error,
               padding: const EdgeInsets.only(top: Space.md),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  _message(context.l10n, error),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.error,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _message(context.l10n, error),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.error,
+                      ),
+                    ),
                   ),
-                ),
+                  if (expired || (reloadOnConflict && error == TrackIssue.conflict))
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: Text(context.l10n.refresh),
+                    ),
+                ],
               ),
             ),
         ],

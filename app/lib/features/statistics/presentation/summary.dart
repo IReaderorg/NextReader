@@ -321,7 +321,7 @@ class _Details extends StatelessWidget {
         ),
       ] else
         (
-          strings.insightDailyAverage,
+          strings.insightPerDay,
           strings.insightDuration(
             value.activeDays > 0
                 ? (value.totalSeconds / value.activeDays).round()

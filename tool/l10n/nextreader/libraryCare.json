@@ -1,4 +1,58 @@
 {
+  "libraryCare.quoteResultsShown": {
+    "en": "Quotes shown: {0}",
+    "es": "Citas mostradas: {0}",
+    "fa": "نقل‌قول‌های نمایش‌داده‌شده: {0}",
+    "ar": "الاقتباسات المعروضة: {0}"
+  },
+  "libraryCare.quoteCompactList": {
+    "en": "Compact list",
+    "es": "Lista compacta",
+    "fa": "فهرست فشرده",
+    "ar": "قائمة مضغوطة"
+  },
+  "libraryCare.quoteCardGallery": {
+    "en": "Card gallery",
+    "es": "Galería de tarjetas",
+    "fa": "گالری کارت‌ها",
+    "ar": "معرض البطاقات"
+  },
+  "libraryCare.libraryCareUseLocalChapter": {
+    "en": "Use local chapter",
+    "es": "Usar el capítulo local",
+    "fa": "استفاده از فصل محلی",
+    "ar": "استخدام الفصل المحلي"
+  },
+  "libraryCare.libraryCareUseRemoteChapter": {
+    "en": "Use tracker chapter",
+    "es": "Usar el capítulo del servicio de seguimiento",
+    "fa": "استفاده از فصل ثبت‌شده در سرویس پیگیری",
+    "ar": "استخدام الفصل المسجّل في خدمة التتبع"
+  },
+  "libraryCare.libraryCareGoalsChanged": {
+    "en": "Saved goals changed. Review your edits before saving again.",
+    "es": "Los objetivos guardados cambiaron. Revisa tus cambios antes de volver a guardar.",
+    "fa": "هدف‌های ذخیره‌شده تغییر کرده‌اند. پیش از ذخیرهٔ دوباره، ویرایش‌هایتان را مرور کنید.",
+    "ar": "تغيّرت الأهداف المحفوظة. راجع تعديلاتك قبل الحفظ مجددًا."
+  },
+  "libraryCare.libraryCareUseGoal": {
+    "en": "Use saved value ({0} min)",
+    "es": "Usar el valor guardado ({0} min)",
+    "fa": "استفاده از مقدار ذخیره‌شده ({0} دقیقه)",
+    "ar": "استخدام القيمة المحفوظة ({0} دقيقة)"
+  },
+  "libraryCare.libraryCareCopyProfile": {
+    "en": "Copy reading profile",
+    "es": "Copiar perfil de lectura",
+    "fa": "کپی نمایهٔ مطالعه",
+    "ar": "نسخ ملف القراءة"
+  },
+  "libraryCare.libraryCareLastSnapshot": {
+    "en": "Refresh failed. Showing the last loaded statistics.",
+    "es": "No se pudo actualizar. Se muestran las últimas estadísticas cargadas.",
+    "fa": "به‌روزرسانی ناموفق بود. آخرین آمار بارگیری‌شده نمایش داده می‌شود.",
+    "ar": "تعذّر التحديث. تظهر آخر إحصاءات تم تحميلها."
+  },
   "libraryCare.discordPublicApproval": {
     "en": "I approve sharing this post publicly on Discord.",
     "es": "Acepto compartir esta publicación públicamente en Discord.",

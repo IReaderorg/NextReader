@@ -89,6 +89,33 @@ class _CommunityTranslationSettingsState
 
   bool _busy = false;
   String? _online;
+  bool _confirming = false;
+  bool get _dirty =>
+      _name.text != _options.contributor ||
+      _language.text != _options.language ||
+      _first != _options.askCommunityFirst ||
+      _offer != _options.offerContribution ||
+      _automatic != _options.autoShare ||
+      _aiOnly != _options.aiOnly ||
+      _badge != _options.showContributorBadge ||
+      _mature != _options.showMature ||
+      _rating != _options.minimumRating;
+
+  Future<void> _leave() async {
+    if (_busy || _confirming || !_dirty) return;
+    _confirming = true;
+    final s = context.l10n;
+    final discard = await confirmReaderAction(
+      context,
+      s.sharingTitle,
+      s.providerDiscard,
+      action: s.readerLeaveUnsaved,
+    );
+    _confirming = false;
+    if (mounted && discard && ModalRoute.isCurrentOf(context) == true) {
+      Navigator.pop(context);
+    }
+  }
 
   @override
   void dispose() {
@@ -100,8 +127,14 @@ class _CommunityTranslationSettingsState
   Future<void> _health(String url) async {
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
+    final endpoint = _endpoint;
+    final repository = widget.repository;
     bool allowed() =>
         mounted &&
+        identical(endpoint, _endpoint) &&
+        identical(repository, widget.repository) &&
+        identical(security, SecurityScope.maybeOf(context)) &&
+        ModalRoute.isCurrentOf(context) == true &&
         !widget.reading.incognito &&
         security?.sealed != true &&
         session == security?.coverSession;
@@ -111,6 +144,7 @@ class _CommunityTranslationSettingsState
           context,
           s.sharingHealth,
           s.sharingHealthHint(url),
+          action: s.sharingHealth,
         ) ||
         !allowed()) {
       return;
@@ -123,14 +157,20 @@ class _CommunityTranslationSettingsState
       await widget.repository.health(url);
       if (allowed()) setState(() => _online = url);
     } catch (error) {
-      if (mounted) notify(context, sharingError(context.l10n, error));
+      if (allowed()) notify(context, sharingError(context.l10n, error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _save() async {
-    if (_busy) return;
+    if (_busy || _confirming || ModalRoute.isCurrentOf(context) != true) return;
+    if (!identical(widget.reading.sharedTranslation, _options)) {
+      notify(context, context.l10n.sharingChanged);
+      return;
+    }
+    final route = ModalRoute.of(context)!;
+    final reading = widget.reading;
     setState(() => _busy = true);
     try {
       await widget.reading.saveSharing(
@@ -146,7 +186,13 @@ class _CommunityTranslationSettingsState
           showMature: _mature,
         ),
       );
-      if (mounted) Navigator.pop(context);
+      if (mounted && identical(widget.reading, reading) && route.isActive) {
+        if (route.isCurrent) {
+          Navigator.pop(context);
+        } else {
+          route.navigator?.removeRoute(route);
+        }
+      }
     } catch (_) {
       if (mounted) notify(context, context.l10n.readingRuleStorage);
     } finally {
@@ -197,7 +243,7 @@ class _CommunityTranslationSettingsState
         ),
       ),
     );
-    return Scaffold(
+    final page = Scaffold(
       appBar: AppBar(title: Text(s.sharingTitle)),
       body: SafeArea(
         child: Align(
@@ -369,6 +415,7 @@ class _CommunityTranslationSettingsState
                 panel(Icons.language_rounded, s.sharingContent, [
                   TextField(
                     controller: _language,
+                      onChanged: (_) => setState(() {}),
                     maxLength: 12,
                     enabled: !_busy,
                     decoration: InputDecoration(
@@ -421,6 +468,13 @@ class _CommunityTranslationSettingsState
           ),
         ),
       ),
+    );
+    return PopScope(
+      canPop: !_busy && !_dirty,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _leave();
+      },
+      child: page,
     );
   }
 }

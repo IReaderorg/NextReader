@@ -22,6 +22,7 @@ Future<SharedChoice?> openSharedChapter(
   final security = SecurityScope.maybeOf(context);
   if (reading?.incognito == true || security?.sealed == true) return null;
   final options = reading?.sharedTranslation ?? const SharingOptions();
+  final session = security?.coverSession;
   return Navigator.of(context).push<SharedChoice>(
     MaterialPageRoute(
       builder: (_) => _SharedChapterPage(
@@ -29,6 +30,13 @@ Future<SharedChoice?> openSharedChapter(
         bookId: bookId,
         chapterIndex: chapterIndex,
         options: options,
+        sameSession: (context) =>
+            identical(SecurityScope.maybeOf(context), security) &&
+            identical(ReadingScope.maybeOf(context), reading) &&
+            security?.coverSession == session &&
+            security?.sealed != true &&
+            reading?.incognito != true &&
+            (reading == null || identical(reading.sharedTranslation, options)),
         language: options.language.isEmpty ? language : options.language,
         offerProvider: offerProvider,
       ),
@@ -42,6 +50,7 @@ class _SharedChapterPage extends StatefulWidget {
     required this.bookId,
     required this.chapterIndex,
     required this.options,
+    required this.sameSession,
     required this.language,
     required this.offerProvider,
   });
@@ -50,6 +59,7 @@ class _SharedChapterPage extends StatefulWidget {
   final int bookId;
   final int chapterIndex;
   final SharingOptions options;
+  final bool Function(BuildContext) sameSession;
   final String language;
   final bool offerProvider;
 
@@ -69,7 +79,25 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
   bool _busy = false;
   bool _published = false;
   bool _ambiguous = false;
+  bool _existingCopy = false;
+  bool _revoked = false;
+  ModalRoute<dynamic>? _confirmation;
   Object? _issue;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.sameSession(context)) return;
+    _revoked = true;
+    _preview = null;
+    _matches = null;
+    final dialog = _confirmation;
+    if (dialog != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (dialog.isActive) dialog.navigator?.removeRoute(dialog);
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -82,13 +110,15 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
     SharingAction action, [
     SharedEdition? edition,
   ]) async {
-    if (_busy) return;
+    if (_busy || _revoked || _confirmation != null) return;
     final s = context.l10n;
     final security = SecurityScope.maybeOf(context);
     final reading = ReadingScope.maybeOf(context);
     final session = security?.coverSession;
     bool current() =>
         mounted &&
+        !_revoked &&
+        widget.sameSession(context) &&
         security?.sealed != true &&
         security?.coverSession == session &&
         (!(chapter.mature || chapter.unclassified) ||
@@ -99,6 +129,16 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
         ModalRoute.of(context)?.isCurrent == true;
     if (!current()) return;
     final share = action == SharingAction.share;
+    if (share && (_published || _ambiguous || chapter.savedText == null)) {
+      return;
+    }
+    if (action == SharingAction.save &&
+        (_existingCopy ||
+            chapter.savedText != null ||
+            edition == null ||
+            edition != _preview)) {
+      return;
+    }
     final target = share
         ? chapter.savedLanguage
         : edition?.to ?? _language.text.trim();
@@ -112,25 +152,40 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
       SharingAction.download => s.sharingPreview,
       SharingAction.save => s.sharingSave,
     };
-    final detail = switch (action) {
-      SharingAction.share => [
-        s.sharingPublic(chapter.endpoint),
-        chapter.title,
-        chapter.author,
-        chapter.chapter,
+    final destination = '\u2066${chapter.endpoint}\u2069';
+    final detail = [
+      switch (action) {
+        SharingAction.share => s.sharingPublic(destination),
+        SharingAction.lookup => s.sharingLookupHint(destination, target),
+        SharingAction.download => s.sharingDownloadHint(destination),
+        SharingAction.save => s.sharingSaveHint(destination),
+      },
+      chapter.title,
+      if (chapter.author.isNotEmpty) ...[s.author, chapter.author],
+      chapter.chapter,
+      if (edition != null) ...[
+        s.readingRuleLanguagePair(edition.from, edition.to),
+        edition.engine,
+        if (edition.contributor.isNotEmpty) s.autoShareAs(edition.contributor),
+      ],
+      if (share) ...[
+        chapter.savedEngine,
         target,
-        widget.options.contributor,
+        if (widget.options.contributor.isNotEmpty)
+          s.autoShareAs(widget.options.contributor),
         if (chapter.mature || chapter.unclassified) s.sharingNoModeration,
-      ].where((part) => part.isNotEmpty).join('\n'),
-      SharingAction.lookup => s.sharingLookupHint(chapter.endpoint, target),
-      SharingAction.download => s.sharingDownloadHint(chapter.endpoint),
-      SharingAction.save => s.sharingSaveHint(chapter.endpoint),
-    };
+      ],
+    ].where((part) => part.isNotEmpty).join('\n');
     FocusScope.of(context).unfocus();
-    if (!await confirmReaderAction(context, approve, detail, action: approve) ||
-        !current()) {
-      return;
-    }
+    final accepted = await confirmReaderAction(
+      context,
+      approve,
+      detail,
+      action: approve,
+      onRoute: (route) => _confirmation = route,
+    );
+    _confirmation = null;
+    if (!accepted || !current() || _busy) return;
     setState(() {
       _issue = null;
       _busy = true;
@@ -142,6 +197,7 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
         target: target,
         options: widget.options,
         edition: edition,
+        stillApproved: current,
       );
       if (!mounted || !current()) return;
       switch (action) {
@@ -152,7 +208,13 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
             _preview = null;
           });
         case SharingAction.download:
-          if (rows.length != 1 || rows.single.text.isEmpty) {
+          if (rows.length != 1 ||
+              rows.single.text.isEmpty ||
+              rows.single.id != edition?.id ||
+              rows.single.to != target ||
+              rows.single.from != edition?.from ||
+              rows.single.engine != edition?.engine ||
+              rows.single.contributor != edition?.contributor) {
             throw const SharingFailure(SharingIssue.invalid);
           }
           setState(() => _preview = rows.single);
@@ -167,9 +229,17 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
       if (current()) {
         setState(() {
           _issue = error;
+          if (error is SharingFailure && error.issue == SharingIssue.exists) {
+            _existingCopy = true;
+          }
+          if (error is SharingFailure && error.issue == SharingIssue.changed) {
+            _revoked = true;
+            _matches = null;
+            _preview = null;
+          }
           if (share &&
-              error is SharingFailure &&
-              (error.issue == SharingIssue.partial ||
+              (error is! SharingFailure ||
+                  error.issue == SharingIssue.partial ||
                   error.issue == SharingIssue.unavailable)) {
             _ambiguous = true;
           }
@@ -193,8 +263,10 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 680),
-            child: locked
-                ? Center(child: Text(s.catalogTextPrivacy))
+            child: locked || _revoked
+                ? Center(
+                    child: Text(locked ? s.catalogTextPrivacy : s.sharingChanged),
+                  )
                 : FutureBuilder(
                     future: _chapter,
                     builder: (context, result) {
@@ -228,7 +300,11 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
                               ),
                               child: Text(s.retry),
                             ),
-                          ] else
+                          ] else if (chapter.bookId != widget.bookId ||
+                              chapter.chapterIndex != widget.chapterIndex ||
+                              chapter.endpoint.isEmpty)
+                            Text(s.sharingChanged)
+                          else
                             ..._content(chapter),
                         ],
                       );
@@ -294,9 +370,11 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
           subtitle: Text(s.sharingNoModeration),
         ),
       MetadataLabel(chapter.title, maxLines: 2),
+      if (chapter.author.isNotEmpty)
+        MetadataLabel(chapter.author, maxLines: 2),
       Text(chapter.chapter, style: theme.textTheme.titleLarge),
       const SizedBox(height: Space.sm),
-      Text(
+      SelectableText(
         chapter.endpoint,
         style: theme.textTheme.bodySmall,
         textDirection: TextDirection.ltr,
@@ -337,8 +415,9 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
         const SizedBox(height: Space.lg),
         Text(s.sharingPreview, style: theme.textTheme.titleMedium),
         author(preview),
+        Text(s.readingRuleLanguagePair(preview.from, preview.to)),
         SelectableText(preview.text.characters.take(1600).toString()),
-        if (chapter.savedText == null)
+        if (chapter.savedText == null && !_existingCopy)
           FilledButton(
             onPressed: _busy
                 ? null
@@ -372,6 +451,11 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
       if (chapter.savedText case final saved?) ...[
         const Divider(),
         Text(s.sharingLocal, style: theme.textTheme.titleMedium),
+        if (chapter.savedEngine.isNotEmpty) Text(chapter.savedEngine),
+        if (chapter.savedLanguage case final language?) Text(language),
+        if (widget.options.contributor.isNotEmpty)
+          Text(s.autoShareAs(widget.options.contributor)),
+        if (_ambiguous) Text(s.autoShareUncertain),
         Text(
           saved.characters.take(480).toString(),
           maxLines: 5,

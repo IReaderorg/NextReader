@@ -69,7 +69,7 @@ extension _ReadingLabels on AppStrings {
         total: profile.badges.length,
         chapters: value.chapters,
         books: value.books,
-        duration: insightDuration(value.totalSeconds, profile: true),
+        duration: insightDuration(value.totalSeconds),
         streak: insightDays(value.currentStreak),
       );
 }
@@ -133,7 +133,7 @@ class _BadgesSection extends StatelessWidget {
     return _Section(
       title: strings.insightBadges,
       action: Text(
-        strings.insightBadgeCount(main.length - pending.length, main.length),
+        strings.insightBadgeCount(profile.unlockedBadges, profile.badges.length),
         style: theme.textTheme.labelLarge?.copyWith(
           color: theme.colorScheme.primary,
         ),
@@ -359,8 +359,8 @@ class _ReadingBuddyCard extends StatelessWidget {
                 ),
                 const SizedBox(width: Space.sm),
                 IconButton.filledTonal(
-                  tooltip: strings.insightShare,
-                  icon: const Icon(Icons.ios_share_rounded),
+                  tooltip: strings.libraryCareCopyProfile,
+                  icon: const Icon(Icons.copy_rounded),
                   onPressed: () => copyText(
                     context,
                     strings.shareText(profile, value),

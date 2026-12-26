@@ -134,24 +134,52 @@ class _ReadingHubState extends State<ReadingHub> {
     final data = _value;
     if (data == null || _resetting) return;
     final repository = widget.repository;
-    bool current() => mounted && identical(widget.repository, repository);
+    final security = SecurityScope.maybeOf(context);
+    bool current() =>
+        mounted &&
+        identical(widget.repository, repository) &&
+        identical(SecurityScope.maybeOf(context), security) &&
+        security?.sealed != true;
+    if (!current()) return;
+    var changedElsewhere = false;
     final changed = await sheet<bool>(
       context,
       _GoalEditor(
         goals: data.goals,
         focus: focus,
         current: current,
+        read: () async {
+          final latest = await repository.readingStatistics(
+            readingDay(DateTime.now()),
+          );
+          changedElsewhere = latest.goals != data.goals;
+          return latest.goals;
+        },
         save: SaveReadingGoals(repository),
       ),
       enableDrag: false,
     );
-    if (current() && changed == true) await _load();
+    if (mounted &&
+        identical(widget.repository, repository) &&
+        !_resetting &&
+        (changed == true || changedElsewhere)) {
+      await _load();
+    }
   }
 
   Future<void> _reset() async {
     if (_resetting || _value == null) return;
     final repository = widget.repository;
-    bool current() => mounted && identical(widget.repository, repository);
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    bool current() =>
+        mounted &&
+        identical(widget.repository, repository) &&
+        identical(SecurityScope.maybeOf(context), security) &&
+        security?.sealed != true &&
+        security?.coverSession == session &&
+        ModalRoute.isCurrentOf(context) == true;
+    if (!current()) return;
     final labels = context.l10n;
     final approved = await confirmReaderAction(
       context,
@@ -160,22 +188,28 @@ class _ReadingHubState extends State<ReadingHub> {
       action: labels.reset,
     );
     if (!current() || !approved || _resetting) return;
+    ++_revision;
     setState(() => _resetting = true);
     try {
       await repository.clearReadingStatistics();
-      if (current()) await _load();
+      if (mounted && identical(widget.repository, repository)) {
+        setState(() => _value = null);
+        await _load();
+      }
     } catch (_) {
       if (mounted && identical(widget.repository, repository)) {
         notify(context, context.l10n.insightResetFailed);
       }
     } finally {
-      if (current()) setState(() => _resetting = false);
+      if (mounted && identical(widget.repository, repository)) {
+        setState(() => _resetting = false);
+      }
     }
   }
 
   Widget _content() {
     final data = _value;
-    if (_failed) {
+    if (_failed && data == null) {
       return EmptyPanel(
         title: context.l10n.insightUnavailable,
         message: context.l10n.insightLoadFailed,
@@ -198,6 +232,23 @@ class _ReadingHubState extends State<ReadingHub> {
               vertical: Space.lg,
             ),
             children: [
+              if (_failed) ...[
+                Semantics(
+                  liveRegion: true,
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: Space.sm,
+                    children: [
+                      Text(context.l10n.libraryCareLastSnapshot),
+                      TextButton(
+                        onPressed: _load,
+                        child: Text(context.l10n.retry),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: Space.lg),
+              ],
               if (data.insights case final profile?) ...[
                 _ReadingBuddyCard(value: data, profile: profile),
                 const SizedBox(height: Space.lg),
@@ -219,6 +270,8 @@ class _ReadingHubState extends State<ReadingHub> {
                 const SizedBox(height: Space.lg),
                 _BadgesSection(profile: profile),
                 if (profile.favoriteGenres.isNotEmpty &&
+                    ReadingScope.maybeOf(context)?.incognito != true &&
+                    !_failed &&
                     SecurityScope.maybeOf(context)?.sealed != true &&
                     SecurityScope.maybeOf(context)?.session.adultLocked !=
                         true) ...[
