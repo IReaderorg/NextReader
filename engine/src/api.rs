@@ -219,7 +219,7 @@ pub fn set_position(db: String, id: u32, index: u32, progress: f64) -> Result<()
 }
 
 use crate::domain::health::ChapterHealthPage;
-use crate::domain::{ChapterInfo, EpubExportReview, EpubOptions, EpubSelection, Manuscript};
+use crate::domain::{ChapterInfo, EpubExportReview, EpubOptions, EpubSelection, EpubTypography, Manuscript};
 
 pub fn save_book(
     db: String,
@@ -308,6 +308,40 @@ pub fn export_selected_epub(
     })?;
     book.write_with_language(options, review.language.as_deref(), std::io::Cursor::new(Vec::new()))
         .map(std::io::Cursor::into_inner)
+}
+
+/// A separate operation makes older hosts refuse optional formatting instead
+/// of silently dropping it. Whole-book export is always an explicit request.
+pub fn export_styled_epub(
+    db: String,
+    id: u32,
+    options: EpubOptions,
+    typography: EpubTypography,
+    whole_book: bool,
+    selection: Option<EpubSelection>,
+    revision: Option<String>,
+) -> Result<Vec<u8>, String> {
+    typography.validate()?;
+    if options.relaxed_spacing {
+        return Err("export.typography".into());
+    }
+    let (book, language) = measured_query(&db, "export_book", || {
+        match (whole_book, selection.as_ref(), revision.as_deref()) {
+            (true, None, None) => local::epub_for_export(&db, id).map(|book| (book, None)),
+            (false, Some(rows), Some(stamp)) => {
+                let (book, review) = local::selected_epub(&db, id, rows, stamp)?;
+                Ok((book, review.language))
+            }
+            _ => Err("export.selection".into()),
+        }
+    })?;
+    book.write_styled(
+        options,
+        language.as_deref(),
+        Some(&typography),
+        std::io::Cursor::new(Vec::new()),
+    )
+    .map(std::io::Cursor::into_inner)
 }
 
 use crate::domain::{Category, CollectionRepository, create_collection};
@@ -1038,7 +1072,7 @@ use crate::data::wasm_sources::{
 
 use crate::data::plugins;
 use crate::domain::plugins::{PluginItem, PluginLibrary, PluginOffer};
-use crate::domain::illustrated::{IllustratedOwner, IllustratedRead, IllustratedIndex, IllustratedChapter, IllustratedPlan, IllustratedProgress, IllustratedEdit};
+use crate::domain::illustrated::{ImageBookLayout, ImageBookLayoutState, IllustratedOwner, IllustratedRead, IllustratedIndex, IllustratedChapter, IllustratedPlan, IllustratedProgress, IllustratedEdit};
 use crate::domain::source_preferences::SourcePreferences;
 use crate::domain::source_health::SourceHealth;
 use crate::domain::update_policy::BookUpdatePolicy;
@@ -2801,6 +2835,30 @@ pub fn read_prepared_chapter(db: String, id: u32, index: u32) -> Result<Prepared
 }
 
 /// Read one local PNG from exactly the chapter revision shown to the reader.
+pub fn image_book_layout(
+    db: String,
+    book_id: u32,
+    incognito: bool,
+) -> Result<ImageBookLayoutState, String> {
+    if incognito {
+        return Err("imageLayout.unavailable".into());
+    }
+    crate::data::chapter_images::book_layout(&db, book_id)
+}
+
+pub fn save_image_book_layout(
+    db: String,
+    book_id: u32,
+    revision: String,
+    layout: Option<ImageBookLayout>,
+    incognito: bool,
+) -> Result<ImageBookLayoutState, String> {
+    if incognito {
+        return Err("imageLayout.unavailable".into());
+    }
+    crate::data::chapter_images::save_book_layout(&db, book_id, &revision, layout)
+}
+
 pub fn read_chapter_image(
     db: String,
     id: u32,

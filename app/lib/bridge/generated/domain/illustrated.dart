@@ -294,3 +294,58 @@ class IllustratedRead {
           operationId == other.operationId &&
           consent == other.consent;
 }
+
+/// Device-local illustrated layout. These controls belong to an existing
+/// library book and never request an online page.
+class ImageBookLayout {
+  final String mode;
+  final String fit;
+  final bool paired;
+  final bool cover;
+  final bool wide;
+
+  const ImageBookLayout({
+    required this.mode,
+    required this.fit,
+    required this.paired,
+    required this.cover,
+    required this.wide,
+  });
+
+  @override
+  int get hashCode =>
+      mode.hashCode ^
+      fit.hashCode ^
+      paired.hashCode ^
+      cover.hashCode ^
+      wide.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ImageBookLayout &&
+          runtimeType == other.runtimeType &&
+          mode == other.mode &&
+          fit == other.fit &&
+          paired == other.paired &&
+          cover == other.cover &&
+          wide == other.wide;
+}
+
+class ImageBookLayoutState {
+  final String revision;
+  final ImageBookLayout? layout;
+
+  const ImageBookLayoutState({required this.revision, this.layout});
+
+  @override
+  int get hashCode => revision.hashCode ^ layout.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ImageBookLayoutState &&
+          runtimeType == other.runtimeType &&
+          revision == other.revision &&
+          layout == other.layout;
+}

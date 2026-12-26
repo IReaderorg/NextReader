@@ -1762,6 +1762,8 @@ class _BookPageState extends State<BookPage> {
           await widget.library.remove(book.id);
           if (mounted) Navigator.pop(context);
       }
+    } on EpubExportIssue catch (issue) {
+      if (mounted) notify(context, epubExportMessage(context.l10n, issue));
     } catch (_) {
       if (mounted) notify(context, context.l10n.error);
     } finally {

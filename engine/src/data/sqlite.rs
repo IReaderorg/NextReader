@@ -211,7 +211,7 @@ pub(super) fn write_position(
     )
 }
 
-pub const SCHEMA_VERSION: u32 = 47;
+pub const SCHEMA_VERSION: u32 = 48;
 
 fn upgrade_publication(conn: &Connection) -> Result<(), String> {
     // Older recovery fixtures can retain columns from a later schema.
@@ -742,6 +742,11 @@ impl SqliteLibrary {
                 txn.execute_batch(super::wasm_sources::illustrated::progress::MEDIA_SCHEMA)
                     .map_err(db_error)?;
                 txn.pragma_update(None, "user_version", 47).map_err(db_error)?;
+            }
+            if current < 48 {
+                txn.execute_batch(super::chapter_images::LAYOUT_SCHEMA)
+                    .map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 48).map_err(db_error)?;
             }
             txn.commit().map_err(db_error)?;
         }

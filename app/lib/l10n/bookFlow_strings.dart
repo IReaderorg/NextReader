@@ -719,6 +719,32 @@ extension BookFlowStrings on AppStrings {
     [formatNumber(count)],
   );
 
+  String get bookFlowEpubCustomType =>
+      _text('bookFlow.epubCustomType', 'Custom typography');
+
+  String get bookFlowEpubHeadingSize =>
+      _text('bookFlow.epubHeadingSize', 'Heading size');
+
+  String get bookFlowEpubSampleTitle =>
+      _text('bookFlow.epubSampleTitle', 'At dawn');
+
+  String get bookFlowEpubSampleFirst =>
+      _text('bookFlow.epubSampleFirst', 'The light crept over the hills.');
+
+  String get bookFlowEpubSampleSecond =>
+      _text('bookFlow.epubSampleSecond', 'A bird sang in the garden.');
+
+  String get bookFlowEpubFontHint => _text(
+    'bookFlow.epubFontHint',
+    'The reading app chooses a matching font.',
+  );
+
+  String bookFlowEpubEm(int hundredths) => _text(
+    'bookFlow.epubEm',
+    '{0} em',
+    [NumberFormat.decimalPattern(locale.toString()).format(hundredths / 100)],
+  );
+
   String get bookFlowFlagsUnavailable => _text(
     'bookFlow.flagsUnavailable',
     'Could not update chapter flags. Reload the book and try again.',

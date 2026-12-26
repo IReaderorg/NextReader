@@ -92,7 +92,7 @@ impl CliError {
             "transfer.confirmation" | "downloads.confirmation" => "confirmation_required",
             "downloads.paused" => "conflict",
             "EPUB export is too large" => "limit",
-            "export.selection" => "invalid_input",
+            "export.selection" | "export.typography" => "invalid_input",
             "export.imagesRequired" | "export.translation" => "unavailable",
             "Cannot export a book with unavailable chapters." => "conflict",
             "collection.invalid"

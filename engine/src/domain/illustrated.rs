@@ -2,6 +2,25 @@
 //! resolver. Width and height are layout hints, zero when undisclosed.
 use serde::{Deserialize, Serialize};
 
+/// Device-local illustrated layout. These controls belong to an existing
+/// library book and never request an online page.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ImageBookLayout {
+    pub mode: String,
+    pub fit: String,
+    pub paired: bool,
+    pub cover: bool,
+    pub wide: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageBookLayoutState {
+    pub revision: String,
+    pub layout: Option<ImageBookLayout>,
+}
+
 /// The first offline response contains either the static chapters or a
 /// review token. Approval replaces that token with a short-lived session.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

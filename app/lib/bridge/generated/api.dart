@@ -389,6 +389,26 @@ Future<Uint8List> exportSelectedEpub({
   options: options,
 );
 
+/// A separate operation makes older hosts refuse optional formatting instead
+/// of silently dropping it. Whole-book export is always an explicit request.
+Future<Uint8List> exportStyledEpub({
+  required String db,
+  required int id,
+  required EpubOptions options,
+  required EpubTypography typography,
+  required bool wholeBook,
+  EpubSelection? selection,
+  String? revision,
+}) => RustLib.instance.api.crateApiExportStyledEpub(
+  db: db,
+  id: id,
+  options: options,
+  typography: typography,
+  wholeBook: wholeBook,
+  selection: selection,
+  revision: revision,
+);
+
 Future<int> createCategory({
   required String db,
   required String name,
@@ -3335,6 +3355,30 @@ Future<PreparedChapter> readPreparedChapter({
 );
 
 /// Read one local PNG from exactly the chapter revision shown to the reader.
+Future<ImageBookLayoutState> imageBookLayout({
+  required String db,
+  required int bookId,
+  required bool incognito,
+}) => RustLib.instance.api.crateApiImageBookLayout(
+  db: db,
+  bookId: bookId,
+  incognito: incognito,
+);
+
+Future<ImageBookLayoutState> saveImageBookLayout({
+  required String db,
+  required int bookId,
+  required String revision,
+  ImageBookLayout? layout,
+  required bool incognito,
+}) => RustLib.instance.api.crateApiSaveImageBookLayout(
+  db: db,
+  bookId: bookId,
+  revision: revision,
+  layout: layout,
+  incognito: incognito,
+);
+
 Future<Uint8List> readChapterImage({
   required String db,
   required int id,

@@ -121,6 +121,7 @@ fn dispatch_checked(
         }
         "terminal_export_book"
         | "terminal_export_selected_epub"
+        | "terminal_export_styled_epub"
         | "terminal_recover_legacy_checked"
         | "terminal_recover_legacy_selected"
         | "terminal_recover_portable_selected"

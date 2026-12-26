@@ -100,6 +100,7 @@ final class HttpApiClient {
     'export_book': 128 * _mib,
     'export_book_with_options': 128 * _mib,
     'export_selected_epub': 128 * _mib,
+    'export_styled_epub': 128 * _mib,
     'backup_library': 128 * _mib,
     'backup_library_custom': 128 * _mib,
   };
@@ -579,6 +580,41 @@ Future<PreparedChapter> readPreparedChapter({
   PreparedChapter.fromJson,
 );
 
+Future<ImageBookLayoutState?> imageBookLayout({
+  required String db,
+  required int bookId,
+  required bool incognito,
+}) async {
+  try {
+    return _one(
+      await httpApiClient.call('image_book_layout', {
+        'bookId': bookId,
+        'incognito': incognito,
+      }),
+      ImageBookLayoutState.fromJson,
+    );
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'image_book_layout'") rethrow;
+    return null;
+  }
+}
+
+Future<ImageBookLayoutState> saveImageBookLayout({
+  required String db,
+  required int bookId,
+  required String revision,
+  ImageBookLayout? layout,
+  required bool incognito,
+}) async => _one(
+  await httpApiClient.call('save_image_book_layout', {
+    'bookId': bookId,
+    'revision': revision,
+    'layout': layout?.toJson(),
+    'incognito': incognito,
+  }),
+  ImageBookLayoutState.fromJson,
+);
+
 Future<Uint8List> readChapterImage({
   required String db,
   required int id,
@@ -922,6 +958,25 @@ Future<Uint8List> exportSelectedEpub({
     'selection': selection.toJson(),
     'revision': revision,
     'options': options.toJson(),
+  }),
+);
+
+Future<Uint8List> exportStyledEpub({
+  required String db,
+  required int id,
+  required EpubOptions options,
+  required EpubTypography typography,
+  required bool wholeBook,
+  EpubSelection? selection,
+  String? revision,
+}) async => _unb64(
+  await httpApiClient.call('export_styled_epub', {
+    'id': id,
+    'options': options.toJson(),
+    'typography': typography.toJson(),
+    'wholeBook': wholeBook,
+    'selection': selection?.toJson(),
+    'revision': revision,
   }),
 );
 

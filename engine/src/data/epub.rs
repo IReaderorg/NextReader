@@ -1,7 +1,9 @@
 //! EPUB files are read entirely in memory. Archive paths never touch the filesystem.
 use super::cover::{MAX_COVER, cover_media};
 use super::xml_text::escape;
-use crate::domain::{Chapter, EpubOptions, Manuscript, collection_page::MAX_BOOK_METADATA_BYTES};
+use crate::domain::{
+    Chapter, EpubOptions, EpubTypography, Manuscript, collection_page::MAX_BOOK_METADATA_BYTES,
+};
 use roxmltree::{Document, ParsingOptions};
 use scraper::{ElementRef, Html, Selector};
 use std::collections::HashMap;
@@ -542,8 +544,40 @@ impl Publication {
         language: Option<&str>,
         output: W,
     ) -> Result<W, String> {
-        write_book(&self.book, self.pictures, options, language, output)
+        self.write_styled(options, language, None, output)
     }
+
+    pub fn write_styled<W: Write + Seek>(
+        self,
+        options: EpubOptions,
+        language: Option<&str>,
+        typography: Option<&EpubTypography>,
+        output: W,
+    ) -> Result<W, String> {
+        write_book(
+            &self.book,
+            self.pictures,
+            options,
+            language,
+            typography,
+            output,
+        )
+    }
+}
+
+fn publication_style(typography: &EpubTypography) -> Result<String, String> {
+    // Validation permits only generic family keywords and bounded integers.
+    // Emit local rules once, with exact hundredths and no font resources.
+    typography.validate()?;
+    let space = typography.paragraph_spacing;
+    Ok(format!(
+        r#"<style type="text/css">body {{ font-family: {}; font-size: {}px; }} h1 {{ font-size: {}%; }} p, li {{ margin: 0 0 {}.{:02}em 0; }}</style>"#,
+        typography.family,
+        typography.font_size,
+        typography.heading_percent,
+        space / 100,
+        space % 100,
+    ))
 }
 
 // Saved translations can contain arbitrary labels from old backups. Only
@@ -656,7 +690,7 @@ pub fn export_configured_to<W: Write + Seek>(
     options: EpubOptions,
     output: W,
 ) -> Result<W, String> {
-    write_book(book, None, options, None, output)
+    write_book(book, None, options, None, None, output)
 }
 
 fn write_book<W: Write + Seek>(
@@ -664,6 +698,7 @@ fn write_book<W: Write + Seek>(
     mut pictures: Option<Pictures>,
     options: EpubOptions,
     language: Option<&str>,
+    typography: Option<&EpubTypography>,
     output: W,
 ) -> Result<W, String> {
     use sha2::{Digest, Sha256};
@@ -678,6 +713,7 @@ fn write_book<W: Write + Seek>(
         return Err("Invalid EPUB metadata".into());
     }
 
+    let custom_style = typography.map(publication_style).transpose()?;
     if let Some(pictures) = &mut pictures {
         let extras = usize::from(options.include_toc)
             + usize::from(options.include_cover && book.cover.is_some());
@@ -721,11 +757,12 @@ fn write_book<W: Write + Seek>(
     let mut spine = String::new();
     let mut nav = String::new();
     let mut links = String::new();
-    let style = if options.relaxed_spacing {
+    let preset = if options.relaxed_spacing {
         r#"<style type="text/css">p { margin: 0 0 1.5em 0; line-height: 1.6; }</style>"#
     } else {
         ""
     };
+    let style = custom_style.as_deref().unwrap_or(preset);
     for (index, chapter) in book.chapters.iter().enumerate() {
         let illustrated = pictures.as_ref().is_some_and(|p| p.has_page(index));
         if (!illustrated && chapter.text.trim().is_empty())
@@ -744,9 +781,11 @@ fn write_book<W: Write + Seek>(
         } else {
             escape(&chapter.title)
         };
+        const HEAD: &str = r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>"#;
+        const TITLE_END: &str = "</title>";
         const END: &str = "</p></body></html>";
         let mut body = format!(
-            r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>{label}</title>{style}</head>
+            r#"{HEAD}{label}{TITLE_END}{style}</head>
         <body><h1>{label}</h1><p>"#
         );
         let limit = MAX_CHAPTER - END.len();
@@ -782,7 +821,17 @@ fn write_book<W: Write + Seek>(
         if excessive_tags(&body) {
             return Err(EXPORT_LIMIT.into());
         }
-        digest.update(body.as_bytes());
+        if custom_style.is_some() {
+            // Preserve the original publication ID for the same export
+            // options without allocating a second copy of this chapter.
+            let offset = HEAD.len() + label.len() + TITLE_END.len();
+            let (head, rest) = body.as_bytes().split_at(offset);
+            digest.update(head);
+            digest.update(preset.as_bytes());
+            digest.update(&rest[style.len()..]);
+        } else {
+            digest.update(body.as_bytes());
+        }
         let path = format!("c{number}.xhtml");
         let remaining = add(&path, body.as_bytes())?;
         manifest.push_str(&format!(
@@ -809,10 +858,11 @@ fn write_book<W: Write + Seek>(
     }
     let mut guide = String::new();
     if options.include_toc {
+        let contents_style = custom_style.as_deref().unwrap_or_default();
         let contents = wrap_index(
             links,
             &format!(
-                r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>{title}</title></head><body><h1>{title}</h1><ul>"#
+                r#"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>{title}</title>{contents_style}</head><body><h1>{title}</h1><ul>"#
             ),
             "</ul></body></html>",
             MAX_CHAPTER,

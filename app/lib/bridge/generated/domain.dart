@@ -251,6 +251,40 @@ class EpubSelection {
           includeImages == other.includeImages;
 }
 
+/// Optional EPUB styling. Only generic CSS families can reach the writer.
+class EpubTypography {
+  final String family;
+  final int fontSize;
+  final int headingPercent;
+
+  /// Hundredths of an em between paragraphs.
+  final int paragraphSpacing;
+
+  const EpubTypography({
+    required this.family,
+    required this.fontSize,
+    required this.headingPercent,
+    required this.paragraphSpacing,
+  });
+
+  @override
+  int get hashCode =>
+      family.hashCode ^
+      fontSize.hashCode ^
+      headingPercent.hashCode ^
+      paragraphSpacing.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is EpubTypography &&
+          runtimeType == other.runtimeType &&
+          family == other.family &&
+          fontSize == other.fontSize &&
+          headingPercent == other.headingPercent &&
+          paragraphSpacing == other.paragraphSpacing;
+}
+
 class OpdsEntry {
   final String title;
   final String author;

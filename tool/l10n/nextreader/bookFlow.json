@@ -809,6 +809,48 @@
     "fa": "عملیات متوقف شد. تعداد فصل‌های افزوده‌شده به صف: {0}.",
     "ar": "توقفت العملية. عدد الفصول التي أُضيفت إلى قائمة الانتظار: {0}."
   },
+  "bookFlow.epubCustomType": {
+    "en": "Custom typography",
+    "es": "Tipografía personalizada",
+    "fa": "حروف‌چینی سفارشی",
+    "ar": "تنسيق نص مخصّص"
+  },
+  "bookFlow.epubHeadingSize": {
+    "en": "Heading size",
+    "es": "Tamaño de los títulos",
+    "fa": "اندازهٔ عنوان‌ها",
+    "ar": "حجم العناوين"
+  },
+  "bookFlow.epubSampleTitle": {
+    "en": "At dawn",
+    "es": "Al amanecer",
+    "fa": "سپیده‌دم",
+    "ar": "عند الفجر"
+  },
+  "bookFlow.epubSampleFirst": {
+    "en": "The light crept over the hills.",
+    "es": "La luz se deslizó sobre las colinas.",
+    "fa": "نور آرام‌آرام روی تپه‌ها پخش شد.",
+    "ar": "تسلّل الضوء فوق التلال."
+  },
+  "bookFlow.epubSampleSecond": {
+    "en": "A bird sang in the garden.",
+    "es": "Un pájaro cantó en el jardín.",
+    "fa": "پرنده‌ای در باغ آواز خواند.",
+    "ar": "غرّد عصفور في الحديقة."
+  },
+  "bookFlow.epubFontHint": {
+    "en": "The reading app chooses a matching font.",
+    "es": "La aplicación de lectura elige una fuente similar.",
+    "fa": "برنامهٔ کتاب‌خوان قلمی متناسب انتخاب می‌کند.",
+    "ar": "يختار تطبيق القراءة خطًا مناسبًا."
+  },
+  "bookFlow.epubEm": {
+    "en": "{0} em",
+    "es": "{0} em",
+    "fa": "{0} em",
+    "ar": "{0} em"
+  },
   "bookFlow.flagsUnavailable": {
     "en": "Could not update chapter flags. Reload the book and try again.",
     "es": "No se pudieron actualizar las marcas de los capítulos. Vuelve a cargar el libro e inténtalo de nuevo.",

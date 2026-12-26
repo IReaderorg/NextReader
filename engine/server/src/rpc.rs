@@ -364,6 +364,24 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 u32_of(params, "index")?,
             )?)
         }
+        "image_book_layout" => {
+            drop(collection_lock(state)?);
+            encode(api::image_book_layout(
+                db(),
+                u32_of(params, "bookId")?,
+                bool_of(params, "incognito")?,
+            )?)
+        }
+        "save_image_book_layout" => {
+            let _guard = collection_lock(state)?;
+            encode(api::save_image_book_layout(
+                db(),
+                u32_of(params, "bookId")?,
+                string(params, "revision")?,
+                typed(params, "layout")?,
+                bool_of(params, "incognito")?,
+            )?)
+        }
         "read_prepared_chapter" => {
             // Import old settings before the first read. Rust snapshots the
             // chapter and its rules, then runs filters without this mutex.

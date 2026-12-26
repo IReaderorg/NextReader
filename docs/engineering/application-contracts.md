@@ -122,6 +122,13 @@ Reader actions that need one heading use `chapter_heading_at` on native and
 HTTP clients. A missing ordinal returns null. Only an older HTTP host missing
 this operation falls back to `contents`. CLI users can request a chapter page.
 
+The optional `image_book_layout` and `save_image_book_layout` operations
+remember display choices for an illustrated library book on this device.
+The app skips them in incognito. The table added in schema 48 follows book
+deletion. Reset keeps its revision to invalidate older windows. Previous
+server versions keep the global layout. The preference is outside portable
+backups and sync.
+
 Selected EPUB export uses `preview_selected_epub` and `export_selected_epub`
 on current hosts. The CLI has a separate terminal transfer for the same
 snapshot. Pass 1–10,000 distinct offline ordinals in book order. Compare
@@ -130,6 +137,11 @@ An older server must reject the request. The existing whole-book operation
 has no subset semantics. Translations must match their sources and share a
 target language. Translated output omits chapter pictures. Omitting a cover
 is independent. Preview checks manifests and export reads the actual PNGs.
+
+Custom EPUB typography uses `export_styled_epub` with an explicit scope.
+A whole book cannot accept a selection or review ID. Selected chapters still
+require both. The writer emits generic CSS families only. A server without
+the styled operation cannot silently discard formatting or widen the scope.
 
 `change_chapter_flags` accepts up to 10,000 selected ordinals. Read and
 bookmark edits share catalog identity and have separate revisions. Undo

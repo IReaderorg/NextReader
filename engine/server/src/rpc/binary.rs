@@ -73,6 +73,23 @@ pub(super) fn handler(method: &str) -> Option<Handler> {
             )
             .map(Some)
         },
+        "export_styled_epub" => |state, params| {
+            drop(collection_lock(state)?);
+            let selection = params.get("selection")
+                .filter(|input| !input.is_null())
+                .map(epub_selection)
+                .transpose()?;
+            api::export_styled_epub(
+                state.db_path(),
+                u32_of(params, "id")?,
+                typed(params, "options")?,
+                typed(params, "typography")?,
+                bool_of(params, "wholeBook")?,
+                selection,
+                super::opt_string(params, "revision")?,
+            )
+            .map(Some)
+        },
         "export_notebook" => |state, params| {
             if state.lan_tls.is_some() {
                 return Err("notebook.unavailable".into());

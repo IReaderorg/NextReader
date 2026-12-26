@@ -81,6 +81,30 @@ abstract interface class ReaderPreloader implements ReaderChapterOpener {
   Future<OpenedReading?> openPreloaded(PreloadedReading chapter);
 }
 
+/// Local, explicit per-title settings. No page content or provider URLs.
+typedef ImageBookLayout = ({
+  String mode,
+  String fit,
+  bool paired,
+  bool cover,
+  bool wide,
+});
+
+typedef ImageBookLayoutState = ({String revision, ImageBookLayout? layout});
+
+enum ImageLayoutIssue implements Exception { stale, unavailable, invalid }
+
+abstract interface class BookImageLayouts {
+  /// Null means the host predates per-book settings.
+  Future<ImageBookLayoutState?> imageBookLayout(int bookId);
+  Future<ImageBookLayoutState> saveImageBookLayout(
+    int bookId,
+    String revision,
+    ImageBookLayout? layout, {
+    required bool Function() current,
+  });
+}
+
 abstract interface class ChapterImageReader {
   Future<Uint8List> readChapterImage(
     int id,
@@ -494,6 +518,31 @@ abstract interface class SelectedEpubExporter {
   });
 }
 
+/// Optional portable typography in CSS pixels, percentages and hundredths of an em.
+final class EpubTypography {
+  const EpubTypography({
+    this.family = 'serif',
+    this.fontSize = 16,
+    this.headingPercent = 150,
+    this.paragraphSpacing = 100,
+  });
+
+  final String family;
+  final int fontSize, headingPercent, paragraphSpacing;
+
+  EpubTypography copyWith({
+    String? family,
+    int? fontSize,
+    int? headingPercent,
+    int? paragraphSpacing,
+  }) => EpubTypography(
+    family: family ?? this.family,
+    fontSize: fontSize ?? this.fontSize,
+    headingPercent: headingPercent ?? this.headingPercent,
+    paragraphSpacing: paragraphSpacing ?? this.paragraphSpacing,
+  );
+}
+
 /// Formatting choices shown in the pre-export EPUB sheet.
 class EpubExportOptions {
   const EpubExportOptions({
@@ -501,23 +550,28 @@ class EpubExportOptions {
     this.includeToc = true,
     this.numberedChapters = false,
     this.relaxedSpacing = false,
+    this.typography,
   });
 
   final bool includeCover;
   final bool includeToc;
   final bool numberedChapters;
   final bool relaxedSpacing;
+  final EpubTypography? typography;
 
   EpubExportOptions copyWith({
     bool? includeCover,
     bool? includeToc,
     bool? numberedChapters,
     bool? relaxedSpacing,
+    EpubTypography? typography,
+    bool clearTypography = false,
   }) => EpubExportOptions(
     includeCover: includeCover ?? this.includeCover,
     includeToc: includeToc ?? this.includeToc,
     numberedChapters: numberedChapters ?? this.numberedChapters,
     relaxedSpacing: relaxedSpacing ?? this.relaxedSpacing,
+    typography: clearTypography ? null : typography ?? this.typography,
   );
 }
 

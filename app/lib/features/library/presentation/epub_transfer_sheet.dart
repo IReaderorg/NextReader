@@ -4,8 +4,12 @@ import '../../../design/controls.dart';
 import '../../../design/motion.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../preferences/presentation/reader_controls.dart'
+    show ReaderOptionSlider, sansReaderFamily, serifReaderFamily;
 import '../../security/security_controller.dart';
 import '../domain/library.dart';
+
+part 'epub_appearance.dart';
 
 String importFailureMessage(AppStrings s, Object error, {bool online = false}) {
   if (error is BookImportFailure) return importIssueMessage(s, error.issue);
@@ -193,6 +197,8 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
   late EpubExportOptions _options = EpubExportOptions(
     includeCover: widget.book.hasCover,
   );
+  bool _customType = false;
+  EpubTypography _style = const EpubTypography();
   bool _translated = false;
   bool _images = true;
   bool _pending = false;
@@ -259,9 +265,14 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
 
   void _confirm() {
     if (ModalRoute.isCurrentOf(context) != true) return;
+    // Keep the preset and custom draft independent while editing. Only the
+    // chosen spacing mode is sent to the writer.
+    final options = _customType
+        ? _options.copyWith(typography: _style, relaxedSpacing: false)
+        : _options;
     final source = widget.selected;
     if (source == null) {
-      Navigator.pop(context, _options);
+      Navigator.pop(context, options);
       return;
     }
     final content = _approvedContent;
@@ -276,8 +287,63 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
     Navigator.pop(context, (
       selection: content.selection,
       review: content.review,
-      options: _options,
+      options: options,
     ));
+  }
+
+  Widget _typography(BuildContext context) {
+    final s = context.l10n;
+    return Padding(
+      padding: const EdgeInsets.all(Space.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(s.font, style: Theme.of(context).textTheme.titleSmall),
+          Wrap(
+            spacing: Space.sm,
+            children: [
+              for (final (family, label) in [
+                ('serif', s.fontSerif),
+                ('sans-serif', s.fontSans),
+                ('monospace', s.fontMono),
+              ])
+                ChoiceChip(
+                  label: Text(label),
+                  selected: _style.family == family,
+                  onSelected: (selected) {
+                    if (selected) setState(() => _style = _style.copyWith(family: family));
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: Space.sm),
+          ReaderOptionSlider(
+            label: s.fontSize,
+            min: 10,
+            max: 32,
+            value: _style.fontSize.toDouble(),
+            format: (size) => s.readerSpacingPixels(s.formatNumber(size)),
+            onCommit: (n) => setState(() => _style = _style.copyWith(fontSize: n.round())),
+          ),
+          ReaderOptionSlider(
+            label: s.bookFlowEpubHeadingSize,
+            min: 100,
+            max: 250,
+            value: _style.headingPercent.toDouble(),
+            format: s.readerProgressPercent,
+            onCommit: (n) => setState(() => _style = _style.copyWith(headingPercent: n.round())),
+          ),
+          ReaderOptionSlider(
+            label: s.paragraphSpacing,
+            max: 250,
+            value: _style.paragraphSpacing.toDouble(),
+            format: s.bookFlowEpubEm,
+            onCommit: (n) => setState(() => _style = _style.copyWith(paragraphSpacing: n.round())),
+          ),
+          _EpubSample(_style),
+        ],
+      ),
+    );
   }
 
   @override
@@ -446,17 +512,22 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
                 ),
               ),
               SwitchListTile.adaptive(
-                title: Text(context.l10n.bookSpacing),
-                subtitle: Text(
-                  _options.relaxedSpacing
-                      ? context.l10n.bookSpacingExtra
-                      : context.l10n.bookSpacingNormal,
-                ),
-                value: _options.relaxedSpacing,
-                onChanged: (v) => setState(
-                  () => _options = _options.copyWith(relaxedSpacing: v),
-                ),
+                title: Text(s.bookFlowEpubCustomType),
+                subtitle: _customType ? Text(s.bookFlowEpubFontHint) : null,
+                value: _customType,
+                onChanged: (v) => setState(() => _customType = v),
               ),
+              if (_customType)
+                _typography(context)
+              else
+                SwitchListTile.adaptive(
+                  title: Text(s.bookSpacing),
+                  subtitle: Text(_options.relaxedSpacing ? s.bookSpacingExtra : s.bookSpacingNormal),
+                  value: _options.relaxedSpacing,
+                  onChanged: (v) => setState(
+                    () => _options = _options.copyWith(relaxedSpacing: v),
+                  ),
+                ),
             ],
           ),
           if (ready) ...[

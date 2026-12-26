@@ -75,6 +75,7 @@ class NativeLibrary
         CancellableOpdsCatalog,
         LibraryDiagnosticsReader,
         LocalIssueStore,
+        BookImageLayouts,
         ChapterImageReader,
         PreparedChapterReader,
         ReaderPreloader,
@@ -819,6 +820,76 @@ class NativeLibrary
     );
   }
 
+  ImageBookLayoutState _bookLayout(wire.ImageBookLayoutState value) {
+    final item = value.layout;
+    if (value.revision.length != 64 || item != null &&
+        (!const {'ltr', 'rtl', 'webtoon'}.contains(item.mode) ||
+         !const {'contain', 'width', 'height'}.contains(item.fit))) {
+      throw ImageLayoutIssue.invalid;
+    }
+    return (
+      revision: value.revision,
+      layout: item == null ? null : (
+        mode: item.mode,
+        fit: item.fit,
+        paired: item.paired,
+        cover: item.cover,
+        wide: item.wide,
+      ),
+    );
+  }
+
+  @override
+  Future<ImageBookLayoutState?> imageBookLayout(int bookId) async {
+    try {
+      final wire.ImageBookLayoutState? state = await api.imageBookLayout(
+        db: await _db,
+        bookId: bookId,
+        incognito: false,
+      );
+      return state == null ? null : _bookLayout(state);
+    } on ImageLayoutIssue {
+      rethrow;
+    } catch (_, stack) {
+      Error.throwWithStackTrace(ImageLayoutIssue.unavailable, stack);
+    }
+  }
+
+  @override
+  Future<ImageBookLayoutState> saveImageBookLayout(
+    int bookId,
+    String revision,
+    ImageBookLayout? layout, {
+    required bool Function() current,
+  }) async {
+    try {
+      final db = await _db;
+      if (!current()) throw ImageLayoutIssue.stale;
+      return _bookLayout(await api.saveImageBookLayout(
+        db: db,
+        bookId: bookId,
+        revision: revision,
+        incognito: false,
+        layout: layout == null ? null : wire.ImageBookLayout(
+          mode: layout.mode,
+          fit: layout.fit,
+          paired: layout.paired,
+          cover: layout.cover,
+          wide: layout.wide,
+        ),
+      ));
+    } on ImageLayoutIssue {
+      rethrow;
+    } catch (error, stack) {
+      final issue = switch (error.toString()) {
+        'imageLayout.stale' => ImageLayoutIssue.stale,
+        'imageLayout.invalid' => ImageLayoutIssue.invalid,
+        _ => ImageLayoutIssue.unavailable,
+      };
+      Error.throwWithStackTrace(issue, stack);
+    }
+  }
+
   @override
   Future<Uint8List> readChapterImage(
     int id,
@@ -938,11 +1009,48 @@ class NativeLibrary
     includeCover: options.includeCover,
     includeToc: options.includeToc,
     numberedChapters: options.numberedChapters,
-    relaxedSpacing: options.relaxedSpacing,
+    relaxedSpacing: options.typography == null && options.relaxedSpacing,
   );
 
   Future<Uint8List> epubBytes(int id, EpubExportOptions options) async =>
-      api.exportBookWithOptions(db: await _db, id: id, options: _epubOptions(options));
+      _exportingEpub(() async => _epubBytes(await _db, id, options));
+
+  Future<Uint8List> _epubBytes(
+    String db,
+    int id,
+    EpubExportOptions options, {
+    wire.EpubSelection? selection,
+    String? revision,
+  }) {
+    if ((selection == null) != (revision == null)) throw EpubExportIssue.stale;
+    final format = _epubOptions(options);
+    if (options.typography case final style?) {
+      return api.exportStyledEpub(
+        db: db,
+        id: id,
+        options: format,
+        wholeBook: selection == null,
+        selection: selection,
+        revision: revision,
+        typography: wire.EpubTypography(
+          family: style.family,
+          fontSize: style.fontSize,
+          headingPercent: style.headingPercent,
+          paragraphSpacing: style.paragraphSpacing,
+        ),
+      );
+    }
+    if (selection == null) {
+      return api.exportBookWithOptions(db: db, id: id, options: format);
+    }
+    return api.exportSelectedEpub(
+      db: db,
+      id: id,
+      selection: selection,
+      revision: revision!,
+      options: format,
+    );
+  }
 
   wire.EpubSelection _epubSelection(EpubSelection selection) {
     final indices = selection.indices;
@@ -957,7 +1065,7 @@ class NativeLibrary
     );
   }
 
-  Future<T> _selectedEpub<T>(Future<T> Function() action) async {
+  Future<T> _exportingEpub<T>(Future<T> Function() action) async {
     try {
       return await action();
     } on EpubExportIssue {
@@ -972,7 +1080,8 @@ class NativeLibrary
         'export.stale' => EpubExportIssue.stale,
         'EPUB export is too large' || 'transfer.limit' => EpubExportIssue.limit,
         "unknown RPC method 'preview_selected_epub'" ||
-        "unknown RPC method 'export_selected_epub'" => EpubExportIssue.unsupported,
+        "unknown RPC method 'export_selected_epub'" ||
+        "unknown RPC method 'export_styled_epub'" => EpubExportIssue.unsupported,
         _ => EpubExportIssue.failed,
       };
       Error.throwWithStackTrace(issue, stack);
@@ -981,7 +1090,7 @@ class NativeLibrary
 
   @override
   Future<EpubExportReview> previewSelectedEpub(int id, EpubSelection selection) =>
-      _selectedEpub(() async {
+      _exportingEpub(() async {
         final request = _epubSelection(selection);
         final review = await api.previewSelectedEpub(
           db: await _db,
@@ -1010,16 +1119,16 @@ class NativeLibrary
     EpubExportReview review,
     EpubExportOptions options, {
     required bool Function() current,
-  }) => _selectedEpub(() async {
+  }) => _exportingEpub(() async {
     final request = _epubSelection(selection);
     final db = await _db;
     if (!current()) return false;
-    final bytes = await api.exportSelectedEpub(
-      db: db,
-      id: book.id,
+    final bytes = await _epubBytes(
+      db,
+      book.id,
+      options,
       selection: request,
       revision: review.revision,
-      options: _epubOptions(options),
     );
     if (!current()) return false;
     // Keep the suggested name distinct from a full copy of the book.

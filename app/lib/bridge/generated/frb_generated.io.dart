@@ -264,6 +264,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   EpubSelection dco_decode_box_autoadd_epub_selection(dynamic raw);
 
   @protected
+  EpubTypography dco_decode_box_autoadd_epub_typography(dynamic raw);
+
+  @protected
   double dco_decode_box_autoadd_f_32(dynamic raw);
 
   @protected
@@ -289,6 +292,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   IllustratedRead dco_decode_box_autoadd_illustrated_read(dynamic raw);
+
+  @protected
+  ImageBookLayout dco_decode_box_autoadd_image_book_layout(dynamic raw);
 
   @protected
   LeaderboardEntry dco_decode_box_autoadd_leaderboard_entry(dynamic raw);
@@ -784,6 +790,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   EpubSelection dco_decode_epub_selection(dynamic raw);
 
   @protected
+  EpubTypography dco_decode_epub_typography(dynamic raw);
+
+  @protected
   double dco_decode_f_32(dynamic raw);
 
   @protected
@@ -833,6 +842,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   IllustratedRead dco_decode_illustrated_read(dynamic raw);
+
+  @protected
+  ImageBookLayout dco_decode_image_book_layout(dynamic raw);
+
+  @protected
+  ImageBookLayoutState dco_decode_image_book_layout_state(dynamic raw);
 
   @protected
   KvEntry dco_decode_kv_entry(dynamic raw);
@@ -1410,6 +1425,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DriveProgress? dco_decode_opt_box_autoadd_drive_progress(dynamic raw);
 
   @protected
+  EpubSelection? dco_decode_opt_box_autoadd_epub_selection(dynamic raw);
+
+  @protected
   double? dco_decode_opt_box_autoadd_f_32(dynamic raw);
 
   @protected
@@ -1433,6 +1451,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   IllustratedProgress? dco_decode_opt_box_autoadd_illustrated_progress(
     dynamic raw,
   );
+
+  @protected
+  ImageBookLayout? dco_decode_opt_box_autoadd_image_book_layout(dynamic raw);
 
   @protected
   LeaderboardEntry? dco_decode_opt_box_autoadd_leaderboard_entry(dynamic raw);
@@ -2457,6 +2478,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  EpubTypography sse_decode_box_autoadd_epub_typography(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   double sse_decode_box_autoadd_f_32(SseDeserializer deserializer);
 
   @protected
@@ -2490,6 +2516,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   IllustratedRead sse_decode_box_autoadd_illustrated_read(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ImageBookLayout sse_decode_box_autoadd_image_book_layout(
     SseDeserializer deserializer,
   );
 
@@ -3153,6 +3184,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   EpubSelection sse_decode_epub_selection(SseDeserializer deserializer);
 
   @protected
+  EpubTypography sse_decode_epub_typography(SseDeserializer deserializer);
+
+  @protected
   double sse_decode_f_32(SseDeserializer deserializer);
 
   @protected
@@ -3210,6 +3244,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   IllustratedRead sse_decode_illustrated_read(SseDeserializer deserializer);
+
+  @protected
+  ImageBookLayout sse_decode_image_book_layout(SseDeserializer deserializer);
+
+  @protected
+  ImageBookLayoutState sse_decode_image_book_layout_state(
+    SseDeserializer deserializer,
+  );
 
   @protected
   KvEntry sse_decode_kv_entry(SseDeserializer deserializer);
@@ -4003,6 +4045,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  EpubSelection? sse_decode_opt_box_autoadd_epub_selection(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   double? sse_decode_opt_box_autoadd_f_32(SseDeserializer deserializer);
 
   @protected
@@ -4026,6 +4073,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   IllustratedProgress? sse_decode_opt_box_autoadd_illustrated_progress(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ImageBookLayout? sse_decode_opt_box_autoadd_image_book_layout(
     SseDeserializer deserializer,
   );
 
@@ -5299,6 +5351,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_epub_typography(
+    EpubTypography self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_f_32(double self, SseSerializer serializer);
 
   @protected
@@ -5340,6 +5398,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_illustrated_read(
     IllustratedRead self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_image_book_layout(
+    ImageBookLayout self,
     SseSerializer serializer,
   );
 
@@ -6190,6 +6254,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_epub_selection(EpubSelection self, SseSerializer serializer);
 
   @protected
+  void sse_encode_epub_typography(
+    EpubTypography self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_f_32(double self, SseSerializer serializer);
 
   @protected
@@ -6270,6 +6340,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_illustrated_read(
     IllustratedRead self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_image_book_layout(
+    ImageBookLayout self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_image_book_layout_state(
+    ImageBookLayoutState self,
     SseSerializer serializer,
   );
 
@@ -7282,6 +7364,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_epub_selection(
+    EpubSelection? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_f_32(double? self, SseSerializer serializer);
 
   @protected
@@ -7311,6 +7399,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_illustrated_progress(
     IllustratedProgress? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_image_book_layout(
+    ImageBookLayout? self,
     SseSerializer serializer,
   );
 

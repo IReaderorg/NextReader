@@ -452,6 +452,34 @@ class EpubSelection {
   };
 }
 
+class EpubTypography {
+  final String family;
+  final int fontSize;
+  final int headingPercent;
+  final int paragraphSpacing;
+
+  const EpubTypography({
+    required this.family,
+    required this.fontSize,
+    required this.headingPercent,
+    required this.paragraphSpacing,
+  });
+
+  factory EpubTypography.fromJson(Map<String, dynamic> json) => EpubTypography(
+    family: json['family'] as String,
+    fontSize: (json['fontSize'] as num).toInt(),
+    headingPercent: (json['headingPercent'] as num).toInt(),
+    paragraphSpacing: (json['paragraphSpacing'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'family': family,
+    'fontSize': fontSize,
+    'headingPercent': headingPercent,
+    'paragraphSpacing': paragraphSpacing,
+  };
+}
+
 class OpdsEntry {
   final String title;
   final String author;
@@ -7611,6 +7639,59 @@ class IllustratedRead {
     'approvedOrigins': List<String>.from(approvedOrigins),
     'operationId': operationId,
     'consent': consent,
+  };
+}
+
+class ImageBookLayout {
+  final String mode;
+  final String fit;
+  final bool paired;
+  final bool cover;
+  final bool wide;
+
+  const ImageBookLayout({
+    required this.mode,
+    required this.fit,
+    required this.paired,
+    required this.cover,
+    required this.wide,
+  });
+
+  factory ImageBookLayout.fromJson(Map<String, dynamic> json) =>
+      ImageBookLayout(
+        mode: json['mode'] as String,
+        fit: json['fit'] as String,
+        paired: json['paired'] as bool,
+        cover: json['cover'] as bool,
+        wide: json['wide'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'mode': mode,
+    'fit': fit,
+    'paired': paired,
+    'cover': cover,
+    'wide': wide,
+  };
+}
+
+class ImageBookLayoutState {
+  final String revision;
+  final ImageBookLayout? layout;
+
+  const ImageBookLayoutState({required this.revision, this.layout});
+
+  factory ImageBookLayoutState.fromJson(Map<String, dynamic> json) =>
+      ImageBookLayoutState(
+        revision: json['revision'] as String,
+        layout: json['layout'] == null
+            ? null
+            : ImageBookLayout.fromJson(json['layout'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'revision': revision,
+    'layout': layout?.toJson(),
   };
 }
 

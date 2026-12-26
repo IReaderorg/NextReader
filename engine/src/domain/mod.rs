@@ -93,6 +93,41 @@ pub struct EpubOptions {
     pub relaxed_spacing: bool,
 }
 
+/// Optional EPUB styling. Only generic CSS families can reach the writer.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EpubTypography {
+    pub family: String,
+    pub font_size: u32,
+    pub heading_percent: u32,
+    /// Hundredths of an em between paragraphs.
+    pub paragraph_spacing: u32,
+}
+
+impl Default for EpubTypography {
+    fn default() -> Self {
+        Self {
+            family: "serif".into(),
+            font_size: 16,
+            heading_percent: 150,
+            paragraph_spacing: 100,
+        }
+    }
+}
+
+impl EpubTypography {
+    pub fn validate(&self) -> Result<(), String> {
+        if !matches!(self.family.as_str(), "serif" | "sans-serif" | "monospace")
+            || !(10..=32).contains(&self.font_size)
+            || !(100..=250).contains(&self.heading_percent)
+            || self.paragraph_spacing > 250
+        {
+            return Err("export.typography".into());
+        }
+        Ok(())
+    }
+}
+
 /// Separate from formatting options. An empty subset must never mean
 /// "export the entire book", including when talking to an older client.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]

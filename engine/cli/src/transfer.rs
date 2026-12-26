@@ -12,7 +12,7 @@ use nextreader_engine::{
         backup as portable, epub, legacy, local,
         restore::{self, RestoreReport},
     },
-    domain::{EpubSelection, diagnostics::LibraryHealth, valid_position_revision},
+    domain::{EpubSelection, EpubTypography, diagnostics::LibraryHealth, valid_position_revision},
 };
 use nextreader_server::rpc::transfer::archive_error;
 use serde_json::{Value, json};
@@ -41,8 +41,20 @@ pub(crate) struct ExportArgs {
     #[arg(long)]
     numbered_chapters: bool,
     /// Use more spacing between paragraphs.
-    #[arg(long)]
+    #[arg(long, conflicts_with_all = ["font_family", "font_size", "heading_percent", "paragraph_spacing"])]
     relaxed_spacing: bool,
+    /// EPUB font family (serif, sans-serif or monospace).
+    #[arg(long)]
+    font_family: Option<String>,
+    /// EPUB body text size in pixels (10 to 32).
+    #[arg(long)]
+    font_size: Option<u32>,
+    /// Heading size as a percentage of the body size (100 to 250).
+    #[arg(long)]
+    heading_percent: Option<u32>,
+    /// Paragraph spacing in hundredths of an em (0 to 250).
+    #[arg(long)]
+    paragraph_spacing: Option<u32>,
     /// Local book ID. All chapters included in the export must be offline.
     #[arg(long)]
     book: u32,
@@ -224,6 +236,23 @@ pub(crate) fn export(ctx: &Context, args: ExportArgs) -> CliResult<Value> {
     if id == 0 || args.preview_id.as_deref().is_some_and(|id| !valid_position_revision(id)) {
         return Err(CliError::new("invalid_input"));
     }
+    let typography = if args.font_family.is_some()
+        || args.font_size.is_some()
+        || args.heading_percent.is_some()
+        || args.paragraph_spacing.is_some()
+    {
+        let defaults = EpubTypography::default();
+        let style = EpubTypography {
+            family: args.font_family.unwrap_or(defaults.family),
+            font_size: args.font_size.unwrap_or(defaults.font_size),
+            heading_percent: args.heading_percent.unwrap_or(defaults.heading_percent),
+            paragraph_spacing: args.paragraph_spacing.unwrap_or(defaults.paragraph_spacing),
+        };
+        style.validate().map_err(CliError::engine)?;
+        Some(style)
+    } else {
+        None
+    };
     let selection = match args.chapters {
         Some(mut indices) => {
             if indices.len() > 10_000 {
@@ -261,8 +290,8 @@ pub(crate) fn export(ctx: &Context, args: ExportArgs) -> CliResult<Value> {
         .unwrap_or_else(|| PathBuf::from(format!("book-{id}.{format}")));
     output_path(&path, format)?;
     ctx.read_only()?;
-    let bytes = if let Some(selection) = selection {
-        if ctx.dry_run {
+    let bytes = if ctx.dry_run {
+        if let Some(selection) = selection {
             let review = local::preview_selected_epub(&ctx.db(), id, &selection)
                 .map_err(CliError::engine)?;
             ctx.check()?;
@@ -274,29 +303,34 @@ pub(crate) fn export(ctx: &Context, args: ExportArgs) -> CliResult<Value> {
                 "language":review.language,"previewId":review.revision,
             }));
         }
-        let revision = args.preview_id.ok_or_else(|| CliError::new("invalid_input"))?;
-        // Never send a partial export to a host that only understands whole books.
-        Some(download(
-            ctx,
-            &path,
-            "terminal_export_selected_epub",
-            json!({"bookId":id,"options":options,"selection":selection,"previewId":revision}),
-            epub::MAX_ARCHIVE as u64,
-        )?)
-    } else if ctx.dry_run {
         local::preview_export(&ctx.db(), id).map_err(CliError::engine)?;
         ctx.check()?;
         None
     } else {
-        Some(download(
-            ctx,
-            &path,
-            "terminal_export_book",
-            json!({"bookId":id,"options":options}),
-            epub::MAX_ARCHIVE as u64,
-        )?)
+        let whole_book = selection.is_none();
+        let mut params = json!({"bookId":id,"options":options});
+        if let Some(selection) = selection {
+            let revision = args.preview_id.ok_or_else(|| CliError::new("invalid_input"))?;
+            params["selection"] = json!(selection);
+            params["previewId"] = revision.into();
+        }
+        // Older hosts must reject options they cannot honor.
+        let method = if let Some(style) = &typography {
+            params["typography"] = json!(style);
+            params["wholeBook"] = whole_book.into();
+            "terminal_export_styled_epub"
+        } else if whole_book {
+            "terminal_export_book"
+        } else {
+            "terminal_export_selected_epub"
+        };
+        Some(download(ctx, &path, method, params, epub::MAX_ARCHIVE as u64)?)
     };
-    Ok(json!({"dryRun":ctx.dry_run,"bookId":id,"format":format,"bytes":bytes,"options":options}))
+    let mut result = json!({"dryRun":ctx.dry_run,"bookId":id,"format":format,"bytes":bytes,"options":options});
+    if let Some(style) = typography {
+        result["typography"] = json!(style);
+    }
+    Ok(result)
 }
 
 pub(crate) fn backup(ctx: &Context, command: BackupCommand) -> CliResult<Value> {
