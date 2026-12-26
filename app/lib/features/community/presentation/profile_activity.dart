@@ -238,9 +238,10 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
   List<Book> _books = const [];
   List<String> _shareTitles = const [];
   int _offset = 0;
+  Object _page = Object();
   int? _opening;
   bool _loading = false;
-  bool _failed = false;
+  int? _retryOffset;
   bool _changed = false;
 
   Record? _scope() {
@@ -280,8 +281,10 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
     _books = const [];
     _shareTitles = const [];
     _offset = 0;
+    _page = Object();
     _loading = _privacy != null;
-    _failed = _changed = false;
+    _retryOffset = null;
+    _changed = false;
     if (_loading) unawaited(_load(_revision, 0, refresh: true));
   }
 
@@ -320,7 +323,8 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
         ModalRoute.isCurrentOf(context) != true) return;
     setState(() {
       _loading = true;
-      _failed = _changed = false;
+      _retryOffset = null;
+      _changed = false;
     });
     unawaited(_load(++_revision, offset, refresh: refresh));
   }
@@ -344,7 +348,7 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
         // Only a new leading snapshot may change the Discord preview.
         final first = results.items;
         if (!_matches(ids.take(_pageSize).toList(), first)) {
-          _unavailable(changed: true);
+          _unavailable();
           return;
         }
         titles = [for (final book in first.take(5)) book.title];
@@ -354,18 +358,25 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
       final books = rows ?? await library.shelfPage(requested);
       if (!_current(revision)) return;
       if (!_matches(requested, books)) {
-        _unavailable(changed: true);
+        _unavailable();
         return;
       }
       setState(() {
+        // A refresh after Book Detail creates a new shelf ID list. Keep the
+        // strip mounted when the same twelve (or fewer) books remain in order.
+        if (offset != _offset || !_matches(requested, _books)) _page = Object();
         _ids = ids;
         _shareTitles = titles;
         _books = books;
         _offset = offset;
         _loading = false;
       });
+    } on StaleShelf {
+      if (_current(revision)) _unavailable();
     } catch (_) {
-      if (_current(revision)) _unavailable(changed: false);
+      if (_current(revision)) {
+        _unavailable(retryOffset: offset, keepPage: !refresh);
+      }
     }
   }
 
@@ -377,14 +388,18 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
     return true;
   }
 
-  void _unavailable({required bool changed}) {
+  void _unavailable({int? retryOffset, bool keepPage = false}) {
     setState(() {
       _loading = false;
-      _failed = true;
-      _changed = changed;
-      _ids = const [];
-      _books = const [];
-      _shareTitles = const [];
+      _retryOffset = retryOffset;
+      _changed = retryOffset == null;
+      // Only a failed page turn can keep the previously loaded page. A
+      // changed shelf or a failed refresh needs a fresh leading snapshot.
+      if (!keepPage) {
+        _ids = const [];
+        _books = const [];
+        _shareTitles = const [];
+      }
     });
   }
 
@@ -430,6 +445,9 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
     final canOpen = ReadingScope.maybeOf(context) != null;
     final revision = _revision;
     final ready = !_loading && _opening == null;
+    final retry = _retryOffset;
+    final pages = (_ids.length + _pageSize - 1) ~/ _pageSize;
+    String pageLabel(int offset) => s.setupPosition(offset ~/ _pageSize + 1, pages);
     final labels = MaterialLocalizations.of(context);
     final books = _books;
     return Column(
@@ -445,7 +463,7 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
               TextButton.icon(
                 icon: const Icon(Icons.share_outlined),
                 label: Text(s.discordActivityFavorites),
-                onPressed: !ready ? null : () async {
+                onPressed: !ready || retry != null ? null : () async {
                   if (!_current(revision) || ModalRoute.isCurrentOf(context) != true) return;
                   await shareDiscordActivity(
                     context,
@@ -478,21 +496,33 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
                       ),
               ),
             IconButton(
-              tooltip: s.refresh,
-              onPressed: ready ? () => _request(revision, 0, refresh: true) : null,
+              tooltip: retry == null
+                  ? s.refresh
+                  : pages > 1 ? s.communityPair(s.retry, pageLabel(retry)) : s.retry,
+              onPressed: ready
+                  ? () => _request(
+                      revision,
+                      retry ?? _offset,
+                      refresh: retry == null || _ids.isEmpty,
+                    )
+                  : null,
               icon: const Icon(Icons.refresh_rounded),
             ),
           ],
         ),
         if (!ready) LinearProgressIndicator(semanticsLabel: s.loading),
-        if (_failed)
+        if (_changed || retry != null)
           Semantics(
             liveRegion: true,
-            child: Text(_changed ? s.libraryCareFavoritesChanged : s.shelfLoadFailed),
+            child: Text(_changed
+                ? s.libraryCareFavoritesChanged
+                : retry != null && pages > 1
+                ? s.communityPair(pageLabel(retry), s.shelfLoadFailed)
+                : s.shelfLoadFailed),
           )
         else if (books.isEmpty && !_loading)
-          Text(s.libraryCareNoLocalFavorites)
-        else if (books.isNotEmpty)
+          Text(s.libraryCareNoLocalFavorites),
+        if (books.isNotEmpty)
           NotificationListener<ScrollMetricsNotification>(
             onNotification: (event) => _track(event.metrics),
             child: NotificationListener<ScrollNotification>(
@@ -500,7 +530,7 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
               child: SizedBox(
                 height: 150 + MediaQuery.textScalerOf(context).scale(44),
                 child: ListView.separated(
-                  key: ValueKey((_privacy, _ids, _offset)),
+                  key: ObjectKey(_page),
                   controller: _scroll,
                   scrollDirection: Axis.horizontal,
                   itemCount: books.length,
@@ -555,10 +585,7 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
               ),
               Semantics(
                 liveRegion: true,
-                child: Text(s.setupPosition(
-                  _offset ~/ _pageSize + 1,
-                  (_ids.length + _pageSize - 1) ~/ _pageSize,
-                )),
+                child: Text(pageLabel(_offset)),
               ),
               IconButton(
                 tooltip: labels.nextPageTooltip,

@@ -12,6 +12,7 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../downloads/domain/linked_library.dart';
 import '../../library/domain/library.dart';
+import '../../library/domain/shelf/shelf_queries.dart' show StaleShelf;
 import '../../library/domain/shelf/shelf_view.dart';
 import '../../library/presentation/book_cover.dart';
 import '../../library/presentation/book_lookup.dart';
