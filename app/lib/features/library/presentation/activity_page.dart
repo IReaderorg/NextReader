@@ -238,13 +238,20 @@ class ActivityPageState extends State<ActivityPage> {
       return (start: _start, count: loaded > pageSize ? pageSize * 2 : pageSize,
           pixels: pixels < 0 ? 0.0 : pixels);
     }
-    final first = _anchors.firstVisible() ?? 0;
+    final first = _firstVisibleOffset();
     // The user may have paged past two windows and scrolled back to a
     // selection. Keep the existing two-page budget for revalidating it.
-    if (_selecting && first < pageSize) {
+    if (_selecting && first - _start < pageSize) {
       return (start: _start, count: pageSize * 2, pixels: pixels < 0 ? 0.0 : pixels);
     }
-    return (start: _start + first, count: _selecting ? pageSize * 2 : pageSize, pixels: 0.0);
+    return (start: first, count: _selecting ? pageSize * 2 : pageSize, pixels: 0.0);
+  }
+
+  int _firstVisibleOffset() {
+    final index = _anchors.firstVisible();
+    if (index == null || index >= items.length) return _start;
+    final event = items[index];
+    return _byKey[(event.bookId, event.index)]?.offset ?? _start;
   }
 
   void _backToTop() {
@@ -331,7 +338,7 @@ class ActivityPageState extends State<ActivityPage> {
   }
   final items = <ChapterActivity>[];
   final _books = <int, Book>{};
-  final _byKey = <(int, int), ChapterActivity>{};
+  final _byKey = <(int, int), ({ChapterActivity event, int offset})>{};
   final _updates = <(int, int), ReviewedUpdate>{};
   final _days = <int, List<(int, int)>>{};
   (int, Duration, RelativeTimeMode)? _historyScope;
@@ -358,13 +365,13 @@ class ActivityPageState extends State<ActivityPage> {
 
   void _appendPage(List<ChapterActivity> events) {
     // Offset counts database rows, including overlaps if the feed changed.
-    _offset += events.length;
     for (final event in events) {
+      final offset = _offset++;
       final key = (event.bookId, event.index);
       if (!_books.containsKey(event.bookId) || _byKey.containsKey(key)) {
         continue;
       }
-      _byKey[key] = event;
+      _byKey[key] = (event: event, offset: offset);
       items.add(event);
       if (widget.history) continue;
       if (!event.available) _hasMissing = true;
@@ -519,7 +526,7 @@ class ActivityPageState extends State<ActivityPage> {
   }
 
   bool _sameRow(ChapterActivity event) =>
-      _byKey[(event.bookId, event.index)] == event;
+      _byKey[(event.bookId, event.index)]?.event == event;
 
   void _startSelection([ChapterActivity? event]) {
     if (_busy || loading || !_actionCurrent(generation) || !widget.history ||
@@ -1224,13 +1231,13 @@ class ActivityPageState extends State<ActivityPage> {
     if (_canRemember && scroll != null && scroll.hasClients) {
       position = _position(scroll.offset);
       // Removing earlier rows shifts the first visible chapter's page offset.
-      final first = _anchors.firstVisible() ?? 0;
-      if (removed && first > 0) {
-        final skipped = items.take(first).where(
-          (event) => _selected.contains((event.bookId, event.index)),
+      final first = _firstVisibleOffset();
+      if (removed && first > _start) {
+        final skipped = _selected.where(
+          (key) => (_byKey[key]?.offset ?? first) < first,
         ).length;
         if (skipped > 0) {
-          position = (start: _start + first - skipped, count: pageSize, pixels: 0.0);
+          position = (start: first - skipped, count: pageSize, pixels: 0.0);
         }
       }
     }
@@ -1679,7 +1686,7 @@ class ActivityPageState extends State<ActivityPage> {
       final selectedBefore = reset && _selected.isNotEmpty
           ? {
               for (final key in _selected)
-                key: (event: _byKey[key], update: _updates[key]),
+                key: (event: _byKey[key]?.event, update: _updates[key]),
             }
           : null;
       final sameScope = _loadedFilter == filter;
@@ -1703,7 +1710,7 @@ class ActivityPageState extends State<ActivityPage> {
           _selected.removeWhere((key) {
             final before = selectedBefore[key];
             return !sameScope || before == null || before.event == null ||
-                before.event != _byKey[key] || before.update != _updates[key];
+                before.event != _byKey[key]?.event || before.update != _updates[key];
           });
         }
         if (reset && (!sameScope || items.isEmpty ||
@@ -1741,7 +1748,7 @@ class ActivityPageState extends State<ActivityPage> {
         !_pickingHistory || !_actionCurrent(generation)) return;
     final events = <ChapterActivity>[];
     for (final key in _selected) {
-      final event = _byKey[key];
+      final event = _byKey[key]?.event;
       if (event == null || !_books.containsKey(event.bookId)) return;
       events.add(event);
     }
@@ -1976,7 +1983,7 @@ class ActivityPageState extends State<ActivityPage> {
     try {
       if (library is HistorySelectionRepository) {
         final observed = chapter ?? items.where((e) => e.bookId == book.id).firstOrNull;
-        if (observed == null || _byKey[(book.id, observed.index)] != observed) {
+        if (observed == null || _byKey[(book.id, observed.index)]?.event != observed) {
           notify(context, context.l10n.activityFailed);
           return;
         }
@@ -2230,7 +2237,7 @@ class ActivityPageState extends State<ActivityPage> {
     final selectedEvents = <ChapterActivity>[];
     final selectedCounts = <int, int>{};
     for (final key in _selected) {
-      final event = _byKey[key];
+      final event = _byKey[key]?.event;
       if (event == null || !books.containsKey(event.bookId)) continue;
       if (!history) selectedEvents.add(event);
       final day = _sectionKey(_date(event), now);
