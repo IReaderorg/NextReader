@@ -312,9 +312,11 @@ input[type=range] {margin:0;min-width:48px;height:48px;accent-color:var(--primar
   <button id="queueDone">${escape(s.done)}</button>
   <input id="queueSearch" type="search" maxlength="100" autocomplete="off" spellcheck="false"
     aria-label="${escape(s.listeningQueueSearch)}" placeholder="${escape(s.listeningQueueSearch)}">
-  <select id="queue" aria-label="$queue" data-empty="${escape(s.noMatchesFound)}"></select>
+  <select id="queue" aria-label="$queue" data-empty="${escape(s.noMatchesFound)}"
+    data-resume="${escape(s.offlineMediaResumeAt('@time@'))}"></select>
   <div id="queueActions">
     <button id="queueMove">${escape(s.listeningQueueMoveNext)}</button>
+    <button id="queueRestart" hidden>${escape(s.listeningQueuePlayFromStart)}</button>
     <button id="queuePlay" class="primary">${escape(s.play)}</button>
   </div>
 </section>
@@ -351,6 +353,8 @@ const _mediaScript = r'''
   const mute = byId('mute');
   const volume = byId('volume');
   const remote = document.body.dataset.stream;
+  const localSeek = !remote && document.body.dataset.seekable === 'true' &&
+    document.body.dataset.live === 'false';
   const embedded = window.parent !== window;
   const address = /^http:\/\/127\.0\.0\.1:\d{1,5}\/[0-9a-f]{64}$/;
   let files = [], index = 0, objectURL = '', current = '';
@@ -541,6 +545,7 @@ const _mediaScript = r'''
   function goTo(seconds) {
     const range = bounds();
     if (!range || !Number.isFinite(seconds)) return;
+    if (files[index]) files[index].position = 0;
     const next = Math.max(range[0], Math.min(range[1], seconds));
     if (outsideRepeat(next)) clearRepeat();
     video.currentTime = next;
@@ -1187,7 +1192,10 @@ const _mediaScript = r'''
         byId('captions').setAttribute('aria-pressed', String(value.captions === true));
         byId('options').disabled = byId('captions').disabled = busy;
         updateSelectors();
-        if (!onStage) command({action:'pause'});
+        if (!onStage) {
+          forgetQueuePositions();
+          command({action:'pause'});
+        }
         canReport = value.progress === true && address.test(remote);
         if (!canReport) {
           cancelSeekReport();
@@ -1499,6 +1507,10 @@ const _mediaScript = r'''
   }
 
   function failure() {
+    if (files[index]) {
+      files[index].position = lastPosition = 0;
+      if (resume) resume.position = 0;
+    }
     playingGeneration = -1;
     cancelSeekReport();
     if (pending) status(false);
@@ -1676,7 +1688,9 @@ const _mediaScript = r'''
     if (!resume || video.currentSrc !== current || generation !== resume.generation) return;
     nativeTracks(true);
     if (!adaptive) {
-      if (playback?.seekable !== false && Number.isFinite(resume.position) && resume.position > 0) {
+      if (!remote && files[index]?.position) {
+        restoreFilePosition();
+      } else if (playback?.seekable !== false && Number.isFinite(resume.position) && resume.position > 0) {
         if (Number.isFinite(video.duration) && video.duration > 0) {
           video.currentTime = Math.min(resume.position, Math.max(0, video.duration - .2));
         } else if (playback?.live && video.seekable.length) {
@@ -1708,11 +1722,60 @@ const _mediaScript = r'''
     publishPosition();
   });
   video.addEventListener('ended', () => {
+    if (video.ended && video.currentSrc === objectURL && files[index] && pointB === null) {
+      files[index].position = 0;
+    }
     if (sleepDue() || !canAdvance || !video.ended || video.currentSrc !== objectURL) return;
     canAdvance = false;
     if (pointB !== null) return repeatAtEnd();
-    if (queueActive() && !editing && !picking) select(files[index + 1]);
+    if (queueActive() && !editing && !picking) select(files[index + 1], true);
   });
+
+  // Only entries in this pick own a cursor. Neither names nor the order of
+  // the queue identify a file, and a replacement pick always starts empty.
+  function fileSeekable(at) {
+    if (!localSeek || !objectURL || current !== objectURL || video.currentSrc !== current ||
+        video.error || encrypted || video.mediaKeys || !Number.isFinite(video.duration) ||
+        !Number.isFinite(at) || at <= 0 || at >= video.duration) return false;
+    const ranges = video.seekable;
+    for (let i = 0; i < ranges.length; i++) {
+      if (ranges.start(i) <= at && at < ranges.end(i)) return true;
+    }
+    return false;
+  }
+  function saveFilePosition() {
+    const entry = files[index];
+    if (!entry || files.length < 2 || resume || entry.position ||
+        video.currentSrc !== objectURL) return;
+    const at = video.seeking ? lastPosition : video.currentTime;
+    entry.position = !video.ended && fileSeekable(at) ? at : 0;
+  }
+  function restoreFilePosition() {
+    const entry = files[index];
+    if (!entry?.position || video.currentSrc !== objectURL) return;
+    // Some decoders expose ranges only after the first frame is available.
+    const at = entry.position;
+    const available = fileSeekable(at);
+    if (!available && video.readyState < 3 && !video.error && !video.seeking) return;
+    entry.position = 0;
+    if (!video.seeking && available) {
+      try {
+        video.currentTime = at;
+        lastPosition = at;
+        return;
+      } catch (_) {}
+    }
+    lastPosition = 0;
+  }
+  function forgetQueuePositions() {
+    if (!files.length) return;
+    for (const entry of files) entry.position = 0;
+    if (editing) closeQueue();
+  }
+  if (localSeek) {
+    video.addEventListener('loadeddata', restoreFilePosition);
+    video.addEventListener('canplay', restoreFilePosition);
+  }
 
   function queueActive() {
     return !remote && interactive && onStage && !busy && !document.hidden;
@@ -1734,13 +1797,13 @@ const _mediaScript = r'''
     byId('queueNext').textContent = next?.title || '';
     label(queueToggle, queue.getAttribute('aria-label') + ' · ' + count + ' · ' + active.title);
   }
-  function select(entry, start = true) {
+  function select(entry, start = !video.paused || !!resume?.play) {
     const number = files.indexOf(entry);
     if (number < 0) return;
+    saveFilePosition();
     picking = null;
     const focused = document.activeElement;
     const previous = objectURL;
-    rate = 1;
     preferred = {audio:'', quality:''};
     index = number;
     describeQueue();
@@ -1750,6 +1813,8 @@ const _mediaScript = r'''
     clearTrack();
     notify('item');
     objectURL = URL.createObjectURL(entry.file);
+    // Keep play() in the original user gesture. The file's deferred seek
+    // never issues play, even if the user pauses before metadata arrives.
     load(objectURL, 0, start);
     if (previous) URL.revokeObjectURL(previous);
   }
@@ -1818,6 +1883,7 @@ const _mediaScript = r'''
   }
   video.addEventListener('encrypted', () => {
     if (video.currentSrc !== current) return;
+    if (files[index]) files[index].position = 0;
     encrypted = true;
     syncRepeat();
     updateSkip();
@@ -1854,9 +1920,14 @@ const _mediaScript = r'''
     if (!editing || editing !== files[index]) return null;
     return files.find(item => item.id === queue.value && item !== editing);
   }
+  function resumeLabel(item) {
+    return queue.dataset.resume.replace('@time@', '\u2066' + clock(item.position) + '\u2069');
+  }
   function selectionChanged() {
     const item = candidate();
     byId('queuePlay').disabled = !item;
+    byId('queuePlay').textContent = item?.position ? resumeLabel(item) : toggle.dataset.play;
+    byId('queueRestart').hidden = !item?.position;
     byId('queueMove').disabled = !item || item === files[index + 1];
   }
   function listQueue() {
@@ -1866,7 +1937,8 @@ const _mediaScript = r'''
     files.forEach((item, i) => {
       if (term && !item.title.toLowerCase().includes(term)) return;
       const position = (i + 1).toLocaleString(document.documentElement.lang);
-      const option = new Option(position + ' · ' + item.title, item.id);
+      const resumeAt = item !== editing && item.position ? resumeLabel(item) + ' · ' : '';
+      const option = new Option(position + ' · ' + resumeAt + item.title, item.id);
       option.selected = item.id === highlighted;
       matched = true;
       options.appendChild(option);
@@ -1883,6 +1955,7 @@ const _mediaScript = r'''
     byId('transportPanel').hidden = false;
     queueToggle.setAttribute('aria-expanded', 'false');
     queue.options.length = 0;
+    selectionChanged();
     search.value = '';
     if (queueActive()) queueToggle.focus();
   }
@@ -1915,11 +1988,15 @@ const _mediaScript = r'''
     listQueue();
     queue.focus();
   };
-  byId('queuePlay').onclick = () => {
+  byId('queuePlay').onclick = byId('queueRestart').onclick = event => {
     const item = candidate();
     if (!queueActive() || !item) return;
+    if (event.currentTarget === byId('queueRestart')) {
+      if (!item.position) return;
+      item.position = 0;
+    }
     closeQueue();
-    select(item);
+    select(item, true);
   };
   byId('browse').onclick = byId('open').onclick = () => {
     if (!queueActive() || editing) return;
@@ -1946,8 +2023,10 @@ const _mediaScript = r'''
       names.set(file.name, occurrence);
       const title = occurrence === 1 ? file.name : file.name + ' (' +
         occurrence.toLocaleString(document.documentElement.lang) + ')';
-      return {id:String(++fileId), file, title};
+      return {id:String(++fileId), file, title, position:0};
     });
+    index = -1;
+    rate = 1;
     input.value = '';
     byId('choose').hidden = true;
     byId('stage').hidden = byId('tools').hidden = false;
@@ -1980,9 +2059,11 @@ const _mediaScript = r'''
     event.preventDefault();
   });
   document.addEventListener('visibilitychange', () => {
+    if (document.hidden) forgetQueuePositions();
     if (!sleepDue() && document.hidden) command({action:'pause'});
   });
   window.addEventListener('pagehide', () => {
+    forgetQueuePositions();
     if (canReport) progress();
     current = '';
     clearTimeout(deadline);

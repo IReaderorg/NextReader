@@ -599,6 +599,12 @@
     "fa": "با زدن «گوش دادن» در کتاب‌خوان، پخش با صدای آفلاین دستگاه شروع می‌شود. در حالت ناشناس یا با موقعیت ذخیره‌شده برای این کتاب، پخش را خودتان شروع کنید.",
     "ar": "يبدأ التشغيل بصوت من الجهاز دون اتصال عند الضغط على «استماع» في القارئ. ابدأ التشغيل يدويًا عند وجود موضع محفوظ لهذا الكتاب أو عند التصفح المتخفي."
   },
+  "listeningFlow.queuePlayFromStart": {
+    "en": "Play from beginning",
+    "es": "Reproducir desde el principio",
+    "fa": "پخش از ابتدا",
+    "ar": "التشغيل من البداية"
+  },
   "listeningFlow.returnToSpeech": {
     "en": "Return to spoken text",
     "es": "Volver al texto en lectura",
