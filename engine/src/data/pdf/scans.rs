@@ -386,6 +386,29 @@ fn png_rows(data: &mut Vec<u8>, stride: usize, step: usize) -> Result<(), String
     Ok(())
 }
 
+// Accept only the identity mapping per component or a single reversed
+// DeviceGray pair. Never approximate a custom range with a threshold.
+fn inverted_gray(doc: &Document, dict: &Dictionary, components: u8) -> Result<bool, String> {
+    if !dict.has(b"Decode") {
+        return Ok(false);
+    }
+    let values = get(doc, dict, b"Decode")?.as_array().map_err(|_| INVALID)?;
+    if values.len() != 2 * usize::from(components) {
+        return Err(INVALID.into());
+    }
+    for pair in values.chunks_exact(2) {
+        let low = number(doc.dereference(&pair[0]).map_err(|_| INVALID)?.1)?;
+        let high = number(doc.dereference(&pair[1]).map_err(|_| INVALID)?.1)?;
+        if components == 1 && low == 1.0 && high == 0.0 {
+            return Ok(true);
+        }
+        if low != 0.0 || high != 1.0 {
+            return Err(UNSUPPORTED_SCAN.into());
+        }
+    }
+    Ok(false)
+}
+
 fn samples(
     input: &[u8],
     compressed: bool,
@@ -484,7 +507,7 @@ pub(super) fn page_scan(doc: &Document, page: ObjectId) -> Result<(ScanRaster<'_
     let encoding = filter(doc, image)?;
     exclude(dict, &[
         b"Mask", b"SMask", b"SMaskInData", b"Matte", b"OC", b"Alternates",
-        b"OPI", b"Ref", b"Decode", b"AA", b"A",
+        b"OPI", b"Ref", b"D", b"TR", b"TR2", b"AA", b"A",
     ])?;
     if (dict.has(b"Type") && get(doc, dict, b"Type")?.as_name().map_err(|_| INVALID)? != b"XObject")
         || (dict.has(b"ImageMask") && get(doc, dict, b"ImageMask")?.as_bool().map_err(|_| INVALID)?)
@@ -501,6 +524,7 @@ pub(super) fn page_scan(doc: &Document, page: ObjectId) -> Result<(ScanRaster<'_
         b"DeviceRGB" if bits == 8 => 3,
         _ => return Err(UNSUPPORTED_SCAN.into()),
     };
+    let invert = inverted_gray(doc, dict, components)?;
     let dimension = |key: &[u8]| -> Result<u32, String> {
         let n = get(doc, dict, key)?.as_i64().map_err(|_| INVALID)?;
         if n <= 0 {
@@ -520,19 +544,32 @@ pub(super) fn page_scan(doc: &Document, page: ObjectId) -> Result<(ScanRaster<'_
         png_predictor(doc, dict, width, components, bits)?;
     }
     let raster = match encoding {
-        Some(b"DCTDecode") => {
+        Some(b"DCTDecode") if !invert => {
             frame(&image.content, width, height, components)?;
             ScanRaster::Jpeg(&image.content)
         }
-        None | Some(b"FlateDecode") => ScanRaster::Pixels(samples(
-            &image.content,
-            encoding.is_some(),
-            predicted,
-            width,
-            height,
-            components,
-            bits,
-        )?),
+        None | Some(b"FlateDecode") => {
+            let mut pixels = samples(
+                &image.content,
+                encoding.is_some(),
+                predicted,
+                width,
+                height,
+                components,
+                bits,
+            )?;
+            if invert {
+                // Prediction and packed row padding are already removed.
+                let DynamicImage::ImageLuma8(gray) = &mut pixels else {
+                    return Err(UNSUPPORTED_SCAN.into());
+                };
+                let samples: &mut [u8] = gray.as_mut();
+                for sample in samples {
+                    *sample = 255 - *sample;
+                }
+            }
+            ScanRaster::Pixels(pixels)
+        }
         _ => return Err(UNSUPPORTED_SCAN.into()),
     };
     Ok((raster, turns))
