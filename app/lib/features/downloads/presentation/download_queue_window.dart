@@ -727,6 +727,7 @@ class _QueueSlot extends StatefulWidget {
 
 class _QueueSlotState extends State<_QueueSlot> {
   DownloadJob? job;
+  final _progress = ValueNotifier<DownloadJob?>(null);
   Book? _book;
   _QueuePresentation? _pressed;
   bool _active = false, _busy = false, _selected = false, _selecting = false;
@@ -757,6 +758,7 @@ class _QueueSlotState extends State<_QueueSlot> {
   @override
   void dispose() {
     widget.owner._slots.remove(this);
+    _progress.dispose();
     super.dispose();
   }
 
@@ -776,14 +778,19 @@ class _QueueSlotState extends State<_QueueSlot> {
     _revision = owner._generation;
     final changed = _busy != owner._busy || _selected != selected ||
         _selecting != selecting || _active != active || book != _book ||
-        previous?.bookId != next?.bookId || previous?.state != next?.state ||
-        previous?.completed != next?.completed || previous?.total != next?.total ||
-        previous?.failure != next?.failure || previous?.title != next?.title;
+        (previous == null || next == null
+            ? previous != next
+            : !_sameJob(previous, next));
     job = next;
     _busy = owner._busy;
     _selected = selected;
     _selecting = selecting;
     _book = book;
+    // Only monotonic progress on the same queued job can bypass a row
+    // rebuild. State changes, restarts and replacements refresh all actions.
+    if (changed || previous?.completed != next?.completed) {
+      _progress.value = next;
+    }
     return changed;
   }
 
@@ -808,6 +815,7 @@ class _QueueSlotState extends State<_QueueSlot> {
         owner: owner,
         presented: () => _pressed ?? owner.presented,
         job: item,
+        progress: _progress,
         book: _book,
         artwork: owner.artwork,
         active: _active,

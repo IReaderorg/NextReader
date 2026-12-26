@@ -698,6 +698,7 @@ class _DownloadRow extends StatelessWidget {
     required this.owner,
     required this.presented,
     required this.job,
+    required this.progress,
     required this.book,
     required this.artwork,
     required this.active,
@@ -706,11 +707,18 @@ class _DownloadRow extends StatelessWidget {
   final _QueueWindow owner;
   final _QueuePresentation Function() presented;
   final DownloadJob job;
+  final ValueNotifier<DownloadJob?> progress;
   final Book? book;
   final bool artwork;
   final bool active;
   final bool player;
 
+  // Use fresh progress for controls without redirecting a gesture to a
+  // replacement job while this slot is waiting for its next build.
+  DownloadJob get _displayed {
+    final next = progress.value;
+    return next != null && _sameJob(job, next) ? next : job;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -723,10 +731,9 @@ class _DownloadRow extends StatelessWidget {
     final selecting = owner.view.selection.active;
     final select = player || owner._busy || !_selectableJob(job) && !selected
         ? null
-        : () => owner.select(job.bookId, displayed: job, shown: presented());
+        : () => owner.select(job.bookId, displayed: _displayed, shown: presented());
     final paused = job.state == DownloadState.paused || verify;
     final retry = !verify && job.state == DownloadState.failed;
-    final status = strings.jobProgress(job, active: active);
     final compact = !player && (MediaQuery.sizeOf(context).width < 380 ||
         MediaQuery.textScalerOf(context).scale(14) > 20);
     final foreground = player
@@ -735,11 +742,14 @@ class _DownloadRow extends StatelessWidget {
         ? colors.onSecondaryContainer
         : colors.onSurface;
     final width = player ? 32.0 : 44.0;
-    final progress = ExcludeSemantics(
+    final indicator = ExcludeSemantics(
       // The adjacent localized status already exposes the exact count.
-      child: LinearProgressIndicator(
-        value: job.total > 0 ? (job.completed / job.total).clamp(0.0, 1.0) : 0.0,
-        minHeight: 4,
+      child: ListenableBuilder(
+        listenable: progress,
+        builder: (_, _) => LinearProgressIndicator(
+          value: job.total > 0 ? (_displayed.completed / job.total).clamp(0.0, 1.0) : 0.0,
+          minHeight: 4,
+        ),
       ),
     );
     final details = !player && !selecting && job.failure != DownloadFailure.changed &&
@@ -749,7 +759,7 @@ class _DownloadRow extends StatelessWidget {
             icon: const Icon(Icons.menu_book_outlined),
             onPressed: owner._busy
                 ? null
-                : () => owner.openDetails(context, job, book, presented()),
+                : () => owner.openDetails(context, _displayed, book, presented()),
           )
         : null;
     final toggle = selecting
@@ -769,7 +779,7 @@ class _DownloadRow extends StatelessWidget {
             onPressed: owner._busy || (retry && !_eligible(job, _Transfer.retry))
                 ? null
                 : () => owner.one(
-                    job,
+                    _displayed,
                     retry || paused ? DownloadAction.resume : DownloadAction.pause,
                     presented(),
                   ),
@@ -781,7 +791,7 @@ class _DownloadRow extends StatelessWidget {
             icon: const Icon(Icons.close_rounded),
             onPressed: owner._busy
                 ? null
-                : () => owner.one(job, DownloadAction.cancel, presented()),
+                : () => owner.one(_displayed, DownloadAction.cancel, presented()),
           );
     final content = Padding(
       padding: const EdgeInsets.all(Space.md),
@@ -817,12 +827,15 @@ class _DownloadRow extends StatelessWidget {
                       style: theme.textTheme.titleSmall?.copyWith(color: foreground),
                     ),
                     const SizedBox(height: Space.xs),
-                    Text(
-                      status,
-                      maxLines: player ? 2 : null,
-                      overflow: player ? TextOverflow.ellipsis : null,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: player || selected ? foreground : colors.onSurfaceVariant,
+                    ListenableBuilder(
+                      listenable: progress,
+                      builder: (_, _) => Text(
+                        strings.jobProgress(_displayed, active: active),
+                        maxLines: player ? 2 : null,
+                        overflow: player ? TextOverflow.ellipsis : null,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: player || selected ? foreground : colors.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ],
@@ -836,7 +849,7 @@ class _DownloadRow extends StatelessWidget {
           if (compact)
             Row(
               children: [
-                Expanded(child: progress),
+                Expanded(child: indicator),
                 const SizedBox(width: Space.sm),
                 if (details != null) details,
                 toggle,
@@ -845,7 +858,7 @@ class _DownloadRow extends StatelessWidget {
             )
           else ...[
             const SizedBox(height: Space.sm),
-            progress,
+            indicator,
           ],
           if (!player && job.failure != null) ...[
             const SizedBox(height: Space.sm),
