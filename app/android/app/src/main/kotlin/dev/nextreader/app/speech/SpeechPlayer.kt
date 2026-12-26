@@ -27,7 +27,7 @@ internal class SpeechPlayer(
     private var commands = defaults
     private var chapterId: String? = null
     private var mediaTitle: String? = null
-    private var window: SpeechQueue.ParagraphWindow? = null
+    private var paragraphWindow: SpeechQueue.ParagraphWindow? = null
     private var items: List<MediaItemData> = emptyList()
     private var status: String = "idle"
     private var suspended = false
@@ -37,7 +37,7 @@ internal class SpeechPlayer(
         val target = playback?.window
         if (chapter == null || target == null) {
             items = emptyList()
-        } else if (chapter.id != chapterId || chapter.mediaTitle != mediaTitle || target != window) {
+        } else if (chapter.id != chapterId || chapter.mediaTitle != mediaTitle || target != paragraphWindow) {
             val metadata = MediaMetadata.Builder()
                 .setTitle(chapter.mediaTitle)
                 .setArtist("Omnira")
@@ -56,7 +56,7 @@ internal class SpeechPlayer(
         }
         chapterId = chapter?.id
         mediaTitle = chapter?.mediaTitle
-        window = target
+        paragraphWindow = target
         commands = defaults.buildUpon().apply {
             if (playback?.canPrevious == true) {
                 add(Player.COMMAND_SEEK_TO_PREVIOUS)
@@ -81,7 +81,7 @@ internal class SpeechPlayer(
         return State.Builder()
             .setAvailableCommands(commands)
             .setPlaylist(items)
-            .apply { this@SpeechPlayer.window?.let { setCurrentMediaItemIndex(it.index) } }
+            .apply { this@SpeechPlayer.paragraphWindow?.let { setCurrentMediaItemIndex(it.index) } }
             .setPlaybackState(mode)
             .setPlaybackSuppressionReason(
                 if (suspended) Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS

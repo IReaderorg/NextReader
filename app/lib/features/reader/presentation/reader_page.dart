@@ -274,7 +274,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool _catalogForDrawer = false;
   void Function()? _afterDrawerClose;
   bool _catalogFailed = false;
-  ({Object ticket, _HeadingTurn turn, bool Function() current})? _headingRequest;
+  ({Object ticket, _HeadingTurn turn, bool Function() current})?
+  _headingRequest;
   Object? _catalogTicket;
   late final scroll = _ReaderScroll(
     () => _infinite || _focus != null || _speechFocus != null ? 0 : fraction,
