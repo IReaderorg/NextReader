@@ -190,4 +190,17 @@ extension ReadingFlowStrings on AppStrings {
     'readingFlow.bookmarkCatalogChanged',
     'The chapter list changed. Reopen this book before changing bookmarks.',
   );
+  String get readingFlowWidePages => _text(
+    'readingFlow.widePages',
+    'Show wide pages on their own',
+  );
+  String get readingFlowWideUnavailable => _text(
+    'readingFlow.wideUnavailable',
+    'Automatic pairing needs known page sizes.',
+  );
+  String readingFlowFocusPage(int page) => _text(
+    'readingFlow.focusPage',
+    'Focus page {0}',
+    [formatNumber(page)],
+  );
 }

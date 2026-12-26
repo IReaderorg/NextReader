@@ -346,5 +346,23 @@
     "es": "La lista de capítulos ha cambiado. Vuelve a abrir este libro antes de cambiar los marcadores.",
     "fa": "فهرست فصل‌ها تغییر کرده است. پیش از تغییر نشانک‌ها، این کتاب را دوباره باز کنید.",
     "ar": "تغيّرت قائمة الفصول. أعد فتح هذا الكتاب قبل تغيير الإشارات المرجعية."
+  },
+  "readingFlow.widePages": {
+    "en": "Show wide pages on their own",
+    "es": "Mostrar las páginas anchas por separado",
+    "fa": "نمایش جداگانهٔ صفحه‌های عریض",
+    "ar": "عرض الصفحات العريضة منفردة"
+  },
+  "readingFlow.wideUnavailable": {
+    "en": "Automatic pairing needs known page sizes.",
+    "es": "Para emparejar las páginas automáticamente se necesitan sus dimensiones.",
+    "fa": "برای جفت‌کردن خودکار صفحه‌ها، اندازهٔ آن‌ها باید مشخص باشد.",
+    "ar": "يتطلب إقران الصفحات تلقائيًا معرفة أبعادها."
+  },
+  "readingFlow.focusPage": {
+    "en": "Focus page {0}",
+    "es": "Enfocar la página {0}",
+    "fa": "تمرکز روی صفحهٔ {0}",
+    "ar": "التركيز على الصفحة {0}"
   }
 }

@@ -39,6 +39,30 @@ extension _PageGeometry on ImageChapterViewerState {
     return alignment.inscribe(Size(width, width * ratio), slot);
   }
 
+  Matrix4? _panelFocus(int page) {
+    final size = widget.size;
+    if (!_paired || size.isEmpty || page < 0 || page >= _count) return null;
+    final spread = _spread(_location.value.page);
+    final first = _first(spread);
+    final last = _last(spread);
+    if (first == last || page < first || page > last) return null;
+    final panel = _panelArt(page, size, first, last, _rtl);
+    final art = _artBounds(page);
+    if (panel.isEmpty || art.isEmpty) return null;
+
+    final manual = _manualZoom ? _zoom.value.getMaxScaleOnAxis() : 1.0;
+    final scale = math.max(manual, size.width / panel.width).clamp(1.0, 4.0);
+    // At higher magnification start at the panel's leading edge and top.
+    final halfWidth = math.min(panel.width, size.width / scale) / 2;
+    final x = _rtl ? panel.right - halfWidth : panel.left + halfWidth;
+    final y = panel.top + math.min(panel.height, size.height / scale) / 2;
+    return _fitTransform(
+      _PageFit.width,
+      manualScale: scale,
+      focal: Offset((x - art.left) / art.width, (y - art.top) / art.height),
+    );
+  }
+
   ({double minX, double maxX, double minY, double maxY}) _panLimits(
     double scale,
   ) => _limitsFor(_artBounds(_location.value.page), scale);
