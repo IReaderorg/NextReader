@@ -139,4 +139,32 @@ extension ReadingFlowStrings on AppStrings {
     'readingFlow.exportSaved',
     'File saved locally.',
   );
+  String get readingFlowFontPrivacy => _text(
+    'readingFlow.fontPrivacy',
+    'Browse the catalog offline. Only preview or download contacts Google. Your book text stays on this device.',
+  );
+  String get readingFlowFontSpecimen => _text(
+    'readingFlow.fontSpecimen',
+    'Fixed sample from Google',
+  );
+  String get readingFlowFontPreviewRequest => _text(
+    'readingFlow.fontPreviewRequest',
+    'Load sample from Google',
+  );
+  String get readingFlowFontCompare => _text(
+    'readingFlow.fontCompare',
+    'Compare on this device',
+  );
+  String get readingFlowFontLocal => _text(
+    'readingFlow.fontLocal',
+    'Saved on this device',
+  );
+  String get readingFlowFontCompareHint => _text(
+    'readingFlow.fontCompareHint',
+    'Save this style to compare it with your current font using the same sample.',
+  );
+  String get readingFlowFontLocalError => _text(
+    'readingFlow.fontLocalError',
+    'Could not preview this saved font. Your current font hasn’t changed.',
+  );
 }

@@ -274,5 +274,47 @@
     "es": "Archivo guardado en el dispositivo.",
     "fa": "فایل در دستگاه ذخیره شد.",
     "ar": "حُفظ الملف على الجهاز."
+  },
+  "readingFlow.fontPrivacy": {
+    "en": "Browse the catalog offline. Only preview or download contacts Google. Your book text stays on this device.",
+    "es": "Explora el catálogo sin conexión. Solo se contacta con Google al cargar una vista previa o descargar una fuente. El texto de tu libro permanece en este dispositivo.",
+    "fa": "فهرست را آفلاین مرور کنید. فقط برای پیش‌نمایش یا دانلود با گوگل ارتباط برقرار می‌شود. متن کتاب شما در همین دستگاه می‌ماند.",
+    "ar": "تصفّح الفهرس دون اتصال. لا يتصل التطبيق بشركة Google إلا عند المعاينة أو التنزيل. يبقى نص كتابك على هذا الجهاز."
+  },
+  "readingFlow.fontSpecimen": {
+    "en": "Fixed sample from Google",
+    "es": "Muestra fija de Google",
+    "fa": "نمونهٔ ثابت از گوگل",
+    "ar": "عيّنة ثابتة من Google"
+  },
+  "readingFlow.fontPreviewRequest": {
+    "en": "Load sample from Google",
+    "es": "Cargar muestra de Google",
+    "fa": "بارگیری نمونه از گوگل",
+    "ar": "تحميل عيّنة من Google"
+  },
+  "readingFlow.fontCompare": {
+    "en": "Compare on this device",
+    "es": "Comparar en este dispositivo",
+    "fa": "مقایسه در این دستگاه",
+    "ar": "المقارنة على هذا الجهاز"
+  },
+  "readingFlow.fontLocal": {
+    "en": "Saved on this device",
+    "es": "Guardado en este dispositivo",
+    "fa": "ذخیره‌شده در این دستگاه",
+    "ar": "محفوظ على هذا الجهاز"
+  },
+  "readingFlow.fontCompareHint": {
+    "en": "Save this style to compare it with your current font using the same sample.",
+    "es": "Guarda este estilo para compararlo con tu fuente actual usando la misma muestra.",
+    "fa": "این سبک را ذخیره کنید تا آن را با قلم فعلی خود روی یک متن نمونه مقایسه کنید.",
+    "ar": "احفظ هذا النمط لمقارنته بخطك الحالي باستخدام العيّنة نفسها."
+  },
+  "readingFlow.fontLocalError": {
+    "en": "Could not preview this saved font. Your current font hasn’t changed.",
+    "es": "No se pudo mostrar la vista previa de esta fuente guardada. Tu fuente actual no ha cambiado.",
+    "fa": "پیش‌نمایش این قلم ذخیره‌شده ممکن نیست. قلم فعلی شما تغییری نکرده است.",
+    "ar": "تعذّرت معاينة هذا الخط المحفوظ. لم يتغيّر خطك الحالي."
   }
 }

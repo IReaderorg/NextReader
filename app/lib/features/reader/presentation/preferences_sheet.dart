@@ -607,6 +607,22 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
 
     final fonts = settings.fonts;
     final activeCustom = fonts?.active;
+    final activeFamily = activeCustom?.family ??
+        (settings.serif ? serifReaderFamily : sansReaderFamily);
+    final showCurrent = activeCustom != null ||
+        !filteredBuiltins.any((font) => font.serif == settings.serif);
+    Widget name(String label, String family) => Text(
+      label,
+      textDirection: context.labelDirection(label),
+      style: theme.textTheme.titleSmall?.copyWith(
+        fontFamily: family,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+    Widget sample(String family) => Text(
+      context.l10n.readerFontExample,
+      style: theme.textTheme.bodySmall?.copyWith(fontFamily: family),
+    );
 
     Future<void> select(String family, bool serif) async {
       if (fonts?.busy ?? false) return;
@@ -651,6 +667,18 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         onChanged: search,
       ),
       const SizedBox(height: Space.md),
+      if (showCurrent) ...[
+        Text(
+          context.l10n.readingFlowActiveFont,
+          style: theme.textTheme.titleSmall,
+        ),
+        ListTile(
+          title: name(activeCustom?.name ?? activeFamily, activeFamily),
+          subtitle: sample(activeFamily),
+          trailing: Icon(Icons.check_rounded, color: colors.primary),
+        ),
+        const Divider(),
+      ],
       Row(
         children: [
           Expanded(
@@ -683,19 +711,8 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
             clipBehavior: Clip.antiAlias,
             child: ListTile(
               selected: activeCustom == null && settings.serif == font.serif,
-              title: Text(
-                font.family,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontFamily: font.family,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              subtitle: Text(
-                context.l10n.readerFontExample,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontFamily: font.family,
-                ),
-              ),
+              title: name(font.family, font.family),
+              subtitle: sample(font.family),
               trailing: activeCustom == null && settings.serif == font.serif
                   ? Icon(Icons.check_rounded, color: colors.primary)
                   : null,
