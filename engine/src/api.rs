@@ -291,6 +291,12 @@ pub fn cover(db: String, id: u32) -> Result<Option<Vec<u8>>, String> {
     SqliteLibrary::open(&db)?.cover(id)
 }
 
+/// Shelf-only artwork. Full-size consumers continue to use cover.
+pub fn shelf_cover(db: String, id: u32, max_width: u32) -> Result<Option<Vec<u8>>, String> {
+    let original = cover(db, id)?;
+    Ok(original.map(|bytes| crate::data::cover::shelf_preview(bytes, max_width)))
+}
+
 pub fn remove_book(db: String, id: u32) -> Result<(), String> {
     SqliteLibrary::open(&db)?.remove(id)
 }

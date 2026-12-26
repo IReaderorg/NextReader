@@ -14,6 +14,12 @@ pub(super) fn handler(method: &str) -> Option<Handler> {
             let _guard = lock(&state.db_lock);
             api::cover(state.db_path(), u32_of(params, "id")?)
         },
+        "shelf_cover" => |state, params| {
+            // Complete any profile migration before the read. The image
+            // worker must not hold the database lock during a resize.
+            drop(collection_lock(state)?);
+            api::shelf_cover(state.db_path(), u32_of(params, "id")?, u32_of(params, "maxWidth")?)
+        },
         "cover_thumbnail" => |_, params| api::cover_thumbnail(bytes(params, "bytes")?).map(Some),
         "read_chapter_image" => |state, params| {
             api::read_chapter_image(

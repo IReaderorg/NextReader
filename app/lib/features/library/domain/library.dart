@@ -198,6 +198,12 @@ abstract interface class ChapterHeadingReader {
   Future<ChapterInfo?> readHeading(int bookId, int index);
 }
 
+/// Optional display read for artwork tiles. The original remains available
+/// through LibraryRepository.cover for sharing and export.
+abstract interface class ShelfCoverReader {
+  Future<Uint8List?> shelfCover(int bookId, int maxWidth);
+}
+
 extension ChapterLookup on LibraryRepository {
   Future<ChapterInfo?> headingAt(int bookId, int index) async {
     if (index < 0) return null;

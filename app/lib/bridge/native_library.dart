@@ -84,6 +84,7 @@ class NativeLibrary
         ReaderPreloader,
         ReaderBookmarkStore,
         ChapterHeadingReader,
+        ShelfCoverReader,
         ChapterStepReader,
         ChapterWindowReader,
         ReviewedChapters,
@@ -692,6 +693,10 @@ class NativeLibrary
 
   @override
   Future<Uint8List?> cover(int id) async => api.cover(db: await _db, id: id);
+
+  @override
+  Future<Uint8List?> shelfCover(int bookId, int maxWidth) async =>
+      api.shelfCover(db: await _db, id: bookId, maxWidth: maxWidth);
 
   @override
   Future<int?> coverAccent(int id) async =>

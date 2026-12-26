@@ -144,10 +144,10 @@ class _BookCoverWindowState extends State<BookCoverWindow>
     if (_incognito == private && _quality == quality) return;
     setState(() {
       _quality = quality;
-      if (_incognito != private) {
-        _incognito = private;
-        _invalidate();
-      }
+      _incognito = private;
+      // The display copy can be smaller than the stored artwork. A quality
+      // change must not reuse bytes prepared for a lower resolution.
+      _invalidate();
     });
   }
 
@@ -338,7 +338,10 @@ class _BookCoverWindowState extends State<BookCoverWindow>
     bool current() => mounted && key.generation == _generation &&
         identical(_pending[key], request) && request.needed;
     try {
-      final value = await key.library.cover(key.id);
+      final library = key.library;
+      final value = library is ShelfCoverReader
+          ? await (library as ShelfCoverReader).shelfCover(key.id, _quality.maxPixels)
+          : await library.cover(key.id);
       if (!current()) {
         request.result.complete();
         return;

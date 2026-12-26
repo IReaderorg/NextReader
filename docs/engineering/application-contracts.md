@@ -221,6 +221,13 @@ headings, up to 512 rows and 256 KiB of titles. A broad result or an older
 server uses the full catalog. A stale revision requires a new review. The
 terminal already supports paged chapter queries without a drawer.
 
+Local artwork tiles use `shelf_cover` on native and HTTP. The UI supplies
+its current thumbnail width limit (128–512 pixels). Rust can return a
+smaller PNG for oversized still artwork. The existing 8 MiB limit and
+original bytes remain the fallback when the preview cannot reduce the
+transfer by at least half. Older servers use `cover`. This is a display
+operation only. CLI and export callers retain the original cover.
+
 Book Details and full reads use `open_chapter_catalog`. It includes up
 to 512 headings, read and bookmark revisions, and a stamp for each remaining
 `chapter_catalog_page`. For larger books the app sends up to four stamps

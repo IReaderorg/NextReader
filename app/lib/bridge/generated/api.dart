@@ -370,6 +370,14 @@ Future<Uint8List> coverThumbnail({required List<int> bytes}) =>
 Future<Uint8List?> cover({required String db, required int id}) =>
     RustLib.instance.api.crateApiCover(db: db, id: id);
 
+/// Shelf-only artwork. Full-size consumers continue to use cover.
+Future<Uint8List?> shelfCover({
+  required String db,
+  required int id,
+  required int maxWidth,
+}) =>
+    RustLib.instance.api.crateApiShelfCover(db: db, id: id, maxWidth: maxWidth);
+
 Future<void> removeBook({required String db, required int id}) =>
     RustLib.instance.api.crateApiRemoveBook(db: db, id: id);
 

@@ -36,6 +36,7 @@ final class HttpApiClient {
   final String baseUrl;
   final http.Client _client;
   bool _documents = false;
+  bool _shelfCovers = true;
   bool _recoveryChoices = false;
   bool _illustratedRecovery = false;
   static const _documentMethods = {
@@ -95,6 +96,7 @@ final class HttpApiClient {
   static const _mib = 1024 * 1024;
   static const _byteLimits = {
     'cover': 8 * _mib,
+    'shelf_cover': 8 * _mib,
     'cover_thumbnail': 4 * _mib,
     'read_chapter_image': 4 * _mib,
     'read_trimmed_chapter_image': 4 * _mib,
@@ -169,7 +171,7 @@ final class HttpApiClient {
   }
 
   static void _checkEncoded(String method, Object? result, int limit) {
-    if (result == null && method == 'cover') return;
+    if (result == null && (method == 'cover' || method == 'shelf_cover')) return;
     if (result is! String || (result.isEmpty && method != 'export_notebook')) {
       throw const RpcFailure('transfer.invalid');
     }
@@ -1111,6 +1113,30 @@ Future<Uint8List> coverThumbnail({required List<int> bytes}) async =>
 Future<Uint8List?> cover({required String db, required int id}) async {
   final result = await httpApiClient.call('cover', {'id': id});
   return result == null ? null : _unb64(result);
+}
+
+Future<Uint8List?> shelfCover({
+  required String db,
+  required int id,
+  required int maxWidth,
+}) async {
+  final client = httpApiClient;
+  if (client._shelfCovers) {
+    try {
+      final result = await httpApiClient.call('shelf_cover', {
+        'id': id,
+        'maxWidth': maxWidth,
+      });
+      return result == null ? null : _unb64(result);
+    } on RpcFailure catch (error) {
+      if (error.message != "unknown RPC method 'shelf_cover'" ||
+          !identical(client, httpApiClient)) {
+        rethrow;
+      }
+      client._shelfCovers = false;
+    }
+  }
+  return cover(db: db, id: id);
 }
 
 Future<void> removeBook({required String db, required int id}) async {

@@ -123,6 +123,30 @@ pub fn accent(db: &str, id: u32) -> Result<Option<u32>, String> {
     })
 }
 
+/// A display copy of existing local artwork. Avoid a second decode for
+/// compact files, animation and formats only the platform can handle.
+/// Never replace the original in storage or export it as a preview.
+pub(crate) fn shelf_preview(bytes: Vec<u8>, max_width: u32) -> Vec<u8> {
+    let width = max_width.clamp(128, 512);
+    let height = width * 3 / 2;
+    let budget = (width * height) as usize * 4 + 8192;
+    if bytes.len() <= budget || bytes.len() > MAX_COVER
+        || !matches!(cover_media(&bytes), Some(("jpg" | "png", _)))
+    {
+        return bytes;
+    }
+    // Only keep the extra encode if it at least halves the transfer. Reuse
+    // the serialized artwork decoder and its orientation and pixel limits.
+    let reduced = with_artwork(&bytes, |image| {
+        if image.width() <= width && image.height() <= height {
+            return Err(ImageFailure::Input);
+        }
+        let scaled = image.thumbnail(width, height);
+        bounded_png(scaled.into_rgba8(), budget.min(bytes.len() / 2))
+    });
+    reduced.unwrap_or(bytes)
+}
+
 /// Re-encode only a bounded thumbnail before showing remote data in a list.
 /// No source metadata, animation or full-size pixels cross back to the UI.
 pub(crate) fn thumbnail(bytes: &[u8]) -> Result<Vec<u8>, String> {
