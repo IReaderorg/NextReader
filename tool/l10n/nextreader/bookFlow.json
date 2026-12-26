@@ -1085,6 +1085,12 @@
     "fa": "این دانلود ممکن است حجم زیادی از اینترنت و فضای ذخیره‌سازی را مصرف کند.",
     "ar": "قد يستهلك هذا التنزيل الكثير من البيانات ومساحة التخزين."
   },
+  "bookFlow.chapterDates": {
+    "en": "Chapter dates",
+    "es": "Fechas del capítulo",
+    "fa": "تاریخ‌های فصل",
+    "ar": "تواريخ الفصل"
+  },
   "bookFlow.flagsUnavailable": {
     "en": "Could not update chapter flags. Reload the book and try again.",
     "es": "No se pudieron actualizar las marcas de los capítulos. Vuelve a cargar el libro e inténtalo de nuevo.",

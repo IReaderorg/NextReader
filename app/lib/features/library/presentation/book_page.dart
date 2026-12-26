@@ -869,6 +869,13 @@ class _BookPageState extends State<BookPage> {
     if (busy || targets == null && _filtering.value) return;
     final chosen = targets ?? _selection.indices;
     if (chosen.isEmpty) return;
+    if (action == ChapterAction.dates) {
+      if (targets != null || chosen.length != 1 || !_canTransfer) return;
+      final index = chosen.single;
+      if (index < 0 || index >= current.rows.length) return;
+      await showChapterDates(context, index, current.rows[index]);
+      return;
+    }
     if (action == ChapterAction.read || action == ChapterAction.unread ||
         action == ChapterAction.previous || action == ChapterAction.bookmark ||
         action == ChapterAction.unbookmark) {

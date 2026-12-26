@@ -948,6 +948,9 @@ extension BookFlowStrings on AppStrings {
     'This download may use considerable data and storage.',
   );
 
+  String get bookFlowChapterDates =>
+      _text('bookFlow.chapterDates', 'Chapter dates');
+
   String get bookFlowFlagsUnavailable => _text(
     'bookFlow.flagsUnavailable',
     'Could not update chapter flags. Reload the book and try again.',

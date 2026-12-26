@@ -20,6 +20,7 @@ enum ChapterAction {
   download,
   translate,
   remove,
+  dates,
 }
 
 enum _SelectionAction { invert, between }
@@ -247,6 +248,10 @@ class _ChapterActionBarState extends State<ChapterActionBar> {
     if (widget.selectionRevision == null) _recount();
     final strings = context.l10n;
     final onAction = widget.onAction;
+    final single = widget.selected.length == 1 ? widget.selected.single : null;
+    final chapter = single != null && single >= 0 && single < widget.rows.length
+        ? widget.rows[single]
+        : null;
     Widget action(ChapterAction item, IconData icon, String tooltip) =>
         IconButton(
           key: ValueKey(item),
@@ -327,6 +332,14 @@ class _ChapterActionBarState extends State<ChapterActionBar> {
                   icon: const Icon(Icons.ios_share_rounded),
                   onPressed: onAction == null ? null : widget.onExportEpub,
                 ),
+              if (chapter != null &&
+                  (_chapterDate(chapter, uploaded: true) != null ||
+                      _chapterDate(chapter, uploaded: false) != null))
+                action(
+                  ChapterAction.dates,
+                  Icons.date_range_rounded,
+                  strings.bookFlowChapterDates,
+                ),
               if (_removable > 0)
                 action(
                   ChapterAction.remove,
@@ -343,6 +356,86 @@ class _ChapterActionBarState extends State<ChapterActionBar> {
       ),
     );
   }
+}
+
+DateTime? _chapterDate(ChapterInfo info, {required bool uploaded}) {
+  final seconds = uploaded ? null : ChapterView.fetchedSeconds(info.addedAt);
+  final ms = uploaded ? info.uploadedAtMs : seconds == null ? null : (seconds * 1000).round();
+  if (ms == null || ms <= 0 || ms > 253402300799999) return null;
+  return DateTime.fromMillisecondsSinceEpoch(ms);
+}
+
+Future<void> showChapterDates(BuildContext context, int index, ChapterInfo info) {
+  final security = SecurityScope.maybeOf(context);
+  final session = security?.coverSession;
+  final access = security?.artRevision;
+  return showDialog<void>(
+    context: context,
+    builder: (context) {
+      final owner = SecurityScope.maybeOf(context);
+      final s = context.l10n;
+      final local = MaterialLocalizations.of(context);
+      final style = Theme.of(context).textTheme;
+      final wide = MediaQuery.sizeOf(context).width >= 520 &&
+          MediaQuery.textScalerOf(context).scale(16) <= 21;
+      Widget field(String label, DateTime? date) => MergeSemantics(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: style.titleSmall),
+            const SizedBox(height: Space.xs),
+            if (date == null)
+              Text(s.unknown)
+            else ...[
+              Text(local.formatFullDate(date)),
+              Text(local.formatTimeOfDay(
+                TimeOfDay.fromDateTime(date),
+                alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+              )),
+            ],
+          ],
+        ),
+      );
+      final uploaded = field(s.bookDateUploaded, _chapterDate(info, uploaded: true));
+      final fetched = field(s.shelfDateFetched, _chapterDate(info, uploaded: false));
+      final current = identical(owner, security) &&
+          owner?.coverSession == session && owner?.artRevision == access &&
+          owner?.sealed != true;
+      return AlertDialog(
+        scrollable: true,
+        title: Text(s.bookFlowChapterDates),
+        content: !current ? Text(s.bookUnavailable) : SizedBox(
+          width: 440,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(s.bookOrdinal(s.formatNumber(index + 1)), style: style.titleMedium),
+              if (info.title.trim().isNotEmpty)
+                Text(info.title, maxLines: 3, overflow: TextOverflow.ellipsis),
+              const SizedBox(height: Space.lg),
+              if (wide)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: uploaded),
+                    const SizedBox(width: Space.lg),
+                    Expanded(child: fetched),
+                  ],
+                )
+              else ...[
+                uploaded,
+                const SizedBox(height: Space.lg),
+                fetched,
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(s.close)),
+        ],
+      );
+    },
+  );
 }
 
 class ChapterRow extends StatelessWidget {
@@ -431,17 +524,10 @@ class ChapterRow extends StatelessWidget {
     final strings = context.l10n;
     final number = strings.formatNumber(index + 1);
     final colors = Theme.of(context).colorScheme;
-    final seconds = showFetched ? ChapterView.fetchedSeconds(info.addedAt) : null;
-    final timestamp = showUpload
-        ? info.uploadedAtMs
-        : seconds != null
-        ? (seconds * 1000).round()
+    final stamp = showUpload || showFetched
+        ? _chapterDate(info, uploaded: showUpload)
         : null;
-    final date = timestamp != null && timestamp > 0 && timestamp <= 253402300799999
-        ? MaterialLocalizations.of(context).formatCompactDate(
-            DateTime.fromMillisecondsSinceEpoch(timestamp),
-          )
-        : null;
+    final date = stamp == null ? null : MaterialLocalizations.of(context).formatCompactDate(stamp);
     final ordinalOnly = info.title.isEmpty ||
         (numbersOnly && (highlight == null || matchNumber));
     final label = ordinalOnly ? strings.bookOrdinal(number) : info.title;

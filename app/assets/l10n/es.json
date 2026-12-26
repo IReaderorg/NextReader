@@ -1232,6 +1232,7 @@
   "bookFlow.selectedDownload": "Capítulos vinculados a la fuente que faltan en este dispositivo: {0} de {1} seleccionados. Se omiten los que ya están en la cola de descarga.",
   "bookFlow.selectedRemoval": "Eliminar las copias sin conexión de {0} de los {1} capítulos seleccionados",
   "bookFlow.largeDownload": "Esta descarga puede consumir muchos datos y ocupar bastante espacio de almacenamiento.",
+  "bookFlow.chapterDates": "Fechas del capítulo",
   "bookFlow.flagsUnavailable": "No se pudieron actualizar las marcas de los capítulos. Vuelve a cargar el libro e inténtalo de nuevo.",
   "bookFlow.activityChanged": "La lista cambió. Revisa tu selección antes de continuar.",
   "bookFlow.importPaused": "Importación en pausa",

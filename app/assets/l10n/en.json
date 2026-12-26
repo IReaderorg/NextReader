@@ -1232,6 +1232,7 @@
   "bookFlow.selectedDownload": "Linked and missing from this device: {0} of {1} selected. The queue skips chapters already pending.",
   "bookFlow.selectedRemoval": "Remove offline copies for {0} of {1} selected chapters",
   "bookFlow.largeDownload": "This download may use considerable data and storage.",
+  "bookFlow.chapterDates": "Chapter dates",
   "bookFlow.flagsUnavailable": "Could not update chapter flags. Reload the book and try again.",
   "bookFlow.activityChanged": "The list changed. Review your selection before continuing.",
   "bookFlow.importPaused": "Import paused",
