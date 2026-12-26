@@ -11,6 +11,7 @@ class NotebookBody extends StatefulWidget {
     this.target,
     this.readFromHere,
     this.spoken,
+    this.onQuote,
     this.compose,
   });
   final Notebook notebook;
@@ -23,6 +24,7 @@ class NotebookBody extends StatefulWidget {
   /// The reader clears this when live speech or notebook navigation resumes.
   final TextRange? readFromHere;
   final Stream<TextRange?>? spoken;
+  final ValueChanged<String>? onQuote;
   final Widget Function(ChapterBody content)? compose;
 
   @override
@@ -41,6 +43,7 @@ class _NotebookBodyState extends State<NotebookBody> {
   // The reader can toggle its bars without rebuilding the same prose.
   // ChapterBody still listens to typography, selection and accessibility.
   ChapterBody? _content;
+  (Object?, int?)? _selectionSession;
   ColorScheme? _colors;
   bool _photo = false;
   TextRange? _focus, _spanFocus;
@@ -195,9 +198,12 @@ class _NotebookBodyState extends State<NotebookBody> {
     }
   }
 
-  Future<void> _annotate(TextRange range) async {
-    if (_editing || ModalRoute.isCurrentOf(context) != true) return;
-    if (widget.text != widget.original) {
+  Future<void> _annotate(TextRange range, bool Function() current) async {
+    if (_editing || !current() || ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
+    final original = widget.text == widget.original;
+    if (!original && widget.onQuote == null) {
       notify(context, context.l10n.noteOriginal);
       return;
     }
@@ -213,6 +219,22 @@ class _NotebookBodyState extends State<NotebookBody> {
     }
     _editing = true;
     try {
+      // Prepared passages have display offsets only. A quote can use their
+      // exact text, but those offsets must never become original annotations.
+      if (!original) {
+        final labels = context.l10n;
+        final accepted = await confirmReaderAction(
+          context,
+          labels.noteAdd,
+          labels.noteOriginal,
+          action: labels.quoteCreate,
+        );
+        if (accepted && mounted && current() &&
+            ModalRoute.isCurrentOf(context) == true) {
+          widget.onQuote?.call(quote);
+        }
+        return;
+      }
       await _edit(
         context,
         widget.notebook,
@@ -221,6 +243,8 @@ class _NotebookBodyState extends State<NotebookBody> {
         start: range.start,
         end: range.end,
         quote: quote,
+        current: current,
+        onQuote: widget.onQuote,
       );
     } finally {
       _editing = false;
@@ -251,13 +275,23 @@ class _NotebookBodyState extends State<NotebookBody> {
   Widget _body(BuildContext context, TextRange? focus) {
     final colors = Theme.of(context).colorScheme;
     final photo = ReaderPaper.hasPhoto(context);
-    if (_colors != colors || _spanFocus != focus || _photo != photo) {
+    final security = SecurityScope.maybeOf(context);
+    final session = (security, security?.coverSession);
+    if (_colors != colors || _spanFocus != focus || _photo != photo ||
+        _selectionSession != session) {
+      _selectionSession = session;
       _spanFocus = focus;
       _colors = colors;
       _photo = photo;
       _content = null;
     }
     final chapter = _chapter;
+    bool current() =>
+        mounted &&
+        chapter == _chapter &&
+        _selectionSession == session &&
+        security?.sealed != true &&
+        security?.coverSession == session.$2;
     final content = _content ??= ChapterBody(
       text: widget.text,
       spans: _marks.isEmpty
@@ -267,21 +301,40 @@ class _NotebookBodyState extends State<NotebookBody> {
       followFocus: _followFocus,
       focusStyle: focus == null ? null : ChapterHighlights.focusStyle(colors),
       onAnnotate: (range) {
-        if (mounted && chapter == _chapter) unawaited(_annotate(range));
+        if (current()) unawaited(_annotate(range, current));
       },
       onTranslate: (passage) {
-        if (!mounted || chapter != _chapter) return;
+        if (!current()) return;
         unawaited(
           showPassageTranslation(
             context,
             bookId: widget.bookId,
             passage: passage,
-            current: () => mounted && chapter == _chapter,
+            current: current,
           ),
         );
       },
     );
-    final body = widget.compose?.call(content) ?? content;
+    // Let ChapterBody build its own menu so windowed pages and indented
+    // paragraphs keep their original selection offsets for every action.
+    void showSelectionMenu() {
+      if (!current() || _editing || ModalRoute.isCurrentOf(context) != true) return;
+      final focused = FocusManager.instance.primaryFocus?.context;
+      if (focused == null ||
+          focused.findAncestorStateOfType<_NotebookBodyState>() != this) return;
+      final editor = focused.findAncestorStateOfType<EditableTextState>();
+      if (editor == null) return;
+      final selection = editor.textEditingValue.selection;
+      if (selection.isValid && !selection.isCollapsed) editor.showToolbar();
+    }
+
+    final body = CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.contextMenu): showSelectionMenu,
+        const SingleActivator(LogicalKeyboardKey.f10, shift: true): showSelectionMenu,
+      },
+      child: widget.compose?.call(content) ?? content,
+    );
     if (!_failed) return body;
     return Column(
       mainAxisSize: MainAxisSize.min,

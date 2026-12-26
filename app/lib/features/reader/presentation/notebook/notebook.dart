@@ -10,7 +10,9 @@ import '../../../../design/theme.dart';
 import '../../../../design/motion.dart';
 import '../../../translation/translation.dart' show showChapterTranslation;
 import '../../../../l10n/app_strings.dart';
+import '../../../library/domain/library.dart' show LibraryRepository;
 import '../../../library/domain/notebook.dart';
+import '../../../security/security_controller.dart' show SecurityScope;
 import '../reader_navigation.dart' show ReaderTouchSurface;
 import 'anchors.dart';
 
@@ -19,6 +21,35 @@ export 'anchors.dart' show NotebookTarget;
 part 'body.dart';
 part 'editor.dart';
 part 'page.dart';
+
+// Both callers turn a bookmark into a chapter number. Check its identity
+// while the result still carries the title shown in the notebook.
+Future<NotebookTarget?> _resolveNotebookSelection(
+  BuildContext context,
+  Notebook notebook,
+  int bookId,
+  NotebookTarget result,
+  bool Function() current,
+) async {
+  if (!result.isBookmark || notebook is! LibraryRepository) return result;
+  try {
+    final chapters = await notebook.contents(bookId);
+    if (!context.mounted || !current() || ModalRoute.isCurrentOf(context) == false) {
+      return null;
+    }
+    final index = result.index;
+    if (result.bookId == bookId && index >= 0 && index < chapters.length &&
+        chapters[index].bookmarked && chapters[index].title == result.title) {
+      return result;
+    }
+    notify(context, context.l10n.readingFlowBookmarkChanged);
+  } catch (_) {
+    if (context.mounted && current() && ModalRoute.isCurrentOf(context) != false) {
+      notify(context, context.l10n.noteBookmarkFailed);
+    }
+  }
+  return null;
+}
 
 enum _NoteIssue {
   load,
@@ -44,16 +75,18 @@ enum _NoteIssue {
   };
 }
 
-final _changes = ValueNotifier<({int bookId, int index, int revision})>((
+final _changes = ValueNotifier<({int bookId, int index, int noteId, int revision})>((
   bookId: -1,
   index: -1,
+  noteId: -1,
   revision: 0,
 ));
 
-void _changed(int bookId, int index) {
+void _changed(Note note) {
   _changes.value = (
-    bookId: bookId,
-    index: index,
+    bookId: note.bookId,
+    index: note.index,
+    noteId: note.id,
     revision: _changes.value.revision + 1,
   );
 }

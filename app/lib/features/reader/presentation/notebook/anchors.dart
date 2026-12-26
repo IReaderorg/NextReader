@@ -17,8 +17,9 @@ final class NotebookTarget {
     this._match,
     this._isSearch, {
     this.isBookmark = false,
+    this.title,
   });
-  factory NotebookTarget.bookmark(int bookId, int index) => NotebookTarget._(
+  factory NotebookTarget.bookmark(int bookId, int index, {String? title}) => NotebookTarget._(
     bookId,
     index,
     0,
@@ -26,6 +27,7 @@ final class NotebookTarget {
     '',
     false,
     isBookmark: true,
+    title: title,
   );
   factory NotebookTarget.note(Note note) => NotebookTarget._(
     note.bookId,
@@ -36,9 +38,12 @@ final class NotebookTarget {
     false,
   );
   factory NotebookTarget.search(int bookId, TextHit hit, String query) =>
-      NotebookTarget._(bookId, hit.index, hit.start, hit.end, query, true);
+      NotebookTarget._(
+        bookId, hit.index, hit.start, hit.end, query, true, title: hit.title,
+      );
   final int bookId;
   final int index;
+  final String? title;
   final int start;
   final int end;
   final String _match;

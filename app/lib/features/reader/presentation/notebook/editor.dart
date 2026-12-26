@@ -1,5 +1,7 @@
 part of 'notebook.dart';
 
+enum _EditorResult { saved, quote }
+
 Future<bool> _edit(
   BuildContext context,
   Notebook notebook, {
@@ -9,21 +11,40 @@ Future<bool> _edit(
   required int end,
   required String quote,
   Note? prior,
-}) async =>
-    await sheet<bool>(
-      context,
-      _NoteEditor(
-        notebook: notebook,
-        bookId: bookId,
-        index: index,
-        start: start,
-        end: end,
-        quote: quote,
-        prior: prior,
-      ),
-      enableDrag: false,
-    ) ??
-    false;
+  bool Function()? current,
+  ValueChanged<String>? onQuote,
+}) async {
+  if (!context.mounted || ModalRoute.isCurrentOf(context) == false) return false;
+  final security = SecurityScope.maybeOf(context);
+  final session = security?.coverSession;
+  bool active() =>
+      context.mounted &&
+      identical(security, SecurityScope.maybeOf(context)) &&
+      security?.sealed != true &&
+      security?.coverSession == session &&
+      current?.call() != false;
+  if (!active()) return false;
+  final result = await sheet<_EditorResult>(
+    context,
+    _NoteEditor(
+      notebook: notebook,
+      bookId: bookId,
+      index: index,
+      start: start,
+      end: end,
+      quote: quote,
+      prior: prior,
+      current: active,
+      offerQuote: prior == null && onQuote != null,
+    ),
+    enableDrag: false,
+  );
+  if (result == _EditorResult.quote && context.mounted &&
+      ModalRoute.isCurrentOf(context) == true && active()) {
+    onQuote?.call(quote);
+  }
+  return result == _EditorResult.saved;
+}
 
 class _NoteEditor extends StatefulWidget {
   const _NoteEditor({
@@ -33,6 +54,8 @@ class _NoteEditor extends StatefulWidget {
     required this.start,
     required this.end,
     required this.quote,
+    required this.current,
+    required this.offerQuote,
     this.prior,
   });
   final Notebook notebook;
@@ -41,6 +64,8 @@ class _NoteEditor extends StatefulWidget {
   final int start;
   final int end;
   final String quote;
+  final bool Function() current;
+  final bool offerQuote;
   final Note? prior;
   @override
   State<_NoteEditor> createState() => _NoteEditorState();
@@ -54,8 +79,41 @@ class _NoteEditorState extends State<_NoteEditor> {
   bool _confirming = false;
   bool _edited = false;
   bool _expanded = false;
+  bool _stale = false;
 
   bool get _dirty => _edited || _color != (widget.prior?.color ?? 0);
+  bool get _ready => !_busy && !_confirming && ModalRoute.isCurrentOf(context) == true;
+
+  @override
+  void initState() {
+    super.initState();
+    _changes.addListener(_changedElsewhere);
+  }
+
+  void _changedElsewhere() {
+    final change = _changes.value;
+    if (widget.prior?.id != change.noteId || change.bookId != widget.bookId ||
+        change.index != widget.index || _stale) return;
+    // Keep the draft and its original revision together. Never silently
+    // rebase a user edit onto a newer note.
+    _stale = true;
+    if (!_busy) setState(() => _error = _NoteIssue.edit);
+  }
+
+  bool _canWrite() {
+    if (!_ready) return false;
+    if (!_stale && widget.current()) return true;
+    setState(() {
+      _stale = true;
+      _error = widget.prior == null ? _NoteIssue.insert : _NoteIssue.edit;
+    });
+    return false;
+  }
+
+  void _quote() {
+    if (!widget.offerQuote || _dirty || !_canWrite()) return;
+    Navigator.pop(context, _EditorResult.quote);
+  }
 
   Future<void> _leave() async {
     if (_busy || _confirming || ModalRoute.isCurrentOf(context) != true) return;
@@ -73,7 +131,7 @@ class _NoteEditorState extends State<_NoteEditor> {
         return;
       }
     }
-    Navigator.pop(context, false);
+    Navigator.pop(context);
   }
 
   void _typing(String text) {
@@ -87,19 +145,29 @@ class _NoteEditorState extends State<_NoteEditor> {
 
   @override
   void dispose() {
+    _changes.removeListener(_changedElsewhere);
     _note.dispose();
     super.dispose();
   }
 
-  Future<void> _copy() => copyText(
-    context,
-    widget.quote,
-    success: context.l10n.noteCopied,
-    onFailure: () => notify(context, _NoteIssue.copy.message(context.l10n)),
-  );
+  Future<void> _copy({String? draft}) async {
+    if (!_ready || SecurityScope.maybeOf(context)?.sealed == true) return;
+    if (draft != null) {
+      await copyText(context, draft);
+      return;
+    }
+    await copyText(
+      context,
+      widget.quote,
+      success: context.l10n.noteCopied,
+      onFailure: () {
+        if (mounted && _ready) notify(context, _NoteIssue.copy.message(context.l10n));
+      },
+    );
+  }
 
   Future<void> _save() async {
-    if (_busy || _confirming || ModalRoute.isCurrentOf(context) != true) return;
+    if ((widget.prior != null && !_dirty) || !_canWrite()) return;
     final note = _note.text;
     if (!_within(note, 16384)) {
       setState(() => _error = _NoteIssue.length);
@@ -134,14 +202,15 @@ class _NoteEditorState extends State<_NoteEditor> {
     }
     // The write has committed. A route change must never offer to insert it
     // again or pop another screen opened while the save was in flight.
-    _changed(result.bookId, result.index);
+    _changes.removeListener(_changedElsewhere);
+    _changed(result);
     if (!mounted) return;
-    final route = ModalRoute.of<bool>(context);
+    final route = ModalRoute.of<_EditorResult>(context);
     if (route == null || !route.isActive) return;
     if (route.isCurrent) {
-      Navigator.of(context).pop(true);
+      Navigator.of(context).pop(_EditorResult.saved);
     } else {
-      Navigator.of(context).removeRoute(route, true);
+      Navigator.of(context).removeRoute(route, _EditorResult.saved);
     }
   }
 
@@ -149,12 +218,18 @@ class _NoteEditorState extends State<_NoteEditor> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final labels = context.l10n;
-    return PopScope<bool>(
+    return PopScope<_EditorResult>(
       canPop: !_busy && !_dirty,
       onPopInvokedWithResult: (popped, _) {
         if (!popped && !_busy && _dirty) unawaited(_leave());
       },
-      child: _form(theme, labels),
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.keyS, control: true): _save,
+          const SingleActivator(LogicalKeyboardKey.keyS, meta: true): _save,
+        },
+        child: _form(theme, labels),
+      ),
     );
   }
 
@@ -251,7 +326,7 @@ class _NoteEditorState extends State<_NoteEditor> {
                   ? const SizedBox.shrink()
                   : IconButton(
                       tooltip: labels.copy,
-                      onPressed: _busy ? null : () => copyText(context, value.text),
+                      onPressed: _busy ? null : () => _copy(draft: value.text),
                       icon: const Icon(Icons.copy_rounded),
                     ),
             ),
@@ -275,17 +350,29 @@ class _NoteEditorState extends State<_NoteEditor> {
           spacing: Space.sm,
           runSpacing: Space.xs,
           children: [
+            if (widget.offerQuote)
+              OutlinedButton(
+                onPressed: _busy || _dirty || _stale ? null : _quote,
+                child: Text(labels.readerSaveQuote),
+              ),
             TextButton(
               onPressed: _busy ? null : _leave,
               child: Text(labels.cancel),
             ),
             FilledButton(
-              onPressed: _busy || (widget.prior != null && !_dirty)
+              onPressed: _busy || _stale || (widget.prior != null && !_dirty)
                   ? null
                   : _save,
-              child: Text(_error == _NoteIssue.insert || _error == _NoteIssue.edit
-                  ? labels.retry
-                  : labels.save),
+              child: ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _note,
+                builder: (context, value, _) => Text(
+                  !_stale && (_error == _NoteIssue.insert || _error == _NoteIssue.edit)
+                      ? labels.retry
+                      : value.text.isEmpty
+                      ? labels.readingFlowHighlight
+                      : labels.save,
+                ),
+              ),
             ),
           ],
         ),

@@ -1,6 +1,15 @@
 part of 'app_strings.dart';
 
 extension ReadingFlowStrings on AppStrings {
+  String get readingFlowHighlight =>
+      _text('readingFlow.highlight', 'Highlight');
+  String get readingFlowNote => _text('readingFlow.note', 'Note');
+  String get readingFlowFirstPage =>
+      _text('readingFlow.firstPage', 'First page');
+  String get readingFlowBookmarkChanged => _text(
+    'readingFlow.bookmarkChanged',
+    'This chapter bookmark has changed. Reopen the notebook to see the latest bookmarks.',
+  );
   String get readingFlowPassageUnavailable => _text(
     'readingFlow.passageUnavailable',
     'Could not match this passage to a chapter on this device. Your reading position has not changed.',

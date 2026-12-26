@@ -68,6 +68,12 @@ Future<void> openChapter(
       notify(context, context.l10n.safeSourceBackupMissing);
       return;
     }
+    if (focus != null && (focus.bookId != book.id || focus.index != index ||
+        (focus.title != null && focus.title != rows[index].title) ||
+        (!focus.isBookmark && !rows[index].available))) {
+      notify(context, context.l10n.noteChanged);
+      return;
+    }
     if (!rows[index].available &&
         (await DownloadScope.of(context).library.linkedBook(book.id))?.byIndex
                 .containsKey(index) !=
@@ -693,6 +699,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         }
       case 'search':
       case 'notes':
+        final revision = generation;
+        final owner = widget.library;
+        final start = index;
+        final gate = _security;
+        final session = gate?.coverSession;
+        final private = widget.settings.incognito;
         final result = await showNotebook(
           context,
           notebook: widget.library,
@@ -700,9 +712,25 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           index: index,
           search: choice == 'search',
         );
-        if (mounted && result != null && result.bookId == widget.book.id) {
-          await _open(result.index, focus: result.isBookmark ? null : result);
+        if (!mounted || result == null) return;
+        await WidgetsBinding.instance.endOfFrame;
+        bool current() => mounted && revision == generation && index == start &&
+            identical(owner, widget.library) && result.bookId == widget.book.id &&
+            identical(gate, _security) && gate?.coverSession == session &&
+            private == widget.settings.incognito && _displayActive;
+        if (!current()) return;
+        final target = result.index;
+        if (target < 0 || target >= widget.chapters.length ||
+            (result.title != null && result.title != widget.chapters[target].title)) {
+          notify(context, result.isBookmark
+              ? context.l10n.readingFlowBookmarkChanged : context.l10n.noteChanged);
+          return;
         }
+        if (result.isBookmark) {
+          if (target != index) await _open(target);
+          return;
+        }
+        await _openNotebookPassage(result, current);
       case 'original':
         setState(() {
           _speechFocus = null;
@@ -828,14 +856,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           }
           return;
         }
-        await showQuoteEditor(
-          context,
-          repository: quoteRepository,
-          prefillText: excerpt,
-          prefillBookTitle: widget.book.title,
-          prefillAuthor: widget.book.author,
-          prefillChapter: (chapter ?? raw).title,
-        );
+        await _quote(excerpt, (chapter ?? raw).title);
       case 'share':
         final shareTitle = (chapter ?? raw).title;
         final shareText =
@@ -913,6 +934,20 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       }
       leaving.complete();
     }
+  }
+
+  Future<void> _quote(String text, String title) async {
+    if (!mounted || closing || _security?.sealed == true ||
+        _readerRoute?.isCurrent == false) return;
+    _pauseReading();
+    await showQuoteEditor(
+      context,
+      repository: quoteRepository,
+      prefillText: text,
+      prefillBookTitle: widget.book.title,
+      prefillAuthor: widget.book.author,
+      prefillChapter: title,
+    );
   }
 
   ((Chapter, int, bool), Stream<TextRange?>)? _spoken;
@@ -1029,31 +1064,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         unavailable();
         return;
       }
-      // Stage the local edition before touching the current reader. _open can
-      // download a missing chapter and resets the viewport before reading.
-      if (owner case final ReaderChapterOpener reader) {
-        snapshot = await reader.openReading(book.id, target);
-      } else {
-        final section = await _readSection(target, active: current);
-        if (!current()) {
-          unavailable();
-          return;
-        }
-        String? saved;
-        var unavailableTranslation = false;
-        try {
-          saved = (await savedTranslations.load(book.id, target, matching: true))?.text;
-        } catch (_) {
-          if (narration.translated) rethrow;
-          unavailableTranslation = true;
-        }
-        snapshot = (
-          reading: (original: section.original, prepared: section.prepared, images: section.images),
-          position: null,
-          translation: saved,
-          translationUnavailable: unavailableTranslation,
-        );
-      }
+      snapshot = await _localPassage(target, current);
     } catch (_) {
       unavailable();
       return;
@@ -1072,19 +1083,79 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       unavailable();
       return;
     }
-    _showSpokenPassage(target, snapshot, range, narration.translated, useRaw);
-    if (snapshot.translationUnavailable && mounted) {
-      notify(context, context.l10n.savedTranslationLoadFailed);
-    }
+    _revealPassage(target, snapshot, range, narration.translated, useRaw);
   }
 
-  void _showSpokenPassage(
+  // Stage a local snapshot without disturbing the current viewport or
+  // falling through to the download path used by ordinary chapter navigation.
+  Future<OpenedReading> _localPassage(int target, bool Function() current) async {
+    final id = widget.book.id;
+    if (widget.library case final ReaderChapterOpener reader) {
+      return reader.openReading(id, target);
+    }
+    final section = await _readSection(target, active: current);
+    if (!current()) throw const SourceFailure(SourceIssue.cancelled);
+    String? saved;
+    var unavailableTranslation = false;
+    try {
+      saved = (await savedTranslations.load(id, target, matching: true))?.text;
+    } catch (_) {
+      unavailableTranslation = true;
+    }
+    return (
+      reading: (original: section.original, prepared: section.prepared, images: section.images),
+      position: null,
+      translation: saved,
+      translationUnavailable: unavailableTranslation,
+    );
+  }
+
+  Future<void> _openNotebookPassage(
+    NotebookTarget target,
+    bool Function() ownsReader,
+  ) async {
+    final expected = widget.chapters[target.index];
+    final layout = _layoutRequest;
+    final version = _translationVersion;
+    final before = fraction;
+    bool current() => ownsReader() && version == _translationVersion &&
+        layout == _layoutRequest && fraction == before && !_auto.running;
+    final OpenedReading snapshot;
+    try {
+      final rows = await widget.library.contents(target.bookId);
+      if (!current()) return;
+      if (target.index >= rows.length || !rows[target.index].available ||
+          rows[target.index].title != expected.title ||
+          rows[target.index].addedAt != expected.addedAt ||
+          rows[target.index].uploadedAtMs != expected.uploadedAtMs) {
+        notify(context, context.l10n.noteChanged);
+        return;
+      }
+      snapshot = await _localPassage(target.index, current);
+    } catch (_) {
+      if (current()) notify(context, context.l10n.noteLoadFailed);
+      return;
+    }
+    if (!current()) return;
+    final raw = snapshot.reading.original;
+    final range = target.resolve(
+      raw.text, bookId: widget.book.id, index: target.index,
+    );
+    if (raw.title != expected.title || range == null) {
+      notify(context, context.l10n.noteChanged);
+      return;
+    }
+    _revealPassage(target.index, snapshot, range, false, true, notebook: target);
+  }
+
+  void _revealPassage(
     int target,
     OpenedReading snapshot,
     TextRange range,
     bool translatedAudio,
-    bool useRaw,
-  ) {
+    bool useRaw, {
+    NotebookTarget? notebook,
+  }) {
     _pauseReading();
     _cancelWifiPreload();
     _clearOfflinePreload();
@@ -1099,7 +1170,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _spoken = null;
       _timedText = null;
       _previewPosition = null;
-      _focus = null;
+      _focus = notebook;
+      _imagePreview = false;
       index = target;
       original = section.original;
       chapter = section.prepared;
@@ -1107,7 +1179,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _translationPreview = null;
       _savedText = snapshot.translation;
       showOriginal = useRaw;
-      // One spoken edition has one coordinate space. Do not pair it or
+      // One exact passage has one coordinate space. Do not pair it or
       // change the reader's saved language or bilingual preferences.
       _displayTranslation(translatedAudio, speechFocus: range);
       _awaitingReveal = true;
@@ -1115,6 +1187,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _position.value = fraction;
     });
     _syncActivity();
+    if (snapshot.translationUnavailable) {
+      notify(context, context.l10n.savedTranslationLoadFailed);
+    }
     // A caret already in view may not generate a scroll notification. Sample
     // the laid-out viewport after ChapterBody's post-frame reveal in that case.
     if (!_paged && !_infinite) {
@@ -1389,6 +1464,29 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         notify(context, context.l10n.savedTranslationLoadFailed);
       }
       if (_lastRequested == null) _opened ??= opened;
+      if (focus != null && !focus.isBookmark) {
+        final raw = section.original;
+        final range = focus.resolve(raw.text, bookId: widget.book.id, index: target);
+        if (range == null || raw.title != widget.chapters[target].title ||
+            (focus.title != null && focus.title != raw.title)) {
+          notify(context, context.l10n.noteChanged);
+          throw const SourceFailure(SourceIssue.changed);
+        }
+        _revealPassage(
+          target,
+          (
+            reading: section,
+            position: opened,
+            translation: cached,
+            translationUnavailable: translationUnavailable,
+          ),
+          range,
+          false,
+          true,
+          notebook: focus,
+        );
+        return;
+      }
       setState(() {
         _pages.value = null;
         _position.value = fraction;
@@ -2253,6 +2351,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               original: data.original.text,
               target: active ? _focus : null,
               readFromHere: active ? _speechFocus : null,
+              onQuote: (text) {
+                if (!mounted || revision != generation || closing ||
+                    (data.index == index && shown != displayed)) return;
+                unawaited(_quote(text, shown.title));
+              },
               spoken: active && shown.text.isNotEmpty
                   ? _paragraphs(shown)
                   : null,

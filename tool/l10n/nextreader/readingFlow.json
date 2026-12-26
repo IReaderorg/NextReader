@@ -1,4 +1,28 @@
 {
+  "readingFlow.highlight": {
+    "en": "Highlight",
+    "es": "Resaltado",
+    "fa": "برجسته‌سازی",
+    "ar": "تمييز"
+  },
+  "readingFlow.note": {
+    "en": "Note",
+    "es": "Nota",
+    "fa": "یادداشت",
+    "ar": "ملاحظة"
+  },
+  "readingFlow.firstPage": {
+    "en": "First page",
+    "es": "Primera página",
+    "fa": "صفحهٔ اول",
+    "ar": "الصفحة الأولى"
+  },
+  "readingFlow.bookmarkChanged": {
+    "en": "This chapter bookmark has changed. Reopen the notebook to see the latest bookmarks.",
+    "es": "El marcador de este capítulo ha cambiado. Vuelve a abrir el cuaderno para ver los marcadores actuales.",
+    "fa": "نشانک این فصل تغییر کرده است. برای دیدن نشانک‌های فعلی، دفترچه را دوباره باز کنید.",
+    "ar": "تغيّرت إشارة هذا الفصل المرجعية. أعد فتح دفتر الملاحظات لعرض الإشارات المرجعية الحالية."
+  },
   "readingFlow.passageUnavailable": {
     "en": "Could not match this passage to a chapter on this device. Your reading position has not changed.",
     "es": "No se pudo encontrar este pasaje en los capítulos de este dispositivo. Se ha conservado tu posición de lectura.",

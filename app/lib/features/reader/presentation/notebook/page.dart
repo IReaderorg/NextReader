@@ -8,6 +8,16 @@ Future<NotebookTarget?> showNotebook(
   bool search = false,
 }) async {
   if (!context.mounted || ModalRoute.isCurrentOf(context) == false) return null;
+  final owner = ModalRoute.of(context);
+  final security = SecurityScope.maybeOf(context);
+  final session = security?.coverSession;
+  bool current() =>
+      context.mounted &&
+      owner?.isActive != false &&
+      security?.sealed != true &&
+      security?.coverSession == session &&
+      identical(security, SecurityScope.maybeOf(context));
+  if (!current()) return null;
   final result = await Navigator.of(context).push<NotebookTarget>(
     MaterialPageRoute(
       builder: (_) => _NotebookPage(
@@ -15,15 +25,17 @@ Future<NotebookTarget?> showNotebook(
         bookId: bookId,
         index: index,
         search: search,
+        current: current,
       ),
     ),
   );
   if (!context.mounted ||
+      !current() ||
       ModalRoute.isCurrentOf(context) == false ||
       result?.bookId != bookId) {
     return null;
   }
-  return result;
+  return _resolveNotebookSelection(context, notebook, bookId, result!, current);
 }
 
 class _NotebookPage extends StatefulWidget {
@@ -32,7 +44,9 @@ class _NotebookPage extends StatefulWidget {
     required this.bookId,
     required this.index,
     required this.search,
+    required this.current,
   });
+  final bool Function() current;
   final Notebook notebook;
   final int bookId;
   final int? index;
@@ -124,10 +138,14 @@ class _NotebookPageState extends State<_NotebookPage> {
   }
 
   bool get _blocked => _leaving || _deleting || _dialog;
-  bool get _current => mounted && !_leaving && ModalRoute.isCurrentOf(context) == true;
+  bool get _current =>
+      mounted && !_leaving && widget.current() && ModalRoute.isCurrentOf(context) == true;
+
+  bool _owns(int request) =>
+      mounted && !_leaving && request == _generation && widget.current();
 
   void _top() {
-    if (_scroll.hasClients && _scroll.offset > 0) _scroll.jumpTo(0);
+    if (_scroll.positions.length == 1 && _scroll.offset > 0) _scroll.jumpTo(0);
   }
 
   void _interrupt() {
@@ -209,7 +227,7 @@ class _NotebookPageState extends State<_NotebookPage> {
   }
 
   void _changeScope(bool chapter) {
-    if (_blocked || _bookmarks || chapter == (_index != null)) return;
+    if (_blocked || !_current || _bookmarks || chapter == (_index != null)) return;
     _top();
     setState(() {
       _resetSearch();
@@ -437,14 +455,35 @@ class _NotebookPageState extends State<_NotebookPage> {
     }
   }
 
+  void _firstPage() {
+    if (_blocked || _loading || _error != null || !_current) return;
+    _top();
+    if (_search) {
+      if (_history.isNotEmpty) unawaited(_find());
+    } else if (_batch.offset > 0) {
+      unawaited(_loadPage(0));
+    }
+  }
+
   Future<void> _update(Note note) async {
     if (!_canEdit(note)) return;
     final request = _generation;
+    final notebook = widget.notebook;
+    final route = ModalRoute.of(context);
+    // The notebook route remains active underneath the editor and its
+    // confirmations. It must still own the exact row when a write starts.
+    bool current() =>
+        _owns(request) &&
+        route?.isActive == true &&
+        identical(notebook, widget.notebook) &&
+        note.bookId == widget.bookId &&
+        _visibleNotes.contains(note);
     _dialog = true;
     try {
       await _edit(
         context,
-        widget.notebook,
+        notebook,
+        current: current,
         bookId: note.bookId,
         index: note.index,
         start: note.start,
@@ -456,7 +495,7 @@ class _NotebookPageState extends State<_NotebookPage> {
       _dialog = false;
     }
     // A conflict may also have updated the stored note while editing.
-    if (mounted && !_leaving && request == _generation) {
+    if (current()) {
       await _loadNotes(_notePage.offset);
     }
   }
@@ -505,7 +544,7 @@ class _NotebookPageState extends State<_NotebookPage> {
     } finally {
       _dialog = false;
     }
-    if (confirmed != true || !_current || revision != _generation) return;
+    if (confirmed != true || !_canEdit(note) || revision != _generation) return;
     final request = ++_generation;
     setState(() {
       _deleting = true;
@@ -513,7 +552,7 @@ class _NotebookPageState extends State<_NotebookPage> {
     });
     try {
       await widget.notebook.deleteNote(note);
-      _changed(note.bookId, note.index);
+      _changed(note);
     } catch (_) {
       if (_current && request == _generation) {
         notify(context, context.l10n.noteDeleteFailed);
@@ -521,16 +560,19 @@ class _NotebookPageState extends State<_NotebookPage> {
     } finally {
       if (mounted) setState(() => _deleting = false);
     }
-    if (mounted && !_leaving && request == _generation) {
+    if (_owns(request)) {
       await _loadNotes(_notePage.offset);
     }
   }
 
   bool _canEdit(Note note) =>
       !_blocked && !_loading && _current &&
+      note.bookId == widget.bookId && (_index == null || note.index == _index) &&
       _mode == _NotebookMode.notes && _visibleNotes.contains(note);
 
   Widget _note(Note note) {
+    final s = context.l10n;
+    final hasNote = note.note.trim().isNotEmpty;
     final color = HighlightColor
         .values[note.color.clamp(0, HighlightColor.values.length - 1)];
     return Column(
@@ -547,9 +589,21 @@ class _NotebookPageState extends State<_NotebookPage> {
             ),
             const SizedBox(width: Space.sm),
             Expanded(
-              child: Text(
-                context.l10n.savedTranslationChapter(note.index + 1),
-                style: Theme.of(context).textTheme.labelLarge,
+              child: Wrap(
+                spacing: Space.sm,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    s.savedTranslationChapter(note.index + 1),
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                  Text(
+                    hasNote ? s.readingFlowNote : s.readingFlowHighlight,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
             ),
             IconButton(
@@ -570,12 +624,25 @@ class _NotebookPageState extends State<_NotebookPage> {
               : () {
                   if (_canEdit(note)) _open(NotebookTarget.note(note));
                 },
-          title: Text(note.quote, maxLines: 4, overflow: TextOverflow.ellipsis),
+          trailing: note.status == null
+              ? const Icon(Icons.chevron_right_rounded)
+              : null,
+          title: Text(
+            note.quote,
+            textDirection: context.labelDirection(note.quote),
+            maxLines: 4,
+            overflow: TextOverflow.ellipsis,
+          ),
           subtitle: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (note.note.isNotEmpty)
-                Text(note.note, maxLines: 4, overflow: TextOverflow.ellipsis),
+              if (hasNote)
+                Text(
+                  note.note,
+                  textDirection: context.labelDirection(note.note),
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
+                ),
               if (note.status != null) Text(context.l10n.noteDetached),
             ],
           ),
@@ -589,12 +656,18 @@ class _NotebookPageState extends State<_NotebookPage> {
     return ListTile(
       key: ValueKey(chapter.index),
       leading: const Icon(Icons.bookmark_rounded),
-      title: MetadataLabel(chapter.title, maxLines: 2),
+      title: MetadataLabel(
+        chapter.title.trim().isEmpty
+            ? s.savedTranslationChapter(chapter.index + 1)
+            : chapter.title,
+        maxLines: 2,
+      ),
       subtitle: Wrap(
         spacing: Space.md,
         runSpacing: Space.xs,
         children: [
-          Text(s.savedTranslationChapter(chapter.index + 1)),
+          if (chapter.title.trim().isNotEmpty)
+            Text(s.savedTranslationChapter(chapter.index + 1)),
           Text(chapter.wasRead ? s.read : s.unread),
           if (!chapter.available) Text(s.noteBookmarkOnline),
         ],
@@ -604,7 +677,11 @@ class _NotebookPageState extends State<_NotebookPage> {
           ? null
           : () {
               if (_bookmarks && _chapters.contains(chapter)) {
-                _open(NotebookTarget.bookmark(widget.bookId, chapter.index));
+                _open(NotebookTarget.bookmark(
+                  widget.bookId,
+                  chapter.index,
+                  title: chapter.title,
+                ));
               }
             },
     );
@@ -628,7 +705,9 @@ class _NotebookPageState extends State<_NotebookPage> {
       onTap: _loading
           ? null
           : () {
-              if (!_search || query != _term || query != _query.text.trim()) {
+              if (!_search || query != _term || query != _query.text.trim() ||
+                  _results?.hits.contains(hit) != true ||
+                  (_index != null && hit.index != _index)) {
                 return;
               }
               _open(NotebookTarget.search(widget.bookId, hit, query));
@@ -701,6 +780,12 @@ class _NotebookPageState extends State<_NotebookPage> {
               TextButton(
                 onPressed: _clearFilters,
                 child: Text(s.clearFilters),
+              ),
+            if (!_bookmarks && _index != null && (!_search || _results != null))
+              TextButton.icon(
+                onPressed: () => _changeScope(false),
+                icon: const Icon(Icons.menu_book_rounded),
+                label: Text(s.noteWholeBook),
               ),
           ],
         ),
@@ -885,6 +970,7 @@ class _NotebookPageState extends State<_NotebookPage> {
     final s = context.l10n;
     final back = _search ? _history.isNotEmpty : _batch.offset > 0;
     final next = _search ? _results?.next != null : _batch.more;
+    final page = _search ? _history.length + 1 : _batch.offset ~/ _limit + 1;
     final title = switch (_mode) {
       _NotebookMode.notes => s.bookNotes,
       _NotebookMode.bookmarks => s.bookmarks,
@@ -943,6 +1029,15 @@ class _NotebookPageState extends State<_NotebookPage> {
                             _focusInput,
                         const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
                             _focusInput,
+                        if (back) ...{
+                          const SingleActivator(LogicalKeyboardKey.home, alt: true):
+                              _firstPage,
+                          const SingleActivator(LogicalKeyboardKey.pageUp, alt: true):
+                              () => _page(forward: false),
+                        },
+                        if (next)
+                          const SingleActivator(LogicalKeyboardKey.pageDown, alt: true):
+                              () => _page(forward: true),
                       },
                       child: Focus(
                         autofocus: !_search,
@@ -973,19 +1068,29 @@ class _NotebookPageState extends State<_NotebookPage> {
                 child: Wrap(
                   alignment: WrapAlignment.center,
                   crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: Space.md,
+                  spacing: Space.xs,
                   children: [
+                    if (page > 2)
+                      IconButton(
+                        tooltip: s.readingFlowFirstPage,
+                        onPressed: _firstPage,
+                        icon: const Icon(Icons.first_page_rounded),
+                      ),
                     if (back)
                       TextButton(
                         onPressed: () => _page(forward: false),
                         child: Text(s.optionsPrevious),
                       ),
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        s.savedMediaPage(
-                          _search ? _history.length + 1 : _batch.offset ~/ _limit + 1,
+                    Tooltip(
+                      message: s.activityBackToTop,
+                      child: Semantics(
+                        liveRegion: true,
+                        child: TextButton.icon(
+                          onPressed: _top,
+                          icon: const Icon(Icons.vertical_align_top_rounded),
+                          label: Text(s.savedMediaPage(page)),
                         ),
+                       ),
                       ),
                     ),
                     if (next)
