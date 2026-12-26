@@ -687,11 +687,16 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
   }
 
   void _toggleStory() {
-    if (!_active || _storyStorage == null) return;
+    final plan = _plan;
+    if (!_active || _storyStorage == null || plan == null) return;
+    // Panning a zoomed spread or strip can hide the saved page without
+    // moving its scroll controller. Capture the exposed leaf before disposal.
+    final page = _readingStory ? null : _viewer.currentState?.visiblePage();
     setState(() {
       _withText = !_withText;
       _chrome = true;
     });
+    if (page != null) _storyPage(plan, page);
     _syncDisplay();
   }
 
@@ -1001,7 +1006,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
             returnToText: false,
             followSource: _override == null,
             onProgress: (progress) {
-              if (pictures != _pictures || mode != _mode) return;
+              if (_readingStory || pictures != _pictures || mode != _mode) return;
               _position = progress;
               _positionMoved = false;
               _updateBookmark(plan);

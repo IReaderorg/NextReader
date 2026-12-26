@@ -672,8 +672,9 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
             _manualZoom && _zoomed && !widget.size.isEmpty
         ? _zoom.value.getMaxScaleOnAxis().clamp(1.0, 4.0)
         : null;
-    var page = focusedPage ?? _location.value.page;
-    if (page != _location.value.page) {
+    final previousPage = _location.value.page;
+    var page = focusedPage ?? previousPage;
+    if (page != previousPage) {
       _rightHalf = null;
       _stripPlace = null;
     }
@@ -734,9 +735,12 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       _restoreModeZoom(page, scale);
     }
     final active = _scroll;
+    // A replacement PageController starts on the exposed panel. It won't
+    // send a page change for that initial page when a spread collapses.
+    final refocused = !changed && _location.value.page != previousPage;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       old.dispose();
-      if (switched && mounted && active == _scroll) {
+      if ((switched || refocused) && mounted && active == _scroll) {
         widget.onProgress(_fraction);
       }
     });
@@ -1646,9 +1650,9 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     return false;
   }
 
-  // Read at dispatch time, after PageView has reported the nearest spread.
-  // The slider preview and a pending turn are not displayed page locations.
-  int _priorityPage() {
+  /// The original page visible to the reader, shared by request priority
+  /// and the return to prose. Ignore slider previews and pending turns.
+  int visiblePage() {
     final window = _visible.value;
     final page = _location.value.page.clamp(window.first, window.last);
     if (_strip == null && _zoomed && window.first != window.last &&
@@ -1676,7 +1680,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
         zoomable: true,
         transform: _zoom,
         visibleWindow: _visible,
-        priorityPage: _priorityPage,
+        priorityPage: visiblePage,
         onAspect: _aspectListener(first),
       );
     }
@@ -1695,7 +1699,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
             zoomable: true,
             transform: _zoom,
             visibleWindow: _visible,
-            priorityPage: _priorityPage,
+            priorityPage: visiblePage,
             alignment: (page == first) != _rtl ? Alignment.centerRight : Alignment.centerLeft,
             onAspect: _aspectListener(page),
           ),
@@ -1756,7 +1760,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
               quarterTurn: transform && strip.turn != 0 ? () => strip.turn : null,
               transform: _zoom,
               visibleWindow: _visible,
-              priorityPage: _priorityPage,
+              priorityPage: visiblePage,
               onAspect: _aspectListener(page),
             );
           },
