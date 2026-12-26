@@ -120,6 +120,7 @@ fn dispatch_checked(
             update::dispatch(state, method, params, cancelled)
         }
         "terminal_export_book"
+        | "terminal_export_selected_epub"
         | "terminal_recover_legacy_checked"
         | "terminal_recover_legacy_selected"
         | "terminal_recover_portable_selected"

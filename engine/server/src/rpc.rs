@@ -147,6 +147,18 @@ fn paper_bytes(params: &Map<String, Value>, key: &str) -> Result<Vec<u8>, String
     BASE64.decode(text).map_err(|_| "paper.invalid".into())
 }
 
+// Bound the list before deserializing a second copy of the input. The
+// engine validates the chapter identities, availability and output budgets.
+fn epub_selection(params: &Map<String, Value>) -> Result<nextreader_engine::domain::EpubSelection, String> {
+    let selection = params.get("selection").ok_or("export.selection")?;
+    let count = selection.get("indices").and_then(Value::as_array).map(Vec::len);
+    if !matches!(count, Some(1..=10_000)) {
+        return Err("export.selection".into());
+    }
+    serde::Deserialize::deserialize(selection)
+        .map_err(|_| "export.selection".into())
+}
+
 fn typed<T: DeserializeOwned>(params: &Map<String, Value>, key: &str) -> Result<T, String> {
     serde_json::from_value(value(params, key)?.clone())
         .map_err(|e| format!("invalid parameter '{key}': {e}"))
@@ -548,6 +560,27 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             encode(b64(api::export_book_with_options(
                 db(),
                 u32_of(params, "id")?,
+                typed(params, "options")?,
+            )?))
+        }
+        "preview_selected_epub" => {
+            drop(collection_lock(state)?);
+            encode(api::preview_selected_epub(
+                db(),
+                u32_of(params, "id")?,
+                epub_selection(params)?,
+            )?)
+        }
+        "export_selected_epub" => {
+            drop(collection_lock(state)?);
+            let revision = value(params, "revision")?.as_str()
+                .filter(|value| nextreader_engine::domain::valid_position_revision(value))
+                .ok_or("export.stale")?;
+            encode(b64(api::export_selected_epub(
+                db(),
+                u32_of(params, "id")?,
+                epub_selection(params)?,
+                revision.to_owned(),
                 typed(params, "options")?,
             )?))
         }

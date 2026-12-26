@@ -3,6 +3,7 @@
 use super::super::{bool_of, collection_lock, encode, lock, string, typed, u32_of, upload};
 use crate::ServerState;
 use nextreader_engine::data::{backup, local, ownership};
+use nextreader_engine::domain::{EpubOptions, valid_position_revision};
 use serde_json::{Value, json};
 use std::{
     fs::{self, File, OpenOptions},
@@ -135,6 +136,20 @@ pub fn archive_error(error: String) -> String {
     }
 }
 
+fn selected_epub_error(error: String) -> String {
+    match error.as_str() {
+        "export.selection"
+        | "export.missing"
+        | "export.imagesRequired"
+        | "export.translation"
+        | "export.stale"
+        | "transfer.storage"
+        | "No such book."
+        | "EPUB export is too large" => error,
+        _ => archive_error(error),
+    }
+}
+
 pub(super) fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Value, String> {
     let params = params.as_object().ok_or(INVALID)?;
     let slot =
@@ -153,6 +168,9 @@ pub(super) fn dispatch(state: &ServerState, method: &str, params: &Value) -> Res
             Ok(json!({"bookId":inserted.id,"chapters":inserted.chapter_count}))
         }
         "terminal_export_book" => {
+            if params.contains_key("selection") || params.contains_key("previewId") {
+                return Err(INVALID.into());
+            }
             let id = u32_of(params, "bookId")?;
             let options = if params.contains_key("options") {
                 typed(params, "options")?
@@ -164,6 +182,31 @@ pub(super) fn dispatch(state: &ServerState, method: &str, params: &Value) -> Res
                 local::epub_for_export(&db, id)?
             };
             let output = book.write_to(options, slot.write().map_err(file_error)?)?;
+            encode(output.metadata().map_err(file_error)?.len())
+        }
+        "terminal_export_selected_epub" => {
+            let id = u32_of(params, "bookId").map_err(|_| INVALID)?;
+            let revision = params
+                .get("previewId")
+                .and_then(Value::as_str)
+                .filter(|value| valid_position_revision(value))
+                .ok_or(INVALID)?;
+            if id == 0 {
+                return Err(INVALID.into());
+            }
+            let selection = super::super::epub_selection(params).map_err(|_| INVALID)?;
+            let options: EpubOptions = typed(params, "options").map_err(|_| INVALID)?;
+            let (book, review) = {
+                let _guard = lock(&state.db_lock);
+                local::selected_epub(&db, id, &selection, revision).map_err(selected_epub_error)?
+            };
+            let output = book
+                .write_with_language(
+                    options,
+                    review.language.as_deref(),
+                    slot.write().map_err(file_error)?,
+                )
+                .map_err(selected_epub_error)?;
             encode(output.metadata().map_err(file_error)?.len())
         }
         "terminal_backup_create" | "terminal_backup_create_without_covers" => {

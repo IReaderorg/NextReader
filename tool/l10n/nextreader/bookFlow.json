@@ -695,6 +695,84 @@
     "fa": "پیوند صفحهٔ بعد به صفحه‌ای می‌رود که قبلاً دیده‌اید.",
     "ar": "يؤدي رابط الصفحة التالية إلى صفحة سبق أن زرتها."
   },
+  "bookFlow.epubSelected": {
+    "en": "Export selected chapters as EPUB",
+    "es": "Exportar los capítulos seleccionados como EPUB",
+    "fa": "خروجی EPUB از فصل‌های انتخاب‌شده",
+    "ar": "تصدير الفصول المحددة بصيغة EPUB"
+  },
+  "bookFlow.epubImages": {
+    "en": "Include illustrations",
+    "es": "Incluir ilustraciones",
+    "fa": "گنجاندن تصاویر",
+    "ar": "تضمين الرسوم التوضيحية"
+  },
+  "bookFlow.epubSavedTranslation": {
+    "en": "Use saved translations",
+    "es": "Usar traducciones guardadas",
+    "fa": "استفاده از ترجمه‌های ذخیره‌شده",
+    "ar": "استخدام الترجمات المحفوظة"
+  },
+  "bookFlow.epubTextOnly": {
+    "en": "Saved translations are text only.",
+    "es": "Las traducciones guardadas solo contienen texto.",
+    "fa": "ترجمه‌های ذخیره‌شده فقط شامل متن هستند.",
+    "ar": "تحتوي الترجمات المحفوظة على نص فقط."
+  },
+  "bookFlow.epubSelection": {
+    "en": "Select 1 to 10,000 chapters to export.",
+    "es": "Selecciona entre 1 y 10 000 capítulos para exportar.",
+    "fa": "برای گرفتن خروجی، بین ۱ تا ۱۰٬۰۰۰ فصل انتخاب کنید.",
+    "ar": "اختر من فصل واحد إلى ١٠٬٠٠٠ فصل للتصدير."
+  },
+  "bookFlow.epubMissing": {
+    "en": "Download every selected chapter or deselect unavailable chapters.",
+    "es": "Descarga todos los capítulos seleccionados o desmarca los que no estén disponibles.",
+    "fa": "همهٔ فصل‌های انتخاب‌شده را دانلود کنید یا فصل‌های غیرقابل‌دسترسی را از انتخاب خارج کنید.",
+    "ar": "نزّل جميع الفصول المحددة أو ألغِ تحديد الفصول غير المتاحة."
+  },
+  "bookFlow.epubImagesRequired": {
+    "en": "Include illustrations or deselect chapters that contain only pictures.",
+    "es": "Incluye las ilustraciones o desmarca los capítulos que solo contengan imágenes.",
+    "fa": "تصاویر را هم در خروجی بگنجانید یا فصل‌هایی را که فقط تصویر دارند از انتخاب خارج کنید.",
+    "ar": "ضمّن الرسوم التوضيحية أو ألغِ تحديد الفصول التي تحتوي على صور فقط."
+  },
+  "bookFlow.epubTranslation": {
+    "en": "Choose the original text or select chapters with matching saved translations.",
+    "es": "Elige el texto original o selecciona capítulos con traducciones guardadas que coincidan.",
+    "fa": "متن اصلی را انتخاب کنید یا فصل‌هایی را برگزینید که ترجمهٔ مطابق با آن‌ها ذخیره شده است.",
+    "ar": "اختر النص الأصلي أو حدّد فصولًا لها ترجمات محفوظة مطابقة."
+  },
+  "bookFlow.epubStale": {
+    "en": "The chapters changed. Refresh the book and review your selection again.",
+    "es": "Los capítulos han cambiado. Actualiza el libro y vuelve a revisar tu selección.",
+    "fa": "فصل‌ها تغییر کرده‌اند. کتاب را به‌روز کنید و انتخابتان را دوباره بررسی کنید.",
+    "ar": "تغيّرت الفصول. حدّث الكتاب وراجع اختيارك مجددًا."
+  },
+  "bookFlow.epubLimit": {
+    "en": "The export is too large. Select fewer chapters or omit illustrations.",
+    "es": "El archivo es demasiado grande. Selecciona menos capítulos o excluye las ilustraciones.",
+    "fa": "حجم خروجی بیش از حد مجاز است. فصل‌های کمتری انتخاب کنید یا تصاویر را از خروجی حذف کنید.",
+    "ar": "حجم ملف التصدير كبير جدًا. اختر فصولًا أقل أو استبعد الرسوم التوضيحية."
+  },
+  "bookFlow.epubUnsupported": {
+    "en": "Update the app and server to export selected chapters.",
+    "es": "Actualiza la aplicación y el servidor para exportar los capítulos seleccionados.",
+    "fa": "برای گرفتن خروجی از فصل‌های انتخاب‌شده، برنامه و سرور را به‌روز کنید.",
+    "ar": "حدّث التطبيق والخادم لتصدير الفصول المحددة."
+  },
+  "bookFlow.epubFailed": {
+    "en": "Could not export these chapters. Try again or choose another destination.",
+    "es": "No se pudieron exportar estos capítulos. Inténtalo de nuevo o elige otro destino.",
+    "fa": "گرفتن خروجی از این فصل‌ها ممکن نشد. دوباره تلاش کنید یا مقصد دیگری انتخاب کنید.",
+    "ar": "تعذّر تصدير هذه الفصول. حاول مجددًا أو اختر وجهة أخرى."
+  },
+  "bookFlow.epubCounts": {
+    "en": "Chapters · {0}   Illustrations · {1}",
+    "es": "Capítulos · {0}   Ilustraciones · {1}",
+    "fa": "فصل‌ها · {0}   تصاویر · {1}",
+    "ar": "الفصول · {0}   الرسوم التوضيحية · {1}"
+  },
   "bookFlow.flagsUnavailable": {
     "en": "Could not update chapter flags. Reload the book and try again.",
     "es": "No se pudieron actualizar las marcas de los capítulos. Vuelve a cargar el libro e inténtalo de nuevo.",

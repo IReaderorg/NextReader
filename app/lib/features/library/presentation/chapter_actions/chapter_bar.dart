@@ -119,6 +119,7 @@ class ChapterActionBar extends StatefulWidget {
     required this.selected,
     required this.mapped,
     required this.onAction,
+    this.onExportEpub,
     this.selectionRevision,
     this.toggledIndex,
   });
@@ -126,6 +127,7 @@ class ChapterActionBar extends StatefulWidget {
   final Set<int> selected;
   final Set<int> mapped;
   final ValueChanged<ChapterAction>? onAction;
+  final VoidCallback? onExportEpub;
 
   /// Increment for every mutation. Supply an index only for a single toggle.
   /// A new chapter snapshot must replace the rows or mapping instance.
@@ -268,6 +270,13 @@ class _ChapterActionBarState extends State<ChapterActionBar> {
                   ChapterAction.translate,
                   Icons.translate_rounded,
                   strings.translate,
+                ),
+              if (widget.onExportEpub != null)
+                IconButton(
+                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                  tooltip: strings.bookFlowEpubSelected,
+                  icon: const Icon(Icons.ios_share_rounded),
+                  onPressed: onAction == null ? null : widget.onExportEpub,
                 ),
               if (_removable > 0)
                 action(

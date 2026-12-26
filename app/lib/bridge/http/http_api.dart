@@ -777,6 +777,33 @@ Future<Uint8List> exportBookWithOptions({
   }),
 );
 
+Future<EpubExportReview> previewSelectedEpub({
+  required String db,
+  required int id,
+  required EpubSelection selection,
+}) async => _one(
+  await httpApiClient.call('preview_selected_epub', {
+    'id': id,
+    'selection': selection.toJson(),
+  }),
+  EpubExportReview.fromJson,
+);
+
+Future<Uint8List> exportSelectedEpub({
+  required String db,
+  required int id,
+  required EpubSelection selection,
+  required String revision,
+  required EpubOptions options,
+}) async => _unb64(
+  await httpApiClient.call('export_selected_epub', {
+    'id': id,
+    'selection': selection.toJson(),
+    'revision': revision,
+    'options': options.toJson(),
+  }),
+);
+
 Future<int> createCategory({
   required String db,
   required String name,

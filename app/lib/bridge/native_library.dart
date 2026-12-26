@@ -63,6 +63,7 @@ class NativeLibrary
         _NativeStorage
     implements
         LinkedLibrary,
+        SelectedEpubExporter,
         BatchBookImporter,
         HistorySelectionRepository,
         ActivityWindowRepository,
@@ -932,17 +933,100 @@ class NativeLibrary
   @override
   Future<void> remove(int id) async => api.removeBook(db: await _db, id: id);
 
+  wire.EpubOptions _epubOptions(EpubExportOptions options) => wire.EpubOptions(
+    includeCover: options.includeCover,
+    includeToc: options.includeToc,
+    numberedChapters: options.numberedChapters,
+    relaxedSpacing: options.relaxedSpacing,
+  );
+
   Future<Uint8List> epubBytes(int id, EpubExportOptions options) async =>
-      api.exportBookWithOptions(
-        db: await _db,
-        id: id,
-        options: wire.EpubOptions(
-          includeCover: options.includeCover,
-          includeToc: options.includeToc,
-          numberedChapters: options.numberedChapters,
-          relaxedSpacing: options.relaxedSpacing,
-        ),
-      );
+      api.exportBookWithOptions(db: await _db, id: id, options: _epubOptions(options));
+
+  wire.EpubSelection _epubSelection(EpubSelection selection) {
+    final indices = selection.indices;
+    if (indices.isEmpty || indices.length > 10000 ||
+        indices.any((value) => value < 0 || value > 0xffffffff)) {
+      throw EpubExportIssue.selection;
+    }
+    return wire.EpubSelection(
+      indices: Uint32List.fromList(indices),
+      translated: selection.translated,
+      includeImages: selection.includeImages,
+    );
+  }
+
+  Future<T> _selectedEpub<T>(Future<T> Function() action) async {
+    try {
+      return await action();
+    } on EpubExportIssue {
+      rethrow;
+    } catch (error, stack) {
+      final issue = switch (error.toString()) {
+        'export.selection' => EpubExportIssue.selection,
+        'export.missing' || 'Cannot export a book with unavailable chapters.' =>
+          EpubExportIssue.missing,
+        'export.imagesRequired' => EpubExportIssue.imagesRequired,
+        'export.translation' => EpubExportIssue.translation,
+        'export.stale' => EpubExportIssue.stale,
+        'EPUB export is too large' || 'transfer.limit' => EpubExportIssue.limit,
+        "unknown RPC method 'preview_selected_epub'" ||
+        "unknown RPC method 'export_selected_epub'" => EpubExportIssue.unsupported,
+        _ => EpubExportIssue.failed,
+      };
+      Error.throwWithStackTrace(issue, stack);
+    }
+  }
+
+  @override
+  Future<EpubExportReview> previewSelectedEpub(int id, EpubSelection selection) =>
+      _selectedEpub(() async {
+        final request = _epubSelection(selection);
+        final review = await api.previewSelectedEpub(
+          db: await _db,
+          id: id,
+          selection: request,
+        );
+        if (review.chapters != request.indices.length ||
+            review.revision.length != 64 || review.readRevision.length != 64 ||
+            request.translated != (review.language?.isNotEmpty == true) ||
+            (!request.includeImages && review.images != 0)) {
+          throw EpubExportIssue.stale;
+        }
+        return (
+          revision: review.revision,
+          readRevision: review.readRevision,
+          chapters: review.chapters,
+          images: review.images,
+          language: review.language,
+        );
+      });
+
+  @override
+  Future<bool> exportSelectedEpub(
+    Book book,
+    EpubSelection selection,
+    EpubExportReview review,
+    EpubExportOptions options, {
+    required bool Function() current,
+  }) => _selectedEpub(() async {
+    final request = _epubSelection(selection);
+    final db = await _db;
+    if (!current()) return false;
+    final bytes = await api.exportSelectedEpub(
+      db: db,
+      id: book.id,
+      selection: request,
+      revision: review.revision,
+      options: _epubOptions(options),
+    );
+    if (!current()) return false;
+    // Keep the suggested name distinct from a full copy of the book.
+    final first = request.indices.first + 1;
+    final last = request.indices.last + 1;
+    final suffix = first == last ? '#$first' : '#$first…$last';
+    return _saver.epub('${book.title} ($suffix)', bytes);
+  });
 
   @override
   Future<bool> export(

@@ -464,6 +464,36 @@ abstract interface class ActivityRepository {
   Future<void> markRead(int id, int index, bool value);
 }
 
+/// A nonempty set of available chapter ordinals in original book order.
+typedef EpubSelection = ({
+  List<int> indices,
+  bool translated,
+  bool includeImages,
+});
+
+typedef EpubExportReview = ({
+  String revision,
+  String readRevision,
+  int chapters,
+  int images,
+  String? language,
+});
+
+enum EpubExportIssue implements Exception {
+  selection, missing, imagesRequired, translation, stale, limit, unsupported, failed,
+}
+
+abstract interface class SelectedEpubExporter {
+  Future<EpubExportReview> previewSelectedEpub(int id, EpubSelection selection);
+  Future<bool> exportSelectedEpub(
+    Book book,
+    EpubSelection selection,
+    EpubExportReview review,
+    EpubExportOptions options, {
+    required bool Function() current,
+  });
+}
+
 /// Formatting choices shown in the pre-export EPUB sheet.
 class EpubExportOptions {
   const EpubExportOptions({

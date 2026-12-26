@@ -365,6 +365,39 @@ class ChapterInfo {
   };
 }
 
+class EpubExportReview {
+  final String revision;
+  final String readRevision;
+  final int chapters;
+  final int images;
+  final String? language;
+
+  const EpubExportReview({
+    required this.revision,
+    required this.readRevision,
+    required this.chapters,
+    required this.images,
+    this.language,
+  });
+
+  factory EpubExportReview.fromJson(Map<String, dynamic> json) =>
+      EpubExportReview(
+        revision: json['revision'] as String,
+        readRevision: json['readRevision'] as String,
+        chapters: (json['chapters'] as num).toInt(),
+        images: (json['images'] as num).toInt(),
+        language: json['language'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'revision': revision,
+    'readRevision': readRevision,
+    'chapters': chapters,
+    'images': images,
+    'language': language,
+  };
+}
+
 class EpubOptions {
   final bool includeCover;
   final bool includeToc;
@@ -390,6 +423,32 @@ class EpubOptions {
     'includeToc': includeToc,
     'numberedChapters': numberedChapters,
     'relaxedSpacing': relaxedSpacing,
+  };
+}
+
+class EpubSelection {
+  final Uint32List indices;
+  final bool translated;
+  final bool includeImages;
+
+  const EpubSelection({
+    required this.indices,
+    required this.translated,
+    required this.includeImages,
+  });
+
+  factory EpubSelection.fromJson(Map<String, dynamic> json) => EpubSelection(
+    indices: Uint32List.fromList([
+      for (final e in json['indices'] as List) (e as num).toInt(),
+    ]),
+    translated: json['translated'] as bool,
+    includeImages: json['includeImages'] as bool,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'indices': List<int>.from(indices),
+    'translated': translated,
+    'includeImages': includeImages,
   };
 }
 

@@ -971,6 +971,82 @@ class _BookPageState extends State<BookPage> {
         _canTransfer;
   }
 
+  Future<void> _exportSelected(_BookData shown) async {
+    final Object exporter = widget.library;
+    final catalog = shown.catalog;
+    if (busy || _filtering.value || !_canTransfer ||
+        exporter is! SelectedEpubExporter || catalog == null) return;
+    if (!_selection.active || _selection.count > 10000) {
+      notify(context, context.l10n.bookFlowEpubSelection);
+      return;
+    }
+    final indices = _selection.indices.toList(growable: false)..sort();
+    for (final index in indices) {
+      if (index < 0 || index >= shown.rows.length) {
+        notify(context, context.l10n.bookFlowEpubStale);
+        return;
+      }
+      if (!shown.rows[index].available) {
+        notify(context, context.l10n.bookFlowEpubMissing);
+        return;
+      }
+    }
+
+    final source = data;
+    final displayedBook = book;
+    final revision = _selectionRevision.value;
+    final privacy = _flagPrivacy;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    final route = ModalRoute.of(context);
+    final sameSession = _transferGuard();
+    // The sheet covers this route during preview. Only the save may require
+    // Book Details itself to be current again.
+    bool unchanged() => mounted && route?.isActive == true &&
+        identical(widget.library, exporter) && identical(book, displayedBook) &&
+        widget.book.id == displayedBook.id && identical(source, data) &&
+        _selection.active && revision == _selectionRevision.value &&
+        privacy == _flagPrivacy && identical(SecurityScope.maybeOf(context), security) &&
+        security?.sealed != true && security?.busy != true &&
+        security?.coverSession == session;
+    setState(() => _applying = true);
+    try {
+      final snapshot = await source;
+      if (!sameSession()) return;
+      if (!unchanged() || !identical(snapshot.rows, shown.rows) ||
+          snapshot.catalog?.readRevision != catalog.readRevision) {
+        throw EpubExportIssue.stale;
+      }
+      final approved = await showSelectedEpubExportSheet(
+        context,
+        book: displayedBook,
+        exporter: exporter,
+        indices: List<int>.unmodifiable(indices),
+        readRevision: catalog.readRevision,
+        current: unchanged,
+      );
+      if (approved == null || !sameSession()) return;
+      final visit = _flagVisit;
+      bool current() => unchanged() && sameSession() && visit == _flagVisit;
+      if (!current() || approved.review.readRevision != catalog.readRevision) {
+        throw EpubExportIssue.stale;
+      }
+      final saved = await exporter.exportSelectedEpub(
+        displayedBook, approved.selection, approved.review, approved.options,
+        current: current,
+      );
+      if (!saved || !current()) return;
+      _editSelection(_selection.clear);
+      notify(context, context.l10n.bookExported(approved.review.chapters));
+    } catch (issue) {
+      if (mounted && sameSession() && privacy == _flagPrivacy) {
+        notify(context, epubExportMessage(context.l10n, issue));
+      }
+    } finally {
+      if (mounted) setState(() => _applying = false);
+    }
+  }
+
   Future<void> _resumeDownload(DownloadJob displayed) async {
     if (busy || _selection.active || !_canTransfer) return;
     final latest = _currentDownload?.job;
@@ -1920,6 +1996,12 @@ class _BookPageState extends State<BookPage> {
                         mapped: current.mapped,
                         selectionRevision: revision,
                         toggledIndex: _toggledIndex,
+                        onExportEpub: widget.library is SelectedEpubExporter &&
+                                current.catalog != null
+                            ? () {
+                                if (canEdit(revision)) unawaited(_exportSelected(current));
+                              }
+                            : null,
                         onAction: busy
                             ? null
                             : (action) {

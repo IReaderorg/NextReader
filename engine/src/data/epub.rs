@@ -531,8 +531,41 @@ pub struct Publication {
 
 impl Publication {
     pub fn write_to<W: Write + Seek>(self, options: EpubOptions, output: W) -> Result<W, String> {
-        write_book(&self.book, self.pictures, options, output)
+        self.write_with_language(options, None, output)
     }
+
+    /// Language describes the exported text, not the original work. Keep it
+    /// in package metadata, outside the content digest and XHTML bodies.
+    pub fn write_with_language<W: Write + Seek>(
+        self,
+        options: EpubOptions,
+        language: Option<&str>,
+        output: W,
+    ) -> Result<W, String> {
+        write_book(&self.book, self.pictures, options, language, output)
+    }
+}
+
+// Saved translations can contain arbitrary labels from old backups. Only
+// emit a language code, optional script and optional region, all XML-safe.
+fn publication_language(tag: &str) -> bool {
+    if tag.len() > 12 {
+        return false;
+    }
+    let letters = |s: &str| s.bytes().all(|b| b.is_ascii_alphabetic());
+    let mut parts = tag.split('-').peekable();
+    if !parts
+        .next()
+        .is_some_and(|s| (2..=3).contains(&s.len()) && letters(s))
+    {
+        return false;
+    }
+    parts.next_if(|s| s.len() == 4 && letters(s));
+    parts.next_if(|s| {
+        (s.len() == 2 && letters(s))
+            || (s.len() == 3 && s.bytes().all(|b| b.is_ascii_digit()))
+    });
+    parts.next().is_none()
 }
 
 fn reserve_body(body: &mut String, bytes: usize, limit: usize) -> Result<(), String> {
@@ -623,13 +656,14 @@ pub fn export_configured_to<W: Write + Seek>(
     options: EpubOptions,
     output: W,
 ) -> Result<W, String> {
-    write_book(book, None, options, output)
+    write_book(book, None, options, None, output)
 }
 
 fn write_book<W: Write + Seek>(
     book: &Manuscript,
     mut pictures: Option<Pictures>,
     options: EpubOptions,
+    language: Option<&str>,
     output: W,
 ) -> Result<W, String> {
     use sha2::{Digest, Sha256};
@@ -815,11 +849,14 @@ fn write_book<W: Write + Seek>(
             let _ = write!(id, "{b:02x}");
             id
         });
+    let language = language
+        .filter(|tag| publication_language(tag))
+        .unwrap_or("und");
     let package = format!(
         r#"<package version="2.0" unique-identifier="uid" xmlns="http://www.idpf.org/2007/opf">
       <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
         <dc:identifier id="uid">{id}</dc:identifier><dc:title>{title}</dc:title>
-        <dc:language>und</dc:language><dc:creator>{author}</dc:creator>{cover}
+        <dc:language>{language}</dc:language><dc:creator>{author}</dc:creator>{cover}
       </metadata>
       <manifest><item id="toc" href="toc.ncx" media-type="application/x-dtbncx+xml"/>{manifest}</manifest>
       <spine toc="toc">{spine}</spine>{guide}

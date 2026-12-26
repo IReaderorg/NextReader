@@ -12,7 +12,7 @@ use nextreader_engine::{
         backup as portable, epub, legacy, local,
         restore::{self, RestoreReport},
     },
-    domain::diagnostics::LibraryHealth,
+    domain::{EpubSelection, diagnostics::LibraryHealth, valid_position_revision},
 };
 use nextreader_server::rpc::transfer::archive_error;
 use serde_json::{Value, json};
@@ -43,9 +43,21 @@ pub(crate) struct ExportArgs {
     /// Use more spacing between paragraphs.
     #[arg(long)]
     relaxed_spacing: bool,
-    /// Local book ID. EPUB requires all chapters offline and no chapter images.
+    /// Local book ID. All chapters included in the export must be offline.
     #[arg(long)]
     book: u32,
+    /// One-based chapter numbers. Repeat or separate with commas. Preview first with --dry-run.
+    #[arg(long = "chapter", value_delimiter = ',', value_parser = clap::value_parser!(u32).range(1..))]
+    chapters: Option<Vec<u32>>,
+    /// Use saved translations for every selected chapter. Implies --text-only.
+    #[arg(long, requires = "chapters")]
+    translated: bool,
+    /// Omit chapter illustrations. Use --no-cover separately to omit the cover.
+    #[arg(long, requires = "chapters")]
+    text_only: bool,
+    /// Review ID from --dry-run. Required to write a chapter selection.
+    #[arg(long, requires = "chapters")]
+    preview_id: Option<String>,
     #[arg(long, value_enum, default_value = "epub")]
     format: ExportFormat,
     /// New destination file. Defaults to book-ID.epub.
@@ -209,9 +221,32 @@ pub(crate) fn chapter_image(
 
 pub(crate) fn export(ctx: &Context, args: ExportArgs) -> CliResult<Value> {
     let id = args.book;
-    if id == 0 {
+    if id == 0 || args.preview_id.as_deref().is_some_and(|id| !valid_position_revision(id)) {
         return Err(CliError::new("invalid_input"));
     }
+    let selection = match args.chapters {
+        Some(mut indices) => {
+            if indices.len() > 10_000 {
+                return Err(CliError::new("limit"));
+            }
+            indices.sort_unstable();
+            if indices.is_empty() || indices[0] == 0 || indices.windows(2).any(|p| p[0] == p[1]) {
+                return Err(CliError::new("invalid_input"));
+            }
+            for index in &mut indices {
+                *index -= 1;
+            }
+            Some(EpubSelection {
+                indices,
+                translated: args.translated,
+                include_images: !args.translated && !args.text_only,
+            })
+        }
+        None if args.translated || args.text_only || args.preview_id.is_some() => {
+            return Err(CliError::new("invalid_input"));
+        }
+        None => None,
+    };
     let format = match args.format {
         ExportFormat::Epub => "epub",
     };
@@ -226,7 +261,29 @@ pub(crate) fn export(ctx: &Context, args: ExportArgs) -> CliResult<Value> {
         .unwrap_or_else(|| PathBuf::from(format!("book-{id}.{format}")));
     output_path(&path, format)?;
     ctx.read_only()?;
-    let bytes = if ctx.dry_run {
+    let bytes = if let Some(selection) = selection {
+        if ctx.dry_run {
+            let review = local::preview_selected_epub(&ctx.db(), id, &selection)
+                .map_err(CliError::engine)?;
+            ctx.check()?;
+            if args.preview_id.is_some_and(|expected| expected != review.revision) {
+                return Err(CliError::new("conflict"));
+            }
+            return Ok(json!({
+                "chapters":review.chapters,"images":review.images,
+                "language":review.language,"previewId":review.revision,
+            }));
+        }
+        let revision = args.preview_id.ok_or_else(|| CliError::new("invalid_input"))?;
+        // Never send a partial export to a host that only understands whole books.
+        Some(download(
+            ctx,
+            &path,
+            "terminal_export_selected_epub",
+            json!({"bookId":id,"options":options,"selection":selection,"previewId":revision}),
+            epub::MAX_ARCHIVE as u64,
+        )?)
+    } else if ctx.dry_run {
         local::preview_export(&ctx.db(), id).map_err(CliError::engine)?;
         ctx.check()?;
         None

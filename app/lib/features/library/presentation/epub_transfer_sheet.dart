@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
+import '../../../design/motion.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../security/security_controller.dart';
 import '../domain/library.dart';
 
 String importFailureMessage(AppStrings s, Object error, {bool online = false}) {
@@ -136,11 +138,52 @@ Future<EpubExportOptions?> showEpubExportSheet(
   _EpubExportSheet(book: book, availableChapters: availableChapters),
 );
 
+String epubExportMessage(AppStrings s, Object issue) => switch (issue) {
+  EpubExportIssue.selection => s.bookFlowEpubSelection,
+  EpubExportIssue.missing => s.bookFlowEpubMissing,
+  EpubExportIssue.imagesRequired => s.bookFlowEpubImagesRequired,
+  EpubExportIssue.translation => s.bookFlowEpubTranslation,
+  EpubExportIssue.stale => s.bookFlowEpubStale,
+  EpubExportIssue.limit => s.bookFlowEpubLimit,
+  EpubExportIssue.unsupported => s.bookFlowEpubUnsupported,
+  _ => s.bookFlowEpubFailed,
+};
+
+typedef SelectedEpubApproval = ({
+  EpubSelection selection,
+  EpubExportReview review,
+  EpubExportOptions options,
+});
+
+typedef _SelectedSource = ({
+  SelectedEpubExporter exporter,
+  List<int> indices,
+  String readRevision,
+  bool Function() current,
+});
+
+Future<SelectedEpubApproval?> showSelectedEpubExportSheet(
+  BuildContext context, {
+  required Book book,
+  required SelectedEpubExporter exporter,
+  required List<int> indices,
+  required String readRevision,
+  required bool Function() current,
+}) => sheet<SelectedEpubApproval>(
+  context,
+  _EpubExportSheet(
+    book: book,
+    availableChapters: indices.length,
+    selected: (exporter: exporter, indices: indices, readRevision: readRevision, current: current),
+  ),
+);
+
 class _EpubExportSheet extends StatefulWidget {
-  const _EpubExportSheet({required this.book, required this.availableChapters});
+  const _EpubExportSheet({required this.book, required this.availableChapters, this.selected});
 
   final Book book;
   final int availableChapters;
+  final _SelectedSource? selected;
 
   @override
   State<_EpubExportSheet> createState() => _EpubExportSheetState();
@@ -150,6 +193,92 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
   late EpubExportOptions _options = EpubExportOptions(
     includeCover: widget.book.hasCover,
   );
+  bool _translated = false;
+  bool _images = true;
+  bool _pending = false;
+  bool _interrupted = false;
+  EpubExportIssue? _issue;
+  ({EpubSelection selection, EpubExportReview review})? _approvedContent;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.selected != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _preview();
+      });
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.selected != null && ModalRoute.isCurrentOf(context) == false) {
+      _interrupted = true;
+    }
+  }
+
+  Future<void> _preview({bool? translated, bool? images}) async {
+    final source = widget.selected!;
+    if (_pending || _interrupted || ModalRoute.isCurrentOf(context) != true) return;
+    if (!source.current()) {
+      setState(() {
+        _approvedContent = null;
+        _issue = EpubExportIssue.stale;
+      });
+      return;
+    }
+    setState(() {
+      _translated = translated ?? _translated;
+      _images = images ?? _images;
+      _pending = true;
+      _approvedContent = null;
+      _issue = null;
+    });
+    final selection = (
+      indices: source.indices,
+      translated: _translated,
+      includeImages: !_translated && _images,
+    );
+    try {
+      final review = await source.exporter.previewSelectedEpub(widget.book.id, selection);
+      if (!mounted) return;
+      if (_interrupted || !source.current() || ModalRoute.isCurrentOf(context) != true ||
+          review.readRevision != source.readRevision ||
+          review.chapters != selection.indices.length ||
+          (!selection.includeImages && review.images != 0)) {
+        throw EpubExportIssue.stale;
+      }
+      _approvedContent = (selection: selection, review: review);
+    } catch (issue) {
+      _issue = issue is EpubExportIssue ? issue : EpubExportIssue.failed;
+    } finally {
+      if (mounted) setState(() => _pending = false);
+    }
+  }
+
+  void _confirm() {
+    if (ModalRoute.isCurrentOf(context) != true) return;
+    final source = widget.selected;
+    if (source == null) {
+      Navigator.pop(context, _options);
+      return;
+    }
+    final content = _approvedContent;
+    if (_pending || _interrupted || content == null) return;
+    if (!source.current()) {
+      setState(() {
+        _approvedContent = null;
+        _issue = EpubExportIssue.stale;
+      });
+      return;
+    }
+    Navigator.pop(context, (
+      selection: content.selection,
+      review: content.review,
+      options: _options,
+    ));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -159,8 +288,19 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
       0,
       widget.book.count,
     );
-    final ready = widget.availableChapters == widget.book.count &&
-        widget.book.count > 0;
+    final s = context.l10n;
+    final selected = widget.selected;
+    if (selected != null && (_interrupted ||
+        SecurityScope.maybeOf(context)?.sealed == true || !selected.current())) {
+      return Padding(
+        padding: Space.sheet,
+        child: ListTile(title: Text(s.bookFlowEpubStale), trailing: const CloseButton()),
+      );
+    }
+    final review = _approvedContent?.review;
+    final ready = selected != null
+        ? review != null
+        : widget.availableChapters == widget.book.count && widget.book.count > 0;
 
     return SingleChildScrollView(
       padding: Space.sheet,
@@ -174,7 +314,7 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
               const SizedBox(width: Space.sm),
               Expanded(
                 child: Text(
-                  context.l10n.exportEpub,
+                  selected == null ? s.exportEpub : s.bookFlowEpubSelected,
                   style: theme.textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
@@ -190,17 +330,55 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
-          Text(
-            context.l10n.bookOfflineStatus(
-              widget.availableChapters,
-              widget.book.count,
+          if (selected != null) ...[
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: Text(s.bookFlowEpubSavedTranslation),
+              subtitle: Text(s.bookFlowEpubTextOnly),
+              value: _translated,
+              onChanged: _pending ? null : (v) => _preview(translated: v),
             ),
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: ready ? colors.primary : colors.error,
-              fontWeight: FontWeight.w500,
+            if (!_translated)
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: Text(s.bookFlowEpubImages),
+                value: _images,
+                onChanged: _pending ? null : (v) => _preview(images: v),
+              ),
+            if (_pending) const LoadingBar(),
+            if (review != null)
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  s.bookFlowEpubCounts(review.chapters, review.images),
+                  style: theme.textTheme.titleSmall?.copyWith(color: colors.primary),
+                ),
+              ),
+            if (review?.language case final language? when language.isNotEmpty)
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(s.language),
+                subtitle: Text(language),
+              ),
+            if (_issue case final issue?) ...[
+              Semantics(
+                liveRegion: true,
+                child: Text(epubExportMessage(s, issue),
+                    style: theme.textTheme.bodyMedium?.copyWith(color: colors.error)),
+              ),
+              if (issue == EpubExportIssue.failed)
+                TextButton(onPressed: _preview, child: Text(s.retry)),
+            ],
+          ] else
+            Text(
+              s.bookOfflineStatus(widget.availableChapters, widget.book.count),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: ready ? colors.primary : colors.error,
+                fontWeight: FontWeight.w500,
+              ),
             ),
-          ),
-          if (!ready) ...[
+          if (selected == null && !ready) ...[
             const SizedBox(height: Space.sm),
             Material(
               color: colors.errorContainer.withValues(alpha: .55),
@@ -300,13 +478,7 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
                 child: Text(context.l10n.cancel),
               ),
               FilledButton.icon(
-                onPressed: ready
-                    ? () {
-                        if (ModalRoute.isCurrentOf(context) == true) {
-                          Navigator.pop(context, _options);
-                        }
-                      }
-                    : null,
+                onPressed: ready ? _confirm : null,
                 icon: const Icon(Icons.download_rounded, size: 18),
                 label: Text(context.l10n.exportEpub),
               ),

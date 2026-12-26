@@ -192,6 +192,12 @@ fn snapshot(conn: &Connection, id: u32, projection: Projection) -> Result<Snapsh
     Ok(result)
 }
 
+/// Bind an export review to the same edition and chapter list displayed
+/// during selection. The caller owns a consistent read transaction.
+pub(in crate::data) fn catalog_read_revision(conn: &Connection, id: u32) -> Result<String, String> {
+    Ok(snapshot(conn, id, Projection::Flags)?.revision(false))
+}
+
 fn load(db: &str, id: u32, projection: Projection) -> Result<Snapshot, String> {
     if id == 0 {
         return Err(INVALID.into());

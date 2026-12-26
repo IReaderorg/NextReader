@@ -93,6 +93,26 @@ pub struct EpubOptions {
     pub relaxed_spacing: bool,
 }
 
+/// Separate from formatting options. An empty subset must never mean
+/// "export the entire book", including when talking to an older client.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EpubSelection {
+    pub indices: Vec<u32>,
+    pub translated: bool,
+    pub include_images: bool,
+}
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EpubExportReview {
+    pub revision: String,
+    pub read_revision: String,
+    pub chapters: u32,
+    pub images: u32,
+    pub language: Option<String>,
+}
+
 impl Default for EpubOptions {
     fn default() -> Self {
         Self {

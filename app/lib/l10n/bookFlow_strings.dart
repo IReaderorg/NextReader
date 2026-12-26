@@ -619,6 +619,72 @@ extension BookFlowStrings on AppStrings {
     'The next link points to a page you’ve already visited.',
   );
 
+  String get bookFlowEpubSelected => _text(
+    'bookFlow.epubSelected',
+    'Export selected chapters as EPUB',
+  );
+
+  String get bookFlowEpubImages => _text(
+    'bookFlow.epubImages',
+    'Include illustrations',
+  );
+
+  String get bookFlowEpubSavedTranslation => _text(
+    'bookFlow.epubSavedTranslation',
+    'Use saved translations',
+  );
+
+  String get bookFlowEpubTextOnly => _text(
+    'bookFlow.epubTextOnly',
+    'Saved translations are text only.',
+  );
+
+  String get bookFlowEpubSelection => _text(
+    'bookFlow.epubSelection',
+    'Select 1 to 10,000 chapters to export.',
+  );
+
+  String get bookFlowEpubMissing => _text(
+    'bookFlow.epubMissing',
+    'Download every selected chapter or deselect unavailable chapters.',
+  );
+
+  String get bookFlowEpubImagesRequired => _text(
+    'bookFlow.epubImagesRequired',
+    'Include illustrations or deselect chapters that contain only pictures.',
+  );
+
+  String get bookFlowEpubTranslation => _text(
+    'bookFlow.epubTranslation',
+    'Choose the original text or select chapters with matching saved translations.',
+  );
+
+  String get bookFlowEpubStale => _text(
+    'bookFlow.epubStale',
+    'The chapters changed. Refresh the book and review your selection again.',
+  );
+
+  String get bookFlowEpubLimit => _text(
+    'bookFlow.epubLimit',
+    'The export is too large. Select fewer chapters or omit illustrations.',
+  );
+
+  String get bookFlowEpubUnsupported => _text(
+    'bookFlow.epubUnsupported',
+    'Update the app and server to export selected chapters.',
+  );
+
+  String get bookFlowEpubFailed => _text(
+    'bookFlow.epubFailed',
+    'Could not export these chapters. Try again or choose another destination.',
+  );
+
+  String bookFlowEpubCounts(int chapters, int images) => _text(
+    'bookFlow.epubCounts',
+    'Chapters · {0}   Illustrations · {1}',
+    [formatNumber(chapters), formatNumber(images)],
+  );
+
   String get bookFlowFlagsUnavailable => _text(
     'bookFlow.flagsUnavailable',
     'Could not update chapter flags. Reload the book and try again.',

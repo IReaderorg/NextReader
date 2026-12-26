@@ -156,6 +156,41 @@ class ChapterInfo {
           uploadedAtMs == other.uploadedAtMs;
 }
 
+class EpubExportReview {
+  final String revision;
+  final String readRevision;
+  final int chapters;
+  final int images;
+  final String? language;
+
+  const EpubExportReview({
+    required this.revision,
+    required this.readRevision,
+    required this.chapters,
+    required this.images,
+    this.language,
+  });
+
+  @override
+  int get hashCode =>
+      revision.hashCode ^
+      readRevision.hashCode ^
+      chapters.hashCode ^
+      images.hashCode ^
+      language.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is EpubExportReview &&
+          runtimeType == other.runtimeType &&
+          revision == other.revision &&
+          readRevision == other.readRevision &&
+          chapters == other.chapters &&
+          images == other.images &&
+          language == other.language;
+}
+
 /// Options for the shared EPUB writer. Readers still require the EPUB 2
 /// navigation index even when no separate contents page is requested.
 class EpubOptions {
@@ -187,6 +222,33 @@ class EpubOptions {
           includeToc == other.includeToc &&
           numberedChapters == other.numberedChapters &&
           relaxedSpacing == other.relaxedSpacing;
+}
+
+/// Separate from formatting options. An empty subset must never mean
+/// "export the entire book", including when talking to an older client.
+class EpubSelection {
+  final Uint32List indices;
+  final bool translated;
+  final bool includeImages;
+
+  const EpubSelection({
+    required this.indices,
+    required this.translated,
+    required this.includeImages,
+  });
+
+  @override
+  int get hashCode =>
+      indices.hashCode ^ translated.hashCode ^ includeImages.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is EpubSelection &&
+          runtimeType == other.runtimeType &&
+          indices == other.indices &&
+          translated == other.translated &&
+          includeImages == other.includeImages;
 }
 
 class OpdsEntry {

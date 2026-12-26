@@ -365,6 +365,30 @@ Future<Uint8List> exportBookWithOptions({
   options: options,
 );
 
+Future<EpubExportReview> previewSelectedEpub({
+  required String db,
+  required int id,
+  required EpubSelection selection,
+}) => RustLib.instance.api.crateApiPreviewSelectedEpub(
+  db: db,
+  id: id,
+  selection: selection,
+);
+
+Future<Uint8List> exportSelectedEpub({
+  required String db,
+  required int id,
+  required EpubSelection selection,
+  required String revision,
+  required EpubOptions options,
+}) => RustLib.instance.api.crateApiExportSelectedEpub(
+  db: db,
+  id: id,
+  selection: selection,
+  revision: revision,
+  options: options,
+);
+
 Future<int> createCategory({
   required String db,
   required String name,

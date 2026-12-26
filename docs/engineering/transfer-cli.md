@@ -11,13 +11,17 @@ nextreader import document.pdf
 nextreader import story.md
 nextreader export --book 42 --format epub --output chapter-collection.epub
 nextreader export --book 42 --no-cover --no-toc --numbered-chapters --relaxed-spacing --output sample.epub
+nextreader export --book 42 --chapter 2,5 --translated --output selection.epub --dry-run --json
+nextreader export --book 42 --chapter 2,5 --translated --output selection.epub --preview-id REVIEW_ID
 nextreader health scan --book 42 --json
 nextreader health scan --all --page-size 20 --json
 ```
 
 - Import accepts EPUB, PDF, UTF-8 TXT and Markdown. A dry run parses the document and validates its content identity. The result gives the chapter count. An actual import also returns the book ID. Repeating an identical import reuses the same book.
 - EPUB chapters use the first visible heading in the body, excluding navigation and hidden elements. A visible heading over 4,096 UTF-8 bytes stays in the body and the document title or a chapter number supplies the label. Numbered export refuses a prefix that would exceed the limit. Title and author share a 16 KiB budget with the shelf. Correcting a previously hidden or misread title can change the file's content identity. A reimport can then add a separate book. The original book keeps its text, progress and bookmarks.
-- Export requires all chapters to be available offline. The default destination is `book-42.epub` for book 42. A dry run checks the destination, library access and chapter availability. Only the actual export generates and validates the EPUB archive.
+- Export uses the whole book by default. Every included chapter must be available offline. The default destination is `book-42.epub` for book 42. A dry run checks the destination, library access and chapter availability. Only the actual export generates and validates the EPUB archive.
+- For a selection, give 1 to 10,000 distinct one-based chapter numbers with `--chapter`. Repeat the flag or separate numbers with commas. Chapters export in book order. Run with `--dry-run` to see only `chapters`, `images`, `language` and `previewId`. Repeat the selection with `--preview-id` and replace `REVIEW_ID` with that value. A stale selection needs a fresh preview. An older server that lacks selected export rejects the write.
+- Selected chapters include their illustrations by default. Use `--text-only` to omit them where chapter text is available. The cover has its own `--no-cover` flag. `--translated` uses text only and requires a saved translation in the same target language for each selected chapter. Export never contacts a translation provider.
 - Export follows the same options as the reader. Include the stored cover and a separate contents page by default. Use `--no-cover` or `--no-toc` to omit them. The [EPUB 2 package](https://idpf.org/epub/20/spec/OPF_2.0_latest.htm) always has an NCX navigation index. `--numbered-chapters` changes the exported headings and index labels. `--relaxed-spacing` adds paragraph styles. The original book stays unchanged. Existing clients calling `export_book` receive the original format.
 - Health scans read downloaded text in engine-managed pages. Missing chapters are counted separately. The report includes total issues, repairable issues and up to `--page-size` findings identified by book ID, zero-based chapter index and reason. `truncated` indicates more findings. The scan never downloads or repairs chapters. Retry after concurrent chapter changes if it reports a conflict.
 

@@ -219,7 +219,7 @@ pub fn set_position(db: String, id: u32, index: u32, progress: f64) -> Result<()
 }
 
 use crate::domain::health::ChapterHealthPage;
-use crate::domain::{ChapterInfo, EpubOptions, Manuscript};
+use crate::domain::{ChapterInfo, EpubExportReview, EpubOptions, EpubSelection, Manuscript};
 
 pub fn save_book(
     db: String,
@@ -287,6 +287,29 @@ pub fn export_book_with_options(
     book.write_to(options, std::io::Cursor::new(Vec::new()))
         .map(std::io::Cursor::into_inner)
 }
+
+pub fn preview_selected_epub(
+    db: String,
+    id: u32,
+    selection: EpubSelection,
+) -> Result<EpubExportReview, String> {
+    measured_query(&db, "export_book", || local::preview_selected_epub(&db, id, &selection))
+}
+
+pub fn export_selected_epub(
+    db: String,
+    id: u32,
+    selection: EpubSelection,
+    revision: String,
+    options: EpubOptions,
+) -> Result<Vec<u8>, String> {
+    let (book, review) = measured_query(&db, "export_book", || {
+        local::selected_epub(&db, id, &selection, &revision)
+    })?;
+    book.write_with_language(options, review.language.as_deref(), std::io::Cursor::new(Vec::new()))
+        .map(std::io::Cursor::into_inner)
+}
+
 use crate::domain::{Category, CollectionRepository, create_collection};
 
 pub fn create_category(db: String, name: String, book_id: Option<u32>) -> Result<u32, String> {

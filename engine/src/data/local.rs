@@ -12,6 +12,9 @@ use std::{
     path::Path,
 };
 
+mod selected_epub;
+pub use selected_epub::{preview_selected_epub, selected_epub};
+
 /// Validate before opening a writer, including when this is the first import.
 pub fn save(db: &str, manuscript: Manuscript) -> Result<BookSummary, String> {
     let digest = manuscript.digest()?;
@@ -105,35 +108,44 @@ pub fn preview_export(db: &str, id: u32) -> Result<(), String> {
 /// Capture the original text and verified local illustrations together.
 /// Only one page at a time crosses from SQLite into private temporary storage.
 pub fn epub_for_export(db: &str, id: u32) -> Result<epub::Publication, String> {
-    use super::{chapter_images, collection_page::STORAGE, cover::cover_media};
     let mut library = SqliteLibrary::open(db)?;
     let tx = library.connection().transaction().map_err(db_error)?;
     let ordinals = sqlite::check_epub(&tx, id)?;
     let book = sqlite::manuscript_in(&tx, id)?;
-    let mut pictures = None;
-    if !ordinals.is_empty() {
-        let parent = Path::new(db).parent().ok_or("transfer.storage")?;
-        let file = tempfile::tempfile_in(parent).map_err(|_| "transfer.storage")?;
-        let mut staged = epub::Pictures::new(file);
-        for index in ordinals {
-            let chapter = book.chapters.get(index as usize).ok_or(STORAGE)?;
-            let manifest =
-                chapter_images::manifest_in(&tx, id, index, &chapter.text)?.ok_or(STORAGE)?;
-            for page in manifest.images {
-                let png =
-                    chapter_images::page_in(&tx, id, index, page.sequence, &manifest.revision)?;
-                if page.bytes as usize != png.len()
-                    || !matches!(cover_media(&png), Some(("png", _)))
-                {
-                    return Err(STORAGE.into());
-                }
-                staged.push(index as usize, &page, &png)?;
-            }
-        }
-        pictures = Some(staged);
-    }
+    let pages = ordinals.into_iter().map(|index| (index, index as usize));
+    let pictures = stage_epub_images(&tx, db, id, &book, pages)?;
     tx.commit().map_err(db_error)?;
     Ok(epub::Publication { book, pictures })
+}
+
+/// Fetch by library ordinal, but store by position in the exported spine.
+fn stage_epub_images(
+    conn: &rusqlite::Connection,
+    db: &str,
+    id: u32,
+    book: &Manuscript,
+    pages: impl ExactSizeIterator<Item = (u32, usize)>,
+) -> Result<Option<epub::Pictures>, String> {
+    use super::{chapter_images, collection_page::STORAGE, cover::cover_media};
+    if pages.len() == 0 {
+        return Ok(None);
+    }
+    let parent = Path::new(db).parent().ok_or("transfer.storage")?;
+    let file = tempfile::tempfile_in(parent).map_err(|_| "transfer.storage")?;
+    let mut staged = epub::Pictures::new(file);
+    for (index, spine) in pages {
+        let chapter = book.chapters.get(spine).ok_or(STORAGE)?;
+        let manifest =
+            chapter_images::manifest_in(conn, id, index, &chapter.text)?.ok_or(STORAGE)?;
+        for page in manifest.images {
+            let png = chapter_images::page_in(conn, id, index, page.sequence, &manifest.revision)?;
+            if page.bytes as usize != png.len() || !matches!(cover_media(&png), Some(("png", _))) {
+                return Err(STORAGE.into());
+            }
+            staged.push(spine, &page, &png)?;
+        }
+    }
+    Ok(Some(staged))
 }
 
 /// Release the SQLite read snapshot before encoding the document.
