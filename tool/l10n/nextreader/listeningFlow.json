@@ -1,4 +1,16 @@
 {
+  "listeningFlow.previousEpisode": {
+    "en": "Previous episode",
+    "es": "Episodio anterior",
+    "fa": "قسمت قبلی",
+    "ar": "الحلقة السابقة"
+  },
+  "listeningFlow.nextEpisode": {
+    "en": "Next episode",
+    "es": "Siguiente episodio",
+    "fa": "قسمت بعدی",
+    "ar": "الحلقة التالية"
+  },
   "listeningFlow.originalOnly": {
     "en": "The translation is incomplete. Only subtitles and timing will be saved.",
     "es": "La traducción está incompleta. Solo se guardarán los subtítulos y la sincronización.",

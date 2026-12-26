@@ -1,6 +1,10 @@
 part of 'app_strings.dart';
 
 extension ListeningFlowStrings on AppStrings {
+  String get listeningPreviousEpisode =>
+      _text('listeningFlow.previousEpisode', 'Previous episode');
+  String get listeningNextEpisode =>
+      _text('listeningFlow.nextEpisode', 'Next episode');
   String get personalCaptionsOriginalOnly => _text(
     'listeningFlow.originalOnly',
     'The translation is incomplete. Only subtitles and timing will be saved.',

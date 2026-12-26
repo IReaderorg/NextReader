@@ -106,6 +106,9 @@ video::cue {font-family:system-ui,sans-serif;background:rgba(0,0,0,.76);color:wh
 #tools {background:var(--bg);flex:none;max-height:max(112px,42vh);overflow:auto}
 nav {max-width:1024px;margin:auto;padding:0 12px 8px;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
 #timeline {flex:1 0 100%;display:flex;align-items:center;gap:12px;min-width:0;min-height:48px}
+#episodeAction {flex:1 0 100%;min-width:0;text-align:center}
+#nextEpisode {max-width:100%;padding:8px 18px}
+#nextEpisode span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #time,#end {font-size:.8rem;font-variant-numeric:tabular-nums;color:var(--detail)}
 #time,#end,#live {flex:none}
 #live {color:var(--primary);font-weight:550;margin-inline:auto}
@@ -169,6 +172,12 @@ input[type=range] {margin:0;min-width:48px;height:48px;accent-color:var(--primar
 </div>
 <footer id="tools" ${local ? 'hidden' : ''}>
 <nav aria-label="$title">
+  <div id="episodeAction" aria-live="polite" aria-atomic="true" hidden>
+    <button id="nextEpisode" type="button" class="primary">
+      <span dir="auto"></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14l11-7zM17 5h2v14h-2z"/></svg>
+    </button>
+  </div>
   <div id="timeline" dir="ltr">
     <span id="time" aria-hidden="true">00:00</span>
     <input id="position" type="range" min="0" max="0" value="0" disabled
@@ -248,6 +257,9 @@ const _mediaScript = r'''
   const speed = byId('speed');
   const scrub = byId('position');
   const toggle = byId('toggle');
+  const episodeAction = byId('episodeAction');
+  const nextEpisode = byId('nextEpisode');
+  let nextEpisodeLabel = '';
   const mute = byId('mute');
   const volume = byId('volume');
   const remote = document.body.dataset.stream;
@@ -343,6 +355,30 @@ const _mediaScript = r'''
     button.title = text;
     button.setAttribute('aria-label', text);
   }
+  function canAdvanceEpisode() {
+    return nextEpisodeLabel && remote && playback && !playback.live && !files.length &&
+      current && video.currentSrc === current && video.ended && !video.seeking &&
+      !video.error && byId('notice').hidden && !resume && !pending && !restoreTrack &&
+      !busy && interactive && onStage && !document.hidden;
+  }
+  function updateEpisode() {
+    const show = !!canAdvanceEpisode();
+    if (show === !episodeAction.hidden) return;
+    if (!show && document.activeElement === nextEpisode && interactive && onStage) {
+      (toggle.disabled ? video : toggle).focus({preventScroll:true});
+    }
+    episodeAction.hidden = !show;
+    if (show && !byId('tools').contains(document.activeElement)) {
+      byId('tools').scrollTop = 0;
+    }
+  }
+  nextEpisode.onclick = () => {
+    if (canAdvanceEpisode()) notify('action', 'nextEpisode');
+  };
+  for (const event of ['play','ended','seeking','seeked','emptied','error']) {
+    video.addEventListener(event, updateEpisode);
+  }
+  document.addEventListener('visibilitychange', updateEpisode);
   function transport() {
     const paused = video.paused || video.ended;
     label(toggle, video.ended ? toggle.dataset.replay :
@@ -766,6 +802,13 @@ const _mediaScript = r'''
         interactive = value.active === true;
         onStage = value.onStage === true;
         busy = value.busy === true;
+        const episodeLabel = typeof value.nextEpisodeLabel === 'string'
+          ? value.nextEpisodeLabel.trim() : '';
+        if (nextEpisodeLabel !== episodeLabel) {
+          nextEpisodeLabel = episodeLabel;
+          nextEpisode.querySelector('span').textContent = episodeLabel;
+          nextEpisode.title = episodeLabel;
+        }
         document.body.inert = !interactive;
         if (!interactive || !onStage) cancelDrag();
         if (value.theater && byId('collapse').hidden) byId('tools').scrollTop = 0;
@@ -919,6 +962,7 @@ const _mediaScript = r'''
 
   function alertUser(tooMany) {
     byId('notice').hidden = false;
+    updateEpisode();
     byId('limit').hidden = !tooMany;
     byId('format').hidden = tooMany;
     byId('retry').hidden = tooMany || !current;
@@ -946,6 +990,7 @@ const _mediaScript = r'''
     toggle.disabled = changing;
     fullscreen.disabled = changing || playback?.seekable === false;
     byId('stage').setAttribute('aria-busy', String(changing));
+    updateEpisode();
   }
 
   let accepted = null;

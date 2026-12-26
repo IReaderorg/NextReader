@@ -2048,6 +2048,8 @@
   "listeningExtra.removeChapterHint": "Other chapters that use matching phrases in this voice may also lose those clips.",
   "listeningExtra.chapterChanged": "The saved audio changed. Review the current clips and try again.",
   "listeningExtra.totalCache": "All saved audio · {0} KiB",
+  "listeningFlow.previousEpisode": "Previous episode",
+  "listeningFlow.nextEpisode": "Next episode",
   "listeningFlow.originalOnly": "The translation is incomplete. Only subtitles and timing will be saved.",
   "listeningFlow.selectionChanged": "The selection changed. Review it before saving again.",
   "listeningFlow.replacementFailed": "The new translation could not be applied. Your previous subtitles are still available.",

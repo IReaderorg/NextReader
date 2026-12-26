@@ -8,7 +8,10 @@ import '../../../l10n/app_strings.dart';
 import '../../sources/domain/source_video.dart';
 import '../../security/security_controller.dart';
 
-enum PlayerAction { quality, timeline, storyboard, share, reload, autoRefresh, backup, save }
+enum PlayerAction {
+  previousEpisode, episodes, nextEpisode,
+  quality, timeline, storyboard, share, reload, autoRefresh, backup, save,
+}
 
 class PlayerActions extends StatelessWidget {
   const PlayerActions({
@@ -21,6 +24,7 @@ class PlayerActions extends StatelessWidget {
     required this.hasChapters,
     required this.hasPreview,
     required this.hasTranscript,
+    this.episodes,
   });
 
   final PlaybackEdition? edition;
@@ -31,6 +35,7 @@ class PlayerActions extends StatelessWidget {
   final bool hasChapters;
   final bool hasPreview;
   final bool hasTranscript;
+  final ({String? previous, String current, String? next})? episodes;
 
   @override
   Widget build(BuildContext context) {
@@ -49,6 +54,21 @@ class PlayerActions extends StatelessWidget {
       children: [
         Text(s.videoRemoteControls, style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: Space.lg),
+        if (episodes case final series?) ...[
+          SettingsGroup(
+            children: [
+              tile(PlayerAction.episodes, Icons.format_list_numbered_rounded,
+                  s.videoEpisodes, subtitle: Text(series.current)),
+              if (series.previous case final previous?)
+                tile(PlayerAction.previousEpisode, Icons.skip_previous_rounded,
+                    s.listeningPreviousEpisode, subtitle: Text(previous)),
+              if (series.next case final next?)
+                tile(PlayerAction.nextEpisode, Icons.skip_next_rounded,
+                    s.listeningNextEpisode, subtitle: Text(next)),
+            ],
+          ),
+          const SizedBox(height: Space.md),
+        ],
         SettingsGroup(
           children: [
             if (edition != null && multiple)

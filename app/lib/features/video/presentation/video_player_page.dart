@@ -70,10 +70,17 @@ Future<void> showOfflineMedia(
   );
 }
 
+typedef VideoEpisodeLinks = ({
+  PlaybackEpisode current,
+  PlaybackEpisode? previous,
+  PlaybackEpisode? next,
+});
+
 class VideoPlayerPage extends StatefulWidget {
   const VideoPlayerPage.local({super.key})
     : title = null,
       episode = null,
+      episodeLinks = null,
       offlineSubtitle = null,
       edition = null,
       editions = const [],
@@ -89,6 +96,7 @@ class VideoPlayerPage extends StatefulWidget {
     required PlaybackLease lease,
   }) : title = title,
        episode = null,
+       episodeLinks = null,
        edition = null,
        editions = const [],
        switchEdition = null,
@@ -100,6 +108,7 @@ class VideoPlayerPage extends StatefulWidget {
     super.key,
     required String title,
     this.episode,
+    this.episodeLinks,
     required PlaybackEdition edition,
     required this.editions,
     required this.switchEdition,
@@ -113,6 +122,7 @@ class VideoPlayerPage extends StatefulWidget {
 
   final String? title;
   final OfflineEpisode? episode;
+  final VideoEpisodeLinks? episodeLinks;
   final String? offlineSubtitle;
   final PlaybackEdition? edition;
   final List<PlaybackEdition> editions;
@@ -198,6 +208,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
         unawaited(_subtitles());
       case 'options' when _theater && _selected && _hasOptions && _foreground:
         unawaited(_actions());
+      case 'nextEpisode' when _selected && _foreground:
+        unawaited(_returnToEpisode(_episodeLinks?.next));
       case 'trackFailed' when _foreground:
         notify(context, context.l10n.videoUnavailable);
     }
@@ -294,6 +306,56 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
 
   void _remember(int positionMs, int durationMs, bool ended) {
     if (_canRemember) _progress?.sample(positionMs, durationMs, ended);
+  }
+
+  VideoEpisodeLinks? get _episodeLinks =>
+      _edition?.live == false && _edition?.replay == false && !_leaving &&
+          !_retired && !_sealed && !_unavailable
+      ? widget.episodeLinks
+      : null;
+
+  String _episodeLabel(AppStrings labels, PlaybackEpisode episode) {
+    final number = videoEpisodeNumber(labels, episode.season, episode.episode);
+    final title = episode.title.trim();
+    if (title.isEmpty) return number ?? widget.title ?? labels.videoEpisodes;
+    return number == null || title == number ? title : labels.readerOptionValue(number, title);
+  }
+
+  Future<void> _returnToEpisode(PlaybackEpisode? target) async {
+    final lease = _lease;
+    if (target == null || lease == null || _episodeLinks == null || !_foreground) return;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    final private = _incognito;
+    _renewal?.cancel();
+    setState(() => _leaving = true);
+    // Keep the active decoder mounted through the final checkpoint. This
+    // lease can differ from the original one after a quality change.
+    unawaited(_controls.pause().catchError((Object _) {}));
+    try {
+      await lease.close();
+    } catch (_) {
+      if (!mounted) return;
+      if (ModalRoute.isCurrentOf(context) == true) {
+        if (!_sealed && !identical(lease, widget.lease)) {
+          notify(context, context.l10n.videoUnavailable);
+        }
+        Navigator.of(context).pop();
+      } else {
+        setState(() => _retired = true);
+      }
+      return;
+    }
+    if (!mounted) return;
+    if (ModalRoute.isCurrentOf(context) != true) {
+      setState(() => _retired = true);
+      return;
+    }
+    final valid = !_sealed && !_retired && !_unavailable && private == _incognito &&
+        identical(security, SecurityScope.maybeOf(context)) &&
+        session == security?.coverSession && security?.sealed != true &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    Navigator.of(context).pop<String>(valid ? target.key : null);
   }
 
   void _retryPosition() {
@@ -467,8 +529,17 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
   Future<void> _actions() async {
     if (!_foreground) return;
     final edition = _edition;
+    final links = _episodeLinks;
+    final labels = context.l10n;
+    String? label(PlaybackEpisode? item) =>
+        item == null ? null : _episodeLabel(labels, item);
     final option = await _panel<PlayerAction>(
       PlayerActions(
+        episodes: links == null ? null : (
+          previous: label(links.previous),
+          current: _episodeLabel(labels, links.current),
+          next: label(links.next),
+        ),
         edition: edition,
         backup: _backup,
         multiple: _hasAlternatives,
@@ -484,6 +555,12 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
       return;
     }
     switch (option) {
+      case PlayerAction.episodes:
+        return _returnToEpisode(links?.current);
+      case PlayerAction.previousEpisode:
+        return _returnToEpisode(links?.previous);
+      case PlayerAction.nextEpisode:
+        return _returnToEpisode(links?.next);
       case PlayerAction.quality:
         await _quality();
       case PlayerAction.timeline:
@@ -876,6 +953,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
         (_hasOptions || widget.lease == null) &&
         _selected && !unavailable && !_leaving;
     final drain = _offline && !unavailable && _selected && _progress != null;
+    final nextEpisode = _episodeLinks?.next;
     return PopScope(
       canPop: !wide && !drain,
       onPopInvokedWithResult: (popped, _) {
@@ -1014,6 +1092,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
               else
                 VideoSurface(
                   address: _lease?.address,
+                  nextEpisodeLabel: nextEpisode == null ? null : s.readerOptionValue(
+                    s.listeningNextEpisode, _episodeLabel(s, nextEpisode),
+                  ),
                   theater: wide,
                   hasOptions: _hasOptions,
                   hasCaptions: _showingCaptions,

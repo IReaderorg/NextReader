@@ -294,6 +294,7 @@ class VideoSurface extends StatefulWidget {
     this.onProgress,
     this.theater = false,
     this.hasOptions = false,
+    this.nextEpisodeLabel,
     this.hasCaptions = false,
     this.busy = false,
     this.onAction,
@@ -312,6 +313,7 @@ class VideoSurface extends StatefulWidget {
   final void Function(int positionMs, int durationMs, bool ended)? onProgress;
   final bool theater;
   final bool hasOptions;
+  final String? nextEpisodeLabel;
   final bool hasCaptions;
   final bool busy;
   final ValueChanged<String>? onAction;
@@ -402,6 +404,8 @@ class _VideoSurfaceState extends State<VideoSurface>
     unawaited(widget.controls._command('view', {
       'theater': widget.theater,
       'options': widget.hasOptions,
+      'nextEpisodeLabel': widget.live || widget.onAction == null
+          ? null : widget.nextEpisodeLabel,
       'captions': widget.hasCaptions,
       'busy': widget.busy,
       'active': _interactive,
@@ -414,6 +418,8 @@ class _VideoSurfaceState extends State<VideoSurface>
   void didUpdateWidget(VideoSurface oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.theater != oldWidget.theater || widget.hasOptions != oldWidget.hasOptions ||
+        widget.nextEpisodeLabel != oldWidget.nextEpisodeLabel ||
+        (widget.onAction == null) != (oldWidget.onAction == null) ||
         widget.hasCaptions != oldWidget.hasCaptions || widget.busy != oldWidget.busy ||
         widget.onProgress != oldWidget.onProgress || widget.seekable != oldWidget.seekable ||
         widget.live != oldWidget.live) {
@@ -478,6 +484,8 @@ class _VideoSurfaceState extends State<VideoSurface>
       if (widget.address != null) widget.onItem();
     },
     onAction: (action) {
+      if (action == 'nextEpisode' && (widget.live || widget.busy ||
+          widget.nextEpisodeLabel?.trim().isNotEmpty != true)) return;
       if (mounted && !_background && _onStage && _interactive) {
         widget.onAction?.call(action);
       }

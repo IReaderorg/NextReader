@@ -2048,6 +2048,8 @@
   "listeningExtra.removeChapterHint": "Otros capítulos con las mismas frases y la misma voz también pueden perder estos fragmentos.",
   "listeningExtra.chapterChanged": "El audio guardado ha cambiado. Revisa los fragmentos actuales e inténtalo de nuevo.",
   "listeningExtra.totalCache": "Todo el audio guardado · {0} KiB",
+  "listeningFlow.previousEpisode": "Episodio anterior",
+  "listeningFlow.nextEpisode": "Siguiente episodio",
   "listeningFlow.originalOnly": "La traducción está incompleta. Solo se guardarán los subtítulos y la sincronización.",
   "listeningFlow.selectionChanged": "La selección ha cambiado. Revísala antes de volver a guardar.",
   "listeningFlow.replacementFailed": "No se pudo aplicar la nueva traducción. Los subtítulos anteriores siguen disponibles.",

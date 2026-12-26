@@ -2079,6 +2079,8 @@
   "listeningExtra.removeChapterHint": "قد تفقد فصول أخرى تستخدم العبارات نفسها بهذا الصوت هذه المقاطع أيضًا.",
   "listeningExtra.chapterChanged": "تغيّر الصوت المحفوظ. راجع المقاطع الحالية وأعد المحاولة.",
   "listeningExtra.totalCache": "إجمالي الصوت المحفوظ · {0} KiB",
+  "listeningFlow.previousEpisode": "الحلقة السابقة",
+  "listeningFlow.nextEpisode": "الحلقة التالية",
   "listeningFlow.originalOnly": "الترجمة غير مكتملة. سيُحفظ نص الترجمة الأصلي والتوقيت فقط.",
   "listeningFlow.selectionChanged": "تغيّر الاختيار. راجعه قبل الحفظ مجددًا.",
   "listeningFlow.replacementFailed": "تعذّر تطبيق الترجمة الجديدة. لا تزال الترجمة السابقة متاحة.",

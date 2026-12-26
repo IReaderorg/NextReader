@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/chapter_list.dart';
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
@@ -172,6 +173,49 @@ class _VideoChoices extends StatefulWidget {
 }
 
 class _VideoChoicesState extends State<_VideoChoices> {
+  final _episodeScroll = ScrollController(keepScrollOffset: false);
+  final _episodeFocus = FocusNode();
+  final _headerKey = GlobalKey();
+  int _revealId = 0;
+  int? _anchor;
+  String? _revealedKey;
+
+  void _revealEpisode(int original) {
+    if (!_canOpen || !_authorized || original < 0 || original >= _episodes.length) {
+      return;
+    }
+    final row = _episodes[original];
+    if (_guide || row.broadcast != null || row.choices.isEmpty) return;
+    final request = ++_revealId;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      if (_season != null && _season != row.season) {
+        _season = null;
+        _filter();
+      }
+      if (_matches != null && !_matches!.contains(original)) {
+        _search.clear();
+        _filter();
+      }
+      // Row zero is the picker header. The two slivers can lay out the
+      // requested episode first without measuring any preceding editions.
+      _anchor = (_matches?.indexOf(original) ?? original) + 1;
+      _revealedKey = row.key;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || request != _revealId || !_canOpen || !_authorized ||
+          _busy || _episodeFocus.context == null || !_episodeFocus.canRequestFocus) {
+        return;
+      }
+      _episodeFocus.requestFocus();
+    });
+  }
+
+  void _refilterPicker() {
+    _anchor = null;
+    _filter();
+  }
+
   late List<PlaybackEpisode> _episodes = widget.selection.episodes;
   final _search = TextEditingController();
   final _resolved = <String, List<PlaybackEdition>>{};
@@ -303,6 +347,8 @@ class _VideoChoicesState extends State<_VideoChoices> {
 
   @override
   void dispose() {
+    _episodeScroll.dispose();
+    _episodeFocus.dispose();
     _search.dispose();
     _schedule?.cancel();
     _cancelResolution();
@@ -443,6 +489,46 @@ class _VideoChoicesState extends State<_VideoChoices> {
     }
   }
 
+  // Only link consecutive numbers from the same unambiguous season. The
+  // source list may be filtered, reverse ordered, or missing episodes.
+  VideoEpisodeLinks? _episodeLinks(PlaybackEpisode current, PlaybackEdition edition) {
+    if (_guide || edition.live || edition.replay || _episodes.length < 2 ||
+        current.key.isEmpty) return null;
+    final number = current.episode;
+    final keys = <String>{};
+    final now = DateTime.now();
+    var listed = false, another = false, ambiguous = false;
+    var previousCount = 0, nextCount = 0;
+    PlaybackEpisode? previous, next;
+    for (final row in _episodes) {
+      if (row.key.isEmpty || !keys.add(row.key)) return null;
+      if (row.key == current.key) {
+        listed = true;
+        continue;
+      }
+      final available = row.choices.any((item) =>
+          !item.live && !item.replay && (item.expiresAt?.isAfter(now) ?? true));
+      another |= available;
+      if (number == null || row.season != current.season) continue;
+      if (row.episode == number) ambiguous = true;
+      if (row.episode == number - 1) {
+        previousCount++;
+        if (available) previous = row;
+      }
+      if (row.episode == number + 1) {
+        nextCount++;
+        if (available) next = row;
+      }
+    }
+    if (!listed || !another) return null;
+    final numbered = !ambiguous && (current.season != null || _seasons.isEmpty);
+    return (
+      current: current,
+      previous: numbered && previousCount == 1 ? previous : null,
+      next: numbered && nextCount == 1 ? next : null,
+    );
+  }
+
   Future<void> _play(PlaybackEpisode episode, PlaybackEdition choice) async {
     if (_busy || !_canOpen) return;
     if (!_authorized) {
@@ -451,6 +537,11 @@ class _VideoChoicesState extends State<_VideoChoices> {
     }
     final selection = widget.selection;
     final backend = selection.backend;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    bool currentSession() => _canOpen &&
+        identical(security, SecurityScope.maybeOf(context)) &&
+        session == security?.coverSession;
     if (choice.deferred && backend is VideoOptionSource) {
       _expand(backend, choice);
       return;
@@ -471,7 +562,7 @@ class _VideoChoicesState extends State<_VideoChoices> {
         if (mounted) setState(() => _busy = false);
       }
     }
-    if (!_canOpen || !_authorized) return;
+    if (!currentSession() || !_authorized) return;
     final s = context.l10n;
     final approved = await confirmReaderAction(
       context,
@@ -479,7 +570,7 @@ class _VideoChoicesState extends State<_VideoChoices> {
       s.videoConsent(choice.host),
       action: s.play,
     );
-    if (!approved || !_canOpen || _busy) {
+    if (!approved || !currentSession() || _busy) {
       if (mounted) _refreshIfDue();
       return;
     }
@@ -492,6 +583,7 @@ class _VideoChoicesState extends State<_VideoChoices> {
       _busy = true;
     });
     PlaybackLease? lease;
+    String? reveal;
     try {
       final current = await selection.backend.playVideo(
         selection.source,
@@ -500,15 +592,16 @@ class _VideoChoicesState extends State<_VideoChoices> {
         consent: approved,
       );
       lease = current;
-      if (!_canOpen) return;
+      if (!currentSession()) return;
       if (!_authorized) {
         setState(() => _issue = PlaybackIssue.permission);
         return;
       }
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute(
+      final links = _episodeLinks(episode, choice);
+      final player = MaterialPageRoute<String>(
           builder: (_) => VideoPlayerPage.source(
             title: episode.title.isEmpty ? selection.book.title : episode.title,
+            episodeLinks: links,
             episode: selection.book.title.trim().isEmpty
                 ? null
                 : (
@@ -549,18 +642,29 @@ class _VideoChoicesState extends State<_VideoChoices> {
               );
             },
           ),
-        ),
       );
+      final key = await Navigator.of(context).push<String>(player);
+      if (key != null && links != null &&
+          (key == links.current.key || key == links.previous?.key || key == links.next?.key)) {
+        await player.completed;
+        reveal = key;
+      }
     } catch (error) {
       _failed(error);
     } finally {
       try {
         await lease?.close();
       } catch (error) {
+        reveal = null;
         _failed(error);
       }
       if (mounted) {
         setState(() => _busy = false);
+        if (reveal != null && currentSession() && _authorized &&
+            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+          final original = _episodes.indexWhere((row) => row.key == reveal);
+          if (original >= 0) _revealEpisode(original);
+        }
         _refreshIfDue();
       }
     }
@@ -570,6 +674,7 @@ class _VideoChoicesState extends State<_VideoChoices> {
     final s = context.l10n;
     final theme = Theme.of(context);
     return Padding(
+      key: _headerKey,
       padding: const EdgeInsets.only(bottom: Space.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -588,7 +693,7 @@ class _VideoChoicesState extends State<_VideoChoices> {
               controller: _search,
               maxLength: 100,
               textInputAction: TextInputAction.search,
-              onChanged: (_) => setState(_filter),
+              onChanged: (_) => setState(_refilterPicker),
               onTapOutside: (_) => FocusScope.of(context).unfocus(),
               decoration: InputDecoration(
                 isDense: true,
@@ -602,7 +707,7 @@ class _VideoChoicesState extends State<_VideoChoices> {
                         icon: const Icon(Icons.close_rounded),
                         onPressed: () {
                           _search.clear();
-                          setState(_filter);
+                          setState(_refilterPicker);
                         },
                       ),
               ),
@@ -626,7 +731,7 @@ class _VideoChoicesState extends State<_VideoChoices> {
                       selected: _season == number,
                       onSelected: (selected) => setState(() {
                         _season = selected ? number : null;
-                        _filter();
+                        _refilterPicker();
                       }),
                     ),
                   );
@@ -641,7 +746,7 @@ class _VideoChoicesState extends State<_VideoChoices> {
                 onPressed: () => setState(() {
                   _search.clear();
                   _season = null;
-                  _filter();
+                  _refilterPicker();
                 }),
                 child: Text(s.clearFilters),
               ),
@@ -656,6 +761,8 @@ class _VideoChoicesState extends State<_VideoChoices> {
     final s = context.l10n;
     final theme = Theme.of(context);
     return ListTile(
+      focusNode: row.key == _revealedKey && row.choices.first.id == item.id
+          ? _episodeFocus : null,
       leading: Icon(
         item.audioOnly ? Icons.headphones_rounded : Icons.play_circle_filled_rounded,
         color: _busy ? theme.disabledColor : theme.colorScheme.primary,
@@ -751,11 +858,21 @@ class _VideoChoicesState extends State<_VideoChoices> {
                   )
                 else
                   Expanded(
-                    child: ListView.builder(
-                      padding: const EdgeInsets.all(Space.lg),
-                      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                      itemCount: (_matches?.length ?? _episodes.length) + 1,
-                      itemBuilder: (context, index) {
+                    child: NotificationListener<ScrollStartNotification>(
+                      onNotification: (event) {
+                        if (event.depth == 0 && event.dragDetails != null) {
+                          FocusScope.of(context).unfocus();
+                        }
+                        return false;
+                      },
+                      child: ChapterList(
+                        key: ValueKey(_revealId),
+                        controller: _episodeScroll,
+                        anchor: _anchor,
+                        anchorPosition: 0,
+                        padding: const EdgeInsets.all(Space.lg),
+                        count: (_matches?.length ?? _episodes.length) + 1,
+                        row: (context, index) {
                         if (index == 0) return _pickerHeader(context);
                         final original = _matches?[index - 1] ?? index - 1;
                         final row = _episodeAt(original);
@@ -777,8 +894,10 @@ class _VideoChoicesState extends State<_VideoChoices> {
                                 )
                               else if (_episodes.length > 1)
                                 ExpansionTile(
-                                  key: PageStorageKey(row.key),
-                                  initiallyExpanded: index == 1,
+                                  key: row.key == _revealedKey
+                                      ? PageStorageKey((row.key, _revealId))
+                                      : PageStorageKey(row.key),
+                                  initiallyExpanded: row.key == _revealedKey || index == 1,
                                   shape: const Border(),
                                   title: Text(
                                     row.title.isEmpty
@@ -799,7 +918,8 @@ class _VideoChoicesState extends State<_VideoChoices> {
                             ],
                           ),
                         );
-                      },
+                        },
+                      ),
                     ),
                   ),
               ],
