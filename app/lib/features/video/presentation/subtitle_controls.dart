@@ -23,6 +23,8 @@ part 'subtitle_options.dart';
 enum _Problem { local, remote, translation, translationLimit, replacement, personal }
 enum _CaptionMode { original, translated, bilingual }
 
+typedef _PickedOriginal = ({List<SubtitleCue> cues, int delay});
+
 // One bounded set of lines for one cue list. The original timing and current
 // playback position belong to the track, not to a translation attempt.
 final class _CaptionTranslation {
@@ -71,6 +73,9 @@ class SubtitleControls extends ChangeNotifier {
   // An absent provider index alone does not establish that the user picked
   // this track. Only a file pick or our own saved copy can ever be persisted.
   bool _picked = false;
+  // Keep just the last explicitly picked original for this media item. Never
+  // carry translation sessions, saved-file permissions or provider tracks.
+  _PickedOriginal? _lastPicked;
   String? _restored;
   static const _batchSize = 12;
   static const _textBudget = 2 * 1024 * 1024;
@@ -92,19 +97,19 @@ class SubtitleControls extends ChangeNotifier {
   final translationBatch = ValueNotifier<int?>(null);
 
   String? translationAt(int index) {
-    if (!_showTranslation || index < 0 || index >= _cues.length) return null;
+    if (!visible || !_showTranslation || index < 0 || index >= _cues.length) return null;
     final lines = _translated[index ~/ _batchSize];
     return lines == null ? null : lines[index % _batchSize];
   }
 
-  bool get bilingual => _showTranslation && _bilingual;
+  bool get bilingual => visible && _showTranslation && _bilingual;
 
   ({bool translated, bool bilingual}) get transcriptLayout =>
-      (translated: _showTranslation, bilingual: bilingual);
+      (translated: visible && _showTranslation, bilingual: bilingual);
 
   ({int start, int end})? get changedCues {
     final batch = translationBatch.value;
-    if (batch == null || !_showTranslation) return null;
+    if (batch == null || !visible || !_showTranslation) return null;
     final start = batch * _batchSize;
     return (start: start, end: start + (_translated[batch]?.length ?? 0));
   }
@@ -180,6 +185,12 @@ class SubtitleControls extends ChangeNotifier {
     }
   }
 
+  void privacyChanged() {
+    _lastPicked = null;
+    _pending = _previous = null;
+    pauseTranslation();
+  }
+
   void reset({bool clear = true}) {
     ++_revision;
     ++_loadId;
@@ -192,6 +203,7 @@ class SubtitleControls extends ChangeNotifier {
     _sourceIndex = null;
     _alternativeName = null;
     _picked = false;
+    _lastPicked = null;
     _restored = null;
     _problem = null;
     _visible = _working = _sending = false;
@@ -252,7 +264,7 @@ class SubtitleControls extends ChangeNotifier {
 
   void _update() => unawaited(_sendDisplay());
 
-  Future<bool> _sendDisplay({int? restoreDelay}) async {
+  Future<bool> _sendDisplay({int? restoreDelay, VoidCallback? rollback}) async {
     final request = ++_displayId;
     final revision = _revision;
     notifyListeners();
@@ -262,6 +274,7 @@ class SubtitleControls extends ChangeNotifier {
     } catch (_) {
       if (!_current(revision) || request != _displayId) return false;
       if (restoreDelay != null) _delay = restoreDelay;
+      rollback?.call();
       _problem = _Problem.remote;
       notifyListeners();
       return false;
@@ -275,26 +288,36 @@ class SubtitleControls extends ChangeNotifier {
     String? alternativeName,
     Future<List<SubtitleCue>?> Function()? alternative,
     ({PersonalCaptions captions, String revision})? personal,
+    _PickedOriginal? original,
+    bool Function()? selecting,
     bool Function()? allowed,
   }) async {
     if (_working || _applyingTranslation || _disposed ||
-        !_view.ready || allowed?.call() == false) return;
+        !_view.ready || allowed?.call() == false || selecting?.call() == false ||
+        original != null && !identical(original.cues, _lastPicked?.cues)) return;
     if (alternative == null && index != null && _sourceIndex == index && _cues.isNotEmpty) {
-      _problem = null;
-      _visible = true;
-      _update();
+      _setDisplay(true);
       return;
     }
     final request = ++_loadId;
     bool owns() => !_disposed && request == _loadId;
-    bool current() => owns() && allowed?.call() != false;
+    // Once the last chunk is sent the decoder may already have swapped.
+    // Closing a picker then must not leave the old Dart track attached.
+    bool current() => owns() && allowed?.call() != false &&
+        (_sending || selecting?.call() != false);
     _working = true;
+    // Stop additional paid batches before opening the picker. A cancelled
+    // selection keeps accepted lines and can only resume by explicit review.
+    pauseTranslation();
     _problem = null;
     notifyListeners();
     try {
       final List<SubtitleCue>? rows;
       var picked = false;
-      if (personal != null) {
+      if (original != null) {
+        rows = original.cues;
+        picked = true;
+      } else if (personal != null) {
         rows = personal.captions.cues;
       } else if (alternative != null) {
         rows = await alternative();
@@ -310,15 +333,11 @@ class SubtitleControls extends ChangeNotifier {
       }
       if (!current() || rows == null) return;
       if (rows.isEmpty) throw StateError('video.emptyTrack');
-      // Selecting a file can be cancelled or return a malformed track. Keep
-      // the previous subtitles and any translation running until accepted.
       // Do not hand a full-length film's cue list to a WebView in one call.
       for (var start = 0; start < rows.length; start += 96) {
         if (!current()) return;
         final stop = (start + 96).clamp(0, rows.length);
         if (stop == rows.length) {
-          // Until the swap, even a failed staging chunk should leave the
-          // current track's approved translation running.
           _sending = true;
           ++_revision;
           _stop();
@@ -338,6 +357,11 @@ class SubtitleControls extends ChangeNotifier {
       }
       // The decoder swaps only on the last chunk. Keep its previous track,
       // timing and any cached translations usable if staging failed.
+      if (picked) {
+        _lastPicked = null;
+      } else if (_picked) {
+        _lastPicked = (cues: _cues, delay: _delay);
+      }
       _cues = rows;
       _sourceIndex = index;
       _alternativeName = alternativeName;
@@ -345,12 +369,19 @@ class SubtitleControls extends ChangeNotifier {
       _restored = personal?.revision;
       _visible = true;
       _forgetTranslation();
-      _delay = personal?.captions.delayMs ?? 0;
+      _delay = original?.delay ?? personal?.captions.delayMs ?? 0;
       _focused = (_incomingFocus ?? 0).clamp(0, rows.length - 1);
       focused.value = _focused;
-      if (personal != null) {
-        await _display();
-        if (personal.captions.translated.isNotEmpty && current()) {
+      if (personal != null || _delay != 0) {
+        try {
+          await _display();
+        } catch (_) {
+          // A new decoder track always starts unshifted. Keep its controls
+          // usable for a retry if the saved delay couldn't be applied.
+          if (owns()) _delay = 0;
+          rethrow;
+        }
+        if (personal != null && personal.captions.translated.isNotEmpty && current()) {
           await _restoreTranslation(personal.captions, current);
         }
         if (current()) {
@@ -413,11 +444,26 @@ class SubtitleControls extends ChangeNotifier {
     }
   }
 
-  void _disableTranslation() {
-    _stop();
-    _showTranslation = false;
+  void _setDisplay(bool show, {_CaptionMode? mode}) {
+    if (_disposed || _working || _applyingTranslation || !_view.ready) return;
+    final visibleBefore = _visible;
+    final translatedBefore = _showTranslation;
+    final bothBefore = _bilingual;
+    if (!show || mode == _CaptionMode.original) _stop();
+    _visible = show;
+    // Off hides the track without changing the last usable language mode.
+    if (mode != null) {
+      _showTranslation = mode != _CaptionMode.original;
+      if (_showTranslation) _bilingual = mode == _CaptionMode.bilingual;
+    } else if (!show && _completed == 0) {
+      _showTranslation = false;
+    }
     _problem = null;
-    _update();
+    unawaited(_sendDisplay(rollback: () {
+      _visible = visibleBefore;
+      _showTranslation = translatedBefore && (_completed > 0 || _session != null);
+      _bilingual = bothBefore;
+    }));
   }
 
   _CaptionMode get _mode => !_showTranslation
@@ -426,11 +472,8 @@ class SubtitleControls extends ChangeNotifier {
 
   void _selectMode(BuildContext context, _CaptionMode mode) {
     if (_working || _applyingTranslation || _disposed || _cues.isEmpty || mode == _mode) return;
-    if (mode == _CaptionMode.original) {
-      _disableTranslation();
-    } else if (_showTranslation) {
-      _bilingual = mode == _CaptionMode.bilingual;
-      _update();
+    if (mode == _CaptionMode.original || _showTranslation) {
+      _setDisplay(true, mode: mode);
     } else {
       unawaited(_translate(context, both: mode == _CaptionMode.bilingual));
     }
@@ -502,10 +545,8 @@ class SubtitleControls extends ChangeNotifier {
     if (!review && _completed > 0 && _target != null) {
       // Showing previously translated lines is local, even after an
       // interrupted batch. Only an explicit retry can request more.
-      _problem = null;
-      _bilingual = both ?? _bilingual;
-      _showTranslation = _visible = true;
-      _update();
+      _setDisplay(true, mode: (both ?? _bilingual)
+          ? _CaptionMode.bilingual : _CaptionMode.translated);
       return;
     }
     final revision = _revision;
@@ -669,6 +710,7 @@ class SubtitlePanel extends StatefulWidget {
     this.showAlternatives = false,
     this.offline = false,
     this.seekable,
+    this.canSelect,
     this.canSaveAppearance,
     required this.transcript,
   });
@@ -681,6 +723,7 @@ class SubtitlePanel extends StatefulWidget {
   final bool showAlternatives;
   final bool offline;
   final bool? seekable;
+  final bool Function()? canSelect;
   bool get _exactTiming => seekable ?? (lease == null || offline);
   final bool Function(BuildContext)? canSaveAppearance;
   final List<SubtitleCue> transcript;
@@ -695,6 +738,7 @@ class SubtitlePanel extends StatefulWidget {
     bool changingFile,
     List<String> embedded,
     ScrollController scroll,
+    bool Function() selecting,
     void Function(int, int)? editTiming,
   ) {
     final s = context.l10n;
@@ -705,6 +749,8 @@ class SubtitlePanel extends StatefulWidget {
     final busy = state._working || state._applyingTranslation || changingFile;
     final loaded = state._cues.isNotEmpty;
     final selected = state._sourceIndex;
+    final original = state._lastPicked;
+    bool current() => selecting() && state.timingTrack == trackId;
     final issue = state._problem;
     final chosen = !state.visible ? s.off : state._alternativeName ??
         (state._picked ? s.videoLocalTrack : s.videoOriginalTrack);
@@ -721,7 +767,9 @@ class SubtitlePanel extends StatefulWidget {
       selected: active,
       trailing: active ? const Icon(Icons.check_rounded) : null,
       enabled: !busy,
-      onTap: busy ? null : select,
+      onTap: busy ? null : () {
+        if (current()) select();
+      },
     );
 
     return Column(
@@ -782,10 +830,7 @@ class SubtitlePanel extends StatefulWidget {
                     icon: Icons.subtitles_off_outlined,
                     title: s.off,
                     active: !state.visible,
-                    select: () {
-                      state._visible = false;
-                      state._disableTranslation();
-                    },
+                    select: () => state._setDisplay(false),
                   ),
                   if (loaded && (selected == null || selected == -1) &&
                       personal?.ownsTrack != true)
@@ -794,10 +839,15 @@ class SubtitlePanel extends StatefulWidget {
                       title: state._alternativeName ??
                           (selected == null ? s.videoLocalTrack : s.videoOriginalTrack),
                       active: state.visible,
-                      select: () {
-                        state._visible = true;
-                        state._update();
-                      },
+                      select: () => state._setDisplay(true),
+                    ),
+                  if (original != null)
+                    track(
+                      icon: Icons.description_outlined,
+                      title: s.videoLocalTrack,
+                      detail: s.videoOriginalTrack,
+                      active: false,
+                      select: () => state._load(original: original, selecting: selecting),
                     ),
                   if (offline && lease != null && languages.isNotEmpty)
                     track(
@@ -808,6 +858,7 @@ class SubtitlePanel extends StatefulWidget {
                       detail: s.offlineMediaLocalTrack,
                       active: state.visible && selected == 0,
                       select: () => state._load(
+                        selecting: selecting,
                         lease: lease,
                         index: 0,
                         alternativeName: languages.first.isEmpty
@@ -820,7 +871,9 @@ class SubtitlePanel extends StatefulWidget {
                     title: Text(s.videoCaptionFile),
                     subtitle: Text(s.videoFileTypes),
                     enabled: !busy,
-                    onTap: busy ? null : () => state._load(),
+                    onTap: busy ? null : () {
+                      if (current()) unawaited(state._load(selecting: selecting));
+                    },
                   ),
                   if (alternatives != null) alternatives,
                 ],
@@ -860,6 +913,7 @@ class SubtitlePanel extends StatefulWidget {
                   title: s.videoTranscript,
                   active: state.visible && state.transcriptSelected,
                   select: () => state._load(
+                    selecting: selecting,
                     index: -2,
                     transcript: transcript,
                     alternativeName: s.videoTranscript,
@@ -872,6 +926,7 @@ class SubtitlePanel extends StatefulWidget {
                     title: language.isEmpty ? s.offlineCaptionTrack(s.formatNumber(index + 1)) : language,
                     active: state.visible && selected == index,
                     select: () => state._load(
+                      selecting: selecting,
                       lease: lease,
                       index: index,
                       alternativeName: language.isEmpty ? s.offlineCaptionTrack(s.formatNumber(index + 1)) : language,
@@ -889,6 +944,7 @@ class SubtitlePanel extends StatefulWidget {
                   detail: s.videoEmbedded,
                   active: state.visible && selected == -3 - index,
                   select: () => state._load(
+                    selecting: selecting,
                     index: -3 - index,
                     alternativeName: label.isEmpty
                         ? s.offlineCaptionTrack(s.formatNumber(index + 1))

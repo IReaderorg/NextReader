@@ -263,6 +263,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
     _sealed = SecurityScope.maybeOf(context)?.sealed == true;
     final reading = ReadingScope.maybeOf(context);
     if (_sealed || _incognito != (reading?.incognito ?? true)) _cancelTimeEntry();
+    if (_started && _incognito != (reading?.incognito ?? true)) {
+      _captions.privacyChanged();
+    }
     _incognito = reading?.incognito ?? true;
     if (_incognito || _sealed) _forgetSession();
     if (!_started) {
@@ -612,12 +615,17 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
     final reading = ReadingScope.maybeOf(context);
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
+    final private = _incognito;
     final lease = _lease;
     await _captionPanel(
       SubtitlePanel(
         controls: _captions,
         lease: lease,
         seekable: _edition?.seekable,
+        canSelect: () => mounted && !_leaving && !_retired && !_unavailable &&
+            !_sealed && !_switching && identical(lease, _lease) &&
+            private == _incognito && security?.coverSession == session &&
+            security?.sealed != true,
         canSaveAppearance: _incognito || security == null || reading == null
             ? null
             : (sheet) => _active && !_incognito && !_switching &&

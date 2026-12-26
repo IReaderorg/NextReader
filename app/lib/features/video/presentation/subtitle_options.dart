@@ -151,7 +151,7 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
   bool _current(int generation) =>
       mounted && !_retired && _foreground && generation == _generation &&
       _security?.sealed != true && _security?.coverSession == _session &&
-      widget.lease?.closing == false;
+      widget.lease?.closing == false && widget.canSelect?.call() != false;
 
   void _discover() {
     if (_personalAllowed && !_known && _issue == null && _pending == null) {
@@ -260,6 +260,7 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
       }
       final s = context.l10n;
       if (action == _PersonalAction.restore) {
+        controls.pauseTranslation();
         final saved = await mediaDownloads.loadPersonal(lease, revision!, allowed: approved);
         if (!approved()) return;
         await controls._load(
@@ -352,7 +353,7 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
     final controls = widget.controls;
     final track = controls._loadId;
     bool canChoose() => active() && identical(choices, _choices) &&
-        controls._loadId == track && !controls._working &&
+        controls._loadId == track && !controls._working && !controls._applyingTranslation &&
         (_pending == null || _pending == _PersonalAction.status);
     if (!canChoose()) return;
     final s = context.l10n;
@@ -438,7 +439,7 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
       leading: const Icon(Icons.playlist_add_rounded),
       title: Text(s.videoOtherCaptions),
       trailing: const Icon(Icons.chevron_right_rounded),
-      onTap: widget.controls._working ||
+      onTap: widget.controls._working || widget.controls._applyingTranslation ||
               _pending != null && _pending != _PersonalAction.status
           ? null : () => _choose(choices),
     );
@@ -446,12 +447,25 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
 
   @override
   Widget build(BuildContext context) {
-    if (_retired || widget.lease?.closing == true) {
+    if (_retired || widget.lease?.closing == true || widget.canSelect?.call() == false) {
       return Padding(
         padding: Space.sheet,
         child: Text(context.l10n.videoLocked),
       );
     }
+    final host = ModalRoute.of(context);
+    final panel = widget;
+    final security = _security;
+    final session = _session;
+    final normal = _normalMode?.call();
+    // The system picker may briefly background the app. Bind its reply to
+    // the same open sheet and security session, not a lifecycle generation.
+    bool selecting() => mounted && !_retired && host?.isCurrent != false &&
+        identical(panel.controls, widget.controls) &&
+        identical(panel.lease, widget.lease) && panel.lease?.closing != true &&
+        identical(security, _security) && security?.sealed != true &&
+        security?.coverSession == session && normal == _normalMode?.call() &&
+        panel.canSelect?.call() != false;
     return ListenableBuilder(
       listenable: widget.controls,
       builder: (context, _) => widget._build(
@@ -468,6 +482,7 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
         _pending != null && _pending != _PersonalAction.status,
         _embedded ?? widget.embedded,
         _scroll,
+        selecting,
         _foreground && widget._exactTiming && _pending == null ? _editTiming : null,
       ),
     );

@@ -85,8 +85,9 @@ class _PersonalSection extends StatelessWidget {
           title: Text(s.personalCaptionsTitle),
           selected: ownsTrack && controls.visible,
           onTap: !ownsTrack || controls.visible || busy ? null : () {
-            controls._visible = true;
-            controls._update();
+            if (ownsTrack && ModalRoute.isCurrentOf(context) == true) {
+              controls._setDisplay(true);
+            }
           },
           subtitle: message == null ? null : Semantics(
             liveRegion: issue != null,
