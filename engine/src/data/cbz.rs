@@ -44,12 +44,60 @@ struct ComicInfo {
     title: Option<String>,
     author: Option<String>,
     right_to_left: bool,
+    front_cover: Option<usize>,
     details: ImportedBookDetails,
 }
 
-// ComicInfo is optional. Only bounded plain-text fields directly under the
-// root are considered. No XML entities, external references or URLs are loaded.
-fn metadata(bytes: &[u8]) -> Option<ComicInfo> {
+fn front_cover(root: roxmltree::Node<'_, '_>, images: &[archive::Page]) -> Option<usize> {
+    let mut lists = root.descendants().filter(|n| n.has_tag_name("Pages"));
+    let list = lists.next()?;
+    if lists.next().is_some() || list.parent() != Some(root)
+        || root.tag_name().namespace().is_some() || list.tag_name().namespace().is_some()
+        || list.children().any(|n| {
+            n.is_element() && !n.has_tag_name("Page")
+                || n.is_text() && !n.text().unwrap_or_default().trim().is_empty()
+        })
+    {
+        return None;
+    }
+    let mut seen = vec![false; images.len()];
+    let mut cover = None;
+    for page in root.descendants().filter(|n| n.has_tag_name("Page")) {
+        if page.parent() != Some(list) || page.tag_name().namespace().is_some()
+            || page.has_children() || page.attributes().any(|a| a.namespace().is_some())
+        {
+            return None;
+        }
+        let image = page.attribute("Image")?;
+        if !image.bytes().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        let index = image.parse::<usize>().ok()?;
+        if std::mem::replace(seen.get_mut(index)?, true) {
+            return None;
+        }
+        if let Some(kind) = page.attribute("Type") {
+            if kind == "FrontCover" {
+                if cover.replace(index).is_some() {
+                    return None;
+                }
+            } else if kind.is_empty() || !kind.bytes().all(|c| c.is_ascii_alphabetic())
+                || kind.eq_ignore_ascii_case("FrontCover")
+            {
+                return None;
+            }
+        }
+    }
+    let index = cover?;
+    // Image numbers exclude non-image members and precede any tall-page split.
+    // If ZIP and natural image order disagree here, keep the filename fallback.
+    let member = images[index].index;
+    (images.iter().filter(|p| p.index < member).count() == index).then_some(index)
+}
+
+// ComicInfo is optional. Read bounded scalar fields and a local page hint.
+// No external references or URLs are loaded.
+fn metadata(bytes: &[u8], images: &[archive::Page]) -> Option<ComicInfo> {
     let text = std::str::from_utf8(bytes).ok()?;
     let options = ParsingOptions {
         allow_dtd: false,
@@ -118,6 +166,7 @@ fn metadata(bytes: &[u8]) -> Option<ComicInfo> {
         title: field("Title"),
         author: field("Writer").or_else(|| field("Author")),
         right_to_left,
+        front_cover: front_cover(root, images),
         details,
     })
 }
@@ -210,13 +259,15 @@ pub(in crate::data) fn parse_import_with_details(
 ) -> Result<(Manuscript, ImportedPages, bool, ImportedBookDetails), String> {
     let mut archive = Archive::open(bytes)?;
     let info = match archive.info {
-        Some(index) => metadata(&archive.read(index)?).unwrap_or_default(),
+        Some(index) => metadata(&archive.read(index)?, &archive.pages).unwrap_or_default(),
         None => ComicInfo::default(),
     };
     let title = info.title.or_else(|| label(&title)).ok_or(INVALID)?;
     let author = info.author.unwrap_or_default();
     let mut book = PictureBook::new(title, author, archive.remaining)?;
-    let cover_index = archive.pages.iter().position(|page| page.cover()).unwrap_or(0);
+    let cover_index = info.front_cover
+        .or_else(|| archive.pages.iter().position(|page| page.cover()))
+        .unwrap_or(0);
 
     for index in 0..archive.pages.len() {
         let member = archive.pages[index].index;

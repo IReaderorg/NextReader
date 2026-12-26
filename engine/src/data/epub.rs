@@ -484,9 +484,7 @@ pub(super) fn parse_import_with_details(
         return Err("No readable chapters found in EPUB".into());
     }
     // A missing thumbnail must not make the book unreadable.
-    let cover = cover_path
-        .and_then(|path| archive.read(&path, MAX_COVER).ok())
-        .filter(|bytes| cover_media(bytes).is_some());
+    let cover = read_cover(&mut archive, &package, manifest, cover_path.as_deref());
     Ok((
         Manuscript {
             title,
@@ -498,6 +496,139 @@ pub(super) fn parse_import_with_details(
         rtl,
         opf_details(package_node, &opf),
     ))
+}
+
+// Consult the EPUB 2 guide only after processing the spine. A guide reference
+// must never turn a previously imported chapter into a skipped frontispiece.
+fn read_cover(
+    archive: &mut Archive<'_>,
+    package: &str,
+    manifest: roxmltree::Node<'_, '_>,
+    primary: Option<&str>,
+) -> Option<Vec<u8>> {
+    let original = primary.and_then(|path| archive.read(path, MAX_COVER).ok());
+    if original.as_deref().and_then(cover_media).is_some() {
+        return original;
+    }
+
+    let root = manifest.parent_element()?;
+    let namespace = root.tag_name().namespace();
+    let has_base = |node: roxmltree::Node<'_, '_>| {
+        node.attribute(("http://www.w3.org/XML/1998/namespace", "base"))
+            .is_some()
+    };
+    if root.parent_element().is_some()
+        || !root.has_tag_name("package")
+        || !matches!(namespace, None | Some("http://www.idpf.org/2007/opf"))
+        || manifest.tag_name().namespace() != namespace
+        || has_base(manifest)
+        || !root
+            .children()
+            .filter(|n| n.has_tag_name("manifest"))
+            .eq([manifest])
+    {
+        return None;
+    }
+    let mut guides = root.children().filter(|n| n.has_tag_name("guide"));
+    let guide = guides.next()?;
+    let mut refs = guide.children().filter(|node| {
+        node.has_tag_name("reference") && node.attribute("type") == Some("cover")
+    });
+    let reference = refs.next()?;
+    if guides.next().is_some()
+        || refs.next().is_some()
+        || guide.tag_name().namespace() != namespace
+        || reference.tag_name().namespace() != namespace
+        || reference.ancestors().any(has_base)
+    {
+        return None;
+    }
+    let declared = |path: &str| {
+        let mut items = manifest.children().filter(|item| {
+            item.has_tag_name("item")
+                && item
+                    .attribute("href")
+                    .and_then(|s| resolve(package, s).ok())
+                    .as_deref()
+                    == Some(path)
+        });
+        let item = items.next()?;
+        if items.next().is_some()
+            || item.tag_name().namespace() != namespace
+            || item.attribute("id").is_none_or(|id| id.trim().is_empty())
+            || has_base(item)
+            || path.chars().any(char::is_control)
+        {
+            return None;
+        }
+        item.attribute("media-type")
+    };
+    let mut path = resolve(package, reference.attribute("href")?).ok()?;
+    let mut mime = declared(&path)?;
+    if mime.eq_ignore_ascii_case("application/xhtml+xml") {
+        // A conventional id="cover" may name the wrapper itself. Reuse the
+        // bytes already charged against the archive budget in that case.
+        const MAX_WRAPPER: usize = 64 * 1024;
+        let source = if primary == Some(path.as_str()) {
+            String::from_utf8(original.filter(|v| v.len() <= MAX_WRAPPER)?).ok()?
+        } else {
+            archive.text(&path, MAX_WRAPPER).ok()?
+        };
+        let document = xml(&source).ok()?;
+        if document.descendants().any(has_base) {
+            return None;
+        }
+        path = wrapper_image(document.root_element(), &path)?;
+        mime = declared(&path)?;
+    }
+    if primary == Some(path.as_str())
+        || !["image/png", "image/jpeg", "image/gif"]
+            .iter()
+            .any(|s| mime.eq_ignore_ascii_case(s))
+    {
+        return None;
+    }
+    let bytes = archive.read(&path, MAX_COVER).ok()?;
+    cover_media(&bytes)?
+        .1
+        .eq_ignore_ascii_case(mime)
+        .then_some(bytes)
+}
+
+fn wrapper_image(html: roxmltree::Node<'_, '_>, path: &str) -> Option<String> {
+    let namespace = html.tag_name().namespace();
+    if !html.has_tag_name("html")
+        || !matches!(namespace, None | Some("http://www.w3.org/1999/xhtml"))
+        || html.descendants().any(|n| n.has_tag_name("base"))
+    {
+        return None;
+    }
+    let mut bodies = html.children().filter(|n| n.has_tag_name("body"));
+    let body = bodies.next()?;
+    if bodies.next().is_some() {
+        return None;
+    }
+    let mut image = None;
+    for node in body.descendants() {
+        if node.is_text() && !node.text()?.trim().is_empty() {
+            return None;
+        }
+        if !node.is_element() {
+            continue;
+        }
+        if node.tag_name().namespace() != namespace || node.attribute("hidden").is_some() {
+            return None;
+        }
+        match node.tag_name().name() {
+            "body" if node == body => {}
+            "div" | "p" | "span" => {}
+            "img" if image.is_none() && node.attribute("srcset").is_none() => {
+                image = Some(node.attribute("src")?);
+            }
+            _ => return None,
+        }
+    }
+    resolve(path, image?).ok()
 }
 
 // Imported and generated XHTML must both fit the parser's DOM budget.
