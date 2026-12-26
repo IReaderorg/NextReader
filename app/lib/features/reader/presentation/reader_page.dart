@@ -721,6 +721,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   void _settingsChanged() {
+    if (_privateReading != widget.settings.incognito) {
+      _privateReading = widget.settings.incognito;
+      _privacyRevision++;
+      _debounce?.cancel();
+      _idle.stop();
+    }
     _selectionSettings++;
     _openingSavedFind = null;
     if (_find?.current() == false) _clearFind();
@@ -790,6 +796,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     _security = SecurityScope.maybeOf(context);
     final session = (_security, _security?.coverSession);
     if (_columnSession != session) {
+      _debounce?.cancel();
+      _idle.stop();
       _columnSession = session;
       _columnBody = null;
     }
@@ -816,7 +824,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   void _syncActivity() {
     _syncDisplay();
     activity?.clock.show(
-      _visible && !closing && chapter != null
+      _visible && !closing && _security?.sealed != true && chapter != null
           ? (bookId: widget.book.id, index: index)
           : null,
       fraction,
@@ -1387,11 +1395,25 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool _saveFailed = false;
   bool get _needsReview => _conflict != null || _saveFailed;
   (int, double)? _lastRequested;
+  late bool _privateReading;
+  int _privacyRevision = 0;
   late final AppLifecycleListener lifecycle;
 
+  // A chapter turn or a normal Back can leave a final checkpoint queued.
+  // A lock or a round trip through incognito must revoke it instead.
+  bool Function() _positionSession() {
+    final gate = _security;
+    final session = gate?.coverSession;
+    final privacy = _privacyRevision;
+    return () => identical(gate, _security) && gate?.sealed != true &&
+        gate?.coverSession == session && privacy == _privacyRevision;
+  }
+
   Future<void> _leave() async {
-    if (closing) return;
+    if (closing || _security?.sealed == true) return;
     final route = ModalRoute.of(context);
+    final session = _positionSession();
+    bool current() => session() && route?.isCurrent == true;
     final leaving = Completer<void>();
     _leaving = leaving;
     var leavingReader = false;
@@ -1402,7 +1424,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _debounce?.cancel();
       await _save();
       // Another surface may have opened while the engine saved the visit.
-      if (!mounted || route?.isCurrent != true) return;
+      if (!mounted || !current()) return;
       final target = _lastRequested;
       if (_needsReview && target != null && !widget.settings.incognito) {
         final reviewed = _conflict;
@@ -1412,7 +1434,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           index: target.$1,
           fraction: target.$2,
         );
-        if (!mounted || route?.isCurrent != true || decision == null) return;
+        if (!mounted || !current() || decision == null) return;
         if (decision == PositionDecision.save) {
           if (widget.settings.incognito) return;
           retry = true;
@@ -1420,7 +1442,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           _conflict = null;
           _saveFailed = false;
           await _queueSave(target.$1, target.$2);
-          if (!mounted || route?.isCurrent != true || _needsReview) return;
+          if (!mounted || !current() || _needsReview) return;
         }
       }
       leavingReader = true;
@@ -1430,7 +1452,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (!leavingReader && mounted) {
         _leaving = null;
         _syncActivity();
-        if (retry && route?.isCurrent == true) _reportPositionIssue();
+        if (retry && current()) _reportPositionIssue();
       }
       leaving.complete();
     }
@@ -1852,6 +1874,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _privateReading = widget.settings.incognito;
+    // The initial open starts before didChangeDependencies subscribes.
+    _security = context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier;
     _editionPreferences = _configuredEdition;
     _bilingualLayout = _effectiveLayout;
     readingRulesChanged.addListener(_rulesChanged);
@@ -1976,6 +2001,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _headingRequest = null;
       if (nextHeading == null ||
           (_singleHeading == null && nextHeading.title != _chapters[target].title)) {
+        // The failed jump left the original chapter on screen after
+        // cancelling its delayed local read. Reuse the normal opt-in gate.
+        if (widget.book.isLocal && widget.book.sourceId == null) {
+          _syncOfflinePreload();
+        }
         return;
       }
     }
@@ -2032,8 +2062,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     });
     _syncActivity();
     bool current() => mounted && revision == generation;
-    final gate = _security;
-    final session = gate?.coverSession;
+    final positionSession = _positionSession();
     final private = widget.settings.incognito;
     try {
       // Repeated key presses and fast chapter taps may supersede a read
@@ -2129,11 +2158,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       // whether this route still owns the reader, without starting a new read.
       if (_leaving case final pending?) await pending.future;
       if (!mounted || revision != generation) return;
-      // The initial open can start before SecurityScope is attached. Once a
-      // session exists, never carry its edition through lock or privacy changes.
-      if (_security?.sealed == true || private != widget.settings.incognito ||
-          (gate != null && (!identical(gate, _security) ||
-              session != gate.coverSession))) {
+      if (!positionSession() || private != widget.settings.incognito) {
         cached = null;
         translationUnavailable = true;
       }
@@ -2199,7 +2224,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           !_chapters[next].available) {
         _scheduleWifiPreload(next, revision, _chapters[next].title);
       }
-      if (focus == null) {
+      if (focus == null && positionSession()) {
         unawaited(_save());
       }
     } catch (e) {
@@ -2274,7 +2299,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   Future<void> _save() {
     if (chapter == null || _awaitingReveal ||
-        widget.settings.incognito ||
+        widget.settings.incognito || _security?.sealed == true ||
         _lastRequested == (index, fraction)) {
       return _writing;
     }
@@ -2283,7 +2308,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   void _reportPositionIssue() {
-    if (!mounted || closing || widget.settings.incognito) return;
+    if (!mounted || closing || widget.settings.incognito || _security?.sealed == true) return;
     final labels = context.l10n;
     notify(
       context,
@@ -2300,16 +2325,25 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final id = book.id;
     final total = _chapterCount;
     final preferences = widget.settings;
-    return _writing = _writing
+    final session = _positionSession();
+    late final Future<void> pending;
+    bool canWrite() {
+      if (session() && !preferences.incognito) return true;
+      // Permit a fresh save of the same location after unlocking. Never
+      // remove a newer request's duplicate suppression.
+      if (identical(_writing, pending)) _lastRequested = null;
+      return false;
+    }
+    pending = _writing
         .then((_) async {
-          if (preferences.incognito || _needsReview) return;
+          if (!canWrite() || _needsReview) return;
           if (repo case final CheckedReaderPositions checked) {
             // Only the first displayed read may establish a baseline. Never
             // adopt a later chapter's snapshot or a prefetch as approval.
             var expected = _acknowledged;
             if (expected == null) {
               final opening = _opened ?? await checked.readerPosition(id);
-              if (preferences.incognito) return;
+              if (!canWrite()) return;
               if (opening.chapter != book.chapter ||
                   opening.progress != book.progress ||
                   opening.lastRead != book.lastRead) {
@@ -2328,14 +2362,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             );
             if (!result.saved) {
               _conflict = result.current;
-              _reportPositionIssue();
+              if (session()) _reportPositionIssue();
               return;
             }
             _acknowledged = result.current.revision;
           } else {
             await repo.position(id, current, value);
           }
-          if (value >= 1 && trackingSupported && !preferences.incognito) {
+          if (value >= 1 && trackingSupported && session() && !preferences.incognito) {
             unawaited(
               recordTrackingProgress(
                 bookId: id,
@@ -2348,12 +2382,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         })
         .catchError((Object _) {
           _saveFailed = true;
-          _reportPositionIssue();
+          if (session()) _reportPositionIssue();
         });
+    return _writing = pending;
   }
 
   void _record(double next) {
-    if (chapter == null || closing || _imagePreview) return;
+    if (chapter == null || closing || _imagePreview || _security?.sealed == true) return;
     // A cleaned or translated hit is a transient location. Its reveal can
     // generate scroll and page callbacks, including during IME reflow.
     if (_find?.temporary == true) {
