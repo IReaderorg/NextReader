@@ -10,7 +10,7 @@ import '../../security/security_controller.dart';
 
 enum PlayerAction {
   previousEpisode, episodes, nextEpisode, chooseSaved,
-  quality, timeline, storyboard, share, reload, autoRefresh, backup, save,
+  quality, goToTime, timeline, storyboard, share, reload, autoRefresh, backup, save,
 }
 
 class PlayerActions extends StatelessWidget {
@@ -75,6 +75,8 @@ class PlayerActions extends StatelessWidget {
         ],
         SettingsGroup(
           children: [
+            if (edition?.live != true && edition?.seekable != false)
+              tile(PlayerAction.goToTime, Icons.access_time_rounded, s.listeningGoToTime),
             ?sleepTimer,
             if (canChooseSaved)
               tile(PlayerAction.chooseSaved, Icons.video_library_outlined,

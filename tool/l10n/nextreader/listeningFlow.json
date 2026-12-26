@@ -665,6 +665,48 @@
     "fa": "{0} میلی‌ثانیه دیرتر",
     "ar": "تأخير بمقدار {0} مللي ثانية"
   },
+  "listeningFlow.goToTime": {
+    "en": "Go to time",
+    "es": "Ir al tiempo",
+    "fa": "رفتن به زمان مشخص",
+    "ar": "الانتقال إلى وقت محدد"
+  },
+  "listeningFlow.timeHours": {
+    "en": "Hours",
+    "es": "Horas",
+    "fa": "ساعت",
+    "ar": "الساعات"
+  },
+  "listeningFlow.timeMinutes": {
+    "en": "Minutes",
+    "es": "Minutos",
+    "fa": "دقیقه",
+    "ar": "الدقائق"
+  },
+  "listeningFlow.timeSeconds": {
+    "en": "Seconds",
+    "es": "Segundos",
+    "fa": "ثانیه",
+    "ar": "الثواني"
+  },
+  "listeningFlow.timeDuration": {
+    "en": "Duration: {0}",
+    "es": "Duración: {0}",
+    "fa": "مدت‌زمان: {0}",
+    "ar": "المدة: {0}"
+  },
+  "listeningFlow.timeUnavailable": {
+    "en": "The duration is unavailable. Try again when the file has loaded.",
+    "es": "La duración no está disponible. Vuelve a intentarlo cuando se haya cargado el archivo.",
+    "fa": "مدت‌زمان در دسترس نیست. پس از بارگذاری فایل دوباره تلاش کنید.",
+    "ar": "المدة غير متاحة. حاول مرة أخرى بعد اكتمال تحميل الملف."
+  },
+  "listeningFlow.timeRange": {
+    "en": "Enter a time from {0} to {1}.",
+    "es": "Introduce un tiempo entre {0} y {1}.",
+    "fa": "زمانی بین {0} و {1} وارد کنید.",
+    "ar": "أدخل وقتًا بين {0} و{1}."
+  },
   "listeningFlow.returnToSpeech": {
     "en": "Return to spoken text",
     "es": "Volver al texto en lectura",

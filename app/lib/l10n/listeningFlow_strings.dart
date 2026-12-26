@@ -381,6 +381,30 @@ extension ListeningFlowStrings on AppStrings {
     '{0} ms later',
     ['\u2066${formatNumber(millis)}\u2069'],
   );
+  String get listeningGoToTime =>
+      _text('listeningFlow.goToTime', 'Go to time');
+  String get listeningTimeHours => _text('listeningFlow.timeHours', 'Hours');
+  String get listeningTimeMinutes =>
+      _text('listeningFlow.timeMinutes', 'Minutes');
+  String get listeningTimeSeconds =>
+      _text('listeningFlow.timeSeconds', 'Seconds');
+  String listeningTimeDuration(String time) => _text(
+    'listeningFlow.timeDuration',
+    'Duration: {0}',
+    ['\u2066$time\u2069'],
+  );
+  String get listeningTimeUnavailable => _text(
+    'listeningFlow.timeUnavailable',
+    'The duration is unavailable. Try again when the file has loaded.',
+  );
+  String listeningTimeRange(String time) => _text(
+    'listeningFlow.timeRange',
+    'Enter a time from {0} to {1}.',
+    [
+      '\u2066${formatNumber(0)}:${formatNumber(0)}${formatNumber(0)}\u2069',
+      '\u2066$time\u2069',
+    ],
+  );
   String get listeningFlowReturnToSpeech =>
       _text('listeningFlow.returnToSpeech', 'Return to spoken text');
 }

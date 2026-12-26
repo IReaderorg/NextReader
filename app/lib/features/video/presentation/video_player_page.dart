@@ -8,6 +8,7 @@ import '../../../design/controls.dart';
 import '../../../design/motion.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../../shared/domain/numbers.dart' show positiveInteger;
 import '../../security/security_controller.dart';
 import '../../sources/domain/source_video.dart';
 import '../../speech/presentation/sleep_timer.dart' show SleepTimerTile;
@@ -25,6 +26,8 @@ import 'video_destinations.dart';
 
 export 'offline_media_page.dart' show videoEpisodeNumber;
 export 'video_player_options.dart' show EditionInfo;
+
+part 'video_time_entry.dart';
 
 /// Downloads and the player use the same local-only route. Browsing the
 /// collection does not require opening a decoder or contacting a provider.
@@ -195,6 +198,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
   int _resumeMs = 0;
   int _historySession = 0;
   bool _showingCaptions = false;
+  int _timeSession = 0;
+  DialogRoute<int>? _timeDialog;
 
   bool get _offline => widget.lease != null && widget.edition == null;
   bool get _privacyBlocked => _sealed || _offline && _incognito;
@@ -256,6 +261,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
     super.didChangeDependencies();
     _sealed = SecurityScope.maybeOf(context)?.sealed == true;
     final reading = ReadingScope.maybeOf(context);
+    if (_sealed || _incognito != (reading?.incognito ?? true)) _cancelTimeEntry();
     _incognito = reading?.incognito ?? true;
     if (_incognito || _sealed) _forgetSession();
     if (!_started) {
@@ -448,6 +454,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
 
   void _item() {
     if (!mounted || _sealed || _retired) return;
+    _cancelTimeEntry();
     _captions.reset(clear: false);
     setState(() => _selected = true);
     unawaited(_loadTimeline());
@@ -610,9 +617,53 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
       ModalRoute.of(context)?.isCurrent == true;
   bool get _foreground => _onScreen && !_switching && !_sharing;
 
+  void _cancelTimeEntry() {
+    ++_timeSession;
+    final dialog = _timeDialog;
+    _timeDialog = null;
+    if (dialog == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (dialog.isActive) dialog.navigator?.removeRoute(dialog);
+    });
+  }
+
+  Future<void> _goToTime(bool Function() current) async {
+    if (!current() || _timeDialog != null) return;
+    bool expired() => _edition?.expiresAt?.isAfter(DateTime.now()) == false;
+    if (expired()) {
+      notify(context, context.l10n.videoExpired);
+      return;
+    }
+    // Keep the surface covered while reading the decoder, including when a
+    // local queue has multiple files with identical names or durations.
+    final sample = _controls.playbackWindow().catchError(
+      (Object _) => (positionMs: 0, durationMs: 0),
+    );
+    final dialog = DialogRoute<int>(
+      context: context,
+      builder: (_) => _VideoTimeEntry(sample),
+    );
+    _timeDialog = dialog;
+    try {
+      final target = await Navigator.of(context).push(dialog);
+      if (target == null || !identical(dialog, _timeDialog) || !current()) return;
+      if (expired()) {
+        notify(context, context.l10n.videoExpired);
+        return;
+      }
+      await _controls.seekTo(target);
+    } catch (_) {
+      if (current()) notify(context, context.l10n.videoUnavailable);
+    } finally {
+      if (identical(dialog, _timeDialog)) _timeDialog = null;
+    }
+  }
+
   Future<void> _actions() async {
     if (!_foreground) return;
     final edition = _edition;
+    final timeSession = _timeSession;
+    final track = _captions.timingTrack;
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
     final lease = _lease;
@@ -693,6 +744,13 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
         return _returnToEpisode(links?.next);
       case PlayerAction.quality:
         await _quality();
+      case PlayerAction.goToTime:
+        await _goToTime(() => _foreground && _selected && !_privacyBlocked &&
+            timeSession == _timeSession && track == _captions.timingTrack &&
+            identical(lease, _lease) && edition == _edition &&
+            edition?.live != true && edition?.seekable != false &&
+            identical(security, SecurityScope.maybeOf(context)) &&
+            security?.coverSession == session && security?.sealed != true);
       case PlayerAction.timeline:
         await _showTimeline();
       case PlayerAction.storyboard:
@@ -849,6 +907,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed && mounted) {
+      _cancelTimeEntry();
       _captions.pauseTranslation();
       _cancelEdition();
     }
@@ -1113,6 +1172,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
 
   @override
   void dispose() {
+    _cancelTimeEntry();
     _renewal?.cancel();
     _controls.disposeSleep();
     WidgetsBinding.instance.removeObserver(this);
