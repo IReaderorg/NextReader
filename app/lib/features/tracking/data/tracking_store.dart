@@ -7,7 +7,8 @@ import '../domain/tracking.dart';
 
 /// Rust owns account verification, provider protocols, links and progress.
 /// The device vault is prepared only for operations using the local library.
-final class EngineTrackingService implements TrackingService, ReviewedTrackerSync {
+final class EngineTrackingService
+    implements TrackingService, ReviewedTrackerSync, TrackerProgressSync {
   EngineTrackingService({
     String? database,
     this.onChanged,
@@ -71,20 +72,19 @@ final class EngineTrackingService implements TrackingService, ReviewedTrackerSyn
   TrackerTitle _title(wire.TrackerTitle title) =>
       TrackerTitle(title.id, title.title, chapters: title.chapters);
 
-  TrackingLink _link(wire.TrackingLink link) {
-    final last = link.last;
-    return TrackingLink(
-      _title(link.title),
-      last == null
-          ? null
-          : Reading(
-              chapter: last.chapter,
-              status: ReadingStatus.values.byName(last.status.name),
-              score: last.score,
-            ),
-      automatic: link.automatic,
-    );
-  }
+  Reading? _reading(wire.Reading? row) => row == null
+      ? null
+      : Reading(
+          chapter: row.chapter,
+          status: ReadingStatus.values.byName(row.status.name),
+          score: row.score,
+        );
+
+  TrackingLink _link(wire.TrackingLink link) => TrackingLink(
+    _title(link.title),
+    _reading(link.last),
+    automatic: link.automatic,
+  );
 
   @override
   Future<List<TrackerInfo>> accounts({int? bookId}) =>
@@ -225,6 +225,13 @@ final class EngineTrackingService implements TrackingService, ReviewedTrackerSyn
     notify: true,
   );
 
+  TrackedBook _book(wire.TrackingLinkedBook row) => (
+    id: row.bookId,
+    title: row.title,
+    chapter: row.chapter,
+    chapterCount: row.chapterCount,
+  );
+
   @override
   Future<List<TrackedBook>> linked(TrackerInfo account) =>
       _run('linked', (db) async {
@@ -233,16 +240,79 @@ final class EngineTrackingService implements TrackingService, ReviewedTrackerSyn
           tracker: _tracker(account.tracker),
           revision: account.revision,
         );
-        return [
-          for (final book in books)
-            (
-              id: book.bookId,
-              title: book.title,
-              chapter: book.chapter,
-              chapterCount: book.chapterCount,
-            ),
-        ];
+        return books.map(_book).toList(growable: false);
       });
+
+  @override
+  Future<List<TrackerProgressItem>> reviewProgress(
+    TrackerInfo account,
+    List<int> bookIds,
+  ) {
+    final ids = List<int>.unmodifiable(bookIds);
+    return _run('reviewProgress', (db) async {
+      final rows = await api.trackingReviewProgress(
+        db: db,
+        tracker: _tracker(account.tracker),
+        revision: account.revision,
+        bookIds: ids,
+      );
+      if (rows.length != ids.length) {
+        throw const TrackingFailure(TrackIssue.invalidResponse, 'reviewProgress');
+      }
+      final items = <TrackerProgressItem>[];
+      for (final row in rows) {
+        if (row.book.bookId != ids[items.length]) {
+          throw const TrackingFailure(TrackIssue.invalidResponse, 'reviewProgress');
+        }
+        items.add((
+          book: _book(row.book),
+          title: _title(row.title),
+          previous: _reading(row.previous),
+          state: TrackerProgressState.values.byName(row.state.name),
+        ));
+      }
+      return List<TrackerProgressItem>.unmodifiable(items);
+    });
+  }
+
+  @override
+  Future<String> sendProgress(
+    Tracker tracker,
+    String revision,
+    TrackerProgressItem item,
+  ) => _run('sendProgress', (db) async {
+    final prior = item.previous;
+    final next = await api.trackingSendProgress(
+      db: db,
+      tracker: _tracker(tracker),
+      revision: revision,
+      item: wire.TrackingProgressItem(
+        book: wire.TrackingLinkedBook(
+          bookId: item.book.id,
+          title: item.book.title,
+          chapter: item.book.chapter,
+          chapterCount: item.book.chapterCount,
+        ),
+        title: wire.TrackerTitle(
+          id: item.title.id,
+          title: item.title.title,
+          chapters: item.title.chapters,
+        ),
+        previous: prior == null
+            ? null
+            : wire.Reading(
+                chapter: prior.chapter,
+                status: wire.ReadingStatus.values.byName(prior.status.name),
+                score: prior.score,
+              ),
+        state: wire.TrackingProgressState.values.byName(item.state.name),
+      ),
+    );
+    if (next.isEmpty || next == revision) {
+      throw const TrackingFailure(TrackIssue.invalidResponse, 'sendProgress');
+    }
+    return next;
+  }, notify: true);
 
   @override
   Future<TrackerPolicy> syncPolicy({

@@ -3,12 +3,14 @@
 mod authorization;
 mod http;
 mod manifest;
+mod progress;
 mod provider;
 mod snapshot;
 mod storage;
 pub(super) use storage::has_links;
 mod sync;
 pub(super) use manifest::{import_manifest, sync_manifest};
+pub use progress::{review_progress, send_progress};
 pub use sync::{linked, sync_policy, sync_reviewed};
 
 #[cfg(test)]

@@ -165,6 +165,15 @@ enum TrackingAction { disconnect, link, unlink, automatic, refresh, send }
 
 enum TrackingMethod { token, kitsuPassword, aniListCode, refresh }
 
+enum TrackingProgressState {
+  ready,
+  missing,
+  inactive,
+  notAhead,
+  beyondTotal,
+  shared,
+}
+
 enum ModerationStatus { pending, approved, rejected }
 
 enum LibraryHealth {
@@ -5684,6 +5693,37 @@ class TrackingLinkedBook {
     'title': title,
     'chapter': chapter,
     'chapterCount': chapterCount,
+  };
+}
+
+class TrackingProgressItem {
+  final TrackingLinkedBook book;
+  final TrackerTitle title;
+  final Reading? previous;
+  final TrackingProgressState state;
+
+  const TrackingProgressItem({
+    required this.book,
+    required this.title,
+    this.previous,
+    required this.state,
+  });
+
+  factory TrackingProgressItem.fromJson(Map<String, dynamic> json) =>
+      TrackingProgressItem(
+        book: TrackingLinkedBook.fromJson(json['book'] as Map<String, dynamic>),
+        title: TrackerTitle.fromJson(json['title'] as Map<String, dynamic>),
+        previous: json['previous'] == null
+            ? null
+            : Reading.fromJson(json['previous'] as Map<String, dynamic>),
+        state: TrackingProgressState.values.byName(json['state'] as String),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'book': book.toJson(),
+    'title': title.toJson(),
+    'previous': previous?.toJson(),
+    'state': state.name,
   };
 }
 

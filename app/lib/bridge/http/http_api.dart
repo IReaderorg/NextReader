@@ -6482,6 +6482,31 @@ Future<List<TrackingLinkedBook>> trackingLinked({
   TrackingLinkedBook.fromJson,
 );
 
+Future<List<TrackingProgressItem>> trackingReviewProgress({
+  required String db,
+  required Tracker tracker,
+  required String revision,
+  required List<int> bookIds,
+}) async => _many(
+  await httpApiClient.call('tracking_review_progress', {
+    'tracker': tracker.name,
+    'revision': revision,
+    'bookIds': bookIds,
+  }),
+  TrackingProgressItem.fromJson,
+);
+
+Future<String> trackingSendProgress({
+  required String db,
+  required Tracker tracker,
+  required String revision,
+  required TrackingProgressItem item,
+}) async => await httpApiClient.call('tracking_send_progress', {
+  'tracker': tracker.name,
+  'revision': revision,
+  'item': item.toJson(),
+}) as String;
+
 Future<TrackingSyncPolicy> trackingSyncPolicy({
   required String db,
   required String action,

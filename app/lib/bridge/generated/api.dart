@@ -4996,6 +4996,32 @@ Future<List<TrackingLinkedBook>> trackingLinked({
   revision: revision,
 );
 
+/// Read stored entries only. Review does not contact a tracking service.
+Future<List<TrackingProgressItem>> trackingReviewProgress({
+  required String db,
+  required Tracker tracker,
+  required String revision,
+  required List<int> bookIds,
+}) => RustLib.instance.api.crateApiTrackingReviewProgress(
+  db: db,
+  tracker: tracker,
+  revision: revision,
+  bookIds: bookIds,
+);
+
+/// One explicitly approved forward update and its committed account revision.
+Future<String> trackingSendProgress({
+  required String db,
+  required Tracker tracker,
+  required String revision,
+  required TrackingProgressItem item,
+}) => RustLib.instance.api.crateApiTrackingSendProgress(
+  db: db,
+  tracker: tracker,
+  revision: revision,
+  item: item,
+);
+
 Future<TrackingSyncPolicy> trackingSyncPolicy({
   required String db,
   required String action,

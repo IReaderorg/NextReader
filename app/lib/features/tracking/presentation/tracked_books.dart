@@ -25,6 +25,27 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
   TrackIssue? _issue;
   bool _busy = false;
   int _generation = 0;
+  final _selected = <int, TrackedBook>{};
+  bool _selecting = false;
+  bool _stopping = false;
+  ({int confirmed, int total})? _sending;
+  _ProgressReport? _report;
+  ModalRoute<dynamic>? _approval;
+  Record? _selectionOwner;
+
+  Record get _owner {
+    final security = SecurityScope.maybeOf(context);
+    return (security, security?.coverSession, ReadingScope.maybeOf(context));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_selecting && (_selectionOwner != _owner || _trackingPrivate(context) ||
+        _sending != null && ModalRoute.isCurrentOf(context) != true)) {
+      _stopSelection();
+    }
+  }
 
   @override
   void initState() {
@@ -48,6 +69,8 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
         old.connected == next.connected && old.unreadable == next.unreadable) {
       return;
     }
+    _clearSelection();
+    _report = null;
     if (changed || !next.connected || next.unreadable) {
       _editor.currentState?._expire();
       _search.clear();
@@ -63,6 +86,7 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
 
   @override
   void dispose() {
+    _dismissApproval();
     _search.dispose();
     _scroll.dispose();
     super.dispose();
@@ -82,6 +106,176 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
   }
 
   bool _current(int generation) => mounted && generation == _generation;
+
+  void _dismissApproval() {
+    final route = _approval;
+    _approval = null;
+    if (route == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (route.isActive) route.navigator?.removeRoute(route);
+    });
+  }
+
+  void _clearSelection() {
+    _dismissApproval();
+    _selected.clear();
+    _selectionOwner = null;
+    _selecting = _stopping = false;
+    _sending = null;
+  }
+
+  void _stopSelection() {
+    if (_sending != null) {
+      // The active request may already have reached the tracker.
+      _stopping = true;
+      return;
+    }
+    if (_busy) {
+      _generation++;
+      _busy = false;
+    }
+    _clearSelection();
+  }
+
+  void _selectProgress() {
+    if (_busy || _issue != null || _selecting ||
+        widget.sync is! TrackerProgressSync || ModalRoute.isCurrentOf(context) != true) return;
+    if (_trackingPrivate(context)) {
+      notify(context, context.l10n.catalogTextPrivacy);
+      return;
+    }
+    setState(() {
+      _selectionOwner = _owner;
+      _selecting = true;
+      _report = null;
+    });
+  }
+
+  void _choose(TrackedBook book, bool? selected) {
+    if (!_selecting || _busy || _trackingPrivate(context) ||
+        _selectionOwner != _owner || ModalRoute.isCurrentOf(context) != true) return;
+    setState(() {
+      if (selected == true && _selected.length < _progressLimit) {
+        _selected[book.id] = book;
+      } else if (selected == false) {
+        _selected.remove(book.id);
+      }
+    });
+  }
+
+  Future<void> _reviewProgress() async {
+    final sync = widget.sync;
+    if (sync is! TrackerProgressSync || !_selecting || _busy ||
+        _selected.isEmpty || _selected.length > _progressLimit ||
+        _issue != null || _trackingPrivate(context) || _selectionOwner != _owner ||
+        ModalRoute.isCurrentOf(context) != true) return;
+    final progress = sync as TrackerProgressSync;
+    final account = _account;
+    final route = ModalRoute.of(context);
+    final generation = ++_generation;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    final settings = ReadingScope.maybeOf(context);
+    final chosen = Map<int, TrackedBook>.of(_selected);
+    bool interrupted = false;
+    void interrupt() {
+      interrupted = true;
+      if (_current(generation)) _dismissApproval();
+    }
+    void privacyChanged() {
+      if (security?.sealed == true || security?.session.adultLocked == true ||
+          security?.coverSession != session || settings?.incognito == true) {
+        interrupt();
+      }
+    }
+    bool current() => _current(generation) && !interrupted && !_stopping &&
+        _selecting && identical(sync, widget.sync) && identical(account, _account) &&
+        route?.isCurrent == true && _selectionOwner == _owner &&
+        !_trackingPrivate(context) &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+    FocusScope.of(context).unfocus();
+    setState(() => _busy = true);
+    final privacy = Listenable.merge([security, settings])..addListener(privacyChanged);
+    final lifecycle = AppLifecycleListener(onStateChange: (state) {
+      if (state != AppLifecycleState.resumed) interrupt();
+    });
+    var confirmed = 0;
+    var total = 0;
+    String? unconfirmed;
+    TrackIssue? failure;
+    try {
+      if (!current()) return;
+      final items = List<TrackerProgressItem>.unmodifiable(
+        await progress.reviewProgress(account, List.unmodifiable(chosen.keys)),
+      );
+      if (!current()) return;
+      final seen = <int>{};
+      if (items.length != chosen.length || items.any((item) =>
+          !seen.add(item.book.id) || chosen[item.book.id] != item.book ||
+          item.state == TrackerProgressState.ready && item.previous == null)) {
+        throw const TrackingFailure(TrackIssue.stale, 'reviewProgress');
+      }
+      final ready = items.where((item) => item.state == TrackerProgressState.ready)
+          .toList(growable: false);
+      final approved = await showDialog<bool>(
+        context: context,
+        builder: (context) {
+          final prompt = ModalRoute.of(context);
+          if (!_current(generation) || interrupted) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (prompt != null && prompt.isActive) prompt.navigator?.removeRoute(prompt);
+            });
+            return const SizedBox.shrink();
+          }
+          _approval = prompt;
+          return _ProgressApproval(account, items, ready.length);
+        },
+      );
+      if (_current(generation)) _approval = null;
+      if (approved != true || ready.isEmpty || !current()) return;
+      total = ready.length;
+      var revision = account.revision;
+      setState(() => _sending = (confirmed: 0, total: total));
+      for (final item in ready) {
+        if (!current()) break;
+        unconfirmed = item.book.title;
+        final next = await progress.sendProgress(account.tracker, revision, item);
+        if (next.isEmpty || next == revision) {
+          throw const TrackingFailure(TrackIssue.invalidResponse, 'sendProgress');
+        }
+        revision = next;
+        unconfirmed = null;
+        confirmed++;
+        if (!current() || confirmed == total) break;
+        setState(() => _sending = (confirmed: confirmed, total: total));
+        // Let Back or Stop take effect before dispatching the next book.
+        await WidgetsBinding.instance.endOfFrame;
+      }
+    } catch (error) {
+      failure = _failure(error);
+    } finally {
+      lifecycle.dispose();
+      privacy.removeListener(privacyChanged);
+      if (_current(generation)) {
+        final reload = total > 0 || failure != null;
+        setState(() {
+          _busy = false;
+          if (reload || interrupted) _clearSelection();
+          if (reload) {
+            _report = (
+              confirmed: confirmed, total: total,
+              unconfirmed: unconfirmed, issue: failure,
+            );
+          }
+        });
+        if (reload) {
+          if (_scroll.hasClients) _scroll.jumpTo(0);
+          await _load();
+        }
+      }
+    }
+  }
 
   Future<TrackerInfo> _readAccount({int? bookId}) async {
     final expected = _account;
@@ -134,7 +328,7 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
   }
 
   Future<void> _review(TrackedBook book) async {
-    if (_busy || _issue != null || ModalRoute.isCurrentOf(context) != true) {
+    if (_busy || _selecting || _issue != null || ModalRoute.isCurrentOf(context) != true) {
       return;
     }
     if (_trackingPrivate(context)) {
@@ -180,20 +374,61 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
     }
   }
 
+  Widget _progressBar(AppStrings s) {
+    final sending = _sending;
+    final query = _search.text.trim().toLowerCase();
+    final visible = query.isEmpty ? _selected.length : _selected.values
+        .where((book) => book.title.toLowerCase().contains(query)).length;
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.page, vertical: Space.sm),
+        child: OverflowBar(
+          alignment: MainAxisAlignment.spaceBetween,
+          spacing: Space.sm,
+          children: [
+            Semantics(
+              liveRegion: true,
+              child: Text(sending == null
+                  ? s.bookFlowSelectionScope(_selected.length, visible)
+                  : s.trackingExtraConfirmed(sending.confirmed, sending.total)),
+            ),
+            if (sending == null)
+              FilledButton.icon(
+                onPressed: _busy || _selected.isEmpty ? null : _reviewProgress,
+                icon: const Icon(Icons.sync_rounded),
+                label: Text(s.trackingExtraReviewProgress),
+              )
+            else
+              OutlinedButton(
+                onPressed: _stopping ? null : () => setState(_stopSelection),
+                child: Text(s.trackingExtraStop),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
-    return Scaffold(
+    final page = Scaffold(
       appBar: AppBar(
+        leading: _selecting && _sending == null
+            ? CloseButton(onPressed: () => setState(_stopSelection))
+            : null,
         title: Text(_account.tracker.display(s)),
         actions: [
-          IconButton(
-            tooltip: s.refresh,
-            onPressed: _busy ? null : _load,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
+          if (!_selecting)
+            IconButton(
+              tooltip: s.refresh,
+              onPressed: _busy ? null : _load,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
         ],
       ),
+      bottomNavigationBar: _selecting ? _progressBar(s) : null,
       body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,
@@ -216,9 +451,29 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
                         if (_account.host case final host? when host.isNotEmpty)
                           Text(host, textDirection: TextDirection.ltr),
                         Text(s.trackerLinked(_account.count)),
+                        if (_report case final report? when !_trackingPrivate(context)) ...[
+                          const SizedBox(height: Space.md),
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(_progressSummary(s, report)),
+                          ),
+                        ],
+                        if (widget.sync is TrackerProgressSync && _books.isNotEmpty &&
+                            _issue == null) ...[
+                          const SizedBox(height: Space.md),
+                          if (_selecting)
+                            Text(s.trackingExtraSelectionLimit(_progressLimit))
+                          else
+                            OutlinedButton.icon(
+                              onPressed: _busy ? null : _selectProgress,
+                              icon: const Icon(Icons.checklist_rounded),
+                              label: Text(s.trackingExtraSelectProgress),
+                            ),
+                        ],
                         const SizedBox(height: Space.md),
                         TextField(
                           controller: _search,
+                          enabled: !_selecting || !_busy,
                           autocorrect: false,
                           enableSuggestions: false,
                           textInputAction: TextInputAction.search,
@@ -265,12 +520,25 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
                   itemCount: _visible.length,
                   itemBuilder: (context, index) {
                     final book = _visible[index];
+                    final title = Text(book.title);
+                    final subtitle = Text(
+                      s.trackerLocalProgress(book.chapter, book.chapterCount),
+                    );
+                    if (_selecting) {
+                      final selected = _selected.containsKey(book.id);
+                      return CheckboxListTile(
+                        key: ValueKey(book.id),
+                        title: title,
+                        subtitle: subtitle,
+                        value: selected,
+                        onChanged: _busy || !selected && _selected.length >= _progressLimit
+                            ? null : (value) => _choose(book, value),
+                      );
+                    }
                     return ListTile(
                       key: ValueKey(book.id),
-                      title: Text(book.title),
-                      subtitle: Text(
-                        s.trackerLocalProgress(book.chapter, book.chapterCount),
-                      ),
+                      title: title,
+                      subtitle: subtitle,
                       trailing: const Icon(Icons.arrow_forward_rounded),
                       onTap: _busy || _issue != null ? null : () => _review(book),
                     );
@@ -281,6 +549,13 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
           ),
         ),
       ),
+    );
+    return PopScope<void>(
+      canPop: !_selecting,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && _selecting) setState(_stopSelection);
+      },
+      child: page,
     );
   }
 }

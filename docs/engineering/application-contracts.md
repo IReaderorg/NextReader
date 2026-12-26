@@ -153,6 +153,14 @@ the displayed schedule before saving or the visible history before
 clearing. Older servers require an upgrade for these writes. Existing
 account and CLI actions keep their previous permissions.
 
+`tracking_review_progress` reads stored progress for up to 25 selected
+books on one account. `tracking_send_progress` compares one reviewed entry
+with the local and online state and returns its own committed revision.
+The next item uses that revision. Errors stop the sequence. These reader
+operations use native and authenticated app HTTP transports. There is no
+scheduled retry or implicit terminal batch. Older hosts retain single-book
+controls and cannot substitute an unconditional write for a reviewed one.
+
 The optional `local_issue_counts` operation accepts only counters and
 an opaque revision. Collection starts disabled. Clearing or disabling
 rejects pending writes from an older review. Disable also clears the

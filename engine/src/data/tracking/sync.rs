@@ -1,6 +1,6 @@
 //! Tracker limits only narrow existing encrypted, per-title grants. No
 //! account, title, credential or book ID is kept in the preferences log.
-use super::{Rejected, Stale, Storage, Tracker, storage};
+use super::{Rejected, Stale, Storage, TrackIssue, Tracker, storage};
 use crate::{
     data::sqlite::SqliteLibrary,
     domain::tracking::{TrackingLinkedBook, TrackingSyncEvent, TrackingSyncPolicy},
@@ -25,17 +25,26 @@ pub fn linked(
         .map_err(|e| e.public())?
         .ok_or_else(|| Stale.public())?;
     let mut library = SqliteLibrary::open(db).map_err(|_| Storage.public())?;
-    let mut query = library
-        .connection()
+    let mut items = local_books(library.connection(), account.linked_ids())
+        .map_err(TrackIssue::public)?;
+    items.sort_by(|a, b| a.title.cmp(&b.title).then(a.book_id.cmp(&b.book_id)));
+    Ok(items)
+}
+
+pub(super) fn local_books(
+    conn: &Connection,
+    ids: impl IntoIterator<Item = u32>,
+) -> Result<Vec<TrackingLinkedBook>, TrackIssue> {
+    let mut query = conn
         .prepare(
             "SELECT substr(title,1,512),
             COALESCE((SELECT MAX(ordinal)+1 FROM chapters WHERE book_id=books.id AND was_read=1),0),
             (SELECT COUNT(*) FROM chapters WHERE book_id=books.id)
          FROM books WHERE id=?1",
         )
-        .map_err(|_| Storage.public())?;
+        .map_err(|_| Storage)?;
     let mut items = Vec::new();
-    for book_id in account.linked_ids() {
+    for book_id in ids {
         let book = query
             .query_row([book_id], |r| {
                 Ok(TrackingLinkedBook {
@@ -46,12 +55,11 @@ pub fn linked(
                 })
             })
             .optional()
-            .map_err(|_| Storage.public())?;
+            .map_err(|_| Storage)?;
         if let Some(book) = book {
             items.push(book);
         }
     }
-    items.sort_by(|a, b| a.title.cmp(&b.title).then(a.book_id.cmp(&b.book_id)));
     Ok(items)
 }
 

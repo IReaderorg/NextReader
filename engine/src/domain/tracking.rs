@@ -2,13 +2,70 @@
 //! A view only includes the book the user asked to see.
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TrackingLinkedBook {
     pub book_id: u32,
     pub title: String,
     pub chapter: u32,
     pub chapter_count: u32,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum TrackingProgressState {
+    Ready,
+    Missing,
+    Inactive,
+    NotAhead,
+    BeyondTotal,
+    Shared,
+}
+
+/// Manual sync advances existing, active provider entries. It never creates
+/// a remote entry, changes its reading status or changes a rating.
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TrackingProgressItem {
+    pub book: TrackingLinkedBook,
+    pub title: TrackerTitle,
+    pub previous: Option<Reading>,
+    pub state: TrackingProgressState,
+}
+
+impl TrackingProgressItem {
+    pub(crate) fn review(book: TrackingLinkedBook, link: TrackingLink, shared: bool) -> Self {
+        use TrackingProgressState::*;
+        let state = match link.last {
+            _ if shared => Shared,
+            None => Missing,
+            Some(entry) if !matches!(
+                entry.status,
+                ReadingStatus::Reading | ReadingStatus::Repeating
+            ) => Inactive,
+            Some(_) if book.chapter > book.chapter_count
+                || book.chapter > 1_000_000
+                || (link.title.chapters > 0 && book.chapter > link.title.chapters as u32) =>
+            {
+                BeyondTotal
+            }
+            Some(entry) if entry.advance(book.chapter as i32).is_none() => NotAhead,
+            Some(_) => Ready,
+        };
+        Self {
+            book,
+            title: link.title,
+            previous: link.last,
+            state,
+        }
+    }
+
+    pub(crate) fn advance(&self) -> Option<Reading> {
+        if self.state != TrackingProgressState::Ready {
+            return None;
+        }
+        self.previous?.advance(i32::try_from(self.book.chapter).ok()?)
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]

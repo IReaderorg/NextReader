@@ -176,7 +176,7 @@ impl<'a> Operation<'a> {
         Ok((operation, row))
     }
 
-    fn check(&self, conn: &Connection) -> Result<()> {
+    pub(super) fn check(&self, conn: &Connection) -> Result<()> {
         let active:bool=conn.query_row(
             "SELECT EXISTS(SELECT 1 FROM tracker_operations WHERE provider=?1 AND owner=?2 AND deadline>unixepoch())",
             params![self.tracker.key(),self.owner],|row|row.get(0)).map_err(|_|Storage)?;
@@ -191,10 +191,14 @@ impl<'a> Operation<'a> {
     }
 
     pub fn save(&self, state: Option<&Snapshot>) -> Result<()> {
-        self.write(state, false)
+        self.write(state, false).map(drop)
     }
 
-    fn write(&self, state: Option<&Snapshot>, unreadable: bool) -> Result<()> {
+    pub(super) fn save_revision(&self, state: &Snapshot) -> Result<String> {
+        self.write(Some(state), false)
+    }
+
+    fn write(&self, state: Option<&Snapshot>, unreadable: bool) -> Result<String> {
         let mut library = library(self.db)?;
         let conn = library.connection();
         let next: String = conn
@@ -223,7 +227,7 @@ impl<'a> Operation<'a> {
             return Err(Storage);
         }
         tx.commit().map_err(|_| Storage)?;
-        Ok(())
+        Ok(next)
     }
 }
 
@@ -261,7 +265,7 @@ pub(super) fn import(db: &str, tracker: Tracker, legacy: String) -> Result<bool>
     }
     let Ok(state) = Snapshot::decode(tracker, &legacy) else {
         if !row.retry_import {
-            operation.write(None, true)?
+            operation.write(None, true)?;
         }
         return Ok(false);
     };

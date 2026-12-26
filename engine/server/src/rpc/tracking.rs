@@ -44,6 +44,18 @@ pub(super) fn dispatch(
     }
     platform::prepare_tracking_service(state)?;
     match method {
+        "tracking_review_progress" => encode(api::tracking_review_progress(
+            db,
+            tracker()?,
+            get("revision")?,
+            typed(params, "bookIds").map_err(|_| REJECTED)?,
+        )?),
+        "tracking_send_progress" => encode(api::tracking_send_progress(
+            db,
+            tracker()?,
+            get("revision")?,
+            typed(params, "item").map_err(|_| REJECTED)?,
+        )?),
         "tracking_linked" => encode(api::tracking_linked(db, tracker()?, get("revision")?)?),
         // A browser cannot attest the server's outbound network.
         "tracking_record_network" if bool_of(params, "wifiConnected").map_err(|_| REJECTED)? => {

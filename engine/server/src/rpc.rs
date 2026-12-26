@@ -2724,6 +2724,8 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "tracking_change"
         | "tracking_record"
         | "tracking_linked"
+        | "tracking_review_progress"
+        | "tracking_send_progress"
         | "tracking_sync_reviewed"
         | "tracking_sync_policy"
         | "tracking_record_network" => tracking::dispatch(state, method, params),

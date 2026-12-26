@@ -106,6 +106,12 @@ impl Snapshot {
             .map(Binding::link)
     }
 
+    pub fn shares_title(&self, book: u32, title_id: &str) -> bool {
+        self.books
+            .iter()
+            .any(|row| row.book != book && row.id == title_id)
+    }
+
     pub fn binding(&mut self, id: u32) -> Result<&mut Binding> {
         self.books
             .iter_mut()

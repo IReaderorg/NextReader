@@ -25,6 +25,15 @@ The engine verifies the account before saving a token. The app clears submitted 
 
 **Automatic updates** require a linked book and an existing remote entry. Turning them on requires confirmation. When you finish a chapter, the engine can advance that book while the online status is Reading or Rereading. It skips incognito sessions, invalid chapter counts, missing entries, inactive statuses and backward moves. Finishing the current last chapter never marks a book complete automatically. The engine does not send chapter text, source URLs or the entire local library. A missed update stays skipped. Manual refresh and send remain available.
 
+**Manual progress review** lets you select up to 25 linked books on one
+account. The preview uses the last known tracker entries. It contacts the
+service only after confirmation and sends one eligible chapter advance at
+a time. An absent, paused, finished, ambiguous or already current entry
+needs no batch write. Use its individual editor to review a different
+status or score. If a link or progress changes, review again. Stopping
+prevents the next request. If the connection drops during submission,
+refresh that book before retrying. Earlier confirmed advances remain.
+
 **Unlink book** removes the local relationship and stops automatic updates. **Disconnect** removes the service’s token and all its local links. Both actions preserve the online reading list and local books. Revoke a token with its issuer to invalidate it.
 
 ## Storage, recovery and verification

@@ -473,6 +473,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TrackingLink dco_decode_box_autoadd_tracking_link(dynamic raw);
 
   @protected
+  TrackingProgressItem dco_decode_box_autoadd_tracking_progress_item(
+    dynamic raw,
+  );
+
+  @protected
   TrackingSignIn dco_decode_box_autoadd_tracking_sign_in(dynamic raw);
 
   @protected
@@ -1283,6 +1288,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<TrackingLinkedBook> dco_decode_list_tracking_linked_book(dynamic raw);
+
+  @protected
+  List<TrackingProgressItem> dco_decode_list_tracking_progress_item(
+    dynamic raw,
+  );
 
   @protected
   List<TrackingSyncEvent> dco_decode_list_tracking_sync_event(dynamic raw);
@@ -2158,6 +2168,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TrackingMethod dco_decode_tracking_method(dynamic raw);
 
   @protected
+  TrackingProgressItem dco_decode_tracking_progress_item(dynamic raw);
+
+  @protected
+  TrackingProgressState dco_decode_tracking_progress_state(dynamic raw);
+
+  @protected
   TrackingSignIn dco_decode_tracking_sign_in(dynamic raw);
 
   @protected
@@ -2873,6 +2889,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TrackingLink sse_decode_box_autoadd_tracking_link(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TrackingProgressItem sse_decode_box_autoadd_tracking_progress_item(
     SseDeserializer deserializer,
   );
 
@@ -3953,6 +3974,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<TrackingLinkedBook> sse_decode_list_tracking_linked_book(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<TrackingProgressItem> sse_decode_list_tracking_progress_item(
     SseDeserializer deserializer,
   );
 
@@ -5048,6 +5074,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TrackingMethod sse_decode_tracking_method(SseDeserializer deserializer);
 
   @protected
+  TrackingProgressItem sse_decode_tracking_progress_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TrackingProgressState sse_decode_tracking_progress_state(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   TrackingSignIn sse_decode_tracking_sign_in(SseDeserializer deserializer);
 
   @protected
@@ -5960,6 +5996,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_tracking_link(
     TrackingLink self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_tracking_progress_item(
+    TrackingProgressItem self,
     SseSerializer serializer,
   );
 
@@ -7349,6 +7391,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_tracking_linked_book(
     List<TrackingLinkedBook> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_tracking_progress_item(
+    List<TrackingProgressItem> self,
     SseSerializer serializer,
   );
 
@@ -8789,6 +8837,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_tracking_method(
     TrackingMethod self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_tracking_progress_item(
+    TrackingProgressItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_tracking_progress_state(
+    TrackingProgressState self,
     SseSerializer serializer,
   );
 

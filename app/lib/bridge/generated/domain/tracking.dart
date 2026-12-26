@@ -252,6 +252,45 @@ class TrackingLinkedBook {
 
 enum TrackingMethod { token, kitsuPassword, aniListCode, refresh }
 
+/// Manual sync advances existing, active provider entries. It never creates
+/// a remote entry, changes its reading status or changes a rating.
+class TrackingProgressItem {
+  final TrackingLinkedBook book;
+  final TrackerTitle title;
+  final Reading? previous;
+  final TrackingProgressState state;
+
+  const TrackingProgressItem({
+    required this.book,
+    required this.title,
+    this.previous,
+    required this.state,
+  });
+
+  @override
+  int get hashCode =>
+      book.hashCode ^ title.hashCode ^ previous.hashCode ^ state.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TrackingProgressItem &&
+          runtimeType == other.runtimeType &&
+          book == other.book &&
+          title == other.title &&
+          previous == other.previous &&
+          state == other.state;
+}
+
+enum TrackingProgressState {
+  ready,
+  missing,
+  inactive,
+  notAhead,
+  beyondTotal,
+  shared,
+}
+
 class TrackingSignIn {
   final Tracker tracker;
   final TrackingMethod method;

@@ -26,6 +26,31 @@ enum TrackingMethod { token, kitsuPassword, aniListCode, refresh }
 enum TrackingAction { disconnect, link, unlink, automatic, refresh, send }
 
 typedef TrackedBook = ({int id, String title, int chapter, int chapterCount});
+enum TrackerProgressState { ready, missing, inactive, notAhead, beyondTotal, shared }
+
+/// Immutable progress proposal for a linked book and its stored tracker entry.
+typedef TrackerProgressItem = ({
+  TrackedBook book,
+  TrackerTitle title,
+  Reading? previous,
+  TrackerProgressState state,
+});
+
+abstract interface class TrackerProgressSync {
+  Future<List<TrackerProgressItem>> reviewProgress(
+    TrackerInfo account,
+    List<int> bookIds,
+  );
+
+  /// Returns the account revision committed by this operation. An intervening
+  /// account change invalidates all remaining steps of the review.
+  Future<String> sendProgress(
+    Tracker tracker,
+    String revision,
+    TrackerProgressItem item,
+  );
+}
+
 typedef TrackerEvent = ({DateTime at, bool automatic, bool success});
 typedef TrackerPolicy = ({
   bool enabled,

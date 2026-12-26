@@ -54,10 +54,106 @@
     "ar": "مزامنة يدوية"
   },
   "trackingExtra.review": {
-    "en": "Choose an account and book to review progress, status and supported ratings before sending.",
-    "es": "Elige una cuenta y un libro para revisar el progreso, el estado y la puntuación admitida antes del envío.",
-    "fa": "پیش از ارسال، حساب و کتاب را برای بررسی پیشرفت، وضعیت و امتیازهای پشتیبانی‌شده انتخاب کنید.",
-    "ar": "اختر حسابًا وكتابًا لمراجعة التقدم والحالة والتقييمات المدعومة قبل الإرسال."
+    "en": "Choose an account to review progress. Open one book to change its status or rating.",
+    "es": "Elige una cuenta para revisar el progreso. Abre un libro para cambiar su estado o puntuación.",
+    "fa": "برای بررسی پیشرفت، حسابی را انتخاب کنید. برای تغییر وضعیت یا امتیاز هر کتاب، آن را باز کنید.",
+    "ar": "اختر حسابًا لمراجعة التقدم. افتح كتابًا لتغيير حالته أو تقييمه."
+  },
+  "trackingExtra.selectProgress": {
+    "en": "Select books to sync progress",
+    "es": "Elegir libros para sincronizar el progreso",
+    "fa": "انتخاب کتاب‌ها برای همگام‌سازی پیشرفت",
+    "ar": "اختيار كتب لمزامنة التقدم"
+  },
+  "trackingExtra.selectionLimit": {
+    "en": "Choose up to {0} books. Searching keeps your selections.",
+    "es": "Elige hasta {0} libros. La búsqueda conserva tu selección.",
+    "fa": "تا {0} کتاب انتخاب کنید. هنگام جستجو انتخاب‌هایتان حفظ می‌شوند.",
+    "ar": "اختر ما يصل إلى {0} كتابًا. يحتفظ البحث باختياراتك."
+  },
+  "trackingExtra.reviewProgress": {
+    "en": "Review progress",
+    "es": "Revisar progreso",
+    "fa": "بررسی پیشرفت",
+    "ar": "مراجعة التقدم"
+  },
+  "trackingExtra.eligible": {
+    "en": "Ready to advance · {0} of {1}",
+    "es": "Listos para avanzar · {0} de {1}",
+    "fa": "آمادهٔ ثبت پیشرفت · {0} از {1}",
+    "ar": "جاهز لتحديث التقدم · {0} من {1}"
+  },
+  "trackingExtra.progressHint": {
+    "en": "Each update checks the last known progress against the tracker. Only the chapter changes. Status and ratings stay the same.",
+    "es": "Antes de cada actualización se compara el último progreso conocido con el del servicio. Solo cambia el capítulo. Se conservan el estado y la puntuación.",
+    "fa": "پیش از هر به‌روزرسانی، آخرین پیشرفت ثبت‌شده با سرویس پیگیری مقایسه می‌شود. فقط فصل تغییر می‌کند. وضعیت و امتیازها حفظ می‌شوند.",
+    "ar": "يتحقق كل تحديث من آخر تقدم معروف بمقارنته بخدمة التتبع. يتغير الفصل فقط وتبقى الحالة والتقييمات كما هي."
+  },
+  "trackingExtra.advance": {
+    "en": "From chapter {0} to chapter {1}",
+    "es": "Del capítulo {0} al capítulo {1}",
+    "fa": "از فصل {0} به فصل {1}",
+    "ar": "من الفصل {0} إلى الفصل {1}"
+  },
+  "trackingExtra.missing": {
+    "en": "Skipped. No tracker progress is saved. Review this book individually.",
+    "es": "Se omite. No hay progreso de seguimiento guardado. Revisa este libro por separado.",
+    "fa": "رد شد. پیشرفتی از سرویس پیگیری ذخیره نشده است. این کتاب را جداگانه بررسی کنید.",
+    "ar": "تم التخطي. لا يوجد تقدم محفوظ من خدمة التتبع. راجع هذا الكتاب على حدة."
+  },
+  "trackingExtra.inactive": {
+    "en": "Skipped. The status must be Reading or Rereading.",
+    "es": "Se omite. El estado debe ser «Leyendo» o «Releyendo».",
+    "fa": "رد شد. وضعیت باید «در حال مطالعه» یا «مطالعهٔ دوباره» باشد.",
+    "ar": "تم التخطي. يجب أن تكون الحالة «أقرأ حاليًا» أو «أعيد القراءة»."
+  },
+  "trackingExtra.notAhead": {
+    "en": "Skipped. The tracker is already at this chapter or further ahead.",
+    "es": "Se omite. El servicio ya registra este capítulo o uno posterior.",
+    "fa": "رد شد. همین فصل یا فصلی بعد از آن در سرویس پیگیری ثبت شده است.",
+    "ar": "تم التخطي. سجّلت خدمة التتبع هذا الفصل أو فصلًا لاحقًا بالفعل."
+  },
+  "trackingExtra.beyondTotal": {
+    "en": "Skipped. The chapter exceeds the book or tracker limit.",
+    "es": "Se omite. El capítulo supera el límite del libro o del servicio.",
+    "fa": "رد شد. شمارهٔ فصل از حد مجاز کتاب یا سرویس پیگیری بیشتر است.",
+    "ar": "تم التخطي. يتجاوز رقم الفصل الحد المسموح به للكتاب أو خدمة التتبع."
+  },
+  "trackingExtra.shared": {
+    "en": "Skipped. Another local book links to this tracker title.",
+    "es": "Se omite. Otro libro local está vinculado a este mismo título del servicio.",
+    "fa": "رد شد. کتاب دیگری در دستگاه به همین عنوان در سرویس پیگیری متصل است.",
+    "ar": "تم التخطي. يرتبط كتاب محلي آخر بهذا العنوان في خدمة التتبع."
+  },
+  "trackingExtra.confirmed": {
+    "en": "Updates confirmed · {0} of {1}",
+    "es": "Actualizaciones confirmadas · {0} de {1}",
+    "fa": "به‌روزرسانی‌های تأییدشده · {0} از {1}",
+    "ar": "التحديثات المؤكدة · {0} من {1}"
+  },
+  "trackingExtra.stop": {
+    "en": "Stop after this book",
+    "es": "Detener tras este libro",
+    "fa": "توقف پس از این کتاب",
+    "ar": "التوقف بعد هذا الكتاب"
+  },
+  "trackingExtra.stopped": {
+    "en": "Sync stopped. No remaining updates were sent.",
+    "es": "Sincronización detenida. No se enviaron las actualizaciones pendientes.",
+    "fa": "همگام‌سازی متوقف شد. به‌روزرسانی‌های باقی‌مانده ارسال نشدند.",
+    "ar": "توقفت المزامنة. لم تُرسل التحديثات المتبقية."
+  },
+  "trackingExtra.unconfirmed": {
+    "en": "Couldn’t confirm the update for “{0}”. Check the tracker before retrying. No later updates were sent.",
+    "es": "No se pudo confirmar la actualización de «{0}». Consulta el servicio antes de volver a intentarlo. No se enviaron más actualizaciones.",
+    "fa": "به‌روزرسانی «{0}» تأیید نشد. پیش از تلاش دوباره سرویس پیگیری را بررسی کنید. به‌روزرسانی‌های بعدی ارسال نشدند.",
+    "ar": "تعذّر تأكيد تحديث «{0}». راجع خدمة التتبع قبل إعادة المحاولة. لم تُرسل التحديثات اللاحقة."
+  },
+  "trackingExtra.upgrade": {
+    "en": "Multi-book review is unavailable. Update Omnira or the reader server, or review books individually.",
+    "es": "La revisión de varios libros no está disponible. Actualiza Omnira o el servidor de lectura, o revisa los libros uno por uno.",
+    "fa": "بررسی هم‌زمان چند کتاب در دسترس نیست. Omnira یا سرور کتاب‌خوان را به‌روز کنید یا کتاب‌ها را جداگانه بررسی کنید.",
+    "ar": "مراجعة عدة كتب غير متاحة. حدّث Omnira أو خادم القارئ أو راجع الكتب فرادى."
   },
   "trackingExtra.empty": {
     "en": "Link a book from its details page to start tracking.",

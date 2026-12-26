@@ -4211,6 +4211,7 @@ pub fn cloud_sync_configured_library(
 use crate::data::tracking;
 use crate::domain::tracking::{
     Tracker, TrackerInfo, TrackerTitle, TrackingAuthorization, TrackingChange, TrackingLinkedBook,
+    TrackingProgressItem,
     TrackingSignIn, TrackingSyncPolicy,
 };
 
@@ -4220,6 +4221,26 @@ pub fn tracking_linked(
     revision: String,
 ) -> Result<Vec<TrackingLinkedBook>, String> {
     tracking::linked(&db, tracker, &revision)
+}
+
+/// Read stored entries only. Review does not contact a tracking service.
+pub fn tracking_review_progress(
+    db: String,
+    tracker: Tracker,
+    revision: String,
+    book_ids: Vec<u32>,
+) -> Result<Vec<TrackingProgressItem>, String> {
+    tracking::review_progress(&db, tracker, &revision, book_ids)
+}
+
+/// One explicitly approved forward update and its committed account revision.
+pub fn tracking_send_progress(
+    db: String,
+    tracker: Tracker,
+    revision: String,
+    item: TrackingProgressItem,
+) -> Result<String, String> {
+    tracking::send_progress(&db, tracker, &revision, item)
 }
 
 pub fn tracking_sync_policy(
