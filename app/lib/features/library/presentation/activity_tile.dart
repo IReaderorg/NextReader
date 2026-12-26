@@ -1,5 +1,8 @@
 part of 'activity_page.dart';
 
+// Never use a visual anchor to recover a selection or approve an action.
+typedef _ActivityOffsets = Map<(int, int, double), double>;
+
 /// Inspect only the list's active children when saving a return position.
 /// A cached row can be laid out above or below the viewport.
 class _ActivityAnchors {
@@ -11,9 +14,32 @@ class _ActivityAnchors {
       if (!tile.mounted) continue;
       final index = tile.position;
       if (first != null && index >= first) continue;
-      if (tile.visible) first = index;
+      if (tile.top(visibleOnly: true) != null) first = index;
     }
     return first;
+  }
+
+  _ActivityOffsets capture() => {
+    for (final tile in _tiles)
+      if (tile.mounted)
+        if (tile.top(visibleOnly: true) case final top?) tile.identity: top,
+  };
+
+  // Reading can move the first visit to the top of History. Prefer the
+  // earliest surviving neighbour, including one just outside the viewport.
+  double? correction(_ActivityOffsets before) {
+    double? first;
+    double? delta;
+    for (final tile in _tiles) {
+      if (!tile.mounted) continue;
+      final oldTop = before[tile.identity];
+      if (oldTop == null || first != null && oldTop >= first) continue;
+      final newTop = tile.top(visibleOnly: false);
+      if (newTop == null) continue;
+      first = oldTop;
+      delta = newTop - oldTop;
+    }
+    return delta;
   }
 }
 
@@ -55,17 +81,23 @@ class _ActivityTile extends StatefulWidget {
 
 class _ActivityTileState extends State<_ActivityTile> {
   int get position => widget.position;
+  (int, int, double) get identity {
+    final event = widget.event;
+    return (event.bookId, event.index, event.time);
+  }
 
-  bool get visible {
+  double? top({required bool visibleOnly}) {
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.attached || !box.hasSize || box.size.isEmpty) {
-      return false;
+      return null;
     }
     final viewport = RenderAbstractViewport.maybeOf(box);
-    if (viewport == null) return false;
+    if (viewport == null) return null;
     final top = box.localToGlobal(Offset.zero, ancestor: viewport).dy;
     final bounds = viewport.paintBounds;
-    return top < bounds.bottom && top + box.size.height > bounds.top;
+    if (!top.isFinite || visibleOnly &&
+        (top >= bounds.bottom || top + box.size.height <= bounds.top)) return null;
+    return top;
   }
 
   @override

@@ -173,6 +173,8 @@ class ActivityPageState extends State<ActivityPage> {
   static const pageSize = 60;
   static const _updateSelectionLimit = 5000;
   final _anchors = _ActivityAnchors();
+  ({int ticket, _ActivityPosition position, _ActivityOffsets anchors})? _restoring;
+  int _scrollIntent = 0;
   int _start = 0;
   bool _incognito = false;
   ScrollController? _scroll;
@@ -237,7 +239,12 @@ class ActivityPageState extends State<ActivityPage> {
           pixels: pixels < 0 ? 0.0 : pixels);
     }
     final first = _anchors.firstVisible() ?? 0;
-    return (start: _start + first, count: pageSize, pixels: 0.0);
+    // The user may have paged past two windows and scrolled back to a
+    // selection. Keep the existing two-page budget for revalidating it.
+    if (_selecting && first < pageSize) {
+      return (start: _start, count: pageSize * 2, pixels: pixels < 0 ? 0.0 : pixels);
+    }
+    return (start: _start + first, count: _selecting ? pageSize * 2 : pageSize, pixels: 0.0);
   }
 
   void _backToTop() {
@@ -260,6 +267,10 @@ class ActivityPageState extends State<ActivityPage> {
 
   bool _onScroll(ScrollNotification notification) {
     if (notification.depth != 0) return false;
+    if (notification is UserScrollNotification) {
+      _scrollIntent++;
+      _restoring = null;
+    }
     final metrics = notification.metrics;
     final deep = metrics.pixels > metrics.viewportDimension * 2;
     if (_showTop.value != deep) {
@@ -556,6 +567,7 @@ class ActivityPageState extends State<ActivityPage> {
       widget.scrollMemory?.clear();
     }
     if (sessionChanged || _sealed && !wasSealed) {
+      _restoring = null;
       _stopWatching();
       _categoriesGeneration++;
       _categories = const [];
@@ -617,6 +629,7 @@ class ActivityPageState extends State<ActivityPage> {
       _dismissProblemSheet();
     }
     if (replaced) {
+      _restoring = null;
       _beforeSearch = null;
       widget.scrollMemory?.clear();
       _scroll?.dispose();
@@ -643,26 +656,36 @@ class ActivityPageState extends State<ActivityPage> {
       if (wasSelecting) widget.onSelectionChanged?.call(false);
       if (wasSearching) widget.onSearchingChanged?.call(false);
     }
+    final pending = _restoring?.ticket == generation ? _restoring : null;
     if (old.revision != widget.revision) {
       _beforeSearch = null;
       final submitted = _searching && _appliedSearch.isNotEmpty &&
           widget.scrollMemory?._saved?.filter == _activeFilter();
       widget.scrollMemory?.clear();
       final scroll = _scroll;
-      if (submitted && !_replacing && !_selecting && scroll != null && scroll.hasClients) {
-        _rememberSubmitted(scroll.offset);
+      if (submitted && (!_replacing || pending != null) &&
+          !_selecting && scroll != null && scroll.hasClients) {
+        _rememberSubmitted(scroll.offset, position: pending?.position);
       }
     }
     if (replaced ||
         old.books != widget.books ||
         old.revision != widget.revision) {
       if (!widget.history) unawaited(_loadCategories());
-      final sameList = !replaced && _canRemember && !_replacing &&
+      final sameList = !replaced && _canRemember && (!_replacing || pending != null) &&
           !_invalidSearch && _loadedFilter == _activeFilter();
       final scroll = _scroll;
-      if (sameList && scroll != null && scroll.hasClients &&
+      if (sameList && pending != null) {
+        // A second revision supersedes the read, not the return destination.
+        unawaited(_restorePosition(pending.position, anchors: pending.anchors));
+      } else if (sameList && scroll != null && scroll.hasClients &&
           (scroll.offset > 0 || _start > 0 || _selecting)) {
-        unawaited(_restorePosition(_dismissalPosition ?? _position(scroll.offset)));
+        unawaited(_restorePosition(
+          _dismissalPosition ?? _position(scroll.offset),
+          anchors: _dismissalPosition == null && scroll.offset > 0
+              ? _anchors.capture()
+              : const {},
+        ));
       } else {
         final refreshingUpdates = _refreshing && !widget.history &&
             !replaced && !_selecting && !_searching && _canRemember;
@@ -1375,7 +1398,7 @@ class ActivityPageState extends State<ActivityPage> {
     unawaited(_load(reset: true));
   }
 
-  void _rememberSubmitted(double pixels) {
+  void _rememberSubmitted(double pixels, {_ActivityPosition? position}) {
     final memory = widget.scrollMemory;
     final prefs = _prefs;
     if (memory == null || prefs == null || prefs.incognito || !_canRemember ||
@@ -1383,9 +1406,9 @@ class ActivityPageState extends State<ActivityPage> {
         _invalidSearch || _appliedSearch.isEmpty || !_searching) return;
     memory.clear();
     memory._saved = (
-      position: _replacing
+      position: position ?? (_replacing
           ? (start: 0, count: pageSize, pixels: 0.0)
-          : _position(pixels),
+          : _position(pixels)),
       revision: widget.revision,
       session: _session,
       history: widget.history,
@@ -1440,22 +1463,42 @@ class ActivityPageState extends State<ActivityPage> {
     }
   }
 
-  Future<void> _restorePosition(_ActivityPosition position) async {
+  Future<void> _restorePosition(
+    _ActivityPosition position, {
+    _ActivityOffsets anchors = const {},
+  }) async {
     final session = _session;
     final filter = _activeFilter();
     final revision = widget.revision;
+    final intent = _scrollIntent;
     final load = _load(reset: true, count: position.count, start: position.start);
     final ticket = generation;
-    await load;
-    if (!mounted || failed || ticket != generation) return;
-    await WidgetsBinding.instance.endOfFrame;
-    final scroll = _scroll;
-    if (!mounted || !_canRemember || session != _session ||
-        filter != _activeFilter() || revision != widget.revision ||
-        _searchDebounce?.isActive == true ||
-        ticket != generation || scroll == null || !scroll.hasClients ||
-        scroll.position.isScrollingNotifier.value) return;
-    scroll.jumpTo(position.pixels.clamp(0.0, scroll.position.maxScrollExtent).toDouble());
+    _restoring = (ticket: ticket, position: position, anchors: anchors);
+    try {
+      await load;
+      if (!mounted || failed || ticket != generation) return;
+      // The first layout of a deep replacement can still be at the old
+      // absolute offset. Allow one layout at the bounded window's origin.
+      for (var pass = 0; pass < 2; pass++) {
+        await WidgetsBinding.instance.endOfFrame;
+        final scroll = _scroll;
+        if (!mounted || !_canRemember || session != _session ||
+            _security?.sealed == true || _security?.coverSession != session ||
+            _prefs?.incognito == true || intent != _scrollIntent ||
+            filter != _activeFilter() || revision != widget.revision ||
+            _searchDebounce?.isActive == true ||
+            ticket != generation || scroll == null || !scroll.hasClients ||
+            scroll.position.isScrollingNotifier.value) return;
+        final delta = anchors.isEmpty ? null : _anchors.correction(anchors);
+        final target = delta == null ? position.pixels : scroll.offset + delta;
+        final offset = target.clamp(0.0, scroll.position.maxScrollExtent).toDouble();
+        if ((offset - scroll.offset).abs() < .5) return;
+        scroll.jumpTo(offset);
+        if (delta != null || anchors.isEmpty) return;
+      }
+    } finally {
+      if (_restoring?.ticket == ticket) _restoring = null;
+    }
   }
 
   void _clearSearchText() {
