@@ -55,6 +55,7 @@ class SubtitleControls extends ChangeNotifier {
   int _revision = 0;
   int _loadId = 0;
   int _displayId = 0;
+  ({int request, int before})? _pendingDelay;
   int _focused = 0;
   int? _incomingFocus;
   final focused = ValueNotifier<int>(0);
@@ -62,8 +63,9 @@ class SubtitleControls extends ChangeNotifier {
   int get delay => _delay;
   static const maxDelay = 5000;
   int get timingTrack => _loadId;
-  bool get canAdjustTiming => !_disposed && visible && _view.ready &&
-      !_working && !_applyingTranslation;
+  bool get transcriptReady => !_disposed && _view.ready && !_working &&
+      !_applyingTranslation && _pendingDelay == null;
+  bool get canAdjustTiming => visible && transcriptReady;
   bool canAlignCue(int index) => canAdjustTiming && index >= 0 &&
       index < _cues.length && _cues[index].startMs >= 0 &&
       _cues[index].endMs > _cues[index].startMs;
@@ -197,6 +199,7 @@ class SubtitleControls extends ChangeNotifier {
     _stop();
     _view.cancelText();
     _cues = const [];
+    _pendingDelay = null;
     _incomingFocus = null;
     _focused = _delay = 0;
     _forgetTranslation();
@@ -267,17 +270,26 @@ class SubtitleControls extends ChangeNotifier {
   Future<bool> _sendDisplay({int? restoreDelay, VoidCallback? rollback}) async {
     final request = ++_displayId;
     final revision = _revision;
+    // Search results must not seek using an optimistic delay that the
+    // decoder could still reject. A newer display includes the same delay.
+    final before = _pendingDelay?.before ?? restoreDelay;
+    if (before != null) _pendingDelay = (request: request, before: before);
     notifyListeners();
     try {
       await _display();
       return _current(revision) && request == _displayId;
     } catch (_) {
       if (!_current(revision) || request != _displayId) return false;
-      if (restoreDelay != null) _delay = restoreDelay;
+      if (before != null) _delay = before;
       rollback?.call();
       _problem = _Problem.remote;
-      notifyListeners();
+      if (before == null) notifyListeners();
       return false;
+    } finally {
+      if (_pendingDelay?.request == request) {
+        _pendingDelay = null;
+        if (!_disposed) notifyListeners();
+      }
     }
   }
 

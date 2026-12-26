@@ -21,7 +21,8 @@ class _TranscriptSearch extends ChangeNotifier {
     required this.captions,
     required this.origin,
     required this.onJump,
-  }) : _layout = captions?.transcriptLayout,
+  }) : _track = captions?.timingTrack,
+       _layout = captions?.transcriptLayout,
        _translationRevision = captions?.translationRevision {
     captions?.translationBatch.addListener(_translated);
   }
@@ -32,6 +33,7 @@ class _TranscriptSearch extends ChangeNotifier {
   final ValueChanged<int> onJump;
   final selected = ValueNotifier<int?>(null);
   final _hits = <int>[];
+  int? _track;
   ({bool translated, bool bilingual})? _layout;
   int? _translationRevision;
   Timer? _timer;
@@ -45,8 +47,20 @@ class _TranscriptSearch extends ChangeNotifier {
   int get total => busy ? 0 : _hits.length;
   int get position => _position + 1;
 
-  bool canActOn(int index) => !busy && _position >= 0 &&
-      selected.value == index && _hits[_position] == index &&
+  bool get _current {
+    final owner = captions;
+    return WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+        (owner == null || owner.transcriptReady && identical(rows, owner.cues) &&
+            _track == owner.timingTrack && _layout == owner.transcriptLayout &&
+            _translationRevision == owner.translationRevision);
+  }
+
+  // The decoder already accounts for the applied subtitle delay. Read its
+  // current cue only on demand, without following every playback event.
+  int get _origin => captions?.focused.value ?? origin;
+
+  bool canActOn(int index) => _current && selected.value == index &&
+      (busy || _position >= 0 && _hits[_position] == index) &&
       _literal != null && _matches(index);
 
   void pause() => _jumpWhenReady = false;
@@ -54,12 +68,18 @@ class _TranscriptSearch extends ChangeNotifier {
   void change(String text) {
     final term = text.trim();
     if (term == _term) return;
+    if (empty) _lastChoice = _origin;
     _term = term;
     _jumpWhenReady = true;
     _start(debounce: true);
   }
 
   void displayChanged() {
+    final track = captions?.timingTrack;
+    if (_track != track) {
+      _track = track;
+      pause();
+    }
     final next = captions?.transcriptLayout;
     final revision = captions?.translationRevision;
     if (_layout == next && _translationRevision == revision) return;
@@ -94,21 +114,44 @@ class _TranscriptSearch extends ChangeNotifier {
   }
 
   Future<void> _scan(int version, int anchor) async {
+    if (version != _revision) return;
     _literal = RegExp(RegExp.escape(_term), caseSensitive: false, unicode: true);
+    // Let a nearby hit open before a long prefix has been counted. Bound
+    // the extra work to one scan block and keep the full index in cue order.
+    const block = 128;
+    int? revealed;
+    void reveal(int index) {
+      revealed = index;
+      _lastChoice = index;
+      selected.value = index;
+      onJump(index);
+    }
+    if (anchor >= block && _jumpWhenReady && _current) {
+      final end = (anchor + block).clamp(0, rows.length);
+      for (var i = anchor; i < end; i++) {
+        if (!_matches(i)) continue;
+        reveal(i);
+        break;
+      }
+    }
     while (_scanned < rows.length) {
-      final end = (_scanned + 128).clamp(0, rows.length);
+      final end = (_scanned + block).clamp(0, rows.length);
       for (; _scanned < end; _scanned++) {
         if (_matches(_scanned)) _hits.add(_scanned);
       }
       if (_scanned < rows.length) {
+        if (revealed == null && _jumpWhenReady && _hits.isNotEmpty &&
+            _hits.last >= anchor && _current) {
+          reveal(_hits[_lowerBound(anchor)]);
+        }
         await Future<void>.delayed(Duration.zero);
         if (version != _revision) return;
       }
     }
-    _selectNear(anchor);
-    if (_jumpWhenReady && _position >= 0) {
+    _selectNear(selected.value ?? anchor);
+    if (_jumpWhenReady && _position >= 0 && _current) {
       _lastChoice = _hits[_position];
-      onJump(_lastChoice);
+      if (revealed != _lastChoice) onJump(_lastChoice);
     }
     _jumpWhenReady = false;
   }
@@ -140,7 +183,11 @@ class _TranscriptSearch extends ChangeNotifier {
 
   void _translated() {
     final range = captions?.changedCues;
-    if (_literal == null || range == null || range.start >= _scanned) return;
+    if (_literal == null || range == null) return;
+    final early = selected.value;
+    if (busy && early != null && early >= range.start && early < range.end &&
+        !_matches(early)) selected.value = null;
+    if (range.start >= _scanned) return;
     // A translated batch can arrive out of order or during the initial
     // scan. Only amend lines already visited; the rest are read on demand.
     final end = range.end.clamp(range.start, _scanned);
@@ -164,7 +211,17 @@ class _TranscriptSearch extends ChangeNotifier {
   }
 
   void move(int delta) {
+    if (!_current) return;
+    if (empty && delta == 0 && captions != null) {
+      onJump(_origin);
+      return;
+    }
     if (busy) {
+      final early = selected.value;
+      if (delta == 0 && early != null && canActOn(early)) {
+        onJump(early);
+        return;
+      }
       _jumpWhenReady = true;
       return;
     }
