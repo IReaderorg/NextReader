@@ -175,6 +175,15 @@ pub(super) fn plain((book, pages): (Manuscript, ImportedPages)) -> Result<Manusc
 /// Keep image occurrences beside their original, zero-based chapter.
 /// Text-only callers cannot silently discard a required illustration.
 pub(super) fn parse_import(bytes: &[u8]) -> Result<(Manuscript, ImportedPages), String> {
+    let (book, pages, _) = parse_import_with_direction(bytes)?;
+    Ok((book, pages))
+}
+
+/// Keep spine order intact. Only an unambiguous picture book can supply
+/// the illustrated reader's initial right-to-left paging preference.
+pub(super) fn parse_import_with_direction(
+    bytes: &[u8],
+) -> Result<(Manuscript, ImportedPages, bool), String> {
     let mut archive = Archive::open(bytes)?;
     let container = archive.text("META-INF/container.xml", 64 * 1024)?;
     let root = xml(&container)?;
@@ -232,8 +241,22 @@ pub(super) fn parse_import(bytes: &[u8]) -> Result<(Manuscript, ImportedPages), 
     let mut pages = ImportedPages::new();
     let mut resources = None;
     let mut linear_count = 0;
-    let mut spine = element("spine")
-        .ok_or("Missing EPUB spine")?
+    let spine_node = element("spine").ok_or("Missing EPUB spine")?;
+    let package_node = document.root_element();
+    // Legacy parsing accepts a descendant spine. Trust its direction only
+    // when it is also the package's sole direct spine.
+    let mut rtl = spine_node.attribute("page-progression-direction") == Some("rtl")
+        && package_node.has_tag_name("package")
+        && matches!(
+            package_node.tag_name().namespace(),
+            None | Some("http://www.idpf.org/2007/opf")
+        )
+        && spine_node.tag_name().namespace() == package_node.tag_name().namespace()
+        && package_node
+            .children()
+            .filter(|node| node.has_tag_name("spine"))
+            .eq([spine_node]);
+    let mut spine = spine_node
         .children()
         .filter(|n| n.has_tag_name("itemref"))
         .enumerate()
@@ -281,7 +304,10 @@ pub(super) fn parse_import(bytes: &[u8]) -> Result<(Manuscript, ImportedPages), 
             let files =
                 resources.get_or_insert_with(|| Resources::new(&archive, &package, manifest));
             let images = files.chapter(&mut archive, &chapter.text, refs)?;
+            rtl &= chapter.text.is_empty() && !images.is_empty();
             pages.insert(chapters.len() as u32, images);
+        } else {
+            rtl = false;
         }
         chapters.push(chapter);
     }
@@ -300,6 +326,7 @@ pub(super) fn parse_import(bytes: &[u8]) -> Result<(Manuscript, ImportedPages), 
             cover,
         },
         pages,
+        rtl,
     ))
 }
 

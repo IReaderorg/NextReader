@@ -902,6 +902,7 @@ impl SqliteLibrary {
         digest: &[u8],
         book: &Manuscript,
         images: &[(u32, Vec<super::wasm_sources::parts::ChapterImage>)],
+        rtl: bool,
         checkpoint: impl Fn() -> Result<(), String>,
     ) -> Result<BookSummary, String> {
         checkpoint()?;
@@ -933,6 +934,9 @@ impl SqliteLibrary {
                     &chapter.text,
                     pages,
                 )?;
+            }
+            if rtl && !images.is_empty() {
+                super::chapter_images::initial_rtl_layout(&txn, id)?;
             }
         }
         let result = by_digest(&txn, digest).map_err(db_error)?;
@@ -1022,7 +1026,7 @@ pub(super) fn chapter_heading<'a>(row: &'a Row<'_>) -> rusqlite::Result<ChapterH
 
 impl LibraryRepository for SqliteLibrary {
     fn insert(&mut self, digest: &[u8], book: &Manuscript) -> Result<BookSummary, String> {
-        self.insert_with_images(digest, book, &[], || Ok(()))
+        self.insert_with_images(digest, book, &[], false, || Ok(()))
     }
 
     fn list(&self) -> Result<Vec<BookSummary>, String> {

@@ -27,6 +27,25 @@ fn valid(layout: &ImageBookLayout) -> bool {
         && matches!(layout.fit.as_str(), "contain" | "width" | "height")
 }
 
+/// Called inside the file import transaction only for a newly inserted
+/// illustrated book. The ordinary reset action returns to device defaults.
+pub(in crate::data) fn initial_rtl_layout(conn: &Connection, id: i64) -> Result<(), String> {
+    let layout = ImageBookLayout {
+        mode: "rtl".into(),
+        fit: "contain".into(),
+        paired: false,
+        cover: true,
+        wide: false,
+    };
+    let stored = serde_json::to_string(&layout).map_err(|_| INVALID)?;
+    conn.execute(
+        "INSERT INTO image_book_layout(book_id,version,layout) VALUES(?1,1,?2)",
+        params![id, stored],
+    )
+    .map_err(|_| crate::data::collection_page::STORAGE)?;
+    Ok(())
+}
+
 fn current(
     conn: &Connection,
     db: &str,

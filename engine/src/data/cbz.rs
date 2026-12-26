@@ -39,9 +39,16 @@ fn label(value: &str) -> Option<String> {
         .then(|| value.to_owned())
 }
 
+#[derive(Default)]
+struct ComicInfo {
+    title: Option<String>,
+    author: Option<String>,
+    right_to_left: bool,
+}
+
 // ComicInfo is optional. Only bounded plain-text fields directly under the
 // root are considered. No XML entities, external references or URLs are loaded.
-fn metadata(bytes: &[u8]) -> Option<(Option<String>, Option<String>)> {
+fn metadata(bytes: &[u8]) -> Option<ComicInfo> {
     let text = std::str::from_utf8(bytes).ok()?;
     let options = ParsingOptions {
         allow_dtd: false,
@@ -60,7 +67,28 @@ fn metadata(bytes: &[u8]) -> Option<(Option<String>, Option<String>)> {
         }
         label(node.text()?)
     };
-    Some((field("Title"), field("Writer").or_else(|| field("Author"))))
+    // A generic Manga=Yes says nothing about direction. Require one literal
+    // value, never a duplicate, mixed content or an encoded lookalike.
+    let mut hints = root.children().filter(|node| node.has_tag_name("Manga"));
+    let right_to_left = root.tag_name().namespace().is_none()
+        && hints.next().is_some_and(|hint| {
+            let mut children = hint.children();
+            hint.tag_name().namespace().is_none()
+                && hint.attributes().next().is_none()
+                && children.next().is_some_and(|child| {
+                    let literal = text.get(child.range()).map(str::trim);
+                    child.is_text()
+                        && literal == Some("YesAndRightToLeft")
+                        && child.text().map(str::trim) == literal
+                })
+                && children.next().is_none()
+        })
+        && hints.next().is_none();
+    Some(ComicInfo {
+        title: field("Title"),
+        author: field("Writer").or_else(|| field("Author")),
+        right_to_left,
+    })
 }
 
 fn encode(rgba: RgbaImage, bytes: usize) -> Result<EncodedPage, ImageFailure> {
@@ -142,13 +170,20 @@ pub(in crate::data) fn parse_import(
     bytes: &[u8],
     title: String,
 ) -> Result<(Manuscript, ImportedPages), String> {
+    parse_import_with_direction(bytes, title).map(|(book, pages, _)| (book, pages))
+}
+
+pub(in crate::data) fn parse_import_with_direction(
+    bytes: &[u8],
+    title: String,
+) -> Result<(Manuscript, ImportedPages, bool), String> {
     let mut archive = Archive::open(bytes)?;
-    let (info_title, author) = match archive.info {
+    let info = match archive.info {
         Some(index) => metadata(&archive.read(index)?).unwrap_or_default(),
-        None => (None, None),
+        None => ComicInfo::default(),
     };
-    let title = info_title.or_else(|| label(&title)).ok_or(INVALID)?;
-    let author = author.unwrap_or_default();
+    let title = info.title.or_else(|| label(&title)).ok_or(INVALID)?;
+    let author = info.author.unwrap_or_default();
     let mut book = PictureBook::new(title, author, archive.remaining)?;
     let cover_index = archive.pages.iter().position(|page| page.cover()).unwrap_or(0);
 
@@ -158,5 +193,6 @@ pub(in crate::data) fn parse_import(
         let new_group = index > 0 && archive.pages[index].folder() != archive.pages[index - 1].folder();
         book.archive_page(&raw, new_group, index == cover_index)?;
     }
-    book.finish()
+    let (book, pages) = book.finish()?;
+    Ok((book, pages, info.right_to_left))
 }

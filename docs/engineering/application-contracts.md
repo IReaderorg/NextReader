@@ -132,6 +132,10 @@ The app skips them in incognito. The table added in schema 48 follows book
 deletion. Reset keeps its revision to invalidate older windows. Previous
 server versions keep the global layout. The preference is outside portable
 backups and sync.
+On a new file import, ComicInfo `YesAndRightToLeft` or an explicit RTL
+spine in an image-only EPUB initializes right-to-left paging. This uses
+the same resettable per-book layout. Re-import leaves existing preferences
+and progress alone. No image order or book identifier changes.
 
 Selected EPUB export uses `preview_selected_epub` and `export_selected_epub`
 on current hosts. The CLI has a separate terminal transfer for the same
