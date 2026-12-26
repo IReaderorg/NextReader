@@ -57,6 +57,8 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
   final _progress = ValueNotifier<(int, int)>((0, 0));
   ChapterAudioCoverage? _coverage;
   int? _bytes;
+  AudioInventory? _inventory;
+  bool _inventorySupported = false;
   bool _busy = false, _downloading = false, _revoked = false;
   bool _cancelling = false, _retryDownload = false;
   SpeechIssue? _issue;
@@ -196,6 +198,7 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
       _session = session;
       _private = incognito;
       _bytes = null;
+      _inventory = null;
       _coverage = null;
       _inspected = false;
       _transferFinished = false;
@@ -272,6 +275,7 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     final download = action == _CacheAction.download || batch;
     final rows = _upcoming;
     final totalBytes = _bytes;
+    final snapshot = _inventory;
     final dialog = DialogRoute<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -291,7 +295,9 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
           children: [
             if (clear) ...[
               Text(s.listeningCacheScope, style: Theme.of(context).textTheme.titleMedium),
-              if (totalBytes case final bytes?)
+              if (snapshot != null)
+                Text(s.diagnosticsCacheSizes(snapshot.clips, snapshot.bytes, partial: false))
+              else if (totalBytes case final bytes?)
                 Text(s.listeningTotalCache((bytes / 1024).ceil())),
               Text(s.listeningClearHint),
             ] else if (server != null) ...[
@@ -466,6 +472,11 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     final chapterCache = _chapterCache;
     final reviewed = _coverage;
     final reviewedBytes = _bytes;
+    final reviewedClips = _inventory;
+    final inventoryOwner = switch (_cache) {
+      final ReviewedAudioInventory owner => owner,
+      _ => null,
+    };
     final download = action == _CacheAction.download;
     final batch = action == _CacheAction.upcoming;
     final selection = <int>[
@@ -482,7 +493,8 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
         reviewed.available == 0)) {
       return;
     }
-    if (clear && (reviewedBytes ?? 0) == 0) return;
+    if (clear && ((reviewedClips?.clips ?? reviewedBytes ?? 0) == 0 ||
+        (_inventorySupported && reviewedClips == null))) return;
     final generation = ++_generation;
     if (action != _CacheAction.refresh &&
         (!await _confirm(action, reviewed, selection) || !_current(generation) || !_editable ||
@@ -547,25 +559,48 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
       if (!_current(generation)) return;
     }
 
-    try {
-      if (clear) {
-        // Unlike chapter removal, library-wide cleanup has no revision
-        // token. Recheck the reviewed total before committing the action.
-        bytes = await _cache.size();
-        if (!_current(generation)) return;
-        if (!_editable || bytes != reviewedBytes) {
-          issue = SpeechIssue.stale;
+    AudioInventory? inventory;
+    if (clear) {
+      try {
+        if (reviewedClips != null) {
+          if (inventoryOwner == null || !_editable) {
+            issue = SpeechIssue.stale;
+          } else {
+            await inventoryOwner.clearClips(reviewedClips.revision);
+          }
         } else {
-          bytes = null;
-          await _cache.size(clear: true);
+          // A legacy host has no revision API. Keep its explicit size
+          // recheck, and never reach this branch from a reviewed removal.
+          final latest = await _cache.size();
           if (!_current(generation)) return;
+          if (!_editable || latest != reviewedBytes || _inventorySupported) {
+            issue = SpeechIssue.stale;
+          } else {
+            await _cache.size(clear: true);
+          }
         }
+      } on SynthesisFailure catch (failure) {
+        issue = failure.issue;
       }
-      if (!widget.readOnly) bytes ??= await _cache.size();
-    } on SynthesisFailure catch (failure) {
-      issue ??= failure.issue;
+      if (!_current(generation)) return;
     }
-    if (!_current(generation)) return;
+    if (!widget.readOnly) {
+      try {
+        inventory = await inventoryOwner?.inspectClips();
+        if (!_current(generation)) return;
+        if (inventory != null) {
+          _inventorySupported = true;
+          bytes = inventory.bytes;
+        } else if (_inventorySupported) {
+          issue ??= SpeechIssue.stale;
+        } else {
+          bytes = await _cache.size();
+        }
+      } on SynthesisFailure catch (failure) {
+        issue ??= failure.issue;
+      }
+      if (!_current(generation)) return;
+    }
     // Inspect even after cancellation, partial failure or a stale removal.
     // The total size cannot tell us whether this voice can replay the chapter.
     // A successful removal returns an exact removal revision only. Get a
@@ -590,6 +625,7 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
         _upcoming = rows;
       }
       _bytes = bytes;
+      _inventory = inventory;
       _coverage = coverage;
       _inspected = inspected;
       _transferFinished = finished && coverage == null;
@@ -872,13 +908,20 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
                           if (bytes != null && !_busy)
                             Semantics(
                               liveRegion: true,
-                              child: Text(s.listeningTotalCache((bytes / 1024).ceil())),
+                              child: Text(switch (_inventory) {
+                                final saved? => s.diagnosticsCacheSizes(
+                                  saved.clips,
+                                  saved.bytes,
+                                  partial: false,
+                                ),
+                                null => s.listeningTotalCache((bytes / 1024).ceil()),
+                              }),
                             ),
                           ActionTile(
                             icon: Icons.delete_outline,
                             title: s.listeningClear,
                             subtitle: s.listeningClearHint,
-                            onTap: _busy || bytes == null || bytes == 0
+                            onTap: _busy || bytes == null || (_inventory?.clips ?? bytes) == 0
                                 ? null
                                 : () => _run(_CacheAction.clear),
                           ),

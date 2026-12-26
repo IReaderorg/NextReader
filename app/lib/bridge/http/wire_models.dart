@@ -4661,6 +4661,31 @@ class SpeechCacheCoverage {
   };
 }
 
+class SpeechCacheInventory {
+  final int bytes;
+  final int clips;
+  final String revision;
+
+  const SpeechCacheInventory({
+    required this.bytes,
+    required this.clips,
+    required this.revision,
+  });
+
+  factory SpeechCacheInventory.fromJson(Map<String, dynamic> json) =>
+      SpeechCacheInventory(
+        bytes: (json['bytes'] as num).toInt(),
+        clips: (json['clips'] as num).toInt(),
+        revision: json['revision'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'bytes': bytes,
+    'clips': clips,
+    'revision': revision,
+  };
+}
+
 class SpeechDownloadReview {
   final SpeechCacheCoverage coverage;
   final String approval;

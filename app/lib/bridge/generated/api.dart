@@ -4318,6 +4318,17 @@ Future<SpeechDownloadReview> speechCacheReviewedPlan({
   approval: approval,
 );
 
+Future<SpeechCacheInventory> speechCacheInventory({required String db}) =>
+    RustLib.instance.api.crateApiSpeechCacheInventory(db: db);
+
+Future<void> speechClearInventory({
+  required String db,
+  required String revision,
+}) => RustLib.instance.api.crateApiSpeechClearInventory(
+  db: db,
+  revision: revision,
+);
+
 Future<int> speechCacheSize({required String db, required bool clear}) =>
     RustLib.instance.api.crateApiSpeechCacheSize(db: db, clear: clear);
 

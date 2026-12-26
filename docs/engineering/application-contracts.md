@@ -90,6 +90,13 @@ chapters have filled the cache. A new miss, changed text or voice needs
 a fresh approval. Older servers support the original unreviewed planning
 operation before approval. Removal always requires an exact revision.
 
+`speech_cache_inventory` returns the number of clips, size and an opaque
+revision for the current library. `speech_clear_inventory` checks the same
+file list and metadata under the cache lock before removal. A changed
+inventory requires a fresh review. External filesystem errors can still
+interrupt removal. Hosts without inventory support retain the size check
+before clearing. Both operations are app-only.
+
 Book Details and reading start with `open_chapter_catalog`. It includes up
 to 512 headings, read and bookmark revisions, and a stamp for each remaining
 `chapter_catalog_page`. The app assembles the list before exposing any rows.

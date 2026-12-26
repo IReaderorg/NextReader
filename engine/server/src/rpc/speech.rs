@@ -38,6 +38,11 @@ pub(super) fn dispatch(
             get("platform")?,
             opt_string(params, "approval").map_err(|_| REJECTED)?,
         )?),
+        "speech_cache_inventory" => encode(api::speech_cache_inventory(state.db_path())?),
+        "speech_clear_inventory" => encode(api::speech_clear_inventory(
+            state.db_path(),
+            get("revision")?,
+        )?),
         "speech_cache_size" => encode(api::speech_cache_size(
             state.db_path(),
             bool_of(params, "clear").map_err(|_| REJECTED)?,

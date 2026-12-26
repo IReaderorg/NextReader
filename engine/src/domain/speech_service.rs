@@ -56,6 +56,15 @@ pub struct SpeechCacheCoverage {
     pub revision: String,
 }
 
+/// One local file per cached phrase, independent of how often it is used.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SpeechCacheInventory {
+    pub bytes: u32,
+    pub clips: u32,
+    pub revision: String,
+}
+
 /// One local snapshot. Missing ranges are UTF-16 start/end pairs, one per
 /// distinct phrase. Only the download approval tolerates newly cached clips.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]

@@ -1935,6 +1935,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SpeechCacheCoverage dco_decode_speech_cache_coverage(dynamic raw);
 
   @protected
+  SpeechCacheInventory dco_decode_speech_cache_inventory(dynamic raw);
+
+  @protected
   SpeechDownloadReview dco_decode_speech_download_review(dynamic raw);
 
   @protected
@@ -4611,6 +4614,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SpeechCacheCoverage sse_decode_speech_cache_coverage(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SpeechCacheInventory sse_decode_speech_cache_inventory(
     SseDeserializer deserializer,
   );
 
@@ -8066,6 +8074,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_speech_cache_coverage(
     SpeechCacheCoverage self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_speech_cache_inventory(
+    SpeechCacheInventory self,
     SseSerializer serializer,
   );
 

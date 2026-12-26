@@ -5399,6 +5399,25 @@ Future<SpeechCacheCoverage?> speechCacheChapter({
   }
 }
 
+Future<SpeechCacheInventory?> speechCacheInventory({required String db}) async {
+  try {
+    return _one(
+      await httpApiClient.call('speech_cache_inventory'),
+      SpeechCacheInventory.fromJson,
+    );
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'speech_cache_inventory'") rethrow;
+    return null;
+  }
+}
+
+Future<void> speechClearInventory({
+  required String db,
+  required String revision,
+}) async {
+  await httpApiClient.call('speech_clear_inventory', {'revision': revision});
+}
+
 Future<int> speechCacheSize({required String db, required bool clear}) async =>
     await httpApiClient.call('speech_cache_size', {'clear': clear}) as int;
 

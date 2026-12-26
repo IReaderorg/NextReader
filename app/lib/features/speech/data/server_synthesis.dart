@@ -6,7 +6,8 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import '../../../bridge/api_client.dart' as api;
 import '../../../bridge/protected_providers.dart' as protected;
 import '../../../bridge/engine.dart';
-import '../../../bridge/wire.dart' show SpeechCacheCoverage, SpeechDownloadReview;
+import '../../../bridge/wire.dart'
+    show SpeechCacheCoverage, SpeechCacheInventory, SpeechDownloadReview;
 import '../domain/server_session.dart';
 import '../domain/speech_server.dart';
 import 'speech_bridge.dart';
@@ -23,7 +24,8 @@ Future<List<int>> speechPassageEnds(String text) =>
 /// One instance per listener or sample tester. Request IDs only correlate
 /// cancellation. Provider requests, limits and audio checks belong to Rust.
 final class ServerSynthesis
-    implements SpeechSynthesis, SpeechProbe, ReviewedSpeechCache, SpeechDiscovery {
+    implements SpeechSynthesis, SpeechProbe, ReviewedSpeechCache,
+        ReviewedAudioInventory, SpeechDiscovery {
   String? _pending;
   String? _clipRequest;
   bool? _supportsReview;
@@ -100,6 +102,31 @@ final class ServerSynthesis
             requestId: id,
           );
         });
+
+  @override
+  Future<AudioInventory?> inspectClips() => speechCall('inspectClips', () async {
+    await ensureEngine();
+    final SpeechCacheInventory? inventory =
+        await api.speechCacheInventory(db: await EngineDatabase().path);
+    if (inventory == null) return null;
+    if (inventory.revision.isEmpty) {
+      throw const SynthesisFailure('inspectClips', null, SpeechIssue.stale);
+    }
+    return (
+      bytes: inventory.bytes,
+      clips: inventory.clips,
+      revision: inventory.revision,
+    );
+  });
+
+  @override
+  Future<void> clearClips(String revision) => speechCall('clearClips', () async {
+    await ensureEngine();
+    await api.speechClearInventory(
+      db: await EngineDatabase().path,
+      revision: revision,
+    );
+  });
 
   @override
   Future<int> size({bool clear = false}) => speechCall('cacheSize', () async {

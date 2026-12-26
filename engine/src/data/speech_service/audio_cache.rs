@@ -7,7 +7,7 @@ use super::{
 use crate::data::ownership;
 use crate::domain::hex_digest;
 use crate::domain::speech_service::{
-    MAX_PASSAGE_UTF16, SpeechCacheCoverage, SpeechDownloadReview, passage_ends,
+    MAX_PASSAGE_UTF16, SpeechCacheCoverage, SpeechCacheInventory, SpeechDownloadReview, passage_ends,
 };
 use crate::domain::waveform;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -81,22 +81,31 @@ fn directory(db: &str) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-fn usage(dir: &Path, clear: bool) -> Result<(u32, usize), String> {
-    let mut used = 0u32;
-    let mut count = 0;
+fn wave_name(name: &str) -> bool {
+    name.strip_suffix(".wav")
+        .is_some_and(|key| key.len() == 64 && key.bytes().all(|c| c.is_ascii_hexdigit()))
+}
+
+fn visit_waves(
+    dir: &Path,
+    mut visit: impl FnMut(&Path, &str) -> Result<(), String>,
+) -> Result<(), String> {
     for (i, entry) in fs::read_dir(dir).map_err(|_| STORAGE)?.enumerate() {
         if i >= MAX_FILES + 32 {
             return Err(TOO_LARGE.into());
         }
         let entry = entry.map_err(|_| STORAGE)?;
-        let path = entry.path();
-        let name = entry.file_name();
-        let Some(key) = name.to_str().and_then(|n| n.strip_suffix(".wav")) else {
-            continue;
-        };
-        if key.len() != 64 || !key.bytes().all(|c| c.is_ascii_hexdigit()) {
-            continue;
+        if let Some(name) = entry.file_name().to_str().filter(|name| wave_name(name)) {
+            visit(&entry.path(), name)?;
         }
+    }
+    Ok(())
+}
+
+fn usage(dir: &Path, clear: bool) -> Result<(u32, usize), String> {
+    let mut used = 0u32;
+    let mut count = 0;
+    visit_waves(dir, |path, _| {
         let meta = path.symlink_metadata().map_err(|_| STORAGE)?;
         if !meta.is_file() || ownership::link(&meta) {
             return Err(STORAGE.into());
@@ -107,7 +116,8 @@ fn usage(dir: &Path, clear: bool) -> Result<(u32, usize), String> {
             count += 1;
             used = used.saturating_add(u32::try_from(meta.len()).unwrap_or(u32::MAX));
         }
-    }
+        Ok(())
+    })?;
     Ok((used, count))
 }
 
@@ -149,11 +159,17 @@ fn clip_key(voice: &Sha256, passage: &str) -> [u8; 32] {
     voice.clone().chain_update(passage.as_bytes()).finalize().into()
 }
 
-fn clip_path(dir: &Path, key: &[u8; 32]) -> PathBuf {
-    dir.join(format!("{}.wav", hex_digest(key)))
+fn clip_name(key: &[u8; 32]) -> String {
+    format!("{}.wav", hex_digest(key))
 }
 
-fn file_stamp(file: &File) -> Result<(u64, u128), String> {
+fn clip_path(dir: &Path, key: &[u8; 32]) -> PathBuf {
+    dir.join(clip_name(key))
+}
+
+type FileStamp = (u64, u128);
+
+fn file_stamp(file: &File) -> Result<FileStamp, String> {
     let meta = file.metadata().map_err(|_| STORAGE)?;
     let modified = meta
         .modified()
@@ -161,6 +177,109 @@ fn file_stamp(file: &File) -> Result<(u64, u128), String> {
         .duration_since(UNIX_EPOCH)
         .map_err(|_| STORAGE)?;
     Ok((meta.len(), modified.as_nanos()))
+}
+
+fn valid_review(revision: &str) -> bool {
+    revision.len() == 64
+        && revision.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+}
+
+struct Inventory {
+    summary: SpeechCacheInventory,
+    files: BTreeMap<String, FileStamp>,
+}
+
+// Hold GENERATION throughout both the review and the removal preflight.
+// The inventory includes damaged regular files too. Only their metadata is
+// needed to review disk usage, never the WAV headers or samples.
+fn inventory(dir: &Path, generation: u64) -> Result<Inventory, String> {
+    let mut files = BTreeMap::new();
+    let mut bytes = 0u32;
+    if directory_exists(dir)? {
+        visit_waves(dir, |path, name| {
+            if files.len() == MAX_FILES {
+                return Err(TOO_LARGE.into());
+            }
+            let file = open_clip(path)?.ok_or(STALE)?;
+            let stamp = file_stamp(&file)?;
+            if stamp.0 > MAX_WAVE as u64 {
+                return Err(TOO_LARGE.into());
+            }
+            bytes = bytes
+                .checked_add(stamp.0 as u32)
+                .filter(|n| *n <= BUDGET)
+                .ok_or(TOO_LARGE)?;
+            if files.insert(name.to_owned(), stamp).is_some() {
+                return Err(STALE.into());
+            }
+            Ok(())
+        })?;
+    }
+    let mut hash = Sha256::new()
+        .chain_update(b"speech-cache-inventory.v1\0")
+        .chain_update(dir.as_os_str().as_encoded_bytes())
+        .chain_update([0])
+        .chain_update(generation.to_be_bytes());
+    // The name and both stamp components are fixed width.
+    for (name, (size, modified)) in &files {
+        hash.update(name.as_bytes());
+        hash.update(size.to_be_bytes());
+        hash.update(modified.to_be_bytes());
+    }
+    Ok(Inventory {
+        summary: SpeechCacheInventory {
+            bytes,
+            clips: files.len() as u32,
+            revision: hex_digest(&hash.finalize()),
+        },
+        files,
+    })
+}
+
+pub fn cache_inventory(db: &str) -> Result<SpeechCacheInventory, String> {
+    let generation = GENERATION.lock().map_err(|_| STORAGE)?;
+    Ok(inventory(&location(db)?, *generation)?.summary)
+}
+
+fn remove_reviewed(dir: &Path, name: &str, stamp: FileStamp) -> Result<(), String> {
+    if !wave_name(name) || !directory_exists(dir)? {
+        return Err(STALE.into());
+    }
+    let path = dir.join(name);
+    let file = open_clip(&path)?.ok_or(STALE)?;
+    if file_stamp(&file)? != stamp {
+        return Err(STALE.into());
+    }
+    fs::remove_file(path).map_err(|err| match err.kind() {
+        ErrorKind::NotFound => STALE.into(),
+        _ => STORAGE.into(),
+    })
+}
+
+pub fn clear_inventory(db: &str, revision: &str) -> Result<(), String> {
+    if !valid_review(revision) {
+        return Err(REJECTED.into());
+    }
+    let mut generation = GENERATION.lock().map_err(|_| STORAGE)?;
+    let dir = location(db)?;
+    let current = inventory(&dir, *generation).map_err(|error| {
+        // An over-budget inventory could not have been reviewed.
+        if error == TOO_LARGE { STALE.into() } else { error }
+    })?;
+    if current.summary.revision != revision || location(db)? != dir {
+        return Err(STALE.into());
+    }
+    // Earlier syntheses cannot publish while we hold the lock. Invalidate
+    // them on the first successful removal, or an approved empty clear.
+    let mut files = current.files.into_iter();
+    if let Some((name, stamp)) = files.next() {
+        remove_reviewed(&dir, &name, stamp)?;
+    }
+    *generation = generation.wrapping_add(1);
+    for (name, stamp) in files {
+        remove_reviewed(&dir, &name, stamp)?;
+    }
+    Ok(())
 }
 
 struct PlannedClip {
@@ -327,9 +446,7 @@ fn inspect_chapter(
     review: Option<String>,
     mut missing: Option<&mut MissingClips>,
 ) -> Result<SpeechCacheCoverage, String> {
-    if review.as_ref().is_some_and(|id| {
-        id.len() != 64 || !id.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
-    }) {
+    if review.as_deref().is_some_and(|id| !valid_review(id)) {
         return Err(REJECTED.into());
     }
     let ChapterPlan { voice, keys, clips } = chapter_plan(server, passage, platform)?;
@@ -406,12 +523,7 @@ fn inspect_chapter(
     // No earlier in-flight synthesis may publish after a reviewed removal.
     *generation = generation.wrapping_add(1);
     for (key, stamp) in selected {
-        let path = clip_path(&dir, &key);
-        let file = open_clip(&path)?.ok_or(STALE)?;
-        if file_stamp(&file)? != stamp {
-            return Err(STALE.into());
-        }
-        fs::remove_file(path).map_err(|_| STORAGE)?;
+        remove_reviewed(&dir, &clip_name(&key), stamp)?;
     }
     result.available = 0;
     result.bytes = 0;

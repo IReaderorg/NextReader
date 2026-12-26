@@ -3,7 +3,8 @@
 mod audio_cache;
 mod discovery;
 pub use audio_cache::{
-    cache, cache_chapter, cache_download_plan, cache_plan, cache_reviewed_plan, cache_size,
+    cache, cache_chapter, cache_download_plan, cache_inventory, cache_plan, cache_reviewed_plan,
+    cache_size, clear_inventory,
 };
 pub use discovery::{discover, discover_authenticated};
 mod gradio;

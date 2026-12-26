@@ -37,6 +37,31 @@ class SpeechCacheCoverage {
           revision == other.revision;
 }
 
+/// One local file per cached phrase, independent of how often it is used.
+class SpeechCacheInventory {
+  final int bytes;
+  final int clips;
+  final String revision;
+
+  const SpeechCacheInventory({
+    required this.bytes,
+    required this.clips,
+    required this.revision,
+  });
+
+  @override
+  int get hashCode => bytes.hashCode ^ clips.hashCode ^ revision.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SpeechCacheInventory &&
+          runtimeType == other.runtimeType &&
+          bytes == other.bytes &&
+          clips == other.clips &&
+          revision == other.revision;
+}
+
 /// One local snapshot. Missing ranges are UTF-16 start/end pairs, one per
 /// distinct phrase. Only the download approval tolerates newly cached clips.
 class SpeechDownloadReview {

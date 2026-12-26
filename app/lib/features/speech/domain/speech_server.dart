@@ -67,6 +67,15 @@ final class SpeechServer {
   );
 }
 
+/// Metadata for explicit, library-wide speech cache removal. The engine
+/// owns file identity checks. No passage text or paths leave the cache.
+typedef AudioInventory = ({int bytes, int clips, String revision});
+
+abstract interface class ReviewedAudioInventory {
+  Future<AudioInventory?> inspectClips();
+  Future<void> clearClips(String revision);
+}
+
 abstract interface class SpeechCache {
   Future<int> size({bool clear = false});
   Future<void> download(

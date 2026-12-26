@@ -3490,7 +3490,9 @@ pub fn translation_bilingual(original: String, translated: String) -> Result<Str
 use crate::data::{speech_profiles, speech_service};
 use crate::domain::{
     speech_profiles::{SpeechProfile, SpeechProfiles},
-    speech_service::{SpeechCacheCoverage, SpeechDownloadReview, SpeechMetadata, SpeechServer},
+    speech_service::{
+        SpeechCacheCoverage, SpeechCacheInventory, SpeechDownloadReview, SpeechMetadata, SpeechServer,
+    },
 };
 
 pub fn speech_profiles_load(db_path: String) -> Result<SpeechProfiles, String> {
@@ -3618,6 +3620,14 @@ pub fn speech_cache_reviewed_plan(
     approval: Option<String>,
 ) -> Result<SpeechDownloadReview, String> {
     speech_service::cache_reviewed_plan(&db, server, passage, platform, approval)
+}
+
+pub fn speech_cache_inventory(db: String) -> Result<SpeechCacheInventory, String> {
+    speech_service::cache_inventory(&db)
+}
+
+pub fn speech_clear_inventory(db: String, revision: String) -> Result<(), String> {
+    speech_service::clear_inventory(&db, &revision)
 }
 
 pub fn speech_cache_size(db: String, clear: bool) -> Result<u32, String> {
