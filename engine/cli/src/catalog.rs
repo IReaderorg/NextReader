@@ -71,6 +71,7 @@ pub(crate) fn run(ctx: &Context, command: CatalogCommand) -> CliResult<Value> {
         Update { all: false } => return Err(invalid()),
         Library(LibraryCommand::Stats) => (),
         Book(BookCommand::Info { include_metadata: true, .. })
+        | Book(BookCommand::ByAuthor { .. })
         | Annotations(AnnotationsCommand::Export { .. })
         | Bookmarks(BookmarksCommand::Export(_)) => {
             if ctx.is_server() {

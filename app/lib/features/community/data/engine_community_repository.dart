@@ -19,6 +19,7 @@ enum _Access { public, optional, account }
 final class EngineCommunityRepository
     implements
         CommunityRepository,
+        ReviewedGlossarySync,
         ProfileStanding,
         AccountPassword,
         TitleRepository,
@@ -991,6 +992,56 @@ final class EngineCommunityRepository
       ),
     ),
   );
+
+  @override
+  Future<GlossaryUploadReview?> reviewReadingGlossary({
+    required int revision,
+    required int configRevision,
+    required String approvedUrl,
+  }) => _run<GlossaryUploadReview?>('review_reading_glossary', (db) async {
+    final wire.GlossaryUploadReview? review = await api.communityReviewReadingGlossary(
+      db: db,
+      revision: revision,
+      configRevision: configRevision,
+      approvedUrl: approvedUrl,
+    );
+    if (review == null) return null;
+    return (
+      account: review.account,
+      approval: review.approval,
+      terms: List<GlossaryUploadTerm>.unmodifiable(
+        review.terms.map((term) => (
+          id: term.id,
+          enabled: term.enabled,
+          bookKey: term.bookKey,
+          bookTitle: term.bookTitle,
+          sourceTerm: term.sourceTerm,
+          targetTerm: term.targetTerm,
+          termType: term.termType,
+          notes: term.notes,
+        )),
+      ),
+    );
+  });
+
+  @override
+  Future<int> uploadReviewedGlossary({
+    required int revision,
+    required int configRevision,
+    required String approvedUrl,
+    required String approval,
+    required List<String> selected,
+  }) {
+    final ids = List<String>.unmodifiable(selected);
+    return _run('upload_reviewed_glossary', (db) => api.communityUploadReviewedGlossary(
+      db: db,
+      revision: revision,
+      configRevision: configRevision,
+      approvedUrl: approvedUrl,
+      approval: approval,
+      selected: ids,
+    ));
+  }
 
   @override
   Future<int> syncReadingGlossary({

@@ -11,7 +11,9 @@ use crate::domain::community::{
 use std::collections::HashMap;
 
 mod reading_glossary;
-pub use reading_glossary::sync_reading_glossary;
+pub use reading_glossary::{
+    review_reading_glossary, sync_reading_glossary, upload_reviewed_glossary,
+};
 
 fn review(row: &Value) -> Option<RemoteBookReviewItem> {
     let rating = int(row, "rating");

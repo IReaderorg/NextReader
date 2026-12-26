@@ -1347,6 +1347,16 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             let _guard = lock(&state.db_lock);
             encode(api::shelf_query(db(), typed(params, "query")?)?)
         }
+        "shelf_by_author" => {
+            let _guard = collection_lock(state)?;
+            encode(api::shelf_by_author(
+                db(),
+                u32_of(params, "bookId")?,
+                string(params, "author")?,
+                bool_of(params, "archived")?,
+                u32_of(params, "limit")?,
+            )?)
+        }
         "shelf_page" => {
             let _guard = lock(&state.db_lock);
             encode(api::shelf_page(db(), u32_list(params, "ids")?)?)
@@ -2624,6 +2634,8 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "community_public_glossary"
         | "community_my_glossary"
         | "community_sync_glossary"
+        | "community_review_reading_glossary"
+        | "community_upload_reviewed_glossary"
         | "community_sync_reading_glossary"
         | "community_achievements"
         | "community_evaluate_achievements" => community::dispatch(state, method, params),

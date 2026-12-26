@@ -12,6 +12,7 @@ nextreader --profile demo library list --category 1 --exclude finished --sort la
 nextreader --profile demo library stats
 nextreader --profile demo book info 2
 nextreader --profile demo --mode local --json book info 2 --include-metadata
+nextreader --profile demo --mode local --json book by-author 2
 ```
 
 `book info` omits private imported details by default. In local mode,
@@ -20,6 +21,12 @@ response. It contains the saved synopsis, genres, publisher, language and
 series from EPUB or ComicInfo metadata, or a description from an IReader
 backup. Linked books and books without imported details return `null`
 for this field. Treat the output as private.
+
+`book by-author ID` lists other book IDs in the same archive scope with
+the same whole author label, ignoring case and surrounding whitespace.
+It keeps multi-author labels together. Pinned books come first, followed
+by the remaining books in title order. Use `--offset` with `nextOffset`
+for another page. The command runs locally and omits names and titles.
 
 Select a book by its stable `id`. Search matches literal text in titles and authors across the library. Filtering and Unicode comparisons use the same Rust shelf query as the reader. Sort by `title`, `author`, `date-added`, `last-read`, `unread`, `total`, `progress`, `source`, `date-fetched` or `last-updated`. Ties use ascending book ID. Filters are `unread`, `finished`, `downloaded`, `in-progress`, `favorites`, `started` and `completed`. Repeat `--include` or `--exclude` to combine distinct filters.
 

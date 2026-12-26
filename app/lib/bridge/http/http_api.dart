@@ -483,6 +483,29 @@ Future<ShelfSnapshot> shelfQuery({
   ShelfSnapshot.fromJson,
 );
 
+Future<ShelfSnapshot?> shelfByAuthor({
+  required String db,
+  required int bookId,
+  required String author,
+  required bool archived,
+  required int limit,
+}) async {
+  try {
+    return _one(
+      await httpApiClient.call('shelf_by_author', {
+        'bookId': bookId,
+        'author': author,
+        'archived': archived,
+        'limit': limit,
+      }),
+      ShelfSnapshot.fromJson,
+    );
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'shelf_by_author'") rethrow;
+    return null;
+  }
+}
+
 Future<ShelfWindow> shelfWindow({
   required String db,
   required ShelfQuery query,
@@ -6940,6 +6963,44 @@ Future<List<RemoteAchievementItem>> communityEvaluateAchievements({
   await httpApiClient.call('community_evaluate_achievements'),
   RemoteAchievementItem.fromJson,
 );
+
+Future<GlossaryUploadReview?> communityReviewReadingGlossary({
+  required String db,
+  required int revision,
+  required int configRevision,
+  required String approvedUrl,
+}) async {
+  try {
+    return _one(
+      await httpApiClient.call('community_review_reading_glossary', {
+        'revision': revision,
+        'configRevision': configRevision,
+        'approvedUrl': approvedUrl,
+      }),
+      GlossaryUploadReview.fromJson,
+    );
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'community_review_reading_glossary'") {
+      rethrow;
+    }
+    return null;
+  }
+}
+
+Future<int> communityUploadReviewedGlossary({
+  required String db,
+  required int revision,
+  required int configRevision,
+  required String approvedUrl,
+  required String approval,
+  required List<String> selected,
+}) async => (await httpApiClient.call('community_upload_reviewed_glossary', {
+  'revision': revision,
+  'configRevision': configRevision,
+  'approvedUrl': approvedUrl,
+  'approval': approval,
+  'selected': selected,
+}) as num).toInt();
 
 Future<int> communitySyncReadingGlossary({
   required String db,

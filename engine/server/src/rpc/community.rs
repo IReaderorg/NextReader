@@ -285,6 +285,20 @@ pub(super) fn dispatch(
         )?),
         "community_achievements" => encode(api::community_achievements(db)?),
         "community_evaluate_achievements" => encode(api::community_evaluate_achievements(db)?),
+        "community_review_reading_glossary" => encode(api::community_review_reading_glossary(
+            db,
+            typed(params, "revision").map_err(|_| REJECTED)?,
+            typed(params, "configRevision").map_err(|_| REJECTED)?,
+            typed(params, "approvedUrl").map_err(|_| REJECTED)?,
+        )?),
+        "community_upload_reviewed_glossary" => encode(api::community_upload_reviewed_glossary(
+            db,
+            typed(params, "revision").map_err(|_| REJECTED)?,
+            typed(params, "configRevision").map_err(|_| REJECTED)?,
+            typed(params, "approvedUrl").map_err(|_| REJECTED)?,
+            typed(params, "approval").map_err(|_| REJECTED)?,
+            typed(params, "selected").map_err(|_| REJECTED)?,
+        )?),
         "community_sync_reading_glossary" => encode(api::community_sync_reading_glossary(
             db,
             typed(params, "revision").map_err(|_| REJECTED)?,

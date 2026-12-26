@@ -3301,6 +3301,21 @@ Future<ShelfSnapshot> shelfQuery({
   required ShelfQuery query,
 }) => RustLib.instance.api.crateApiShelfQuery(db: db, query: query);
 
+/// Whole author-label match, scoped to the saved book's current shelf.
+Future<ShelfSnapshot> shelfByAuthor({
+  required String db,
+  required int bookId,
+  required String author,
+  required bool archived,
+  required int limit,
+}) => RustLib.instance.api.crateApiShelfByAuthor(
+  db: db,
+  bookId: bookId,
+  author: author,
+  archived: archived,
+  limit: limit,
+);
+
 Future<List<BookSummary>> shelfPage({
   required String db,
   required List<int> ids,
@@ -5508,6 +5523,34 @@ Future<List<RemoteAchievementItem>> communityAchievements({
 Future<List<RemoteAchievementItem>> communityEvaluateAchievements({
   required String db,
 }) => RustLib.instance.api.crateApiCommunityEvaluateAchievements(db: db);
+
+Future<GlossaryUploadReview> communityReviewReadingGlossary({
+  required String db,
+  required PlatformInt64 revision,
+  required PlatformInt64 configRevision,
+  required String approvedUrl,
+}) => RustLib.instance.api.crateApiCommunityReviewReadingGlossary(
+  db: db,
+  revision: revision,
+  configRevision: configRevision,
+  approvedUrl: approvedUrl,
+);
+
+Future<PlatformInt64> communityUploadReviewedGlossary({
+  required String db,
+  required PlatformInt64 revision,
+  required PlatformInt64 configRevision,
+  required String approvedUrl,
+  required String approval,
+  required List<String> selected,
+}) => RustLib.instance.api.crateApiCommunityUploadReviewedGlossary(
+  db: db,
+  revision: revision,
+  configRevision: configRevision,
+  approvedUrl: approvedUrl,
+  approval: approval,
+  selected: selected,
+);
 
 Future<PlatformInt64> communitySyncReadingGlossary({
   required String db,

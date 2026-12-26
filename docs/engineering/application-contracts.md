@@ -130,6 +130,17 @@ A review binds the threshold, full inventory and matching clips. An older
 host cannot apply an age-limited removal. Nothing expires automatically.
 All four operations are shared by native, server and local CLI clients.
 
+`shelf_by_author` matches a saved book’s entire byline in the same archive
+scope, omits the original and returns a bounded first page. Native and HTTP
+clients can page the ordered IDs with `shelf_page`. Older hosts retain the
+broader title and author query. The local CLI exposes `book by-author`.
+
+`community_review_reading_glossary` prepares normalized private rows locally
+for the signed-in account. `community_upload_reviewed_glossary` requires the
+matching account, destination, settings, review and selected rule IDs.
+The legacy whole-glossary call remains separate. These operations are
+app-only. An unsupported or stale selection never becomes a full upload.
+
 Large, unlinked local books can open one indexed heading directly. The
 drawer, speech, bookmark changes, preloading and infinite reading still need
 the full list. Book Details and full reads use `open_chapter_catalog`. It includes up

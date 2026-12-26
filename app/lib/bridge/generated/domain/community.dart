@@ -1259,6 +1259,78 @@ class FeaturePluginItem {
           filterType == other.filterType;
 }
 
+/// A local review of normalized private rows before any remote request.
+class GlossaryUploadReview {
+  final String approval;
+  final String account;
+  final List<GlossaryUploadTerm> terms;
+
+  const GlossaryUploadReview({
+    required this.approval,
+    required this.account,
+    required this.terms,
+  });
+
+  @override
+  int get hashCode => approval.hashCode ^ account.hashCode ^ terms.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GlossaryUploadReview &&
+          runtimeType == other.runtimeType &&
+          approval == other.approval &&
+          account == other.account &&
+          terms == other.terms;
+}
+
+class GlossaryUploadTerm {
+  final String id;
+  final bool enabled;
+  final String bookKey;
+  final String bookTitle;
+  final String sourceTerm;
+  final String targetTerm;
+  final String termType;
+  final String notes;
+
+  const GlossaryUploadTerm({
+    required this.id,
+    required this.enabled,
+    required this.bookKey,
+    required this.bookTitle,
+    required this.sourceTerm,
+    required this.targetTerm,
+    required this.termType,
+    required this.notes,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      enabled.hashCode ^
+      bookKey.hashCode ^
+      bookTitle.hashCode ^
+      sourceTerm.hashCode ^
+      targetTerm.hashCode ^
+      termType.hashCode ^
+      notes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GlossaryUploadTerm &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          enabled == other.enabled &&
+          bookKey == other.bookKey &&
+          bookTitle == other.bookTitle &&
+          sourceTerm == other.sourceTerm &&
+          targetTerm == other.targetTerm &&
+          termType == other.termType &&
+          notes == other.notes;
+}
+
 class LeaderboardEntry {
   final String userId;
   final String username;

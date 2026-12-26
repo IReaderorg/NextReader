@@ -90,9 +90,11 @@ app folder. WebDAV credentials are confined to native clients.
   submissions are separate actions. Treat published material as visible to
   the audience of that project. Moderation privileges require a fresh
   server check.
-- **Sync glossaries** asks before sending all glossary terms, including
-  disabled terms, notes and applicable book titles. They are saved as
-  private entries on the approved project. A sync writes up to 50 entries
+- **Sync glossaries** lets you review the account, destination, book titles,
+  terms and notes locally. Choose the entries to upload, including any
+  disabled entries you want to share. Search only changes the view. Older
+  hosts support whole-glossary approval only. Selected entries are private
+  on the approved project. A sync writes up to 50 entries
   per request. Keys combine account, book and source term. Duplicate keys
   and outdated edits are rejected. A partial failure can leave accepted
   batches on the server. Review changes, then retry to update the same

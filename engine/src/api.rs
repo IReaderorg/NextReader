@@ -2810,6 +2810,17 @@ pub fn shelf_query(db: String, query: ShelfQuery) -> Result<ShelfSnapshot, Strin
     measured_query(&db, "shelf_query", || shelf_query::query(&db, query))
 }
 
+/// Whole author-label match, scoped to the saved book's current shelf.
+pub fn shelf_by_author(
+    db: String,
+    book_id: u32,
+    author: String,
+    archived: bool,
+    limit: u32,
+) -> Result<ShelfSnapshot, String> {
+    shelf_query::by_author(&db, book_id, &author, archived, limit)
+}
+
 pub fn shelf_page(db: String, ids: Vec<u32>) -> Result<Vec<BookSummary>, String> {
     measured_query(&db, "shelf_page", || shelf_query::page(&db, ids))
 }
@@ -4653,6 +4664,28 @@ pub fn community_achievements(db: String) -> Result<Vec<RemoteAchievementItem>, 
 
 pub fn community_evaluate_achievements(db: String) -> Result<Vec<RemoteAchievementItem>, String> {
     community::evaluate_achievements(&db)
+}
+
+pub fn community_review_reading_glossary(
+    db: String,
+    revision: i64,
+    config_revision: i64,
+    approved_url: String,
+) -> Result<crate::domain::community::GlossaryUploadReview, String> {
+    community::review_reading_glossary(&db, revision, config_revision, approved_url)
+}
+
+pub fn community_upload_reviewed_glossary(
+    db: String,
+    revision: i64,
+    config_revision: i64,
+    approved_url: String,
+    approval: String,
+    selected: Vec<String>,
+) -> Result<i64, String> {
+    community::upload_reviewed_glossary(
+        &db, revision, config_revision, approved_url, approval, selected,
+    )
 }
 
 pub fn community_sync_reading_glossary(

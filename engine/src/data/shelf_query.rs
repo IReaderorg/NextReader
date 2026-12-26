@@ -5,7 +5,7 @@ use super::sqlite::{FIELDS, SqliteLibrary, db_error, pinned_order, shelf_fields,
 use crate::domain::{
     BookSummary,
     category_rules::CategoryEntry,
-    collection_page::{INVALID, LIMIT},
+    collection_page::{INVALID, LIMIT, MAX_BOOK_METADATA_BYTES, normalized, validate_page},
     shelf,
     shelf_query::{
         BookOrganization, LOCAL_SOURCE, MAX_PAGE, ShelfFilter, ShelfInfo, ShelfOrder, ShelfQuery,
@@ -361,6 +361,78 @@ pub fn query(db: &str, query: ShelfQuery) -> Result<ShelfSnapshot, String> {
     };
     tx.commit().map_err(db_error)?;
     Ok(snapshot)
+}
+
+/// Match a reviewed author label, never a partial name or a book title.
+pub fn by_author(
+    db: &str,
+    book_id: u32,
+    author: &str,
+    archived: bool,
+    limit: u32,
+) -> Result<ShelfSnapshot, String> {
+    use super::collection_page::{read, storage};
+
+    validate_page(0, limit)?;
+    if author.len() > MAX_BOOK_METADATA_BYTES {
+        return Err(LIMIT.into());
+    }
+    if book_id == 0 || author.contains('\0') {
+        return Err(INVALID.into());
+    }
+    let target = normalized(author);
+    if target.is_empty() {
+        return Err(STALE.into());
+    }
+    read(db, |conn| {
+        // Check the exact label before applying Unicode normalization to peers.
+        let library_count = conn
+            .query_row(
+                "SELECT (SELECT count(*) FROM books)
+                 FROM books b LEFT JOIN book_organization o ON o.book_id=b.id
+                 WHERE b.id=?1 AND b.author=?2 COLLATE BINARY AND coalesce(o.archived,0)=?3",
+                params![book_id, author, archived],
+                |row| row.get::<_, u32>(0),
+            )
+            .optional()
+            .map_err(storage)?
+            .ok_or(STALE)?;
+        // The normal summary projection counts chapters. Defer that work to
+        // the visible page and keep only matching shelf title keys in memory.
+        let mut query = conn
+            .prepare(
+                "SELECT b.id, b.author, nullif(o.pinned_order,0),
+                        CASE WHEN octet_length(b.title)+octet_length(b.author)<=?3 THEN b.title END
+                 FROM books b LEFT JOIN book_organization o ON o.book_id=b.id
+                 WHERE b.id<>?1 AND coalesce(o.archived,0)=?2 AND octet_length(b.author)<=?3",
+            )
+            .map_err(storage)?;
+        let mut rows = query
+            .query(params![book_id, archived, MAX_BOOK_METADATA_BYTES as i64])
+            .map_err(storage)?;
+        let mut matches = Vec::new();
+        while let Some(row) = rows.next().map_err(storage)? {
+            let label: String = row.get(1).map_err(storage)?;
+            if normalized(&label) != target {
+                continue;
+            }
+            let id: u32 = row.get(0).map_err(storage)?;
+            let pin = row.get::<_, Option<u64>>(2).map_err(storage)?.unwrap_or(u64::MAX);
+            let title = row.get::<_, Option<String>>(3).map_err(storage)?.ok_or(LIMIT)?;
+            matches.push((pin, title.to_lowercase().encode_utf16().collect::<Vec<_>>(), id));
+        }
+        matches.sort_unstable();
+        let ids: Vec<_> = matches.into_iter().map(|(_, _, id)| id).collect();
+        let items = hydrate(conn, &ids[..ids.len().min(limit as usize)], Some(db))?;
+        Ok(ShelfSnapshot {
+            category: 0,
+            library_count,
+            tabs: Vec::new(),
+            ids,
+            items,
+            resume: None,
+        })
+    })
 }
 
 pub fn page(db: &str, ids: Vec<u32>) -> Result<Vec<BookSummary>, String> {

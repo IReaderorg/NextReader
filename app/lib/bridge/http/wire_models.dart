@@ -6716,6 +6716,79 @@ class FeaturePluginItem {
   };
 }
 
+class GlossaryUploadReview {
+  final String approval;
+  final String account;
+  final List<GlossaryUploadTerm> terms;
+
+  const GlossaryUploadReview({
+    required this.approval,
+    required this.account,
+    required this.terms,
+  });
+
+  factory GlossaryUploadReview.fromJson(Map<String, dynamic> json) =>
+      GlossaryUploadReview(
+        approval: json['approval'] as String,
+        account: json['account'] as String,
+        terms: [
+          for (final e in json['terms'] as List)
+            GlossaryUploadTerm.fromJson(e as Map<String, dynamic>),
+        ],
+      );
+
+  Map<String, dynamic> toJson() => {
+    'approval': approval,
+    'account': account,
+    'terms': [for (final e in terms) e.toJson()],
+  };
+}
+
+class GlossaryUploadTerm {
+  final String id;
+  final bool enabled;
+  final String bookKey;
+  final String bookTitle;
+  final String sourceTerm;
+  final String targetTerm;
+  final String termType;
+  final String notes;
+
+  const GlossaryUploadTerm({
+    required this.id,
+    required this.enabled,
+    required this.bookKey,
+    required this.bookTitle,
+    required this.sourceTerm,
+    required this.targetTerm,
+    required this.termType,
+    required this.notes,
+  });
+
+  factory GlossaryUploadTerm.fromJson(Map<String, dynamic> json) =>
+      GlossaryUploadTerm(
+        id: json['id'] as String,
+        enabled: json['enabled'] as bool,
+        bookKey: json['bookKey'] as String,
+        bookTitle: json['bookTitle'] as String,
+        sourceTerm: json['sourceTerm'] as String,
+        targetTerm: json['targetTerm'] as String,
+        termType: json['termType'] as String,
+        notes: json['notes'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'enabled': enabled,
+    'bookKey': bookKey,
+    'bookTitle': bookTitle,
+    'sourceTerm': sourceTerm,
+    'targetTerm': targetTerm,
+    'termType': termType,
+    'notes': notes,
+  };
+}
+
 class LeaderboardEntry {
   final String userId;
   final String username;

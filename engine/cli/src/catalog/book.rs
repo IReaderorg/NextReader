@@ -23,6 +23,14 @@ pub(crate) enum BookCommand {
         #[arg(long)]
         include_metadata: bool,
     },
+    /// List other book IDs with the same full author label and archive status. Local mode only.
+    ByAuthor {
+        #[arg(value_parser = clap::value_parser!(u32).range(1..))]
+        id: u32,
+        /// Start at this result offset. Continue with nextOffset.
+        #[arg(long, default_value_t = 0)]
+        offset: u32,
+    },
     /// List headings, keeping original chapter numbers after sorting.
     Chapters {
         id: u32,
@@ -339,6 +347,19 @@ pub(super) fn run(ctx: &Context, command: BookCommand) -> CliResult<Value> {
                 });
             }
             Ok(item)
+        }
+        ByAuthor { id, offset } => {
+            if ctx.is_server() {
+                return Err(CliError::new("unavailable"));
+            }
+            let anchor = book_summary(ctx, id)?;
+            // Only IDs are displayed, so request the smallest metadata page.
+            let matches = nextreader_engine::api::shelf_by_author(
+                ctx.db(), id, anchor.author, anchor.archived, 1,
+            )
+            .map_err(CliError::engine)?;
+            ctx.check()?;
+            Ok(crate::output::page(ctx, &matches.ids, offset, |id| json!({"id":id})))
         }
         Chapters { id, view } => {
             let filters = view

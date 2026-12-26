@@ -143,6 +143,28 @@ pub struct CommunityGlossaryDraft {
     pub is_public: bool,
 }
 
+/// A local review of normalized private rows before any remote request.
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GlossaryUploadReview {
+    pub approval: String,
+    pub account: String,
+    pub terms: Vec<GlossaryUploadTerm>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GlossaryUploadTerm {
+    pub id: String,
+    pub enabled: bool,
+    pub book_key: String,
+    pub book_title: String,
+    pub source_term: String,
+    pub target_term: String,
+    pub term_type: String,
+    pub notes: String,
+}
+
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UserBadgeItem {

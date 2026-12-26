@@ -10,6 +10,41 @@ final class CommunityBackendException implements Exception {
   final String operation;
 }
 
+/// Local IDs and the enabled flag identify the entries for review only.
+typedef GlossaryUploadTerm = ({
+  String id,
+  bool enabled,
+  String bookKey,
+  String bookTitle,
+  String sourceTerm,
+  String targetTerm,
+  String termType,
+  String notes,
+});
+
+typedef GlossaryUploadReview = ({
+  String account,
+  String approval,
+  List<GlossaryUploadTerm> terms,
+});
+
+abstract interface class ReviewedGlossarySync {
+  /// No network request. Null only when the current host lacks reviewed sync.
+  Future<GlossaryUploadReview?> reviewReadingGlossary({
+    required int revision,
+    required int configRevision,
+    required String approvedUrl,
+  });
+
+  Future<int> uploadReviewedGlossary({
+    required int revision,
+    required int configRevision,
+    required String approvedUrl,
+    required String approval,
+    required List<String> selected,
+  });
+}
+
 typedef DiscordTarget = ({int revision, String url, bool proxy});
 
 typedef ArtworkReceipt = ({

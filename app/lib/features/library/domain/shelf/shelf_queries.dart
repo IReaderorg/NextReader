@@ -37,6 +37,12 @@ typedef ShelfFilingReview = ({
   String revision,
 });
 
+/// Exact, whole byline in the same archive scope. The originating book
+/// is excluded. An older host can decline this request without broadening it.
+abstract interface class ShelfAuthorQueries {
+  Future<ShelfSnapshot?> booksByAuthor(Book original, {int limit = 64});
+}
+
 abstract interface class ShelfQueries {
   /// A null search uses the chosen tab. An empty search still searches the
   /// entire library with the active filters and ordering.

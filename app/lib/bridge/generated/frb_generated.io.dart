@@ -814,6 +814,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FilingReview dco_decode_filing_review(dynamic raw);
 
   @protected
+  GlossaryUploadReview dco_decode_glossary_upload_review(dynamic raw);
+
+  @protected
+  GlossaryUploadTerm dco_decode_glossary_upload_term(dynamic raw);
+
+  @protected
   HistorySelection dco_decode_history_selection(dynamic raw);
 
   @protected
@@ -1014,6 +1020,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<FeaturePluginItem> dco_decode_list_feature_plugin_item(dynamic raw);
+
+  @protected
+  List<GlossaryUploadTerm> dco_decode_list_glossary_upload_term(dynamic raw);
 
   @protected
   List<HistorySelection> dco_decode_list_history_selection(dynamic raw);
@@ -3231,6 +3240,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FilingReview sse_decode_filing_review(SseDeserializer deserializer);
 
   @protected
+  GlossaryUploadReview sse_decode_glossary_upload_review(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  GlossaryUploadTerm sse_decode_glossary_upload_term(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   HistorySelection sse_decode_history_selection(SseDeserializer deserializer);
 
   @protected
@@ -3495,6 +3514,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<FeaturePluginItem> sse_decode_list_feature_plugin_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<GlossaryUploadTerm> sse_decode_list_glossary_upload_term(
     SseDeserializer deserializer,
   );
 
@@ -6332,6 +6356,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_filing_review(FilingReview self, SseSerializer serializer);
 
   @protected
+  void sse_encode_glossary_upload_review(
+    GlossaryUploadReview self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_glossary_upload_term(
+    GlossaryUploadTerm self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_history_selection(
     HistorySelection self,
     SseSerializer serializer,
@@ -6676,6 +6712,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_feature_plugin_item(
     List<FeaturePluginItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_glossary_upload_term(
+    List<GlossaryUploadTerm> self,
     SseSerializer serializer,
   );
 
