@@ -675,11 +675,13 @@ class _BackupPageState extends State<_BackupView> {
             if (restored != null && restored.unavailable > 0) ...[
               const SizedBox(height: Space.sm),
               Text(s.backupUnavailable(restored.unavailable)),
-              if (recoveryActions.isNotEmpty) ...[
-                const SizedBox(height: Space.md),
-                Text(s.libraryCareRestoreMissing),
-                ...recoveryActions,
-              ],
+            ],
+            if (restored != null && recoveryActions.isNotEmpty) ...[
+              const SizedBox(height: Space.md),
+              Text(restored.unavailable > 0
+                  ? s.libraryCareRestoreMissing
+                  : s.libraryCareRestoreDuplicates),
+              ...recoveryActions,
             ],
             if (sections != null) ...[
               const SizedBox(height: Space.sm),
@@ -799,28 +801,35 @@ class _BackupPageState extends State<_BackupView> {
     final restored = _receipt?.restored;
     final receiptKey = _receipt?.key;
     bool currentReceipt() => mounted && identical(receiptKey, _receipt?.key);
-    final followUp = restored != null && restored.unavailable > 0 &&
-        _security?.session.adultLocked != true ? restored : null;
-    final recoveryActions = <Widget>[
-      if (widget.library case final LegacyTextRecovery library)
-        ActionTile(
-          icon: Icons.text_snippet_outlined,
-          title: strings.backupRecoverText,
-          subtitle: strings.backupRecoverHint,
-          onTap: busy ? null : () {
-            if (currentReceipt()) _restore(text: library, afterRestore: followUp);
-          },
-        ),
-      if (widget.library case final IllustratedChapterRecovery library)
-        ActionTile(
-          icon: Icons.collections_outlined,
-          title: strings.backupIllustrated,
-          subtitle: strings.backupIllustratedHint,
-          onTap: busy ? null : () {
-            if (currentReceipt()) _restore(illustrated: library, afterRestore: followUp);
-          },
-        ),
-    ];
+    final receiptActions = <Widget>[];
+    final recoveryActions = <Widget>[];
+    final unlocked = _security?.session.adultLocked != true;
+    final missing = restored != null && restored.unavailable > 0 && unlocked;
+    if (widget.library case final LegacyTextRecovery library) {
+      // Skipped books aren't counted as newly unavailable chapters. Only
+      // a fresh recovery preview can establish whether any text matches.
+      final suggest = missing || (unlocked && restored != null && restored.duplicates > 0);
+      (suggest ? receiptActions : recoveryActions).add(ActionTile(
+        icon: Icons.text_snippet_outlined,
+        title: strings.backupRecoverText,
+        subtitle: strings.backupRecoverHint,
+        onTap: busy ? null : () {
+          if (currentReceipt()) _restore(text: library, afterRestore: suggest ? restored : null);
+        },
+      ));
+    }
+    if (widget.library case final IllustratedChapterRecovery library) {
+      (missing ? receiptActions : recoveryActions).add(ActionTile(
+        icon: Icons.collections_outlined,
+        title: strings.backupIllustrated,
+        subtitle: strings.backupIllustratedHint,
+        onTap: busy ? null : () {
+          if (currentReceipt()) {
+            _restore(illustrated: library, afterRestore: missing ? restored : null);
+          }
+        },
+      ));
+    }
     return Scaffold(
       appBar: AppBar(title: Text(strings.backupAndRestore)),
       body: SafeArea(
@@ -834,7 +843,7 @@ class _BackupPageState extends State<_BackupView> {
                   padding: Space.sheet,
                   children: [
                     if (_receipt != null)
-                      _result(strings, followUp == null ? const [] : recoveryActions),
+                      _result(strings, receiptActions),
                     if (_problem case final problem?)
                       _feedback(
                         strings,
@@ -881,7 +890,7 @@ class _BackupPageState extends State<_BackupView> {
                       subtitle: strings.backupSelect,
                       onTap: busy ? null : _restore,
                     ),
-                    if (followUp == null) ...recoveryActions,
+                    ...recoveryActions,
                     const SizedBox(height: Space.lg),
                     SectionHeader(
                       strings.backupFoldersFormats,

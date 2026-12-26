@@ -246,6 +246,11 @@ extension LibraryCareStrings on AppStrings {
     'File numbers follow the original Drive list, even after sorting or filtering.',
   );
 
+  String get libraryCareRestoreDuplicates => _text(
+    'libraryCare.libraryCareRestoreDuplicates',
+    'Restore skipped existing books. If chapter text is missing, choose a backup with offline text for the same edition and review any matches. Recovery keeps existing text and reading progress.',
+  );
+
   String get libraryCareRestoreMissing => _text(
     'libraryCare.libraryCareRestoreMissing',
     'Choose another backup with offline chapters from the same editions. Review the matches before recovering. Only empty chapters can be filled. Existing content and reading progress stay intact.',

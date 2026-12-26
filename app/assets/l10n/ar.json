@@ -2224,6 +2224,7 @@
   "libraryCare.libraryCareDriveLargest": "الأكبر حجمًا أولًا",
   "libraryCare.libraryCareDriveSmallest": "الأصغر حجمًا أولًا",
   "libraryCare.libraryCareDriveNumbers": "تبقى أرقام الملفات حسب ترتيبها الأصلي في Drive حتى بعد الفرز أو التصفية.",
+  "libraryCare.libraryCareRestoreDuplicates": "تخطّت الاستعادة الكتب الموجودة في مكتبتك. إذا كان نص أحد الفصول مفقودًا، فاختر نسخة احتياطية تحتوي على نص الطبعة نفسها للقراءة دون اتصال وراجع أي تطابقات. عند استرداد النص، يُحفظ النص الموجود وتقدّم القراءة.",
   "libraryCare.libraryCareRestoreMissing": "اختر نسخة احتياطية أخرى تحتوي على فصول محفوظة بلا اتصال من الطبعات نفسها. راجع التطابقات قبل الاسترداد. يمكن ملء الفصول الفارغة فقط. يبقى المحتوى الحالي وتقدّم القراءة كما هما.",
   "libraryCare.libraryCarePeerRevealSelected": "عرض كل الكتب المحددة",
   "libraryCare.libraryCarePeerSameChapter": "الفصل نفسه",

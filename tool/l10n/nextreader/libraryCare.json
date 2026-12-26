@@ -281,6 +281,12 @@
     "fa": "شمارهٔ فایل‌ها پس از مرتب‌سازی یا فیلتر هم مطابق فهرست اصلی درایو است.",
     "ar": "تبقى أرقام الملفات حسب ترتيبها الأصلي في Drive حتى بعد الفرز أو التصفية."
   },
+  "libraryCare.libraryCareRestoreDuplicates": {
+    "en": "Restore skipped existing books. If chapter text is missing, choose a backup with offline text for the same edition and review any matches. Recovery keeps existing text and reading progress.",
+    "es": "La restauración omitió los libros que ya tenías. Si falta texto de algún capítulo, elige una copia de seguridad con texto sin conexión de la misma edición y revisa las coincidencias. La recuperación conserva el texto existente y el progreso de lectura.",
+    "fa": "هنگام بازیابی، کتاب‌های موجود نادیده گرفته شدند. اگر متن فصلی کم است، نسخهٔ پشتیبانی را انتخاب کنید که متن آفلاین همان ویرایش را دارد و موارد منطبق را مرور کنید. متن موجود و پیشرفت مطالعه حفظ می‌شوند.",
+    "ar": "تخطّت الاستعادة الكتب الموجودة في مكتبتك. إذا كان نص أحد الفصول مفقودًا، فاختر نسخة احتياطية تحتوي على نص الطبعة نفسها للقراءة دون اتصال وراجع أي تطابقات. عند استرداد النص، يُحفظ النص الموجود وتقدّم القراءة."
+  },
   "libraryCare.libraryCareRestoreMissing": {
     "en": "Choose another backup with offline chapters from the same editions. Review the matches before recovering. Only empty chapters can be filled. Existing content and reading progress stay intact.",
     "es": "Elige otra copia de seguridad con capítulos sin conexión de las mismas ediciones. Revisa las coincidencias antes de recuperar. Solo se pueden completar capítulos vacíos. Se conservan el contenido existente y el progreso de lectura.",

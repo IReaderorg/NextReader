@@ -2193,6 +2193,7 @@
   "libraryCare.libraryCareDriveLargest": "Primero las de mayor tamaño",
   "libraryCare.libraryCareDriveSmallest": "Primero las de menor tamaño",
   "libraryCare.libraryCareDriveNumbers": "Los números de archivo siguen el orden original de Drive, incluso al ordenar o filtrar.",
+  "libraryCare.libraryCareRestoreDuplicates": "La restauración omitió los libros que ya tenías. Si falta texto de algún capítulo, elige una copia de seguridad con texto sin conexión de la misma edición y revisa las coincidencias. La recuperación conserva el texto existente y el progreso de lectura.",
   "libraryCare.libraryCareRestoreMissing": "Elige otra copia de seguridad con capítulos sin conexión de las mismas ediciones. Revisa las coincidencias antes de recuperar. Solo se pueden completar capítulos vacíos. Se conservan el contenido existente y el progreso de lectura.",
   "libraryCare.libraryCarePeerRevealSelected": "Mostrar todos los libros seleccionados",
   "libraryCare.libraryCarePeerSameChapter": "Mismo capítulo",
