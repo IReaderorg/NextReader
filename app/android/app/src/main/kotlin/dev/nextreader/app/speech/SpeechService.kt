@@ -30,6 +30,7 @@ class SpeechService : MediaSessionService() {
     private var engine: TextToSpeech? = null
     private var server: ServerAudio? = null
     private var playback: PlaybackSession? = null
+    internal val hasPlayback get() = playback != null
     private var voices = emptyMap<String, String>()
     private var generation = 0L
     private var initialized = false

@@ -14,7 +14,7 @@ import 'speech_backend_interface.dart';
 import 'speech_bridge.dart';
 
 final class PlatformSpeech
-    implements SpeechBackend, OlderListeningPositions, LocalSpeechQueue {
+    implements SpeechBackend, OlderListeningPositions, LocalSpeechQueue, VoiceAudition {
   PlatformSpeech({this.servers, this.mergeLimit});
   final int Function(bool remote)? mergeLimit;
   final ServerSession? servers;
@@ -247,6 +247,32 @@ final class PlatformSpeech
       canInstall: raw['canInstall'] == true,
     );
   }
+
+  @override
+  Future<bool> previewVoice({
+    required String requestId,
+    required String engine,
+    required DeviceVoice voice,
+    required String text,
+  }) async {
+    if (!voice.installed || text.trim().isEmpty || text.length > 500) {
+      throw const FormatException('speech.voice');
+    }
+    final result = await _channel.invokeMethod<bool>('previewVoice', {
+      'requestId': requestId,
+      'engine': engine,
+      'voice': voice.id,
+      'tag': voice.tag,
+      'online': voice.online,
+      'text': text,
+    });
+    if (result == null) throw const FormatException('speech.voice');
+    return result;
+  }
+
+  @override
+  Future<void> cancelVoicePreview(String requestId) =>
+      _channel.invokeMethod<void>('cancelVoicePreview', {'requestId': requestId});
 
   @override
   Future<void> chooseVoice(String engine, DeviceVoice voice) =>

@@ -68,11 +68,17 @@ struct SpeechState {
 class SpeechEngine {
  public:
   using Observer = std::function<void(const SpeechState&)>;
+  // A started audition replies once on the window thread. An empty result
+  // reports an unavailable device voice or playback failure.
+  using PreviewReply = std::function<void(std::optional<bool>)>;
   SpeechEngine(HWND window, Observer observer, bool muted = false,
                std::wstring settings_file = {});
   ~SpeechEngine();
 
   static std::vector<SpeechVoice> Voices();
+  bool PreviewVoice(const std::string& request, const std::string& voice,
+                    const std::string& tag, const std::string& text, PreviewReply reply);
+  void CancelVoicePreview(const std::string& request) noexcept;
   void Listen();
   void ClearResume();
   bool HasPreviousPosition(const std::string& book) const;

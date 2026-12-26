@@ -1,6 +1,23 @@
 part of 'app_strings.dart';
 
 extension ListeningFlowStrings on AppStrings {
+  String get listeningAuditionHint => _text(
+    'listeningFlow.auditionHint',
+    'Press Play to preview your sample. Select a voice by name to change your reading voice.',
+  );
+  String listeningPreviewNamedVoice(String name) => _text(
+    'listeningFlow.previewNamedVoice',
+    'Preview {0}',
+    ['\u2068$name\u2069'],
+  );
+  String get listeningAuditionConsent => _text(
+    'listeningFlow.auditionConsent',
+    'Play this sample with the online voice? Its speech service may receive and keep this text. Your reading voice stays the same.',
+  );
+  String get listeningAuditionLength => _text(
+    'listeningFlow.auditionLength',
+    'Enter a sample of 1 to 500 characters in Audio Studio. Some symbols count as two.',
+  );
   String get listeningFlowCompare =>
       _text('listeningFlow.compare', 'Compare voices');
   String get listeningFlowPreviewVoice =>

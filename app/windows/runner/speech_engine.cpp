@@ -8,8 +8,10 @@
 #include <winrt/Windows.Media.h>
 #include <winrt/Windows.Storage.Streams.h>
 
+#include <atomic>
 #include <cmath>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 
 #include <winrt/Windows.Globalization.h>
@@ -26,12 +28,42 @@ using winrt::Windows::Foundation::IAsyncOperation;
 using winrt::Windows::Media::Playback::MediaPlayer;
 
 constexpr UINT kSpeechMessage = WM_APP + 0x4e1;
+constexpr UINT kPreviewMessage = WM_APP + 0x4e2;
 constexpr UINT_PTR kSleepTimer = 0x4e5101;
 constexpr UINT_PTR kWatchdog = 0x4e5102;
+constexpr UINT_PTR kPreviewTimer = 0x4e5103;
+constexpr UINT kPreviewTimeoutMs = 90000;
 enum Notice : WPARAM { synthesized, rendered, ended, failed, previous, next, play, pause, stop };
 
 bool Valid(double option) {
   return std::isfinite(option) && option >= .5 && option <= 2.0;
+}
+
+// Neither the plugin nor the playback session crosses this suspension point.
+// Resolve the exact installed voice again in case the catalog has changed.
+IAsyncOperation<SpeechSynthesisStream> RenderPreview(std::string id, std::string tag,
+                                                   winrt::hstring sample) {
+  auto cancelled = co_await winrt::get_cancellation_token();
+  cancelled.enable_propagation();
+  co_await winrt::resume_background();
+  if (cancelled()) throw winrt::hresult_canceled();
+  VoiceInformation selected{nullptr};
+  for (const auto& voice : SpeechSynthesizer::AllVoices()) {
+    if (winrt::to_string(voice.Id()) != id) continue;
+    if (selected || winrt::to_string(voice.Language()) != tag) throw winrt::hresult_error(E_FAIL);
+    selected = voice;
+  }
+  if (!selected || cancelled()) throw winrt::hresult_error(E_FAIL);
+  SpeechSynthesizer synth;
+  synth.Voice(selected);
+  const auto matches = [&]() {
+    const auto voice = synth.Voice();
+    return voice && winrt::to_string(voice.Id()) == id && winrt::to_string(voice.Language()) == tag;
+  };
+  if (!matches() || cancelled()) throw winrt::hresult_error(E_FAIL);
+  auto stream = co_await synth.SynthesizeTextToStreamAsync(sample);
+  if (!matches() || cancelled()) throw winrt::hresult_error(E_FAIL);
+  co_return stream;
 }
 }  // namespace
 
@@ -58,6 +90,7 @@ class SpeechEngine::Impl {
         settings_file_(std::move(settings_file)) {}
 
   ~Impl() {
+    FinishPreview(false);
     CancelAudio();
     server_.Close();
     KillTimer(window_, kSleepTimer);
@@ -65,6 +98,50 @@ class SpeechEngine::Impl {
   }
 
   void SetRenderer(SpeechRenderer renderer) { server_.Bind(std::move(renderer)); }
+
+  bool PreviewVoice(const std::string& request, const std::string& voice, const std::string& tag,
+                    const std::string& text, PreviewReply reply) {
+    if (session_ || preview_ || server_.Active()) return false;
+    if (voice.empty() || voice.size() > 4096 || tag.empty() || tag.size() > 255 ||
+        text.empty() || text.size() > 1500 || text.find('\0') != std::string::npos) {
+      throw std::invalid_argument("Invalid voice preview.");
+    }
+    const auto sample = winrt::to_hstring(text);
+    constexpr std::wstring_view spaces =
+        L" \t\n\r\v\f\x0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006"
+        L"\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
+    if (sample.size() > 500 || winrt::to_string(sample) != text ||
+        std::wstring_view(sample).find_first_not_of(spaces) == std::wstring_view::npos) {
+      throw std::invalid_argument("Invalid voice preview.");
+    }
+    // Tags survive engine recreation, including delayed events for an old HWND.
+    static std::atomic<LPARAM> next_tag{0};
+    auto preview = std::make_unique<Preview>();
+    preview->request = request;
+    preview->tag = ++next_tag;
+    preview->deadline = GetTickCount64() + kPreviewTimeoutMs;
+    preview->reply = std::move(reply);
+    preview_ = std::move(preview);
+    try {
+      if (!SetTimer(window_, kPreviewTimer, kPreviewTimeoutMs, nullptr)) {
+        FinishPreview(std::nullopt);
+        return true;
+      }
+      preview_->pending = RenderPreview(voice, tag, sample);
+      preview_->pending.Completed([hwnd = window_, token = preview_->tag](const auto&, auto status) {
+        const auto event = status == winrt::Windows::Foundation::AsyncStatus::Completed
+                               ? synthesized : failed;
+        PostMessage(hwnd, kPreviewMessage, event, token);
+      });
+    } catch (...) {
+      FinishPreview(std::nullopt);
+    }
+    return true;
+  }
+
+  void CancelVoicePreview(const std::string& request) noexcept {
+    if (preview_ && preview_->request == request) FinishPreview(false);
+  }
 
   void Listen() {
     try {
@@ -99,6 +176,7 @@ class SpeechEngine::Impl {
 
   void Start(std::string id, std::string title, const std::string& text, std::optional<int> offset,
              std::string book, bool remember, std::string renderer, const std::string& slot, int merge_limit) {
+    FinishPreview(false);
     server_.Validate(renderer);
     if (renderer.empty()) EnsureVoice();
     else EnsureStore();
@@ -199,6 +277,7 @@ class SpeechEngine::Impl {
 
   void Control(SpeechCommand command) {
     if (command == SpeechCommand::stop) {
+      FinishPreview(false);
       Finish();
       return;
     }
@@ -233,6 +312,15 @@ class SpeechEngine::Impl {
   }
 
   bool HandleMessage(UINT message, WPARAM wparam, LPARAM lparam) {
+    if (message == kPreviewMessage || (message == WM_TIMER && wparam == kPreviewTimer)) {
+      if (!preview_ || (message == kPreviewMessage && lparam != preview_->tag)) return true;
+      if (GetTickCount64() >= preview_->deadline) {
+        FinishPreview(std::nullopt);
+      } else if (message == kPreviewMessage) {
+        PreviewEvent(wparam);
+      }
+      return true;
+    }
     if (message == WM_TIMER) {
       if (wparam == kSleepTimer) {
         if (!deadline_ || GetTickCount64() < deadline_) return true;
@@ -315,6 +403,64 @@ class SpeechEngine::Impl {
   }
 
  private:
+  struct Preview {
+    std::string request;
+    LPARAM tag = 0;
+    ULONGLONG deadline = 0;
+    PreviewReply reply;
+    IAsyncOperation<SpeechSynthesisStream> pending{nullptr};
+    MediaPlayer player{nullptr};
+  };
+
+  // Preview events must never reach Finish(), Publish() or the speech store.
+  void FinishPreview(std::optional<bool> result) noexcept {
+    if (!preview_) return;
+    auto active = std::move(preview_);
+    KillTimer(window_, kPreviewTimer);
+    try {
+      if (active->pending) active->pending.Cancel();
+    } catch (...) {}
+    try {
+      if (active->player) active->player.Close();
+    } catch (...) {}
+    try {
+      active->reply(result);
+    } catch (...) {}
+  }
+
+  void PreviewEvent(WPARAM event) noexcept {
+    const auto tag = preview_->tag;
+    try {
+      if (event == failed) {
+        FinishPreview(std::nullopt);
+      } else if (event == ended && preview_->player) {
+        FinishPreview(true);
+      } else if (event == synthesized && preview_->pending) {
+        const auto pending = preview_->pending;
+        const auto stream = pending.GetResults();
+        if (!stream || !stream.Size()) throw winrt::hresult_error(E_FAIL);
+        MediaPlayer player;
+        if (!preview_ || preview_->tag != tag) {
+          player.Close();
+          return;
+        }
+        preview_->pending = nullptr;
+        preview_->player = player;
+        player.AutoPlay(false);
+        PreparePlayer(player, kPreviewMessage, tag);
+        player.Source(Core::MediaSource::CreateFromStream(stream, stream.ContentType()));
+        if (!preview_ || preview_->tag != tag) return;
+        if (GetTickCount64() >= preview_->deadline) {
+          FinishPreview(std::nullopt);
+          return;
+        }
+        player.Play();
+      }
+    } catch (...) {
+      if (preview_ && preview_->tag == tag) FinishPreview(std::nullopt);
+    }
+  }
+
   struct PreparedChapter {
     std::string id;
     std::string title;
@@ -439,17 +585,21 @@ class SpeechEngine::Impl {
     PlayMedia(stream, stream.ContentType());
   }
 
+  void PreparePlayer(const MediaPlayer& player, UINT message, LPARAM tag) const {
+    player.IsMuted(muted_);
+    player.CommandManager().IsEnabled(false);
+    player.MediaEnded([hwnd = window_, message, tag](const auto&, const auto&) {
+      PostMessage(hwnd, message, ended, tag);
+    });
+    player.MediaFailed([hwnd = window_, message, tag](const auto&, const auto&) {
+      PostMessage(hwnd, message, failed, tag);
+    });
+  }
+
   void PlayMedia(const winrt::Windows::Storage::Streams::IRandomAccessStream& stream,
                  const winrt::hstring& content_type) {
     player_ = MediaPlayer();
-    player_.IsMuted(muted_);
-    player_.CommandManager().IsEnabled(false);
-    player_.MediaEnded([hwnd = window_, tag = generation_](const auto&, const auto&) {
-      PostMessage(hwnd, kSpeechMessage, ended, tag);
-    });
-    player_.MediaFailed([hwnd = window_, tag = generation_](const auto&, const auto&) {
-      PostMessage(hwnd, kSpeechMessage, failed, tag);
-    });
+    PreparePlayer(player_, kSpeechMessage, generation_);
     player_.Source(Core::MediaSource::CreateFromStream(stream, content_type));
     if (server_.Active()) {
       player_.PlaybackSession().PlaybackRate(state_.rate);
@@ -589,6 +739,7 @@ class SpeechEngine::Impl {
   HWND window_;
   Observer observer_;
   bool muted_;
+  std::unique_ptr<Preview> preview_;
   std::wstring settings_file_;
   std::unique_ptr<SpeechStore> store_;
   std::string chapter_key_;
@@ -611,6 +762,13 @@ class SpeechEngine::Impl {
 SpeechEngine::SpeechEngine(HWND window, Observer observer, bool muted, std::wstring settings_file)
     : impl_(std::make_unique<Impl>(window, std::move(observer), muted, std::move(settings_file))) {}
 SpeechEngine::~SpeechEngine() = default;
+bool SpeechEngine::PreviewVoice(const std::string& request, const std::string& voice,
+                                const std::string& tag, const std::string& text, PreviewReply reply) {
+  return impl_->PreviewVoice(request, voice, tag, text, std::move(reply));
+}
+void SpeechEngine::CancelVoicePreview(const std::string& request) noexcept {
+  impl_->CancelVoicePreview(request);
+}
 void SpeechEngine::Listen() { impl_->Listen(); }
 void SpeechEngine::SetRenderer(SpeechRenderer renderer) { impl_->SetRenderer(std::move(renderer)); }
 void SpeechEngine::ClearResume() { impl_->ClearResume(); }

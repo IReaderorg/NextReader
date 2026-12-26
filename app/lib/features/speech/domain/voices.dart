@@ -5,6 +5,18 @@ abstract interface class VoiceRepository {
   Future<void> installVoices(String engine);
 }
 
+/// Play an explicitly approved sample without changing the saved voice or
+/// creating a reading position. Only the matching request can cancel it.
+abstract interface class VoiceAudition implements VoiceRepository {
+  Future<bool> previewVoice({
+    required String requestId,
+    required String engine,
+    required DeviceVoice voice,
+    required String text,
+  });
+  Future<void> cancelVoicePreview(String requestId);
+}
+
 class DeviceVoice {
   const DeviceVoice({
     required this.id,

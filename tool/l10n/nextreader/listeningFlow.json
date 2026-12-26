@@ -1,4 +1,28 @@
 {
+  "listeningFlow.auditionHint": {
+    "en": "Press Play to preview your sample. Select a voice by name to change your reading voice.",
+    "es": "Pulsa Reproducir para escuchar tu muestra. Selecciona una voz por su nombre para cambiar la voz de lectura.",
+    "fa": "برای شنیدن متن نمونه، پخش را بزنید. برای تغییر صدای خواندن، نام صدا را انتخاب کنید.",
+    "ar": "اضغط على تشغيل لمعاينة النص. اختر اسم الصوت لتغيير صوت القراءة."
+  },
+  "listeningFlow.previewNamedVoice": {
+    "en": "Preview {0}",
+    "es": "Probar {0}",
+    "fa": "پیش‌شنیدن {0}",
+    "ar": "معاينة {0}"
+  },
+  "listeningFlow.auditionConsent": {
+    "en": "Play this sample with the online voice? Its speech service may receive and keep this text. Your reading voice stays the same.",
+    "es": "¿Reproducir la muestra con la voz en línea? El servicio de voz podría recibir y conservar este texto. Tu voz de lectura no cambiará.",
+    "fa": "این نمونه با صدای آنلاین پخش شود؟ سرویس گفتار ممکن است این متن را دریافت و نگهداری کند. صدای خواندن شما تغییر نمی‌کند.",
+    "ar": "هل تريد تشغيل العيّنة بالصوت المتصل بالإنترنت؟ قد تتلقى خدمة النطق هذا النص وتحتفظ به. سيبقى صوت القراءة كما هو."
+  },
+  "listeningFlow.auditionLength": {
+    "en": "Enter a sample of 1 to 500 characters in Audio Studio. Some symbols count as two.",
+    "es": "Escribe una muestra de 1 a 500 caracteres en el estudio de audio. Algunos símbolos cuentan como dos.",
+    "fa": "در استودیوی صدا نمونه‌ای بین ۱ تا ۵۰۰ نویسه وارد کنید. بعضی نمادها دو نویسه به حساب می‌آیند.",
+    "ar": "أدخل عيّنة من حرف واحد إلى ٥٠٠ حرف في استوديو الصوت. تُحسب بعض الرموز حرفين."
+  },
   "listeningFlow.compare": {
     "en": "Compare voices",
     "es": "Comparar voces",

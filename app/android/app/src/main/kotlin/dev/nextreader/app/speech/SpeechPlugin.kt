@@ -3,8 +3,13 @@ package dev.nextreader.app.speech
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.media3.common.util.UnstableApi
 import io.flutter.embedding.engine.plugins.FlutterPlugin
+import io.flutter.embedding.engine.plugins.activity.ActivityAware
+import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -14,6 +19,7 @@ import io.flutter.plugin.common.MethodChannel
 internal object SpeechHost {
     var service: SpeechService? = null
     var pending: PendingPlayback? = null
+    var preview: VoicePreview? = null
     var options = SpeechOptions()
     private var positions = ListeningPositions()
     private var legacy: PlaybackSession.Bookmark? = null
@@ -98,13 +104,38 @@ internal object SpeechHost {
 }
 
 @androidx.annotation.OptIn(UnstableApi::class)
-internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
+internal class SpeechPlugin : FlutterPlugin, ActivityAware, EventChannel.StreamHandler {
     private lateinit var context: Context
     private var catalog: VoiceCatalog? = null
     private lateinit var commands: MethodChannel
     private lateinit var changes: EventChannel
     private val prefs by lazy { context.getSharedPreferences("narration", Context.MODE_PRIVATE) }
     private var sink: EventChannel.EventSink? = null
+    private var lifecycle: Lifecycle? = null
+    private val observer = LifecycleEventObserver { _, event ->
+        if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_DESTROY) {
+            cancelPreview()
+        }
+    }
+
+    private fun cancelPreview() {
+        if (SpeechHost.synthesis === commands) SpeechHost.preview?.cancel()
+    }
+
+    override fun onAttachedToActivity(binding: ActivityPluginBinding) {
+        lifecycle = (binding.activity as? LifecycleOwner)?.lifecycle
+        lifecycle?.addObserver(observer)
+    }
+
+    override fun onDetachedFromActivity() {
+        lifecycle?.removeObserver(observer)
+        lifecycle = null
+        cancelPreview()
+    }
+
+    override fun onDetachedFromActivityForConfigChanges() = onDetachedFromActivity()
+    override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) =
+        onAttachedToActivity(binding)
 
     private fun voiceCatalog(): VoiceCatalog =
         catalog ?: VoiceCatalog(context).also { catalog = it }
@@ -115,11 +146,13 @@ internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
         commands = MethodChannel(messenger, "dev.nextreader.app/speech")
         changes = EventChannel(messenger, "dev.nextreader.app/speech/state")
         commands.setMethodCallHandler(::handle)
+        SpeechHost.preview?.cancel()
         SpeechHost.synthesis = commands
         changes.setStreamHandler(this)
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        onDetachedFromActivity()
         if (SpeechHost.synthesis === commands) {
             if (SpeechHost.pending?.chapter?.renderer != null) SpeechHost.stop()
             SpeechHost.service?.detachServer()
@@ -163,12 +196,22 @@ internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
                 )
                 "previousPosition" -> return result.success(SpeechHost.previous(Chapter.from(args)))
                 "voiceCatalog" -> return voiceCatalog().load(args["engine"] as? String ?: "", result)
+                "previewVoice" -> return VoicePreview.start(
+                    context, args, result,
+                    SpeechHost.synthesis === commands && lifecycle?.currentState == Lifecycle.State.RESUMED,
+                )
+                "cancelVoicePreview" -> {
+                    val id = VoicePreview.requestId(args)
+                        ?: return result.error("invalid_argument", null, null)
+                    if (SpeechHost.synthesis === commands) SpeechHost.preview?.cancel(id)
+                }
                 "installVoices" -> voiceCatalog().install(requireNotNull(args["engine"] as? String))
                 "start" -> {
                     val chapter = Chapter.from(args)
                     // Invoked by a foreground activity. Media3 promotes playback to a foreground service.
                     val start = Intent(context, SpeechService::class.java).setAction(START_SPEECH)
                     checkNotNull(context.startService(start))
+                    SpeechHost.preview?.cancel()
                     // This handler and onStartCommand share the main looper.
                     // Only supersede the current request once Android accepts.
                     SpeechHost.error = null

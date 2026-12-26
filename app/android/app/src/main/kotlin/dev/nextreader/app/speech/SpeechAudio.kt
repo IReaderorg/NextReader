@@ -8,10 +8,11 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 
-/** Calls are confined to the service's main looper. */
+/** Calls are confined to the main looper. */
 internal class SpeechAudio(
     context: Context,
     private val onInterruption: (transient: Boolean) -> Unit,
+    temporary: Boolean = false,
     private val onGain: () -> Unit,
 ) {
     val attributes: AudioAttributes = AudioAttributes.Builder()
@@ -21,13 +22,14 @@ internal class SpeechAudio(
 
     private val manager = context.getSystemService(AudioManager::class.java)
     private val main = Handler(Looper.getMainLooper())
+    private val gain = if (temporary) AudioManager.AUDIOFOCUS_GAIN_TRANSIENT else AudioManager.AUDIOFOCUS_GAIN
     private var active: Request? = null
 
     // Android can already have posted a callback when the listener is
     // abandoned. A new request must never inherit the old listener's events.
     private inner class Request : AudioManager.OnAudioFocusChangeListener {
         val focus = if (Build.VERSION.SDK_INT >= 26) {
-            AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            AudioFocusRequest.Builder(gain)
                 .setAudioAttributes(attributes)
                 .setWillPauseWhenDucked(true)
                 .setOnAudioFocusChangeListener(this, main)
@@ -58,7 +60,7 @@ internal class SpeechAudio(
             if (Build.VERSION.SDK_INT >= 26 && request != null) {
                 manager.requestAudioFocus(request)
             } else {
-                manager.requestAudioFocus(listener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+                manager.requestAudioFocus(listener, AudioManager.STREAM_MUSIC, gain)
             }
         } catch (_: RuntimeException) {
             return false

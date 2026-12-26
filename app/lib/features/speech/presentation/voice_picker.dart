@@ -6,7 +6,10 @@ import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../security/security_controller.dart';
+import '../domain/server_session.dart' show newSpeechToken;
 import '../domain/voices.dart';
+
+part 'voice_audition.dart';
 
 /// Kept only for the lifetime of the bench comparing voices.
 class VoicePickerFilters {
@@ -53,6 +56,8 @@ Future<void> showVoicePicker(
   required String voice,
   bool Function()? active,
   VoicePickerFilters? filters,
+  TextEditingController? sample,
+  Listenable? invalidated,
 }) => Navigator.of(context).push<void>(
   MaterialPageRoute(
     builder: (_) => _VoicePicker(
@@ -61,6 +66,8 @@ Future<void> showVoicePicker(
       voice: voice,
       active: active,
       filters: filters,
+      sample: sample,
+      invalidated: invalidated,
     ),
   ),
 );
@@ -72,12 +79,16 @@ class _VoicePicker extends StatefulWidget {
     required this.voice,
     required this.active,
     required this.filters,
+    required this.sample,
+    required this.invalidated,
   });
   final VoiceRepository repository;
   final String engine;
   final String voice;
   final bool Function()? active;
   final VoicePickerFilters? filters;
+  final TextEditingController? sample;
+  final Listenable? invalidated;
 
   @override
   State<_VoicePicker> createState() => _VoicePickerState();
@@ -97,6 +108,7 @@ class _VoicePickerState extends State<_VoicePicker> {
   bool _choosing = false;
   bool _confirming = false;
   bool _installing = false;
+  VoidCallback? _cancelAudition;
   late final AppLifecycleListener _lifecycle;
   late String _engine = widget.engine;
   String? _initialEngine;
@@ -116,6 +128,7 @@ class _VoicePickerState extends State<_VoicePicker> {
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(
+      onInactive: () => _cancelAudition?.call(),
       onResume: () {
         if (_installing) {
           _installing = false;
@@ -132,6 +145,7 @@ class _VoicePickerState extends State<_VoicePicker> {
     final sealed = owner?.sealed == true;
     if (_initialized && identical(owner, _owner) &&
         owner?.coverSession == _session && sealed == _sealed) return;
+    _cancelAudition?.call();
     _initialized = true;
     _owner = owner;
     _session = owner?.coverSession;
@@ -155,6 +169,7 @@ class _VoicePickerState extends State<_VoicePicker> {
 
   @override
   void dispose() {
+    _cancelAudition?.call();
     final filters = widget.filters;
     if (filters != null && _validSession) {
       filters.query = _search.text;
@@ -206,6 +221,7 @@ class _VoicePickerState extends State<_VoicePicker> {
 
   Future<void> _load(String engine) async {
     if (!mounted || _choosing || !_validSession) return;
+    _cancelAudition?.call();
     final running = _loading;
     _revision++;
     setState(() {
@@ -267,7 +283,7 @@ class _VoicePickerState extends State<_VoicePicker> {
   }
 
   Future<void> _install() async {
-    if (_loading || _choosing || _failed || !_active()) return;
+    if (_cancelAudition != null || _loading || _choosing || _failed || !_active()) return;
     final revision = _revision;
     widget.filters?._catalog = null;
     _installing = true;
@@ -282,7 +298,8 @@ class _VoicePickerState extends State<_VoicePicker> {
 
   Future<void> _choose(DeviceVoice voice) async {
     final catalog = _catalog;
-    if (_choosing ||
+    if (_cancelAudition != null ||
+        _choosing ||
         _confirming ||
         _loading ||
         _failed ||
@@ -360,6 +377,7 @@ class _VoicePickerState extends State<_VoicePicker> {
     final catalog = _catalog;
     final colors = Theme.of(context).colorScheme;
     final voices = _voices;
+    final audition = _auditionPort;
     final filtered =
         _offline || _language != null || _search.text.trim().isNotEmpty;
     return Scaffold(
@@ -390,7 +408,9 @@ class _VoicePickerState extends State<_VoicePicker> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           if (widget.filters != null) ...[
-                            Text(labels.listeningFlowVoiceSelectionHint),
+                            Text(audition == null
+                                ? labels.listeningFlowVoiceSelectionHint
+                                : labels.listeningAuditionHint),
                             const SizedBox(height: Space.sm),
                           ],
                           if (catalog.engines.length > 1)
@@ -499,7 +519,9 @@ class _VoicePickerState extends State<_VoicePicker> {
                         selectedTileColor: colors.secondaryContainer,
                         enabled: v.installed && !_choosing,
                         leading: Icon(
-                          v.online
+                          selected && audition != null
+                              ? Icons.check_circle_outline
+                              : v.online
                               ? Icons.cloud_outlined
                               : Icons.record_voice_over_outlined,
                         ),
@@ -511,7 +533,13 @@ class _VoicePickerState extends State<_VoicePicker> {
                               ? labels.voiceOnline(v.language)
                               : labels.voiceOffline(v.language),
                         ),
-                        trailing: selected ? const Icon(Icons.check) : null,
+                        trailing: audition != null && v.installed
+                            ? IconButton(
+                                tooltip: labels.listeningPreviewNamedVoice(v.label),
+                                icon: const Icon(Icons.play_arrow_rounded),
+                                onPressed: _choosing ? null : () => _audition(audition, v),
+                              )
+                            : selected ? const Icon(Icons.check) : null,
                         onTap: () => _choose(v),
                       );
                     },

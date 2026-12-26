@@ -44,6 +44,44 @@ SpeechChapter Chapter(const Map& args) {
           Option<std::string>(args, "book").value_or(""), Option<bool>(args, "remember").value_or(true),
           Slot(args)};
 }
+
+// Keep preview errors separate from the narration command handler, which
+// stops playback on an unexpected platform failure.
+void VoicePreview(SpeechEngine& engine, const flutter::MethodCall<Value>& call,
+                  std::unique_ptr<flutter::MethodResult<Value>> result) {
+  const std::shared_ptr<flutter::MethodResult<Value>> response(std::move(result));
+  const auto reply = [response](std::optional<bool> completed) {
+    if (completed.has_value()) response->Success(Value(*completed));
+    else response->Error("speech_unavailable", "The installed voice could not play a sample.");
+  };
+  try {
+    const auto* args = call.arguments() ? std::get_if<Map>(call.arguments()) : nullptr;
+    if (!args) throw std::invalid_argument("Expected preview arguments.");
+    const auto& id = Required(*args, "requestId");
+    if (id.empty() || id.size() > 96 ||
+        id.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._:-")
+            != std::string::npos) {
+      throw std::invalid_argument("Invalid voice preview ID.");
+    }
+    if (call.method_name() == "cancelVoicePreview") {
+      engine.CancelVoicePreview(id);
+      response->Success();
+      return;
+    }
+    const auto* online = Find<bool>(*args, "online");
+    if (!online || *online || Required(*args, "engine") != "windows") {
+      throw std::invalid_argument("Select an installed Windows voice.");
+    }
+    if (!engine.PreviewVoice(id, Required(*args, "voice"), Required(*args, "tag"),
+                             Required(*args, "text"), reply)) {
+      response->Error("speech_busy", "Finish the current speech session before previewing.");
+    }
+  } catch (const std::invalid_argument&) {
+    response->Error("invalid_argument", "Invalid voice preview request.");
+  } catch (...) {
+    reply(std::nullopt);
+  }
+}
 }  // namespace
 
 SpeechPlugin::SpeechPlugin(HWND window, flutter::BinaryMessenger* messenger, bool persist, bool muted)
@@ -75,6 +113,10 @@ SpeechPlugin::SpeechPlugin(HWND window, flutter::BinaryMessenger* messenger, boo
   commands_.SetMethodCallHandler(
       [this](const flutter::MethodCall<Value>& call,
              std::unique_ptr<flutter::MethodResult<Value>> result) {
+        if (call.method_name() == "previewVoice" || call.method_name() == "cancelVoicePreview") {
+          VoicePreview(engine_, call, std::move(result));
+          return;
+        }
         try {
           if (call.method_name() == "voiceCatalog") {
             flutter::EncodableList voices;

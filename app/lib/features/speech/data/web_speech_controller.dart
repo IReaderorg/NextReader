@@ -32,7 +32,7 @@ abstract interface class WebSpeechDriver {
 
 /// Pure-Dart Web Speech playback controller that steps through a chapter
 /// paragraph-by-paragraph via [SpeechPassages] and feeds [SpeechFeed].
-final class WebSpeechController implements SpeechBackend {
+final class WebSpeechController implements SpeechBackend, VoiceAudition {
   WebSpeechController(
     this._driver, {
     DateTime Function()? clock,
@@ -228,6 +228,8 @@ final class WebSpeechController implements SpeechBackend {
   }
 
   void _interrupt({bool release = false}) {
+    final previewing = _preview != null;
+    _stopPreview();
     _mergedEnd = null;
     _generation++;
     if (_usingServer) {
@@ -236,7 +238,7 @@ final class WebSpeechController implements SpeechBackend {
       } else {
         _server?.stop();
       }
-    } else {
+    } else if (!previewing) {
       _driver.cancel();
     }
   }
@@ -289,6 +291,7 @@ final class WebSpeechController implements SpeechBackend {
     final passages = _passages;
     final range = _range;
     if (chapter == null || passages == null || range == null) return;
+    _stopPreview();
     final clip = passages.clip(range, _limit);
     _mergedEnd = clip.end > range.end ? clip.end : null;
     final generation = ++_generation;
@@ -610,8 +613,80 @@ final class WebSpeechController implements SpeechBackend {
     );
   }
 
+  // Samples do not create narrations, change the selected voice or update
+  // progress. Never let a delayed preview callback affect a newer utterance.
+  String? _previewId;
+  Completer<bool>? _preview;
+  Timer? _previewLimit;
+
+  void _endPreview(Completer<bool> pending, {bool cancelled = false, bool error = false}) {
+    if (!identical(_preview, pending)) return;
+    _preview = null;
+    _previewId = null;
+    _previewLimit?.cancel();
+    _previewLimit = null;
+    if (cancelled) _driver.cancel();
+    if (error) {
+      pending.completeError(const FormatException(webVoiceUnavailable));
+    } else {
+      pending.complete(!cancelled);
+    }
+  }
+
+  void _stopPreview() {
+    final active = _preview;
+    if (active != null) _endPreview(active, cancelled: true);
+  }
+
+  @override
+  Future<void> cancelVoicePreview(String requestId) async {
+    if (_previewId == requestId) _stopPreview();
+  }
+
+  @override
+  Future<bool> previewVoice({
+    required String requestId,
+    required String engine,
+    required DeviceVoice voice,
+    required String text,
+  }) {
+    if (_raw.isClosed || _preview != null ||
+        (_phase != SpeechPhase.idle && _phase != SpeechPhase.failed) ||
+        requestId.isEmpty || requestId.length > 96 ||
+        RegExp(r'[^A-Za-z0-9._:-]').hasMatch(requestId) ||
+        engine != _engineId || !_driver.isSupported ||
+        !voice.installed || text.length > 500 || text.trim().isEmpty ||
+        !_offered.any((item) => identical(item, voice)) ||
+        _available?.indexOf(voice) == null) {
+      return Future.error(const FormatException(webVoiceUnavailable));
+    }
+    final pending = Completer<bool>();
+    _previewId = requestId;
+    _preview = pending;
+    _previewLimit = Timer(const Duration(seconds: 60), () {
+      _endPreview(pending, cancelled: true, error: true);
+    });
+    try {
+      // The driver resolves an exact fresh voice synchronously. Stay in
+      // the gesture that the user initiated, including on mobile browsers.
+      _driver.speak(
+        text: text,
+        rate: _rate,
+        pitch: _pitch,
+        voice: voice,
+        onStart: () {},
+        onEnd: () => _endPreview(pending),
+        onError: (_) => _endPreview(pending, error: true),
+      );
+    } catch (_) {
+      _endPreview(pending, cancelled: true, error: true);
+    }
+    return pending.future;
+  }
+
   @override
   Future<void> chooseVoice(String engine, DeviceVoice voice) async {
+    _stopPreview();
     if (engine != _engineId ||
         !voice.installed ||
         !_driver.isSupported ||

@@ -8,6 +8,7 @@ import '../../../l10n/app_strings.dart';
 import '../../security/security_controller.dart';
 import '../domain/speech.dart';
 import '../domain/speech_server.dart';
+import '../domain/voices.dart' show VoiceAudition;
 import '../speech_services.dart';
 import 'server_picker.dart';
 import 'speech_messages.dart';
@@ -93,8 +94,10 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
   TextEditingController get _sample => _draft.sample;
   SpeechServer? get _target =>
       _draft.comparing ? _draft.alternative?.server : widget.server;
+  int get _sampleLimit => _target == null && voiceRepository is VoiceAudition
+      ? voiceAuditionLimit : 320;
   late final AppLifecycleListener _lifecycle;
-  int _revision = 0;
+  final _revision = ValueNotifier<int>(0);
   bool _cancelPending = false;
   Completer<void>? _starting;
   late final StreamSubscription<SpeechState> _subscription;
@@ -126,7 +129,7 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
         if (!mounted) return;
         final before = _state;
         if (before?.chapterId != state.chapterId || before?.phase != state.phase) {
-          _revision++;
+          _revision.value++;
         }
         if (before != null &&
             before.phase == state.phase &&
@@ -152,8 +155,8 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
         }
       },
       onError: (Object _) {
-        _revision++;
         if (mounted) {
+          _revision.value++;
           setState(() => _state = null);
         }
       },
@@ -173,7 +176,7 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
       _state?.phase == SpeechPhase.idle || _state?.phase == SpeechPhase.failed;
 
   void _revoke() {
-    _revision++;
+    _revision.value++;
     if (_starting != null && _preview != null && !_ours) _cancelPending = true;
     if (_ours && !_idle) {
       _preview = null;
@@ -197,6 +200,7 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
   void dispose() {
     _lifecycle.dispose();
     _revoke();
+    _revision.dispose();
     if (_cancelPending) {
       // A late start needs its own acknowledgement before a global Stop
       // is safe. Keep observing only for the existing startup window.
@@ -235,7 +239,7 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
   }
 
   bool Function() _guard({bool changingVoice = false}) {
-    final revision = _revision;
+    final revision = _revision.value;
     final draftRevision = _draft.revision;
     final owner = SecurityScope.maybeOf(context);
     final session = owner?.coverSession;
@@ -243,7 +247,7 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
     final profiles = widget.profiles;
     final state = _state;
     return () => mounted && widget.enabled && widget.current?.call() != false &&
-        revision == _revision && _draft.revision == draftRevision &&
+        revision == _revision.value && _draft.revision == draftRevision &&
         identical(_target, server) && identical(widget.profiles, profiles) &&
         (changingVoice || (state?.engine == _state?.engine &&
             state?.voice == _state?.voice && state?.online == _state?.online)) &&
@@ -259,7 +263,7 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
     if (!current() || !_idle || route?.isCurrent != true) return;
     final s = context.l10n;
     final text = _sample.text.trim();
-    if (text.isEmpty || text.length > 320) {
+    if (text.isEmpty || text.length > _sampleLimit) {
       notify(context, s.speechSampleHint);
       return;
     }
@@ -431,7 +435,7 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
     final voiceName = state == null || state.voice.isEmpty
         ? s.systemDefault
         : state.voices[state.voice] ?? state.voice;
-    final pickVoice = !widget.enabled || _busy || !_idle ||
+    final pickVoice = !widget.enabled || _busy || _stopping || !_idle ||
             state == null || voices == null || server != null || _draft.comparing
         ? null
         : () {
@@ -443,7 +447,10 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
             engine: state.engine,
             voice: state.voice,
             filters: _draft.filters,
-            active: () => current() && _idle,
+            sample: _sample,
+            invalidated: _revision,
+            active: () => current() && _idle && !_busy && !_stopping &&
+                _starting == null && _preview == null,
           ));
         };
     if (widget.name case final name?) {
@@ -486,7 +493,7 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
                 enabled: !_busy && _idle && widget.enabled,
                 minLines: 1,
                 maxLines: 3,
-                maxLength: 320,
+                maxLength: _sampleLimit,
                 decoration: InputDecoration(
                   labelText: s.speechSample,
                   counterText: '',
@@ -574,7 +581,7 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
                     enabled: !_busy && _idle,
                     minLines: 2,
                     maxLines: 5,
-                    maxLength: 320,
+                    maxLength: _sampleLimit,
                     decoration: InputDecoration(labelText: s.speechSample),
                   ),
                   if (blocked) Text(s.speechStopToChange),
