@@ -63,7 +63,8 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final owner = SecurityScope.maybeOf(context);
-    if (!identical(owner, _owner) || _sessionId != owner?.coverSession ||
+    if (!identical(owner, _owner) ||
+        _sessionId != owner?.coverSession ||
         owner?.sealed == true) {
       _owner = owner;
       _sessionId = owner?.coverSession;
@@ -93,8 +94,11 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
     final owner = SecurityScope.maybeOf(context);
     final session = owner?.coverSession;
     final generation = _generation;
-    return () => mounted && generation == _generation &&
-        owner?.sealed != true && owner?.coverSession == session;
+    return () =>
+        mounted &&
+        generation == _generation &&
+        owner?.sealed != true &&
+        owner?.coverSession == session;
   }
 
   @override
@@ -112,9 +116,13 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
     });
     try {
       final result = await _store.load();
-      if (mounted && generation == _generation) setState(() => _profiles = result);
+      if (mounted && generation == _generation) {
+        setState(() => _profiles = result);
+      }
     } on SynthesisFailure catch (failure) {
-      if (mounted && generation == _generation) setState(() => _issue = failure.issue);
+      if (mounted && generation == _generation) {
+        setState(() => _issue = failure.issue);
+      }
     } finally {
       if (mounted && generation == _generation) setState(() => _busy = false);
     }
@@ -166,7 +174,9 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
           s.speechRemoveEngine(profile.name),
           s.speechRemoveHint,
         ) ||
-        !mounted || !current() || profiles != _profiles) {
+        !mounted ||
+        !current() ||
+        profiles != _profiles) {
       return;
     }
     await _change(
@@ -180,8 +190,11 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
     final current = _session();
     if (_busy || !current() || _profiles == null) return;
     final profiles = _profiles!;
-    if (previous != null && previous.id.isNotEmpty &&
-        !profiles.items.contains(previous)) return;
+    if (previous != null &&
+        previous.id.isNotEmpty &&
+        !profiles.items.contains(previous)) {
+      return;
+    }
     var stale = false;
     var savedName = '';
     final result = await sheet<SpeechProfiles>(
@@ -230,7 +243,9 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
             [added.name, Uri.parse(added.server.address).origin].join('\n'),
             action: context.l10n.select,
           ) &&
-          mounted && current() && _profiles == result) {
+          mounted &&
+          current() &&
+          _profiles == result) {
         await _activate(added);
       }
     }
@@ -242,7 +257,8 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
       server.kind.label(labels),
       '\u2066${Uri.parse(server.address).origin}\u2069',
       if (server.speaker.isNotEmpty) server.speaker,
-      if (server.kind == ServerKind.openai && server.model.isNotEmpty) server.model,
+      if (server.kind == ServerKind.openai && server.model.isNotEmpty)
+        server.model,
       if (server.language.isNotEmpty) server.language,
     ].join(' · ');
   }
@@ -292,150 +308,171 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
                 ? const Center(child: CircularProgressIndicator())
                 : CustomScrollView(
                     key: ValueKey((_owner, _sessionId, _generation)),
-                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
                     slivers: [
                       SliverPadding(
                         padding: Space.sheet,
-                        sliver: SliverMainAxisGroup(slivers: [
-                          SliverList.list(children: [
-                      if (speechSupported)
-                        StudioVoiceBench(
-                          key: ObjectKey(profiles),
-                          draft: _draft,
-                          profiles: profiles,
-                          server: active?.server,
-                          name: active?.name ?? labels.speechDefaultVoice,
-                          enabled: editable,
-                        ),
-                      const SizedBox(height: Space.md),
-                      DefaultTabController(
-                        length: 4,
-                        initialIndex: _tab,
-                        child: TabBar(
-                          isScrollable: true,
-                          tabAlignment: TabAlignment.start,
-                          onTap: (value) => setState(() => _tab = value),
-                          tabs: [
-                            Tab(text: labels.studioVoices),
-                            Tab(text: labels.studioModels),
-                            Tab(text: labels.studioPlayback),
-                            Tab(text: labels.studioHighlights),
+                        sliver: SliverMainAxisGroup(
+                          slivers: [
+                            SliverList.list(
+                              children: [
+                                if (speechSupported)
+                                  StudioVoiceBench(
+                                    key: ObjectKey(profiles),
+                                    draft: _draft,
+                                    profiles: profiles,
+                                    server: active?.server,
+                                    name:
+                                        active?.name ??
+                                        labels.speechDefaultVoice,
+                                    enabled: editable,
+                                  ),
+                                const SizedBox(height: Space.md),
+                                DefaultTabController(
+                                  length: 4,
+                                  initialIndex: _tab,
+                                  child: TabBar(
+                                    isScrollable: true,
+                                    tabAlignment: TabAlignment.start,
+                                    onTap: (value) =>
+                                        setState(() => _tab = value),
+                                    tabs: [
+                                      Tab(text: labels.studioVoices),
+                                      Tab(text: labels.studioModels),
+                                      Tab(text: labels.studioPlayback),
+                                      Tab(text: labels.studioHighlights),
+                                    ],
+                                  ),
+                                ),
+                                if (_busy) const LinearProgressIndicator(),
+                                const SizedBox(height: Space.md),
+                              ],
+                            ),
+                            if (_tab == 1)
+                              _CloudModels(
+                                profiles: profiles,
+                                editable: editable,
+                                edit: _edit,
+                                select: _activate,
+                                remove: _delete,
+                              )
+                            else if (_tab >= 2)
+                              SliverToBoxAdapter(
+                                child: _PlaybackDefaults(
+                                  key: ValueKey(_tab),
+                                  section: _tab,
+                                ),
+                              )
+                            else ...[
+                              SliverList.list(
+                                children: [
+                                  ActionTile(
+                                    icon: Icons.record_voice_over_outlined,
+                                    title: labels.listeningBench,
+                                    subtitle:
+                                        active?.name ??
+                                        labels.speechDefaultVoice,
+                                    onTap: editable && speechSupported
+                                        ? () => showVoiceBench(
+                                            context,
+                                            active?.server,
+                                            draft: _draft,
+                                            profiles: profiles,
+                                            current: _session(),
+                                          )
+                                        : null,
+                                  ),
+                                  if (active?.server.kind == ServerKind.openai)
+                                    SpeechKeyTile(
+                                      key: ObjectKey(active!.server),
+                                      server: active.server,
+                                    ),
+                                  const SizedBox(height: Space.lg),
+                                  SectionHeader(labels.speechEngines),
+                                ],
+                              ),
+                              VoiceProfileRows(
+                                choices: [null, ...profiles.items],
+                                active: active,
+                                row: (profile) => ListTile(
+                                  selected: active == profile,
+                                  enabled: editable,
+                                  leading: Icon(
+                                    active == profile
+                                        ? Icons.radio_button_checked_rounded
+                                        : Icons.radio_button_unchecked_rounded,
+                                  ),
+                                  title: Text(
+                                    profile?.name ?? labels.speechDefaultVoice,
+                                  ),
+                                  subtitle: Text(
+                                    profile == null
+                                        ? labels.speechSystemHint
+                                        : _description(profile, labels),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  onTap: editable
+                                      ? () => _activate(profile)
+                                      : null,
+                                  trailing: profile == null
+                                      ? null
+                                      : PopupMenuButton<_ProfileAction>(
+                                          enabled: editable,
+                                          tooltip: labels.speechOptions,
+                                          onSelected: (action) =>
+                                              switch (action) {
+                                                _ProfileAction.edit => _edit(
+                                                  profile,
+                                                ),
+                                                _ProfileAction.remove =>
+                                                  _delete(profile),
+                                              },
+                                          itemBuilder: (_) => [
+                                            PopupMenuItem(
+                                              value: _ProfileAction.edit,
+                                              child: Text(labels.edit),
+                                            ),
+                                            PopupMenuItem(
+                                              value: _ProfileAction.remove,
+                                              child: Text(labels.remove),
+                                            ),
+                                          ],
+                                        ),
+                                ),
+                              ),
+                              SliverList.list(
+                                children: [
+                                  const SizedBox(height: Space.md),
+                                  Align(
+                                    alignment: AlignmentDirectional.centerStart,
+                                    child: FilledButton.tonalIcon(
+                                      onPressed: editable ? _edit : null,
+                                      icon: const Icon(Icons.add_rounded),
+                                      label: Text(labels.speechAdd),
+                                    ),
+                                  ),
+                                  if (active != null) ...[
+                                    const SizedBox(height: Space.lg),
+                                    SectionHeader(
+                                      labels.readerOptionValue(
+                                        labels.speechSampleTest,
+                                        active.name,
+                                      ),
+                                    ),
+                                    _SamplePanel(
+                                      sample: _draft.sample,
+                                      server: active.server,
+                                      probe: widget.probe,
+                                      enabled: editable,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ],
                           ],
                         ),
-                      ),
-                      if (_busy) const LinearProgressIndicator(),
-                      const SizedBox(height: Space.md),
-                          ]),
-                      if (_tab == 1)
-                        _CloudModels(
-                          profiles: profiles,
-                          editable: editable,
-                          edit: _edit,
-                          select: _activate,
-                          remove: _delete,
-                        )
-                      else if (_tab >= 2)
-                        SliverToBoxAdapter(
-                          child: _PlaybackDefaults(key: ValueKey(_tab), section: _tab),
-                        )
-                      else ...[
-                        SliverList.list(children: [
-                        ActionTile(
-                          icon: Icons.record_voice_over_outlined,
-                          title: labels.listeningBench,
-                          subtitle: active?.name ?? labels.speechDefaultVoice,
-                          onTap: editable && speechSupported
-                              ? () => showVoiceBench(
-                                  context, active?.server,
-                                  draft: _draft, profiles: profiles,
-                                  current: _session(),
-                                )
-                              : null,
-                        ),
-                        if (active?.server.kind == ServerKind.openai)
-                          SpeechKeyTile(
-                            key: ObjectKey(active!.server),
-                            server: active.server,
-                          ),
-                        const SizedBox(height: Space.lg),
-                        SectionHeader(labels.speechEngines),
-                        ]),
-                        VoiceProfileRows(
-                          choices: [null, ...profiles.items],
-                          active: active,
-                          row: (profile) => ListTile(
-                                selected: active == profile,
-                                enabled: editable,
-                                leading: Icon(
-                                  active == profile
-                                      ? Icons.radio_button_checked_rounded
-                                      : Icons.radio_button_unchecked_rounded,
-                                ),
-                                title: Text(
-                                  profile?.name ?? labels.speechDefaultVoice,
-                                ),
-                                subtitle: Text(
-                                  profile == null
-                                      ? labels.speechSystemHint
-                                      : _description(profile, labels),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                onTap: editable
-                                    ? () => _activate(profile)
-                                    : null,
-                                trailing: profile == null
-                                    ? null
-                                    : PopupMenuButton<_ProfileAction>(
-                                        enabled: editable,
-                                        tooltip: labels.speechOptions,
-                                        onSelected: (action) =>
-                                            switch (action) {
-                                              _ProfileAction.edit => _edit(
-                                                profile,
-                                              ),
-                                              _ProfileAction.remove => _delete(
-                                                profile,
-                                              ),
-                                            },
-                                        itemBuilder: (_) => [
-                                          PopupMenuItem(
-                                            value: _ProfileAction.edit,
-                                            child: Text(labels.edit),
-                                          ),
-                                          PopupMenuItem(
-                                            value: _ProfileAction.remove,
-                                            child: Text(labels.remove),
-                                          ),
-                                        ],
-                                      ),
-                              ),
-                        ),
-                        SliverList.list(children: [
-                        const SizedBox(height: Space.md),
-                        Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: FilledButton.tonalIcon(
-                            onPressed: editable ? _edit : null,
-                            icon: const Icon(Icons.add_rounded),
-                            label: Text(labels.speechAdd),
-                          ),
-                        ),
-                        if (active != null) ...[
-                          const SizedBox(height: Space.lg),
-                          SectionHeader(labels.readerOptionValue(
-                            labels.speechSampleTest, active.name,
-                          )),
-                          _SamplePanel(
-                            sample: _draft.sample,
-                            server: active.server,
-                            probe: widget.probe,
-                            enabled: editable,
-                          ),
-                        ],
-                        ]),
-                      ],
-                        ]),
                       ),
                     ],
                   ),
@@ -462,7 +499,8 @@ class _SamplePanel extends StatefulWidget {
   State<_SamplePanel> createState() => _SamplePanelState();
 }
 
-class _SamplePanelState extends State<_SamplePanel> with WidgetsBindingObserver {
+class _SamplePanelState extends State<_SamplePanel>
+    with WidgetsBindingObserver {
   late final _defaultProbe = createSpeechProbe();
   SpeechProbe? _pendingProbe;
   SecurityController? _owner;
@@ -522,9 +560,12 @@ class _SamplePanelState extends State<_SamplePanel> with WidgetsBindingObserver 
       _text = widget.sample.text;
       widget.sample.addListener(_edited);
     }
-    if (replaced || !identical(oldWidget.server, widget.server) ||
+    if (replaced ||
+        !identical(oldWidget.server, widget.server) ||
         !identical(oldWidget.probe, widget.probe) ||
-        oldWidget.enabled != widget.enabled) _reset();
+        oldWidget.enabled != widget.enabled) {
+      _reset();
+    }
   }
 
   void _reset() {
@@ -553,9 +594,14 @@ class _SamplePanelState extends State<_SamplePanel> with WidgetsBindingObserver 
     final revision = ++_revision;
     final server = widget.server;
     final sample = widget.sample.text.trim();
-    bool current() => mounted && revision == _revision && widget.enabled &&
-        identical(widget.server, server) && identical(_owner, owner) &&
-        owner?.sealed != true && owner?.coverSession == session &&
+    bool current() =>
+        mounted &&
+        revision == _revision &&
+        widget.enabled &&
+        identical(widget.server, server) &&
+        identical(_owner, owner) &&
+        owner?.sealed != true &&
+        owner?.coverSession == session &&
         route?.isCurrent == true &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     if (!current()) return;
@@ -564,7 +610,10 @@ class _SamplePanelState extends State<_SamplePanel> with WidgetsBindingObserver 
       return;
     }
     final approved = await confirmSynthesis(
-      context, server, sample: true, sampleText: sample,
+      context,
+      server,
+      sample: true,
+      sampleText: sample,
     );
     if (!approved || !current()) return;
     final probe = widget.probe ?? _defaultProbe;
@@ -618,7 +667,8 @@ class _SamplePanelState extends State<_SamplePanel> with WidgetsBindingObserver 
                   liveRegion: true,
                   child: Text(
                     labels.speechSampleHint,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.error),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: colors.error),
                   ),
                 ),
               if (!speechSupported || _empty) const SizedBox(height: Space.md),
@@ -672,7 +722,8 @@ class _PlaybackDefaults extends StatefulWidget {
 class _PlaybackDefaultsState extends State<_PlaybackDefaults> {
   final _prefs = listeningPreferences;
   late final _timers = speechRepository.changes.distinct(
-    (a, b) => a.chapterId == b.chapterId &&
+    (a, b) =>
+        a.chapterId == b.chapterId &&
         (a.phase == SpeechPhase.failed) == (b.phase == SpeechPhase.failed) &&
         sameSleepTimer(a, b),
   );
@@ -758,31 +809,39 @@ class _PlaybackDefaultsState extends State<_PlaybackDefaults> {
                 final state = snapshot.data;
                 final owner = SecurityScope.maybeOf(context);
                 final session = owner?.coverSession;
-                if (state == null || owner?.sealed == true ||
-                    state.phase == SpeechPhase.failed && state.minutes == 0 &&
+                if (state == null ||
+                    owner?.sealed == true ||
+                    state.phase == SpeechPhase.failed &&
+                        state.minutes == 0 &&
                         state.sleepDeadline == null) {
                   return const SizedBox.shrink();
                 }
                 final route = ModalRoute.of(context);
-                bool current() => context.mounted && route?.isCurrent == true &&
-                    owner?.sealed != true && owner?.coverSession == session &&
-                    WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+                bool current() =>
+                    context.mounted &&
+                    route?.isCurrent == true &&
+                    owner?.sealed != true &&
+                    owner?.coverSession == session &&
+                    WidgetsBinding.instance.lifecycleState ==
+                        AppLifecycleState.resumed;
                 return SleepTimerTile(
                   // Retire an open picker's callback on a new chapter, timer
                   // or security session. Word events keep the same snapshot.
                   key: ValueKey((owner, session, state)),
                   minutes: state.minutes,
                   deadline: state.sleepDeadline,
-                  onChanged: _saving ? null : (minutes) => _save(() async {
-                    if (!current()) return;
-                    try {
-                      await speechRepository.configure(minutes: minutes);
-                    } on Exception {
-                      if (context.mounted && current()) {
-                        notify(context, context.l10n.speechUnavailable);
-                      }
-                    }
-                  }),
+                  onChanged: _saving
+                      ? null
+                      : (minutes) => _save(() async {
+                          if (!current()) return;
+                          try {
+                            await speechRepository.configure(minutes: minutes);
+                          } on Exception {
+                            if (context.mounted && current()) {
+                              notify(context, context.l10n.speechUnavailable);
+                            }
+                          }
+                        }),
                 );
               },
             ),

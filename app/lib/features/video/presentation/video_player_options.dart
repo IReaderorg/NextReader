@@ -9,8 +9,19 @@ import '../../sources/domain/source_video.dart';
 import '../../security/security_controller.dart';
 
 enum PlayerAction {
-  previousEpisode, episodes, nextEpisode, chooseSaved,
-  quality, goToTime, timeline, storyboard, share, reload, autoRefresh, backup, save,
+  previousEpisode,
+  episodes,
+  nextEpisode,
+  chooseSaved,
+  quality,
+  goToTime,
+  timeline,
+  storyboard,
+  share,
+  reload,
+  autoRefresh,
+  backup,
+  save,
 }
 
 class PlayerActions extends StatelessWidget {
@@ -45,30 +56,49 @@ class PlayerActions extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.l10n;
     final edition = this.edition;
-    Widget tile(PlayerAction action, IconData icon, String label, {Widget? subtitle}) =>
-        ListTile(
-          leading: Icon(icon),
-          title: Text(label),
-          subtitle: subtitle,
-          onTap: () => Navigator.pop(context, action),
-        );
+    Widget tile(
+      PlayerAction action,
+      IconData icon,
+      String label, {
+      Widget? subtitle,
+    }) => ListTile(
+      leading: Icon(icon),
+      title: Text(label),
+      subtitle: subtitle,
+      onTap: () => Navigator.pop(context, action),
+    );
     return ListView(
       padding: Space.sheet,
       shrinkWrap: true,
       children: [
-        Text(s.videoRemoteControls, style: Theme.of(context).textTheme.titleLarge),
+        Text(
+          s.videoRemoteControls,
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
         const SizedBox(height: Space.lg),
         if (episodes case final series?) ...[
           SettingsGroup(
             children: [
-              tile(PlayerAction.episodes, Icons.format_list_numbered_rounded,
-                  s.videoEpisodes, subtitle: Text(series.current)),
+              tile(
+                PlayerAction.episodes,
+                Icons.format_list_numbered_rounded,
+                s.videoEpisodes,
+                subtitle: Text(series.current),
+              ),
               if (series.previous case final previous?)
-                tile(PlayerAction.previousEpisode, Icons.skip_previous_rounded,
-                    s.listeningPreviousEpisode, subtitle: Text(previous)),
+                tile(
+                  PlayerAction.previousEpisode,
+                  Icons.skip_previous_rounded,
+                  s.listeningPreviousEpisode,
+                  subtitle: Text(previous),
+                ),
               if (series.next case final next?)
-                tile(PlayerAction.nextEpisode, Icons.skip_next_rounded,
-                    s.listeningNextEpisode, subtitle: Text(next)),
+                tile(
+                  PlayerAction.nextEpisode,
+                  Icons.skip_next_rounded,
+                  s.listeningNextEpisode,
+                  subtitle: Text(next),
+                ),
             ],
           ),
           const SizedBox(height: Space.md),
@@ -76,50 +106,86 @@ class PlayerActions extends StatelessWidget {
         SettingsGroup(
           children: [
             if (edition?.live != true && edition?.seekable != false)
-              tile(PlayerAction.goToTime, Icons.access_time_rounded, s.listeningGoToTime),
+              tile(
+                PlayerAction.goToTime,
+                Icons.access_time_rounded,
+                s.listeningGoToTime,
+              ),
             ?sleepTimer,
             if (canChooseSaved)
-              tile(PlayerAction.chooseSaved, Icons.video_library_outlined,
-                  s.listeningChooseSaved),
+              tile(
+                PlayerAction.chooseSaved,
+                Icons.video_library_outlined,
+                s.listeningChooseSaved,
+              ),
             if (edition != null && multiple)
-              tile(PlayerAction.quality, Icons.high_quality_outlined, s.playerSwitch,
-                  subtitle: EditionInfo(edition)),
+              tile(
+                PlayerAction.quality,
+                Icons.high_quality_outlined,
+                s.playerSwitch,
+                subtitle: EditionInfo(edition),
+              ),
             if (hasPreview)
-              tile(PlayerAction.storyboard, Icons.movie_filter_outlined, s.videoStoryboard),
+              tile(
+                PlayerAction.storyboard,
+                Icons.movie_filter_outlined,
+                s.videoStoryboard,
+              ),
             if (hasChapters || hasTranscript)
               tile(
-                PlayerAction.timeline, Icons.list_alt_rounded,
-                hasTranscript
-                    ? s.videoTranscript
-                    : s.videoChapters,
+                PlayerAction.timeline,
+                Icons.list_alt_rounded,
+                hasTranscript ? s.videoTranscript : s.videoChapters,
               ),
             if (edition != null) ...[
               if (edition.lookup != null)
-                tile(PlayerAction.reload, Icons.refresh_rounded, s.videoReload,
-                    subtitle: multiple ? null : EditionInfo(edition))
+                tile(
+                  PlayerAction.reload,
+                  Icons.refresh_rounded,
+                  s.videoReload,
+                  subtitle: multiple ? null : EditionInfo(edition),
+                )
               else if (!multiple)
                 ListTile(
                   leading: const Icon(Icons.play_circle_outline),
                   title: Text(s.videoNowPlaying),
                   subtitle: EditionInfo(edition),
                 ),
-              if (edition.lookup != null && edition.expiresAt != null &&
-                  !edition.live && !edition.replay)
+              if (edition.lookup != null &&
+                  edition.expiresAt != null &&
+                  !edition.live &&
+                  !edition.replay)
                 SwitchListTile(
                   title: Text(s.videoAutoRefresh),
                   subtitle: Text(s.videoAutoRefreshHint),
                   value: renew,
-                  onChanged: (_) => Navigator.pop(context, PlayerAction.autoRefresh),
+                  onChanged: (_) =>
+                      Navigator.pop(context, PlayerAction.autoRefresh),
                 ),
               if (multiple && !edition.live)
-                tile(PlayerAction.backup, Icons.alt_route_rounded, s.videoFallback,
-                    subtitle: backup == null
-                        ? Text(s.videoFallbackHint)
-                        : EditionInfo(backup!)),
-              if (edition.downloadAllowed && !edition.adaptive && !edition.live && !edition.replay)
-                tile(PlayerAction.save, Icons.download_outlined, s.videoSaveOffline),
+                tile(
+                  PlayerAction.backup,
+                  Icons.alt_route_rounded,
+                  s.videoFallback,
+                  subtitle: backup == null
+                      ? Text(s.videoFallbackHint)
+                      : EditionInfo(backup!),
+                ),
+              if (edition.downloadAllowed &&
+                  !edition.adaptive &&
+                  !edition.live &&
+                  !edition.replay)
+                tile(
+                  PlayerAction.save,
+                  Icons.download_outlined,
+                  s.videoSaveOffline,
+                ),
               if (share)
-                tile(PlayerAction.share, Icons.cast_rounded, s.videoDestinations),
+                tile(
+                  PlayerAction.share,
+                  Icons.cast_rounded,
+                  s.videoDestinations,
+                ),
             ],
           ],
         ),
@@ -179,8 +245,11 @@ class _PlayerEditionPickerState extends State<PlayerEditionPicker> {
     menuChildren: [
       for (final value in <T?>[null, ...choices])
         MenuItemButton(
-          leadingIcon: Icon(value == selected
-              ? Icons.radio_button_checked : Icons.radio_button_unchecked),
+          leadingIcon: Icon(
+            value == selected
+                ? Icons.radio_button_checked
+                : Icons.radio_button_unchecked,
+          ),
           onPressed: () => setState(() => choose(value)),
           child: Semantics(
             selected: value == selected,
@@ -211,35 +280,47 @@ class _PlayerEditionPickerState extends State<PlayerEditionPicker> {
     final selectedId = widget.selectedId;
     final onPicked = widget.onPicked;
     final remove = backup && backupId != null && onPicked == null;
-    final filtered = _search.text.isNotEmpty || _language != null || _quality != null;
+    final filtered =
+        _search.text.isNotEmpty || _language != null || _quality != null;
     final crowded = candidates.length >= 6 || filtered;
     final languages = <String>{};
     final qualities = <int>{};
     final slots = <int>[];
     // A refreshed list can omit the active stream or reuse its ID with
     // different metadata. Only the player knows which rendition committed.
-    PlaybackEdition? playing = widget.playing, fallback = backup ? widget.fallback : null;
+    PlaybackEdition? playing = widget.playing,
+        fallback = backup ? widget.fallback : null;
     PlaybackEdition displayed(PlaybackEdition item) {
       if (item.deferred) return item;
       if (item.id == selectedId) return widget.playing ?? item;
       if (backup && item.id == backupId) return widget.fallback ?? item;
       return item;
     }
+
     if (crowded) {
       final query = _search.text.trim().toLowerCase();
-      final terms = query.isEmpty ? const <String>[] : query.split(RegExp(r'\s+'));
+      final terms = query.isEmpty
+          ? const <String>[]
+          : query.split(RegExp(r'\s+'));
       for (final (slot, candidate) in candidates.indexed) {
         final item = displayed(candidate);
         if (!item.deferred && item.id == selectedId) playing ??= item;
         if (backup && !item.deferred && item.id == backupId) fallback ??= item;
         final language = item.language?.trim();
         if (language != null && language.isNotEmpty) languages.add(language);
-        if (item.resolution case final pixels? when pixels > 0) qualities.add(pixels);
+        if (item.resolution case final pixels? when pixels > 0) {
+          qualities.add(pixels);
+        }
         if (_language != null && language != _language ||
-            _quality != null && item.resolution != _quality) continue;
+            _quality != null && item.resolution != _quality) {
+          continue;
+        }
         if (terms.isNotEmpty) {
           final text = [
-            item.label, item.host, item.codec, item.format,
+            item.label,
+            item.host,
+            item.codec,
+            item.format,
             ...EditionInfo._selection(item),
           ].whereType<String>().join(' ').toLowerCase();
           if (!terms.every(text.contains)) continue;
@@ -262,8 +343,10 @@ class _PlayerEditionPickerState extends State<PlayerEditionPicker> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(backup ? s.videoFallback : s.playerSwitch,
-                    style: theme.textTheme.titleLarge),
+                Text(
+                  backup ? s.videoFallback : s.playerSwitch,
+                  style: theme.textTheme.titleLarge,
+                ),
                 if (crowded) ...[
                   for (final (label, active) in [
                     if (playing case final row?) (s.videoNowPlaying, row),
@@ -287,11 +370,13 @@ class _PlayerEditionPickerState extends State<PlayerEditionPicker> {
                       counterText: '',
                       hintText: s.listeningFindEdition,
                       prefixIcon: const Icon(Icons.search_rounded),
-                      suffixIcon: _search.text.isEmpty ? null : IconButton(
-                        tooltip: s.clearSearch,
-                        icon: const Icon(Icons.close_rounded),
-                        onPressed: () => setState(_search.clear),
-                      ),
+                      suffixIcon: _search.text.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: s.clearSearch,
+                              icon: const Icon(Icons.close_rounded),
+                              onPressed: () => setState(_search.clear),
+                            ),
                     ),
                   ),
                   Wrap(
@@ -299,20 +384,41 @@ class _PlayerEditionPickerState extends State<PlayerEditionPicker> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       if (languages.length > 1 || _language != null)
-                        _filter(s, s.language, languages, _language,
-                            (value) => value, (value) => _language = value),
+                        _filter(
+                          s,
+                          s.language,
+                          languages,
+                          _language,
+                          (value) => value,
+                          (value) => _language = value,
+                        ),
                       if (qualities.length > 1 || _quality != null)
-                        _filter(s, s.videoQuality, qualities, _quality,
-                            (value) => '${value}p', (value) => _quality = value),
+                        _filter(
+                          s,
+                          s.videoQuality,
+                          qualities,
+                          _quality,
+                          (value) => '${value}p',
+                          (value) => _quality = value,
+                        ),
                       if (filtered)
-                        TextButton(onPressed: _clear, child: Text(s.clearFilters)),
+                        TextButton(
+                          onPressed: _clear,
+                          child: Text(s.clearFilters),
+                        ),
                     ],
                   ),
                   if (filtered)
                     Semantics(
                       liveRegion: true,
-                      child: Text(slots.isEmpty ? s.noMatchesFound
-                          : s.listeningEditionCount(slots.length, candidates.length)),
+                      child: Text(
+                        slots.isEmpty
+                            ? s.noMatchesFound
+                            : s.listeningEditionCount(
+                                slots.length,
+                                candidates.length,
+                              ),
+                      ),
                     ),
                 ],
               ],
@@ -332,37 +438,55 @@ class _PlayerEditionPickerState extends State<PlayerEditionPicker> {
         // ID and still contain other qualities and languages.
         final current = !item.deferred && item.id == selectedId;
         final active = backup ? !item.deferred && item.id == backupId : current;
-        final allowedBackup = item.deferred || (!item.live && !active &&
-            (activeEdition == null || item.replay == activeEdition.replay &&
-                (!activeEdition.seekable || item.seekable)));
+        final allowedBackup =
+            item.deferred ||
+            (!item.live &&
+                !active &&
+                (activeEdition == null ||
+                    item.replay == activeEdition.replay &&
+                        (!activeEdition.seekable || item.seekable)));
         final enabled = !current && (!backup || allowedBackup);
         return ListTile(
           key: ValueKey((slot, item)),
           selected: active,
           enabled: enabled,
-          leading: Icon(item.deferred
-              ? Icons.dns_outlined
-              : item.audioOnly ? Icons.headphones_rounded : Icons.high_quality_outlined),
+          leading: Icon(
+            item.deferred
+                ? Icons.dns_outlined
+                : item.audioOnly
+                ? Icons.headphones_rounded
+                : Icons.high_quality_outlined,
+          ),
           title: Text(item.label.isEmpty ? item.host : item.label),
           subtitle: EditionInfo(item),
           trailing: current && backup
-              ? Icon(Icons.play_circle_outline, semanticLabel: s.videoNowPlaying)
+              ? Icon(
+                  Icons.play_circle_outline,
+                  semanticLabel: s.videoNowPlaying,
+                )
               : active
-              ? Icon(Icons.check_rounded,
-                  semanticLabel: backup ? s.videoFallback : s.videoNowPlaying)
+              ? Icon(
+                  Icons.check_rounded,
+                  semanticLabel: backup ? s.videoFallback : s.videoNowPlaying,
+                )
               : item.deferred
               ? const Icon(Icons.chevron_right_rounded)
               : null,
-          onTap: !enabled ? null : () {
-            if (ModalRoute.isCurrentOf(context) == false ||
-                SecurityScope.maybeOf(context)?.sealed == true ||
-                slot >= widget.candidates.length || widget.candidates[slot] != item) return;
-            if (onPicked case final pick?) {
-              pick(item);
-            } else {
-              Navigator.pop(context, slot);
-            }
-          },
+          onTap: !enabled
+              ? null
+              : () {
+                  if (ModalRoute.isCurrentOf(context) == false ||
+                      SecurityScope.maybeOf(context)?.sealed == true ||
+                      slot >= widget.candidates.length ||
+                      widget.candidates[slot] != item) {
+                    return;
+                  }
+                  if (onPicked case final pick?) {
+                    pick(item);
+                  } else {
+                    Navigator.pop(context, slot);
+                  }
+                },
         );
       },
     );
@@ -374,14 +498,17 @@ class EditionInfo extends StatelessWidget {
   final PlaybackEdition item;
 
   static Iterable<String?> _selection(PlaybackEdition item) => [
-      if (item.resolution case final pixels?) '${pixels}p',
-      item.language,
-      item.server,
-      item.edition,
-    ];
+    if (item.resolution case final pixels?) '${pixels}p',
+    item.language,
+    item.server,
+    item.edition,
+  ];
 
   static String summary(PlaybackEdition item) {
-    final parts = _selection(item).whereType<String>().where((entry) => entry.isNotEmpty).toSet();
+    final parts = _selection(item)
+        .whereType<String>()
+        .where((entry) => entry.isNotEmpty)
+        .toSet();
     return parts.isEmpty
         ? (item.label.isEmpty ? item.host : item.label)
         : parts.join(' · ');
@@ -407,7 +534,6 @@ class EditionInfo extends StatelessWidget {
     );
   }
 }
-
 
 /// A server can yield multiple independent editions. Display rows as they
 /// arrive, and keep the usable ones if a later page fails.
@@ -461,34 +587,36 @@ class _PlayerServerPickerState extends State<PlayerServerPicker> {
     bool current() => mounted && !_sealed && !_done && request == _request;
     final received = <String, PlaybackEdition>{};
     try {
-      _stream = widget.load(context).listen(
-        (batch) {
-          if (!current() || batch.isEmpty) return;
-          setState(() {
-            for (final item in batch) {
-              received[item.id] = item;
-              _items[item.id] = item;
-            }
-          });
-        },
-        onError: (Object error) {
-          if (current()) _failed(error);
-        },
-        onDone: () {
-          if (!current()) return;
-          setState(() {
-            if (received.isEmpty) {
-              _issue = PlaybackIssue.unavailable;
-            } else {
-              _items
-                ..clear()
-                ..addAll(received);
-            }
-            _done = true;
-          });
-        },
-        cancelOnError: true,
-      );
+      _stream = widget
+          .load(context)
+          .listen(
+            (batch) {
+              if (!current() || batch.isEmpty) return;
+              setState(() {
+                for (final item in batch) {
+                  received[item.id] = item;
+                  _items[item.id] = item;
+                }
+              });
+            },
+            onError: (Object error) {
+              if (current()) _failed(error);
+            },
+            onDone: () {
+              if (!current()) return;
+              setState(() {
+                if (received.isEmpty) {
+                  _issue = PlaybackIssue.unavailable;
+                } else {
+                  _items
+                    ..clear()
+                    ..addAll(received);
+                }
+                _done = true;
+              });
+            },
+            cancelOnError: true,
+          );
     } catch (error) {
       if (current()) _failed(error);
     }
@@ -497,7 +625,9 @@ class _PlayerServerPickerState extends State<PlayerServerPicker> {
   void _failed(Object error) {
     if (!mounted || _sealed) return;
     setState(() {
-      _issue = error is PlaybackFailure ? error.issue : PlaybackIssue.unavailable;
+      _issue = error is PlaybackFailure
+          ? error.issue
+          : PlaybackIssue.unavailable;
       if (_issue == PlaybackIssue.permission) _items.clear();
       _done = true;
     });
@@ -526,15 +656,22 @@ class _PlayerServerPickerState extends State<PlayerServerPicker> {
       if (!_done && !_sealed) const LinearProgressIndicator(),
       if (_issue != null || _sealed)
         ListTile(
-          title: Text(_sealed
-              ? context.l10n.videoLocked
-              : switch (_issue) {
-                  PlaybackIssue.permission => context.l10n.videoPermission,
-                  PlaybackIssue.expired => context.l10n.videoExpired,
-                  _ => _items.isEmpty ? context.l10n.videoUnavailable : context.l10n.videoPartial,
-                }),
-          leading: !_sealed && (_issue == PlaybackIssue.unavailable ||
-                  _issue == PlaybackIssue.busy)
+          title: Text(
+            _sealed
+                ? context.l10n.videoLocked
+                : switch (_issue) {
+                    PlaybackIssue.permission => context.l10n.videoPermission,
+                    PlaybackIssue.expired => context.l10n.videoExpired,
+                    _ =>
+                      _items.isEmpty
+                          ? context.l10n.videoUnavailable
+                          : context.l10n.videoPartial,
+                  },
+          ),
+          leading:
+              !_sealed &&
+                  (_issue == PlaybackIssue.unavailable ||
+                      _issue == PlaybackIssue.busy)
               ? IconButton(
                   tooltip: context.l10n.retry,
                   icon: const Icon(Icons.refresh_rounded),

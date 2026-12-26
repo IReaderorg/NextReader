@@ -43,7 +43,10 @@ class _SpokenFindState extends State<_SpokenFind> {
   bool _picked = false;
   int _revision = 0;
 
-  bool get _current => mounted && !_picked && widget.current() &&
+  bool get _current =>
+      mounted &&
+      !_picked &&
+      widget.current() &&
       ModalRoute.isCurrentOf(context) == true;
 
   @override
@@ -55,7 +58,9 @@ class _SpokenFindState extends State<_SpokenFind> {
 
   void _rememberScroll() {
     if (!_picked && !_loading && _page != null && _scroll.hasClients) {
-      widget.memory.scroll = _scroll.offset.clamp(0.0, _scroll.position.maxScrollExtent).toDouble();
+      widget.memory.scroll = _scroll.offset
+          .clamp(0.0, _scroll.position.maxScrollExtent)
+          .toDouble();
     }
   }
 
@@ -80,7 +85,9 @@ class _SpokenFindState extends State<_SpokenFind> {
     }
     final next = _page?.next;
     if (direction > 0 && next == null ||
-        direction < 0 && (_page == null || _pages.length < 2)) return;
+        direction < 0 && (_page == null || _pages.length < 2)) {
+      return;
+    }
     final target = direction < 0
         ? _pages[_pages.length - 2]
         : direction > 0
@@ -94,17 +101,28 @@ class _SpokenFindState extends State<_SpokenFind> {
     try {
       const limit = 50;
       final result = await findSpokenText(
-        widget.text, query, from: target.from, limit: limit,
+        widget.text,
+        query,
+        from: target.from,
+        limit: limit,
       );
       if (!_current || revision != _revision) return;
       final cursor = result.next;
-      if (result.hits.length > limit || cursor != null &&
-          (cursor.chapter != 0 || cursor.offset <= target.from ||
-              cursor.offset > widget.text.length)) throw const FormatException();
+      if (result.hits.length > limit ||
+          cursor != null &&
+              (cursor.chapter != 0 ||
+                  cursor.offset <= target.from ||
+                  cursor.offset > widget.text.length)) {
+        throw const FormatException();
+      }
       var previous = target.from - 1;
       for (final hit in result.hits) {
-        if (hit.index != 0 || hit.start <= previous || hit.end <= hit.start ||
-            hit.end > widget.text.length) throw const FormatException();
+        if (hit.index != 0 ||
+            hit.start <= previous ||
+            hit.end <= hit.start ||
+            hit.end > widget.text.length) {
+          throw const FormatException();
+        }
         previous = hit.start;
       }
       if (direction == 0) _pages.clear();
@@ -124,8 +142,9 @@ class _SpokenFindState extends State<_SpokenFind> {
     } catch (error) {
       if (!_current || revision != _revision) return;
       _error = switch (error) {
-        UnsupportedError() || UnimplementedError() || MissingPluginException() =>
-          (s) => s.listeningFindUnavailable,
+        UnsupportedError() ||
+        UnimplementedError() ||
+        MissingPluginException() => (s) => s.listeningFindUnavailable,
         ArgumentError() => (s) => s.noteQueryLength,
         _ => (s) => s.listeningFindFailed,
       };
@@ -140,11 +159,15 @@ class _SpokenFindState extends State<_SpokenFind> {
     final page = _page;
     final hits = page?.hits ?? const <TextHit>[];
     final base = _pages.isEmpty ? 0 : _pages.last.base;
-    final status = _error?.call(s) ?? (page == null
-        ? s.listeningFindHint
-        : hits.isNotEmpty
-        ? s.readingFlowResultRange(base + 1, base + hits.length)
-        : page.next == null ? s.noResultsFound : s.readingFlowContinueFind);
+    final status =
+        _error?.call(s) ??
+        (page == null
+            ? s.listeningFindHint
+            : hits.isNotEmpty
+            ? s.readingFlowResultRange(base + 1, base + hits.length)
+            : page.next == null
+            ? s.noResultsFound
+            : s.readingFlowContinueFind);
     return ListView.builder(
       controller: _scroll,
       padding: Space.sheet,
@@ -169,14 +192,16 @@ class _SpokenFindState extends State<_SpokenFind> {
                       onSubmitted: (_) => _search(),
                       decoration: InputDecoration(
                         labelText: s.listeningFindSpoken,
-                        prefixIcon: !_hasQuery ? null : IconButton(
-                          tooltip: s.clearSearch,
-                          icon: const Icon(Icons.clear_rounded),
-                          onPressed: () {
-                            _query.clear();
-                            _edit('');
-                          },
-                        ),
+                        prefixIcon: !_hasQuery
+                            ? null
+                            : IconButton(
+                                tooltip: s.clearSearch,
+                                icon: const Icon(Icons.clear_rounded),
+                                onPressed: () {
+                                  _query.clear();
+                                  _edit('');
+                                },
+                              ),
                         suffixIcon: IconButton(
                           tooltip: s.search,
                           icon: const Icon(Icons.search_rounded),
@@ -201,7 +226,10 @@ class _SpokenFindState extends State<_SpokenFind> {
             alignment: WrapAlignment.spaceBetween,
             children: [
               if (page != null && _pages.length > 1)
-                TextButton(onPressed: _loading ? null : () => _search(-1), child: Text(s.back)),
+                TextButton(
+                  onPressed: _loading ? null : () => _search(-1),
+                  child: Text(s.back),
+                ),
               if (page?.next != null)
                 TextButton(
                   onPressed: _loading ? null : () => _search(1),
@@ -214,15 +242,21 @@ class _SpokenFindState extends State<_SpokenFind> {
         return ListTile(
           selected: widget.memory.selected == hit.start,
           leading: Text(s.formatNumber(base + index)),
-          title: Text(hit.excerpt, maxLines: 4, overflow: TextOverflow.ellipsis),
+          title: Text(
+            hit.excerpt,
+            maxLines: 4,
+            overflow: TextOverflow.ellipsis,
+          ),
           trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: _loading ? null : () {
-            if (!_current || _loading || _page != page) return;
-            _rememberScroll();
-            widget.memory.selected = hit.start;
-            _picked = true;
-            Navigator.pop(context, hit);
-          },
+          onTap: _loading
+              ? null
+              : () {
+                  if (!_current || _loading || _page != page) return;
+                  _rememberScroll();
+                  widget.memory.selected = hit.start;
+                  _picked = true;
+                  Navigator.pop(context, hit);
+                },
         );
       },
     );

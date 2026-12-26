@@ -72,7 +72,9 @@ class _SleepTimerTileState extends State<SleepTimerTile>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _visible = TickerMode.of(context) && ModalRoute.isCurrentOf(context) != false;
+    _visible =
+        TickerMode.valuesOf(context).enabled &&
+        ModalRoute.isCurrentOf(context) != false;
     _sync();
   }
 
@@ -167,8 +169,12 @@ class _SleepTimerTileState extends State<SleepTimerTile>
     final detail = active && widget.deadline == null
         ? labels.speechTimerMinutes(widget.minutes)
         : remaining;
-    final status = active || expired ? labels.timerStatus(detail) : labels.sleepTimer;
-    final timerIcon = expired ? Icons.timer_off_outlined : Icons.bedtime_outlined;
+    final status = active || expired
+        ? labels.timerStatus(detail)
+        : labels.sleepTimer;
+    final timerIcon = expired
+        ? Icons.timer_off_outlined
+        : Icons.bedtime_outlined;
     final stop = widget.chapterStop;
     if (widget._isPicker) {
       return _DurationChoices(
@@ -180,7 +186,10 @@ class _SleepTimerTileState extends State<SleepTimerTile>
             Semantics(
               header: true,
               liveRegion: expired,
-              child: Text(status, style: Theme.of(context).textTheme.titleLarge),
+              child: Text(
+                status,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
             ),
             if (stop != null)
               ListenableBuilder(
@@ -212,7 +221,9 @@ class _SleepTimerTileState extends State<SleepTimerTile>
         minimumSize: const Size.square(Space.target),
         padding: EdgeInsets.zero,
         visualDensity: VisualDensity.standard,
-        foregroundColor: active || stopping ? Theme.of(context).colorScheme.primary : null,
+        foregroundColor: active || stopping
+            ? Theme.of(context).colorScheme.primary
+            : null,
       ),
       icon: active
           ? ExcludeSemantics(
@@ -227,9 +238,8 @@ class _SleepTimerTileState extends State<SleepTimerTile>
                         fit: BoxFit.scaleDown,
                         child: Text(
                           remaining,
-                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            color: IconTheme.of(context).color,
-                          ),
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(color: IconTheme.of(context).color),
                         ),
                       ),
                     ),
@@ -277,7 +287,15 @@ class _DurationChoicesState extends State<_DurationChoices> {
   Widget build(BuildContext context) {
     final labels = context.l10n;
     final durations = <int>{
-      0, 5, 10, 15, 30, 45, 60, 90, 120,
+      0,
+      5,
+      10,
+      15,
+      30,
+      45,
+      60,
+      90,
+      120,
       if (widget.current >= _minimum && widget.current <= _maximum)
         widget.current,
     }.toList()..sort();

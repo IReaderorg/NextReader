@@ -2,7 +2,8 @@ part of 'subtitle_controls.dart';
 
 // Keep the lookup on the sheet. A list tile can be recycled while the user
 // scrolls, or replaced when the decoder reports a change to the active track.
-class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserver {
+class _SubtitlePanelState extends State<SubtitlePanel>
+    with WidgetsBindingObserver {
   final _scroll = ScrollController();
   List<String>? _embedded;
   List<SubtitleCue>? _previous;
@@ -39,16 +40,25 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
     if (request == null) return;
     final controls = widget.controls;
     final lease = widget.lease;
-    unawaited(request.then((names) {
-      if (mounted && !_retired && identical(request, widget.embeddedNames) &&
-          identical(controls, widget.controls) && identical(lease, widget.lease) &&
-          lease?.closing != true && _security?.sealed != true &&
-          _session == _security?.coverSession) {
-        setState(() => _embedded = names);
-      }
-    }, onError: (Object _) {
-      // Discovery is optional. Keep the supplied labels and active track.
-    }));
+    unawaited(
+      request.then(
+        (names) {
+          if (mounted &&
+              !_retired &&
+              identical(request, widget.embeddedNames) &&
+              identical(controls, widget.controls) &&
+              identical(lease, widget.lease) &&
+              lease?.closing != true &&
+              _security?.sealed != true &&
+              _session == _security?.coverSession) {
+            setState(() => _embedded = names);
+          }
+        },
+        onError: (Object _) {
+          // Discovery is optional. Keep the supplied labels and active track.
+        },
+      ),
+    );
   }
 
   void _selectionChanged() {
@@ -70,10 +80,13 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
     final security = SecurityScope.maybeOf(context);
     final reading = ReadingScope.maybeOf(context);
     _normalMode = () => reading?.incognito == false;
-    if (security?.sealed == true || widget.offline && reading?.incognito != false) {
+    if (security?.sealed == true ||
+        widget.offline && reading?.incognito != false) {
       _retired = true;
     }
-    if (!identical(_security, security) || _session != security?.coverSession || _retired) {
+    if (!identical(_security, security) ||
+        _session != security?.coverSession ||
+        _retired) {
       _clear();
       _security = security;
       _session = security?.coverSession;
@@ -96,7 +109,8 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
       _readEmbeddedNames();
     }
     if (!identical(widget.controls, oldWidget.controls) ||
-        !identical(widget.lease, oldWidget.lease) || widget.offline != oldWidget.offline ||
+        !identical(widget.lease, oldWidget.lease) ||
+        widget.offline != oldWidget.offline ||
         widget.showAlternatives != oldWidget.showAlternatives) {
       _clear();
       _discover();
@@ -149,23 +163,37 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
   }
 
   bool _current(int generation) =>
-      mounted && !_retired && _foreground && generation == _generation &&
-      _security?.sealed != true && _security?.coverSession == _session &&
-      widget.lease?.closing == false && widget.canSelect?.call() != false;
+      mounted &&
+      !_retired &&
+      _foreground &&
+      generation == _generation &&
+      _security?.sealed != true &&
+      _security?.coverSession == _session &&
+      widget.lease?.closing == false &&
+      widget.canSelect?.call() != false;
 
   void _discover() {
     if (_personalAllowed && !_known && _issue == null && _pending == null) {
       // Fetch an opaque revision only. Reading the file is a separate action.
       unawaited(_personal(_PersonalAction.status, initial: true));
     }
-    if (widget.offline || _loading || _failed || _choices != null ||
-        !widget.showAlternatives || !_current(_generation)) return;
+    if (widget.offline ||
+        _loading ||
+        _failed ||
+        _choices != null ||
+        !widget.showAlternatives ||
+        !_current(_generation)) {
+      return;
+    }
     _loading = true;
     unawaited(_readOptions(_generation, widget.lease!.address));
   }
 
-  bool get _personalAllowed => _current(_generation) && widget.offline &&
-      _security?.sealed == false && _normalMode?.call() == true;
+  bool get _personalAllowed =>
+      _current(_generation) &&
+      widget.offline &&
+      _security?.sealed == false &&
+      _normalMode?.call() == true;
 
   Future<void> _editTiming(int track, int display) async {
     final host = ModalRoute.of(context);
@@ -174,13 +202,23 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
     final lease = widget.lease;
     final before = controls.delay;
     final normal = _normalMode?.call();
-    bool current() => mounted && !_retired && _foreground &&
-        generation == _generation && widget._exactTiming && _pending == null &&
-        _security?.sealed != true && _security?.coverSession == _session &&
-        _normalMode?.call() == normal && identical(widget.lease, lease) &&
-        lease?.closing != true && identical(controls, widget.controls) &&
-        controls.canAdjustTiming && controls.timingTrack == track &&
-        controls._displayId == display && controls.delay == before;
+    bool current() =>
+        mounted &&
+        !_retired &&
+        _foreground &&
+        generation == _generation &&
+        widget._exactTiming &&
+        _pending == null &&
+        _security?.sealed != true &&
+        _security?.coverSession == _session &&
+        _normalMode?.call() == normal &&
+        identical(widget.lease, lease) &&
+        lease?.closing != true &&
+        identical(controls, widget.controls) &&
+        controls.canAdjustTiming &&
+        controls.timingTrack == track &&
+        controls._displayId == display &&
+        controls.delay == before;
     if (_review != null || host?.isCurrent != true || !current()) return;
 
     final dialog = DialogRoute<int>(
@@ -204,15 +242,24 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
       controls.removeListener(invalidate);
       if (identical(_review, dialog)) _review = null;
     }
-    if (value == null || !current() || host?.isCurrent != true || value == before) return;
+    if (value == null ||
+        !current() ||
+        host?.isCurrent != true ||
+        value == before) {
+      return;
+    }
     await controls.applyDelay(value);
   }
 
   Future<void> _personal(_PersonalAction action, {bool initial = false}) async {
     final controls = widget.controls;
     final status = action == _PersonalAction.status;
-    if (!_personalAllowed || _pending != null ||
-        !status && (!_known || controls._personalBusy || !controls._view.ready)) return;
+    if (!_personalAllowed ||
+        _pending != null ||
+        !status &&
+            (!_known || controls._personalBusy || !controls._view.ready)) {
+      return;
+    }
     final lease = widget.lease!;
     final generation = _generation;
     final revision = _saved;
@@ -227,23 +274,39 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
     final complete = controls._hasTranslation;
     final saving = action == _PersonalAction.save;
     final removing = action == _PersonalAction.delete;
-    bool active() => _current(generation) && _personalAllowed &&
-        identical(widget.lease, lease) && identical(widget.controls, controls) &&
-        !controls._disposed && (status || route?.isCurrent == true);
-    bool approved() => active() && _pending == action && _saved == revision && controls._loadId == track &&
-        !controls._personalBusy && controls._view.ready &&
-        (!saving || controls._canSave(revision) && controls.delay == delay &&
-            identical(controls.cues, cues) &&
-            controls.translationRevision == translationRevision &&
-            controls._configuration == configuration &&
-            controls._completed == completed && controls._target == target &&
-            controls._hasTranslation == complete);
-    if (!active() || saving && !controls._canSave(revision) ||
-        !saving && !status && revision == null) return;
+    bool active() =>
+        _current(generation) &&
+        _personalAllowed &&
+        identical(widget.lease, lease) &&
+        identical(widget.controls, controls) &&
+        !controls._disposed &&
+        (status || route?.isCurrent == true);
+    bool approved() =>
+        active() &&
+        _pending == action &&
+        _saved == revision &&
+        controls._loadId == track &&
+        !controls._personalBusy &&
+        controls._view.ready &&
+        (!saving ||
+            controls._canSave(revision) &&
+                controls.delay == delay &&
+                identical(controls.cues, cues) &&
+                controls.translationRevision == translationRevision &&
+                controls._configuration == configuration &&
+                controls._completed == completed &&
+                controls._target == target &&
+                controls._hasTranslation == complete);
+    if (!active() ||
+        saving && !controls._canSave(revision) ||
+        !saving && !status && revision == null) {
+      return;
+    }
     void start() {
       _pending = action;
       _issue = null;
     }
+
     if (initial) {
       start();
     } else {
@@ -251,7 +314,10 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
     }
     try {
       if (status) {
-        final saved = await mediaDownloads.personalRevision(lease, allowed: active);
+        final saved = await mediaDownloads.personalRevision(
+          lease,
+          allowed: active,
+        );
         if (active()) {
           _saved = saved;
           _known = true;
@@ -261,7 +327,11 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
       final s = context.l10n;
       if (action == _PersonalAction.restore) {
         controls.pauseTranslation();
-        final saved = await mediaDownloads.loadPersonal(lease, revision!, allowed: approved);
+        final saved = await mediaDownloads.loadPersonal(
+          lease,
+          revision!,
+          allowed: approved,
+        );
         if (!approved()) return;
         await controls._load(
           personal: (captions: saved, revision: revision),
@@ -284,12 +354,14 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
           }
         },
       );
-      if (includeTranslation == null) return;
+      if (includeTranslation == null || !mounted || !active()) return;
       final captions = saving
           ? await controls._personalCopy(approved, includeTranslation)
           : null;
       if (!approved() || saving && captions == null) {
-        if (saving && active()) notify(context, s.personalCaptionsSelectionChanged);
+        if (mounted && saving && active()) {
+          notify(context, s.personalCaptionsSelectionChanged);
+        }
         return;
       }
       final saved = await mediaDownloads.savePersonal(
@@ -306,14 +378,19 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
         return;
       }
       _saved = saved;
-      if (controls._loadId == track && revision != null && controls._restored == revision) {
+      if (controls._loadId == track &&
+          revision != null &&
+          controls._restored == revision) {
         if (removing) {
           controls.reset();
         } else {
           controls._restored = saved;
         }
       }
-      notify(context, removing ? s.personalCaptionsRemoved : s.personalCaptionsSaved);
+      notify(
+        context,
+        removing ? s.personalCaptionsRemoved : s.personalCaptionsSaved,
+      );
     } catch (error) {
       if (active()) {
         _issue = error is OfflineMediaError ? error.issue : FileIssue.storage;
@@ -352,8 +429,12 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
     bool active() => _current(generation) && route?.isCurrent == true;
     final controls = widget.controls;
     final track = controls._loadId;
-    bool canChoose() => active() && identical(choices, _choices) &&
-        controls._loadId == track && !controls._working && !controls._applyingTranslation &&
+    bool canChoose() =>
+        active() &&
+        identical(choices, _choices) &&
+        controls._loadId == track &&
+        !controls._working &&
+        !controls._applyingTranslation &&
         (_pending == null || _pending == _PersonalAction.status);
     if (!canChoose()) return;
     final s = context.l10n;
@@ -367,16 +448,15 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
         itemBuilder: (context, index) {
           if (index == 0) {
             return ListTile(
-              title: Text(s.videoOtherCaptions,
-                  style: Theme.of(context).textTheme.titleLarge),
+              title: Text(
+                s.videoOtherCaptions,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
               subtitle: choices.truncated ? Text(s.attachmentTruncated) : null,
             );
           }
           final item = choices.tracks[index - 1];
-          final detail = [
-            if (item.language case final language?) language,
-            if (item.extractor case final extractor?) extractor,
-          ].join(' · ');
+          final detail = [?item.language, ?item.extractor].join(' · ');
           return ListTile(
             leading: const Icon(Icons.subtitles_outlined),
             title: Text(item.title),
@@ -402,7 +482,11 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
       allowed: active,
       alternative: () async {
         if (!active()) return null;
-        final request = subtitleReader.loadAlternative(ticket, choice, approved: active);
+        final request = subtitleReader.loadAlternative(
+          ticket,
+          choice,
+          approved: active,
+        );
         _cancel = request.cancel;
         try {
           final cues = await request.result;
@@ -439,15 +523,20 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
       leading: const Icon(Icons.playlist_add_rounded),
       title: Text(s.videoOtherCaptions),
       trailing: const Icon(Icons.chevron_right_rounded),
-      onTap: widget.controls._working || widget.controls._applyingTranslation ||
+      onTap:
+          widget.controls._working ||
+              widget.controls._applyingTranslation ||
               _pending != null && _pending != _PersonalAction.status
-          ? null : () => _choose(choices),
+          ? null
+          : () => _choose(choices),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_retired || widget.lease?.closing == true || widget.canSelect?.call() == false) {
+    if (_retired ||
+        widget.lease?.closing == true ||
+        widget.canSelect?.call() == false) {
       return Padding(
         padding: Space.sheet,
         child: Text(context.l10n.videoLocked),
@@ -460,30 +549,40 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
     final normal = _normalMode?.call();
     // The system picker may briefly background the app. Bind its reply to
     // the same open sheet and security session, not a lifecycle generation.
-    bool selecting() => mounted && !_retired && host?.isCurrent != false &&
+    bool selecting() =>
+        mounted &&
+        !_retired &&
+        host?.isCurrent != false &&
         identical(panel.controls, widget.controls) &&
-        identical(panel.lease, widget.lease) && panel.lease?.closing != true &&
-        identical(security, _security) && security?.sealed != true &&
-        security?.coverSession == session && normal == _normalMode?.call() &&
+        identical(panel.lease, widget.lease) &&
+        panel.lease?.closing != true &&
+        identical(security, _security) &&
+        security?.sealed != true &&
+        security?.coverSession == session &&
+        normal == _normalMode?.call() &&
         panel.canSelect?.call() != false;
     return ListenableBuilder(
       listenable: widget.controls,
       builder: (context, _) => widget._build(
         context,
         _options(context),
-        _personalAllowed ? _PersonalSection(
-          controls: widget.controls,
-          revision: _saved,
-          pending: _pending,
-          known: _known,
-          issue: _issue,
-          onAction: _personal,
-        ) : null,
+        _personalAllowed
+            ? _PersonalSection(
+                controls: widget.controls,
+                revision: _saved,
+                pending: _pending,
+                known: _known,
+                issue: _issue,
+                onAction: _personal,
+              )
+            : null,
         _pending != null && _pending != _PersonalAction.status,
         _embedded ?? widget.embedded,
         _scroll,
         selecting,
-        _foreground && widget._exactTiming && _pending == null ? _editTiming : null,
+        _foreground && widget._exactTiming && _pending == null
+            ? _editTiming
+            : null,
       ),
     );
   }
@@ -525,7 +624,10 @@ class _DelayEntryState extends State<_DelayEntry> {
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
-    final range = s.tuningRange(s.formatNumber(0), s.formatNumber(SubtitleControls.maxDelay));
+    final range = s.tuningRange(
+      s.formatNumber(0),
+      s.formatNumber(SubtitleControls.maxDelay),
+    );
     return AlertDialog(
       scrollable: true,
       title: Text(s.videoSubtitleDelay),
@@ -557,7 +659,9 @@ class _DelayEntryState extends State<_DelayEntry> {
             children: [
               for (final earlier in [true, false])
                 ChoiceChip(
-                  label: Text(earlier ? s.videoCaptionsEarlier : s.videoCaptionsLater),
+                  label: Text(
+                    earlier ? s.videoCaptionsEarlier : s.videoCaptionsLater,
+                  ),
                   selected: earlier == _earlier,
                   onSelected: (_) => setState(() => _earlier = earlier),
                 ),
@@ -566,7 +670,10 @@ class _DelayEntryState extends State<_DelayEntry> {
         ],
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: Text(s.cancel)),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(s.cancel),
+        ),
         FilledButton(onPressed: _submit, child: Text(s.apply)),
       ],
     );

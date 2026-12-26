@@ -37,10 +37,7 @@ final class ListeningCatalog {
 
   void pin(int index) {
     if (_window == null || heading(index) == null) return;
-    _playing = {
-      for (var i = index - 1; i <= index + 1; i++)
-        if (heading(i) case final row?) i: row,
-    };
+    _playing = {for (var i = index - 1; i <= index + 1; i++) i: ?heading(i)};
     if (_picked?.$1 == index) _picked = null;
   }
 
@@ -69,7 +66,10 @@ final class ListeningCatalog {
       _pages[page] = rows;
       return rows[index - start];
     } finally {
-      if (identical(_loading[page], read)) _loading.remove(page);
+      if (identical(_loading[page], read)) {
+        // The shared future has already been awaited above.
+        final _ = _loading.remove(page);
+      }
     }
   }
 

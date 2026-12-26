@@ -5,17 +5,30 @@ const voiceAuditionLimit = 500;
 extension _PickerAudition on _VoicePickerState {
   VoiceAudition? get _auditionPort {
     final repository = widget.repository;
-    return repository is VoiceAudition && widget.sample != null &&
-            widget.active != null && widget.invalidated != null
-        ? repository : null;
+    return repository is VoiceAudition &&
+            widget.sample != null &&
+            widget.active != null &&
+            widget.invalidated != null
+        ? repository
+        : null;
   }
 
   Future<void> _audition(VoiceAudition port, DeviceVoice voice) async {
     final catalog = _catalog;
-    if (_cancelAudition != null || _choosing || _confirming || _installing ||
-        _loading || _failed || _filter?.isActive == true || !voice.installed ||
-        catalog == null || catalog.engine != _engine ||
-        !_voices.contains(voice) || !_active()) return;
+    if (_cancelAudition != null ||
+        _choosing ||
+        _confirming ||
+        _installing ||
+        _loading ||
+        _failed ||
+        _filter?.isActive == true ||
+        !voice.installed ||
+        catalog == null ||
+        catalog.engine != _engine ||
+        !_voices.contains(voice) ||
+        !_active()) {
+      return;
+    }
     final sample = widget.sample!;
     final invalidated = widget.invalidated!;
     final text = sample.text;
@@ -35,10 +48,17 @@ extension _PickerAudition on _VoicePickerState {
     var dismissed = false;
     Future<void>? stopping;
 
-    bool current() => !dismissed && mounted && _validSession &&
-        revision == _revision && identical(catalog, _catalog) && engine == _engine &&
-        identical(port, widget.repository) && widget.active?.call() == true &&
-        sample.text == text && dialog.isCurrent &&
+    bool current() =>
+        !dismissed &&
+        mounted &&
+        _validSession &&
+        revision == _revision &&
+        identical(catalog, _catalog) &&
+        engine == _engine &&
+        identical(port, widget.repository) &&
+        widget.active?.call() == true &&
+        sample.text == text &&
+        dialog.isCurrent &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
     // Both Back and a change behind the dialog revoke just this request.
@@ -76,10 +96,13 @@ extension _PickerAudition on _VoicePickerState {
       started = true;
       try {
         await port.previewVoice(
-          requestId: request, engine: engine, voice: voice, text: text,
+          requestId: request,
+          engine: engine,
+          voice: voice,
+          text: text,
         );
       } catch (_) {
-        if (current()) notify(context, labels.speechUnavailable);
+        if (mounted && current()) notify(context, labels.speechUnavailable);
       } finally {
         finished = true;
         dismiss();
@@ -106,8 +129,11 @@ extension _PickerAudition on _VoicePickerState {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(name.trim().isEmpty ? labels.systemDefault : name),
-                  Text(voice.online ? labels.voiceOnline(voice.language)
-                      : labels.voiceOffline(voice.language)),
+                  Text(
+                    voice.online
+                        ? labels.voiceOnline(voice.language)
+                        : labels.voiceOffline(voice.language),
+                  ),
                   const SizedBox(height: Space.md),
                   Text(text),
                   if (voice.online) ...[

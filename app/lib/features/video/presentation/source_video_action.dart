@@ -23,16 +23,13 @@ import 'video_player_page.dart';
 class SourceVideoAction extends StatefulWidget {
   const SourceVideoAction({
     super.key,
-    required LinkedBookReference link,
-    required BuildContext bookContext,
+    required LinkedBookReference this._link,
+    required BuildContext this._bookContext,
     this.bookId,
-  }) : _link = link,
-       _bookContext = bookContext,
-       _match = null;
+  }) : _match = null;
 
-  const SourceVideoAction.forSource({super.key, required BookMatch match})
-    : _match = match,
-      _link = null,
+  const SourceVideoAction.forSource({super.key, required BookMatch this._match})
+    : _link = null,
       bookId = null,
       _bookContext = null;
 
@@ -57,7 +54,11 @@ typedef _Selection = ({
   PlaybackCatalogReview? review,
 });
 
-Future<PlaybackCatalog> _catalog(VideoSource backend, Source source, Uri book) async {
+Future<PlaybackCatalog> _catalog(
+  VideoSource backend,
+  Source source,
+  Uri book,
+) async {
   final Object provider = backend;
   if (provider is! PlaybackCatalogSource) {
     return (episodes: await backend.videos(source, book), review: null);
@@ -65,8 +66,10 @@ Future<PlaybackCatalog> _catalog(VideoSource backend, Source source, Uri book) a
   final result = await provider.videoCatalog(source, book);
   final review = result.review;
   if (review == null) return result;
-  if (result.episodes.isNotEmpty || review.token.isEmpty ||
-      review.sourceId.isEmpty || review.origins.isEmpty) {
+  if (result.episodes.isNotEmpty ||
+      review.token.isEmpty ||
+      review.sourceId.isEmpty ||
+      review.origins.isEmpty) {
     throw const SourceFailure(SourceIssue.invalidResponse);
   }
   return (
@@ -82,8 +85,10 @@ Future<PlaybackCatalog> _catalog(VideoSource backend, Source source, Uri book) a
 
 bool _audioOnly(List<PlaybackEpisode> episodes) =>
     episodes.isNotEmpty &&
-    episodes.every((row) =>
-        row.choices.isNotEmpty && row.choices.every((item) => item.audioOnly));
+    episodes.every(
+      (row) =>
+          row.choices.isNotEmpty && row.choices.every((item) => item.audioOnly),
+    );
 
 class _SourceVideoActionState extends State<SourceVideoAction> {
   late Future<_Selection?> _selection;
@@ -114,7 +119,10 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
     _changes?.cancel();
     final owner = widget._bookContext ?? context;
     final registry = _registry = owner.mounted
-        ? owner.getInheritedWidgetOfExactType<DownloadScope>()?.downloads.registry
+        ? owner
+              .getInheritedWidgetOfExactType<DownloadScope>()
+              ?.downloads
+              .registry
         : null;
     _selection = _load(registry);
     _changes = registry?.changes.listen((_) {
@@ -142,7 +150,9 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
     }
     final catalog = await _catalog(backend, entry.source, book.url);
     if ((catalog.episodes.isEmpty && catalog.review == null) ||
-        !identical(registry.find(id), entry)) return null;
+        !identical(registry.find(id), entry)) {
+      return null;
+    }
     return (
       registry: registry,
       source: entry.source,
@@ -171,12 +181,15 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
       if (snapshot.error case final error?) {
         final issue = switch (error) {
           PlaybackFailure(issue: PlaybackIssue.expired) => SourceIssue.expired,
-          PlaybackFailure(issue: PlaybackIssue.permission) => SourceIssue.permissionDenied,
+          PlaybackFailure(issue: PlaybackIssue.permission) =>
+            SourceIssue.permissionDenied,
           PlaybackFailure(issue: PlaybackIssue.busy) => SourceIssue.busy,
-          PlaybackFailure(issue: PlaybackIssue.unsupported) => SourceIssue.unsupportedFormat,
+          PlaybackFailure(issue: PlaybackIssue.unsupported) =>
+            SourceIssue.unsupportedFormat,
           _ => SourceFailure.reason(error),
         };
-        if (issue == SourceIssue.cancelled || issue == SourceIssue.unsupportedFormat) {
+        if (issue == SourceIssue.cancelled ||
+            issue == SourceIssue.unsupportedFormat) {
           return const SizedBox.shrink();
         }
         return SourceRecovery(
@@ -189,7 +202,8 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
       }
       final selection = snapshot.data;
       if (selection == null) return const SizedBox.shrink();
-      final audio = selection.review?.audioOnly ?? _audioOnly(selection.episodes);
+      final audio =
+          selection.review?.audioOnly ?? _audioOnly(selection.episodes);
       final label = selection.episodes.any((item) => item.broadcast != null)
           ? s.videoGuide
           : audio
@@ -206,17 +220,33 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
         final security = SecurityScope.maybeOf(context);
         final session = security?.coverSession;
         final private = ReadingScope.maybeOf(owner)?.incognito;
-        final downloads = owner.getInheritedWidgetOfExactType<DownloadScope>()?.downloads;
-        if (downloads == null || !identical(downloads.registry, selection.registry)) return;
+        final downloads = owner
+            .getInheritedWidgetOfExactType<DownloadScope>()
+            ?.downloads;
+        if (downloads == null ||
+            !identical(downloads.registry, selection.registry)) {
+          return;
+        }
         final entry = selection.registry.find(selection.source.id);
-        if (entry == null || !entry.enabled || !identical(entry.source, selection.source)) return;
+        if (entry == null ||
+            !entry.enabled ||
+            !identical(entry.source, selection.source)) {
+          return;
+        }
         bool current() =>
-            mounted && context.mounted && owner.mounted &&
-            identical(request, _selection) && ModalRoute.isCurrentOf(context) != false &&
+            mounted &&
+            context.mounted &&
+            owner.mounted &&
+            identical(request, _selection) &&
+            ModalRoute.isCurrentOf(context) != false &&
             identical(security, SecurityScope.maybeOf(context)) &&
-            security?.sealed != true && security?.coverSession == session &&
+            security?.sealed != true &&
+            security?.coverSession == session &&
             ReadingScope.maybeOf(owner)?.incognito == private &&
-            identical(downloads, owner.getInheritedWidgetOfExactType<DownloadScope>()?.downloads) &&
+            identical(
+              downloads,
+              owner.getInheritedWidgetOfExactType<DownloadScope>()?.downloads,
+            ) &&
             identical(selection.registry.find(selection.source.id), entry);
         if (!current()) return;
         _opening = true;
@@ -224,13 +254,19 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
           if (widget._link case final link?) {
             final CatalogLink? mapping;
             try {
-              mapping = await downloads.library.linkedCatalog(selection.source.id, selection.book.url);
+              mapping = await downloads.library.linkedCatalog(
+                selection.source.id,
+                selection.book.url,
+              );
             } catch (_) {
-              if (context.mounted && current()) notify(context, context.l10n.shelfLoadFailed);
+              if (context.mounted && current()) {
+                notify(context, context.l10n.shelfLoadFailed);
+              }
               return;
             }
             if (!context.mounted || !current()) return;
-            if (mapping == null || mapping.revision != link.revision ||
+            if (mapping == null ||
+                mapping.revision != link.revision ||
                 widget.bookId != null && mapping.book.id != widget.bookId) {
               notify(context, context.l10n.downloadChanged);
               return;
@@ -248,7 +284,9 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
 
       if (widget._bookContext != null) {
         return ActionTile(
-          icon: audio ? Icons.headphones_rounded : Icons.play_circle_outline_rounded,
+          icon: audio
+              ? Icons.headphones_rounded
+              : Icons.play_circle_outline_rounded,
           title: label,
           onTap: open,
         );
@@ -258,7 +296,9 @@ class _SourceVideoActionState extends State<SourceVideoAction> {
         child: SizedBox(
           width: double.infinity,
           child: FilledButton.icon(
-            icon: Icon(audio ? Icons.headphones_rounded : Icons.play_arrow_rounded),
+            icon: Icon(
+              audio ? Icons.headphones_rounded : Icons.play_arrow_rounded,
+            ),
             onPressed: open,
             label: Text(label),
           ),
@@ -276,7 +316,8 @@ class _VideoChoices extends StatefulWidget {
   State<_VideoChoices> createState() => _VideoChoicesState();
 }
 
-class _VideoChoicesState extends State<_VideoChoices> with WidgetsBindingObserver {
+class _VideoChoicesState extends State<_VideoChoices>
+    with WidgetsBindingObserver {
   final _episodeScroll = ScrollController(keepScrollOffset: false);
   final _episodeFocus = FocusNode();
   final _headerKey = GlobalKey();
@@ -285,7 +326,10 @@ class _VideoChoicesState extends State<_VideoChoices> with WidgetsBindingObserve
   String? _revealedKey;
 
   void _revealEpisode(int original) {
-    if (!_canOpen || !_authorized || original < 0 || original >= _episodes.length) {
+    if (!_canOpen ||
+        !_authorized ||
+        original < 0 ||
+        original >= _episodes.length) {
       return;
     }
     final row = _episodes[original];
@@ -307,8 +351,13 @@ class _VideoChoicesState extends State<_VideoChoices> with WidgetsBindingObserve
       _revealedKey = row.key;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || request != _revealId || !_canOpen || !_authorized ||
-          _busy || _episodeFocus.context == null || !_episodeFocus.canRequestFocus) {
+      if (!mounted ||
+          request != _revealId ||
+          !_canOpen ||
+          !_authorized ||
+          _busy ||
+          _episodeFocus.context == null ||
+          !_episodeFocus.canRequestFocus) {
         return;
       }
       _episodeFocus.requestFocus();
@@ -358,10 +407,8 @@ class _VideoChoicesState extends State<_VideoChoices> with WidgetsBindingObserve
 
   void _updatePicker() {
     _guide = _episodes.any((item) => item.broadcast != null);
-    _seasons = {
-      for (final item in _episodes)
-        if (item.season case final season?) season,
-    }.toList(growable: false);
+    _seasons = {for (final item in _episodes) ?item.season}
+        .toList(growable: false);
     if (_seasons.length < 2 || !_seasons.contains(_season)) _season = null;
     if (!_searchable) _search.clear();
     if (_resolved.isNotEmpty) {
@@ -392,7 +439,8 @@ class _VideoChoicesState extends State<_VideoChoices> with WidgetsBindingObserve
           row.title.toLowerCase().contains(query) ||
           (row.broadcast?.channel.toLowerCase().contains(query) ?? false) ||
           (number != null &&
-              (query == number.toString() || query == s.formatNumber(number)))) {
+              (query == number.toString() ||
+                  query == s.formatNumber(number)))) {
         matches.add(index);
       }
     }
@@ -506,7 +554,8 @@ class _VideoChoicesState extends State<_VideoChoices> with WidgetsBindingObserve
     super.didChangeDependencies();
     final privacy = _scope();
     final route = ModalRoute.of(context);
-    if ((_privacy != null && privacy != _privacy) || privacy.security?.sealed == true) {
+    if ((_privacy != null && privacy != _privacy) ||
+        privacy.security?.sealed == true) {
       _invalidate();
     } else if (_loadingCatalog && !_asking && route?.isCurrent != true) {
       _cancelResolution();
@@ -527,10 +576,7 @@ class _VideoChoicesState extends State<_VideoChoices> with WidgetsBindingObserve
     super.dispose();
   }
 
-  void _expand(
-    VideoOptionSource backend,
-    PlaybackEdition choice,
-  ) {
+  void _expand(VideoOptionSource backend, PlaybackEdition choice) {
     _cancelResolution();
     final rev = _revision;
     final target = widget.selection;
@@ -544,59 +590,74 @@ class _VideoChoicesState extends State<_VideoChoices> with WidgetsBindingObserve
         if (!item.deferred) item.id: item,
     };
     var received = false;
-    _pending = backend.videoOptions(
-      target.source, target.book.url, choice,
-      approve: (source, origins) => _approveLookup(context, source, origins, current),
-    ).listen(
-      (batch) {
-        if (!current()) {
-          if (mounted && rev == _revision) setState(_cancelResolution);
-          return;
-        }
-        if (batch.isEmpty) return;
-        received = true;
-        for (final option in batch) {
-          results[option.id] = option;
-        }
-        setState(() {
-          _resolved[choice.id] = [
-            ...results.values,
-            // A failed or interrupted later batch can be retried in place.
-            if (!results.containsKey(choice.id)) choice,
-          ];
-        });
-      },
-      onError: (Object error, StackTrace _) {
-        if (mounted && rev == _revision) {
-          _failed(error);
-          setState(_cancelResolution);
-          _refreshIfDue();
-        }
-      },
-      onDone: () {
-        if (mounted && rev == _revision) {
-          setState(() {
-            if (received) {
-              _resolved[choice.id] = results.values.toList(growable: false);
+    _pending = backend
+        .videoOptions(
+          target.source,
+          target.book.url,
+          choice,
+          approve: (source, origins) =>
+              _approveLookup(context, source, origins, current),
+        )
+        .listen(
+          (batch) {
+            if (!current()) {
+              if (mounted && rev == _revision) setState(_cancelResolution);
+              return;
             }
-            _resolving = null;
-            _pending = null;
-          });
-          _refreshIfDue();
-        }
-      },
-      cancelOnError: true,
-    );
+            if (batch.isEmpty) return;
+            received = true;
+            for (final option in batch) {
+              results[option.id] = option;
+            }
+            setState(() {
+              _resolved[choice.id] = [
+                ...results.values,
+                // A failed or interrupted later batch can be retried in place.
+                if (!results.containsKey(choice.id)) choice,
+              ];
+            });
+          },
+          onError: (Object error, StackTrace _) {
+            if (mounted && rev == _revision) {
+              _failed(error);
+              setState(_cancelResolution);
+              _refreshIfDue();
+            }
+          },
+          onDone: () {
+            if (mounted && rev == _revision) {
+              setState(() {
+                if (received) {
+                  _resolved[choice.id] = results.values.toList(growable: false);
+                }
+                _resolving = null;
+                _pending = null;
+              });
+              _refreshIfDue();
+            }
+          },
+          cancelOnError: true,
+        );
   }
 
-
   Future<bool> _approveLookup(
-    BuildContext owner, String source, List<String> origins, bool Function() current,
+    BuildContext owner,
+    String source,
+    List<String> origins,
+    bool Function() current,
   ) async {
-    if (!mounted || !owner.mounted || !current() || !_authorized || origins.isEmpty) return false;
+    if (!mounted ||
+        !owner.mounted ||
+        !current() ||
+        !_authorized ||
+        origins.isEmpty) {
+      return false;
+    }
     final s = owner.l10n;
     final result = await confirmReaderAction(
-      owner, s.videoResolve, s.videoResolveSites(source, origins.join('\n')),
+      owner,
+      s.videoResolve,
+      s.videoResolveSites(source, origins.join('\n')),
       action: s.videoResolve,
     );
     return result && mounted && owner.mounted && current() && _authorized;
@@ -623,12 +684,20 @@ class _VideoChoicesState extends State<_VideoChoices> with WidgetsBindingObserve
   }
 
   void _refreshIfDue() {
-    if (!_online && _scheduleChanged && !_busy && _resolving == null && _canOpen && _authorized) {
+    if (!_online &&
+        _scheduleChanged &&
+        !_busy &&
+        _resolving == null &&
+        _canOpen &&
+        _authorized) {
       unawaited(_refresh(automatic: true));
     }
   }
 
-  Future<void> _refresh({bool automatic = false, bool initialLoad = false}) async {
+  Future<void> _refresh({
+    bool automatic = false,
+    bool initialLoad = false,
+  }) async {
     if (_busy || !_canOpen || (automatic && _online)) return;
     _cancelResolution();
     if (!_authorized) {
@@ -636,8 +705,12 @@ class _VideoChoicesState extends State<_VideoChoices> with WidgetsBindingObserve
       return;
     }
     final request = _revision;
-    bool current() => mounted && request == _revision && _authorized &&
-        _canOpen && _privacy == _scope() &&
+    bool current() =>
+        mounted &&
+        request == _revision &&
+        _authorized &&
+        _canOpen &&
+        _privacy == _scope() &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     setState(() {
       _busy = _loadingCatalog = true;
@@ -648,7 +721,11 @@ class _VideoChoicesState extends State<_VideoChoices> with WidgetsBindingObserve
       final initial = initialLoad ? _initialReview : null;
       _initialReview = null;
       final catalog = initial == null
-          ? await _catalog(selection.backend, selection.source, selection.book.url)
+          ? await _catalog(
+              selection.backend,
+              selection.source,
+              selection.book.url,
+            )
           : (episodes: const <PlaybackEpisode>[], review: initial);
       if (!current()) return;
       var episodes = catalog.episodes;
@@ -661,36 +738,44 @@ class _VideoChoicesState extends State<_VideoChoices> with WidgetsBindingObserve
         }
         final provider = selection.backend as PlaybackCatalogSource;
         var approved = false;
-        final rows = _catalogRows = StreamIterator(provider.resolveVideoCatalog(
-          selection.source, selection.book.url, review,
-          approve: (source, origins) async {
-            if (!current() || source != review.sourceId ||
-                !listEquals(origins, review.origins)) return false;
-            final s = context.l10n;
-            _asking = true;
-            try {
-              final consent = await confirmReaderAction(
-                context, s.videoLoadEpisodes,
-                s.videoEpisodeSites(source, review.origins),
-                action: s.videoLoadEpisodes,
-                onRoute: (route) {
-                  if (mounted && request == _revision) {
-                    _approval = route;
-                  } else {
-                    _dismiss(route);
-                  }
-                },
-              );
-              approved = consent && current();
-              return approved;
-            } finally {
-              if (request == _revision) {
-                _approval = null;
-                _asking = false;
+        final rows = _catalogRows = StreamIterator(
+          provider.resolveVideoCatalog(
+            selection.source,
+            selection.book.url,
+            review,
+            approve: (source, origins) async {
+              if (!current() ||
+                  source != review.sourceId ||
+                  !listEquals(origins, review.origins)) {
+                return false;
               }
-            }
-          },
-        ));
+              final s = context.l10n;
+              _asking = true;
+              try {
+                final consent = await confirmReaderAction(
+                  context,
+                  s.videoLoadEpisodes,
+                  s.videoEpisodeSites(source, review.origins),
+                  action: s.videoLoadEpisodes,
+                  onRoute: (route) {
+                    if (mounted && request == _revision) {
+                      _approval = route;
+                    } else {
+                      _dismiss(route);
+                    }
+                  },
+                );
+                approved = consent && current();
+                return approved;
+              } finally {
+                if (request == _revision) {
+                  _approval = null;
+                  _asking = false;
+                }
+              }
+            },
+          ),
+        );
         if (!await rows.moveNext() || !current() || !approved) return;
         episodes = rows.current;
       }
@@ -714,9 +799,17 @@ class _VideoChoicesState extends State<_VideoChoices> with WidgetsBindingObserve
 
   // Only link consecutive numbers from the same unambiguous season. The
   // source list may be filtered, reverse ordered, or missing episodes.
-  VideoEpisodeLinks? _episodeLinks(PlaybackEpisode current, PlaybackEdition edition) {
-    if (_guide || edition.live || edition.replay || _episodes.length < 2 ||
-        current.key.isEmpty) return null;
+  VideoEpisodeLinks? _episodeLinks(
+    PlaybackEpisode current,
+    PlaybackEdition edition,
+  ) {
+    if (_guide ||
+        edition.live ||
+        edition.replay ||
+        _episodes.length < 2 ||
+        current.key.isEmpty) {
+      return null;
+    }
     final number = current.episode;
     final keys = <String>{};
     final now = DateTime.now();
@@ -729,8 +822,12 @@ class _VideoChoicesState extends State<_VideoChoices> with WidgetsBindingObserve
         listed = true;
         continue;
       }
-      final available = row.choices.any((item) =>
-          !item.live && !item.replay && (item.expiresAt?.isAfter(now) ?? true));
+      final available = row.choices.any(
+        (item) =>
+            !item.live &&
+            !item.replay &&
+            (item.expiresAt?.isAfter(now) ?? true),
+      );
       another |= available;
       if (number == null || row.season != current.season) continue;
       if (row.episode == number) ambiguous = true;
@@ -759,14 +856,20 @@ class _VideoChoicesState extends State<_VideoChoices> with WidgetsBindingObserve
       return;
     }
     final selection = widget.selection;
-    final backend = selection.backend;
-    final session = _scope();
-    bool currentSession() => _canOpen && session == _scope();
+    final Object backend = selection.backend;
     if (choice.deferred && backend is VideoOptionSource) {
       _expand(backend, choice);
       return;
     }
     if (_resolving != null) setState(_cancelResolution);
+    final session = _scope();
+    final request = _revision;
+    bool sameSession() =>
+        mounted && request == _revision && session == _scope();
+    bool currentSession() =>
+        sameSession() &&
+        _canOpen &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     if (choice.deferred) {
       setState(() => _busy = true);
       try {
@@ -776,13 +879,13 @@ class _VideoChoicesState extends State<_VideoChoices> with WidgetsBindingObserve
           choice,
         );
       } catch (error) {
-        _failed(error);
+        if (currentSession()) _failed(error);
         return;
       } finally {
         if (mounted) setState(() => _busy = false);
       }
     }
-    if (!currentSession() || !_authorized) return;
+    if (!mounted || !currentSession() || !_authorized) return;
     final s = context.l10n;
     final approved = await confirmReaderAction(
       context,
@@ -812,76 +915,88 @@ class _VideoChoicesState extends State<_VideoChoices> with WidgetsBindingObserve
         consent: approved,
       );
       lease = current;
-      if (!currentSession()) return;
+      if (!mounted || !currentSession()) return;
       if (!_authorized) {
         setState(() => _issue = PlaybackIssue.permission);
         return;
       }
       final links = _episodeLinks(episode, choice);
       final player = MaterialPageRoute<String>(
-          builder: (_) => VideoPlayerPage.source(
-            title: episode.title.isEmpty ? selection.book.title : episode.title,
-            episodeLinks: links,
-            episode: selection.book.title.trim().isEmpty
-                ? null
-                : (
-                    workTitle: selection.book.title,
-                    season: episode.season,
-                    episode: episode.episode,
+        builder: (_) => VideoPlayerPage.source(
+          title: episode.title.isEmpty ? selection.book.title : episode.title,
+          episodeLinks: links,
+          episode: selection.book.title.trim().isEmpty
+              ? null
+              : (
+                  workTitle: selection.book.title,
+                  season: episode.season,
+                  episode: episode.episode,
+                ),
+          edition: choice,
+          editions: episode.choices,
+          lease: current,
+          previewEdition: (edition, {bool refresh = false}) {
+            if (!sameSession() || !_authorized) {
+              throw const PlaybackFailure(PlaybackIssue.permission, null);
+            }
+            return selection.backend.previewVideo(
+              selection.source,
+              selection.book.url,
+              edition,
+              refresh: refresh,
+            );
+          },
+          expandServer: backend is VideoOptionSource
+              ? (owner, server) => backend.videoOptions(
+                  selection.source,
+                  selection.book.url,
+                  server,
+                  approve: (source, origins) => _approveLookup(
+                    owner,
+                    source,
+                    origins,
+                    () =>
+                        sameSession() &&
+                        owner.mounted &&
+                        ModalRoute.of(owner)?.isCurrent == true &&
+                        SecurityScope.maybeOf(owner)?.sealed != true,
                   ),
-            edition: choice,
-            editions: episode.choices,
-            lease: current,
-            previewEdition: (edition, {bool refresh = false}) {
-              if (!mounted || !_authorized) {
-                throw const PlaybackFailure(PlaybackIssue.permission, null);
-              }
-              return selection.backend.previewVideo(
-                selection.source, selection.book.url, edition, refresh: refresh,
-              );
-            },
-            expandServer: backend is VideoOptionSource
-                ? (owner, server) => backend.videoOptions(
-                    selection.source, selection.book.url, server,
-                    approve: (source, origins) => _approveLookup(
-                      owner, source, origins, () => owner.mounted &&
-                          ModalRoute.of(owner)?.isCurrent == true &&
-                          SecurityScope.maybeOf(owner)?.sealed != true,
-                    ),
-                  )
-                : null,
-            switchEdition: (edition) {
-              if (!mounted || !_authorized) {
-                throw const PlaybackFailure(PlaybackIssue.permission, null);
-              }
-              return selection.backend.playVideo(
-                selection.source,
-                selection.book.url,
-                edition,
-                consent: true,
-              );
-            },
-          ),
+                )
+              : null,
+          switchEdition: (edition) {
+            if (!sameSession() || !_authorized) {
+              throw const PlaybackFailure(PlaybackIssue.permission, null);
+            }
+            return selection.backend.playVideo(
+              selection.source,
+              selection.book.url,
+              edition,
+              consent: true,
+            );
+          },
+        ),
       );
       final key = await Navigator.of(context).push<String>(player);
-      if (key != null && links != null &&
-          (key == links.current.key || key == links.previous?.key || key == links.next?.key)) {
+      if (key != null &&
+          links != null &&
+          (key == links.current.key ||
+              key == links.previous?.key ||
+              key == links.next?.key)) {
         await player.completed;
         reveal = key;
       }
     } catch (error) {
-      _failed(error);
+      if (currentSession()) _failed(error);
     } finally {
       try {
         await lease?.close();
       } catch (error) {
         reveal = null;
-        _failed(error);
+        if (currentSession()) _failed(error);
       }
       if (mounted) {
         setState(() => _busy = false);
-        if (reveal != null && currentSession() && _authorized &&
-            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        if (reveal != null && currentSession() && _authorized) {
           final original = _episodes.indexWhere((row) => row.key == reveal);
           if (original >= 0) _revealEpisode(original);
         }
@@ -935,7 +1050,8 @@ class _VideoChoicesState extends State<_VideoChoices> with WidgetsBindingObserve
           ],
           if (_seasons.length > 1)
             SizedBox(
-              height: kMinInteractiveDimension +
+              height:
+                  kMinInteractiveDimension +
                   MediaQuery.textScalerOf(context).scale(14),
               child: ListView.builder(
                 scrollDirection: Axis.horizontal,
@@ -945,9 +1061,11 @@ class _VideoChoicesState extends State<_VideoChoices> with WidgetsBindingObserve
                   return Padding(
                     padding: const EdgeInsetsDirectional.only(end: Space.sm),
                     child: ChoiceChip(
-                      label: Text(number == null
-                          ? s.videoAllSeasons
-                          : s.videoSeason(s.formatNumber(number))),
+                      label: Text(
+                        number == null
+                            ? s.videoAllSeasons
+                            : s.videoSeason(s.formatNumber(number)),
+                      ),
                       selected: _season == number,
                       onSelected: (selected) => setState(() {
                         _season = selected ? number : null;
@@ -982,15 +1100,20 @@ class _VideoChoicesState extends State<_VideoChoices> with WidgetsBindingObserve
     final theme = Theme.of(context);
     return ListTile(
       focusNode: row.key == _revealedKey && row.choices.first.id == item.id
-          ? _episodeFocus : null,
+          ? _episodeFocus
+          : null,
       leading: Icon(
-        item.audioOnly ? Icons.headphones_rounded : Icons.play_circle_filled_rounded,
+        item.audioOnly
+            ? Icons.headphones_rounded
+            : Icons.play_circle_filled_rounded,
         color: _busy ? theme.disabledColor : theme.colorScheme.primary,
         size: 32,
       ),
-      title: Text(item.label.isEmpty
-          ? (item.audioOnly ? s.bookListen : s.videoWatch)
-          : item.label),
+      title: Text(
+        item.label.isEmpty
+            ? (item.audioOnly ? s.bookListen : s.videoWatch)
+            : item.label,
+      ),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1000,7 +1123,10 @@ class _VideoChoicesState extends State<_VideoChoices> with WidgetsBindingObserve
         ],
       ),
       trailing: _resolving == item.id
-          ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
+          ? const SizedBox.square(
+              dimension: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
           : item.deferred
           ? const Icon(Icons.expand_more_rounded)
           : null,
@@ -1034,7 +1160,8 @@ class _VideoChoicesState extends State<_VideoChoices> with WidgetsBindingObserve
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (_busy || _resolving != null) const LinearProgressIndicator(),
+                if (_busy || _resolving != null)
+                  const LinearProgressIndicator(),
                 if (issue != null && _episodes.isNotEmpty)
                   ListTile(
                     leading: const Icon(Icons.info_outline_rounded),
@@ -1060,26 +1187,38 @@ class _VideoChoicesState extends State<_VideoChoices> with WidgetsBindingObserve
                               size: 44,
                             ),
                             const SizedBox(height: Space.lg),
-                            Text(
-                              switch (issue) {
-                                PlaybackIssue.expired => s.videoExpired,
-                                PlaybackIssue.permission => _online ? s.sourcePermissionDenied : s.videoPermission,
-                                PlaybackIssue.unsupported => _online ? s.sourceUnsupportedFormat : s.videoUnsupported,
-                                PlaybackIssue.busy => _online ? s.safeSourceBusy : s.videoBusy,
-                                PlaybackIssue.unavailable => _online ? s.safeSourceFailed : s.videoUnavailable,
-                                null => review
+                            Text(switch (issue) {
+                              PlaybackIssue.expired => s.videoExpired,
+                              PlaybackIssue.permission =>
+                                _online
+                                    ? s.sourcePermissionDenied
+                                    : s.videoPermission,
+                              PlaybackIssue.unsupported =>
+                                _online
+                                    ? s.sourceUnsupportedFormat
+                                    : s.videoUnsupported,
+                              PlaybackIssue.busy =>
+                                _online ? s.safeSourceBusy : s.videoBusy,
+                              PlaybackIssue.unavailable =>
+                                _online
+                                    ? s.safeSourceFailed
+                                    : s.videoUnavailable,
+                              null =>
+                                review
                                     ? s.videoEpisodeLookup
-                                    : _online ? s.videoEpisodeEmpty : s.videoNoEpisodes,
-                              },
-                              textAlign: TextAlign.center,
-                            ),
+                                    : _online
+                                    ? s.videoEpisodeEmpty
+                                    : s.videoNoEpisodes,
+                            }, textAlign: TextAlign.center),
                             const SizedBox(height: Space.lg),
                             if (_authorized)
                               FilledButton.tonal(
                                 onPressed: _busy
                                     ? null
                                     : () => _refresh(initialLoad: review),
-                                child: Text(review ? s.videoLoadEpisodes : s.retry),
+                                child: Text(
+                                  review ? s.videoLoadEpisodes : s.retry,
+                                ),
                               ),
                           ],
                         ),
@@ -1103,51 +1242,60 @@ class _VideoChoicesState extends State<_VideoChoices> with WidgetsBindingObserve
                         padding: const EdgeInsets.all(Space.lg),
                         count: (_matches?.length ?? _episodes.length) + 1,
                         row: (context, index) {
-                        if (index == 0) return _pickerHeader(context);
-                        final original = _matches?[index - 1] ?? index - 1;
-                        final row = _episodeAt(original);
-                        final number = videoEpisodeNumber(s, row.season, row.episode);
-                        return Padding(
-                          key: ValueKey(row.key),
-                          padding: const EdgeInsets.only(bottom: Space.sm),
-                          child: SettingsGroup(
-                            children: [
-                              if (row.broadcast case final guide?)
-                                _ProgrammeTile(
-                                  key: PageStorageKey((row.key, guide.state)),
-                                  title: row.title,
-                                  programme: guide,
-                                  children: [
-                                    for (final item in row.choices)
-                                      _edition(row, item),
-                                  ],
-                                )
-                              else if (_episodes.length > 1)
-                                ExpansionTile(
-                                  key: row.key == _revealedKey
-                                      ? PageStorageKey((row.key, _revealId))
-                                      : PageStorageKey(row.key),
-                                  initiallyExpanded: row.key == _revealedKey || index == 1,
-                                  shape: const Border(),
-                                  title: Text(
-                                    row.title.isEmpty
-                                        ? number ?? s.videoEpisode(s.formatNumber(original + 1))
-                                        : row.title,
-                                  ),
-                                  subtitle: number != null && row.title.isNotEmpty
-                                      ? Text(number)
-                                      : null,
-                                  children: [
-                                    for (final item in row.choices)
-                                      _edition(row, item),
-                                  ],
-                                )
-                              else
-                                for (final item in row.choices)
-                                  _edition(row, item),
-                            ],
-                          ),
-                        );
+                          if (index == 0) return _pickerHeader(context);
+                          final original = _matches?[index - 1] ?? index - 1;
+                          final row = _episodeAt(original);
+                          final number = videoEpisodeNumber(
+                            s,
+                            row.season,
+                            row.episode,
+                          );
+                          return Padding(
+                            key: ValueKey(row.key),
+                            padding: const EdgeInsets.only(bottom: Space.sm),
+                            child: SettingsGroup(
+                              children: [
+                                if (row.broadcast case final guide?)
+                                  _ProgrammeTile(
+                                    key: PageStorageKey((row.key, guide.state)),
+                                    title: row.title,
+                                    programme: guide,
+                                    children: [
+                                      for (final item in row.choices)
+                                        _edition(row, item),
+                                    ],
+                                  )
+                                else if (_episodes.length > 1)
+                                  ExpansionTile(
+                                    key: row.key == _revealedKey
+                                        ? PageStorageKey((row.key, _revealId))
+                                        : PageStorageKey(row.key),
+                                    initiallyExpanded:
+                                        row.key == _revealedKey || index == 1,
+                                    shape: const Border(),
+                                    title: Text(
+                                      row.title.isEmpty
+                                          ? number ??
+                                                s.videoEpisode(
+                                                  s.formatNumber(original + 1),
+                                                )
+                                          : row.title,
+                                    ),
+                                    subtitle:
+                                        number != null && row.title.isNotEmpty
+                                        ? Text(number)
+                                        : null,
+                                    children: [
+                                      for (final item in row.choices)
+                                        _edition(row, item),
+                                    ],
+                                  )
+                                else
+                                  for (final item in row.choices)
+                                    _edition(row, item),
+                              ],
+                            ),
+                          );
                         },
                       ),
                     ),
@@ -1198,13 +1346,19 @@ class _ProgrammeTile extends StatelessWidget {
       _ => s.videoUnavailable,
     };
     final details = [
-      [if (radio) s.videoRadio else s.videoTelevision, programme.channel, state]
-          .where((text) => text.isNotEmpty).join(' · '),
+      [
+        if (radio) s.videoRadio else s.videoTelevision,
+        programme.channel,
+        state,
+      ].where((text) => text.isNotEmpty).join(' · '),
       if (from != null)
         [
           date(from),
           if (until != null)
-            date(until, timeOnly: DateUtils.isSameDay(from.toLocal(), until.toLocal())),
+            date(
+              until,
+              timeOnly: DateUtils.isSameDay(from.toLocal(), until.toLocal()),
+            ),
         ].join(' – '),
       if (programme.state == 'replay' && programme.replayUntil != null)
         s.videoReplayUntil(date(programme.replayUntil!)),

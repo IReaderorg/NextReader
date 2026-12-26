@@ -12,7 +12,10 @@ import 'video_surface_io.dart'
     if (dart.library.js_interop) 'video_surface_web.dart';
 
 typedef PlayerSleep = ({
-  int minutes, DateTime? deadline, bool unconfirmed, bool failed,
+  int minutes,
+  DateTime? deadline,
+  bool unconfirmed,
+  bool failed,
 });
 
 /// Commands only on explicit actions and subtitle batches. Play/pause, seek,
@@ -20,9 +23,12 @@ typedef PlayerSleep = ({
 class VideoControls {
   Future<void> Function(String)? _send;
   bool get ready => _send != null;
-  final _sleep = ValueNotifier<PlayerSleep>(
-    (minutes: 0, deadline: null, unconfirmed: false, failed: false),
-  );
+  final _sleep = ValueNotifier<PlayerSleep>((
+    minutes: 0,
+    deadline: null,
+    unconfirmed: false,
+    failed: false,
+  ));
   ValueListenable<PlayerSleep> get sleep => _sleep;
   Timer? _deadline;
   int _sleepId = 0;
@@ -33,10 +39,17 @@ class VideoControls {
     final id = ++_sleepId;
     final duration = Duration(minutes: minutes);
     final until = minutes == 0 ? null : DateTime.now().add(duration);
-    _sleep.value = (minutes: minutes, deadline: until, unconfirmed: false, failed: false);
-    _deadline = until == null ? null : Timer(duration, () {
-      if (id == _sleepId) _expire();
-    });
+    _sleep.value = (
+      minutes: minutes,
+      deadline: until,
+      unconfirmed: false,
+      failed: false,
+    );
+    _deadline = until == null
+        ? null
+        : Timer(duration, () {
+            if (id == _sleepId) _expire();
+          });
     _syncSleep();
   }
 
@@ -50,19 +63,29 @@ class VideoControls {
       if (value.unconfirmed) _expire();
       return;
     }
-    unawaited(_command('sleep', [id, value.deadline?.millisecondsSinceEpoch ?? 0])
-        .catchError((Object _) {
-      if (id == _sleepId && _sleep.value == value) {
-        _sleep.value = (minutes: value.minutes, deadline: value.deadline,
-            unconfirmed: false, failed: true);
-      }
-    }));
+    unawaited(
+      _command('sleep', [
+        id,
+        value.deadline?.millisecondsSinceEpoch ?? 0,
+      ]).catchError((Object _) {
+        if (id == _sleepId && _sleep.value == value) {
+          _sleep.value = (
+            minutes: value.minutes,
+            deadline: value.deadline,
+            unconfirmed: false,
+            failed: true,
+          );
+        }
+      }),
+    );
   }
 
   void checkSleep() {
     final value = _sleep.value;
-    if (value.unconfirmed || _deadline != null &&
-        value.deadline?.isAfter(DateTime.now()) == false) _expire();
+    if (value.unconfirmed ||
+        _deadline != null && value.deadline?.isAfter(DateTime.now()) == false) {
+      _expire();
+    }
   }
 
   void _expire() {
@@ -70,10 +93,16 @@ class VideoControls {
     _deadline = null;
     final value = _sleep.value;
     final id = _sleepId;
-    _sleep.value = (minutes: value.minutes, deadline: value.deadline,
-        unconfirmed: true, failed: false);
+    _sleep.value = (
+      minutes: value.minutes,
+      deadline: value.deadline,
+      unconfirmed: true,
+      failed: false,
+    );
     if (ready) {
-      unawaited(pause(sleepId: id).catchError((Object _) => _pauseResult(id, false)));
+      unawaited(
+        pause(sleepId: id).catchError((Object _) => _pauseResult(id, false)),
+      );
     }
   }
 
@@ -82,8 +111,12 @@ class VideoControls {
     _deadline?.cancel();
     _deadline = null;
     final value = _sleep.value;
-    _sleep.value = (minutes: value.minutes, deadline: value.deadline,
-        unconfirmed: !paused, failed: !paused);
+    _sleep.value = (
+      minutes: value.minutes,
+      deadline: value.deadline,
+      unconfirmed: !paused,
+      failed: !paused,
+    );
   }
 
   void disposeSleep() {
@@ -91,6 +124,7 @@ class VideoControls {
     _deadline?.cancel();
     _sleep.dispose();
   }
+
   CaptionAppearance _appearance = defaultCaptions;
   CaptionAppearance get appearance => _appearance;
   final _styling = ValueNotifier<bool>(false);
@@ -105,18 +139,25 @@ class VideoControls {
     if (ready || _styleRevision != 0) return;
     _appearance = (
       size: CaptionSize.values.asNameMap()[size] ?? CaptionSize.standard,
-      contrast: CaptionContrast.values.asNameMap()[contrast] ?? CaptionContrast.standard,
+      contrast:
+          CaptionContrast.values.asNameMap()[contrast] ??
+          CaptionContrast.standard,
     );
   }
 
-  Future<void> styleCaptions(CaptionAppearance next, {bool restoring = false}) async {
+  Future<void> styleCaptions(
+    CaptionAppearance next, {
+    bool restoring = false,
+  }) async {
     final send = _send;
     if (send == null) return;
     final revision = ++_styleRevision;
     _styling.value = true;
     try {
       await _command('captionStyle', [next.size.index, next.contrast.index]);
-      if (revision == _styleRevision && identical(send, _send)) _appearance = next;
+      if (revision == _styleRevision && identical(send, _send)) {
+        _appearance = next;
+      }
     } catch (_) {
       if (restoring && revision == _styleRevision && identical(send, _send)) {
         _appearance = defaultCaptions;
@@ -162,8 +203,10 @@ class VideoControls {
     _remaining -= body.length;
     if (body == 'end') {
       active.complete(_chunks);
-    } else if (_remaining < 0 || _chunks.length >= 128 ||
-        body.length > 131072 || !body.startsWith('[')) {
+    } else if (_remaining < 0 ||
+        _chunks.length >= 128 ||
+        body.length > 131072 ||
+        !body.startsWith('[')) {
       active.complete(const []);
     } else {
       _chunks.add(body);
@@ -200,8 +243,10 @@ class VideoControls {
     if (chunks.length == 1 && chunks.single.length <= 24) {
       try {
         if (jsonDecode(chunks.single) case [int position, int duration]
-            when position >= 0 && position <= 0xffffffff &&
-                duration >= 0 && duration <= 0xffffffff) {
+            when position >= 0 &&
+                position <= 0xffffffff &&
+                duration >= 0 &&
+                duration <= 0xffffffff) {
           return (positionMs: position, durationMs: duration);
         }
       } on FormatException {
@@ -256,27 +301,34 @@ class VideoControls {
     bool Function()? current,
   }) async {
     final send = _send;
-    if (send == null || _pending != null || current?.call() == false) return false;
+    if (send == null || _pending != null || current?.call() == false) {
+      return false;
+    }
     final result = Completer<bool>();
     _pending = result;
     final sequence = ++_sequence;
     var committed = false;
     try {
       // Include a slow platform handoff in the same deadline as decoding.
-      unawaited(_command('quality', {
-        'sequence': sequence,
-        'ticket': address,
-        'format': format,
-        'seekable': seekable,
-        'live': live,
-        'keepTrack': keepTrack,
-      }).catchError((Object _) {
-        if (!result.isCompleted) result.complete(false);
-      }));
-      final changed = await result.future.timeout(
-        const Duration(seconds: 23), onTimeout: () => false,
+      unawaited(
+        _command('quality', {
+          'sequence': sequence,
+          'ticket': address,
+          'format': format,
+          'seekable': seekable,
+          'live': live,
+          'keepTrack': keepTrack,
+        }).catchError((Object _) {
+          if (!result.isCompleted) result.complete(false);
+        }),
       );
-      if (!changed || !identical(send, _send) || current?.call() == false) return false;
+      final changed = await result.future.timeout(
+        const Duration(seconds: 23),
+        onTimeout: () => false,
+      );
+      if (!changed || !identical(send, _send) || current?.call() == false) {
+        return false;
+      }
       // The decoder keeps the previous snapshot until its owner accepts
       // this exact ticket. Progress must stay on the old sequence until then.
       _playingSequence = sequence;
@@ -321,7 +373,8 @@ class VideoControls {
     return _command('reset');
   }
 
-  Future<void> clearTranslations() => _command('clearTranslations', _captionTrack);
+  Future<void> clearTranslations() =>
+      _command('clearTranslations', _captionTrack);
 
   Future<void> append(
     List<SubtitleCue> cues, {
@@ -366,12 +419,18 @@ class VideoControls {
     final id = ++_swapId;
     final pending = Completer<bool>();
     _swap = pending;
-    bool active() => identical(_swap, pending) && track == _captionTrack &&
-        ready && current();
+    bool active() =>
+        identical(_swap, pending) &&
+        track == _captionTrack &&
+        ready &&
+        current();
     Future<bool> transfer() async {
       await _command('beginTranslation', {
-        'id': id, 'track': track, 'count': count,
-        'completed': completed, 'units': units,
+        'id': id,
+        'track': track,
+        'count': count,
+        'completed': completed,
+        'units': units,
       });
       var sent = 0;
       for (final batch in batches) {
@@ -387,7 +446,8 @@ class VideoControls {
 
     try {
       final accepted = await transfer().timeout(
-        const Duration(seconds: 20), onTimeout: () => false,
+        const Duration(seconds: 20),
+        onTimeout: () => false,
       );
       if (!accepted || !active()) return false;
       _swap = null;
@@ -461,18 +521,21 @@ class _VideoSurfaceState extends State<VideoSurface>
     with WidgetsBindingObserver {
   String? _document;
   late final _documentAddress = widget.address;
-  static final _ticket = RegExp(r'^http://127\.0\.0\.1:[1-9]\d{0,4}/[0-9a-f]{64}$');
+  static final _ticket = RegExp(
+    r'^http://127\.0\.0\.1:[1-9]\d{0,4}/[0-9a-f]{64}$',
+  );
   int _request = 0;
   Completer<void>? _sample;
   bool _onStage = true;
   bool _interactive = true;
   bool _background = false;
 
-  bool get _acceptsInput => _interactive &&
+  bool get _acceptsInput =>
+      _interactive &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
-  bool get _canResume => widget.seekable && !widget.live &&
-      _ticket.hasMatch(widget.address ?? '');
+  bool get _canResume =>
+      widget.seekable && !widget.live && _ticket.hasMatch(widget.address ?? '');
   bool get _trackable => widget.onProgress != null && _canResume;
 
   // Both platforms pass the same short tuple. Only accept timing for the
@@ -480,21 +543,32 @@ class _VideoSurfaceState extends State<VideoSurface>
   void _progress(String message) {
     if (!mounted || message.length > 47) return;
     try {
-      if (jsonDecode(message) case [
-        int stream, int position, int duration, int end, int request,
-      ] when stream >= 0 && stream <= 0xffffffff &&
-          position >= 0 && position <= duration && duration >= 0 &&
-          duration <= 0xffffffff && (end == 0 || end == 1) &&
-          request >= 0 && request <= 0xffffffff) {
+      if (jsonDecode(message)
+          case [int stream, int position, int duration, int end, int request]
+          when stream >= 0 &&
+              stream <= 0xffffffff &&
+              position >= 0 &&
+              position <= duration &&
+              duration >= 0 &&
+              duration <= 0xffffffff &&
+              (end == 0 || end == 1) &&
+              request >= 0 &&
+              request <= 0xffffffff) {
         final controls = widget.controls;
         if (request != 0) {
           final sample = _sample;
-          if (request != _request || sample == null || sample.isCompleted) return;
+          if (request != _request || sample == null || sample.isCompleted) {
+            return;
+          }
           sample.complete();
         }
         // A zero duration acknowledges an explicit flush with no new sample.
-        if (duration == 0 || controls._pending != null ||
-            stream != controls._playingSequence || !_trackable) return;
+        if (duration == 0 ||
+            controls._pending != null ||
+            stream != controls._playingSequence ||
+            !_trackable) {
+          return;
+        }
         widget.onProgress!(position, duration, end == 1);
       }
     } on FormatException {
@@ -504,7 +578,12 @@ class _VideoSurfaceState extends State<VideoSurface>
 
   Future<void> _flushProgress() async {
     final controls = widget.controls;
-    if (!mounted || !_trackable || !controls.ready || controls._pending != null) return;
+    if (!mounted ||
+        !_trackable ||
+        !controls.ready ||
+        controls._pending != null) {
+      return;
+    }
     final pending = _sample;
     if (pending != null) {
       await pending.future;
@@ -530,48 +609,65 @@ class _VideoSurfaceState extends State<VideoSurface>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     final state = WidgetsBinding.instance.lifecycleState;
-    _background = state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
+    _background =
+        state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
   }
 
   void _syncView({bool sections = false}) {
     if (!widget.controls.ready) return;
     final sequence = widget.controls._playingSequence;
-    unawaited(widget.controls._command('view', {
-      // Only the confirmed decoder gets its timeline. No transcript, URLs
-      // or position reports are needed to drive the inline action.
-      if (sections) 'sections': {
-        'sequence': sequence,
-        'spans': [
-          if (_canResume && (sequence != 0 || widget.address == _documentAddress) &&
-              widget.markers.length <= 256)
-            for (final m in widget.markers)
-              if ((m.kind == 'intro' || m.kind == 'recap' || m.kind == 'outro') &&
-                  m.startMs >= 0 && m.endMs > m.startMs && m.endMs <= 0xffffffff)
-                [m.kind, m.startMs, m.endMs],
-        ],
-      },
-      'theater': widget.theater,
-      'options': widget.hasOptions,
-      'nextEpisodeLabel': widget.live || widget.onAction == null
-          ? null : widget.nextEpisodeLabel,
-      'captions': widget.hasCaptions,
-      'busy': widget.busy,
-      'active': _acceptsInput,
-      'onStage': _onStage && !_background,
-      'progress': _trackable,
-    }).catchError((Object _) {}));
+    unawaited(
+      widget.controls
+          ._command('view', {
+            // Only the confirmed decoder gets its timeline. No transcript, URLs
+            // or position reports are needed to drive the inline action.
+            if (sections)
+              'sections': {
+                'sequence': sequence,
+                'spans': [
+                  if (_canResume &&
+                      (sequence != 0 || widget.address == _documentAddress) &&
+                      widget.markers.length <= 256)
+                    for (final m in widget.markers)
+                      if ((m.kind == 'intro' ||
+                              m.kind == 'recap' ||
+                              m.kind == 'outro') &&
+                          m.startMs >= 0 &&
+                          m.endMs > m.startMs &&
+                          m.endMs <= 0xffffffff)
+                        [m.kind, m.startMs, m.endMs],
+                ],
+              },
+            'theater': widget.theater,
+            'options': widget.hasOptions,
+            'nextEpisodeLabel': widget.live || widget.onAction == null
+                ? null
+                : widget.nextEpisodeLabel,
+            'captions': widget.hasCaptions,
+            'busy': widget.busy,
+            'active': _acceptsInput,
+            'onStage': _onStage && !_background,
+            'progress': _trackable,
+          })
+          .catchError((Object _) {}),
+    );
   }
 
   @override
   void didUpdateWidget(VideoSurface oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final sections = !identical(widget.markers, oldWidget.markers) ||
-        widget.address != oldWidget.address || widget.seekable != oldWidget.seekable ||
+    final sections =
+        !identical(widget.markers, oldWidget.markers) ||
+        widget.address != oldWidget.address ||
+        widget.seekable != oldWidget.seekable ||
         widget.live != oldWidget.live;
-    if (sections || widget.theater != oldWidget.theater || widget.hasOptions != oldWidget.hasOptions ||
+    if (sections ||
+        widget.theater != oldWidget.theater ||
+        widget.hasOptions != oldWidget.hasOptions ||
         widget.nextEpisodeLabel != oldWidget.nextEpisodeLabel ||
         (widget.onAction == null) != (oldWidget.onAction == null) ||
-        widget.hasCaptions != oldWidget.hasCaptions || widget.busy != oldWidget.busy ||
+        widget.hasCaptions != oldWidget.hasCaptions ||
+        widget.busy != oldWidget.busy ||
         widget.onProgress != oldWidget.onProgress) {
       _syncView(sections: sections);
     }
@@ -582,7 +678,7 @@ class _VideoSurfaceState extends State<VideoSurface>
     super.didChangeDependencies();
     // Let playback continue behind a transcript, but never behind another
     // opaque route. A covered view must not receive player shortcuts.
-    final onStage = TickerMode.of(context);
+    final onStage = TickerMode.valuesOf(context).enabled;
     final interactive = ModalRoute.isCurrentOf(context) ?? true;
     if (_onStage != onStage || _interactive != interactive) {
       _onStage = onStage;
@@ -592,8 +688,12 @@ class _VideoSurfaceState extends State<VideoSurface>
     // Preserve the decoder, selected local files, seek position and tracks
     // when the app bar, keyboard, viewport or screen orientation changes.
     _document ??= playerDocument(
-      context, _documentAddress, format: widget.format, seekable: widget.seekable,
-      live: widget.live, resumeMs: _canResume ? widget.resumeMs : 0,
+      context,
+      _documentAddress,
+      format: widget.format,
+      seekable: widget.seekable,
+      live: widget.live,
+      resumeMs: _canResume ? widget.resumeMs : 0,
       progress: widget.onProgress != null,
     );
   }
@@ -602,7 +702,8 @@ class _VideoSurfaceState extends State<VideoSurface>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Cancel pending touches as soon as the player loses input focus.
     // Playback itself keeps the existing background policy.
-    if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused ||
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
         state == AppLifecycleState.resumed) {
       _background = state != AppLifecycleState.resumed;
     }
@@ -655,7 +756,11 @@ class _VideoSurfaceState extends State<VideoSurface>
       if (appearance != defaultCaptions) {
         // A fresh document uses system styles until the command succeeds.
         // Keep the preview disabled during that initial handoff.
-        unawaited(controls.styleCaptions(appearance, restoring: true).catchError((Object _) {}));
+        unawaited(
+          controls
+              .styleCaptions(appearance, restoring: true)
+              .catchError((Object _) {}),
+        );
       } else {
         controls._styling.value = false;
       }
@@ -664,8 +769,12 @@ class _VideoSurfaceState extends State<VideoSurface>
       if (widget.address != null) widget.onItem();
     },
     onAction: (action) {
-      if (action == 'nextEpisode' && (widget.live || widget.busy ||
-          widget.nextEpisodeLabel?.trim().isNotEmpty != true)) return;
+      if (action == 'nextEpisode' &&
+          (widget.live ||
+              widget.busy ||
+              widget.nextEpisodeLabel?.trim().isNotEmpty != true)) {
+        return;
+      }
       if (mounted && !_background && _onStage && _acceptsInput) {
         widget.onAction?.call(action);
       }

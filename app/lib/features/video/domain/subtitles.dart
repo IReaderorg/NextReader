@@ -29,6 +29,8 @@ abstract interface class SubtitleReader {
   Future<List<SubtitleCue>> source(String ticket, int index);
   AttachmentRequest<SubtitleOptions> alternatives(String ticket);
   AttachmentRequest<List<SubtitleCue>> loadAlternative(
-    String ticket, SubtitleOption choice, {required bool Function() approved},
-  );
+    String ticket,
+    SubtitleOption choice, {
+    required bool Function() approved,
+  });
 }

@@ -93,14 +93,21 @@ class ListeningSettings extends StatelessWidget {
     final editable =
         state.phase == SpeechPhase.idle || state.phase == SpeechPhase.failed;
     final address = server == null ? null : Uri.tryParse(server!.address);
-    final validServer = address != null &&
+    final validServer =
+        address != null &&
         (address.scheme == 'https' || address.scheme == 'http') &&
-        address.host.isNotEmpty && address.userInfo.isEmpty;
+        address.host.isNotEmpty &&
+        address.userInfo.isEmpty;
     bool canBrowse(Narration chapter) =>
-        !awaiting && !settings.incognito && validServer &&
-        cacheInvalidated != null && cacheBook?.remember != false &&
-        chapter.remember && chapter.text.isNotEmpty &&
-        (state.phase == SpeechPhase.speaking || state.phase == SpeechPhase.paused) &&
+        !awaiting &&
+        !settings.incognito &&
+        validServer &&
+        cacheInvalidated != null &&
+        cacheBook?.remember != false &&
+        chapter.remember &&
+        chapter.text.isNotEmpty &&
+        (state.phase == SpeechPhase.speaking ||
+            state.phase == SpeechPhase.paused) &&
         state.chapterId == chapter.id;
     final selection = server == null
         ? (state.engine.isEmpty ? labels.systemDefault : state.engine)
@@ -268,12 +275,14 @@ class ListeningSettings extends StatelessWidget {
                         contentPadding: EdgeInsets.zero,
                         title: Text(labels.autoNextChapter),
                         value: continuous,
-                        subtitle: chapterStop?.enabled == true ? null : Text(
-                          nextStatus ??
-                              (continuous
-                                  ? labels.speechAutomatic
-                                  : labels.listeningStopAtChapterEnd),
-                        ),
+                        subtitle: chapterStop?.enabled == true
+                            ? null
+                            : Text(
+                                nextStatus ??
+                                    (continuous
+                                        ? labels.speechAutomatic
+                                        : labels.listeningStopAtChapterEnd),
+                              ),
                         onChanged: awaiting ? null : setContinuous,
                       ),
                     if (prefs != null)
@@ -332,7 +341,9 @@ class ListeningSettings extends StatelessWidget {
                               : () async {
                                   if (editable
                                       ? cacheCurrent?.call() == false
-                                      : !canBrowse(chapter)) return;
+                                      : !canBrowse(chapter)) {
+                                    return;
+                                  }
                                   final result = await showAudioCache(
                                     context,
                                     readOnly: !editable,
@@ -342,7 +353,9 @@ class ListeningSettings extends StatelessWidget {
                                     current: cacheCurrent,
                                     invalidated: cacheInvalidated,
                                   );
-                                  if (editable && context.mounted && result != null &&
+                                  if (editable &&
+                                      context.mounted &&
+                                      result != null &&
                                       cacheCurrent?.call() != false) {
                                     setServer?.call(result);
                                   }

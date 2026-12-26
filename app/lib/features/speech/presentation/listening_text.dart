@@ -1,4 +1,3 @@
-import 'package:characters/characters.dart' show CharacterRange;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
@@ -79,20 +78,30 @@ class _ListeningTextState extends State<ListeningText> {
   TextRange? _returned;
   TextRange? _match;
 
-  bool get _following => !_stopped && !_browsing && !_choosingPage &&
-      _progressPointer == null && !widget.seeking &&
+  bool get _following =>
+      !_stopped &&
+      !_browsing &&
+      !_choosingPage &&
+      _progressPointer == null &&
+      !widget.seeking &&
       (widget.followSpeech || _returned != null || _match != null);
 
   bool get _canReturn {
-    if (_choosingPage || widget.seeking || _progressPointer != null ||
-        !widget.speechActive) return false;
+    if (_choosingPage ||
+        widget.seeking ||
+        _progressPointer != null ||
+        !widget.speechActive) {
+      return false;
+    }
     if (_browsing) return true;
     final match = _match;
     if (match != null) {
       final cursor = widget.position?.value ?? widget.offset;
       return cursor < match.start || cursor >= match.end;
     }
-    return !_following && widget.focus != null && widget.focus != widget.passages.first;
+    return !_following &&
+        widget.focus != null &&
+        widget.focus != widget.passages.first;
   }
 
   @override
@@ -117,7 +126,8 @@ class _ListeningTextState extends State<ListeningText> {
   @override
   void didUpdateWidget(ListeningText oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final changedText = widget.passages.text != oldWidget.passages.text ||
+    final changedText =
+        widget.passages.text != oldWidget.passages.text ||
         widget.translated != oldWidget.translated;
     if (widget.pageJumps != oldWidget.pageJumps) {
       oldWidget.pageJumps?.removeListener(_jumpToPage);
@@ -125,20 +135,26 @@ class _ListeningTextState extends State<ListeningText> {
     }
     if (changedText || widget.paged != oldWidget.paged) _pages.value = null;
     if (widget.seeking != oldWidget.seeking) _body = null;
-    if (_progressPointer != null && (!widget.canSeek || widget.fullscreen ||
-        changedText || widget.paged != oldWidget.paged)) {
+    if (_progressPointer != null &&
+        (!widget.canSeek ||
+            widget.fullscreen ||
+            changedText ||
+            widget.paged != oldWidget.paged)) {
       _progressPointer = null;
       _body = null;
     }
-    final reveal = widget.revealRequest != oldWidget.revealRequest && !_browsedDuringSeek;
+    final reveal =
+        widget.revealRequest != oldWidget.revealRequest && !_browsedDuringSeek;
     if (!widget.seeking || changedText) _browsedDuringSeek = false;
     // Reveal the exact match once, even when continuous follow is off.
     // Subsequent speech ranges and manual browsing resume normal behavior.
     if (reveal && !changedText) {
       _match = widget.findRange;
-    } else if (_match != null && (widget.findRange == null ||
-        changedText || widget.focus != oldWidget.focus ||
-        widget.speechActive != oldWidget.speechActive)) {
+    } else if (_match != null &&
+        (widget.findRange == null ||
+            changedText ||
+            widget.focus != oldWidget.focus ||
+            widget.speechActive != oldWidget.speechActive)) {
       _match = null;
       _body = null;
     }
@@ -153,7 +169,8 @@ class _ListeningTextState extends State<ListeningText> {
     }
     // An idle transport falls back to the first paragraph. Leave the
     // viewport where it was until a real start or a new selection.
-    if (changedText || widget.speechActive ||
+    if (changedText ||
+        widget.speechActive ||
         reveal ||
         (_stopped && widget.offset != oldWidget.offset)) {
       if (_stopped) _body = null;
@@ -167,8 +184,7 @@ class _ListeningTextState extends State<ListeningText> {
       _returned = null;
       _body = null;
     }
-    if (((widget.highlight || _following) &&
-            widget.focus != oldWidget.focus) ||
+    if (((widget.highlight || _following) && widget.focus != oldWidget.focus) ||
         widget.passages != oldWidget.passages ||
         widget.style != oldWidget.style ||
         widget.followSpeech != oldWidget.followSpeech ||
@@ -192,13 +208,25 @@ class _ListeningTextState extends State<ListeningText> {
     final passages = widget.passages;
     final reveal = widget.revealRequest;
     final translated = widget.translated;
-    bool current() => mounted && widget.paged && !widget.fullscreen &&
-        permitted?.call() == true && identical(pager, _pager.currentState) &&
-        identical(passages, widget.passages) && translated == widget.translated &&
+    bool current() =>
+        mounted &&
+        widget.paged &&
+        !widget.fullscreen &&
+        permitted?.call() == true &&
+        identical(pager, _pager.currentState) &&
+        identical(passages, widget.passages) &&
+        translated == widget.translated &&
         reveal == widget.revealRequest;
-    if (_choosingPage || _down != null || _progressPointer != null ||
-        pager == null || from == null ||
-        from.count < 2 || !current() || ModalRoute.isCurrentOf(context) != true) return;
+    if (_choosingPage ||
+        _down != null ||
+        _progressPointer != null ||
+        pager == null ||
+        from == null ||
+        from.count < 2 ||
+        !current() ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     // The player can publish a newer spoken range as the dialog pops,
     // before the pager commits the user's choice at the end of the frame.
     setState(() {
@@ -213,7 +241,10 @@ class _ListeningTextState extends State<ListeningText> {
         setState(() {
           _choosingPage = false;
           _body = null;
-          if (current() && to != null && to.count == from.count && to.page != from.page) {
+          if (current() &&
+              to != null &&
+              to.count == from.count &&
+              to.page != from.page) {
             _browse();
           }
         });
@@ -223,13 +254,18 @@ class _ListeningTextState extends State<ListeningText> {
 
   bool _onScroll(ScrollNotification event) {
     if (_browsing && (!widget.seeking || _browsedDuringSeek) ||
-        _choosingPage || event.depth != 0) return false;
+        _choosingPage ||
+        event.depth != 0) {
+      return false;
+    }
     // Take ownership as soon as the drag starts, before another passage
     // can interrupt it. Scrollbar and keyboard jumps originate in input
     // callbacks. The shared text and page reveals run after layout.
-    final manual = event is ScrollStartNotification &&
+    final manual =
+        event is ScrollStartNotification &&
             (event.dragDetails != null ||
-                SchedulerBinding.instance.schedulerPhase == SchedulerPhase.idle) ||
+                SchedulerBinding.instance.schedulerPhase ==
+                    SchedulerPhase.idle) ||
         event is UserScrollNotification &&
             event.direction != ScrollDirection.idle ||
         event is ScrollUpdateNotification && event.dragDetails != null;
@@ -247,8 +283,11 @@ class _ListeningTextState extends State<ListeningText> {
     // The live cursor can be many lines beyond the last passage rebuild.
     // Reveal the remaining part of this passage without issuing a seek.
     final cursor = at.clamp(focus.start, focus.end - 1);
-    final start = CharacterRange.at(widget.passages.text, cursor, cursor + 1)
-        .stringBeforeLength;
+    final start = CharacterRange.at(
+      widget.passages.text,
+      cursor,
+      cursor + 1,
+    ).stringBeforeLength;
     setState(() {
       _browsing = false;
       _match = null;
@@ -272,9 +311,12 @@ class _ListeningTextState extends State<ListeningText> {
     final mark = listeningMark(widget.style, colors);
     return ChapterBody(
       text: text,
-      focus: _match ?? _returned ?? (range == null
-          ? null
-          : TextRange(start: range.start, end: range.end)),
+      focus:
+          _match ??
+          _returned ??
+          (range == null
+              ? null
+              : TextRange(start: range.start, end: range.end)),
       followFocus: _following,
       focusStyle: widget.highlight ? mark : null,
       onTapOffset: _seekParagraph,
@@ -289,7 +331,11 @@ class _ListeningTextState extends State<ListeningText> {
     if (widget.passages.first == null) {
       return Center(child: Text(labels.noContentAvailable));
     }
-    final cursor = _match?.start ?? _returned?.start ?? widget.position?.value ?? widget.offset;
+    final cursor =
+        _match?.start ??
+        _returned?.start ??
+        widget.position?.value ??
+        widget.offset;
     final fraction = (cursor / text.length).clamp(0.0, 1.0);
     final padding = EdgeInsets.symmetric(
       horizontal: MediaQuery.sizeOf(context).width >= Space.rail
@@ -316,11 +362,7 @@ class _ListeningTextState extends State<ListeningText> {
               },
             ),
           )
-        : ListeningViewport(
-            content: body,
-            cursor: cursor,
-            padding: padding,
-          );
+        : ListeningViewport(content: body, cursor: cursor, padding: padding);
     return ReaderPaper(
       settings: settings,
       child: SafeArea(
@@ -421,20 +463,32 @@ class _ListeningTextState extends State<ListeningText> {
                     children: [
                       const Icon(Icons.menu_book_outlined, size: 18),
                       const SizedBox(width: Space.xs),
-                      ReaderCounter(index: 0, count: 0, pages: _pages, active: false),
+                      ReaderCounter(
+                        index: 0,
+                        count: 0,
+                        pages: _pages,
+                        active: false,
+                      ),
                     ],
                   ),
                 ),
                 builder: (context, page, counter) {
                   if (page == null) return const SizedBox.shrink();
                   if (page.count < 2) {
-                    return Padding(padding: const EdgeInsets.all(Space.sm), child: counter);
+                    return Padding(
+                      padding: const EdgeInsets.all(Space.sm),
+                      child: counter,
+                    );
                   }
                   return Tooltip(
                     message: context.l10n.imageReaderJump,
                     child: TextButton(
-                      style: TextButton.styleFrom(minimumSize: const Size.square(Space.target)),
-                      onPressed: widget.pageCurrent == null || _choosingPage ? null : _jumpToPage,
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size.square(Space.target),
+                      ),
+                      onPressed: widget.pageCurrent == null || _choosingPage
+                          ? null
+                          : _jumpToPage,
                       child: counter!,
                     ),
                   );
@@ -488,7 +542,8 @@ class _ListeningProgressState extends State<_ListeningProgress> {
     final last = widget.passages.text.length - 1;
     final cursor = widget.position?.value ?? widget.offset;
     final fraction = last <= 0 ? 0.0 : (cursor / last).clamp(0.0, 1.0);
-    if (fraction == 0 || fraction == 1 ||
+    if (fraction == 0 ||
+        fraction == 1 ||
         (fraction - _thumb.value).abs() >= 1 / 680 ||
         (fraction * 100).round() != (_thumb.value * 100).round()) {
       _thumb.value = fraction;
@@ -591,10 +646,14 @@ class _ListeningProgressState extends State<_ListeningProgress> {
                         labels.readerProgressPercent((value * 100).round()),
                     // A rebuild can replace the callback while the pointer
                     // is held. Keep the original chapter and session guards.
-                    onChangeStart: widget.seek == null ? null : (_) => _commit = widget.seek,
-                    onChanged: widget.seek == null ? null : (value) {
-                      if (_commit != null) setState(() => _drag = value);
-                    },
+                    onChangeStart: widget.seek == null
+                        ? null
+                        : (_) => _commit = widget.seek,
+                    onChanged: widget.seek == null
+                        ? null
+                        : (value) {
+                            if (_commit != null) setState(() => _drag = value);
+                          },
                     onChangeEnd: widget.seek == null ? null : _release,
                   ),
                 ),

@@ -2,7 +2,10 @@ part of 'offline_media_page.dart';
 
 // Display values only. Two matching titles never establish playback identity.
 enum _ShelfField {
-  title, season, language, edition;
+  title,
+  season,
+  language,
+  edition;
 
   Object? value(OfflineEdition? details) {
     if (this == season) return details?.episode.season;
@@ -22,8 +25,8 @@ enum _ShelfField {
     _ShelfField.edition => s.listeningShelfEdition,
   };
 
-  String display(AppStrings s, Object entry) => entry is int
-      ? s.videoSeason(s.formatNumber(entry)) : entry as String;
+  String display(AppStrings s, Object entry) =>
+      entry is int ? s.videoSeason(s.formatNumber(entry)) : entry as String;
 }
 
 Map<_ShelfField, List<Object>> _shelfOptions(
@@ -36,9 +39,11 @@ Map<_ShelfField, List<Object>> _shelfOptions(
     final values = {for (final item in items) field.value(details[item.id])};
     if (values.length < 2) continue;
     final choices = values.whereType<Object>().toList()
-      ..sort((a, b) => a is int && b is int
-          ? a.compareTo(b)
-          : (a as String).compareTo(b as String));
+      ..sort(
+        (a, b) => a is int && b is int
+            ? a.compareTo(b)
+            : (a as String).compareTo(b as String),
+      );
     options[field] = choices;
   }
   return options;
@@ -51,19 +56,34 @@ bool _sameShelfRows(List<MediaFile>? old, List<MediaFile> next) {
   for (var i = 0; i < next.length; i++) {
     final a = old[i], b = next[i];
     if (a == b) continue;
-    if (a.id != b.id || a.state != b.state || a.issue != b.issue ||
-        a.audioOnly != b.audioOnly || a.hasTimeline != b.hasTimeline ||
-        a.title != b.title || a.quality != b.quality || a.format != b.format ||
-        a.subtitle != b.subtitle || a.total != b.total ||
-        (a.state != FileState.downloading && a.received != b.received)) return false;
-    if (b.state == FileState.ready && b.resumeMs == 0 && b.durationMs == 0) continue;
+    if (a.id != b.id ||
+        a.state != b.state ||
+        a.issue != b.issue ||
+        a.audioOnly != b.audioOnly ||
+        a.hasTimeline != b.hasTimeline ||
+        a.title != b.title ||
+        a.quality != b.quality ||
+        a.format != b.format ||
+        a.subtitle != b.subtitle ||
+        a.total != b.total ||
+        (a.state != FileState.downloading && a.received != b.received)) {
+      return false;
+    }
+    if (b.state == FileState.ready && b.resumeMs == 0 && b.durationMs == 0) {
+      continue;
+    }
     if (a.resumeMs != b.resumeMs || a.durationMs != b.durationMs) return false;
   }
   return true;
 }
 
 class _ShelfFieldPicker extends StatefulWidget {
-  const _ShelfFieldPicker(this.field, this.options, this.selected, this.onRoute);
+  const _ShelfFieldPicker(
+    this.field,
+    this.options,
+    this.selected,
+    this.onRoute,
+  );
   final _ShelfField field;
   final List<Object> options;
   final Object? selected;
@@ -103,10 +123,12 @@ class _ShelfFieldPickerState extends State<_ShelfFieldPicker> {
   void _filter() {
     final query = _search.text.trim().toLowerCase();
     final terms = query.split(RegExp(r'\s+'));
-    _matches = query.isEmpty ? null : [
-      for (final (slot, text) in _keys.indexed)
-        if (terms.every(text.contains)) slot,
-    ];
+    _matches = query.isEmpty
+        ? null
+        : [
+            for (final (slot, text) in _keys.indexed)
+              if (terms.every(text.contains)) slot,
+          ];
   }
 
   @override
@@ -121,13 +143,20 @@ class _ShelfFieldPickerState extends State<_ShelfFieldPicker> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ListTile(
-          title: Text(widget.field.label(s), style: Theme.of(context).textTheme.titleLarge),
-          subtitle: !_searchable || selected == null ? null : Text(
-            s.readerOptionValue(s.offlineCurrentSelection,
-                '\u2068${widget.field.display(s, selected)}\u2069'),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
+          title: Text(
+            widget.field.label(s),
+            style: Theme.of(context).textTheme.titleLarge,
           ),
+          subtitle: !_searchable || selected == null
+              ? null
+              : Text(
+                  s.readerOptionValue(
+                    s.offlineCurrentSelection,
+                    '\u2068${widget.field.display(s, selected)}\u2069',
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
           trailing: const CloseButton(),
         ),
         if (_searchable)
@@ -142,14 +171,16 @@ class _ShelfFieldPickerState extends State<_ShelfFieldPicker> {
               counterText: '',
               labelText: s.search,
               prefixIcon: const Icon(Icons.search_rounded),
-              suffixIcon: _search.text.isEmpty ? null : IconButton(
-                tooltip: s.clearSearch,
-                icon: const Icon(Icons.close_rounded),
-                onPressed: () {
-                  _search.clear();
-                  setState(_filter);
-                },
-              ),
+              suffixIcon: _search.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: s.clearSearch,
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: () {
+                        _search.clear();
+                        setState(_filter);
+                      },
+                    ),
             ),
           ),
       ],
@@ -189,7 +220,8 @@ class _ShelfFieldPickerState extends State<_ShelfFieldPicker> {
           selected: active,
           trailing: active ? const Icon(Icons.check_rounded) : null,
           onTap: () {
-            if (ModalRoute.isCurrentOf(context) == true && identical(matches, _matches)) {
+            if (ModalRoute.isCurrentOf(context) == true &&
+                identical(matches, _matches)) {
               Navigator.pop(context, slot);
             }
           },

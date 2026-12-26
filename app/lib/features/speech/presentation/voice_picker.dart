@@ -146,8 +146,12 @@ class _VoicePickerState extends State<_VoicePicker> {
     super.didChangeDependencies();
     final owner = SecurityScope.maybeOf(context);
     final sealed = owner?.sealed == true;
-    if (_initialized && identical(owner, _owner) &&
-        owner?.coverSession == _session && sealed == _sealed) return;
+    if (_initialized &&
+        identical(owner, _owner) &&
+        owner?.coverSession == _session &&
+        sealed == _sealed) {
+      return;
+    }
     _cancelAudition?.call();
     _initialized = true;
     _owner = owner;
@@ -199,11 +203,14 @@ class _VoicePickerState extends State<_VoicePicker> {
 
   void _filterVoices() {
     _filter?.cancel();
-    _voices = _catalog?.filtered(
-          tag: _language,
-          query: _search.text,
-          offlineOnly: _offline,
-        ).toList(growable: false) ??
+    _voices =
+        _catalog
+            ?.filtered(
+              tag: _language,
+              query: _search.text,
+              offlineOnly: _offline,
+            )
+            .toList(growable: false) ??
         const [];
     final current = _currentVoice;
     _currentIndex = current == null ? -1 : _voices.indexOf(current);
@@ -211,14 +218,25 @@ class _VoicePickerState extends State<_VoicePicker> {
 
   Future<void> _returnToCurrent() async {
     final engine = _initialEngine;
-    if (engine == null || _loading || _choosing || _confirming ||
-        _cancelAudition != null || !_active()) return;
+    if (engine == null ||
+        _loading ||
+        _choosing ||
+        _confirming ||
+        _cancelAudition != null ||
+        !_active()) {
+      return;
+    }
     FocusScope.of(context).unfocus();
     if (engine != _engine) {
       final request = _revision + 1;
       await _load(engine);
-      if (!mounted || request != _revision || _failed || _engine != engine ||
-          !_active()) return;
+      if (!mounted ||
+          request != _revision ||
+          _failed ||
+          _engine != engine ||
+          !_active()) {
+        return;
+      }
     }
     if (_currentVoice == null) return;
     // Keep filters that already include the selection. Only broaden the
@@ -227,10 +245,15 @@ class _VoicePickerState extends State<_VoicePicker> {
     if (_currentIndex < 0) _clearFilters();
     final revision = _revision;
     await WidgetsBinding.instance.endOfFrame;
-    if (!mounted || !_validSession || _revision != revision ||
-        widget.active?.call() == false || ModalRoute.isCurrentOf(context) != true) return;
+    if (!mounted ||
+        !_validSession ||
+        _revision != revision ||
+        widget.active?.call() == false ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     final row = _currentRow.currentContext;
-    if (row != null) await Scrollable.ensureVisible(row);
+    if (row != null && row.mounted) await Scrollable.ensureVisible(row);
   }
 
   void _query(String value) {
@@ -269,7 +292,8 @@ class _VoicePickerState extends State<_VoicePicker> {
         final filters = widget.filters;
         final requested = _engine;
         final cached = filters?._catalog;
-        final result = cached != null &&
+        final result =
+            cached != null &&
                 (cached.engine == requested || filters?._requested == requested)
             ? cached
             : await widget.repository.voiceCatalog(requested);
@@ -281,7 +305,9 @@ class _VoicePickerState extends State<_VoicePicker> {
           filters._requested = requested;
         }
         _catalog = result;
-        _initialEngine ??= widget.engine.isEmpty ? result.engine : widget.engine;
+        _initialEngine ??= widget.engine.isEmpty
+            ? result.engine
+            : widget.engine;
         _engine = result.engine;
         _currentVoice = _engine == _initialEngine && widget.voice.isNotEmpty
             ? result.voices.where((v) => v.id == widget.voice).firstOrNull
@@ -317,7 +343,13 @@ class _VoicePickerState extends State<_VoicePicker> {
   }
 
   Future<void> _install() async {
-    if (_cancelAudition != null || _loading || _choosing || _failed || !_active()) return;
+    if (_cancelAudition != null ||
+        _loading ||
+        _choosing ||
+        _failed ||
+        !_active()) {
+      return;
+    }
     final revision = _revision;
     widget.filters?._catalog = null;
     _installing = true;
@@ -375,7 +407,8 @@ class _VoicePickerState extends State<_VoicePicker> {
           action: bench ? labels.selectVoice : labels.continueAction,
         );
         // A device installer can refresh the catalog while this dialog is open.
-        if (!current() || widget.active?.call() == false ||
+        if (!current() ||
+            widget.active?.call() == false ||
             !agreed ||
             _loading ||
             _failed ||
@@ -403,7 +436,7 @@ class _VoicePickerState extends State<_VoicePicker> {
     } finally {
       if (mounted && route?.isActive == true) {
         setState(() => _choosing = false);
-        if (_catalog == null && _validSession) _load(_engine);
+        if (_catalog == null && _validSession) unawaited(_load(_engine));
       }
     }
   }
@@ -417,7 +450,8 @@ class _VoicePickerState extends State<_VoicePicker> {
     final audition = _auditionPort;
     final filtered =
         _offline || _language != null || _search.text.trim().isNotEmpty;
-    final otherEngine = _engine != _initialEngine &&
+    final otherEngine =
+        _engine != _initialEngine &&
         catalog?.engines.containsKey(_initialEngine) == true;
     final pinned = _currentIndex;
     Widget voiceRow(DeviceVoice voice, {bool selected = false}) => ListTile(
@@ -446,17 +480,23 @@ class _VoicePickerState extends State<_VoicePicker> {
               icon: const Icon(Icons.play_arrow_rounded),
               onPressed: _choosing ? null : () => _audition(audition, voice),
             )
-          : selected ? const Icon(Icons.check) : null,
+          : selected
+          ? const Icon(Icons.check)
+          : null,
       onTap: () => _choose(voice),
     );
     return Scaffold(
       appBar: AppBar(
         title: Text(labels.voiceSelection),
         actions: [
-          if (otherEngine || !_failed && _currentVoice != null &&
-              (filtered || voices.length > 6))
+          if (otherEngine ||
+              !_failed &&
+                  _currentVoice != null &&
+                  (filtered || voices.length > 6))
             IconButton(
-              tooltip: otherEngine ? labels.currentEngine : labels.offlineCurrentSelection,
+              tooltip: otherEngine
+                  ? labels.currentEngine
+                  : labels.offlineCurrentSelection,
               icon: const Icon(Icons.my_location_rounded),
               onPressed: _loading || _choosing ? null : _returnToCurrent,
             ),
@@ -484,9 +524,11 @@ class _VoicePickerState extends State<_VoicePicker> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           if (widget.filters != null) ...[
-                            Text(audition == null
-                                ? labels.listeningFlowVoiceSelectionHint
-                                : labels.listeningAuditionHint),
+                            Text(
+                              audition == null
+                                  ? labels.listeningFlowVoiceSelectionHint
+                                  : labels.listeningAuditionHint,
+                            ),
                             const SizedBox(height: Space.sm),
                           ],
                           if (catalog.engines.length > 1)
@@ -586,11 +628,15 @@ class _VoicePickerState extends State<_VoicePicker> {
                   // A single, measured row lets us reveal the real selection
                   // even when distant voices haven't been built yet.
                   if (pinned >= 0)
-                    SliverToBoxAdapter(child: voiceRow(voices[pinned], selected: true)),
+                    SliverToBoxAdapter(
+                      child: voiceRow(voices[pinned], selected: true),
+                    ),
                   SliverList.builder(
                     itemCount: voices.length - (pinned >= 0 ? 1 : 0),
                     itemBuilder: (_, index) => voiceRow(
-                      voices[pinned >= 0 && index >= pinned ? index + 1 : index],
+                      voices[pinned >= 0 && index >= pinned
+                          ? index + 1
+                          : index],
                     ),
                   ),
                 ],

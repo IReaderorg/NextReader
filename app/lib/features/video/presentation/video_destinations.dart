@@ -88,38 +88,46 @@ Future<bool> showVideoDestinations(
   bool resume = false;
   bool revoked = false;
   try {
-    resume = await sheet<bool>(
-      context,
-      Builder(builder: (dialog) {
-        route = ModalRoute.of(dialog);
-        if (!active() ||
-            !identical(security, SecurityScope.maybeOf(dialog)) ||
-            !identical(reading, ReadingScope.maybeOf(dialog))) {
-          dismiss();
-          return const SizedBox.shrink();
-        }
-        return _Destinations(
-          edition: edition,
-          positionMs: start,
-          active: active,
-          windows: client.windows,
-          open: (deviceUrl) => pending = client.open(
-            lease: lease,
-            audioOnly: edition.audioOnly,
-            positionMs: start,
-            deviceUrl: deviceUrl,
-            approved: () => active() && route?.isCurrent == true,
+    resume =
+        await sheet<bool>(
+          context,
+          Builder(
+            builder: (dialog) {
+              route = ModalRoute.of(dialog);
+              if (!active() ||
+                  !identical(security, SecurityScope.maybeOf(dialog)) ||
+                  !identical(reading, ReadingScope.maybeOf(dialog))) {
+                dismiss();
+                return const SizedBox.shrink();
+              }
+              return _Destinations(
+                edition: edition,
+                positionMs: start,
+                active: active,
+                windows: client.windows,
+                open: (deviceUrl) => pending = client.open(
+                  lease: lease,
+                  audioOnly: edition.audioOnly,
+                  positionMs: start,
+                  deviceUrl: deviceUrl,
+                  approved: () => active() && route?.isCurrent == true,
+                ),
+              );
+            },
           ),
-        );
-      }),
-    ) == true;
+        ) ==
+        true;
   } finally {
     security.removeListener(privacyChanged);
     reading.removeListener(privacyChanged);
     revoked = await (closing ??= revoke());
   }
-  if (!context.mounted || security.sealed || reading.incognito ||
-      session != security.coverSession) return false;
+  if (!context.mounted ||
+      security.sealed ||
+      reading.incognito ||
+      session != security.coverSession) {
+    return false;
+  }
   if (!revoked) notify(context, context.l10n.videoUnavailable);
   return resume && revoked && !lease.closing;
 }
@@ -144,7 +152,8 @@ class _Destinations extends StatefulWidget {
   State<_Destinations> createState() => _DestinationsState();
 }
 
-class _DestinationsState extends State<_Destinations> with WidgetsBindingObserver {
+class _DestinationsState extends State<_Destinations>
+    with WidgetsBindingObserver {
   final _device = TextEditingController();
   _Target? _target;
   VideoDestination? _destination;
@@ -158,7 +167,10 @@ class _DestinationsState extends State<_Destinations> with WidgetsBindingObserve
   bool _approved = false;
   bool _leaving = false;
   bool get _cast => _target == _Target.cast;
-  bool get _visible => mounted && !_leaving && widget.active() &&
+  bool get _visible =>
+      mounted &&
+      !_leaving &&
+      widget.active() &&
       ModalRoute.of(context)?.isCurrent == true;
 
   @override
@@ -204,7 +216,9 @@ class _DestinationsState extends State<_Destinations> with WidgetsBindingObserve
   /// local lease state once at the claim deadline and on resume, never poll.
   Future<void> _refreshStatus() async {
     final destination = _destination;
-    if (!_visible || destination == null || _checking || _ending || _busy) return;
+    if (!_visible || destination == null || _checking || _ending || _busy) {
+      return;
+    }
     setState(() => _checking = true);
     try {
       await destination.ensureActive();
@@ -239,8 +253,14 @@ class _DestinationsState extends State<_Destinations> with WidgetsBindingObserve
   }
 
   Future<void> _open() async {
-    if (!_visible || !_approved || _busy || _ending ||
-        _destination != null || _target == null) return;
+    if (!_visible ||
+        !_approved ||
+        _busy ||
+        _ending ||
+        _destination != null ||
+        _target == null) {
+      return;
+    }
     final device = _cast ? _device.text.trim() : null;
     if (device != null && device.isEmpty) {
       setState(() => _error = DestinationIssue.invalid);
@@ -275,7 +295,14 @@ class _DestinationsState extends State<_Destinations> with WidgetsBindingObserve
 
   Future<void> _play(bool playing) async {
     final destination = _destination;
-    if (!_visible || destination == null || !_cast || _busy || _checking || _ending) return;
+    if (!_visible ||
+        destination == null ||
+        !_cast ||
+        _busy ||
+        _checking ||
+        _ending) {
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -316,7 +343,7 @@ class _DestinationsState extends State<_Destinations> with WidgetsBindingObserve
     final item = widget.edition;
     final track = [
       if (item.label.isNotEmpty) item.label,
-      if (item.language case final language?) language,
+      ?item.language,
       if (item.format case final format?) format.toUpperCase(),
     ].join(' · ');
     return ListView(
@@ -331,7 +358,9 @@ class _DestinationsState extends State<_Destinations> with WidgetsBindingObserve
         if (track.isNotEmpty)
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: Icon(item.audioOnly ? Icons.audiotrack : Icons.movie_outlined),
+            leading: Icon(
+              item.audioOnly ? Icons.audiotrack : Icons.movie_outlined,
+            ),
             title: Text(s.videoNowPlaying),
             subtitle: Text(track, maxLines: 3, overflow: TextOverflow.ellipsis),
           ),
@@ -340,26 +369,34 @@ class _DestinationsState extends State<_Destinations> with WidgetsBindingObserve
         if (_ended)
           Semantics(
             liveRegion: true,
-            child: Text(s.videoDestinationEnded, style: theme.textTheme.bodyLarge),
+            child: Text(
+              s.videoDestinationEnded,
+              style: theme.textTheme.bodyLarge,
+            ),
           ),
         if (_target == null)
-          SettingsGroup(children: [
-            ActionTile(
-              icon: Icons.open_in_new_rounded,
-              title: external,
-              subtitle: s.videoExternalHint,
-              onTap: () => _select(_Target.external),
-            ),
-            ActionTile(
-              icon: Icons.cast_rounded,
-              title: s.videoCast,
-              subtitle: s.videoCastHint,
-              onTap: () => _select(_Target.cast),
-            ),
-          ])
+          SettingsGroup(
+            children: [
+              ActionTile(
+                icon: Icons.open_in_new_rounded,
+                title: external,
+                subtitle: s.videoExternalHint,
+                onTap: () => _select(_Target.external),
+              ),
+              ActionTile(
+                icon: Icons.cast_rounded,
+                title: s.videoCast,
+                subtitle: s.videoCastHint,
+                onTap: () => _select(_Target.cast),
+              ),
+            ],
+          )
         else ...[
           const Divider(),
-          Text(_cast ? s.videoCast : external, style: theme.textTheme.titleMedium),
+          Text(
+            _cast ? s.videoCast : external,
+            style: theme.textTheme.titleMedium,
+          ),
           const SizedBox(height: Space.sm),
           if (sharing) ...[
             Text(s.videoRemoteNotice),
@@ -369,12 +406,16 @@ class _DestinationsState extends State<_Destinations> with WidgetsBindingObserve
                 runSpacing: Space.sm,
                 children: [
                   FilledButton.tonalIcon(
-                    onPressed: _busy || _checking || _ending ? null : () => _play(true),
+                    onPressed: _busy || _checking || _ending
+                        ? null
+                        : () => _play(true),
                     icon: const Icon(Icons.play_arrow_rounded),
                     label: Text(s.play),
                   ),
                   FilledButton.tonalIcon(
-                    onPressed: _busy || _checking || _ending ? null : () => _play(false),
+                    onPressed: _busy || _checking || _ending
+                        ? null
+                        : () => _play(false),
                     icon: const Icon(Icons.pause_rounded),
                     label: Text(s.pause),
                   ),
@@ -409,7 +450,8 @@ class _DestinationsState extends State<_Destinations> with WidgetsBindingObserve
               title: Text(_cast ? s.videoCastConfirm : s.videoExternalHint),
               value: _approved,
               onChanged: _busy || (_cast && _device.text.trim().isEmpty)
-                  ? null : (value) => setState(() => _approved = value == true),
+                  ? null
+                  : (value) => setState(() => _approved = value == true),
             ),
           ],
           const SizedBox(height: Space.sm),
@@ -417,7 +459,10 @@ class _DestinationsState extends State<_Destinations> with WidgetsBindingObserve
         ],
         if (_error case final issue?) ...[
           const SizedBox(height: Space.md),
-          Text(_message(s, issue), style: TextStyle(color: theme.colorScheme.error)),
+          Text(
+            _message(s, issue),
+            style: TextStyle(color: theme.colorScheme.error),
+          ),
         ],
         if (_busy || _ending) const LinearProgressIndicator(),
         const SizedBox(height: Space.lg),

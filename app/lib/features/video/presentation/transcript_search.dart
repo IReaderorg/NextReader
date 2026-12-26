@@ -8,7 +8,9 @@ part of 'video_timeline.dart';
 ) {
   final translation = captions?.translationAt(index);
   return (
-    original: translation == null || captions?.bilingual == true ? rows[index].text : null,
+    original: translation == null || captions?.bilingual == true
+        ? rows[index].text
+        : null,
     translation: translation,
   );
 }
@@ -49,19 +51,26 @@ class _TranscriptSearch extends ChangeNotifier {
 
   bool get _current {
     final owner = captions;
-    return WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
-        (owner == null || owner.transcriptReady && identical(rows, owner.cues) &&
-            _track == owner.timingTrack && _layout == owner.transcriptLayout &&
-            _translationRevision == owner.translationRevision);
+    return WidgetsBinding.instance.lifecycleState ==
+            AppLifecycleState.resumed &&
+        (owner == null ||
+            owner.transcriptReady &&
+                identical(rows, owner.cues) &&
+                _track == owner.timingTrack &&
+                _layout == owner.transcriptLayout &&
+                _translationRevision == owner.translationRevision);
   }
 
   // The decoder already accounts for the applied subtitle delay. Read its
   // current cue only on demand, without following every playback event.
   int get _origin => captions?.focused.value ?? origin;
 
-  bool canActOn(int index) => _current && selected.value == index &&
+  bool canActOn(int index) =>
+      _current &&
+      selected.value == index &&
       (busy || _position >= 0 && _hits[_position] == index) &&
-      _literal != null && _matches(index);
+      _literal != null &&
+      _matches(index);
 
   void pause() => _jumpWhenReady = false;
 
@@ -102,9 +111,12 @@ class _TranscriptSearch extends ChangeNotifier {
     selected.value = null;
     notifyListeners();
     if (empty) return;
-    _timer = Timer(debounce ? const Duration(milliseconds: 150) : Duration.zero, () {
-      unawaited(_scan(version, anchor));
-    });
+    _timer = Timer(
+      debounce ? const Duration(milliseconds: 150) : Duration.zero,
+      () {
+        unawaited(_scan(version, anchor));
+      },
+    );
   }
 
   bool _matches(int index) {
@@ -115,7 +127,11 @@ class _TranscriptSearch extends ChangeNotifier {
 
   Future<void> _scan(int version, int anchor) async {
     if (version != _revision) return;
-    _literal = RegExp(RegExp.escape(_term), caseSensitive: false, unicode: true);
+    _literal = RegExp(
+      RegExp.escape(_term),
+      caseSensitive: false,
+      unicode: true,
+    );
     // Let a nearby hit open before a long prefix has been counted. Bound
     // the extra work to one scan block and keep the full index in cue order.
     const block = 128;
@@ -126,6 +142,7 @@ class _TranscriptSearch extends ChangeNotifier {
       selected.value = index;
       onJump(index);
     }
+
     if (anchor >= block && _jumpWhenReady && _current) {
       final end = (anchor + block).clamp(0, rows.length);
       for (var i = anchor; i < end; i++) {
@@ -140,8 +157,11 @@ class _TranscriptSearch extends ChangeNotifier {
         if (_matches(_scanned)) _hits.add(_scanned);
       }
       if (_scanned < rows.length) {
-        if (revealed == null && _jumpWhenReady && _hits.isNotEmpty &&
-            _hits.last >= anchor && _current) {
+        if (revealed == null &&
+            _jumpWhenReady &&
+            _hits.isNotEmpty &&
+            _hits.last >= anchor &&
+            _current) {
           reveal(_hits[_lowerBound(anchor)]);
         }
         await Future<void>.delayed(Duration.zero);
@@ -185,8 +205,13 @@ class _TranscriptSearch extends ChangeNotifier {
     final range = captions?.changedCues;
     if (_literal == null || range == null) return;
     final early = selected.value;
-    if (busy && early != null && early >= range.start && early < range.end &&
-        !_matches(early)) selected.value = null;
+    if (busy &&
+        early != null &&
+        early >= range.start &&
+        early < range.end &&
+        !_matches(early)) {
+      selected.value = null;
+    }
     if (range.start >= _scanned) return;
     // A translated batch can arrive out of order or during the initial
     // scan. Only amend lines already visited; the rest are read on demand.
@@ -194,7 +219,8 @@ class _TranscriptSearch extends ChangeNotifier {
     final first = _lowerBound(range.start);
     final last = _lowerBound(end);
     final matches = [
-      for (var i = range.start; i < end; i++) if (_matches(i)) i,
+      for (var i = range.start; i < end; i++)
+        if (_matches(i)) i,
     ];
     if (last - first == matches.length) {
       var unchanged = true;

@@ -83,6 +83,7 @@ class EngineSubtitles implements SubtitleReader {
         active = false;
       }
     }
+
     Future<void> cancel() async {
       if (cancelled) return;
       cancelled = true;
@@ -93,13 +94,17 @@ class EngineSubtitles implements SubtitleReader {
         // The player also revokes outstanding lookups when it closes.
       }
     }
+
     return (result: run(), cancel: cancel);
   }
 
   @override
   AttachmentRequest<SubtitleOptions> alternatives(String ticket) =>
       _request(ticket, (id) async {
-        final page = await api.videoCaptionTracks(ticket: ticket, operationId: id);
+        final page = await api.videoCaptionTracks(
+          ticket: ticket,
+          operationId: id,
+        );
         return (
           truncated: page.truncated,
           tracks: List<SubtitleOption>.unmodifiable([
@@ -117,12 +122,17 @@ class EngineSubtitles implements SubtitleReader {
 
   @override
   AttachmentRequest<List<SubtitleCue>> loadAlternative(
-    String ticket, SubtitleOption choice, {required bool Function() approved},
-  ) => _request(ticket, (id) async {
+    String ticket,
+    SubtitleOption choice, {
+    required bool Function() approved,
+  }) => _request(ticket, (id) async {
     if (!approved()) throw StateError('video.permission');
     final rows = await api.videoReadCaption(
-      ticket: ticket, operationId: id, trackId: choice.id,
-      approvedOrigins: choice.origins, consent: true,
+      ticket: ticket,
+      operationId: id,
+      trackId: choice.id,
+      approvedOrigins: choice.origins,
+      consent: true,
     );
     if (!approved()) throw StateError('video.stale');
     return decodeCues(rows);

@@ -47,12 +47,15 @@ class _ListeningViewportState extends State<ListeningViewport> {
     final chapter = widget.content.text != oldWidget.content.text;
     if (chapter) _windows = TextWindows(widget.content.text);
     final next = _focusWindow;
-    final lostTarget = _windows.count > 1 &&
+    final lostTarget =
+        _windows.count > 1 &&
         (!oldWidget.content.followFocus ||
             widget.content.focus != oldWidget.content.focus) &&
         _active.currentContext == null;
-    if (chapter || (widget.content.followFocus && widget.content.focus != null &&
-        (next != _target || lostTarget))) {
+    if (chapter ||
+        (widget.content.followFocus &&
+            widget.content.focus != null &&
+            (next != _target || lostTarget))) {
       _anchor(next);
     }
     if (widget.content.onTapOffset != oldWidget.content.onTapOffset ||
@@ -124,7 +127,8 @@ class _ListeningViewportState extends State<ListeningViewport> {
         controller: _scroll,
         padding: widget.padding,
         child: Builder(
-          builder: (context) => InheritedModel.inheritFrom<_ListeningContent>(context)!.body,
+          builder: (context) =>
+              InheritedModel.inheritFrom<_ListeningContent>(context)!.body,
         ),
       );
     }
@@ -164,13 +168,18 @@ class _ListeningViewportState extends State<ListeningViewport> {
           child: Builder(
             builder: (context) {
               final body = InheritedModel.inheritFrom<_ListeningContent>(
-                context, aspect: bounds,
+                context,
+                aspect: bounds,
               )!.body;
               final focus = body.focus;
-              final marked = focus != null &&
-                  focus.start < bounds.end && focus.end > bounds.start;
-              if (!marked && body.spans == null &&
-                  body.onAnnotate == null && body.onTranslate == null) {
+              final marked =
+                  focus != null &&
+                  focus.start < bounds.end &&
+                  focus.end > bounds.start;
+              if (!marked &&
+                  body.spans == null &&
+                  body.onAnnotate == null &&
+                  body.onTranslate == null) {
                 return plain;
               }
               return _window(body, bounds, current);
@@ -181,11 +190,7 @@ class _ListeningViewportState extends State<ListeningViewport> {
     );
   }
 
-  ChapterBody _window(
-    ChapterBody content,
-    TextRange range,
-    bool current,
-  ) {
+  ChapterBody _window(ChapterBody content, TextRange range, bool current) {
     if (current || !content.followFocus) return content.window(range);
     // A clip may span a block boundary. Paint both sides but only let the
     // block that owns the actual cursor move the viewport.
@@ -210,7 +215,8 @@ class _ListeningContent extends InheritedModel<TextRange> {
   final ChapterBody body;
 
   @override
-  bool updateShouldNotify(_ListeningContent oldWidget) => body != oldWidget.body;
+  bool updateShouldNotify(_ListeningContent oldWidget) =>
+      body != oldWidget.body;
 
   @override
   bool updateShouldNotifyDependent(
@@ -218,13 +224,19 @@ class _ListeningContent extends InheritedModel<TextRange> {
     Set<TextRange> dependencies,
   ) {
     final old = oldWidget.body;
-    if (body.text != old.text || body.spans != old.spans ||
-        body.onTapOffset != old.onTapOffset || body.onAnnotate != old.onAnnotate ||
-        body.onTranslate != old.onTranslate) return true;
+    if (body.text != old.text ||
+        body.spans != old.spans ||
+        body.onTapOffset != old.onTapOffset ||
+        body.onAnnotate != old.onAnnotate ||
+        body.onTranslate != old.onTranslate) {
+      return true;
+    }
     final before = old.focus;
     final after = body.focus;
     for (final range in dependencies) {
-      if (before != null && before.start < range.end && before.end > range.start ||
+      if (before != null &&
+              before.start < range.end &&
+              before.end > range.start ||
           after != null && after.start < range.end && after.end > range.start) {
         return true;
       }

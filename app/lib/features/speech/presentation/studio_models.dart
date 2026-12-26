@@ -20,12 +20,15 @@ class _CloudModels extends StatelessWidget {
     final session = owner?.coverSession;
     final route = ModalRoute.of(context);
     return () {
-      if (!context.mounted || route?.isCurrent != true ||
-          owner?.sealed == true || owner?.coverSession != session) {
+      if (!context.mounted ||
+          route?.isCurrent != true ||
+          owner?.sealed == true ||
+          owner?.coverSession != session) {
         return false;
       }
       final panel = context.widget;
-      return panel is _CloudModels && panel.editable &&
+      return panel is _CloudModels &&
+          panel.editable &&
           identical(panel.profiles, profiles);
     };
   }
@@ -66,8 +69,11 @@ class _CloudModels extends StatelessWidget {
       active: profiles.active,
     );
     final chosen = result?.profile;
-    if (chosen == null || !current() ||
-        !choices.any((profile) => identical(profile, chosen))) return;
+    if (chosen == null ||
+        !current() ||
+        !choices.any((profile) => identical(profile, chosen))) {
+      return;
+    }
     if (chosen.id.isEmpty) {
       await edit(chosen);
     } else {
@@ -77,8 +83,11 @@ class _CloudModels extends StatelessWidget {
 
   String _origin(AudioEngineProfile profile) {
     final uri = Uri.tryParse(profile.server.address);
-    if (uri == null || uri.host.isEmpty ||
-        (uri.scheme != 'https' && uri.scheme != 'http')) return '';
+    if (uri == null ||
+        uri.host.isEmpty ||
+        (uri.scheme != 'https' && uri.scheme != 'http')) {
+      return '';
+    }
     return uri.origin;
   }
 
@@ -98,16 +107,14 @@ class _CloudModels extends StatelessWidget {
       ...configs,
       if (!configs.any(
         (p) =>
-            _origin(p) ==
-                coquiStudioPreset.server.address &&
+            _origin(p) == coquiStudioPreset.server.address &&
             p.server.apiName == coquiStudioPreset.server.apiName,
       ))
         coquiStudioPreset,
       for (final preset in [voxStudioPreset, inflectStudioPreset])
         if (!configs.any(
           (profile) =>
-              _origin(profile) ==
-                  preset.server.address &&
+              _origin(profile) == preset.server.address &&
               profile.server.apiName == preset.server.apiName,
         ))
           preset,
@@ -129,7 +136,8 @@ class _CloudModels extends StatelessWidget {
             subtitle: Text(s.studioGradioHint),
             value: online,
             onChanged: editable
-                ? (enabled) => enabled ? _choose(context, choices) : select(null)
+                ? (enabled) =>
+                      enabled ? _choose(context, choices) : select(null)
                 : null,
           ),
         ),
@@ -151,85 +159,85 @@ class _CloudModels extends StatelessWidget {
         if (modelsFirst) models,
         SliverToBoxAdapter(
           child: Card(
-          margin: EdgeInsets.zero,
-          color: colors.secondaryContainer,
-          elevation: 0,
-          child: Padding(
-            padding: const EdgeInsets.all(Space.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.storefront_outlined,
-                      color: colors.onSecondaryContainer,
-                    ),
-                    const SizedBox(width: Space.sm),
-                    Expanded(
-                      child: Text(
-                        s.studioPlugins,
-                        style: theme.textTheme.titleLarge,
+            margin: EdgeInsets.zero,
+            color: colors.secondaryContainer,
+            elevation: 0,
+            child: Padding(
+              padding: const EdgeInsets.all(Space.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.storefront_outlined,
+                        color: colors.onSecondaryContainer,
                       ),
-                    ),
-                    IconButton.filled(
-                      tooltip: s.speechAddEngine,
-                      onPressed: editable
-                          ? () => edit(
-                              const AudioEngineProfile(
-                                id: '',
-                                name: '',
-                                server: SpeechServer(
-                                  kind: ServerKind.gradio,
-                                  address: '',
-                                  apiName: 'predict',
-                                  parameters: '["{text}","{studio.speed}"]',
+                      const SizedBox(width: Space.sm),
+                      Expanded(
+                        child: Text(
+                          s.studioPlugins,
+                          style: theme.textTheme.titleLarge,
+                        ),
+                      ),
+                      IconButton.filled(
+                        tooltip: s.speechAddEngine,
+                        onPressed: editable
+                            ? () => edit(
+                                const AudioEngineProfile(
+                                  id: '',
+                                  name: '',
+                                  server: SpeechServer(
+                                    kind: ServerKind.gradio,
+                                    address: '',
+                                    apiName: 'predict',
+                                    parameters: '["{text}","{studio.speed}"]',
+                                  ),
                                 ),
-                              ),
-                            )
-                          : null,
-                      icon: const Icon(Icons.add),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: Space.sm),
-                Text(s.studioPluginHint),
-                if (installed.isNotEmpty)
-                  PluginPresetPicker(
-                    presets: installed,
-                    onSelected: !editable
-                        ? null
-                        : (plugin) => edit(
-                            AudioEngineProfile(
-                              id: '',
-                              name: plugin.name,
-                              server: plugin.speech!,
-                            ),
-                          ),
+                              )
+                            : null,
+                        icon: const Icon(Icons.add),
+                      ),
+                    ],
                   ),
-                for (final (name, hint, preset) in templates)
-                  Padding(
-                    padding: const EdgeInsets.only(top: Space.sm),
-                    child: Material(
-                      color: colors.surface,
-                      borderRadius: BorderRadius.circular(12),
-                      clipBehavior: Clip.antiAlias,
-                      child: ListTile(
-                        dense: true,
-                        title: Text(name, style: theme.textTheme.titleSmall),
-                        subtitle: Text(hint),
-                        trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: !editable
-                            ? null
-                            : () => preset == null
-                                  ? _configure(context, name)
-                                  : edit(preset),
+                  const SizedBox(height: Space.sm),
+                  Text(s.studioPluginHint),
+                  if (installed.isNotEmpty)
+                    PluginPresetPicker(
+                      presets: installed,
+                      onSelected: !editable
+                          ? null
+                          : (plugin) => edit(
+                              AudioEngineProfile(
+                                id: '',
+                                name: plugin.name,
+                                server: plugin.speech!,
+                              ),
+                            ),
+                    ),
+                  for (final (name, hint, preset) in templates)
+                    Padding(
+                      padding: const EdgeInsets.only(top: Space.sm),
+                      child: Material(
+                        color: colors.surface,
+                        borderRadius: BorderRadius.circular(12),
+                        clipBehavior: Clip.antiAlias,
+                        child: ListTile(
+                          dense: true,
+                          title: Text(name, style: theme.textTheme.titleSmall),
+                          subtitle: Text(hint),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: !editable
+                              ? null
+                              : () => preset == null
+                                    ? _configure(context, name)
+                                    : edit(preset),
+                        ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
-          ),
           ),
         ),
         SliverToBoxAdapter(
@@ -267,7 +275,9 @@ class _CloudModels extends StatelessWidget {
     final selected = profile.id.isNotEmpty && profile.id == profiles.activeId;
     final current = _selectionSession(context);
     return ListTile(
-      leading: Icon(selected ? Icons.radio_button_checked : Icons.radio_button_unchecked),
+      leading: Icon(
+        selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+      ),
       title: Text(profile.name),
       subtitle: Text(
         [
@@ -296,7 +306,10 @@ class _CloudModels extends StatelessWidget {
               },
               itemBuilder: (_) => [
                 PopupMenuItem(value: _ProfileAction.edit, child: Text(s.edit)),
-                PopupMenuItem(value: _ProfileAction.remove, child: Text(s.remove)),
+                PopupMenuItem(
+                  value: _ProfileAction.remove,
+                  child: Text(s.remove),
+                ),
               ],
             ),
     );

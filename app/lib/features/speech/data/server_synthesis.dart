@@ -24,12 +24,14 @@ Future<TextResults> findSpokenText(
   int limit = 50,
 }) => speechCall('find', () async {
   await ensureEngine();
-  return textResults(await api.speechFindText(
-    text: text,
-    query: query,
-    fromUtf16: from,
-    limit: limit,
-  ));
+  return textResults(
+    await api.speechFindText(
+      text: text,
+      query: query,
+      fromUtf16: from,
+      limit: limit,
+    ),
+  );
 });
 
 /// Split an oversized paragraph once. Offsets from the engine are exclusive
@@ -43,8 +45,13 @@ Future<List<int>> speechPassageEnds(String text) =>
 /// One instance per listener or sample tester. Request IDs only correlate
 /// cancellation. Provider requests, limits and audio checks belong to Rust.
 final class ServerSynthesis
-    implements SpeechSynthesis, SpeechProbe, ReviewedSpeechCache,
-        ReviewedAudioInventory, AgedAudioInventory, SpeechDiscovery {
+    implements
+        SpeechSynthesis,
+        SpeechProbe,
+        ReviewedSpeechCache,
+        ReviewedAudioInventory,
+        AgedAudioInventory,
+        SpeechDiscovery {
   String? _pending;
   String? _clipRequest;
   bool? _supportsReview;
@@ -128,31 +135,35 @@ final class ServerSynthesis
   @override
   Future<AudioInventory?> inspectOlderClips(int days) => _inventory(days);
 
-  Future<AudioInventory?> _inventory(int? days) => speechCall('inspectClips', () async {
-    await ensureEngine();
-    final db = await EngineDatabase().path;
-    final SpeechCacheInventory? inventory = days == null
-        ? await api.speechCacheInventory(db: db)
-        : await api.speechAgedInventory(db: db, days: days);
-    if (inventory == null) return null;
-    if (inventory.revision.isEmpty) {
-      throw const SynthesisFailure('inspectClips', null, SpeechIssue.stale);
-    }
-    return (
-      bytes: inventory.bytes,
-      clips: inventory.clips,
-      revision: inventory.revision,
-    );
-  });
+  Future<AudioInventory?> _inventory(int? days) =>
+      speechCall('inspectClips', () async {
+        await ensureEngine();
+        final db = await EngineDatabase().path;
+        // Older HTTP servers can lack operations required by the native API.
+        final Future<SpeechCacheInventory?> request = days == null
+            ? api.speechCacheInventory(db: db)
+            : api.speechAgedInventory(db: db, days: days);
+        final inventory = await request;
+        if (inventory == null) return null;
+        if (inventory.revision.isEmpty) {
+          throw const SynthesisFailure('inspectClips', null, SpeechIssue.stale);
+        }
+        return (
+          bytes: inventory.bytes,
+          clips: inventory.clips,
+          revision: inventory.revision,
+        );
+      });
 
   @override
-  Future<void> clearClips(String revision) => speechCall('clearClips', () async {
-    await ensureEngine();
-    await api.speechClearInventory(
-      db: await EngineDatabase().path,
-      revision: revision,
-    );
-  });
+  Future<void> clearClips(String revision) =>
+      speechCall('clearClips', () async {
+        await ensureEngine();
+        await api.speechClearInventory(
+          db: await EngineDatabase().path,
+          revision: revision,
+        );
+      });
 
   @override
   Future<void> clearOlderClips(int days, String revision) =>
@@ -182,15 +193,17 @@ final class ServerSynthesis
     final destination = encodeSpeechServer(server);
     final platform = kIsWeb ? 'web' : defaultTargetPlatform.name;
     if (review == null && _supportsReview != false) {
-      final SpeechDownloadReview? plan = await api.speechCacheReviewedPlan(
+      final Future<SpeechDownloadReview?> request = api.speechCacheReviewedPlan(
         db: db,
         server: destination,
         passage: text,
         platform: platform,
       );
+      final plan = await request;
       if (plan != null) {
         _supportsReview = true;
-        if (plan.approval.isEmpty || plan.coverage.clips == 0 ||
+        if (plan.approval.isEmpty ||
+            plan.coverage.clips == 0 ||
             plan.coverage.revision.isEmpty) {
           throw const SynthesisFailure('cachePlan');
         }
@@ -203,13 +216,14 @@ final class ServerSynthesis
       }
       _supportsReview = false;
     }
-    final SpeechCacheCoverage? value = await api.speechCacheChapter(
+    final Future<SpeechCacheCoverage?> coverage = api.speechCacheChapter(
       db: db,
       server: destination,
       passage: text,
       platform: platform,
       review: review,
     );
+    final value = await coverage;
     return value == null ? null : _coverage(value);
   });
 
@@ -236,13 +250,14 @@ final class ServerSynthesis
     final platform = kIsWeb ? 'web' : defaultTargetPlatform.name;
     final Uint32List plan;
     if (approval != null) {
-      final SpeechDownloadReview? reviewed = await api.speechCacheReviewedPlan(
+      final Future<SpeechDownloadReview?> request = api.speechCacheReviewedPlan(
         db: db,
         server: destination,
         passage: text,
         platform: platform,
         approval: approval,
       );
+      final reviewed = await request;
       if (reviewed == null) {
         throw const SynthesisFailure('cachePlan', null, SpeechIssue.stale);
       }
