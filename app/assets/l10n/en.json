@@ -2772,6 +2772,8 @@
   "readingBreak.later": "Snooze reminder",
   "readingBreak.again": "Remind me again in",
   "readingBreak.paused": "Reading paused",
+  "readingFlow.decrease": "Decrease {0}",
+  "readingFlow.increase": "Increase {0}",
   "readingFlow.original": "Original",
   "readingFlow.translateParagraph": "Translate paragraph",
   "readingFlow.tapGuide": "Left edge · {0}\nCenter · Show or hide controls\nRight edge · {1}",

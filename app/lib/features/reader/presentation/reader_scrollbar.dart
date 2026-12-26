@@ -28,7 +28,13 @@ class _ReaderScrollbarState extends State<ReaderScrollbar> {
     widget.onMetrics?.call(metrics, moved: moved);
     // Drag targets only need rebuilding when the track dimensions change.
     // The thumb follows the controller directly during layout.
-    if (!moved || _metrics.value == null) _metrics.value = metrics;
+    final previous = _metrics.value;
+    if (previous == null ||
+        previous.viewportDimension != metrics.viewportDimension ||
+        previous.minScrollExtent != metrics.minScrollExtent ||
+        previous.maxScrollExtent != metrics.maxScrollExtent) {
+      _metrics.value = metrics;
+    }
   }
 
   @override
@@ -83,7 +89,15 @@ class _ReaderScrollbarState extends State<ReaderScrollbar> {
                 end: 0,
                 top: 0,
                 bottom: 0,
-                width: 16,
+                // Keep the full-height strip narrow for text selection. The
+                // thumb-only target can extend inward without blocking taps
+                // above or below the thumb.
+                width: mode == DragMode.full
+                    ? (widget.options.scrollbarPadding +
+                            widget.options.scrollbarWidth + 4)
+                        .clamp(16, 48)
+                        .toDouble()
+                    : 48,
                 child: ValueListenableBuilder<ScrollMetrics?>(
                   valueListenable: _metrics,
                   builder: (_, metrics, _) => _grip(metrics, mode),
@@ -107,12 +121,16 @@ class _ReaderScrollbarState extends State<ReaderScrollbar> {
     final full = mode == DragMode.full;
     final thumb = (view * view / (extent + view)).clamp(48.0, view);
     final travel = view - thumb;
+    if (travel <= 0) return const SizedBox.shrink();
     final scale = extent / travel;
+    if (!scale.isFinite) return const SizedBox.shrink();
     final controller = widget.controller;
     void jump(double value) {
-      if (controller.positions.length == 1) {
-        controller.jumpTo(value.clamp(min, max));
-      }
+      if (controller.positions.length != 1 || !value.isFinite) return;
+      final position = controller.position;
+      if (!position.hasContentDimensions || !position.hasPixels) return;
+      final target = value.clamp(position.minScrollExtent, position.maxScrollExtent);
+      if (target != position.pixels) position.jumpTo(target);
     }
 
     void seek(Offset at) => jump(min + (at.dy - thumb / 2) * scale);
@@ -123,14 +141,16 @@ class _ReaderScrollbarState extends State<ReaderScrollbar> {
       onTapUp: full ? (event) => seek(event.localPosition) : null,
       onVerticalDragStart: full
           ? (event) {
-              if (controller.positions.length != 1) return;
+              if (controller.positions.length != 1 || !controller.position.hasPixels) {
+                return;
+              }
               final y = event.localPosition.dy;
               final top = ((controller.offset - min) / scale).clamp(0.0, travel);
               if (y < top || y > top + thumb) seek(event.localPosition);
             }
           : null,
       onVerticalDragUpdate: (event) {
-        if (controller.positions.length == 1) {
+        if (controller.positions.length == 1 && controller.position.hasPixels) {
           jump(controller.offset + event.delta.dy * scale);
         }
       },

@@ -2730,6 +2730,8 @@
   "readingBreak.later": "تعویق یادآوری",
   "readingBreak.again": "یادآوری دوباره پس از",
   "readingBreak.paused": "مطالعه متوقف شده است",
+  "readingFlow.decrease": "کاهش {0}",
+  "readingFlow.increase": "افزایش {0}",
   "readingFlow.original": "متن اصلی",
   "readingFlow.translateParagraph": "ترجمهٔ بند",
   "readingFlow.tapGuide": "لبهٔ چپ · {0}\nوسط · نمایش یا پنهان کردن کنترل‌ها\nلبهٔ راست · {1}",

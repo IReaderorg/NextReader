@@ -60,6 +60,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         settings.leading,
         settings.appTypeface,
         settings.palette,
+        settings.sideMargin,
         options,
       ),
       1 => (
@@ -338,7 +339,9 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         const SizedBox(height: Space.sm),
       ],
       ReaderTypeControls(
+        key: ObjectKey(settings),
         serif: settings.serif,
+        fonts: fonts,
         size: settings.size,
         leading: settings.leading,
         prose: settings.prose,

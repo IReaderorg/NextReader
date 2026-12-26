@@ -119,10 +119,15 @@ class _ReaderTimeState extends State<ReaderTime> with WidgetsBindingObserver {
       digits(elapsed.inMinutes % 60, pad: hours > 0),
       digits(elapsed.inSeconds % 60, pad: true),
     ].join(':');
+    // Keep clock fields in chronological order next to RTL estimate text.
+    final clock = Directionality.of(context) == TextDirection.rtl
+        ? '\u2066$time\u2069'
+        : time;
     final estimate = widget.estimatedMinutes;
     final detail = estimate == null || estimate <= 0
-        ? time
-        : '$time · ${strings.optionsReadingMinutes(estimate)}';
+        ? clock
+        : '$clock · ${strings.optionsReadingMinutes(estimate)}';
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
     return Tooltip(
       message: detail,
       excludeFromSemantics: true,
@@ -134,7 +139,7 @@ class _ReaderTimeState extends State<ReaderTime> with WidgetsBindingObserver {
             key: const Key('reader-session-clock'),
             size: const Size.square(24),
             painter: _SessionDial(
-              elapsed.inSeconds % 60,
+              reducedMotion ? elapsed.inMinutes % 60 : elapsed.inSeconds % 60,
               DefaultTextStyle.of(context).style.color ??
                   Theme.of(context).colorScheme.onSurface,
             ),
@@ -146,15 +151,16 @@ class _ReaderTimeState extends State<ReaderTime> with WidgetsBindingObserver {
 }
 
 class _SessionDial extends CustomPainter {
-  const _SessionDial(this.seconds, this.color);
-  final int seconds;
+  const _SessionDial(this.tick, this.color);
+  final int tick;
   final Color color;
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
     final radius = size.shortestSide / 2 - 1;
+    if (radius <= 0) return;
     final circle = Rect.fromCircle(center: center, radius: radius);
-    final angle = seconds * math.pi / 30;
+    final angle = tick * math.pi / 30;
     const top = -math.pi / 2;
     final ink = Paint()..color = color.withValues(alpha: .12);
     canvas.drawCircle(center, radius, ink);
@@ -190,5 +196,5 @@ class _SessionDial extends CustomPainter {
 
   @override
   bool shouldRepaint(_SessionDial oldDelegate) =>
-      oldDelegate.seconds != seconds || oldDelegate.color != color;
+      oldDelegate.tick != tick || oldDelegate.color != color;
 }

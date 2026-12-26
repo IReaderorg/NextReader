@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/chapter_body.dart' show ChapterBody, ParagraphIndent;
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
@@ -300,7 +301,26 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
   final _height = ValueNotifier<double?>(null);
   final _weight = ValueNotifier<double?>(null);
   final _tracking = ValueNotifier<double?>(null);
-  late final _sample = Listenable.merge([_size, _height, _weight, _tracking]);
+  final _gap = ValueNotifier<double?>(null);
+  final _indent = ValueNotifier<double?>(null);
+  late final _sample = Listenable.merge([
+    _size, _height, _weight, _tracking, _gap, _indent,
+  ]);
+  ReaderOptions? _beforeReset;
+
+  @override
+  void didUpdateWidget(ReaderTypeControls oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final options = widget.options;
+    if (widget.fonts != oldWidget.fonts ||
+        options == null ||
+        options.weight != 400 ||
+        options.paragraphGap != null ||
+        options.paragraphIndent != 8 ||
+        options.letterSpacing != 0) {
+      _beforeReset = null;
+    }
+  }
 
   @override
   void dispose() {
@@ -308,6 +328,8 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
     _height.dispose();
     _weight.dispose();
     _tracking.dispose();
+    _gap.dispose();
+    _indent.dispose();
     super.dispose();
   }
 
@@ -376,7 +398,9 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
           onChanged: (n) => _size.value = n,
           onChangeEnd: (n) {
             _size.value = null;
-            savePreference(context, () => widget.onChanged(size: n));
+            if (n != widget.size) {
+              savePreference(context, () => widget.onChanged(size: n));
+            }
           },
         ),
         if (picker != null) picker,
@@ -402,21 +426,46 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
       _height.value ?? size * widget.leading,
       size,
     );
-    final weight = _weight.value;
-    final tracking = _tracking.value;
-    return Text(
-      context.l10n.readerPageExample,
-      maxLines: size > 48 ? 2 : null,
-      overflow: size > 48 ? TextOverflow.ellipsis : null,
-      style: _size.value == null && _height.value == null &&
-              weight == null && tracking == null
-          ? widget.prose
-          : widget.prose.copyWith(
-              fontSize: size,
-              height: line / size,
-              fontWeight: weight == null ? null : FontWeight(weight.round()),
-              letterSpacing: tracking == null ? null : tracking * 0.25,
-            ),
+    final options = widget.options;
+    final style = widget.prose.copyWith(
+      fontSize: size,
+      height: _size.value == null && _height.value == null
+          ? widget.prose.height
+          : line.round() / size,
+      fontWeight: _weight.value == null ? null : FontWeight(_weight.value!.round()),
+      letterSpacing: _tracking.value == null ? null : _tracking.value! * .25,
+    );
+    final s = context.l10n;
+    final text = [s.readerPageExample, s.readerFontExample].join('\n');
+    final indent = ParagraphIndent(
+      text,
+      _indent.value?.round() ?? options?.paragraphIndent ?? 0,
+      null,
+    );
+    final scaler = MediaQuery.textScalerOf(context);
+    final spans = indent.apply(
+      ChapterBody.layoutSpans(
+        text,
+        style,
+        scaler,
+        _gap.value ?? options?.spacing(size) ?? 0,
+        bionic: options?.bionic ?? false,
+      ),
+    );
+    return Text.rich(
+      TextSpan(text: spans == null ? text : null, children: spans),
+      semanticsLabel: text,
+      textDirection: ChapterBody(text: text).directionOf(context),
+      textAlign: switch (options?.alignment) {
+        ProseAlignment.left => TextAlign.left,
+        ProseAlignment.center => TextAlign.center,
+        ProseAlignment.right => TextAlign.right,
+        ProseAlignment.justify => TextAlign.justify,
+        null => TextAlign.start,
+      },
+      maxLines: scaler.scale(size) > 48 ? 3 : 8,
+      overflow: TextOverflow.ellipsis,
+      style: style,
     );
   }
 
@@ -425,6 +474,14 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
     final label = context.l10n;
     void save(ReaderOptions options) =>
         savePreference(context, () => widget.saveOptions!(options));
+    Widget paragraphSpacing(double value) => ReaderOptionSlider(
+      sliderKey: const Key('reader-paragraph-space'),
+      label: label.paragraphSpacing,
+      value: value,
+      max: 24,
+      preview: _gap,
+      onCommit: (n) => save(widget.options!.copyWith(paragraphGap: n.round())),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -458,23 +515,21 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
             preview: _weight,
             onCommit: (n) => save(widget.options!.copyWith(weight: n.round())),
           ),
-          ValueListenableBuilder<double?>(
-            valueListenable: _size,
-            builder: (context, _, _) => ReaderOptionSlider(
-              sliderKey: const Key('reader-paragraph-space'),
-              label: label.paragraphSpacing,
-              value: options.spacing(_fontSize),
-              max: 24,
-              onCommit: (n) =>
-                  save(widget.options!.copyWith(paragraphGap: n.round())),
+          if (options.paragraphGap != null)
+            paragraphSpacing(options.paragraphGap!.toDouble())
+          else
+            ValueListenableBuilder<double?>(
+              valueListenable: _size,
+              builder: (context, _, _) =>
+                  paragraphSpacing(options.spacing(_fontSize)),
             ),
-          ),
           ReaderOptionSlider(
             sliderKey: const Key('reader-paragraph-indent'),
             label: label.paragraphIndent,
             value: options.paragraphIndent.toDouble(),
             max: 100,
             divisions: 50,
+            preview: _indent,
             onCommit: (n) =>
                 save(widget.options!.copyWith(paragraphIndent: n.round())),
           ),
@@ -508,11 +563,27 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
               alignment: AlignmentDirectional.centerEnd,
               child: TextButton(
                 key: const Key('reader-type-reset'),
-                onPressed: () => savePreference(
-                  context,
-                  () => widget.saveOptions!(options.copyWith(resetType: true)),
-                ),
+                onPressed: () {
+                  _beforeReset = options;
+                  save(options.copyWith(resetType: true));
+                },
                 child: Text(label.reset),
+              ),
+            )
+          else if (_beforeReset case final previous?)
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: TextButton.icon(
+                icon: const Icon(Icons.undo_rounded),
+                label: Text(label.undo),
+                onPressed: () => save(
+                  options.copyWith(
+                    weight: previous.weight,
+                    paragraphGap: previous.paragraphGap,
+                    paragraphIndent: previous.paragraphIndent,
+                    letterSpacing: previous.letterSpacing,
+                  ),
+                ),
               ),
             ),
         ],
@@ -569,21 +640,22 @@ class _ReaderOptionSliderState extends State<ReaderOptionSlider> {
     String display(double n) =>
         widget.format?.call(n.round()) ?? labels.formatNumber(n.round());
     final displayed = display(value);
+    final divisions = widget.max > widget.min
+        ? widget.divisions ?? (widget.max - widget.min).ceil()
+        : null;
     final slider = Slider(
       key: widget.sliderKey,
       value: value,
       min: widget.min,
       max: widget.max,
-      divisions: widget.max > widget.min
-          ? widget.divisions ?? (widget.max - widget.min).ceil()
-          : null,
+      divisions: divisions,
       label: widget.icon == null ? null : displayed,
       semanticFormatterCallback: (n) =>
           labels.readerOptionSemantics(widget.label, display(n)),
-      onChanged: _update,
+      onChanged: divisions == null ? null : _update,
       onChangeEnd: (n) {
         _update(null);
-        widget.onCommit(n);
+        if (n != widget.value) widget.onCommit(n);
       },
     );
     final icon = widget.icon;
@@ -596,11 +668,37 @@ class _ReaderOptionSliderState extends State<ReaderOptionSlider> {
         ],
       );
     }
+    final step = divisions == null ? 0.0 : (widget.max - widget.min) / divisions;
+    void adjust(double delta) {
+      widget.onCommit((value + delta).clamp(widget.min, widget.max).toDouble());
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(labels.readerOptionValue(widget.label, displayed)),
-        slider,
+        if (widget.preview == null)
+          slider
+        else
+          Row(
+            children: [
+              IconButton(
+                tooltip: labels.readingFlowDecrease(widget.label),
+                onPressed: value <= widget.min || _draft != null
+                    ? null
+                    : () => adjust(-step),
+                icon: const Icon(Icons.remove_rounded),
+              ),
+              Expanded(child: slider),
+              IconButton(
+                tooltip: labels.readingFlowIncrease(widget.label),
+                onPressed: value >= widget.max || _draft != null
+                    ? null
+                    : () => adjust(step),
+                icon: const Icon(Icons.add_rounded),
+              ),
+            ],
+          ),
       ],
     );
   }

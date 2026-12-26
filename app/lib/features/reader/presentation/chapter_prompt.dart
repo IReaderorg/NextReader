@@ -1,14 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../community/art_generation.dart';
 import '../../community/presentation/generate_artwork.dart';
+import '../../security/security_controller.dart';
 
 enum _Focus { auto, character, scene }
 
-typedef _PromptChoice = ({String prompt, bool generate});
+typedef _PromptChoice = ({String prompt, GeneratedArtwork? artwork});
 
 /// No provider requests or clipboard writes while choosing or editing a prompt.
 Future<void> showChapterPrompt(
@@ -17,6 +19,18 @@ Future<void> showChapterPrompt(
   required String chapter,
   required String text,
 }) async {
+  final route = ModalRoute.of(context);
+  final gate = SecurityScope.maybeOf(context);
+  final session = gate?.coverSession;
+  final settings = ReadingScope.maybeOf(context);
+  final private = settings?.incognito;
+  bool sameSession() =>
+      context.mounted &&
+      route?.isActive != false &&
+      gate?.sealed != true &&
+      gate?.coverSession == session &&
+      settings?.incognito == private;
+  if (!sameSession() || route?.isCurrent == false) return;
   final focus = await showDialog<_Focus>(
     context: context,
     builder: (context) {
@@ -63,7 +77,8 @@ Future<void> showChapterPrompt(
       );
     },
   );
-  if (focus == null || !context.mounted) return;
+  if (focus == null || !context.mounted || !sameSession() ||
+      route?.isCurrent == false) return;
   final s = context.l10n;
   final excerpt = _excerpt(text, 800);
   final title = _excerpt(chapter, 140);
@@ -74,27 +89,28 @@ Future<void> showChapterPrompt(
   };
   final approved = await showDialog<_PromptChoice>(
     context: context,
-    builder: (_) => _PromptEditor(initial: draft),
+    useRootNavigator: false,
+    builder: (_) => _PromptEditor(initial: draft, sameSession: sameSession),
   );
-  if (!context.mounted || approved == null || approved.prompt.isEmpty) return;
-  if (!approved.generate) {
+  if (!context.mounted || approved == null || !sameSession() ||
+      route?.isCurrent == false) return;
+  final result = approved.artwork;
+  if (result == null) {
     await copyText(context, approved.prompt);
     return;
   }
-  final result = await generateArtwork(context, initialPrompt: approved.prompt);
-  if (!context.mounted || result == null) return;
   final save = await confirmReaderAction(
     context,
     context.l10n.artPreview,
     context.l10n.artSaveHint,
     action: context.l10n.save,
   );
-  if (!context.mounted || !save) return;
+  if (!context.mounted || !save || !sameSession() || route?.isCurrent == false) return;
   try {
     final saved = await saveGeneratedArtwork(result.bytes);
-    if (context.mounted && saved) notify(context, context.l10n.artSaved);
+    if (context.mounted && saved && sameSession()) notify(context, context.l10n.artSaved);
   } on ArtGenerationFailure {
-    if (context.mounted) notify(context, context.l10n.artSaveFailed);
+    if (context.mounted && sameSession()) notify(context, context.l10n.artSaveFailed);
   }
 }
 
@@ -105,8 +121,9 @@ String _excerpt(String value, int limit) {
 }
 
 class _PromptEditor extends StatefulWidget {
-  const _PromptEditor({required this.initial});
+  const _PromptEditor({required this.initial, required this.sameSession});
   final String initial;
+  final bool Function() sameSession;
 
   @override
   State<_PromptEditor> createState() => _PromptEditorState();
@@ -114,6 +131,42 @@ class _PromptEditor extends StatefulWidget {
 
 class _PromptEditorState extends State<_PromptEditor> {
   late final _text = TextEditingController(text: widget.initial);
+
+  Future<void> _leave() async {
+    if (ModalRoute.isCurrentOf(context) != true) return;
+    if (_text.text != widget.initial && widget.sameSession()) {
+      final s = context.l10n;
+      final discard = await confirmReaderAction(
+        context,
+        s.readerArtPrompt,
+        s.providerDiscard,
+        action: s.readerLeaveUnsaved,
+      );
+      if (!mounted || !discard || ModalRoute.isCurrentOf(context) != true) return;
+    }
+    Navigator.pop(context);
+  }
+
+  Future<void> _submit({required bool generate}) async {
+    if (ModalRoute.isCurrentOf(context) != true) return;
+    if (!widget.sameSession()) {
+      Navigator.pop(context);
+      return;
+    }
+    final prompt = _text.text.trim();
+    if (prompt.isEmpty) return;
+    // Keep this editor mounted while the user reviews the provider and preview.
+    final artwork = generate
+        ? await generateArtwork(context, initialPrompt: prompt)
+        : null;
+    if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
+    if (!widget.sameSession()) {
+      Navigator.pop(context);
+      return;
+    }
+    if (generate && artwork == null) return;
+    Navigator.pop<_PromptChoice>(context, (prompt: prompt, artwork: artwork));
+  }
 
   @override
   void dispose() {
@@ -124,7 +177,16 @@ class _PromptEditorState extends State<_PromptEditor> {
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
-    return AlertDialog(
+    return PopScope<_PromptChoice>(
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _leave();
+      },
+      child: _editor(s),
+    );
+  }
+
+  Widget _editor(AppStrings s) => AlertDialog(
       scrollable: true,
       title: Text(s.readerArtPrompt),
       content: TextField(
@@ -138,7 +200,7 @@ class _PromptEditorState extends State<_PromptEditor> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: _leave,
           child: Text(s.cancel),
         ),
         ValueListenableBuilder<TextEditingValue>(
@@ -146,10 +208,7 @@ class _PromptEditorState extends State<_PromptEditor> {
           builder: (context, value, _) => TextButton(
             onPressed: value.text.trim().isEmpty
                 ? null
-                : () => Navigator.pop<_PromptChoice>(context, (
-                    prompt: value.text.trim(),
-                    generate: true,
-                  )),
+                : () => _submit(generate: true),
             child: Text(s.artGenerate),
           ),
         ),
@@ -158,14 +217,10 @@ class _PromptEditorState extends State<_PromptEditor> {
           builder: (context, value, _) => FilledButton(
             onPressed: value.text.trim().isEmpty
                 ? null
-                : () => Navigator.pop<_PromptChoice>(context, (
-                    prompt: value.text.trim(),
-                    generate: false,
-                  )),
+                : () => _submit(generate: false),
             child: Text(s.copy),
           ),
         ),
       ],
     );
-  }
 }

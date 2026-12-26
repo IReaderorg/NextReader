@@ -1,6 +1,10 @@
 part of 'app_strings.dart';
 
 extension ReadingFlowStrings on AppStrings {
+  String readingFlowDecrease(String setting) =>
+      _text('readingFlow.decrease', 'Decrease {0}', [setting]);
+  String readingFlowIncrease(String setting) =>
+      _text('readingFlow.increase', 'Increase {0}', [setting]);
   String get readingFlowOriginal =>
       _text('readingFlow.original', 'Original');
   String get readingFlowTranslateParagraph =>

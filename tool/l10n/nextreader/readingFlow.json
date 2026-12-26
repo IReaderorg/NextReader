@@ -1,4 +1,16 @@
 {
+  "readingFlow.decrease": {
+    "en": "Decrease {0}",
+    "es": "Disminuir {0}",
+    "fa": "کاهش {0}",
+    "ar": "تقليل {0}"
+  },
+  "readingFlow.increase": {
+    "en": "Increase {0}",
+    "es": "Aumentar {0}",
+    "fa": "افزایش {0}",
+    "ar": "زيادة {0}"
+  },
   "readingFlow.original": {
     "en": "Original",
     "es": "Original",

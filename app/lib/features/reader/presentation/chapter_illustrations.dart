@@ -434,7 +434,14 @@ class _IllustrationState extends State<_Illustration>
   }
 
   void _retry() {
-    if (!_visible) return;
+    // Both failed reads and failed decodes reach this button. A queued
+    // activation must not cancel a retry or reload an off-screen page.
+    if (!_eligible || !_canRetry || _reading || (!_failed && _image == null) ||
+        ModalRoute.isCurrentOf(context) == false ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+        !_onScreen()) {
+      return;
+    }
     setState(() {
       _clear();
       _failed = false;
@@ -443,10 +450,18 @@ class _IllustrationState extends State<_Illustration>
   }
 
   Widget _error(BuildContext context) => LayoutBuilder(
-    builder: (context, box) => box.maxHeight < Space.target
-        ? FittedBox(
-            fit: BoxFit.scaleDown,
-            child: _retryButton(context),
+    builder: (context, box) => box.maxHeight < Space.target * 2 ||
+            box.maxWidth < Space.target * 2
+        ? Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: _canRetry
+                  ? _retryButton(context)
+                  : Icon(
+                      Icons.broken_image_outlined,
+                      semanticLabel: context.l10n.chapterIllustrationUnavailable,
+                    ),
+            ),
           )
         : Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -467,13 +482,18 @@ class _IllustrationState extends State<_Illustration>
   bool get _canRetry =>
       widget.section.reader != null || widget.section.requests.readOnline != null;
 
-  Widget _retryButton(BuildContext context) => ReaderTouchSurface.action(
-    child: IconButton(
-      onPressed: _canRetry ? _retry : null,
-      tooltip: context.l10n.retry,
-      icon: const Icon(Icons.refresh_rounded),
-    ),
-  );
+  Widget _retryButton(BuildContext context) {
+    final revision = _revision;
+    return ReaderTouchSurface.action(
+      child: IconButton(
+        onPressed: () {
+          if (mounted && revision == _revision) _retry();
+        },
+        tooltip: context.l10n.retry,
+        icon: const Icon(Icons.refresh_rounded),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {

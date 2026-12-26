@@ -4,8 +4,21 @@ import 'package:characters/characters.dart';
 
 typedef WordEmphasis = ({int start, int end, bool strong});
 
-final _word = RegExp(r'\S+');
-final _ascii = RegExp(r'^[\x21-\x7e]+$');
+// Directional formatting marks and zero-width spaces have no visible
+// weight. Keep joiners inside words for connected scripts and emoji.
+final _word = RegExp(r'[^\s\u061c\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069]+');
+
+int _prefixLength(String text, int start, int end) {
+  // Avoid allocating a substring and running a second regular expression
+  // for every ASCII word in each pagination measurement.
+  for (var i = start; i < end; i++) {
+    if (text.codeUnitAt(i) > 0x7f) {
+      final chars = text.substring(start, end).characters;
+      return chars.take(chars.length ~/ 2 + 1).string.length;
+    }
+  }
+  return (end - start) ~/ 2 + 1;
+}
 
 /// IReader uses the first half of a word, including the midpoint. Count
 /// whole grapheme clusters so weights never split a combining mark or emoji.
@@ -34,15 +47,7 @@ List<WordEmphasis> wordEmphasis(String text, {int start = 0, int? end}) {
     final b = from + match.end;
     if (a >= stop) break;
     if (b <= start || b - a > maxWord) continue;
-    final source = match[0]!;
-    final int prefix;
-    if (_ascii.hasMatch(source)) {
-      prefix = source.length ~/ 2 + 1;
-    } else {
-      final chars = source.characters;
-      prefix = chars.take(chars.length ~/ 2 + 1).string.length;
-    }
-    final middle = a + prefix;
+    final middle = a + _prefixLength(text, a, b);
     add(a, middle, true);
     add(middle, b, false);
     if (result.length > 8192) return const [];

@@ -2772,6 +2772,8 @@
   "readingBreak.later": "Posponer recordatorio",
   "readingBreak.again": "Volver a avisarme en",
   "readingBreak.paused": "Lectura en pausa",
+  "readingFlow.decrease": "Disminuir {0}",
+  "readingFlow.increase": "Aumentar {0}",
   "readingFlow.original": "Original",
   "readingFlow.translateParagraph": "Traducir párrafo",
   "readingFlow.tapGuide": "Borde izquierdo · {0}\nCentro · Mostrar u ocultar controles\nBorde derecho · {1}",

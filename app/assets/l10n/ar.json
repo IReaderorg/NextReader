@@ -2815,6 +2815,8 @@
   "readingBreak.later": "تأجيل التذكير",
   "readingBreak.again": "ذكّرني مرة أخرى بعد",
   "readingBreak.paused": "القراءة متوقفة مؤقتًا",
+  "readingFlow.decrease": "تقليل {0}",
+  "readingFlow.increase": "زيادة {0}",
   "readingFlow.original": "النص الأصلي",
   "readingFlow.translateParagraph": "ترجمة الفقرة",
   "readingFlow.tapGuide": "الحافة اليسرى · {0}\nالوسط · إظهار عناصر التحكم أو إخفاؤها\nالحافة اليمنى · {1}",
