@@ -167,6 +167,47 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
   bool get _personalAllowed => _current(_generation) && widget.offline &&
       _security?.sealed == false && _normalMode?.call() == true;
 
+  Future<void> _editTiming(int track, int display) async {
+    final host = ModalRoute.of(context);
+    final generation = _generation;
+    final controls = widget.controls;
+    final lease = widget.lease;
+    final before = controls.delay;
+    final normal = _normalMode?.call();
+    bool current() => mounted && !_retired && _foreground &&
+        generation == _generation && widget._exactTiming && _pending == null &&
+        _security?.sealed != true && _security?.coverSession == _session &&
+        _normalMode?.call() == normal && identical(widget.lease, lease) &&
+        lease?.closing != true && identical(controls, widget.controls) &&
+        controls.canAdjustTiming && controls.timingTrack == track &&
+        controls._displayId == display && controls.delay == before;
+    if (_review != null || host?.isCurrent != true || !current()) return;
+
+    final dialog = DialogRoute<int>(
+      context: context,
+      builder: (_) => _DelayEntry(before),
+    );
+    void invalidate() {
+      if (identical(_review, dialog) && !current()) {
+        _review = null;
+        _dismissReview(dialog);
+      }
+    }
+
+    _review = dialog;
+    controls.addListener(invalidate);
+    int? value;
+    try {
+      value = await Navigator.of(context, rootNavigator: true).push(dialog);
+      if (!identical(_review, dialog)) return;
+    } finally {
+      controls.removeListener(invalidate);
+      if (identical(_review, dialog)) _review = null;
+    }
+    if (value == null || !current() || host?.isCurrent != true || value == before) return;
+    await controls.applyDelay(value);
+  }
+
   Future<void> _personal(_PersonalAction action, {bool initial = false}) async {
     final controls = widget.controls;
     final status = action == _PersonalAction.status;
@@ -427,7 +468,92 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
         _pending != null && _pending != _PersonalAction.status,
         _embedded ?? widget.embedded,
         _scroll,
+        _foreground && widget._exactTiming && _pending == null ? _editTiming : null,
       ),
+    );
+  }
+}
+
+// Keep direction separate so a numeric keypad without a minus key can
+// enter both directions. The decoder sees only the confirmed result.
+class _DelayEntry extends StatefulWidget {
+  const _DelayEntry(this.delay);
+  final int delay;
+
+  @override
+  State<_DelayEntry> createState() => _DelayEntryState();
+}
+
+class _DelayEntryState extends State<_DelayEntry> {
+  late bool _earlier = widget.delay < 0;
+  late final _amount = widget.delay.abs().toString();
+  late final _input = TextEditingController(text: _amount)
+    ..selection = TextSelection(baseOffset: 0, extentOffset: _amount.length);
+  bool _invalid = false;
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (ModalRoute.isCurrentOf(context) != true) return;
+    final ms = positiveInteger(_input.text, allowZero: true);
+    if (ms == null || ms > SubtitleControls.maxDelay) {
+      setState(() => _invalid = true);
+      return;
+    }
+    Navigator.pop(context, _earlier ? -ms : ms);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final range = s.tuningRange(s.formatNumber(0), s.formatNumber(SubtitleControls.maxDelay));
+    return AlertDialog(
+      scrollable: true,
+      title: Text(s.videoSubtitleDelay),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: _input,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            textDirection: TextDirection.ltr,
+            textInputAction: TextInputAction.done,
+            onEditingComplete: _submit,
+            onChanged: (_) {
+              if (_invalid) setState(() => _invalid = false);
+            },
+            decoration: InputDecoration(
+              labelText: s.listeningDelayMilliseconds,
+              helperText: range,
+              errorText: _invalid ? range : null,
+              helperMaxLines: 3,
+              errorMaxLines: 3,
+            ),
+          ),
+          const SizedBox(height: Space.sm),
+          Wrap(
+            spacing: Space.sm,
+            children: [
+              for (final earlier in [true, false])
+                ChoiceChip(
+                  label: Text(earlier ? s.videoCaptionsEarlier : s.videoCaptionsLater),
+                  selected: earlier == _earlier,
+                  onSelected: (_) => setState(() => _earlier = earlier),
+                ),
+            ],
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(s.cancel)),
+        FilledButton(onPressed: _submit, child: Text(s.apply)),
+      ],
     );
   }
 }

@@ -647,6 +647,24 @@
     "fa": "فقط فصل‌هایی را انتخاب کنید که بخشی از آن‌ها دانلود شده است",
     "ar": "تحديد الفصول المنزّلة جزئيًا فقط"
   },
+  "listeningFlow.delayMilliseconds": {
+    "en": "Milliseconds",
+    "es": "Milisegundos",
+    "fa": "میلی‌ثانیه",
+    "ar": "مللي ثانية"
+  },
+  "listeningFlow.delayEarlier": {
+    "en": "{0} ms earlier",
+    "es": "{0} ms antes",
+    "fa": "{0} میلی‌ثانیه زودتر",
+    "ar": "تقديم بمقدار {0} مللي ثانية"
+  },
+  "listeningFlow.delayLater": {
+    "en": "{0} ms later",
+    "es": "{0} ms después",
+    "fa": "{0} میلی‌ثانیه دیرتر",
+    "ar": "تأخير بمقدار {0} مللي ثانية"
+  },
   "listeningFlow.returnToSpeech": {
     "en": "Return to spoken text",
     "es": "Volver al texto en lectura",

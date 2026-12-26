@@ -369,6 +369,18 @@ extension ListeningFlowStrings on AppStrings {
     'listeningFlow.selectPartialAudio',
     'Select only partly downloaded chapters',
   );
+  String get listeningDelayMilliseconds =>
+      _text('listeningFlow.delayMilliseconds', 'Milliseconds');
+  String listeningDelayEarlier(int millis) => _text(
+    'listeningFlow.delayEarlier',
+    '{0} ms earlier',
+    ['\u2066${formatNumber(millis)}\u2069'],
+  );
+  String listeningDelayLater(int millis) => _text(
+    'listeningFlow.delayLater',
+    '{0} ms later',
+    ['\u2066${formatNumber(millis)}\u2069'],
+  );
   String get listeningFlowReturnToSpeech =>
       _text('listeningFlow.returnToSpeech', 'Return to spoken text');
 }

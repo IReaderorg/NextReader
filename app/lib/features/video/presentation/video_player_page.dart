@@ -546,6 +546,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
       SubtitlePanel(
         controls: _captions,
         lease: lease,
+        seekable: _edition?.seekable,
         canSaveAppearance: _incognito || security == null || reading == null
             ? null
             : (sheet) => _active && !_incognito && !_switching &&

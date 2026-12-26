@@ -6,6 +6,7 @@ import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../../shared/domain/numbers.dart' show positiveInteger;
 import '../../security/security_controller.dart';
 import '../../sources/domain/source_video.dart';
 import '../../translation/translation.dart';
@@ -667,6 +668,7 @@ class SubtitlePanel extends StatefulWidget {
     this.embeddedNames,
     this.showAlternatives = false,
     this.offline = false,
+    this.seekable,
     this.canSaveAppearance,
     required this.transcript,
   });
@@ -678,6 +680,8 @@ class SubtitlePanel extends StatefulWidget {
   final Future<List<String>>? embeddedNames;
   final bool showAlternatives;
   final bool offline;
+  final bool? seekable;
+  bool get _exactTiming => seekable ?? (lease == null || offline);
   final bool Function(BuildContext)? canSaveAppearance;
   final List<SubtitleCue> transcript;
 
@@ -691,10 +695,13 @@ class SubtitlePanel extends StatefulWidget {
     bool changingFile,
     List<String> embedded,
     ScrollController scroll,
+    void Function(int, int)? editTiming,
   ) {
     final s = context.l10n;
     final theme = Theme.of(context);
     final state = controls;
+    final trackId = state.timingTrack;
+    final displayId = state._displayId;
     final busy = state._working || state._applyingTranslation || changingFile;
     final loaded = state._cues.isNotEmpty;
     final selected = state._sourceIndex;
@@ -835,8 +842,15 @@ class SubtitlePanel extends StatefulWidget {
               if (state.visible) ...[
                 const SizedBox(height: Space.lg),
                 _translation(context, busy),
-                const SizedBox(height: Space.lg),
-                _SubtitleTiming(state, enabled: !busy),
+                if (seekable != false) ...[
+                  const SizedBox(height: Space.lg),
+                  _SubtitleTiming(
+                    key: ValueKey(trackId),
+                    controls: state,
+                    enabled: !busy && state.canAdjustTiming,
+                    edit: editTiming == null ? null : () => editTiming(trackId, displayId),
+                  ),
+                ],
               ],
               if (transcript.isNotEmpty || languages.isNotEmpty || embedded.isNotEmpty)
                 const SizedBox(height: Space.lg),
@@ -1012,10 +1026,16 @@ class SubtitlePanel extends StatefulWidget {
 }
 
 class _SubtitleTiming extends StatefulWidget {
-  const _SubtitleTiming(this.controls, {required this.enabled});
+  const _SubtitleTiming({
+    super.key,
+    required this.controls,
+    required this.enabled,
+    required this.edit,
+  });
 
   final SubtitleControls controls;
   final bool enabled;
+  final VoidCallback? edit;
 
   @override
   State<_SubtitleTiming> createState() => _SubtitleTimingState();
@@ -1033,7 +1053,7 @@ class _SubtitleTimingState extends State<_SubtitleTiming> {
   }
 
   void _apply(int value) {
-    if (!widget.enabled || widget.controls._working) return;
+    if (!widget.enabled || !widget.controls.canAdjustTiming) return;
     setState(() => _preview = null);
     const limit = SubtitleControls.maxDelay;
     unawaited(widget.controls.applyDelay(value.clamp(-limit, limit)));
@@ -1044,16 +1064,23 @@ class _SubtitleTimingState extends State<_SubtitleTiming> {
     final s = context.l10n;
     final delay = _preview ?? widget.controls.delay;
     const limit = SubtitleControls.maxDelay;
-    String label(int value) => s.videoDelayValue(s.formatNumber(value));
+    String label(int value) => value < 0
+        ? s.listeningDelayEarlier(-value)
+        : value > 0
+        ? s.listeningDelayLater(value)
+        : s.videoDelayValue(s.formatNumber(0));
+    final canEdit = widget.enabled && _preview == null;
     return SettingsGroup(
       children: [
         ListTile(
+          leading: widget.edit == null ? null : const Icon(Icons.edit_outlined),
           title: Text(s.videoSubtitleDelay),
           subtitle: Text(label(delay)),
+          onTap: canEdit ? widget.edit : null,
           trailing: IconButton(
             tooltip: s.reset,
             icon: const Icon(Icons.restart_alt_rounded),
-            onPressed: !widget.enabled || delay == 0 ? null : () => _apply(0),
+            onPressed: !canEdit || delay == 0 ? null : () => _apply(0),
           ),
         ),
         Row(
@@ -1061,7 +1088,7 @@ class _SubtitleTimingState extends State<_SubtitleTiming> {
             IconButton(
               tooltip: s.videoCaptionsEarlier,
               icon: const Icon(Icons.remove_rounded),
-              onPressed: !widget.enabled || delay <= -limit
+              onPressed: !canEdit || delay <= -limit
                   ? null : () => _apply(delay - 100),
             ),
             Expanded(
@@ -1083,7 +1110,7 @@ class _SubtitleTimingState extends State<_SubtitleTiming> {
             IconButton(
               tooltip: s.videoCaptionsLater,
               icon: const Icon(Icons.add_rounded),
-              onPressed: !widget.enabled || delay >= limit
+              onPressed: !canEdit || delay >= limit
                   ? null : () => _apply(delay + 100),
             ),
           ],
