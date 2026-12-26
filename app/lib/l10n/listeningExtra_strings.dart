@@ -85,4 +85,30 @@ extension ListeningExtraStrings on AppStrings {
     'listeningExtra.keySaved',
     'Key saved on this device. Tap to replace or remove.',
   );
+  String listeningChapterCoverage(int available, int total, int kib) => _text(
+    'listeningExtra.chapterCoverage',
+    '{0} of {1} clips saved for this chapter · {2} KiB',
+    [formatNumber(available), formatNumber(total), formatNumber(kib)],
+  );
+  String get listeningResumeDownload => _text(
+    'listeningExtra.resumeDownload',
+    'Resume chapter download',
+  );
+  String get listeningRemoveChapter => _text(
+    'listeningExtra.removeChapter',
+    'Remove chapter audio',
+  );
+  String get listeningRemoveChapterHint => _text(
+    'listeningExtra.removeChapterHint',
+    'Other chapters that use matching phrases in this voice may also lose those clips.',
+  );
+  String get listeningChapterChanged => _text(
+    'listeningExtra.chapterChanged',
+    'The saved audio changed. Review the current clips and try again.',
+  );
+  String listeningTotalCache(int kib) => _text(
+    'listeningExtra.totalCache',
+    'All saved audio · {0} KiB',
+    [formatNumber(kib)],
+  );
 }

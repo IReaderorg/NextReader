@@ -397,7 +397,13 @@ class _BookPageState extends State<BookPage> {
     if (busy) return;
     final selected = (targets ?? _selection.indices).toList(growable: false);
     if (selected.isEmpty) return;
+    final transfer = action == ChapterAction.download;
+    final sameSession = _transferGuard();
+    if ((transfer || action == ChapterAction.remove) && !sameSession()) return;
     final request = _refreshRequest;
+    bool sameSelection() => targets == null
+        ? listEquals(selected, _selection.indices.toList(growable: false))
+        : !_selection.active;
     setState(() => _applying = true);
     try {
       if (action == ChapterAction.translate) {
@@ -453,15 +459,31 @@ class _BookPageState extends State<BookPage> {
           if (await confirmRemoval(context, valid.length) != true || !mounted) {
             return;
           }
-          if (!_canTransfer) return;
+          if (!sameSession()) return;
           if (request != _refreshRequest) {
             notify(context, context.l10n.downloadChanged);
             return;
           }
           await service.evictMany(book.id, valid);
         } else {
+          // A new job can have appeared while the picker was open. Recheck
+          // direct row actions, multi-select, Download All and retries here too.
+          final index = service.queue.pending;
+          if (index != null) {
+            final pending = await index.pendingChapters(book.id);
+            if (!mounted || !sameSession()) return;
+            if (request != _refreshRequest || !sameSelection()) {
+              notify(context, context.l10n.downloadChanged);
+              return;
+            }
+            valid.removeAll(pending);
+            if (valid.isEmpty) {
+              _queueMessage(context.l10n.downloadAlreadyPending, sameSession);
+              return;
+            }
+          }
           await service.download(book, valid);
-          if (mounted) {
+          if (mounted && sameSession()) {
             notify(context, context.l10n.downloadQueuedChapters(valid.length));
           }
         }
@@ -484,32 +506,21 @@ class _BookPageState extends State<BookPage> {
           },
         );
       }
-      if (!mounted) return;
+      if (!mounted || transfer && (!sameSession() || !sameSelection())) return;
       _selection.indices.clear();
       if (action != ChapterAction.download) _refresh();
     } catch (error) {
-      if (mounted) {
+      if (mounted && (!transfer || sameSession())) {
         final message = switch (error) {
           SourceFailure(:final issue) => issue.label(context.l10n),
           DownloadException(:final issue) => context.l10n.queueIssue(issue),
           _ => context.l10n.error,
         };
-        final transfer = action == ChapterAction.download;
         if (transfer && error is DownloadException &&
             (error.issue == DownloadIssue.paused ||
                 error.issue == DownloadIssue.limit ||
                 service.queue.issue != null)) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(message),
-              action: SnackBarAction(
-                label: context.l10n.downloads,
-                onPressed: () {
-                  if (mounted && _canTransfer) unawaited(_action('queue'));
-                },
-              ),
-            ),
-          );
+          _queueMessage(message, sameSession);
           return;
         }
         if (targets != null && !transfer || request != _refreshRequest) {
@@ -522,12 +533,10 @@ class _BookPageState extends State<BookPage> {
             action: SnackBarAction(
               label: context.l10n.retry,
               onPressed: () {
-                if (!mounted || !_canTransfer) return;
+                if (!mounted || !sameSession()) return;
                 if (busy ||
                     request != _refreshRequest ||
-                    (targets == null
-                        ? !listEquals(selected, _selection.indices.toList())
-                        : _selection.active)) {
+                    !sameSelection()) {
                   notify(context, transfer
                       ? context.l10n.downloadChanged
                       : context.l10n.bookRetry);
@@ -548,9 +557,42 @@ class _BookPageState extends State<BookPage> {
     }
   }
 
-  bool get _canTransfer =>
-      ModalRoute.isCurrentOf(context) == true &&
-      SecurityScope.maybeOf(context)?.sealed != true;
+  void _queueMessage(String message, bool Function() sameSession) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        action: SnackBarAction(
+          label: context.l10n.downloads,
+          onPressed: () {
+            if (sameSession() && !busy) unawaited(_action('queue'));
+          },
+        ),
+      ),
+    );
+  }
+
+  bool get _canTransfer {
+    final security = SecurityScope.maybeOf(context);
+    return ModalRoute.of(context)?.isCurrent == true &&
+        security?.sealed != true &&
+        security?.busy != true &&
+        identical(DownloadScope.of(context), service);
+  }
+
+  bool Function() _transferGuard() {
+    final id = book.id;
+    final library = widget.library;
+    final owner = SecurityScope.maybeOf(context);
+    final session = owner?.coverSession;
+    final access = owner?.artRevision;
+    return () => mounted &&
+        book.id == id &&
+        identical(widget.library, library) &&
+        identical(SecurityScope.maybeOf(context), owner) &&
+        owner?.coverSession == session &&
+        owner?.artRevision == access &&
+        _canTransfer;
+  }
 
   Future<void> _resumeDownload(DownloadJob displayed) async {
     if (busy || _selection.active || !_canTransfer) return;
@@ -576,18 +618,41 @@ class _BookPageState extends State<BookPage> {
   Future<void> _chooseDownloads(_BookData current) async {
     if (busy || _selection.active || !_canTransfer) return;
     final request = _refreshRequest;
+    final sameSession = _transferGuard();
+    bool stillCurrent() {
+      if (!sameSession()) return false;
+      if (request == _refreshRequest && !_selection.active) return true;
+      notify(context, context.l10n.downloadChanged);
+      return false;
+    }
+
     final start = _startChapter(book, current);
-    final indices = await chapterDownloads(
-      context,
-      current.rows,
-      startIndex: start >= 0 ? start : 0,
-      mapped: current.mapped,
-    );
-    if (mounted && indices != null && _canTransfer && !_selection.active) {
-      if (request != _refreshRequest) {
-        notify(context, context.l10n.downloadChanged);
+    final List<int>? indices;
+    setState(() => _applying = true);
+    try {
+      final pending = await service.queue.pending?.pendingChapters(book.id);
+      if (!mounted || !stillCurrent()) return;
+      if (pending != null &&
+          pending.isNotEmpty &&
+          current.mapped.every((i) => current.rows[i].available || pending.contains(i))) {
+        _queueMessage(context.l10n.downloadAlreadyPending, sameSession);
         return;
       }
+      indices = await chapterDownloads(
+        context,
+        current.rows,
+        startIndex: start >= 0 ? start : 0,
+        mapped: current.mapped,
+        pending: pending,
+        stillCurrent: stillCurrent,
+      );
+    } catch (error) {
+      if (mounted && sameSession()) notify(context, context.l10n.problem(error));
+      return;
+    } finally {
+      if (mounted) setState(() => _applying = false);
+    }
+    if (indices != null && mounted && stillCurrent()) {
       await _change(current, ChapterAction.download, targets: indices);
     }
   }

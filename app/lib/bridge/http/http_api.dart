@@ -1148,6 +1148,25 @@ Future<void> downloadsSetDelay({
 Future<DownloadQueue> downloadsLoad({required String db}) =>
     _downloadQueue('downloads_load');
 
+Future<Uint32List> downloadsPendingChapters({
+  required String db,
+  required int bookId,
+}) async {
+  try {
+    final values = await httpApiClient.call('downloads_pending_chapters', {
+      'bookId': bookId,
+    }) as List;
+    return Uint32List.fromList(values.cast<int>());
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'downloads_pending_chapters'") {
+      rethrow;
+    }
+    // Older servers only expose counts. Keep their previous estimates and
+    // let the existing admission transaction handle duplicate chapters.
+    return Uint32List(0);
+  }
+}
+
 Future<DownloadQueue?> downloadsPoll({
   required String db,
   required int revision,
@@ -4754,6 +4773,33 @@ Future<Uint8List> speechCache({
     'action': action,
   }),
 );
+
+Future<SpeechCacheCoverage?> speechCacheChapter({
+  required String db,
+  required SpeechServer server,
+  required String passage,
+  required String platform,
+  String? review,
+}) async {
+  try {
+    return _one(
+      await httpApiClient.call('speech_cache_chapter', {
+        'server': server.toJson(),
+        'passage': passage,
+        'platform': platform,
+        if (review != null) 'review': review,
+      }),
+      SpeechCacheCoverage.fromJson,
+    );
+  } on RpcFailure catch (error) {
+    // Older engines only expose the whole cache. Never broaden a removal.
+    if (review != null ||
+        error.message != "unknown RPC method 'speech_cache_chapter'") {
+      rethrow;
+    }
+    return null;
+  }
+}
 
 Future<int> speechCacheSize({required String db, required bool clear}) async =>
     await httpApiClient.call('speech_cache_size', {'clear': clear}) as int;

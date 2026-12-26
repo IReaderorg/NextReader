@@ -166,5 +166,41 @@
     "es": "Clave guardada en este dispositivo. Toca para reemplazarla o eliminarla.",
     "fa": "کلید در این دستگاه ذخیره شد. برای جایگزینی یا حذف ضربه بزنید.",
     "ar": "المفتاح محفوظ على هذا الجهاز. اضغط لاستبداله أو حذفه."
+  },
+  "listeningExtra.chapterCoverage": {
+    "en": "{0} of {1} clips saved for this chapter · {2} KiB",
+    "es": "{0} de {1} fragmentos guardados para este capítulo · {2} KiB",
+    "fa": "{0} از {1} قطعهٔ این فصل ذخیره شده است · {2} کیبی‌بایت",
+    "ar": "حُفظ {0} من {1} مقطعًا لهذا الفصل · {2} KiB"
+  },
+  "listeningExtra.resumeDownload": {
+    "en": "Resume chapter download",
+    "es": "Reanudar descarga del capítulo",
+    "fa": "ادامهٔ دانلود فصل",
+    "ar": "استئناف تنزيل الفصل"
+  },
+  "listeningExtra.removeChapter": {
+    "en": "Remove chapter audio",
+    "es": "Eliminar el audio del capítulo",
+    "fa": "حذف صدای فصل",
+    "ar": "إزالة صوت الفصل"
+  },
+  "listeningExtra.removeChapterHint": {
+    "en": "Other chapters that use matching phrases in this voice may also lose those clips.",
+    "es": "Otros capítulos con las mismas frases y la misma voz también pueden perder estos fragmentos.",
+    "fa": "ممکن است فصل‌های دیگری هم که عبارت‌های یکسانی را با این صدا دارند، این قطعه‌ها را از دست بدهند.",
+    "ar": "قد تفقد فصول أخرى تستخدم العبارات نفسها بهذا الصوت هذه المقاطع أيضًا."
+  },
+  "listeningExtra.chapterChanged": {
+    "en": "The saved audio changed. Review the current clips and try again.",
+    "es": "El audio guardado ha cambiado. Revisa los fragmentos actuales e inténtalo de nuevo.",
+    "fa": "صدای ذخیره‌شده تغییر کرد. قطعه‌های فعلی را بررسی کنید و دوباره تلاش کنید.",
+    "ar": "تغيّر الصوت المحفوظ. راجع المقاطع الحالية وأعد المحاولة."
+  },
+  "listeningExtra.totalCache": {
+    "en": "All saved audio · {0} KiB",
+    "es": "Todo el audio guardado · {0} KiB",
+    "fa": "کل صدای ذخیره‌شده · {0} کیبی‌بایت",
+    "ar": "إجمالي الصوت المحفوظ · {0} KiB"
   }
 }

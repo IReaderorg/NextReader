@@ -77,6 +77,7 @@ fn dispatch_checked(
             super::encode(chapter.images)
         }
         "downloads_load"
+        | "downloads_pending_chapters"
         | "downloads_poll"
         | "downloads_add_books"
         | "downloads_repair"

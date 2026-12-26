@@ -2615,6 +2615,11 @@ pub fn downloads_load(db: String) -> Result<DownloadQueue, String> {
     downloads::load(&db)
 }
 
+/// Inspect the current selection on demand without expanding every queue snapshot.
+pub fn downloads_pending_chapters(db: String, book_id: u32) -> Result<Vec<u32>, String> {
+    downloads::pending_chapters(&db, book_id)
+}
+
 pub fn downloads_add(
     db: String,
     book_id: u32,
@@ -3142,7 +3147,7 @@ pub fn translation_bilingual(original: String, translated: String) -> Result<Str
 use crate::data::{speech_profiles, speech_service};
 use crate::domain::{
     speech_profiles::{SpeechProfile, SpeechProfiles},
-    speech_service::{SpeechMetadata, SpeechServer},
+    speech_service::{SpeechCacheCoverage, SpeechMetadata, SpeechServer},
 };
 
 pub fn speech_profiles_load(db_path: String) -> Result<SpeechProfiles, String> {
@@ -3246,6 +3251,18 @@ pub fn speech_cache(
     request_id: String,
 ) -> Result<Vec<u8>, String> {
     speech_service::cache(&db, server, passage, &action, approved, request_id)
+}
+
+/// Only an exact, previously inspected revision can remove shared audio.
+/// This local operation never sends a passage to the voice server.
+pub fn speech_cache_chapter(
+    db: String,
+    server: SpeechServer,
+    passage: String,
+    platform: String,
+    review: Option<String>,
+) -> Result<SpeechCacheCoverage, String> {
+    speech_service::cache_chapter(&db, server, passage, platform, review)
 }
 
 pub fn speech_cache_size(db: String, clear: bool) -> Result<u32, String> {

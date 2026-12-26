@@ -31,6 +31,13 @@ pub(crate) enum DownloadCommand {
         #[arg(long, default_value_t = 0)]
         offset: u32,
     },
+    /// Page through the zero-based chapter indices waiting for this book.
+    Pending {
+        #[arg(long)]
+        book: u32,
+        #[arg(long, default_value_t = 0)]
+        offset: u32,
+    },
     /// Pause a book or the active queue, retaining every completed chapter.
     Pause {
         #[arg(long)]
@@ -178,13 +185,31 @@ pub(crate) fn run(ctx: &Context, command: DownloadCommand) -> CliResult<Value> {
     use DownloadAction as Action;
     use DownloadCommand as Cmd;
     let (book, action, unread, enqueue, wait) = match command {
-        Cmd::List { .. } | Cmd::Status if ctx.dry_run => {
+        Cmd::List { .. } | Cmd::Pending { .. } | Cmd::Status if ctx.dry_run => {
             ctx.read_only()?;
             return Ok(json!({"dryRun":true}));
         }
         Cmd::List { offset } => {
             ctx.library()?;
             return listing(ctx, Some(offset));
+        }
+        Cmd::Pending { book, offset } => {
+            if book == 0 {
+                return Err(CliError::new("invalid_input"));
+            }
+            ctx.library()?;
+            let pending: Vec<u32> = serde_json::from_value(
+                ctx.rpc("downloads_pending_chapters", json!({"bookId":book}))?,
+            )?;
+            let start = (offset as usize).min(pending.len());
+            let end = (start + ctx.page_size as usize).min(pending.len());
+            return Ok(json!({
+                "bookId": book,
+                "total": pending.len(),
+                "offset": offset,
+                "nextOffset": (end < pending.len()).then_some(end),
+                "indices": &pending[start..end],
+            }));
         }
         Cmd::Status => {
             ctx.library()?;

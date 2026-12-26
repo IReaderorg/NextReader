@@ -230,6 +230,15 @@ pub fn add(db: &str, book_id: u32, chapters: Vec<u32>) -> Result<DownloadQueue, 
     edit(db, |tx| queue::add(tx, book_id, chapters))
 }
 
+/// Pending zero-based ordinals for one linked book, regardless of job owner or state.
+pub fn pending_chapters(db: &str, book_id: u32) -> Result<Vec<u32>, String> {
+    if db.is_empty() || book_id == 0 {
+        return Err(INVALID.into());
+    }
+    let mut library = SqliteLibrary::open_existing(db).map_err(public_error)?;
+    queue::pending_chapters(library.connection(), book_id).map_err(public_error)
+}
+
 /// Refresh and enqueue the appended ordinal range in one write. Never
 /// reconstruct the range from a later shelf read or a provider's ordering.
 pub fn refresh_and_download(

@@ -269,6 +269,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             )?)
         }
         "downloads_load"
+        | "downloads_pending_chapters"
         | "downloads_poll"
         | "downloads_add"
         | "downloads_repair"
@@ -2438,6 +2439,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "speech_passage_ends"
         | "speech_validate"
         | "speech_cache"
+        | "speech_cache_chapter"
         | "speech_cache_size"
         | "speech_cache_plan"
         | "speech_render"

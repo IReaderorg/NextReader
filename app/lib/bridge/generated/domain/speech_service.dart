@@ -7,6 +7,36 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+/// Clip counts follow playback positions. Repeated phrases share one file,
+/// so their storage is counted only once.
+class SpeechCacheCoverage {
+  final int clips;
+  final int available;
+  final int bytes;
+  final String revision;
+
+  const SpeechCacheCoverage({
+    required this.clips,
+    required this.available,
+    required this.bytes,
+    required this.revision,
+  });
+
+  @override
+  int get hashCode =>
+      clips.hashCode ^ available.hashCode ^ bytes.hashCode ^ revision.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SpeechCacheCoverage &&
+          runtimeType == other.runtimeType &&
+          clips == other.clips &&
+          available == other.available &&
+          bytes == other.bytes &&
+          revision == other.revision;
+}
+
 class SpeechMetadata {
   final int sampleRate;
   final int channels;

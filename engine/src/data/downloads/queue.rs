@@ -275,6 +275,41 @@ pub(super) fn add(conn: &Connection, id: u32, chapters: Vec<u32>) -> Result<(), 
     append(conn, id, &chapters, Origin::User(session()?))
 }
 
+pub(super) fn pending_chapters(conn: &Connection, id: u32) -> Result<Vec<u32>, String> {
+    // Read the link and its selection in one snapshot. The unique (book_id,
+    // ordinal) index includes repairs and preserves sparse chapter numbers.
+    let mut statement = conn
+        .prepare_cached(
+            "SELECT j.link_revision=b.link_revision,b.chapter_count,p.ordinal
+             FROM books b JOIN linked_books l ON l.book_id=b.id
+             LEFT JOIN download_jobs j ON j.book_id=b.id
+             LEFT JOIN download_pending p ON p.book_id=j.book_id
+             WHERE b.id=?1 ORDER BY p.ordinal LIMIT ?2",
+        )
+        .map_err(db_error)?;
+    let mut rows = statement
+        .query(params![id, (MAX_CHAPTERS + 1) as u32])
+        .map_err(db_error)?;
+    let mut ordinals = Vec::new();
+    while let Some(row) = rows.next().map_err(db_error)? {
+        match row.get::<_, Option<bool>>(0).map_err(db_error)? {
+            None => return Ok(Vec::new()), // Linked book without a job.
+            Some(false) => return Err("downloads.stale".into()),
+            Some(true) => {}
+        }
+        let count: u32 = row.get(1).map_err(db_error)?;
+        let ordinal: u32 = row.get(2).map_err(db_error)?;
+        if count as usize > MAX_CHAPTERS || ordinal >= count || ordinals.len() >= MAX_CHAPTERS {
+            return Err(STORAGE.into());
+        }
+        ordinals.push(ordinal);
+    }
+    if ordinals.is_empty() {
+        return Err(UNAVAILABLE.into());
+    }
+    Ok(ordinals)
+}
+
 /// One job owns every pending chapter for a book. A partial selection may
 /// extend an active job only for the same caller. Never convert a UI request
 /// into a terminal job, or discard terminal restrictions on a UI extension.

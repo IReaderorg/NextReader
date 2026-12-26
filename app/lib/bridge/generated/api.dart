@@ -3142,6 +3142,15 @@ Future<void> downloadsSetDelay({
 Future<DownloadQueue> downloadsLoad({required String db}) =>
     RustLib.instance.api.crateApiDownloadsLoad(db: db);
 
+/// Inspect the current selection on demand without expanding every queue snapshot.
+Future<Uint32List> downloadsPendingChapters({
+  required String db,
+  required int bookId,
+}) => RustLib.instance.api.crateApiDownloadsPendingChapters(
+  db: db,
+  bookId: bookId,
+);
+
 Future<DownloadQueue> downloadsAdd({
   required String db,
   required int bookId,
@@ -3901,6 +3910,22 @@ Future<Uint8List> speechCache({
   action: action,
   approved: approved,
   requestId: requestId,
+);
+
+/// Only an exact, previously inspected revision can remove shared audio.
+/// This local operation never sends a passage to the voice server.
+Future<SpeechCacheCoverage> speechCacheChapter({
+  required String db,
+  required SpeechServer server,
+  required String passage,
+  required String platform,
+  String? review,
+}) => RustLib.instance.api.crateApiSpeechCacheChapter(
+  db: db,
+  server: server,
+  passage: passage,
+  platform: platform,
+  review: review,
 );
 
 Future<int> speechCacheSize({required String db, required bool clear}) =>

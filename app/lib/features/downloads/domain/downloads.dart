@@ -31,8 +31,8 @@ final class DownloadException implements Exception {
   final DownloadIssue issue;
 }
 
-/// A queue row carries progress only. Pending ordinals, source URLs, chapter
-/// contents and attempt identities stay with the engine.
+/// A queue row carries progress only. The book picker can ask separately for
+/// pending ordinals without fetching source URLs, content or job identities.
 final class DownloadJob {
   const DownloadJob({
     required this.bookId,
@@ -85,6 +85,11 @@ abstract interface class DownloadPacing {
   Future<void> setDelay({required int expected, required int milliseconds});
 }
 
+/// One on-demand snapshot. Queue admission remains authoritative.
+abstract interface class PendingDownloadIndex {
+  Future<Set<int>> pendingChapters(int bookId);
+}
+
 abstract interface class DownloadStore {
   Future<DownloadSnapshot> load();
   Future<DownloadSnapshot?> poll(int revision);
@@ -110,6 +115,10 @@ final class DownloadQueue {
   final DownloadStore _store;
   DownloadPacing? get pacing => switch (_store) {
     final DownloadPacing value => value,
+    _ => null,
+  };
+  PendingDownloadIndex? get pending => switch (_store) {
+    final PendingDownloadIndex value => value,
     _ => null,
   };
   late final _events = StreamController<void>.broadcast(

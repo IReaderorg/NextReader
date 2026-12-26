@@ -4381,6 +4381,35 @@ class SourceComparison {
   };
 }
 
+class SpeechCacheCoverage {
+  final int clips;
+  final int available;
+  final int bytes;
+  final String revision;
+
+  const SpeechCacheCoverage({
+    required this.clips,
+    required this.available,
+    required this.bytes,
+    required this.revision,
+  });
+
+  factory SpeechCacheCoverage.fromJson(Map<String, dynamic> json) =>
+      SpeechCacheCoverage(
+        clips: (json['clips'] as num).toInt(),
+        available: (json['available'] as num).toInt(),
+        bytes: (json['bytes'] as num).toInt(),
+        revision: json['revision'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'clips': clips,
+    'available': available,
+    'bytes': bytes,
+    'revision': revision,
+  };
+}
+
 class SpeechMetadata {
   final int sampleRate;
   final int channels;

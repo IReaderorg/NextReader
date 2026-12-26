@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import '../../../bridge/api_client.dart' as api;
 import '../../../bridge/protected_providers.dart' as protected;
 import '../../../bridge/engine.dart';
+import '../../../bridge/wire.dart' show SpeechCacheCoverage;
 import '../domain/server_session.dart';
 import '../domain/speech_server.dart';
 import 'speech_bridge.dart';
@@ -22,7 +23,7 @@ Future<List<int>> speechPassageEnds(String text) =>
 /// One instance per listener or sample tester. Request IDs only correlate
 /// cancellation. Provider requests, limits and audio checks belong to Rust.
 final class ServerSynthesis
-    implements SpeechSynthesis, SpeechProbe, SpeechCache, SpeechDiscovery {
+    implements SpeechSynthesis, SpeechProbe, ChapterSpeechCache, SpeechCache, SpeechDiscovery {
   String? _pending;
   String? _clipRequest;
 
@@ -103,6 +104,29 @@ final class ServerSynthesis
   Future<int> size({bool clear = false}) => speechCall('cacheSize', () async {
     await ensureEngine();
     return api.speechCacheSize(db: await EngineDatabase().path, clear: clear);
+  });
+
+  @override
+  Future<ChapterAudioCoverage?> chapter(
+    SpeechServer server,
+    String text, {
+    String? review,
+  }) => speechCall('chapterAudio', () async {
+    await ensureEngine();
+    final SpeechCacheCoverage? value = await api.speechCacheChapter(
+      db: await EngineDatabase().path,
+      server: encodeSpeechServer(server),
+      passage: text,
+      platform: kIsWeb ? 'web' : defaultTargetPlatform.name,
+      review: review,
+    );
+    if (value == null) return null;
+    return ChapterAudioCoverage(
+      clips: value.clips,
+      available: value.available,
+      bytes: value.bytes,
+      revision: value.revision,
+    );
   });
 
   @override

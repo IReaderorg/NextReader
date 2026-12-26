@@ -127,4 +127,12 @@ extension DownloadStrings on AppStrings {
       _text('download.resumeSelected', 'Resume selected downloads');
   String downloadSelectionCount(String count) =>
       _text('download.selectionCount', '{0} selected', [count]);
+  String get downloadAlreadyPending => _text(
+    'download.alreadyPending',
+    'These chapters are already in Downloads.',
+  );
+  String get downloadEligibleHint => _text(
+    'download.eligibleHint',
+    'Only linked chapters missing from this device can download. The queue skips chapters already pending.',
+  );
 }

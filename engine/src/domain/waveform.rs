@@ -3,7 +3,7 @@
 use super::speech_service::SpeechMetadata;
 
 pub(crate) const MAX_WAVE: usize = 6 * 1024 * 1024;
-const MAX_HEADER: usize = 64 * 1024 + 8;
+pub(crate) const MAX_HEADER: usize = 64 * 1024 + 8;
 const MAX_CHUNKS: usize = 64;
 
 pub fn validate(header: &[u8], size: u32) -> Result<(), String> {

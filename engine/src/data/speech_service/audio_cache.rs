@@ -6,22 +6,26 @@ use super::{
 };
 use crate::data::ownership;
 use crate::domain::hex_digest;
-use crate::domain::speech_service::{MAX_PASSAGE_UTF16, passage_ends};
+use crate::domain::speech_service::{MAX_PASSAGE_UTF16, SpeechCacheCoverage, passage_ends};
+use crate::domain::waveform;
 use sha2::{Digest, Sha256};
 use std::{
-    fs::{self, OpenOptions},
+    collections::BTreeMap,
+    fs::{self, File, OpenOptions},
     io::{ErrorKind, Read, Write},
     path::{Path, PathBuf},
     sync::Mutex,
+    time::UNIX_EPOCH,
 };
 
 const STORAGE: &str = "speech.storage";
+const STALE: &str = "speech.stale";
 const BUDGET: u32 = 256 * 1024 * 1024;
 const MAX_FILES: usize = 2048;
 const MAX_CLIPS: usize = 512;
 static GENERATION: Mutex<u64> = Mutex::new(0);
 
-fn directory(db: &str) -> Result<PathBuf, String> {
+fn location(db: &str) -> Result<PathBuf, String> {
     let path = Path::new(db);
     if !path.is_absolute()
         || !path
@@ -37,7 +41,22 @@ fn directory(db: &str) -> Result<PathBuf, String> {
         .canonicalize()
         .map_err(|_| STORAGE)?;
     let digest = Sha256::digest(name.as_bytes());
-    let dir = root.join(format!("speech-cache-v1-{}", hex_digest(&digest)));
+    Ok(root.join(format!("speech-cache-v1-{}", hex_digest(&digest))))
+}
+
+fn directory_exists(dir: &Path) -> Result<bool, String> {
+    match dir.symlink_metadata() {
+        Ok(meta) if meta.is_dir() && !ownership::link(&meta) => Ok(true),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
+        _ => Err(STORAGE.into()),
+    }
+}
+
+fn directory(db: &str) -> Result<PathBuf, String> {
+    let dir = location(db)?;
+    if directory_exists(&dir)? {
+        return Ok(dir);
+    }
     let builder = fs::DirBuilder::new();
     #[cfg(unix)]
     let builder = {
@@ -51,10 +70,7 @@ fn directory(db: &str) -> Result<PathBuf, String> {
     {
         return Err(STORAGE.into());
     }
-    if !dir
-        .symlink_metadata()
-        .is_ok_and(|m| m.is_dir() && !ownership::link(&m))
-    {
+    if !directory_exists(&dir)? {
         return Err(STORAGE.into());
     }
     Ok(dir)
@@ -98,11 +114,17 @@ pub fn cache_size(db: &str, clear: bool) -> Result<u32, String> {
     usage(&directory(db)?, clear).map(|(bytes, _)| bytes)
 }
 
+fn open_clip(path: &Path) -> Result<Option<File>, String> {
+    match ownership::open_single(path, OpenOptions::new().read(true)) {
+        Ok(file) => Ok(Some(file)),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        Err(_) => Err(STORAGE.into()),
+    }
+}
+
 fn read(path: &Path) -> Result<Option<Vec<u8>>, String> {
-    let file = match ownership::open_single(path, OpenOptions::new().read(true)) {
-        Ok(file) => file,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(_) => return Err(STORAGE.into()),
+    let Some(file) = open_clip(path)? else {
+        return Ok(None);
     };
     let mut bytes = Vec::new();
     file.take(MAX_WAVE as u64 + 1)
@@ -110,6 +132,132 @@ fn read(path: &Path) -> Result<Option<Vec<u8>>, String> {
         .map_err(|_| STORAGE)?;
     validate_payload(&bytes).map_err(|_| BAD_RESPONSE)?;
     Ok(Some(bytes))
+}
+
+fn voice_key(server: &SpeechServer) -> Result<Sha256, String> {
+    Ok(Sha256::new()
+        .chain_update(serde_json::to_vec(server).map_err(|_| REJECTED)?)
+        .chain_update([0]))
+}
+
+fn clip_key(voice: &Sha256, passage: &str) -> [u8; 32] {
+    voice.clone().chain_update(passage.as_bytes()).finalize().into()
+}
+
+fn clip_path(dir: &Path, key: &[u8; 32]) -> PathBuf {
+    dir.join(format!("{}.wav", hex_digest(key)))
+}
+
+fn file_stamp(file: &File) -> Result<(u64, u128), String> {
+    let meta = file.metadata().map_err(|_| STORAGE)?;
+    let modified = meta
+        .modified()
+        .map_err(|_| STORAGE)?
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| STORAGE)?;
+    Ok((meta.len(), modified.as_nanos()))
+}
+
+/// Inspect only the files named by the playback plan. No synthesis request,
+/// credential access or cache creation is needed, even for an offline miss.
+pub fn cache_chapter(
+    db: &str,
+    server: SpeechServer,
+    passage: String,
+    platform: String,
+    review: Option<String>,
+) -> Result<SpeechCacheCoverage, String> {
+    if review.as_ref().is_some_and(|id| {
+        id.len() != 64 || !id.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+    }) {
+        return Err(REJECTED.into());
+    }
+    let (text, plan) = planned_text(&passage, &platform)?;
+    let voice = voice_key(&super::validate(server)?)?;
+    let mut keys = BTreeMap::<[u8; 32], u32>::new();
+    for pair in plan.chunks_exact(2) {
+        let phrase = String::from_utf16(&text[pair[0] as usize..pair[1] as usize])
+            .map_err(|_| REJECTED)?;
+        validate_passage(&phrase)?;
+        *keys.entry(clip_key(&voice, &phrase)).or_default() += 1;
+    }
+    let dir = location(db)?;
+    let scope = voice
+        .chain_update(b"speech-cache-review.v1\0")
+        .chain_update(dir.as_os_str().as_encoded_bytes())
+        .chain_update([0])
+        .chain_update(platform.as_bytes())
+        .chain_update([0])
+        .chain_update(passage.as_bytes());
+    let scoped = |generation: u64| scope.clone().chain_update(generation.to_be_bytes());
+    let mut generation = GENERATION.lock().map_err(|_| STORAGE)?;
+    let mut digest = scoped(*generation);
+    let mut available = 0;
+    let mut bytes = 0u32;
+    let mut selected = Vec::new();
+    if directory_exists(&dir)? {
+        let mut buffer = vec![0; waveform::MAX_HEADER];
+        for (key, uses) in keys {
+            let path = clip_path(&dir, &key);
+            let Some(mut file) = open_clip(&path)? else {
+                continue;
+            };
+            let (size, modified) = file_stamp(&file)?;
+            if size > MAX_WAVE as u64 {
+                continue;
+            }
+            let header = &mut buffer[..(size as usize).min(waveform::MAX_HEADER)];
+            file.read_exact(header).map_err(|error| match error.kind() {
+                ErrorKind::UnexpectedEof => STALE,
+                _ => STORAGE,
+            })?;
+            // Damaged clips are misses. Explicit download already owns repair.
+            if waveform::validate(header, size as u32).is_err() {
+                continue;
+            }
+            available += uses;
+            bytes = bytes.checked_add(size as u32).filter(|n| *n <= BUDGET).ok_or(TOO_LARGE)?;
+            digest.update(key);
+            digest.update(size.to_be_bytes());
+            digest.update(modified.to_be_bytes());
+            digest.update(header);
+            if review.is_some() {
+                selected.push((key, (size, modified)));
+            }
+        }
+    }
+    let mut result = SpeechCacheCoverage {
+        clips: (plan.len() / 2) as u32,
+        available,
+        bytes,
+        revision: hex_digest(&digest.finalize()),
+    };
+    let Some(expected) = review else {
+        return Ok(result);
+    };
+    if expected != result.revision || location(db)? != dir {
+        return Err(STALE.into());
+    }
+    if selected.is_empty() {
+        return Ok(result);
+    }
+    if !directory_exists(&dir)? {
+        return Err(STALE.into());
+    }
+    // No earlier in-flight synthesis may publish after a reviewed removal.
+    *generation = generation.wrapping_add(1);
+    for (key, stamp) in selected {
+        let path = clip_path(&dir, &key);
+        let file = open_clip(&path)?.ok_or(STALE)?;
+        if file_stamp(&file)? != stamp {
+            return Err(STALE.into());
+        }
+        fs::remove_file(path).map_err(|_| STORAGE)?;
+    }
+    result.available = 0;
+    result.bytes = 0;
+    result.revision = hex_digest(&scoped(*generation).finalize());
+    Ok(result)
 }
 
 pub fn cache(
@@ -138,13 +286,9 @@ pub(super) fn cached(
 ) -> Result<Vec<u8>, String> {
     validate_passage(&passage)?;
     let server = super::validate(server)?;
-    let key = Sha256::new()
-        .chain_update(serde_json::to_vec(&server).map_err(|_| REJECTED)?)
-        .chain_update([0])
-        .chain_update(passage.as_bytes())
-        .finalize();
+    let key = clip_key(&voice_key(&server)?, &passage);
     let dir = directory(db)?;
-    let path = dir.join(format!("{}.wav", hex_digest(&key)));
+    let path = clip_path(&dir, &key);
     let generation = {
         let guard = GENERATION.lock().map_err(|_| STORAGE)?;
         match read(&path) {
@@ -180,6 +324,10 @@ pub(super) fn cached(
 /// Match each existing renderer's UTF-16 boundaries with merging disabled.
 /// Keep all paragraph starts independently playable after a manual seek.
 pub fn cache_plan(passage: &str, platform: &str) -> Result<Vec<u32>, String> {
+    planned_text(passage, platform).map(|(_, offsets)| offsets)
+}
+
+fn planned_text(passage: &str, platform: &str) -> Result<(Vec<u16>, Vec<u32>), String> {
     if passage.len() > 256 * 1024 {
         return Err(TOO_LARGE.into());
     }
@@ -245,5 +393,5 @@ pub fn cache_plan(passage: &str, platform: &str) -> Result<Vec<u32>, String> {
     if result.is_empty() {
         return Err(REJECTED.into());
     }
-    Ok(result)
+    Ok((text, result))
 }

@@ -77,6 +77,33 @@ abstract interface class SpeechCache {
   void cancel();
 }
 
+/// Local coverage for the same text, platform and voice used for narration.
+/// Repeated clips count once per playback position, but occupy storage once.
+final class ChapterAudioCoverage {
+  const ChapterAudioCoverage({
+    required this.clips,
+    required this.available,
+    required this.bytes,
+    required this.revision,
+  });
+
+  final int clips, available, bytes;
+  final String revision;
+
+  bool get complete => clips > 0 && available == clips;
+}
+
+abstract interface class ChapterSpeechCache {
+  /// With no [review], only inspect local audio. Pass the inspected revision
+  /// to remove the matching clips after confirmation.
+  /// Older servers without inspection return null for read-only requests.
+  Future<ChapterAudioCoverage?> chapter(
+    SpeechServer server,
+    String text, {
+    String? review,
+  });
+}
+
 enum SpeechIssue {
   endpoint,
   identifier,

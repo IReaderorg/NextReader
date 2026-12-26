@@ -1812,6 +1812,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SourcePreferences dco_decode_source_preferences(dynamic raw);
 
   @protected
+  SpeechCacheCoverage dco_decode_speech_cache_coverage(dynamic raw);
+
+  @protected
   SpeechMetadata dco_decode_speech_metadata(dynamic raw);
 
   @protected
@@ -4324,6 +4327,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SourcePreferences sse_decode_source_preferences(SseDeserializer deserializer);
+
+  @protected
+  SpeechCacheCoverage sse_decode_speech_cache_coverage(
+    SseDeserializer deserializer,
+  );
 
   @protected
   SpeechMetadata sse_decode_speech_metadata(SseDeserializer deserializer);
@@ -7553,6 +7561,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_source_preferences(
     SourcePreferences self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_speech_cache_coverage(
+    SpeechCacheCoverage self,
     SseSerializer serializer,
   );
 

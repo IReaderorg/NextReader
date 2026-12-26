@@ -270,5 +270,17 @@
     "es": "Selección de {0}",
     "fa": "{0} مورد انتخاب شد",
     "ar": "عدد العناصر المحددة {0}"
+  },
+  "download.alreadyPending": {
+    "en": "These chapters are already in Downloads.",
+    "es": "Estos capítulos ya están en Descargas.",
+    "fa": "این فصل‌ها از قبل در فهرست دانلودها هستند.",
+    "ar": "هذه الفصول موجودة في التنزيلات بالفعل."
+  },
+  "download.eligibleHint": {
+    "en": "Only linked chapters missing from this device can download. The queue skips chapters already pending.",
+    "es": "Solo se descargan los capítulos vinculados que faltan en este dispositivo. Se omiten los que ya están en cola.",
+    "fa": "فقط فصل‌های پیوندخورده‌ای که روی این دستگاه نیستند دانلود می‌شوند. فصل‌های در صف دوباره اضافه نمی‌شوند.",
+    "ar": "يقتصر التنزيل على الفصول المرتبطة غير الموجودة على هذا الجهاز. تُتخطى الفصول الموجودة في قائمة الانتظار."
   }
 }

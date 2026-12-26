@@ -45,6 +45,17 @@ pub struct SpeechMetadata {
     pub bytes: u32,
 }
 
+/// Clip counts follow playback positions. Repeated phrases share one file,
+/// so their storage is counted only once.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SpeechCacheCoverage {
+    pub clips: u32,
+    pub available: u32,
+    pub bytes: u32,
+    pub revision: String,
+}
+
 pub const MAX_PASSAGE_UTF16: usize = 320;
 pub(crate) const REJECTED: &str = "speech.rejected";
 pub(crate) const TOO_LARGE: &str = "speech.tooLarge";

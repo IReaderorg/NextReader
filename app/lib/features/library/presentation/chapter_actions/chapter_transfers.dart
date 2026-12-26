@@ -25,6 +25,8 @@ Future<List<int>?> chapterDownloads(
   List<ChapterInfo> rows, {
   int startIndex = 0,
   Set<int>? mapped,
+  Set<int>? pending,
+  bool Function()? stillCurrent,
 }) async {
   final strings = context.l10n;
   final start = startIndex.clamp(0, rows.length);
@@ -32,6 +34,7 @@ Future<List<int>?> chapterDownloads(
   final eligible = mapped == null
       ? null
       : transferTargets(rows, mapped, mapped, remove: false);
+  if (pending != null) eligible?.removeAll(pending);
   final unread = [
     for (final (i, row) in rows.indexed)
       if (!row.wasRead) i,
@@ -80,7 +83,9 @@ Future<List<int>?> chapterDownloads(
               const SizedBox(height: Space.sm),
               if (eligible != null)
                 Text(
-                  strings.bookFlowDownloadHint,
+                  pending == null
+                      ? strings.bookFlowDownloadHint
+                      : strings.downloadEligibleHint,
                   style: Theme.of(dialog).textTheme.bodyMedium,
                 ),
               if (remaining >= 1)
@@ -100,11 +105,13 @@ Future<List<int>?> chapterDownloads(
                 _Transfer.range,
                 Icons.linear_scale,
                 strings.downloadChapterRange,
+                count: eligible?.length,
               ),
               action(
                 _Transfer.next,
                 Icons.skip_next_outlined,
                 strings.downloadNextChapters,
+                count: eligible?.length,
               ),
               action(
                 _Transfer.all,
@@ -119,15 +126,8 @@ Future<List<int>?> chapterDownloads(
       },
     ),
   );
-  if (!context.mounted || picked == null) return null;
-  if (picked == _Transfer.next1) {
-    return nextChapterIndices(rows, startIndex: start, count: 1);
-  }
-  if (picked == _Transfer.next5) {
-    return nextChapterIndices(rows, startIndex: start, count: 5);
-  }
-  if (picked == _Transfer.next10) {
-    return nextChapterIndices(rows, startIndex: start, count: 10);
+  if (!context.mounted || picked == null || stillCurrent?.call() == false) {
+    return null;
   }
   if (picked == _Transfer.next || picked == _Transfer.range) {
     return chooseChapterRange(
@@ -138,9 +138,19 @@ Future<List<int>?> chapterDownloads(
       eligible: eligible,
     );
   }
-  if (picked == _Transfer.unread) return unread;
-  return List.generate(rows.length, (i) => i, growable: false);
+  final indices = switch (picked) {
+    _Transfer.next1 => nextChapterIndices(rows, startIndex: start, count: 1),
+    _Transfer.next5 => nextChapterIndices(rows, startIndex: start, count: 5),
+    _Transfer.next10 => nextChapterIndices(rows, startIndex: start, count: 10),
+    _Transfer.unread => unread,
+    _ => List.generate(rows.length, (i) => i, growable: false),
+  };
+  return _selected(indices, eligible);
 }
+
+List<int> _selected(List<int> range, Set<int>? eligible) => eligible == null
+    ? range
+    : range.where(eligible.contains).toList(growable: false);
 
 Future<List<int>?> chooseChapterRange(
   BuildContext context,
@@ -191,11 +201,8 @@ class _RangeState extends State<_Range> {
         : range.where(eligible.contains).length;
 
     void submit() {
-      final selection = currentRange();
-      if (selection.isEmpty ||
-          eligible != null && !selection.any(eligible.contains)) {
-        return;
-      }
+      final selection = _selected(currentRange(), eligible);
+      if (selection.isEmpty) return;
       Navigator.pop(context, selection);
     }
 

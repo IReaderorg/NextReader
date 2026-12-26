@@ -24,6 +24,13 @@ pub(super) fn dispatch(
             approved()?,
             get("requestId")?,
         )?)),
+        "speech_cache_chapter" => encode(api::speech_cache_chapter(
+            state.db_path(),
+            server()?,
+            get("passage")?,
+            get("platform")?,
+            opt_string(params, "review").map_err(|_| REJECTED)?,
+        )?),
         "speech_cache_size" => encode(api::speech_cache_size(
             state.db_path(),
             bool_of(params, "clear").map_err(|_| REJECTED)?,
