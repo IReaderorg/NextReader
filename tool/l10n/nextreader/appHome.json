@@ -67,10 +67,10 @@
     "ar": "الملخص"
   },
   "appHome.importFailed": {
-    "en": "Couldn’t import this book. Choose an EPUB, CBZ, UTF-8 text file or supported PDF.",
-    "es": "No se pudo importar el libro. Elige un EPUB, CBZ, texto UTF-8 o PDF compatible.",
-    "fa": "ورود کتاب ممکن نشد. یک فایل EPUB، ‏CBZ، متن UTF-8 یا PDF پشتیبانی‌شده انتخاب کنید.",
-    "ar": "تعذّر استيراد الكتاب. اختر ملف EPUB أو CBZ أو نص UTF-8 أو ملف PDF مدعومًا."
+    "en": "Couldn’t import this book. Choose an EPUB, CBZ, supported PDF, or UTF-8 or BOM-marked UTF-16 text file.",
+    "es": "No se pudo importar el libro. Elige un EPUB, CBZ, PDF compatible o texto en UTF-8 o UTF-16 con marca de orden de bytes.",
+    "fa": "ورود کتاب ممکن نشد. یک فایل EPUB، ‏CBZ، ‏PDF پشتیبانی‌شده یا متن UTF-8 یا UTF-16 با نشان ترتیب بایت انتخاب کنید.",
+    "ar": "تعذّر استيراد الكتاب. اختر ملف EPUB أو CBZ أو PDF مدعومًا أو نصًا بترميز UTF-8 أو UTF-16 مع علامة ترتيب البايتات."
   },
   "appHome.ctrl": {
     "en": "Ctrl+{0}",

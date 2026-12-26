@@ -288,7 +288,11 @@ fn read_parts(
             &bytes, title, legacy.map(|old| &mut old.comic_digest),
         );
     }
-    let text = String::from_utf8(bytes).map_err(|_| "Please use a UTF-8 text file.")?;
+    let text = decode_text(bytes, limit as usize).map_err(|error| match error {
+        DecodeError::Limit => "Book exceeds the import limit.",
+        DecodeError::Encoding => "Please use a UTF-8 text file.",
+        DecodeError::Incomplete | DecodeError::Surrogate => "Invalid UTF-16 text file.",
+    })?;
     if text.contains('\0') {
         return Err("Cannot read binary files as text.".into());
     }
@@ -350,6 +354,45 @@ fn read_parts(
         false,
         ImportedBookDetails::default(),
     ))
+}
+
+pub(super) enum DecodeError {
+    Encoding,
+    Incomplete,
+    Surrogate,
+    Limit,
+}
+
+/// Text books and EPUB entries share the same strict decoder. Without an
+/// explicit byte order mark the original UTF-8 bytes stay in their allocation.
+pub(super) fn decode_text(raw: Vec<u8>, limit: usize) -> Result<String, DecodeError> {
+    if raw.len() > limit {
+        return Err(DecodeError::Limit);
+    }
+    let order = match raw.as_slice() {
+        [0xff, 0xfe, ..] => u16::from_le_bytes,
+        [0xfe, 0xff, ..] => u16::from_be_bytes,
+        _ => return String::from_utf8(raw).map_err(|_| DecodeError::Encoding),
+    };
+    let (pairs, remainder) = raw[2..].as_chunks::<2>();
+    if !remainder.is_empty() {
+        return Err(DecodeError::Incomplete);
+    }
+    let mut decoded = String::with_capacity(pairs.len());
+    for scalar in char::decode_utf16(pairs.iter().copied().map(order)) {
+        let scalar = scalar.map_err(|_| DecodeError::Surrogate)?;
+        let next = decoded.len() + scalar.len_utf8();
+        if next > limit {
+            return Err(DecodeError::Limit);
+        }
+        if next > decoded.capacity() {
+            // Avoid an automatic doubling past the owner's byte budget.
+            let more = decoded.len().max(4096).min(limit - decoded.len());
+            decoded.try_reserve_exact(more).map_err(|_| DecodeError::Limit)?;
+        }
+        decoded.push(scalar);
+    }
+    Ok(decoded)
 }
 
 pub(super) fn read_book(file: File, limit: u64) -> Result<Vec<u8>, String> {

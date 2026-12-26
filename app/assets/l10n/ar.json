@@ -618,7 +618,7 @@
   },
   "appHome.imported": "أصبح «{0}» ({1}) في مكتبتك.",
   "appHome.summary": "الملخص",
-  "appHome.importFailed": "تعذّر استيراد الكتاب. اختر ملف EPUB أو CBZ أو نص UTF-8 أو ملف PDF مدعومًا.",
+  "appHome.importFailed": "تعذّر استيراد الكتاب. اختر ملف EPUB أو CBZ أو PDF مدعومًا أو نصًا بترميز UTF-8 أو UTF-16 مع علامة ترتيب البايتات.",
   "appHome.ctrl": "Ctrl+{0}",
   "appHome.navigate": "التنقل",
   "appHome.tools": "الأدوات",

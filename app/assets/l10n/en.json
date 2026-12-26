@@ -616,7 +616,7 @@
   },
   "appHome.imported": "“{0}” ({1}) is in your library.",
   "appHome.summary": "Summary",
-  "appHome.importFailed": "Couldn’t import this book. Choose an EPUB, CBZ, UTF-8 text file or supported PDF.",
+  "appHome.importFailed": "Couldn’t import this book. Choose an EPUB, CBZ, supported PDF, or UTF-8 or BOM-marked UTF-16 text file.",
   "appHome.ctrl": "Ctrl+{0}",
   "appHome.navigate": "Navigate",
   "appHome.tools": "Tools",

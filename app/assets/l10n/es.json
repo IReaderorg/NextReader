@@ -616,7 +616,7 @@
   },
   "appHome.imported": "«{0}» ({1}) está en tu biblioteca.",
   "appHome.summary": "Resumen",
-  "appHome.importFailed": "No se pudo importar el libro. Elige un EPUB, CBZ, texto UTF-8 o PDF compatible.",
+  "appHome.importFailed": "No se pudo importar el libro. Elige un EPUB, CBZ, PDF compatible o texto en UTF-8 o UTF-16 con marca de orden de bytes.",
   "appHome.ctrl": "Ctrl+{0}",
   "appHome.navigate": "Navegar",
   "appHome.tools": "Herramientas",

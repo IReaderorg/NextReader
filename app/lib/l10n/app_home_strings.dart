@@ -25,7 +25,7 @@ extension AppHomeStrings on AppStrings {
   String get appHomeSummary => _text('appHome.summary', 'Summary');
   String get appHomeImportFailed => _text(
     'appHome.importFailed',
-    'Couldn’t import this book. Choose an EPUB, CBZ, UTF-8 text file or supported PDF.',
+    'Couldn’t import this book. Choose an EPUB, CBZ, supported PDF, or UTF-8 or BOM-marked UTF-16 text file.',
   );
   String appHomeCtrl(String key) => _text('appHome.ctrl', 'Ctrl+{0}', [key]);
   String get appHomeNavigate => _text('appHome.navigate', 'Navigate');

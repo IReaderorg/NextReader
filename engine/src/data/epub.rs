@@ -89,27 +89,19 @@ impl<'a> Archive<'a> {
 
     fn text(&mut self, name: &str, limit: usize) -> Result<String, String> {
         let raw = self.read(name, limit)?;
-        let order = match raw.as_slice() {
-            [0xff, 0xfe, ..] => u16::from_le_bytes,
-            [0xfe, 0xff, ..] => u16::from_be_bytes,
-            _ => return String::from_utf8(raw).map_err(|_| "Unsupported EPUB encoding".into()),
-        };
-        let (pairs, remainder) = raw[2..].as_chunks::<2>();
-        if !remainder.is_empty() {
-            return Err("Truncated UTF-16 in EPUB".into());
-        }
-        let limit = limit.min(raw.len() + self.remaining);
-        let mut decoded = String::with_capacity(raw.len());
-        for scalar in char::decode_utf16(pairs.iter().copied().map(order)) {
-            let scalar = scalar.map_err(|_| "Invalid UTF-16 in EPUB")?;
-            if decoded.len() + scalar.len_utf8() > limit {
-                return Err("EPUB expansion limit exceeded".into());
+        use super::local::{DecodeError, decode_text};
+        let size = raw.len();
+        let decoded = decode_text(raw, limit.min(size + self.remaining)).map_err(|error| {
+            match error {
+                DecodeError::Encoding => "Unsupported EPUB encoding",
+                DecodeError::Incomplete => "Truncated UTF-16 in EPUB",
+                DecodeError::Surrogate => "Invalid UTF-16 in EPUB",
+                DecodeError::Limit => "EPUB expansion limit exceeded",
             }
-            decoded.push(scalar);
-        }
+        })?;
         self.remaining = self
             .remaining
-            .checked_sub(decoded.len().saturating_sub(raw.len()))
+            .checked_sub(decoded.len().saturating_sub(size))
             .ok_or("Expanded EPUB too large")?;
         Ok(decoded)
     }

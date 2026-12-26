@@ -615,7 +615,7 @@
   },
   "appHome.imported": "«{0}» ({1}) در کتابخانهٔ شماست.",
   "appHome.summary": "خلاصه",
-  "appHome.importFailed": "ورود کتاب ممکن نشد. یک فایل EPUB، ‏CBZ، متن UTF-8 یا PDF پشتیبانی‌شده انتخاب کنید.",
+  "appHome.importFailed": "ورود کتاب ممکن نشد. یک فایل EPUB، ‏CBZ، ‏PDF پشتیبانی‌شده یا متن UTF-8 یا UTF-16 با نشان ترتیب بایت انتخاب کنید.",
   "appHome.ctrl": "Ctrl+{0}",
   "appHome.navigate": "پیمایش",
   "appHome.tools": "ابزارها",
