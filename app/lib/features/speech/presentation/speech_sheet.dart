@@ -473,7 +473,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     if (!_present || _cancelledStart || device is! LocalSpeechQueue ||
         identical(initial, const SpeechState()) ||
         initial.phase != SpeechPhase.idle || initial.chapterId != null ||
-        initial.title.isNotEmpty || initial.online || initial.hasPosition ||
+        initial.title.isNotEmpty || initial.online || device is! BookListeningPositions ||
         initial.progress != 0 || (initial.offset ?? 0) != 0 ||
         initial.sleepDeadline != null || initial.error != null ||
         initial.serverIssue != null) return;
@@ -495,11 +495,16 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
           (live != null && !live.online && live.playWhenReady &&
               live.chapterId == chapter.id);
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!allowed() || _busy || revision != _cacheRevision.value ||
-          !identical(_latest, initial) || !identical(device.latestSpeech, initial) ||
-          _controls.sequence.latest != null || _controls.action != SpeechAction.start ||
-          chapter.text.length > 2000000 || _controls.passages.first == null) return;
+    bool fresh() => allowed() && !_busy && revision == _cacheRevision.value &&
+        identical(_latest, initial) && identical(device.latestSpeech, initial) &&
+        _controls.sequence.latest == null && _controls.action == SpeechAction.start;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!fresh() || chapter.text.length > 2000000) return;
+      // A global bookmark flag would block unrelated books. Ask the native
+      // owner with this book's opaque scope, never the passage or raw title.
+      if (await device.hasBookPosition(chapter) || !mounted || !fresh()) return;
+      if (_controls.passages.first == null) return;
       unawaited(_run(() => _controls.toggle(permitted: allowed)));
     });
   }

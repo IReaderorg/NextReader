@@ -6,6 +6,7 @@ import java.security.MessageDigest
  * digests and UTF-16 offsets. Never persist chapter identifiers or names. */
 internal class ListeningPositions {
     private val entries = linkedMapOf<String, PlaybackSession.Bookmark>()
+    private var incomplete = false
     val any get() = entries.isNotEmpty()
 
     fun get(book: String) = entries[book]
@@ -16,6 +17,10 @@ internal class ListeningPositions {
     }
 
     fun hasPrevious(book: String) = digest(book) && entries.containsKey(book)
+
+    // An automatic start is safe only when every position can be attributed.
+    fun hasBookPosition(book: String) = !digest(book) || incomplete ||
+        "" in entries || book in entries || (any && currentBook(book) in entries)
 
     // Explicit, read-only recovery of a book-scoped v2 position. The engine
     // still has to identify the heading in the current library snapshot.
@@ -69,14 +74,23 @@ internal class ListeningPositions {
 
         fun decode(value: String): ListeningPositions {
             val result = ListeningPositions()
-            if (value.length > 10_240) return result
-            for (line in value.lineSequence().take(LIMIT)) {
+            if (value.isEmpty()) return result
+            if (value.length > 10_240) {
+                result.incomplete = true
+                return result
+            }
+            var rows = 0
+            for (line in value.lineSequence()) {
+                rows++
+                if (rows > LIMIT) break
                 val parts = line.split(' ', limit = 4)
                 if (parts.size != 3) continue
                 val book = if (parts[0] == "-") "" else parts[0]
                 val offset = parts[2].toIntOrNull() ?: continue
                 result.save(book, PlaybackSession.Bookmark(parts[1], offset))
             }
+            // Tolerant recovery still keeps usable entries for explicit resume.
+            result.incomplete = result.entries.size != rows
             return result
         }
     }

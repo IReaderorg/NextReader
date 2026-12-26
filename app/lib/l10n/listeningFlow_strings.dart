@@ -346,7 +346,7 @@ extension ListeningFlowStrings on AppStrings {
       _text('listeningFlow.autoPlay', 'Play when opening the player');
   String get listeningAutoPlayHint => _text(
     'listeningFlow.autoPlayHint',
-    'Start when you tap Listen in the reader, only with an offline device voice and no saved listening position. Off in incognito.',
+    'Start with an offline device voice when you tap Listen in the reader. Saved positions for this book and incognito mode keep playback manual.',
   );
   String get listeningFlowReturnToSpeech =>
       _text('listeningFlow.returnToSpeech', 'Return to spoken text');

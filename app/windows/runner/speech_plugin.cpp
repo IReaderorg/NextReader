@@ -132,11 +132,15 @@ SpeechPlugin::SpeechPlugin(HWND window, flutter::BinaryMessenger* messenger, boo
                 {Value("engines"), Value(Map{{Value("windows"), Value("Windows")}})},
                 {Value("engine"), Value("windows")},
                 {Value("voices"), Value(std::move(voices))}}));
-          } else if (call.method_name() == "hasPreviousPosition" ||
+          } else if (call.method_name() == "hasBookPosition" ||
+                     call.method_name() == "hasPreviousPosition" ||
                      call.method_name() == "previousPosition") {
             const auto* args = call.arguments() ? std::get_if<Map>(call.arguments()) : nullptr;
             if (!args) throw std::invalid_argument("Expected speech arguments.");
-            if (call.method_name() == "hasPreviousPosition") {
+            if (call.method_name() == "hasBookPosition") {
+              if (args->size() != 1) throw std::invalid_argument("Expected only the book scope.");
+              result->Success(Value(engine_.HasBookPosition(Required(*args, "book"))));
+            } else if (call.method_name() == "hasPreviousPosition") {
               result->Success(Value(engine_.HasPreviousPosition(Required(*args, "book"))));
             } else {
               const auto at = engine_.PreviousPosition(Chapter(*args));
@@ -169,7 +173,9 @@ SpeechPlugin::SpeechPlugin(HWND window, flutter::BinaryMessenger* messenger, boo
         } catch (const std::runtime_error& error) {
           result->Error("speech_storage", error.what());
         } catch (...) {
-          if (call.method_name() != "voiceCatalog") engine_.Control(SpeechCommand::stop);
+          if (call.method_name() != "voiceCatalog" && call.method_name() != "hasBookPosition") {
+            engine_.Control(SpeechCommand::stop);
+          }
           result->Error("speech_unavailable",
                         "Windows speech is unavailable. Check your installed voices.");
         }

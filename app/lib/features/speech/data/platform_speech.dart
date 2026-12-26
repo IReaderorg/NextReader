@@ -14,7 +14,8 @@ import 'speech_backend_interface.dart';
 import 'speech_bridge.dart';
 
 final class PlatformSpeech
-    implements SpeechBackend, OlderListeningPositions, LocalSpeechQueue, VoiceAudition {
+    implements SpeechBackend, OlderListeningPositions, BookListeningPositions,
+        LocalSpeechQueue, VoiceAudition {
   PlatformSpeech({this.servers, this.mergeLimit});
   final int Function(bool remote)? mergeLimit;
   final ServerSession? servers;
@@ -87,6 +88,22 @@ final class PlatformSpeech
         'slot': _scope('v3:$id:$index:${chapter.title}'),
     },
   };
+
+  @override
+  Future<bool> hasBookPosition(Narration chapter) async {
+    if (!chapter.scoped || chapter.server != null || servers?.active != null) {
+      return true;
+    }
+    try {
+      return await _channel.invokeMethod<bool>('hasBookPosition', {
+            'book': _scope('v1:${chapter.bookId}'),
+          }) != false;
+    } on MissingPluginException {
+      return true;
+    } on PlatformException {
+      return true;
+    }
+  }
 
   @override
   Future<bool> hasPreviousPosition(Narration chapter) async {

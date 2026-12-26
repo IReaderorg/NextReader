@@ -594,10 +594,10 @@
     "ar": "بدء التشغيل عند فتح المشغّل"
   },
   "listeningFlow.autoPlayHint": {
-    "en": "Start when you tap Listen in the reader, only with an offline device voice and no saved listening position. Off in incognito.",
-    "es": "La reproducción empieza al tocar Escuchar en el lector, solo si usas una voz sin conexión del dispositivo y no hay una posición guardada. Se desactiva en modo incógnito.",
-    "fa": "با زدن «گوش دادن» در کتاب‌خوان، پخش فقط زمانی شروع می‌شود که از صدای آفلاین دستگاه استفاده کنید و موقعیت پخش ذخیره نشده باشد. در حالت ناشناس غیرفعال است.",
-    "ar": "يبدأ التشغيل عند الضغط على «استماع» في القارئ، فقط عند استخدام صوت من الجهاز يعمل دون اتصال وعدم وجود موضع استماع محفوظ. هذا الخيار معطّل في وضع التصفح المتخفي."
+    "en": "Start with an offline device voice when you tap Listen in the reader. Saved positions for this book and incognito mode keep playback manual.",
+    "es": "Al tocar Escuchar en el lector, usa una voz del dispositivo sin conexión. Si hay una posición guardada para el libro o estás en modo incógnito, pulsa Reproducir.",
+    "fa": "با زدن «گوش دادن» در کتاب‌خوان، پخش با صدای آفلاین دستگاه شروع می‌شود. در حالت ناشناس یا با موقعیت ذخیره‌شده برای این کتاب، پخش را خودتان شروع کنید.",
+    "ar": "يبدأ التشغيل بصوت من الجهاز دون اتصال عند الضغط على «استماع» في القارئ. ابدأ التشغيل يدويًا عند وجود موضع محفوظ لهذا الكتاب أو عند التصفح المتخفي."
   },
   "listeningFlow.returnToSpeech": {
     "en": "Return to spoken text",

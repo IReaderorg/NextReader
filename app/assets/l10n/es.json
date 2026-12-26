@@ -2454,7 +2454,7 @@
   "listeningFlow.repeatHint": "Elige un punto final al menos un segundo después del inicio y antes de que termine la reproducción.",
   "listeningFlow.repeatActive": "Repitiendo el fragmento",
   "listeningFlow.autoPlay": "Reproducir al abrir el reproductor",
-  "listeningFlow.autoPlayHint": "La reproducción empieza al tocar Escuchar en el lector, solo si usas una voz sin conexión del dispositivo y no hay una posición guardada. Se desactiva en modo incógnito.",
+  "listeningFlow.autoPlayHint": "Al tocar Escuchar en el lector, usa una voz del dispositivo sin conexión. Si hay una posición guardada para el libro o estás en modo incógnito, pulsa Reproducir.",
   "listeningFlow.returnToSpeech": "Volver al texto en lectura",
   "localIssues.title": "Recuento local de problemas",
   "localIssues.hint": "Cuenta los errores de la aplicación y los avisos de memoria en este perfil. Algunos fallos pasan inadvertidos. No se incluyen los cierres causados por el sistema operativo.",

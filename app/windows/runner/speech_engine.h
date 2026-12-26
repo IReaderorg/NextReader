@@ -81,6 +81,7 @@ class SpeechEngine {
   void CancelVoicePreview(const std::string& request) noexcept;
   void Listen();
   void ClearResume();
+  bool HasBookPosition(const std::string& book) const;
   bool HasPreviousPosition(const std::string& book) const;
   int PreviousPosition(const SpeechChapter& chapter) const;
   void SetRenderer(SpeechRenderer renderer);

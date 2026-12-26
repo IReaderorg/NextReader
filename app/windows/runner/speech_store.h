@@ -48,6 +48,7 @@ class SpeechStore {
   ~SpeechStore();
 
   const SpeechSettings& Current() const { return current_; }
+  bool HasBookPosition(const std::string& book) const;
   void Save(SpeechSettings settings);
   bool ClearPosition();
 
@@ -56,7 +57,8 @@ class SpeechStore {
 
   const std::filesystem::path file_;
   SpeechSettings current_;
-  std::mutex mutex_;
+  bool loaded_ = false;
+  mutable std::mutex mutex_;
   std::condition_variable changed_;
   std::optional<SpeechSettings> pending_;
   bool busy_ = false;

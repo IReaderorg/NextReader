@@ -2454,7 +2454,7 @@
   "listeningFlow.repeatHint": "Choose an end at least one second after the start, before playback ends.",
   "listeningFlow.repeatActive": "Repeating section",
   "listeningFlow.autoPlay": "Play when opening the player",
-  "listeningFlow.autoPlayHint": "Start when you tap Listen in the reader, only with an offline device voice and no saved listening position. Off in incognito.",
+  "listeningFlow.autoPlayHint": "Start with an offline device voice when you tap Listen in the reader. Saved positions for this book and incognito mode keep playback manual.",
   "listeningFlow.returnToSpeech": "Return to spoken text",
   "localIssues.title": "Local issue counts",
   "localIssues.hint": "Count app errors and memory warnings in this profile. Some crashes go undetected. Exits caused by the operating system are excluded.",

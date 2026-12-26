@@ -160,6 +160,11 @@ class SpeechEngine::Impl {
     Publish();
   }
 
+  bool HasBookPosition(const std::string& book) const {
+    // A query before initialization must not create a voice or publish state.
+    return !store_ || store_->HasBookPosition(book);
+  }
+
   bool HasPreviousPosition(const std::string& book) const {
     return store_ && store_->Current().HasPrevious(book);
   }
@@ -772,6 +777,9 @@ void SpeechEngine::CancelVoicePreview(const std::string& request) noexcept {
 void SpeechEngine::Listen() { impl_->Listen(); }
 void SpeechEngine::SetRenderer(SpeechRenderer renderer) { impl_->SetRenderer(std::move(renderer)); }
 void SpeechEngine::ClearResume() { impl_->ClearResume(); }
+bool SpeechEngine::HasBookPosition(const std::string& book) const {
+  return impl_->HasBookPosition(book);
+}
 bool SpeechEngine::HasPreviousPosition(const std::string& book) const {
   return impl_->HasPreviousPosition(book);
 }

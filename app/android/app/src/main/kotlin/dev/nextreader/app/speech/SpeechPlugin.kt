@@ -22,6 +22,7 @@ internal object SpeechHost {
     var preview: VoicePreview? = null
     var options = SpeechOptions()
     private var positions = ListeningPositions()
+    private var positionsReady = false
     private var legacy: PlaybackSession.Bookmark? = null
     val hasPosition get() = positions.any || legacy != null
     var error: String? = null
@@ -54,18 +55,25 @@ internal object SpeechHost {
     }
 
     fun restore(prefs: SharedPreferences) {
+        positionsReady = false
         val saved = prefs.all
-        positions = ListeningPositions.decode(saved["positions.v2"] as? String ?: "")
+        val encoded = saved["positions.v2"]
+        positions = ListeningPositions.decode(encoded as? String ?: "")
         val chapter = saved["lastChapter"] as? String
         val offset = saved["lastOffset"] as? Int
         legacy = if (chapter != null && chapter.length <= 64 && offset != null && offset in 1 until 2_000_000) {
             PlaybackSession.Bookmark(chapter, offset)
         } else null
+        positionsReady = ("positions.v2" !in saved || encoded is String) &&
+            (legacy != null || ("lastChapter" !in saved && "lastOffset" !in saved))
     }
 
     fun saved(chapter: Chapter) = positions.saved(chapter, legacy)
 
     fun hasPrevious(book: String) = positions.hasPrevious(book)
+
+    fun hasBookPosition(book: String) =
+        !positionsReady || legacy != null || positions.hasBookPosition(book)
 
     fun previous(chapter: Chapter) = positions.previous(chapter)
 
@@ -81,9 +89,11 @@ internal object SpeechHost {
     }
 
     fun erasePosition(prefs: SharedPreferences) {
+        positionsReady = false
         positions = ListeningPositions()
         legacy = null
         prefs.edit().remove("lastChapter").remove("lastOffset").remove("positions.v2").apply()
+        positionsReady = true
     }
 
     fun publish() {
@@ -191,6 +201,10 @@ internal class SpeechPlugin : FlutterPlugin, ActivityAware, EventChannel.StreamH
             val args = call.arguments as? Map<*, *> ?: emptyMap<String, Any>()
             val service = SpeechHost.service
             when (call.method) {
+                "hasBookPosition" -> return result.success(
+                    SpeechHost.synthesis !== commands || args.size != 1 ||
+                        SpeechHost.hasBookPosition((args["book"] as? String).orEmpty())
+                )
                 "hasPreviousPosition" -> return result.success(
                     SpeechHost.hasPrevious(requireNotNull(args["book"] as? String))
                 )

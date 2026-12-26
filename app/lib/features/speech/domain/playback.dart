@@ -22,6 +22,12 @@ abstract interface class LocalSpeechQueue implements SpeechRepository {
   Future<bool> enqueueLocal(String afterId, Narration? chapter);
 }
 
+/// A device can answer this without loading or sending a chapter. Unavailable
+/// state and unscoped legacy positions must not authorize automatic playback.
+abstract interface class BookListeningPositions {
+  Future<bool> hasBookPosition(Narration chapter);
+}
+
 typedef OlderListeningPosition = ({int offset, bool ambiguous});
 
 /// Device-local, read-only recovery. Browsers have no native listening store.

@@ -8,6 +8,8 @@
 #include <cmath>
 #include <fstream>
 #include <sstream>
+#include <stdexcept>
+#include <system_error>
 #include <utility>
 
 namespace nextreader {
@@ -18,6 +20,10 @@ constexpr size_t kBooks = 64;
 
 bool Digest(const std::string& value) {
   return value.size() == 64 && value.find_first_not_of("0123456789abcdef") == std::string::npos;
+}
+
+std::string ScopedBook(const std::string& book) {
+  return ChapterKey("nextreader:speech:v3", book);
 }
 
 bool Valid(const SpeechSettings& settings) {
@@ -38,12 +44,21 @@ bool Valid(const SpeechSettings& settings) {
           Digest(key));
 }
 
-SpeechSettings Read(const fs::path& file) {
+std::optional<SpeechSettings> Read(const fs::path& file) {
   if (file.empty()) return {};
   std::ifstream input(file, std::ios::binary);
+  if (!input) {
+    // A first run has no file. An unreadable file may contain a saved position.
+    std::error_code error;
+    const auto status = fs::symlink_status(file, error);
+    if (status.type() == fs::file_type::not_found &&
+        (!error || error == std::errc::no_such_file_or_directory)) return SpeechSettings{};
+    return {};
+  }
   std::array<char, kMaxFile + 1> buffer{};
   input.read(buffer.data(), buffer.size());
-  if (!input.eof() || input.gcount() <= 0 || input.gcount() > static_cast<int>(kMaxFile)) return {};
+  if (input.bad() || !input.eof() || input.gcount() <= 0 ||
+      input.gcount() > static_cast<int>(kMaxFile)) return {};
   std::istringstream data(std::string(buffer.data(), static_cast<size_t>(input.gcount())));
   SpeechSettings settings;
   int version, speed, pitch;
@@ -61,7 +76,8 @@ SpeechSettings Read(const fs::path& file) {
   }
   settings.rate = speed / 1000.;
   settings.pitch = pitch / 1000.;
-  return Valid(settings) ? settings : SpeechSettings{};
+  if (!Valid(settings)) return {};
+  return settings;
 }
 
 bool Write(const fs::path& file, const SpeechSettings& settings) {
@@ -121,7 +137,7 @@ int SpeechSettings::Previous(const std::string& book, const std::string& key) co
 int SpeechSettings::Resume(const std::string& book, const std::string& key, bool scoped) const {
   if (key.empty()) return 0;
   if (scoped) {
-    return Digest(book) ? Previous(ChapterKey("nextreader:speech:v3", book), key) : 0;
+    return Digest(book) ? Previous(ScopedBook(book), key) : 0;
   }
   if (HasPrevious(book)) return Previous(book, key);
   return key == chapter ? offset : 0;  // Legacy single-position file.
@@ -129,7 +145,7 @@ int SpeechSettings::Resume(const std::string& book, const std::string& key, bool
 
 void SpeechSettings::Mark(const std::string& book, const std::string& key, int at, bool scoped) {
   if ((!book.empty() && !Digest(book)) || !Digest(key) || at < 0 || at >= 2000000) return;
-  const auto scope = scoped ? ChapterKey("nextreader:speech:v3", book) : book;
+  const auto scope = scoped ? ScopedBook(book) : book;
   if (scoped) {
     if (book.empty() || scope.empty()) return;
   } else {
@@ -162,7 +178,23 @@ fs::path SpeechStore::LocalFile() {
   return folder / L"dev.nextreader" / L"NextReader" / L"narration.v1";
 }
 
-SpeechStore::SpeechStore(fs::path file) : file_(std::move(file)), current_(Read(file_)) {}
+SpeechStore::SpeechStore(fs::path file) : file_(std::move(file)) {
+  if (auto saved = Read(file_)) {
+    current_ = std::move(*saved);
+    loaded_ = true;
+  }
+}
+
+bool SpeechStore::HasBookPosition(const std::string& book) const {
+  if (!Digest(book)) throw std::invalid_argument("Invalid book scope.");
+  // The legacy single chapter has no book identifier. Only a known, empty
+  // position for this book can permit a foreground start.
+  if (!loaded_ || !current_.chapter.empty() || current_.HasPrevious(book)) return true;
+  const auto scope = ScopedBook(book);
+  if (scope.empty() || current_.HasPrevious(scope)) return true;
+  std::lock_guard lock(mutex_);
+  return closing_ || !success_;
+}
 
 SpeechStore::~SpeechStore() {
   if (!writer_.joinable()) return;
