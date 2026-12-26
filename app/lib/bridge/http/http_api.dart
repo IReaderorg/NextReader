@@ -794,6 +794,24 @@ Future<List<RuleBook>> readingRuleBooks({
   RuleBook.fromJson,
 );
 
+Future<List<RuleChange>> readingRuleChanges({
+  required String before,
+  required String after,
+}) async {
+  try {
+    return _many(
+      await httpApiClient.call('reading_rule_changes', {
+        'before': before,
+        'after': after,
+      }),
+      RuleChange.fromJson,
+    );
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'reading_rule_changes'") rethrow;
+    throw const RpcFailure('rules.unsupported');
+  }
+}
+
 Future<String> readingRulePreview({
   required TextRule entry,
   required String text,

@@ -26,6 +26,9 @@ pub(crate) struct PreviewArgs {
     /// Require the settings revision shown by rules list.
     #[arg(long, value_parser = clap::value_parser!(i64).range(0..))]
     revision: Option<i64>,
+    /// Report one-based line numbers and UTF-8 byte counts for up to 128 changed blocks.
+    #[arg(long)]
+    changes: bool,
     /// Explicitly save the transformed text to a new .txt file.
     #[arg(long, short = 'o')]
     output: Option<PathBuf>,
@@ -87,14 +90,32 @@ pub(super) fn run(ctx: &Context, args: PreviewArgs, glossary: bool) -> CliResult
     )
     .map_err(super::rule_error)?;
     ctx.check()?;
+    let mut report = json!({
+        "bookId":args.book, "revision":revision, "glossary":glossary,
+        "inputBytes":text.len(), "outputBytes":result.len(), "changed":text != result,
+        "written":args.output.is_some() && !ctx.dry_run, "dryRun":ctx.dry_run,
+    });
+    if args.changes {
+        let changes = api::reading_rule_changes(text, result.clone()).map_err(super::rule_error)?;
+        report["changes"] = Value::Array(
+            changes
+                .into_iter()
+                .map(|block| {
+                    json!({
+                        "beforeLine": block.before_line,
+                        "afterLine": block.after_line,
+                        "beforeBytes": block.before.len(),
+                        "afterBytes": block.after.len(),
+                    })
+                })
+                .collect(),
+        );
+        ctx.check()?;
+    }
     if let Some(path) = &args.output
         && !ctx.dry_run
     {
         files::save(path, result.as_bytes())?;
     }
-    Ok(json!({
-        "bookId":args.book, "revision":revision, "glossary":glossary,
-        "inputBytes":text.len(), "outputBytes":result.len(), "changed":text != result,
-        "written":args.output.is_some() && !ctx.dry_run, "dryRun":ctx.dry_run,
-    }))
+    Ok(report)
 }

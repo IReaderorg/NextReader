@@ -20,7 +20,7 @@ TranslationRepository createReadingSettings(void Function() onChanged) =>
 /// The engine owns the revision, ordering, validation and text transforms.
 /// Only non-secret provider preferences are part of this contract.
 final class SettingsStore
-    implements TranslationRepository, RuleTools, RuleSetPreview,
+    implements TranslationRepository, RuleTools, RuleSetPreview, RuleChangeReader,
         ReadingRuleSelection, TranslationModelCatalog {
   SettingsStore({String? database, this.onChanged})
     : _location = EngineDatabase(database);
@@ -166,6 +166,21 @@ final class SettingsStore
   Future<List<TextRule>> cleanupPresets() => _run(
     (_) async => (await api.readingCleanupPresets()).map(_rule).toList(),
   );
+
+  @override
+  Future<List<RuleChange>> ruleChanges(String before, String after) =>
+      _run((_) async {
+        final changes = await api.readingRuleChanges(before: before, after: after);
+        return [
+          for (final change in changes)
+            (
+              beforeLine: change.beforeLine,
+              afterLine: change.afterLine,
+              before: change.before,
+              after: change.after,
+            ),
+        ];
+      });
 
   @override
   Future<String> previewRule(TextRule entry, String text) =>

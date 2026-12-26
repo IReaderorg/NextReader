@@ -572,6 +572,94 @@ pub(crate) fn preview_rules(
     Ok(result)
 }
 
+/// Exact, consecutive preview lines, including their original line endings.
+/// Each position is one-based, including the insertion point of an empty span.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuleChange {
+    pub before_line: u32,
+    pub after_line: u32,
+    pub before: String,
+    pub after: String,
+}
+
+/// Find the nearest unchanged line. For repeated lines, prefer an equal
+/// number of skipped lines on both sides when the total distance ties.
+fn next_matching_line(
+    before: &[&str],
+    positions: &[(&str, usize)],
+    from: usize,
+    to: usize,
+) -> Option<(usize, usize)> {
+    let mut best = None;
+    let mut distance = (usize::MAX, usize::MAX);
+    for (removed, &line) in before[from..].iter().enumerate() {
+        // A later match would skip more lines than the current pair combined.
+        if removed > distance.0 {
+            break;
+        }
+        let at = positions.partition_point(|&key| key < (line, to));
+        if let Some(&(candidate, index)) = positions.get(at)
+            && candidate == line
+        {
+            let added = index - to;
+            let cost = (removed + added, removed.abs_diff(added));
+            if cost < distance {
+                best = Some((from + removed, index));
+                distance = cost;
+            }
+        }
+    }
+    best
+}
+
+/// Compare two already rendered previews without running the rules again.
+pub fn changes(before: &str, after: &str) -> Result<Vec<RuleChange>, String> {
+    const MAX_BLOCKS: usize = 128;
+    if !fits(before, 16_384) || !fits(after, 16_384) {
+        return Err("rules.tooLong".into());
+    }
+    if before == after {
+        return Ok(Vec::new());
+    }
+    let mut old: Vec<_> = before.split_inclusive('\n').collect();
+    let mut new: Vec<_> = after.split_inclusive('\n').collect();
+    let start = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
+    while old.len() > start && new.len() > start && old.last() == new.last() {
+        old.pop();
+        new.pop();
+    }
+
+    // Index occurrences by exact text and then by position. Memory stays
+    // linear even when every line in both previews is identical.
+    let mut positions: Vec<_> = (start..new.len()).map(|i| (new[i], i)).collect();
+    positions.sort_unstable();
+    let mut blocks = Vec::new();
+    let (mut i, mut j) = (start, start);
+    while i < old.len() || j < new.len() {
+        if old.get(i) == new.get(j) {
+            i += 1;
+            j += 1;
+            continue;
+        }
+        // Reserve the last block for the whole remaining changed range.
+        let next = if blocks.len() + 1 == MAX_BLOCKS || j == new.len() {
+            None
+        } else {
+            next_matching_line(&old, &positions, i, j)
+        };
+        let (end_i, end_j) = next.unwrap_or((old.len(), new.len()));
+        blocks.push(RuleChange {
+            before_line: i as u32 + 1,
+            after_line: j as u32 + 1,
+            before: old[i..end_i].concat(),
+            after: new[j..end_j].concat(),
+        });
+        (i, j) = (end_i, end_j);
+    }
+    Ok(blocks)
+}
+
 /// Stable preset keys are replaced with a fresh rule ID when the user saves a draft.
 pub fn cleanup_presets() -> Vec<TextRule> {
     [

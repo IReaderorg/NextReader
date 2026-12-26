@@ -2899,7 +2899,7 @@ pub fn shelf_selection_categories(db: String, ids: Vec<u32>) -> Result<Vec<Categ
 use crate::data::reading_rules;
 use crate::domain::reading_preferences::{ReadingPreferences, ReadingServer};
 use crate::domain::reading_rules::{
-    ChapterPreload, ChapterPreloadEntry, OpenedChapter, PreparedChapter, RuleBook, RuleKind,
+    ChapterPreload, ChapterPreloadEntry, OpenedChapter, PreparedChapter, RuleBook, RuleChange, RuleKind,
     TextRule,
 };
 use crate::domain::similar_titles::{self, SimilarCandidate, SimilarPlan, SimilarQuery};
@@ -2927,6 +2927,11 @@ pub fn reading_rule_books(
     offset: u32,
 ) -> Result<Vec<RuleBook>, String> {
     reading_rules::books(&db, kind, &query, offset)
+}
+
+/// Compare two already rendered, bounded previews without opening a library.
+pub fn reading_rule_changes(before: String, after: String) -> Result<Vec<RuleChange>, String> {
+    crate::domain::reading_rules::changes(&before, &after)
 }
 
 pub fn reading_rule_preview(entry: TextRule, text: String) -> Result<String, String> {

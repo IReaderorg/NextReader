@@ -80,6 +80,18 @@ typedef PrepareText = Future<String> Function(
 
 typedef RuleBook = ({int id, String title, String author, int count});
 
+/// Exact changed lines from a local comparison. Line numbers start at one.
+typedef RuleChange = ({
+  int beforeLine,
+  int afterLine,
+  String before,
+  String after,
+});
+
+abstract interface class RuleChangeReader {
+  Future<List<RuleChange>> ruleChanges(String before, String after);
+}
+
 /// Runs saved rules and an optional unsaved edit on a local sample, using
 /// the order and revision shown in the editor. No chapter data is loaded.
 abstract interface class RuleSetPreview {

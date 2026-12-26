@@ -3033,6 +3033,34 @@ class RuleBook {
   };
 }
 
+class RuleChange {
+  final int beforeLine;
+  final int afterLine;
+  final String before;
+  final String after;
+
+  const RuleChange({
+    required this.beforeLine,
+    required this.afterLine,
+    required this.before,
+    required this.after,
+  });
+
+  factory RuleChange.fromJson(Map<String, dynamic> json) => RuleChange(
+    beforeLine: (json['beforeLine'] as num).toInt(),
+    afterLine: (json['afterLine'] as num).toInt(),
+    before: json['before'] as String,
+    after: json['after'] as String,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'beforeLine': beforeLine,
+    'afterLine': afterLine,
+    'before': before,
+    'after': after,
+  };
+}
+
 class TextRule {
   final String id;
   final RuleKind kind;

@@ -423,6 +423,10 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             encode(api::reading_rules_revision(db())?)
         }
         "reading_cleanup_presets" => encode(api::reading_cleanup_presets()),
+        "reading_rule_changes" => encode(api::reading_rule_changes(
+            string(params, "before")?,
+            string(params, "after")?,
+        )?),
         "reading_rule_preview" => encode(api::reading_rule_preview(
             typed(params, "entry")?,
             string(params, "text")?,

@@ -208,6 +208,39 @@ class RuleBook {
           count == other.count;
 }
 
+/// Exact, consecutive preview lines, including their original line endings.
+/// Each position is one-based, including the insertion point of an empty span.
+class RuleChange {
+  final int beforeLine;
+  final int afterLine;
+  final String before;
+  final String after;
+
+  const RuleChange({
+    required this.beforeLine,
+    required this.afterLine,
+    required this.before,
+    required this.after,
+  });
+
+  @override
+  int get hashCode =>
+      beforeLine.hashCode ^
+      afterLine.hashCode ^
+      before.hashCode ^
+      after.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RuleChange &&
+          runtimeType == other.runtimeType &&
+          beforeLine == other.beforeLine &&
+          afterLine == other.afterLine &&
+          before == other.before &&
+          after == other.after;
+}
+
 enum RuleKind { replacement, glossary, filter }
 
 enum TermType { character, place, item, custom }

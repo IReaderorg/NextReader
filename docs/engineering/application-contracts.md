@@ -111,7 +111,11 @@ personal subtitles and playback tickets stay out of terminal exports.
 sample at a given revision. An optional edit affects only that preview.
 Glossary mode includes display cleanup before the terminology pass. Older
 servers offer single-rule preview only. The local terminal previews saved
-rules and keeps the text out of its report.
+rules and keeps the text out of its report. The optional `--changes` lists
+only line numbers and byte counts. `reading_rule_changes` compares two local
+previews of at most 16,384 UTF-16 units each. It returns up to 128 changed
+blocks and combines the tail if necessary. Line alignment is approximate
+for repeated lines. Servers without this operation keep full-text preview.
 
 Schema 50 keeps optional `contextTokens` and `paragraphs` on each saved
 translation model choice. Both are local to the device and provider.

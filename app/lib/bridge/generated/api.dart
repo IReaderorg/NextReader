@@ -3435,6 +3435,15 @@ Future<List<RuleBook>> readingRuleBooks({
   offset: offset,
 );
 
+/// Compare two already rendered, bounded previews without opening a library.
+Future<List<RuleChange>> readingRuleChanges({
+  required String before,
+  required String after,
+}) => RustLib.instance.api.crateApiReadingRuleChanges(
+  before: before,
+  after: after,
+);
+
 Future<String> readingRulePreview({
   required TextRule entry,
   required String text,

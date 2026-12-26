@@ -1210,6 +1210,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<RuleBook> dco_decode_list_rule_book(dynamic raw);
 
   @protected
+  List<RuleChange> dco_decode_list_rule_change(dynamic raw);
+
+  @protected
   List<SavedTranslationModel> dco_decode_list_saved_translation_model(
     dynamic raw,
   );
@@ -1955,6 +1958,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RuleBook dco_decode_rule_book(dynamic raw);
+
+  @protected
+  RuleChange dco_decode_rule_change(dynamic raw);
 
   @protected
   RuleKind dco_decode_rule_kind(dynamic raw);
@@ -3823,6 +3829,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<RuleBook> sse_decode_list_rule_book(SseDeserializer deserializer);
 
   @protected
+  List<RuleChange> sse_decode_list_rule_change(SseDeserializer deserializer);
+
+  @protected
   List<SavedTranslationModel> sse_decode_list_saved_translation_model(
     SseDeserializer deserializer,
   );
@@ -4772,6 +4781,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RuleBook sse_decode_rule_book(SseDeserializer deserializer);
+
+  @protected
+  RuleChange sse_decode_rule_change(SseDeserializer deserializer);
 
   @protected
   RuleKind sse_decode_rule_kind(SseDeserializer deserializer);
@@ -7144,6 +7156,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_rule_book(List<RuleBook> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_rule_change(
+    List<RuleChange> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_saved_translation_model(
     List<SavedTranslationModel> self,
     SseSerializer serializer,
@@ -8399,6 +8417,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_rule_book(RuleBook self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rule_change(RuleChange self, SseSerializer serializer);
 
   @protected
   void sse_encode_rule_kind(RuleKind self, SseSerializer serializer);
