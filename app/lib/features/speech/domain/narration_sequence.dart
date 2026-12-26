@@ -33,6 +33,8 @@ class NarrationSequence {
   String? _switching;
   bool _automatic = false;
   bool get automatic => _automatic;
+  bool _stopAtEnd = false;
+  int? _withdrawing;
   int _offset = 0;
   int _generation = 0;
 
@@ -42,6 +44,43 @@ class NarrationSequence {
   bool get loadFailed => _loadFailed;
   bool _lastChapter = false;
   bool get lastChapter => _lastChapter;
+
+  bool stopsAfter(String id) => _current == id && _stopAtEnd;
+
+  bool canStopAfter(String id) =>
+      _current == id &&
+      _switching == null &&
+      _withdrawing != _generation &&
+      (_stopAtEnd || (_automatic && _load != null));
+
+  /// Withdraw just the successor. Retain the native transition subscription
+  /// and confirmed chapter so a newly opened player sees the same decision.
+  Future<bool> stopAfter(String id) async {
+    if (!canStopAfter(id)) return false;
+    if (_stopAtEnd) return true;
+    final generation = ++_generation;
+    _preparing = false;
+    if (_queued != null) {
+      // The next chapter could start while the device handles the clear.
+      // Keep its identity until the acknowledgement so that event still wins.
+      _withdrawing = generation;
+      try {
+        if (!await _clearQueue(id, _local != null) ||
+            generation != _generation ||
+            _current != id) {
+          return false;
+        }
+      } finally {
+        if (_withdrawing == generation) _withdrawing = null;
+      }
+    }
+    _queued = null;
+    _local = null;
+    _load = null;
+    _stopAtEnd = true;
+    _updates.add(null);
+    return true;
+  }
 
   bool owns(String selected, String? playing) =>
       playing != null &&
@@ -68,12 +107,31 @@ class NarrationSequence {
     bool automatic = true,
     Narration? selected,
     bool Function()? localAllowed,
+    bool releaseStop = false,
   }) async {
-    if (_subscription != null) await disable();
+    final held = stopsAfter(id);
+    if (releaseStop && !held) return;
+    if (_subscription != null && !held) {
+      final clearing = disable();
+      final generation = _generation;
+      await clearing;
+      // Another player may have claimed this sequence before the old
+      // native queue was cleared. Never re-arm it from an earlier request.
+      if (_generation != generation || _subscription != null) return;
+    }
     if (localAllowed?.call() == false) return;
-    _bind(origin ?? id, id, offset, load, automatic, current);
+    _bind(
+      origin ?? id,
+      id,
+      offset,
+      load,
+      automatic,
+      current ?? (held ? _latest : null),
+      stopAtEnd: held && !releaseStop,
+    );
     _confirmed = selected?.id == id ? selected : null;
-    if (!automatic) return;
+    if (held) _updates.add(null);
+    if (!automatic || _stopAtEnd) return;
     if (selected?.translated == true) {
       final queue = _repository;
       if (queue is! LocalSpeechQueue || localAllowed == null) {
@@ -96,15 +154,17 @@ class NarrationSequence {
     int offset,
     NarrationLoader load,
     bool automatic,
-    SpeechState? state,
-  ) {
+    SpeechState? state, {
+    bool stopAtEnd = false,
+  }) {
     _origin = origin;
     _current = current;
     _offset = offset;
     _automatic = automatic;
-    _load = automatic ? load : null;
+    _stopAtEnd = stopAtEnd;
+    _load = automatic && !stopAtEnd ? load : null;
     _latest = state;
-    _subscription = _transitions.listen(
+    _subscription ??= _transitions.listen(
       _onPlayback,
       onDone: _reset,
       onError: (Object _) => _reset(),
@@ -164,6 +224,9 @@ class NarrationSequence {
     void Function()? onAccepted,
   }) async {
     if (!active() || _switching != null || !_valid(target, after)) return false;
+    // Replacing an edition or applying reading rules still leaves the user
+    // in the same chapter. An explicit chapter jump ends the one-time stop.
+    final keepStop = stopsAfter(after) && offset == offsetFor(origin, after);
     _switching = target.id;
     try {
       if (!await _repository.switchChapter(after, target) ||
@@ -172,11 +235,19 @@ class NarrationSequence {
       }
       final received = _latest?.chapterId == target.id ? _latest : null;
       _reset();
-      _bind(origin, target.id, offset, load, automatic, received);
+      _bind(
+        origin,
+        target.id,
+        offset,
+        load,
+        automatic,
+        received,
+        stopAtEnd: keepStop,
+      );
       _confirmed = target;
       onAccepted?.call();
       _updates.add(null);
-      if (automatic) unawaited(_prepare());
+      if (automatic && !_stopAtEnd) unawaited(_prepare());
       return true;
     } finally {
       _switching = null;
@@ -193,13 +264,15 @@ class NarrationSequence {
     final clear = _queued != null;
     final local = _local != null;
     _reset();
-    if (id != null && clear) {
-      if (local) {
-        await (_repository as LocalSpeechQueue).enqueueLocal(id, null);
-      } else {
-        await _repository.enqueue(id, null);
-      }
+    if (id != null && clear) await _clearQueue(id, local);
+  }
+
+  Future<bool> _clearQueue(String id, bool local) async {
+    if (local) {
+      return (_repository as LocalSpeechQueue).enqueueLocal(id, null);
     }
+    await _repository.enqueue(id, null);
+    return true;
   }
 
   /// A translated successor belongs to this open player only. Leave the
@@ -329,6 +402,8 @@ class NarrationSequence {
     _current = _origin = _switching = null;
     _confirmed = _queued = null;
     _automatic = false;
+    _stopAtEnd = false;
+    _withdrawing = null;
     _latest = null;
     _load = null;
     _local = null;

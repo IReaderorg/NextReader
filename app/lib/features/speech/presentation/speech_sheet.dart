@@ -995,6 +995,39 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       unawaited(_run(() => widget.repository.configure(minutes: minutes)));
     }
 
+    final selection = _selection;
+    final stopping = _controls.stopAtChapterEnd;
+    bool ownsChapter() =>
+        permitted() && !_fromReader && !_streamFailed &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+        selection == _selection && identical(selected, _controls.selected) &&
+        _latest?.chapterId == chapterId && _controls.active;
+    // The timer sheet covers this route. Invalidate its choice if playback
+    // moves, even when it returns to the same chapter before dismissal.
+    bool canChangeStop() =>
+        ownsChapter() && !_busy && cacheRevision == _cacheRevision.value &&
+        stopping == _controls.stopAtChapterEnd &&
+        (stopping || _controls.canStopAtChapterEnd);
+    void setChapterStop(bool enabled) {
+      if (enabled == stopping || !canChangeStop() ||
+          ModalRoute.isCurrentOf(context) == false) return;
+      unawaited(_run(() => _controls.setStopAtChapterEnd(
+        enabled,
+        permitted: () => ownsChapter() && ModalRoute.isCurrentOf(context) != false,
+      )));
+    }
+
+    final ChapterStopOption? chapterStop = active && !_fromReader &&
+            state.chapterId == chapterId && !_streamFailed &&
+            (stopping || _controls.canStopAtChapterEnd)
+        ? (
+            enabled: stopping,
+            change: awaiting ? null : setChapterStop,
+            invalidated: _cacheRevision,
+            current: canChangeStop,
+          )
+        : null;
+
     final chapterCursor = _jumpTarget ?? _controls.offset;
     VoidCallback? jump(int direction) {
       final target = chapterCursor + direction;
@@ -1147,6 +1180,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
               ? _recoverPosition
               : null,
           onSleepTimer: awaiting ? null : setTimer,
+          chapterStop: chapterStop,
         ),
         appBar: immersive
             ? null
@@ -1221,6 +1255,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                     deadline: state.sleepDeadline,
                     compact: true,
                     onChanged: awaiting ? null : setTimer,
+                    chapterStop: chapterStop,
                   ),
                 ],
               ),

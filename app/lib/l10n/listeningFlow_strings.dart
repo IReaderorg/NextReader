@@ -59,6 +59,19 @@ extension ListeningFlowStrings on AppStrings {
     'listeningFlow.stopAtChapterEnd',
     'Playback stops at the end of this chapter.',
   );
+  String get listeningStopThisChapter => _text(
+    'listeningFlow.stopThisChapter',
+    'Stop at the end of this chapter',
+  );
+  String get listeningStopThisChapterHint => _text(
+    'listeningFlow.stopThisChapterHint',
+    'This session only. Auto-next and the minutes timer stay unchanged.',
+  );
+  String listeningChapterStopStatus(String timer) => _text(
+    'listeningFlow.chapterStopStatus',
+    '{0} · Stop at chapter end is on',
+    [timer],
+  );
   String get offlineCurrentSelection =>
       _text('listeningFlow.currentSelection', 'Current selection');
   String get videoCaptionsEarlier =>

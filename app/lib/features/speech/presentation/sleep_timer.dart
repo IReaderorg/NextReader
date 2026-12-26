@@ -7,6 +7,13 @@ import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 
+typedef ChapterStopOption = ({
+  bool enabled,
+  ValueChanged<bool>? change,
+  Listenable invalidated,
+  bool Function() current,
+});
+
 /// Native playback owns the deadline. Only this label ticks while it is visible.
 class SleepTimerTile extends StatefulWidget {
   const SleepTimerTile({
@@ -16,12 +23,14 @@ class SleepTimerTile extends StatefulWidget {
     required this.onChanged,
     this.now = DateTime.now,
     this.compact = false,
+    this.chapterStop,
   }) : _isPicker = false;
 
   const SleepTimerTile._picker({
     required this.minutes,
     required this.deadline,
     required this.now,
+    required this.chapterStop,
   }) : _isPicker = true,
        compact = false,
        onChanged = null;
@@ -29,6 +38,7 @@ class SleepTimerTile extends StatefulWidget {
   final int minutes;
   final bool _isPicker;
   final bool compact;
+  final ChapterStopOption? chapterStop;
   final DateTime? deadline;
   final ValueChanged<int>? onChanged;
   final DateTime Function() now;
@@ -104,16 +114,37 @@ class _SleepTimerTileState extends State<SleepTimerTile>
   }
 
   Future<void> _choose() async {
-    final minutes = await sheet<int>(
+    // Keep the command bound to the chapter that opened the sheet.
+    final stop = widget.compact ? widget.chapterStop : null;
+    final choice = await sheet<Object>(
       context,
       SleepTimerTile._picker(
         minutes: widget.minutes,
         deadline: widget.deadline,
         now: widget.now,
+        chapterStop: stop,
       ),
     );
-    if (mounted && minutes != null) widget.onChanged?.call(minutes);
+    if (!mounted) return;
+    if (choice is int) {
+      widget.onChanged?.call(choice);
+    } else if (choice is bool && stop != null) {
+      // Let the player regain its route before checking the captured session.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && stop.current()) stop.change?.call(choice);
+      });
+    }
   }
+
+  Widget _chapterSwitch(ChapterStopOption stop) => SwitchListTile.adaptive(
+    contentPadding: EdgeInsets.zero,
+    title: Text(context.l10n.listeningStopThisChapter),
+    subtitle: Text(context.l10n.listeningStopThisChapterHint),
+    value: stop.enabled,
+    onChanged: widget._isPicker
+        ? (value) => Navigator.pop(context, value)
+        : stop.change,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -127,33 +158,50 @@ class _SleepTimerTileState extends State<SleepTimerTile>
         : remaining;
     final status = active || expired ? labels.timerStatus(detail) : labels.sleepTimer;
     final timerIcon = expired ? Icons.timer_off_outlined : Icons.bedtime_outlined;
+    final stop = widget.chapterStop;
     if (widget._isPicker) {
       return _DurationChoices(
         current: widget.minutes,
         expired: expired,
-        heading: Semantics(
-          header: true,
-          liveRegion: expired,
-          child: Text(status, style: Theme.of(context).textTheme.titleLarge),
+        heading: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              header: true,
+              liveRegion: expired,
+              child: Text(status, style: Theme.of(context).textTheme.titleLarge),
+            ),
+            if (stop != null)
+              ListenableBuilder(
+                listenable: stop.invalidated,
+                builder: (_, _) => stop.current()
+                    ? _chapterSwitch(stop)
+                    : const SizedBox.shrink(),
+              ),
+          ],
         ),
       );
     }
     if (!widget.compact) {
-      return ActionTile(
+      final timer = ActionTile(
         icon: timerIcon,
         title: labels.sleepTimer,
         subtitle: detail,
         onTap: widget.onChanged == null ? null : _choose,
       );
+      if (stop == null) return timer;
+      return Column(children: [timer, _chapterSwitch(stop)]);
     }
+    final stopping = stop?.enabled == true;
+    final icon = stopping ? Icons.stop_circle_outlined : timerIcon;
     return IconButton(
-      tooltip: status,
+      tooltip: stopping ? labels.listeningChapterStopStatus(status) : status,
       onPressed: widget.onChanged == null ? null : _choose,
       style: IconButton.styleFrom(
         minimumSize: const Size.square(Space.target),
         padding: EdgeInsets.zero,
         visualDensity: VisualDensity.standard,
-        foregroundColor: active ? Theme.of(context).colorScheme.primary : null,
+        foregroundColor: active || stopping ? Theme.of(context).colorScheme.primary : null,
       ),
       icon: active
           ? ExcludeSemantics(
@@ -162,7 +210,7 @@ class _SleepTimerTileState extends State<SleepTimerTile>
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(Icons.bedtime_rounded, size: 20),
+                    Icon(stopping ? icon : Icons.bedtime_rounded, size: 20),
                     Flexible(
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
@@ -178,7 +226,7 @@ class _SleepTimerTileState extends State<SleepTimerTile>
                 ),
               ),
             )
-          : Icon(timerIcon),
+          : Icon(icon),
     );
   }
 }

@@ -66,6 +66,15 @@ final class PlaybackControls {
           (continued && sequence.automatic));
   SpeechAction get action => _state.actionFor(selected);
   bool get active => action != SpeechAction.start;
+  bool get stopAtChapterEnd =>
+      !_detached && active && continued && sequence.stopsAfter(selected.id);
+  bool get canStopAtChapterEnd =>
+      !_detached &&
+      active &&
+      continued &&
+      canContinue &&
+      sequence.canStopAfter(selected.id) &&
+      (stopAtChapterEnd || available?.call(offset + 1) != false);
   SpeechPassages get passages => _passages ??= SpeechPassages(selected.text);
   int get cursor => active
       ? _state.offset ?? (_state.progress * selected.text.length).round()
@@ -140,7 +149,12 @@ final class PlaybackControls {
     return next.narration;
   }
 
-  Future<void> _bind(Narration chapter, bool auto, {SpeechState? current}) {
+  Future<void> _bind(
+    Narration chapter,
+    bool auto, {
+    SpeechState? current,
+    bool releaseStop = false,
+  }) {
     final local = auto && chapter.translated;
     return sequence.enable(
       chapter.id,
@@ -151,7 +165,26 @@ final class PlaybackControls {
       selected: chapter,
       current: current,
       localAllowed: local ? _localGate : null,
+      releaseStop: releaseStop,
     );
+  }
+
+  Future<void> setStopAtChapterEnd(
+    bool enabled, {
+    bool Function()? permitted,
+  }) async {
+    if (permitted?.call() == false ||
+        !canStopAtChapterEnd ||
+        enabled == stopAtChapterEnd) {
+      return;
+    }
+    if (enabled) {
+      if (!await sequence.stopAfter(selected.id)) throw PlaybackFailure.stale;
+    } else {
+      // Re-arm through the current player's ordinary loader and grants, using
+      // the latest auto-next choice. Do not retain a detached player's gate.
+      await _bind(selected, automatic, current: _state, releaseStop: true);
+    }
   }
 
   Future<void> setContinuous(bool value, {bool Function()? permitted}) async {
@@ -172,7 +205,7 @@ final class PlaybackControls {
         selected.id != before.id) {
       return;
     }
-    if (value || offset != 0 || selected.id != opened.id) {
+    if (value || offset != 0 || selected.id != opened.id || stopAtChapterEnd) {
       await _bind(selected, value, current: _state);
     } else {
       await sequence.disable();

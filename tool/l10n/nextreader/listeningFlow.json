@@ -107,6 +107,24 @@
     "fa": "زمان‌سنج به پایان رسید",
     "ar": "انتهى المؤقت"
   },
+  "listeningFlow.stopThisChapter": {
+    "en": "Stop at the end of this chapter",
+    "es": "Detener al final de este capítulo",
+    "fa": "توقف در پایان این فصل",
+    "ar": "التوقف في نهاية هذا الفصل"
+  },
+  "listeningFlow.stopThisChapterHint": {
+    "en": "This session only. Auto-next and the minutes timer stay unchanged.",
+    "es": "Solo para esta sesión. El avance automático y el temporizador en minutos no cambian.",
+    "fa": "فقط برای این نوبت پخش است. تنظیم پخش خودکار فصل بعد و زمان‌سنج دقیقه‌ای تغییری نمی‌کند.",
+    "ar": "لهذه الجلسة فقط. تظل إعدادات الانتقال التلقائي ومؤقّت الدقائق كما هي."
+  },
+  "listeningFlow.chapterStopStatus": {
+    "en": "{0} · Stop at chapter end is on",
+    "es": "{0} · Se activó la parada al final del capítulo",
+    "fa": "{0} · توقف در پایان فصل فعال است",
+    "ar": "{0} · التوقف في نهاية الفصل مفعّل"
+  },
   "listeningFlow.stopAtChapterEnd": {
     "en": "Playback stops at the end of this chapter.",
     "es": "La reproducción se detiene al final de este capítulo.",

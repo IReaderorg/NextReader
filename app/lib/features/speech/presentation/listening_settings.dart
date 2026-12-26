@@ -51,6 +51,7 @@ class ListeningSettings extends StatelessWidget {
     required this.clearResume,
     this.recoverPosition,
     this.onSleepTimer,
+    this.chapterStop,
   });
   final SpeechState state;
   final SpeechRepository repository;
@@ -77,6 +78,7 @@ class ListeningSettings extends StatelessWidget {
   final VoidCallback clearResume;
   final VoidCallback? recoverPosition;
   final ValueChanged<int>? onSleepTimer;
+  final ChapterStopOption? chapterStop;
 
   @override
   Widget build(BuildContext context) {
@@ -234,13 +236,14 @@ class ListeningSettings extends StatelessWidget {
                       minutes: state.minutes,
                       deadline: state.sleepDeadline,
                       onChanged: sleepCallback,
+                      chapterStop: chapterStop,
                     ),
                     if (setContinuous != null)
                       SwitchListTile.adaptive(
                         contentPadding: EdgeInsets.zero,
                         title: Text(labels.autoNextChapter),
                         value: continuous,
-                        subtitle: Text(
+                        subtitle: chapterStop?.enabled == true ? null : Text(
                           nextStatus ??
                               (continuous
                                   ? labels.speechAutomatic
