@@ -34,6 +34,7 @@ Future<List<String>?> showInputPrompt(
   String? hint,
   Future<void> Function(List<String>)? submit,
   String Function(AppStrings, Object)? errorText,
+  ValueChanged<ModalRoute<dynamic>>? onRoute,
 }) {
   assert(submit == null || errorText != null);
   final values = [for (final field in fields) field.initial];
@@ -44,8 +45,10 @@ Future<List<String>?> showInputPrompt(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, update) {
+        final route = ModalRoute.of<List<String>>(ctx)!;
+        onRoute?.call(route);
         Future<void> accept() async {
-          if (sending) return;
+          if (sending || !route.isCurrent) return;
           if (submit != null) {
             update(() {
               sending = true;
@@ -62,7 +65,14 @@ Future<List<String>?> showInputPrompt(
               return;
             }
           }
-          if (ctx.mounted) Navigator.pop(ctx, values);
+          if (!ctx.mounted || !route.isActive) return;
+          final navigator = Navigator.of(ctx);
+          if (route.isCurrent) {
+            navigator.pop(values);
+          } else {
+            // A lock or another dialog can cover this prompt during a write.
+            navigator.removeRoute(route, values);
+          }
         }
 
         return PopScope(

@@ -20,6 +20,41 @@ Future<BuildContext> _mount(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('a completed submission dismisses only its own dialog', (
+    tester,
+  ) async {
+    final context = await _mount(tester);
+    final strings = context.l10n;
+    final pending = Completer<void>();
+    final prompt = showInputPrompt(
+      context,
+      title: strings.title,
+      action: strings.save,
+      fields: [PromptField('title', strings.title, initial: 'Saved')],
+      submit: (_) => pending.future,
+      errorText: (s, _) => s.syncConfigService,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(strings.save));
+    await tester.pump();
+    final overlay = showDialog<void>(
+      context: context,
+      builder: (context) => const AlertDialog(title: Text('Later dialog')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    pending.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Later dialog'), findsOneWidget);
+    expect(find.byType(EditableText, skipOffstage: false), findsNothing);
+    expect(await prompt, ['Saved']);
+    Navigator.pop(context);
+    await overlay;
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'Tab traverses protected fields and cancellation submits nothing',
     (tester) async {
