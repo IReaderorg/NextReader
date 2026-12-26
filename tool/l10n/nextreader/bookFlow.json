@@ -550,5 +550,95 @@
     "es": "Mantener este cambio",
     "fa": "نگه داشتن این تغییر",
     "ar": "الاحتفاظ بهذا التغيير"
+  },
+  "bookFlow.queueStop": {
+    "en": "Stop after the current book",
+    "es": "Detener después del libro actual",
+    "fa": "توقف پس از کتاب فعلی",
+    "ar": "التوقف بعد الكتاب الحالي"
+  },
+  "bookFlow.queueStopping": {
+    "en": "Stopping after this book…",
+    "es": "Se detendrá después de este libro…",
+    "fa": "پس از این کتاب متوقف می‌شود…",
+    "ar": "سيتوقف بعد هذا الكتاب…"
+  },
+  "bookFlow.queueStopped": {
+    "en": "Stopped. Earlier changes were kept.",
+    "es": "Se detuvo la operación. Se conservaron los cambios anteriores.",
+    "fa": "عملیات متوقف شد. تغییرات قبلی حفظ شدند.",
+    "ar": "توقفت العملية. تم الاحتفاظ بالتغييرات السابقة."
+  },
+  "bookFlow.queueRestart": {
+    "en": "Restart the queue worker for all queued books",
+    "es": "Reiniciar el procesamiento de todos los libros en cola",
+    "fa": "راه‌اندازی دوبارهٔ پردازشگر صف برای همهٔ کتاب‌های در صف",
+    "ar": "إعادة تشغيل معالج قائمة الانتظار لكل الكتب في القائمة"
+  },
+  "bookFlow.queueReview": {
+    "en": "Review verification or changed jobs individually.",
+    "es": "Revisa por separado las tareas que requieren verificación o que han cambiado.",
+    "fa": "کارهایی را که نیاز به تأیید دارند یا تغییر کرده‌اند، جداگانه بررسی کنید.",
+    "ar": "راجع كل مهمة تتطلب التحقق أو طرأ عليها تغيير على حدة."
+  },
+  "bookFlow.queueProgress": {
+    "en": "Queue changes applied · {0} of {1}",
+    "es": "Cambios aplicados en la cola · {0} de {1}",
+    "fa": "تغییرات اعمال‌شده در صف · {0} از {1}",
+    "ar": "التغييرات المُطبّقة على قائمة الانتظار · {0} من {1}"
+  },
+  "bookFlow.pauseSelected": {
+    "en": "Pause selected queued books ({0})",
+    "es": "Pausar los libros seleccionados en cola ({0})",
+    "fa": "توقف موقت کتاب‌های انتخاب‌شده در صف ({0})",
+    "ar": "إيقاف الكتب المحددة في قائمة الانتظار مؤقتًا ({0})"
+  },
+  "bookFlow.pauseMatches": {
+    "en": "Pause matching queued books ({0})",
+    "es": "Pausar los libros en cola que coinciden con el filtro ({0})",
+    "fa": "توقف موقت کتاب‌های در صف مطابق با فیلتر ({0})",
+    "ar": "إيقاف الكتب المطابقة في قائمة الانتظار مؤقتًا ({0})"
+  },
+  "bookFlow.pauseQueue": {
+    "en": "Pause all queued books ({0})",
+    "es": "Pausar todos los libros en cola ({0})",
+    "fa": "توقف موقت همهٔ کتاب‌های در صف ({0})",
+    "ar": "إيقاف كل الكتب في قائمة الانتظار مؤقتًا ({0})"
+  },
+  "bookFlow.resumeSelected": {
+    "en": "Resume selected paused books ({0})",
+    "es": "Reanudar los libros en pausa seleccionados ({0})",
+    "fa": "ازسرگیری کتاب‌های متوقف‌شدهٔ انتخابی ({0})",
+    "ar": "استئناف الكتب المحددة المتوقفة مؤقتًا ({0})"
+  },
+  "bookFlow.resumeMatches": {
+    "en": "Resume matching paused books ({0})",
+    "es": "Reanudar los libros en pausa que coinciden con el filtro ({0})",
+    "fa": "ازسرگیری کتاب‌های متوقف‌شدهٔ مطابق با فیلتر ({0})",
+    "ar": "استئناف الكتب المطابقة المتوقفة مؤقتًا ({0})"
+  },
+  "bookFlow.resumeQueue": {
+    "en": "Resume all paused books ({0})",
+    "es": "Reanudar todos los libros en pausa ({0})",
+    "fa": "ازسرگیری همهٔ کتاب‌های متوقف‌شده ({0})",
+    "ar": "استئناف كل الكتب المتوقفة مؤقتًا ({0})"
+  },
+  "bookFlow.retrySelectedJobs": {
+    "en": "Retry selected failed books ({0})",
+    "es": "Reintentar la descarga de los libros seleccionados que fallaron ({0})",
+    "fa": "تلاش دوباره برای دانلود کتاب‌های انتخاب‌شده با دانلود ناموفق ({0})",
+    "ar": "إعادة محاولة تنزيل الكتب المحددة التي تعذّر تنزيلها ({0})"
+  },
+  "bookFlow.retryMatches": {
+    "en": "Retry matching failed books ({0})",
+    "es": "Reintentar las descargas fallidas que coinciden con el filtro ({0})",
+    "fa": "تلاش دوباره برای دانلودهای ناموفق مطابق با فیلتر ({0})",
+    "ar": "إعادة محاولة تنزيل الكتب المطابقة التي تعذّر تنزيلها ({0})"
+  },
+  "bookFlow.retryQueue": {
+    "en": "Retry all eligible failed books ({0})",
+    "es": "Reintentar todas las descargas fallidas que admiten reintentos ({0})",
+    "fa": "تلاش دوباره برای همهٔ دانلودهای ناموفق قابل تکرار ({0})",
+    "ar": "إعادة محاولة تنزيل كل الكتب المؤهلة التي تعذّر تنزيلها ({0})"
   }
 }

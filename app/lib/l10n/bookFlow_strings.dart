@@ -489,4 +489,89 @@ extension BookFlowStrings on AppStrings {
     'bookFlow.filingConfirm',
     'Keep this change',
   );
+
+  String get bookFlowQueueStop => _text(
+    'bookFlow.queueStop',
+    'Stop after the current book',
+  );
+
+  String get bookFlowQueueStopping => _text(
+    'bookFlow.queueStopping',
+    'Stopping after this book…',
+  );
+
+  String get bookFlowQueueStopped => _text(
+    'bookFlow.queueStopped',
+    'Stopped. Earlier changes were kept.',
+  );
+
+  String get bookFlowQueueRestart => _text(
+    'bookFlow.queueRestart',
+    'Restart the queue worker for all queued books',
+  );
+
+  String get bookFlowQueueReview => _text(
+    'bookFlow.queueReview',
+    'Review verification or changed jobs individually.',
+  );
+
+  String bookFlowQueueProgress(int done, int total) => _text(
+    'bookFlow.queueProgress',
+    'Queue changes applied · {0} of {1}',
+    [formatNumber(done), formatNumber(total)],
+  );
+
+  String bookFlowPauseSelected(int count) => _text(
+    'bookFlow.pauseSelected',
+    'Pause selected queued books ({0})',
+    [formatNumber(count)],
+  );
+
+  String bookFlowPauseMatches(int count) => _text(
+    'bookFlow.pauseMatches',
+    'Pause matching queued books ({0})',
+    [formatNumber(count)],
+  );
+
+  String bookFlowPauseQueue(int count) => _text(
+    'bookFlow.pauseQueue',
+    'Pause all queued books ({0})',
+    [formatNumber(count)],
+  );
+
+  String bookFlowResumeSelected(int count) => _text(
+    'bookFlow.resumeSelected',
+    'Resume selected paused books ({0})',
+    [formatNumber(count)],
+  );
+
+  String bookFlowResumeMatches(int count) => _text(
+    'bookFlow.resumeMatches',
+    'Resume matching paused books ({0})',
+    [formatNumber(count)],
+  );
+
+  String bookFlowResumeQueue(int count) => _text(
+    'bookFlow.resumeQueue',
+    'Resume all paused books ({0})',
+    [formatNumber(count)],
+  );
+
+  String bookFlowRetrySelectedJobs(int count) => _text(
+    'bookFlow.retrySelectedJobs',
+    'Retry selected failed books ({0})',
+    [formatNumber(count)],
+  );
+
+  String bookFlowRetryMatches(int count) => _text(
+    'bookFlow.retryMatches',
+    'Retry matching failed books ({0})',
+    [formatNumber(count)],
+  );
+
+  String bookFlowRetryQueue(int count) => _text(
+    'bookFlow.retryQueue',
+    'Retry all eligible failed books ({0})',
+    [formatNumber(count)],
+  );
 }

@@ -1,9 +1,19 @@
 part of 'downloads_page.dart';
 
 typedef _QueueActions = ({
-  bool any, bool pause, bool resume, bool retry, bool busy, bool searching, int selected,
+  bool any, int pause, int resume, int retry, bool busy, bool searching,
+  bool filtered, int version, int selected,
 });
 typedef _QueueBody = ({int count, int version, bool busy, bool loading, DownloadIssue? problem});
+typedef _QueueProgress = ({
+  _Transfer action,
+  int done,
+  int total,
+  bool stopping,
+  bool finished,
+  DownloadIssue? issue,
+  String? title,
+});
 
 /// One subscription per visible route. The engine already supplies all row
 /// text and progress. Book summaries are only needed for mounted cover slots.
@@ -25,9 +35,10 @@ final class _QueueWindow {
   Timer? _typing;
   bool _disposed = false, _busy = false;
   final actions = ValueNotifier<_QueueActions>((
-    any: false, pause: false, resume: false, retry: false,
-    busy: false, searching: false, selected: 0,
+    any: false, pause: 0, resume: 0, retry: 0,
+    busy: false, searching: false, filtered: false, version: 0, selected: 0,
   ));
+  final progress = ValueNotifier<_QueueProgress?>(null);
   final body = ValueNotifier<_QueueBody>((
     count: 0, version: 0, busy: false, loading: true, problem: null,
   ));
@@ -51,6 +62,7 @@ final class _QueueWindow {
     _scrolling = false;
     _loading = false;
     if (!visible) {
+      stopBatch();
       final subscription = _changes;
       _changes = null;
       _recent.clear();
@@ -78,15 +90,23 @@ final class _QueueWindow {
     scroll.dispose();
     actions.dispose();
     body.dispose();
+    progress.dispose();
   }
 
-  void retry() {
-    if (_loading || !watching) return;
+  void retry({required bool restart}) {
+    if (_busy || _loading || !watching || !current()) return;
+    if (restart && (!canRestart || view.changed(_jobs, service.queue.jobs))) {
+      onIssue(const DownloadException(DownloadIssue.stale));
+      return;
+    }
     _generation++;
     _staleRetried = false;
     _coverIssue = null;
-    unawaited(_load(restart: service.queue.issue != null));
+    unawaited(_load(restart: restart));
   }
+
+  bool get canRestart => service.queue.issue != null &&
+      !view.selection.active && !view.searching && !view.filtered;
 
   Future<void> _load({bool restart = false}) async {
     final generation = _generation;
@@ -111,7 +131,7 @@ final class _QueueWindow {
     if (_disposed) return;
     final next = service.queue.jobs;
     final changed = view.changed(_jobs, next);
-    if (rebuild || changed) view.rebuild(next);
+    if (rebuild || changed) view.rebuild(next, previous: _jobs);
     if (changed && _jobs.isNotEmpty) _anchorVisibleBook();
     _jobs = next;
     if (_jobs.isEmpty) {
@@ -128,6 +148,8 @@ final class _QueueWindow {
       retry: view.retry,
       busy: _busy,
       searching: view.searching,
+      filtered: view.filtered,
+      version: view.version,
       selected: view.selection.count,
     );
     body.value = (
@@ -150,13 +172,13 @@ final class _QueueWindow {
   }
 
   void filter(DownloadState? status) {
-    if (_disposed || !current() || view.selection.active) return;
+    if (_disposed || _busy || !current() || view.selection.active) return;
     view.status = status;
     _refilter();
   }
 
   void showSearch(bool open, {bool reset = false}) {
-    if (_disposed || !current() || view.selection.active) return;
+    if (_disposed || _busy || !current() || view.selection.active) return;
     _typing?.cancel();
     if (reset) view.status = null;
     view.searching = open;
@@ -168,6 +190,7 @@ final class _QueueWindow {
   }
 
   void searchChanged(String value) {
+    if (_disposed || _busy || !current() || !view.searching) return;
     _typing?.cancel();
     void apply() {
       if (_disposed || !view.searching || view.selection.active) return;
@@ -186,12 +209,12 @@ final class _QueueWindow {
 
   bool get canSelect => view.ids.any(
     (id) => !view.selection.contains(id) &&
-        _jobs[view.index(id)!].failure != DownloadFailure.verification,
+        _selectableJob(_jobs[view.index(id)!]),
   );
 
   void select(int? id, {bool all = false}) {
     if (_disposed || !current()) return;
-    if (_busy && (id != null || all)) return;
+    if (_busy) return;
     if (_typing?.isActive == true) {
       _typing?.cancel();
       view.query = search.text.trim();
@@ -200,16 +223,14 @@ final class _QueueWindow {
     }
     if (all) {
       view.selection.all(
-        view.ids.where((id) =>
-            _jobs[view.index(id)!].failure != DownloadFailure.verification),
+        view.ids.where((id) => _selectableJob(_jobs[view.index(id)!])),
       );
     } else if (id == null) {
       view.selection.clear();
     } else {
       final index = view.index(id);
-      if (index == null ||
-          (_jobs[index].failure == DownloadFailure.verification &&
-              !view.selection.contains(id))) {
+      if (index == null || view.position(ValueKey(id)) == null ||
+          (!_selectableJob(_jobs[index]) && !view.selection.contains(id))) {
         return;
       }
       view.selection.toggle(id);
@@ -219,6 +240,7 @@ final class _QueueWindow {
 
   Future<void> run(Future<void> Function() action) async {
     if (_disposed || _busy || !current()) return;
+    dismissBatch();
     final selecting = view.selection.active;
     _busy = true;
     _publish();
@@ -250,57 +272,101 @@ final class _QueueWindow {
   ) => run(() async {
     final id = displayed.bookId;
     final latest = _latest(id);
-    if (latest == null ||
-        latest.state != displayed.state ||
-        latest.failure != displayed.failure) {
+    if (latest == null || !_sameJob(displayed, latest)) {
       throw const DownloadException(DownloadIssue.stale);
     }
     // Only this explicit one-book path may resume a verification prompt.
     await action(id);
   });
 
-  Future<void> transfer(_Transfer action, {required bool selected}) async {
-    final queue = service.queue;
-    final jobs = queue.jobs;
-    if (!selected && !jobs.any((job) => job.failure == DownloadFailure.verification)) {
-      switch (action) {
-        case _Transfer.pause:
-          await queue.pauseAll();
-        case _Transfer.resume:
-          await queue.resumeAll();
-        case _Transfer.retry:
-          await queue.retryFailed();
-      }
-      return;
-    }
+  void stopBatch() {
+    if (_disposed) return;
+    final batch = progress.value;
+    if (batch == null || batch.finished || batch.stopping) return;
+    progress.value = (
+      action: batch.action, done: batch.done, total: batch.total,
+      stopping: true, finished: false, issue: null, title: null,
+    );
+  }
 
-    // Never initiate verification through a bulk command. Keep the requested
-    // IDs stable and check each latest status before issuing the next action.
+  void dismissBatch() {
+    if (!_disposed && progress.value?.finished == true) progress.value = null;
+  }
+
+  Future<void> transfer(_Transfer action, _QueueActions shown) async {
+    // Never widen an old menu command to the jobs that happen to be present
+    // when the popup closes. Only the displayed status and title matches count.
+    if (shown.version != view.version || search.text.trim() != view.query ||
+        shown.selected != view.selection.count || _typing?.isActive == true) {
+      throw const DownloadException(DownloadIssue.stale);
+    }
+    final selected = shown.selected > 0;
+    final targets = <DownloadJob>[];
+    for (final id in view.ids) {
+      if (selected && !view.selection.contains(id)) continue;
+      final job = _jobs[view.index(id)!];
+      if (_eligible(job, action)) targets.add(job);
+    }
+    final expected = switch (action) {
+      _Transfer.pause => shown.pause,
+      _Transfer.resume => shown.resume,
+      _Transfer.retry => shown.retry,
+    };
+    if (targets.isEmpty || targets.length != expected) {
+      throw const DownloadException(DownloadIssue.stale);
+    }
+    final queue = service.queue;
     final generation = _generation;
     final resuming = !watching;
-    final ids = [
-      for (final job in jobs)
-        if ((!selected || view.selection.contains(job.bookId)) &&
-            _eligible(job, action, selected: selected))
-          job.bookId,
-    ];
-    if (ids.isEmpty) throw const DownloadException(DownloadIssue.stale);
-    for (final id in ids) {
-      if (_disposed || !current() || selected && !view.selection.active) return;
-      // A popup can return before the route has resumed its subscription.
-      if (_generation != generation && !(resuming && _generation == generation + 1)) {
-        throw const DownloadException(DownloadIssue.stale);
+    var done = 0;
+    void publish({bool finished = false, DownloadIssue? issue}) {
+      if (_disposed) return;
+      progress.value = (
+        action: action, done: done, total: targets.length,
+        stopping: done < targets.length && finished && issue == null,
+        finished: finished, issue: issue,
+        title: issue == null ? null : targets[done].title,
+      );
+    }
+
+    publish();
+    for (final displayed in targets) {
+      if (_disposed) return;
+      if (!current() || progress.value?.stopping == true ||
+          (_generation != generation && !(resuming && _generation == generation + 1))) {
+        publish(finished: true);
+        return;
       }
+      final id = displayed.bookId;
       final job = _latest(id);
-      if (job == null || !_eligible(job, action, selected: selected)) {
-        throw const DownloadException(DownloadIssue.stale);
+      if (job == null || !_sameJob(displayed, job) || !_eligible(job, action) ||
+          (selected && !view.selection.contains(id))) {
+        publish(finished: true, issue: DownloadIssue.stale);
+        return;
       }
-      if (action == _Transfer.pause) {
-        await queue.pause(id);
-      } else {
-        await queue.resume(id);
+      try {
+        if (action == _Transfer.pause) {
+          await queue.pause(id);
+        } else {
+          await queue.resume(id);
+        }
+      } catch (error) {
+        publish(
+          finished: true,
+          issue: error is DownloadException ? error.issue : DownloadIssue.storage,
+        );
+        return;
       }
+      if (_disposed) return;
+      done++;
       if (selected) view.selection.indices.remove(id);
+      if (done == targets.length || progress.value?.stopping == true) {
+        publish(finished: true);
+        return;
+      }
+      publish();
+      // Give stop and lifecycle events a turn even with synchronous adapters.
+      await Future<void>.delayed(Duration.zero);
     }
   }
 
@@ -487,7 +553,6 @@ class _QueueSlotState extends State<_QueueSlot> {
     _busy = owner._busy;
     _selected = selected;
     _selecting = selecting;
-    _book = book;
     _book = book;
     return changed;
   }

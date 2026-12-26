@@ -2,12 +2,24 @@ part of 'downloads_page.dart';
 
 enum _Transfer { pause, resume, retry }
 
-bool _eligible(DownloadJob job, _Transfer action, {required bool selected}) {
-  if (job.failure == DownloadFailure.verification) return false;
+bool _sameJob(DownloadJob before, DownloadJob now) =>
+    before.bookId == now.bookId &&
+    before.title == now.title &&
+    before.total == now.total &&
+    before.state == now.state &&
+    before.failure == now.failure &&
+    (before.completed == now.completed ||
+        (before.state == DownloadState.queued && now.completed > before.completed));
+
+bool _selectableJob(DownloadJob job) =>
+    job.failure != DownloadFailure.verification &&
+    job.failure != DownloadFailure.changed;
+
+bool _eligible(DownloadJob job, _Transfer action) {
+  if (!_selectableJob(job)) return false;
   return switch (action) {
     _Transfer.pause => job.state == DownloadState.queued,
-    _Transfer.resume => job.state == DownloadState.paused ||
-        (!selected && job.state == DownloadState.failed),
+    _Transfer.resume => job.state == DownloadState.paused,
     _Transfer.retry => job.state == DownloadState.failed,
   };
 }
@@ -22,7 +34,7 @@ final class _QueueView {
   final counts = <DownloadState, int>{};
   int version = 0;
   int? current;
-  bool pause = false, resume = false, retry = false;
+  int pause = 0, resume = 0, retry = 0;
   bool searching = false;
   String _query = '';
   String get query => _query;
@@ -60,24 +72,28 @@ final class _QueueView {
     if (identical(old, next)) return false;
     if (old.length != next.length) return true;
     for (var i = 0; i < next.length; i++) {
-      final a = old[i], b = next[i];
-      if (a.bookId != b.bookId ||
-          a.state != b.state ||
-          a.title != b.title ||
-          a.failure != b.failure) {
-        return true;
-      }
+      if (!_sameJob(old[i], next[i])) return true;
     }
     return false;
   }
 
-  void rebuild(List<DownloadJob> jobs) {
+  void rebuild(List<DownloadJob> jobs, {List<DownloadJob>? previous}) {
     version++;
+    // Compare against the old positions before replacing the index. A book
+    // can move in the queue or acquire a different job under the same ID.
+    if (previous != null && selection.active) {
+      for (final job in jobs) {
+        if (!selection.contains(job.bookId)) continue;
+        final old = _indices[job.bookId];
+        if (old == null || old >= previous.length || !_sameJob(previous[old], job)) {
+          selection.indices.remove(job.bookId);
+        }
+      }
+    }
     _indices.clear();
     for (var i = 0; i < jobs.length; i++) {
       _indices[jobs[i].bookId] = i;
     }
-    if (selection.active) selection.restrict(_indices.keys);
     if (jobs.isEmpty) {
       query = '';
       status = null;
@@ -87,29 +103,27 @@ final class _QueueView {
     _positions.clear();
     counts.clear();
     current = null;
-    pause = resume = retry = false;
-    final selected = selection.active;
+    pause = resume = retry = 0;
     if (_matches.isNotEmpty) {
       _matches.removeWhere((id, _) => !_indices.containsKey(id));
     }
     for (final job in jobs) {
       final id = job.bookId;
       if (job.state == DownloadState.queued) current ??= id;
-      final marked = selection.contains(id);
-      if (!selected || marked) {
-        pause |= _eligible(job, _Transfer.pause, selected: selected);
-        resume |= _eligible(job, _Transfer.resume, selected: selected);
-        retry |= _eligible(job, _Transfer.retry, selected: selected);
-      }
       final matches = _matchesTitle(job);
       if (matches) counts[job.state] = (counts[job.state] ?? 0) + 1;
-      // A selected job may change state while the list is filtered. Keep it
-      // visible until it leaves the queue or the selection is dismissed.
-      if (!marked && (!matches || (status != null && job.state != status))) {
-        continue;
-      }
+      if (!matches || (status != null && job.state != status)) continue;
       _positions[id] = ids.length;
       ids.add(id);
+    }
+    selection.indices.removeWhere((id) =>
+        !_positions.containsKey(id) || !_selectableJob(jobs[_indices[id]!]));
+    final scope = selection.active ? selection.indices : ids;
+    for (final id in scope) {
+      final job = jobs[_indices[id]!];
+      if (_eligible(job, _Transfer.pause)) pause++;
+      if (_eligible(job, _Transfer.resume)) resume++;
+      if (_eligible(job, _Transfer.retry)) retry++;
     }
   }
 }

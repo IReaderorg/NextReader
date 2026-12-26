@@ -25,8 +25,13 @@ import 'storage_cleanup_page.dart';
 
 part 'download_queue_view.dart';
 part 'download_queue_window.dart';
+part 'download_batch_status.dart';
 
-enum _QueueAction { retry, clear, storage, selectAll }
+enum _QueueAction { pause, resume, retry, clear, storage, selectAll }
+
+// Keep the scope from the menu the reader saw, even when a pending search
+// finishes and the toolbar rebuilds while that menu is open.
+typedef _QueueChoice = (_QueueAction, _QueueActions);
 
 Future<void> showDownloads(BuildContext context) => Navigator.push<void>(
   context,
@@ -46,6 +51,8 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
   bool _visible = false;
   bool _sealed = false;
   SecurityController? _security;
+  int? _session;
+  bool _incognito = false;
   bool _leaving = false;
 
   @override
@@ -62,13 +69,18 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
     final service =
         context.dependOnInheritedWidgetOfExactType<DownloadScope>()!.downloads;
     final security = SecurityScope.maybeOf(context);
+    final incognito = ReadingScope.maybeOf(context)?.incognito == true;
     final artwork = security?.hideArtwork != true;
     final sealed = security?.sealed == true;
     if (_window?.service != service ||
         _window?.artwork != artwork ||
         _sealed != sealed ||
+        _session != security?.coverSession ||
+        _incognito != incognito ||
         !identical(security, _security)) {
       _security = security;
+      _session = security?.coverSession;
+      _incognito = incognito;
       _window?.dispose();
       late final _QueueWindow window;
       window = _QueueWindow(
@@ -102,6 +114,8 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
   bool _current(_QueueWindow owner) =>
       mounted && !_leaving && _foreground && !_sealed && _window == owner &&
       DownloadScope.of(context) == owner.service &&
+      _security?.coverSession == _session &&
+      (context.getInheritedWidgetOfExactType<ReadingScope>()?.notifier?.incognito == true) == _incognito &&
       context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier?.sealed != true &&
       ModalRoute.isCurrentOf(context) != false;
 
@@ -114,145 +128,146 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
     if (message != null && _current(owner)) notify(context, message(context.l10n));
   });
 
-  void _transfer(_QueueWindow owner, _Transfer action, {bool selected = false}) {
-    final guarded = owner.service.queue.jobs.any(
-      (job) => job.failure == DownloadFailure.verification,
-    );
-    unawaited(_batch(
-      owner,
-      () => owner.transfer(action, selected: selected),
-      selected || guarded
-          ? null
-          : (s) => switch (action) {
-              _Transfer.pause => s.downloadPausedAll,
-              _Transfer.resume => s.downloadResumedAll,
-              _Transfer.retry => s.downloadRetrying,
-            },
-    ));
+  void _transfer(_QueueWindow owner, _Transfer action, _QueueActions shown) {
+    FocusScope.of(context).unfocus();
+    unawaited(owner.run(() => owner.transfer(action, shown)));
   }
 
   Future<void> _clearAll(_QueueWindow owner) async {
     if (!_current(owner)) return;
     final strings = context.l10n;
+    final displayed = owner._jobs;
     final ok = await confirmReaderAction(
       context,
       strings.downloadClearTitle,
       strings.downloadClearHint,
       action: strings.downloadClearAll,
     );
-    if (ok) await _batch(owner, owner.service.queue.clearAll, (s) => s.downloadCleared);
+    if (!ok || !_current(owner)) return;
+    await _batch(owner, () async {
+      if (owner.view.changed(displayed, owner.service.queue.jobs)) {
+        throw const DownloadException(DownloadIssue.stale);
+      }
+      await owner.service.queue.clearAll();
+    }, (s) => s.downloadCleared);
   }
 
   List<Widget> _actions(_QueueWindow owner, _QueueActions actions) {
     final s = context.l10n;
-    if (actions.selected > 0) {
-      return [
-        if (actions.retry)
-          IconButton(
-            tooltip: s.downloadRetrySelected,
-            icon: const Icon(Icons.refresh_rounded),
-            onPressed: actions.busy
-                ? null
-                : () => _transfer(owner, _Transfer.retry, selected: true),
+    final selected = actions.selected > 0;
+    final filtered = actions.filtered;
+    final browsing = !selected && !actions.searching;
+    final localMedia = browsing && ReadingScope.maybeOf(context)?.incognito == false;
+    final compact = localMedia && actions.any &&
+        (MediaQuery.sizeOf(context).width < 460 ||
+            MediaQuery.textScalerOf(context).scale(12) > 18);
+    PopupMenuItem<_QueueChoice> command(_QueueAction action, IconData icon, String label) =>
+        PopupMenuItem(
+          value: (action, actions),
+          child: Row(
+            children: [
+              Icon(icon),
+              const SizedBox(width: Space.sm),
+              Expanded(child: Text(label)),
+            ],
           ),
-        if (actions.pause)
-          IconButton(
-            tooltip: s.downloadPauseSelected,
-            icon: const Icon(Icons.pause_rounded),
-            onPressed: actions.busy
-                ? null
-                : () => _transfer(owner, _Transfer.pause, selected: true),
-          ),
-        if (actions.resume)
-          IconButton(
-            tooltip: s.downloadResumeSelected,
-            icon: const Icon(Icons.play_arrow_rounded),
-            onPressed: actions.busy
-                ? null
-                : () => _transfer(owner, _Transfer.resume, selected: true),
-          ),
-      ];
-    }
-    if (actions.searching) {
-      return [
+        );
+
+    return [
+      if (actions.searching && !selected)
         IconButton(
           tooltip: s.clearSearch,
-          onPressed: () {
+          onPressed: actions.busy ? null : () {
             owner.search.clear();
             owner.searchChanged('');
           },
           icon: const Icon(Icons.clear_rounded),
         ),
-      ];
-    }
-    final localMedia = ReadingScope.maybeOf(context)?.incognito == false;
-    final compact = localMedia && actions.any &&
-        (MediaQuery.sizeOf(context).width < 460 ||
-            MediaQuery.textScalerOf(context).scale(12) > 18);
-    return [
-      if (actions.any && (actions.pause || actions.resume))
-        IconButton(
-          tooltip: actions.pause ? s.downloadPauseAll : s.downloadResumeAll,
-          icon: Icon(actions.pause ? Icons.pause_rounded : Icons.play_arrow_rounded),
-          onPressed: actions.busy
-              ? null
-              : () => _transfer(owner, actions.pause ? _Transfer.pause : _Transfer.resume),
-        ),
       if (localMedia)
         IconButton(
           tooltip: s.videoOffline,
           icon: const Icon(Icons.video_library_outlined),
-          onPressed: () {
+          onPressed: actions.busy ? null : () {
             if (_current(owner) && ReadingScope.maybeOf(context)?.incognito == false) {
               showOfflineMedia(context);
             }
           },
         ),
-      if (!compact)
+      if (browsing && !compact)
         IconButton(
           tooltip: s.downloadStorageCleanup,
           icon: const Icon(Icons.cleaning_services_outlined),
-          onPressed: () => showStorageCleanup(context),
+          onPressed: actions.busy ? null : () => showStorageCleanup(context),
         ),
-      if (actions.any)
-        PopupMenuButton<_QueueAction>(
+      if (actions.any && (browsing || actions.pause + actions.resume + actions.retry > 0))
+        PopupMenuButton<_QueueChoice>(
+          enabled: !actions.busy,
           tooltip: s.downloadActions,
-          onSelected: (value) {
+          onSelected: (choice) {
             if (!_current(owner)) return;
+            final (value, shown) = choice;
+            if (owner.view.version != shown.version ||
+                owner.search.text.trim() != owner.view.query) {
+              notify(context, s.downloadChanged);
+              return;
+            }
             switch (value) {
               case _QueueAction.storage:
                 showStorageCleanup(context);
               case _QueueAction.selectAll:
                 owner.select(null, all: true);
+              case _QueueAction.pause:
+                _transfer(owner, _Transfer.pause, shown);
+              case _QueueAction.resume:
+                _transfer(owner, _Transfer.resume, shown);
               case _QueueAction.retry:
-                _transfer(owner, _Transfer.retry);
+                _transfer(owner, _Transfer.retry, shown);
               case _QueueAction.clear:
                 unawaited(_clearAll(owner));
             }
           },
           itemBuilder: (_) => [
+            if (actions.pause > 0)
+              command(
+                _QueueAction.pause, Icons.pause_rounded,
+                selected ? s.bookFlowPauseSelected(actions.pause)
+                    : filtered ? s.bookFlowPauseMatches(actions.pause)
+                    : s.bookFlowPauseQueue(actions.pause),
+              ),
+            if (actions.resume > 0)
+              command(
+                _QueueAction.resume, Icons.play_arrow_rounded,
+                selected ? s.bookFlowResumeSelected(actions.resume)
+                    : filtered ? s.bookFlowResumeMatches(actions.resume)
+                    : s.bookFlowResumeQueue(actions.resume),
+              ),
+            if (actions.retry > 0)
+              command(
+                _QueueAction.retry, Icons.refresh_rounded,
+                selected ? s.bookFlowRetrySelectedJobs(actions.retry)
+                    : filtered ? s.bookFlowRetryMatches(actions.retry)
+                    : s.bookFlowRetryQueue(actions.retry),
+              ),
+            if (!selected && owner.view.ids.length > actions.pause + actions.resume + actions.retry)
+              PopupMenuItem(
+                enabled: false,
+                child: Text(s.bookFlowQueueReview),
+              ),
             if (compact)
               PopupMenuItem(
-                value: _QueueAction.storage,
+                value: (_QueueAction.storage, actions),
                 child: Text(s.downloadStorageCleanup),
               ),
-            if (actions.retry)
+            if (!selected && owner.canSelect)
               PopupMenuItem(
-                enabled: !actions.busy,
-                value: _QueueAction.retry,
-                child: Text(owner.view.filtered ? s.downloadRetryAllFailed : s.downloadRetryFailed),
-              ),
-            if (owner.canSelect)
-              PopupMenuItem(
-                enabled: !actions.busy,
-                value: _QueueAction.selectAll,
+                value: (_QueueAction.selectAll, actions),
                 child: Text(s.selectAll),
               ),
-            PopupMenuItem(
-              enabled: !actions.busy,
-              value: _QueueAction.clear,
-              child: Text(s.downloadClearQueue),
-            ),
+            if (browsing)
+              PopupMenuItem(
+                value: (_QueueAction.clear, actions),
+                child: Text(s.downloadClearQueue),
+              ),
           ],
         ),
     ];
@@ -271,7 +286,6 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
                 ? null
                 : () => owner.select(null, all: true),
           ),
-          if (owner._busy) const Expanded(child: LoadingBar()),
         ],
       );
     }
@@ -290,7 +304,7 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
               CountBadge(count),
             ],
           ),
-          onSelected: (selected) => owner.filter(selected ? state : null),
+          onSelected: owner._busy ? null : (selected) => owner.filter(selected ? state : null),
         ),
       );
     }
@@ -300,7 +314,7 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
         if (!view.searching)
           IconButton(
             tooltip: s.downloadSearch,
-            onPressed: () => owner.showSearch(true),
+            onPressed: owner._busy ? null : () => owner.showSearch(true),
             icon: const Icon(Icons.search_rounded),
           ),
         Expanded(
@@ -317,13 +331,6 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
             ),
           ),
         ),
-        if (view.retry && view.query.isEmpty &&
-            (view.status == null || view.status == DownloadState.failed))
-          IconButton.filledTonal(
-            tooltip: s.downloadRetryAllFailed,
-            icon: const Icon(Icons.refresh_rounded),
-            onPressed: owner._busy ? null : () => _transfer(owner, _Transfer.retry),
-          ),
       ],
     );
   }
@@ -331,12 +338,15 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
   Widget _body(_QueueWindow owner, _QueueBody body) {
     final s = context.l10n;
     final issue = body.problem == null ? null : s.problem(body.problem);
+    final restart = owner.canRestart;
+    final retryLabel = restart ? s.bookFlowQueueRestart : s.refresh;
+    final retry = body.busy ? null : () => owner.retry(restart: restart);
     if (body.count == 0) {
       if (issue != null) {
         return EmptyPanel(
           title: s.downloadLoadFailed,
           message: issue,
-          action: FilledButton(onPressed: owner.retry, child: Text(s.retry)),
+          action: FilledButton(onPressed: retry, child: Text(retryLabel)),
         );
       }
       if (body.loading) return const Center(child: LoadingSpinner());
@@ -377,10 +387,13 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
                     liveRegion: true,
                     child: ListTile(
                       title: Text(issue),
-                      trailing: IconButton(
-                        tooltip: s.retry,
-                        onPressed: owner.retry,
-                        icon: const Icon(Icons.refresh_rounded),
+                      subtitle: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextButton.icon(
+                          label: Text(retryLabel),
+                          onPressed: retry,
+                          icon: const Icon(Icons.refresh_rounded),
+                        ),
                       ),
                     ),
                   ),
@@ -396,7 +409,7 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
                           children: [
                             Text(s.noResultsFound),
                             TextButton(
-                              onPressed: () => owner.showSearch(false, reset: true),
+                              onPressed: body.busy ? null : () => owner.showSearch(false, reset: true),
                               child: Text(s.clearFilters),
                             ),
                           ],
@@ -439,10 +452,24 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
     if (_sealed) return const Scaffold();
     final owner = _window!;
     final settings = ReadingScope.maybeOf(context);
-    final body = ValueListenableBuilder<_QueueBody>(
+    final queue = ValueListenableBuilder<_QueueBody>(
       key: ObjectKey(owner),
       valueListenable: owner.body,
       builder: (_, state, _) => _body(owner, state),
+    );
+    final body = LayoutBuilder(
+      builder: (context, box) => Column(
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: box.maxHeight * .35),
+            child: SingleChildScrollView(
+              primary: false,
+              child: _BatchStatus(owner),
+            ),
+          ),
+          Expanded(child: queue),
+        ],
+      ),
     );
     final s = context.l10n;
     return ValueListenableBuilder<_QueueActions>(
@@ -462,6 +489,10 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
         final selecting = actions.selected != 0;
         final searching = actions.searching && !selecting;
         void close() {
+          if (actions.busy) {
+            owner.stopBatch();
+            return;
+          }
           if (selecting) {
             owner.select(null);
           } else if (searching) {
@@ -482,7 +513,7 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
           },
           child: CallbackShortcuts(
             bindings: {
-              if (actions.any && !selecting && !searching) ...{
+              if (actions.any && !actions.busy && !selecting && !searching) ...{
                 const SingleActivator(LogicalKeyboardKey.keyF, control: true):
                     () => owner.showSearch(true),
                 const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
@@ -506,12 +537,13 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
                       ? IconButton(
                           tooltip: selecting ? s.deselectAll : s.closeSearch,
                           icon: const Icon(Icons.close_rounded),
-                          onPressed: close,
+                          onPressed: actions.busy ? null : close,
                         )
                       : null,
                   title: searching
                       ? TextField(
                           controller: owner.search,
+                          readOnly: actions.busy,
                           autofocus: true,
                           textInputAction: TextInputAction.search,
                           maxLength: 160,
@@ -567,7 +599,7 @@ class _DownloadRow extends StatelessWidget {
     final verify = job.failure == DownloadFailure.verification;
     final selected = owner.view.selection.contains(job.bookId);
     final selecting = owner.view.selection.active;
-    final select = player || owner._busy || verify && !selected
+    final select = player || owner._busy || !_selectableJob(job) && !selected
         ? null
         : () => owner.select(job.bookId);
     final paused = job.state == DownloadState.paused || verify;
