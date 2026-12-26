@@ -40,6 +40,8 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
 
   Timer? _filterDelay;
   ChapterSearch? _pending;
+  ChapterSearch? _completed;
+  List<int>? _prepared;
   List<int>? _matches;
   bool _searching = false;
   bool _reverse = false;
@@ -64,8 +66,8 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
   @override
   void didUpdateWidget(ChapterDrawer old) {
     super.didUpdateWidget(old);
-    if (old.chapters != widget.chapters) {
-      _matches = null;
+    if (!identical(old.chapters, widget.chapters)) {
+      _forgetResults();
       _applyQuery();
     } else if (old.current != widget.current && _matches == null) {
       _positionAt(widget.current);
@@ -82,19 +84,27 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
     _focusOnReveal = focus;
   }
 
+  void _forgetResults() {
+    _completed = null;
+    _prepared = null;
+    _matches = null;
+  }
+
   void _applyQuery() {
     _filterDelay?.cancel();
     _locateAfterSearch = _focusAfterSearch = false;
     _pending = null;
-    final query = ChapterSearch(_search.text);
+    final query = _completed?.refine(_search.text) ?? ChapterSearch(_search.text);
     final rows = widget.chapters;
     if (query.term.isEmpty) {
-      _matches = null;
+      _forgetResults();
       _positionAt(widget.current);
-    } else if (query.pattern == null ||
+    } else if (identical(query, _completed) || query.pattern == null ||
         !ChapterSearch.defer(rows.length, query.term)) {
-      // Exact #ordinals use the constant-time source order lookup.
-      _matches = query.results(rows, const ChapterView().prepare(rows));
+      // Reverting a pending edit can reuse the last complete result directly.
+      final order = _prepared ??= const ChapterView().prepare(rows);
+      _matches = query.results(rows, order);
+      _completed = query;
       _positionAt(null);
     } else {
       _pending = query;
@@ -109,25 +119,21 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
   }
 
   Future<void> _scan(ChapterSearch query) async {
+    if (!mounted || !identical(query, _pending)) return;
     final rows = widget.chapters;
-    final order = const ChapterView().prepare(rows);
-    final hits = <int>[];
-    final budget = Stopwatch()..start();
-    // Reuse the book page matcher. Only materialize a small window of
-    // ordinals at a time and publish one complete, current result.
-    const batch = 256;
-    for (var start = 0; start < order.length; start += batch) {
-      final end = math.min(start + batch, order.length);
-      hits.addAll(query.results(rows, order.sublist(start, end)));
-      if (end < order.length && budget.elapsedMicroseconds >= 2500) {
-        await WidgetsBinding.instance.endOfFrame;
-        if (!mounted || query != _pending) return;
-        budget.reset();
-      }
-    }
-    if (!mounted || query != _pending) return;
+    final order = _prepared ??= const ChapterView().prepare(rows);
+    bool current() => mounted && identical(query, _pending) &&
+        identical(rows, widget.chapters) && identical(order, _prepared);
+    final hits = await query.scan(
+      rows,
+      order,
+      current: current,
+      yieldFrame: () => WidgetsBinding.instance.endOfFrame,
+    );
+    if (hits == null || !current()) return;
     setState(() {
       _pending = null;
+      _completed = query;
       _matches = hits;
       if (_locateAfterSearch) {
         _locateCurrent();
@@ -193,7 +199,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
         return;
       }
       _search.clear();
-      _matches = null;
+      _forgetResults();
     }
     _positionAt(widget.current, focus: true);
   }

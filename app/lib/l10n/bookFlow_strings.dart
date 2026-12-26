@@ -599,6 +599,12 @@ extension BookFlowStrings on AppStrings {
     [formatNumber(count)],
   );
 
+  String bookFlowChapterFlagLimit(int max) => _text(
+    'bookFlow.chapterFlagLimit',
+    'You can change read status or bookmarks for up to {0} chapters at once. Choose a smaller range. “Mark previous” includes all earlier chapters.',
+    [formatNumber(max)],
+  );
+
   String get bookFlowFlagsUnavailable => _text(
     'bookFlow.flagsUnavailable',
     'Could not update chapter flags. Reload the book and try again.',

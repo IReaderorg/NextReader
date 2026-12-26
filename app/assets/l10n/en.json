@@ -1147,6 +1147,7 @@
   "bookFlow.markedUnread": "Chapters marked as unread · {0}",
   "bookFlow.bookmarksAdded": "Chapter bookmarks added · {0}",
   "bookFlow.bookmarksRemoved": "Chapter bookmarks removed · {0}",
+  "bookFlow.chapterFlagLimit": "You can change read status or bookmarks for up to {0} chapters at once. Choose a smaller range. “Mark previous” includes all earlier chapters.",
   "bookFlow.flagsUnavailable": "Could not update chapter flags. Reload the book and try again.",
   "bookFlow.activityChanged": "The list changed. Review your selection before continuing.",
   "bookFlow.importPaused": "Import paused",

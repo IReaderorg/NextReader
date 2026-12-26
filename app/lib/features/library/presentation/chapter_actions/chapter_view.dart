@@ -258,10 +258,12 @@ final class ChapterSearch {
   ChapterSearch refine(String value) {
     final next = ChapterSearch(value, titlesOnly: titlesOnly);
     if (next.term == term) return this;
-    // Ordinals can introduce hits outside the old title matches. Compare
-    // exact prefixes here and leave all case folding to the Unicode matcher.
-    if (_matches == null || term.isEmpty || !next.term.startsWith(term) ||
-        number != null || next.number != null) {
+    // A prior #ordinal contains no title candidates. Plain numbers do:
+    // their new ordinal is merged independently of the narrowed title hits.
+    if (_matches == null ||
+        term.isEmpty ||
+        !next.term.startsWith(term) ||
+        (term.startsWith('#') && (number != null || next.number != null))) {
       return next;
     }
     // An IME may complete a surrogate pair across two edits. The previous
@@ -278,24 +280,59 @@ final class ChapterSearch {
     return next;
   }
 
-  List<int> results(List<ChapterInfo> rows, List<int> prepared) {
-    final sameInputs = identical(_prepared, prepared) && identical(_rows, rows);
-    if (sameInputs && !_needsRefinement) return _matches!;
-    final candidates = sameInputs ? _matches! : prepared;
+  bool _same(List<ChapterInfo> rows, List<int> prepared) =>
+      identical(_prepared, prepared) && identical(_rows, rows);
+
+  List<int> _publish(
+    List<ChapterInfo> rows,
+    List<int> prepared,
+    List<int> matches,
+    int? firstUnread,
+  ) {
     _needsRefinement = false;
     _prepared = prepared;
     _rows = rows;
-    _firstUnread = null;
-    if (term.isEmpty) return _matches = prepared;
-    final matcher = pattern;
-    final ordinal = number;
-    if (matcher == null && ordinal != null) {
-      return _matches = [if (prepared.contains(ordinal - 1)) ordinal - 1];
+    _firstUnread = firstUnread;
+    return _matches = matches;
+  }
+
+  List<int> results(List<ChapterInfo> rows, List<int> prepared) {
+    final same = _same(rows, prepared);
+    if (same && !_needsRefinement) return _matches!;
+    if (term.isEmpty) return _publish(rows, prepared, prepared, null);
+    final pass = _ChapterScan(this, rows, prepared, same ? _matches : null);
+    pass.advance(pass.length);
+    return _publish(rows, prepared, pass.matches, pass.firstUnread);
+  }
+
+  /// Only completed scans replace the shared result. A cancelled refinement
+  /// leaves its previous title candidates available for the next edit.
+  Future<List<int>?> scan(
+    List<ChapterInfo> rows,
+    List<int> prepared, {
+    required bool Function() current,
+    required Future<void> Function() yieldFrame,
+  }) async {
+    if (!current()) return null;
+    final same = _same(rows, prepared);
+    if (same && !_needsRefinement && _firstUnread != null) return _matches!;
+    final pass = _ChapterScan(this, rows, prepared, same ? _matches : null);
+    final clock = Stopwatch()..start();
+    var slice = 0;
+    while (pass.advance(64)) {
+      slice += 64;
+      if (slice < 4096 && clock.elapsedMicroseconds < 2000) continue;
+      if (!current()) return null;
+      await yieldFrame();
+      if (!current()) return null;
+      if (_same(rows, prepared) && !_needsRefinement && _firstUnread != null) {
+        return _matches!;
+      }
+      clock.reset();
+      slice = 0;
     }
-    return _matches = [
-      for (final i in candidates)
-        if (i + 1 == ordinal || (matcher?.hasMatch(rows[i].title) ?? false)) i,
-    ];
+    if (!current()) return null;
+    return _publish(rows, prepared, pass.matches, pass.firstUnread);
   }
 
   int firstUnread(List<ChapterInfo> rows, List<int> prepared) {
@@ -307,6 +344,99 @@ final class ChapterSearch {
   }
 }
 
+/// One transient cursor for both eager and frame-sliced searches. No title
+/// copies, per-chapter match records or intermediate slices are needed.
+final class _ChapterScan {
+  _ChapterScan(
+    ChapterSearch search,
+    this.rows,
+    List<int> prepared,
+    List<int>? prior,
+  ) : matches = search.term.isEmpty ? prepared : <int>[],
+      _pattern = search.pattern,
+      _target = search.number == null ? -1 : search.number! - 1,
+      _indices = prior ?? prepared {
+    if (_pattern == null) {
+      _indices = prepared;
+      if (_target >= rows.length) {
+        _cursor = prepared.length;
+      } else if (_target >= 0 && prepared is _SourceOrdinals) {
+        if (prepared.contains(_target)) _add(_target);
+        _cursor = prepared.length;
+      }
+    } else if (prior != null && _target >= 0 && _target < rows.length) {
+      if (prepared is _SourceOrdinals) {
+        if (prepared.contains(_target)) {
+          _insertTarget = true;
+          _descending = prepared.descending;
+        }
+      } else {
+        // A filtered or custom ordering need not contain the new ordinal.
+        // Walk that ordering, matching titles only at prior hit positions.
+        _indices = prepared;
+        _prior = prior;
+      }
+    }
+  }
+
+  final List<ChapterInfo> rows;
+  final List<int> matches;
+  final RegExp? _pattern;
+  final int _target;
+  List<int> _indices;
+  List<int>? _prior;
+  int _cursor = 0;
+  int _priorCursor = 0;
+  int firstUnread = -1;
+  bool _insertTarget = false;
+  bool _descending = false;
+
+  int get length => _indices.length;
+
+  void _add(int index) {
+    matches.add(index);
+    if (firstUnread < 0 && !rows[index].wasRead) firstUnread = index;
+  }
+
+  /// Returns true only if another slice is needed.
+  bool advance(int count) {
+    final end = (_cursor + count).clamp(0, length);
+    final matcher = _pattern;
+    final prior = _prior;
+    while (_cursor < end) {
+      final index = _indices[_cursor++];
+      if (matcher == null) {
+        if (_target < 0) {
+          // An empty query shares the prepared list. Only seek first unread.
+          if (rows[index].wasRead) continue;
+          firstUnread = index;
+        } else {
+          if (index != _target) continue;
+          _add(index);
+        }
+        return false;
+      }
+      if (_insertTarget && (_descending ? index <= _target : index >= _target)) {
+        _insertTarget = false;
+        _add(_target);
+        if (index == _target) continue;
+      }
+      if (prior != null) {
+        if (_priorCursor < prior.length && prior[_priorCursor] == index) {
+          _priorCursor++;
+        } else {
+          if (index == _target) _add(index);
+          continue;
+        }
+      }
+      if (index == _target || matcher.hasMatch(rows[index].title)) _add(index);
+    }
+    if (_cursor < length) return true;
+    if (_insertTarget) _add(_target);
+    return false;
+  }
+}
+
 List<int> searchChapters(
   List<ChapterInfo> rows,
   List<int> prepared,
@@ -314,6 +444,25 @@ List<int> searchChapters(
 ) => ChapterSearch(query).results(rows, prepared);
 
 final class ChapterSelection extends ShelfSelection {
+  @override
+  void all(Iterable<int> visible) {
+    // The prepared chapter order is independent of the selection. Invert
+    // passes a lazy view over the selection, which still needs a snapshot.
+    final order = visible is List<int> ? visible : visible.toList(growable: false);
+    indices
+      ..clear()
+      ..addAll(order);
+  }
+
+  @override
+  void restrict(Iterable<int> visible) {
+    if (visible is _SourceOrdinals) {
+      indices.removeWhere((index) => !visible.contains(index));
+    } else {
+      super.restrict(visible);
+    }
+  }
+
   /// Extend from the last picked item in the order currently on screen.
   void extend(List<int> visible, int target) {
     if (!active || contains(target)) {

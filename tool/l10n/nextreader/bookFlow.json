@@ -665,6 +665,12 @@
     "fa": "نشانک‌های حذف‌شده از فصل‌ها · {0}",
     "ar": "الإشارات المرجعية المحذوفة من الفصول · {0}"
   },
+  "bookFlow.chapterFlagLimit": {
+    "en": "You can change read status or bookmarks for up to {0} chapters at once. Choose a smaller range. “Mark previous” includes all earlier chapters.",
+    "es": "Puedes cambiar el estado de lectura o los marcadores de hasta {0} capítulos a la vez. Elige un intervalo más pequeño. «Marcar anteriores» incluye todos los capítulos anteriores.",
+    "fa": "هر بار می‌توانید وضعیت مطالعه یا نشانک‌های حداکثر {0} فصل را تغییر دهید. بازهٔ کوچک‌تری انتخاب کنید. «علامت‌گذاری فصل‌های قبلی» شامل همهٔ فصل‌های پیشین است.",
+    "ar": "يمكنك تغيير حالة القراءة أو الإشارات المرجعية لما يصل إلى {0} فصلًا في المرة الواحدة. اختر نطاقًا أصغر. يشمل خيار «تحديد الفصول السابقة» جميع الفصول السابقة."
+  },
   "bookFlow.flagsUnavailable": {
     "en": "Could not update chapter flags. Reload the book and try again.",
     "es": "No se pudieron actualizar las marcas de los capítulos. Vuelve a cargar el libro e inténtalo de nuevo.",
