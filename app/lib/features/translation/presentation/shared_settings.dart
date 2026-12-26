@@ -20,7 +20,7 @@ String sharingError(AppStrings s, Object? error) => switch (error) {
   _ => s.sharingUnavailable,
 };
 
-class CommunityTranslationSettings extends StatefulWidget {
+class CommunityTranslationSettings extends StatelessWidget {
   const CommunityTranslationSettings({
     super.key,
     required this.repository,
@@ -33,13 +33,43 @@ class CommunityTranslationSettings extends StatefulWidget {
   final ReadingPreferences reading;
 
   @override
-  State<CommunityTranslationSettings> createState() =>
-      _CommunityTranslationSettingsState();
+  Widget build(BuildContext context) {
+    final project = store ??
+        AppServicesScope.maybeOf(context)?.syncConfig ??
+        syncConfigStore;
+    // Keep an editor across ordinary rebuilds, never across account owners.
+    return _SharingEditor(
+      key: ValueKey((
+        ObjectKey(project),
+        ObjectKey(repository),
+        ObjectKey(reading),
+        ObjectKey(SecurityScope.maybeOf(context)),
+      )),
+      store: project,
+      repository: repository,
+      reading: reading,
+    );
+  }
 }
 
-class _CommunityTranslationSettingsState
-    extends State<CommunityTranslationSettings> {
-  late final _options = widget.reading.sharedTranslation;
+class _SharingEditor extends StatefulWidget {
+  const _SharingEditor({
+    required super.key,
+    required this.store,
+    required this.repository,
+    required this.reading,
+  });
+
+  final SyncConfigStore store;
+  final SharedTranslations repository;
+  final ReadingPreferences reading;
+
+  @override
+  State<_SharingEditor> createState() => _SharingEditorState();
+}
+
+class _SharingEditorState extends State<_SharingEditor> {
+  late SharingOptions _options = widget.reading.sharedTranslation;
   late final _name = TextEditingController(text: _options.contributor);
   late final _language = TextEditingController(text: _options.language);
   late bool _first = _options.askCommunityFirst;
@@ -50,36 +80,73 @@ class _CommunityTranslationSettingsState
   late bool _mature = _options.showMature;
   late double _rating = _options.minimumRating;
   Future<String>? _endpoint;
-  SyncConfigStore? _store;
   SyncConfig? _config;
   bool _configFailed = false;
-  int _editorRevision = 0;
+  int _projectRequest = 0;
+  int _privacyRevision = 0;
+  int? _session;
+  bool _sealed = false;
+  late bool _private;
+  bool _retrying = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _private = widget.reading.incognito;
+    widget.reading.addListener(_privacyChanged);
+    _loadProject();
+  }
+
+  void _privacyChanged() {
+    if (_private == widget.reading.incognito) return;
+    setState(() {
+      _private = widget.reading.incognito;
+      _privacyRevision++;
+      _online = null;
+    });
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_store != null) return;
-    _store =
-        widget.store ??
-        AppServicesScope.maybeOf(context)?.syncConfig ??
-        syncConfigStore;
-    _loadProject();
+    final owner = SecurityScope.maybeOf(context);
+    final sealed = owner?.sealed == true;
+    if (_session != owner?.coverSession || _sealed != sealed) {
+      _session = owner?.coverSession;
+      _sealed = sealed;
+      _privacyRevision++;
+      _online = null;
+    }
   }
 
   Future<void> _loadProject() async {
+    final request = ++_projectRequest;
     try {
-      final config = await _store!.load();
-      if (mounted) {
-        _editorRevision++;
-        _saved(config);
-      }
+      final config = await widget.store.load();
+      if (!mounted || request != _projectRequest) return;
+      _saved(config);
     } catch (_) {
-      if (mounted) setState(() => _configFailed = true);
+      if (!mounted || request != _projectRequest) return;
+      setState(() {
+        _configFailed = true;
+        _online = null;
+      });
+    }
+  }
+
+  Future<void> _retryProject() async {
+    if (_busy || _retrying) return;
+    setState(() => _retrying = true);
+    try {
+      await _loadProject();
+    } finally {
+      if (mounted) setState(() => _retrying = false);
     }
   }
 
   void _saved(SyncConfig config) {
     setState(() {
+      _projectRequest++;
       _configFailed = false;
       _config = config;
       _online = null;
@@ -105,20 +172,26 @@ class _CommunityTranslationSettingsState
     if (_busy || _confirming || !_dirty) return;
     _confirming = true;
     final s = context.l10n;
-    final discard = await confirmReaderAction(
-      context,
-      s.sharingTitle,
-      s.providerDiscard,
-      action: s.readerLeaveUnsaved,
-    );
-    _confirming = false;
-    if (mounted && discard && ModalRoute.isCurrentOf(context) == true) {
-      Navigator.pop(context);
+    final privacy = _privacyRevision;
+    try {
+      final discard = await confirmReaderAction(
+        context,
+        s.sharingTitle,
+        s.providerDiscard,
+        action: s.readerLeaveUnsaved,
+      );
+      if (mounted && discard && !_busy && privacy == _privacyRevision &&
+          ModalRoute.isCurrentOf(context) == true) {
+        Navigator.pop(context);
+      }
+    } finally {
+      _confirming = false;
     }
   }
 
   @override
   void dispose() {
+    widget.reading.removeListener(_privacyChanged);
     _name.dispose();
     _language.dispose();
     super.dispose();
@@ -128,9 +201,14 @@ class _CommunityTranslationSettingsState
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
     final endpoint = _endpoint;
+    final request = _projectRequest;
+    final privacy = _privacyRevision;
     final repository = widget.repository;
     bool allowed() =>
         mounted &&
+        request == _projectRequest &&
+        privacy == _privacyRevision &&
+        !_retrying &&
         identical(endpoint, _endpoint) &&
         identical(repository, widget.repository) &&
         identical(security, SecurityScope.maybeOf(context)) &&
@@ -146,7 +224,7 @@ class _CommunityTranslationSettingsState
           s.sharingHealthHint(url),
           action: s.sharingHealth,
         ) ||
-        !allowed()) {
+        _busy || !allowed()) {
       return;
     }
     setState(() {
@@ -154,7 +232,7 @@ class _CommunityTranslationSettingsState
       _online = null;
     });
     try {
-      await widget.repository.health(url);
+      await repository.health(url);
       if (allowed()) setState(() => _online = url);
     } catch (error) {
       if (allowed()) notify(context, sharingError(context.l10n, error));
@@ -165,36 +243,43 @@ class _CommunityTranslationSettingsState
 
   Future<void> _save() async {
     if (_busy || _confirming || ModalRoute.isCurrentOf(context) != true) return;
+    final owner = SecurityScope.maybeOf(context);
+    if (owner?.sealed == true ||
+        (widget.reading.incognito && _automatic && !_options.autoShare) ||
+        (owner?.session.adultLocked == true && _mature && !_options.showMature)) {
+      notify(context, context.l10n.sharingChanged);
+      return;
+    }
     if (!identical(widget.reading.sharedTranslation, _options)) {
       notify(context, context.l10n.sharingChanged);
       return;
     }
     final route = ModalRoute.of(context)!;
+    final privacy = _privacyRevision;
     final reading = widget.reading;
     setState(() => _busy = true);
     try {
-      await widget.reading.saveSharing(
-        SharingOptions(
-          contributor: _name.text.trim(),
-          language: _language.text.trim(),
-          askCommunityFirst: _first,
-          minimumRating: _rating,
-          offerContribution: _offer,
-          aiOnly: _aiOnly,
-          autoShare: _automatic && _name.text.trim().isNotEmpty,
-          showContributorBadge: _badge,
-          showMature: _mature,
-        ),
+      final options = SharingOptions(
+        contributor: _name.text.trim(),
+        language: _language.text.trim(),
+        askCommunityFirst: _first,
+        minimumRating: _rating,
+        offerContribution: _offer,
+        aiOnly: _aiOnly,
+        autoShare: _automatic && _name.text.trim().isNotEmpty,
+        showContributorBadge: _badge,
+        showMature: _mature,
       );
-      if (mounted && identical(widget.reading, reading) && route.isActive) {
-        if (route.isCurrent) {
-          Navigator.pop(context);
-        } else {
-          route.navigator?.removeRoute(route);
-        }
+      await reading.saveSharing(options);
+      if (!mounted || !identical(reading.sharedTranslation, options)) return;
+      _options = options;
+      if (privacy == _privacyRevision && route.isCurrent) {
+        Navigator.pop(context);
       }
     } catch (_) {
-      if (mounted) notify(context, context.l10n.readingRuleStorage);
+      if (mounted && privacy == _privacyRevision && route.isCurrent) {
+        notify(context, context.l10n.readingRuleStorage);
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -258,27 +343,22 @@ class _CommunityTranslationSettingsState
                   const SizedBox(height: Space.md),
                   if (_configFailed)
                     OutlinedButton(
-                      onPressed: _busy
-                          ? null
-                          : () {
-                              setState(() => _configFailed = false);
-                              _loadProject();
-                            },
+                      onPressed: _busy || _retrying ? null : _retryProject,
                       child: Text(s.retry),
                     )
-                  else if (_config case final config?)
+                  if (_config case final config?)
                     CommunityServerEditor(
-                      key: ValueKey(_editorRevision),
-                      store: _store!,
+                      key: const ValueKey('translation-community-project'),
+                      store: widget.store,
                       config: config,
-                      enabled: !_busy,
+                      enabled: !_busy && !_configFailed,
                       onBusy: (busy) {
                         if (mounted) setState(() => _busy = busy);
                       },
                       onSaved: _saved,
                       reload: _loadProject,
                     )
-                  else
+                  else if (!_configFailed)
                     const LinearProgressIndicator(),
                 ], colors.primaryContainer.withValues(alpha: .42)),
                 panel(
@@ -392,7 +472,7 @@ class _CommunityTranslationSettingsState
                                 ),
                               const SizedBox(height: Space.md),
                               FilledButton.tonalIcon(
-                                onPressed: blocked || loading
+                                onPressed: blocked || loading || _retrying
                                     ? null
                                     : url == null
                                     ? () => setState(
@@ -415,7 +495,7 @@ class _CommunityTranslationSettingsState
                 panel(Icons.language_rounded, s.sharingContent, [
                   TextField(
                     controller: _language,
-                      onChanged: (_) => setState(() {}),
+                    onChanged: (_) => setState(() {}),
                     maxLength: 12,
                     enabled: !_busy,
                     decoration: InputDecoration(

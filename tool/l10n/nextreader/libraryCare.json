@@ -1,4 +1,58 @@
 {
+  "libraryCare.editionRange": {
+    "en": "Showing {0}–{1} of {2} matches · {3} editions in total",
+    "es": "Se muestran {0}–{1} de {2} coincidencias · {3} versiones en total",
+    "fa": "نمایش {0} تا {1} از {2} نتیجه · در مجموع {3} نسخه",
+    "ar": "عرض {0}–{1} من {2} نتيجة مطابقة · إجمالي النسخ {3}"
+  },
+  "libraryCare.editionLanguage": {
+    "en": "Community results · {0}",
+    "es": "Resultados de la comunidad · {0}",
+    "fa": "نتایج انجمن · {0}",
+    "ar": "نتائج المجتمع · {0}"
+  },
+  "libraryCare.shareNew": {
+    "en": "Publish the full new translation and the details below publicly on {0}? Only continue if you have the right to share it.",
+    "es": "¿Publicar la traducción nueva completa y los datos siguientes en {0} para que cualquiera pueda verlos? Continúa solo si tienes derecho a compartirla.",
+    "fa": "تمام ترجمهٔ جدید و جزئیات زیر به‌صورت عمومی در {0} منتشر شوند؟ فقط اگر حق انتشار دارید ادامه دهید.",
+    "ar": "هل تريد نشر الترجمة الجديدة كاملة والتفاصيل أدناه للعامة على {0}؟ تابع فقط إذا كان لديك الحق في مشاركتها."
+  },
+  "libraryCare.libraryCareEditionSearch": {
+    "en": "Search by contributor, language or engine",
+    "es": "Buscar por colaborador, idioma o motor",
+    "fa": "جست‌وجو با نام مشارکت‌کننده، زبان یا موتور",
+    "ar": "البحث باسم المساهم أو اللغة أو المحرك"
+  },
+  "libraryCare.libraryCareReadEdition": {
+    "en": "Read full translation",
+    "es": "Leer traducción completa",
+    "fa": "خواندن ترجمهٔ کامل",
+    "ar": "قراءة الترجمة كاملة"
+  },
+  "libraryCare.libraryCareCompareEditions": {
+    "en": "Compare with saved translation",
+    "es": "Comparar con la traducción guardada",
+    "fa": "مقایسه با ترجمهٔ ذخیره‌شده",
+    "ar": "المقارنة بالترجمة المحفوظة"
+  },
+  "libraryCare.libraryCareNoContributor": {
+    "en": "No contributor name will be sent.",
+    "es": "No se enviará ningún nombre de colaborador.",
+    "fa": "نام مشارکت‌کننده ارسال نمی‌شود.",
+    "ar": "لن يُرسل اسم المساهم."
+  },
+  "libraryCare.libraryCarePublicationData": {
+    "en": "The server also receives fingerprints of the book and original text, language codes, an engine identifier and file sizes.",
+    "es": "El servidor también recibe las huellas digitales del libro y del texto original, los códigos de idioma, el identificador del motor y los tamaños de archivo.",
+    "fa": "اثر انگشت دیجیتال کتاب و متن اصلی، کدهای زبان، شناسهٔ موتور و اندازهٔ فایل‌ها نیز به سرور ارسال می‌شوند.",
+    "ar": "يتلقى الخادم أيضًا بصمتَي الكتاب والنص الأصلي ورموز اللغات ومعرّف المحرك وأحجام الملفات."
+  },
+  "libraryCare.libraryCarePreviousEdition": {
+    "en": "The copy currently saved on this device will not be published.",
+    "es": "La copia guardada actualmente en este dispositivo no se publicará.",
+    "fa": "نسخه‌ای که اکنون روی این دستگاه ذخیره شده است منتشر نمی‌شود.",
+    "ar": "لن تُنشر النسخة المحفوظة حاليًا على هذا الجهاز."
+  },
   "libraryCare.recoveryConnectedAccount": {
     "en": "Linked account · {0}",
     "es": "Cuenta vinculada · {0}",

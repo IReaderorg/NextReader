@@ -1,6 +1,59 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String libraryCareEditionRange(
+    String first,
+    String last,
+    String matches,
+    String total,
+  ) => _text(
+    'libraryCare.editionRange',
+    'Showing {0}–{1} of {2} matches · {3} editions in total',
+    [first, last, matches, total],
+  );
+
+  String libraryCareEditionLanguage(String language) => _text(
+    'libraryCare.editionLanguage',
+    'Community results · {0}',
+    [language],
+  );
+
+  String libraryCareShareNew(String destination) => _text(
+    'libraryCare.shareNew',
+    'Publish the full new translation and the details below publicly on {0}? Only continue if you have the right to share it.',
+    [destination],
+  );
+
+  String get libraryCareEditionSearch => _text(
+    'libraryCare.libraryCareEditionSearch',
+    'Search by contributor, language or engine',
+  );
+
+  String get libraryCareReadEdition => _text(
+    'libraryCare.libraryCareReadEdition',
+    'Read full translation',
+  );
+
+  String get libraryCareCompareEditions => _text(
+    'libraryCare.libraryCareCompareEditions',
+    'Compare with saved translation',
+  );
+
+  String get libraryCareNoContributor => _text(
+    'libraryCare.libraryCareNoContributor',
+    'No contributor name will be sent.',
+  );
+
+  String get libraryCarePublicationData => _text(
+    'libraryCare.libraryCarePublicationData',
+    'The server also receives fingerprints of the book and original text, language codes, an engine identifier and file sizes.',
+  );
+
+  String get libraryCarePreviousEdition => _text(
+    'libraryCare.libraryCarePreviousEdition',
+    'The copy currently saved on this device will not be published.',
+  );
+
   String recoveryConnectedAccount(String provider) => _text(
     'libraryCare.recoveryConnectedAccount',
     'Linked account · {0}',

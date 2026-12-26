@@ -65,7 +65,7 @@ extension _ApprovedPublication on _TranslationSheetState {
         title: Text(s.autoShareChapter),
         subtitle: Text(
           [
-            s.sharingPublic('\u2066${chapter.endpoint}\u2069'),
+            s.libraryCareShareNew('\u2066${chapter.endpoint}\u2069'),
             s.autoShareDisclosure,
             chapter.title,
             if (chapter.author.isNotEmpty) ...[s.author, chapter.author],
@@ -73,6 +73,8 @@ extension _ApprovedPublication on _TranslationSheetState {
             s.readingRuleLanguagePair(server.source, server.target),
             server.provider.localizedLabel(s),
             s.autoShareAs(_options!.contributor),
+            if (chapter.savedText != null)
+              s.libraryCarePreviousEdition,
           ].where((part) => part.isNotEmpty).join('\n'),
         ),
         value: _approvalToPublish != null,
@@ -120,6 +122,7 @@ extension _ApprovedPublication on _TranslationSheetState {
           after.savedEngine.isEmpty ||
           after.savedJob != task.id ||
           after.savedText != text ||
+          after.identity.isEmpty ||
           after.savedLanguage != server.target) {
         throw const SharingFailure(SharingIssue.changed);
       }

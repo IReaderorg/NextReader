@@ -8,6 +8,9 @@ import '../../security/security_controller.dart';
 import '../domain/shared_translation.dart';
 import 'shared_settings.dart';
 
+part 'shared_editions.dart';
+part 'shared_text_review.dart';
+
 typedef SharedChoice = ({bool provider, String? text});
 
 Future<SharedChoice?> openSharedChapter(
@@ -67,12 +70,14 @@ class _SharedChapterPage extends StatefulWidget {
   State<_SharedChapterPage> createState() => _SharedChapterPageState();
 }
 
-class _SharedChapterPageState extends State<_SharedChapterPage> {
+class _SharedChapterPageState extends State<_SharedChapterPage>
+    with WidgetsBindingObserver {
   late Future<SharedChapter> _chapter = widget.repository.prepare(
     widget.bookId,
     widget.chapterIndex,
   );
   late final _language = TextEditingController(text: widget.language);
+  final _previewStart = GlobalKey();
   List<SharedEdition>? _matches;
   SharedEdition? _preview;
   String? _searched;
@@ -81,17 +86,43 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
   bool _ambiguous = false;
   bool _existingCopy = false;
   bool _revoked = false;
+  bool _restricted = false;
+  int _review = 0;
+  bool get _foreground {
+    final state = WidgetsBinding.instance.lifecycleState;
+    return state == null || state == AppLifecycleState.resumed;
+  }
   ModalRoute<dynamic>? _confirmation;
   Object? _issue;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _endReview();
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (widget.sameSession(context)) return;
+    if (widget.sameSession(context) &&
+        (!_restricted || SecurityScope.maybeOf(context)?.session.adultLocked != true)) {
+      return;
+    }
     _revoked = true;
     _preview = null;
     _matches = null;
+    _endReview();
+  }
+
+  void _endReview() {
+    _review++;
     final dialog = _confirmation;
+    _confirmation = null;
     if (dialog != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (dialog.isActive) dialog.navigator?.removeRoute(dialog);
@@ -101,6 +132,8 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _endReview();
     _language.dispose();
     super.dispose();
   }
@@ -110,13 +143,18 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
     SharingAction action, [
     SharedEdition? edition,
   ]) async {
-    if (_busy || _revoked || _confirmation != null) return;
+    if (_busy || !_foreground || _revoked || _confirmation != null ||
+        ModalRoute.isCurrentOf(context) != true) return;
+    final review = ++_review;
+    _restricted = chapter.mature || chapter.unclassified;
     final s = context.l10n;
     final security = SecurityScope.maybeOf(context);
     final reading = ReadingScope.maybeOf(context);
     final session = security?.coverSession;
     bool current() =>
         mounted &&
+        review == _review &&
+        _foreground &&
         !_revoked &&
         widget.sameSession(context) &&
         security?.sealed != true &&
@@ -136,7 +174,13 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
         (_existingCopy ||
             chapter.savedText != null ||
             edition == null ||
+            edition.previewHash.isEmpty ||
             edition != _preview)) {
+      return;
+    }
+    if (action == SharingAction.download &&
+        (edition == null || edition.id.isEmpty ||
+            _matches?.contains(edition) != true || edition.to != _searched)) {
       return;
     }
     final target = share
@@ -169,21 +213,34 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
         if (edition.contributor.isNotEmpty) s.autoShareAs(edition.contributor),
       ],
       if (share) ...[
+        s.libraryCarePublicationData,
         chapter.savedEngine,
         target,
         if (widget.options.contributor.isNotEmpty)
-          s.autoShareAs(widget.options.contributor),
+          s.autoShareAs(widget.options.contributor)
+        else
+          s.libraryCareNoContributor,
         if (chapter.mature || chapter.unclassified) s.sharingNoModeration,
       ],
     ].where((part) => part.isNotEmpty).join('\n');
     FocusScope.of(context).unfocus();
-    final accepted = await confirmReaderAction(
-      context,
-      approve,
-      detail,
-      action: approve,
-      onRoute: (route) => _confirmation = route,
-    );
+    final accepted = share || action == SharingAction.save
+        ? await _reviewText(chapter, edition: edition, detail: detail, action: approve)
+        : await confirmReaderAction(
+            context,
+            approve,
+            detail,
+            action: approve,
+            onRoute: (route) {
+              if (mounted && !_revoked && review == _review) {
+                _confirmation = route;
+              } else {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (route.isActive) route.navigator?.removeRoute(route);
+                });
+              }
+            },
+          );
     _confirmation = null;
     if (!accepted || !current() || _busy) return;
     setState(() {
@@ -199,11 +256,14 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
         edition: edition,
         stillApproved: current,
       );
-      if (!mounted || !current()) return;
+      if (!mounted || !current()) {
+        if (share && mounted) _ambiguous = true;
+        return;
+      }
       switch (action) {
         case SharingAction.lookup:
           setState(() {
-            _matches = rows;
+            _matches = List<SharedEdition>.unmodifiable(rows);
             _searched = target;
             _preview = null;
           });
@@ -218,6 +278,11 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
             throw const SharingFailure(SharingIssue.invalid);
           }
           setState(() => _preview = rows.single);
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!current()) return;
+            final start = _previewStart.currentContext;
+            if (start != null) Scrollable.ensureVisible(start);
+          });
         case SharingAction.save:
           notify(context, s.sharingSaved);
           Navigator.pop(context, (provider: false, text: edition?.text));
@@ -229,7 +294,8 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
       if (current()) {
         setState(() {
           _issue = error;
-          if (error is SharingFailure && error.issue == SharingIssue.exists) {
+          if (action == SharingAction.save &&
+              error is SharingFailure && error.issue == SharingIssue.exists) {
             _existingCopy = true;
           }
           if (error is SharingFailure && error.issue == SharingIssue.changed) {
@@ -244,6 +310,8 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
             _ambiguous = true;
           }
         });
+      } else if (mounted && share) {
+        _ambiguous = true;
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -271,9 +339,11 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
                     future: _chapter,
                     builder: (context, result) {
                       final chapter = result.data;
-                      return ListView(
+                      return SingleChildScrollView(
                         padding: const EdgeInsets.all(Space.page),
-                        children: [
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
                           if (widget.offerProvider) ...[
                             FilledButton.tonalIcon(
                               onPressed: _busy
@@ -306,7 +376,8 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
                             Text(s.sharingChanged)
                           else
                             ..._content(chapter),
-                        ],
+                          ],
+                        ),
                       );
                     },
                   ),
@@ -336,29 +407,6 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
         ),
       ];
     }
-    Widget author(SharedEdition edition) => Wrap(
-      spacing: Space.sm,
-      runSpacing: Space.xs,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        Text(edition.engine),
-        if (edition.contributor.trim().isNotEmpty)
-          if (options.showContributorBadge)
-            Chip(
-              avatar: Icon(
-                Icons.edit_note_rounded,
-                semanticLabel: s.sharingName,
-              ),
-              label: Text(
-                edition.contributor,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            )
-          else
-            Text(edition.contributor),
-      ],
-    );
     return [
       if (restricted)
         ListTile(
@@ -387,15 +435,8 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
         decoration: InputDecoration(
           labelText: s.readingRuleTo,
           helperText: s.sharingLanguage,
+          helperMaxLines: 3,
         ),
-        onChanged: (_) {
-          if (_matches != null || _preview != null) {
-            setState(() {
-              _matches = null;
-              _preview = null;
-            });
-          }
-        },
       ),
       FilledButton.icon(
         onPressed: _busy ? null : () => _act(chapter, SharingAction.lookup),
@@ -413,40 +454,34 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
         ),
       if (preview != null) ...[
         const SizedBox(height: Space.lg),
-        Text(s.sharingPreview, style: theme.textTheme.titleMedium),
-        author(preview),
+        Text(s.sharingPreview, key: _previewStart, style: theme.textTheme.titleMedium),
+        _editionAuthor(context, preview, options.showContributorBadge),
         Text(s.readingRuleLanguagePair(preview.from, preview.to)),
-        SelectableText(preview.text.characters.take(1600).toString()),
+        Text(
+          preview.text.characters.take(480).toString(),
+          maxLines: 5,
+          overflow: TextOverflow.ellipsis,
+          textDirection: ChapterBody(text: preview.text).directionOf(context),
+        ),
+        OutlinedButton.icon(
+          onPressed: _busy ? null : () => _reviewText(chapter, edition: preview),
+          icon: const Icon(Icons.menu_book_rounded),
+          label: Text(chapter.savedText == null
+              ? s.libraryCareReadEdition
+              : s.libraryCareCompareEditions),
+        ),
         if (chapter.savedText == null && !_existingCopy)
-          FilledButton(
-            onPressed: _busy
-                ? null
-                : () => _act(chapter, SharingAction.save, preview),
-            child: Text(s.sharingSave),
-          )
+          if (preview.previewHash.isEmpty)
+            Text(s.sharingChanged)
+          else
+            FilledButton(
+              onPressed: _busy
+                  ? null
+                  : () => _act(chapter, SharingAction.save, preview),
+              child: Text(s.sharingSave),
+            )
         else
           Text(s.sharingExists),
-      ],
-      if (_matches case final results?) ...[
-        if (results.isEmpty) Text(s.sharingNoMatch(_searched ?? '')),
-        for (final result in results)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: author(result),
-            subtitle: Text(
-              [
-                s.readingRuleLanguagePair(result.from, result.to),
-                s.sharingStats(
-                  result.rating.toStringAsFixed(1),
-                  result.downloads.toString(),
-                ),
-              ].join(' · '),
-            ),
-            trailing: const Icon(Icons.visibility_outlined),
-            onTap: _busy
-                ? null
-                : () => _act(chapter, SharingAction.download, result),
-          ),
       ],
       if (chapter.savedText case final saved?) ...[
         const Divider(),
@@ -460,14 +495,38 @@ class _SharedChapterPageState extends State<_SharedChapterPage> {
           saved.characters.take(480).toString(),
           maxLines: 5,
           overflow: TextOverflow.ellipsis,
+          textDirection: ChapterBody(text: saved).directionOf(context),
         ),
+        if (preview == null)
+          TextButton(
+            onPressed: _busy ? null : () => _reviewText(chapter),
+            child: Text(s.libraryCareReadEdition),
+          ),
         OutlinedButton.icon(
-          onPressed: _busy || _published || _ambiguous
+          onPressed: _busy || _published || _ambiguous ||
+                  saved.isEmpty || (chapter.savedLanguage ?? '').isEmpty
               ? null
               : () => _act(chapter, SharingAction.share),
           icon: const Icon(Icons.cloud_upload_outlined),
           label: Text(_published ? s.sharingPublished : s.sharingPublish),
         ),
+      ],
+      if (_matches case final results?) ...[
+        const Divider(),
+        Text(s.libraryCareEditionLanguage(_searched!), style: theme.textTheme.titleMedium),
+        if (results.isEmpty)
+          Text(s.sharingNoMatch(_searched!))
+        else
+          _SharedEditions(
+            key: ObjectKey(results),
+            results: results,
+            language: _searched!,
+            preview: preview,
+            showBadge: options.showContributorBadge,
+            onPreview: _busy
+                ? null
+                : (row) => _act(chapter, SharingAction.download, row),
+          ),
       ],
     ];
   }
