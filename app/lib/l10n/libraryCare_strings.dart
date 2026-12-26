@@ -1,6 +1,31 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCareDriveProviderOrder => _text(
+    'libraryCare.libraryCareDriveProviderOrder',
+    'Drive order',
+  );
+
+  String get libraryCareDriveOldest => _text(
+    'libraryCare.libraryCareDriveOldest',
+    'Least recently modified first',
+  );
+
+  String get libraryCareDriveLargest => _text(
+    'libraryCare.libraryCareDriveLargest',
+    'Largest first',
+  );
+
+  String get libraryCareDriveSmallest => _text(
+    'libraryCare.libraryCareDriveSmallest',
+    'Smallest first',
+  );
+
+  String get libraryCareDriveNumbers => _text(
+    'libraryCare.libraryCareDriveNumbers',
+    'File numbers follow the original Drive list, even after sorting or filtering.',
+  );
+
   String get libraryCareRestoreMissing => _text(
     'libraryCare.libraryCareRestoreMissing',
     'Choose another backup with offline chapters from the same editions. Review the matches before recovering. Only empty chapters can be filled. Existing content and reading progress stay intact.',

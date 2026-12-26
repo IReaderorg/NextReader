@@ -1,4 +1,34 @@
 {
+  "libraryCare.libraryCareDriveProviderOrder": {
+    "en": "Drive order",
+    "es": "Orden de Drive",
+    "fa": "ترتیب درایو",
+    "ar": "ترتيب Drive"
+  },
+  "libraryCare.libraryCareDriveOldest": {
+    "en": "Least recently modified first",
+    "es": "Primero las modificaciones más antiguas",
+    "fa": "قدیمی‌ترین تغییرها در ابتدا",
+    "ar": "الأقدم تعديلًا أولًا"
+  },
+  "libraryCare.libraryCareDriveLargest": {
+    "en": "Largest first",
+    "es": "Primero las de mayor tamaño",
+    "fa": "بزرگ‌ترین‌ها در ابتدا",
+    "ar": "الأكبر حجمًا أولًا"
+  },
+  "libraryCare.libraryCareDriveSmallest": {
+    "en": "Smallest first",
+    "es": "Primero las de menor tamaño",
+    "fa": "کوچک‌ترین‌ها در ابتدا",
+    "ar": "الأصغر حجمًا أولًا"
+  },
+  "libraryCare.libraryCareDriveNumbers": {
+    "en": "File numbers follow the original Drive list, even after sorting or filtering.",
+    "es": "Los números de archivo siguen el orden original de Drive, incluso al ordenar o filtrar.",
+    "fa": "شمارهٔ فایل‌ها پس از مرتب‌سازی یا فیلتر هم مطابق فهرست اصلی درایو است.",
+    "ar": "تبقى أرقام الملفات حسب ترتيبها الأصلي في Drive حتى بعد الفرز أو التصفية."
+  },
   "libraryCare.libraryCareRestoreMissing": {
     "en": "Choose another backup with offline chapters from the same editions. Review the matches before recovering. Only empty chapters can be filled. Existing content and reading progress stay intact.",
     "es": "Elige otra copia de seguridad con capítulos sin conexión de las mismas ediciones. Revisa las coincidencias antes de recuperar. Solo se pueden completar capítulos vacíos. Se conservan el contenido existente y el progreso de lectura.",
