@@ -24,6 +24,7 @@ part 'chapter_find.dart';
 part 'editor.dart';
 part 'export.dart';
 part 'page.dart';
+part 'result_preview.dart';
 
 // Both callers turn a bookmark into a chapter number. Check its identity
 // while the result still carries the title shown in the notebook.

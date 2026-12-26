@@ -364,5 +364,53 @@
     "es": "Enfocar la página {0}",
     "fa": "تمرکز روی صفحهٔ {0}",
     "ar": "التركيز على الصفحة {0}"
+  },
+  "readingFlow.passageStart": {
+    "en": "Character {0}",
+    "es": "Carácter {0}",
+    "fa": "نویسهٔ {0}",
+    "ar": "الحرف {0}"
+  },
+  "readingFlow.resultRange": {
+    "en": "Results {0}–{1}",
+    "es": "Resultados {0}–{1}",
+    "fa": "نتایج {0} تا {1}",
+    "ar": "النتائج من {0} إلى {1}"
+  },
+  "readingFlow.continueSearch": {
+    "en": "Continue search",
+    "es": "Continuar la búsqueda",
+    "fa": "ادامهٔ جستجو",
+    "ar": "متابعة البحث"
+  },
+  "readingFlow.scanFrom": {
+    "en": "More text to search from chapter {0}.",
+    "es": "Queda texto por buscar a partir del capítulo {0}.",
+    "fa": "از فصل {0} به بعد هنوز متنی برای جستجو باقی مانده است.",
+    "ar": "لا يزال هناك نص للبحث فيه بدءًا من الفصل {0}."
+  },
+  "readingFlow.moreResults": {
+    "en": "More results available",
+    "es": "Hay más resultados",
+    "fa": "نتایج بیشتری وجود دارد",
+    "ar": "تتوفر نتائج أخرى"
+  },
+  "readingFlow.showNote": {
+    "en": "Show full note",
+    "es": "Mostrar la nota completa",
+    "fa": "نمایش کامل یادداشت",
+    "ar": "عرض الملاحظة كاملة"
+  },
+  "readingFlow.hideNote": {
+    "en": "Collapse note",
+    "es": "Contraer la nota",
+    "fa": "جمع کردن یادداشت",
+    "ar": "طيّ الملاحظة"
+  },
+  "readingFlow.noMoreHits": {
+    "en": "No more matches. Use Previous to return to earlier results.",
+    "es": "No hay más coincidencias. Usa «Anterior» para volver a los resultados anteriores.",
+    "fa": "مورد دیگری پیدا نشد. برای بازگشت به نتایج پیشین، «قبلی» را انتخاب کنید.",
+    "ar": "لا توجد مطابقات أخرى. اختر «السابق» للعودة إلى النتائج السابقة."
   }
 }

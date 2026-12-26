@@ -203,4 +203,31 @@ extension ReadingFlowStrings on AppStrings {
     'Focus page {0}',
     [formatNumber(page)],
   );
+  String readingFlowPassageStart(int position) => _text(
+    'readingFlow.passageStart',
+    'Character {0}',
+    [formatNumber(position)],
+  );
+  String readingFlowResultRange(int first, int last) => _text(
+    'readingFlow.resultRange',
+    'Results {0}–{1}',
+    [formatNumber(first), formatNumber(last)],
+  );
+  String get readingFlowContinueSearch =>
+      _text('readingFlow.continueSearch', 'Continue search');
+  String readingFlowScanFrom(int chapter) => _text(
+    'readingFlow.scanFrom',
+    'More text to search from chapter {0}.',
+    [formatNumber(chapter)],
+  );
+  String get readingFlowMoreResults =>
+      _text('readingFlow.moreResults', 'More results available');
+  String get readingFlowShowNote =>
+      _text('readingFlow.showNote', 'Show full note');
+  String get readingFlowHideNote =>
+      _text('readingFlow.hideNote', 'Collapse note');
+  String get readingFlowNoMoreHits => _text(
+    'readingFlow.noMoreHits',
+    'No more matches. Use Previous to return to earlier results.',
+  );
 }

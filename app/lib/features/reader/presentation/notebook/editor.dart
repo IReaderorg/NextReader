@@ -17,10 +17,12 @@ Future<bool> _edit(
   VoidCallback? onFind,
 }) async {
   if (!context.mounted || ModalRoute.isCurrentOf(context) == false) return false;
+  final owner = ModalRoute.of(context);
   final security = SecurityScope.maybeOf(context);
   final session = security?.coverSession;
   bool active() =>
       context.mounted &&
+      owner?.isActive != false &&
       identical(security, SecurityScope.maybeOf(context)) &&
       security?.sealed != true &&
       security?.coverSession == session &&
@@ -87,6 +89,7 @@ class _NoteEditor extends StatefulWidget {
 }
 
 class _NoteEditorState extends State<_NoteEditor> {
+  late Note? _prior = widget.prior;
   late final _note = TextEditingController(text: widget.prior?.note);
   late int _color = widget.prior?.color ?? 0;
   _NoteIssue? _error;
@@ -96,7 +99,7 @@ class _NoteEditorState extends State<_NoteEditor> {
   bool _expanded = false;
   bool _stale = false;
 
-  bool get _dirty => _edited || _color != (widget.prior?.color ?? 0);
+  bool get _dirty => _edited || _color != (_prior?.color ?? 0);
   bool get _ready => !_busy && !_confirming && ModalRoute.isCurrentOf(context) == true;
 
   @override
@@ -107,7 +110,7 @@ class _NoteEditorState extends State<_NoteEditor> {
 
   void _changedElsewhere() {
     final change = _changes.value;
-    if (widget.prior?.id != change.noteId || change.bookId != widget.bookId ||
+    if (_prior?.id != change.noteId || change.bookId != widget.bookId ||
         change.index != widget.index || _stale) return;
     // Keep the draft and its original revision together. Never silently
     // rebase a user edit onto a newer note.
@@ -120,13 +123,13 @@ class _NoteEditorState extends State<_NoteEditor> {
     if (!_stale && widget.current()) return true;
     setState(() {
       _stale = true;
-      _error = widget.prior == null ? _NoteIssue.insert : _NoteIssue.edit;
+      _error = _prior == null ? _NoteIssue.insert : _NoteIssue.edit;
     });
     return false;
   }
 
   void _selectionAction(_EditorResult action) {
-    if (widget.prior != null || _dirty || !_canWrite()) return;
+    if (_prior != null || _dirty || !_canWrite()) return;
     if (action == _EditorResult.find && !_within(widget.quote.trim(), 256)) {
       setState(() => _error = _NoteIssue.query);
       return;
@@ -137,16 +140,21 @@ class _NoteEditorState extends State<_NoteEditor> {
   Future<void> _leave() async {
     if (_busy || _confirming || ModalRoute.isCurrentOf(context) != true) return;
     if (_dirty) {
+      final draft = (_note.text, _color);
       _confirming = true;
       final labels = context.l10n;
-      final discard = await confirmReaderAction(
-        context,
-        widget.prior == null ? labels.noteAdd : labels.noteEdit,
-        labels.providerDiscard,
-        action: labels.readerLeaveUnsaved,
-      );
-      _confirming = false;
-      if (!mounted || !discard || ModalRoute.isCurrentOf(context) != true) {
+      final bool discard;
+      try {
+        discard = await confirmReaderAction(
+          context,
+          _prior == null ? labels.noteAdd : labels.noteEdit,
+          labels.providerDiscard,
+          action: labels.readerLeaveUnsaved,
+        );
+      } finally {
+        _confirming = false;
+      }
+      if (!mounted || !discard || !_ready || draft != (_note.text, _color)) {
         return;
       }
     }
@@ -154,7 +162,7 @@ class _NoteEditorState extends State<_NoteEditor> {
   }
 
   void _typing(String text) {
-    final edited = text != (widget.prior?.note ?? '');
+    final edited = text != (_prior?.note ?? '');
     if (edited == _edited && _error != _NoteIssue.length) return;
     setState(() {
       _edited = edited;
@@ -186,8 +194,9 @@ class _NoteEditorState extends State<_NoteEditor> {
   }
 
   Future<void> _save() async {
-    if ((widget.prior != null && !_dirty) || !_canWrite()) return;
+    if ((_prior != null && !_dirty) || !_canWrite()) return;
     final note = _note.text;
+    final color = _color;
     if (!_within(note, 16384)) {
       setState(() => _error = _NoteIssue.length);
       return;
@@ -199,7 +208,7 @@ class _NoteEditorState extends State<_NoteEditor> {
     });
     final Note result;
     try {
-      final prior = widget.prior;
+      final prior = _prior;
       result = prior == null
           ? await widget.notebook.annotate(
               widget.bookId,
@@ -208,14 +217,14 @@ class _NoteEditorState extends State<_NoteEditor> {
               widget.end,
               widget.quote,
               note,
-              _color,
+              color,
             )
-          : await widget.notebook.editNote(prior, note, _color);
+          : await widget.notebook.editNote(prior, note, color);
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = widget.prior == null ? _NoteIssue.insert : _NoteIssue.edit;
+        _error = _prior == null ? _NoteIssue.insert : _NoteIssue.edit;
       });
       return;
     }
@@ -226,6 +235,18 @@ class _NoteEditorState extends State<_NoteEditor> {
     if (!mounted) return;
     final route = ModalRoute.of<_EditorResult>(context);
     if (route == null || !route.isActive) return;
+    // A final IME commit can arrive before the disabled field rebuilds.
+    // Keep that edit and use our own committed revision for the next save.
+    if (_note.text != note || _color != color) {
+      _changes.addListener(_changedElsewhere);
+      setState(() {
+        _prior = result;
+        _edited = _note.text != result.note;
+        _busy = false;
+        if (_stale) _error = _NoteIssue.edit;
+      });
+      return;
+    }
     if (route.isCurrent) {
       Navigator.of(context).pop(_EditorResult.saved);
     } else {
@@ -246,7 +267,7 @@ class _NoteEditorState extends State<_NoteEditor> {
         bindings: {
           const SingleActivator(LogicalKeyboardKey.keyS, control: true): _save,
           const SingleActivator(LogicalKeyboardKey.keyS, meta: true): _save,
-          if (widget.offerFind) ...{
+          if (_prior == null && widget.offerFind) ...{
             const SingleActivator(LogicalKeyboardKey.keyF, control: true):
                 () => _selectionAction(_EditorResult.find),
             const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
@@ -268,7 +289,7 @@ class _NoteEditorState extends State<_NoteEditor> {
           children: [
             Expanded(
               child: Text(
-                widget.prior == null ? labels.noteAdd : labels.noteEdit,
+                _prior == null ? labels.noteAdd : labels.noteEdit,
                 style: theme.textTheme.titleLarge,
               ),
             ),
@@ -376,10 +397,11 @@ class _NoteEditorState extends State<_NoteEditor> {
           runSpacing: Space.xs,
           children: [
             for (final (action, label) in [
-              if (widget.offerQuote) (_EditorResult.quote, labels.readerSaveQuote),
-              if (widget.offerListen)
+              if (_prior == null && widget.offerQuote)
+                (_EditorResult.quote, labels.readerSaveQuote),
+              if (_prior == null && widget.offerListen)
                 (_EditorResult.listen, labels.readingFlowListenFromHere),
-              if (widget.offerFind)
+              if (_prior == null && widget.offerFind)
                 (_EditorResult.find, labels.readerSearchChapter),
             ])
               OutlinedButton(
@@ -393,7 +415,7 @@ class _NoteEditorState extends State<_NoteEditor> {
               child: Text(labels.cancel),
             ),
             FilledButton(
-              onPressed: _busy || _stale || (widget.prior != null && !_dirty)
+              onPressed: _busy || _stale || (_prior != null && !_dirty)
                   ? null
                   : _save,
               child: ValueListenableBuilder<TextEditingValue>(
