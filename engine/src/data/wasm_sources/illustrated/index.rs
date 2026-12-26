@@ -21,6 +21,8 @@ const MAX_REFERENCES: usize = 1024 * 1024;
 struct Catalog {
     token: String,
     owner: String,
+    profile: String,
+    source_id: String,
     revision: String,
     kind: String,
     title: String,
@@ -38,6 +40,11 @@ impl Drop for Catalog {
 }
 
 static OPEN: Mutex<VecDeque<Catalog>> = Mutex::new(VecDeque::new());
+
+pub(super) fn revoke(dir: &str, id: Option<&str>) {
+    let mut open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
+    open.retain(|catalog| catalog.profile != dir || id.is_some_and(|id| catalog.source_id != id));
+}
 
 fn owner(dir: &str, selection: &WasmSourceSelection, book: &str) -> Result<String, String> {
     check_selection(selection, book)?;
@@ -64,9 +71,9 @@ pub fn review(
 ) -> Result<IllustratedIndex, String> {
     let owner = owner(dir, selection, book)?;
     let mut result = IllustratedIndex { chapters: Vec::new(), origins: Vec::new(), token: None };
-    let _slot = cache::Slot::metadata()?;
+    let request = cache::Metadata::start(dir, &selection.source_id, Arc::default())?;
     let Some(source) = Source::open(dir, selection, book)? else { return Ok(result) };
-    let online = source.chapters(|_, chapter, _| {
+    let online = source.chapters(&request, |_, chapter, _| {
         result.chapters.push(chapter);
         Ok(false)
     })?;
@@ -75,6 +82,7 @@ pub fn review(
         result.token = Some(fingerprint(&owner, &source, &kind)?);
     }
     source.grant.current()?;
+    request.current()?;
     Ok(result)
 }
 
@@ -132,7 +140,7 @@ pub struct Approval<'a> {
 }
 
 impl Approval<'_> {
-    fn begin(&self) -> Result<(Job, Source, String, cache::Slot), String> {
+    fn begin(&self) -> Result<(Job, Source, String, cache::Metadata), String> {
         if !self.consent || self.token.len() != 64 || self.origins.is_empty()
             || self.origins.len() > MAX_ORIGINS || self.origins.iter().any(|o| o.len() > 4096)
         {
@@ -140,7 +148,7 @@ impl Approval<'_> {
         }
         let owner = owner(self.dir, self.selection, self.book)?;
         let job = Job::start(self.dir, self.selection, self.operation)?;
-        let slot = cache::Slot::metadata()?;
+        let slot = cache::Metadata::start(self.dir, &self.selection.source_id, Arc::clone(&job.0))?;
         let source = Source::open(self.dir, self.selection, self.book)?.ok_or(UNSUPPORTED)?;
         if allowed(&source)?.as_slice() != self.origins {
             return Err(DENIED.into());
@@ -150,8 +158,8 @@ impl Approval<'_> {
     }
 
     pub fn chapters(&self) -> Result<IllustratedIndex, String> {
-        let (job, source, owner, _slot) = self.begin()?;
-        let kind = source.chapters(|_, _, _| Ok(true))?.ok_or(STALE)?;
+        let (job, source, owner, request) = self.begin()?;
+        let kind = source.chapters(&request, |_, _, _| Ok(true))?.ok_or(STALE)?;
         if fingerprint(&owner, &source, &kind)? != self.token {
             return Err(STALE.into());
         }
@@ -211,6 +219,7 @@ impl Approval<'_> {
         open.retain(|c| c.last_used.elapsed() < IDLE);
         if open.len() >= 3 { open.pop_front(); }
         open.push_back(Catalog {
+            profile: self.dir.to_owned(), source_id: self.selection.source_id.clone(),
             token: token.clone(), owner, revision: source.grant.revision, kind,
             title: title.ok_or(INVALID)?, parts, last_used: Instant::now(), pending: Vec::new(),
         });
@@ -219,7 +228,7 @@ impl Approval<'_> {
 
     pub fn plan(&self, chapter: &str) -> Result<IllustratedPlan, String> {
         let binding = binding(self.dir, self.selection, self.book, chapter)?;
-        let (job, source, owner, _slot) = self.begin()?;
+        let (job, source, owner, request) = self.begin()?;
         let (kind, title, part) = {
             let mut open = OPEN.lock().map_err(|_| STALE)?;
             open.retain(|c| c.last_used.elapsed() < IDLE);
@@ -234,7 +243,9 @@ impl Approval<'_> {
         };
         let selected = (title, source.chapter(&part)?, part);
         let lookup = Lookup::new(&job, &kind);
-        let plan = describe(self.dir, self.book, binding.clone(), source, selected, Some(&lookup))?;
+        let plan = describe(
+            self.dir, self.book, binding.clone(), source, selected, &request, Some(&lookup),
+        )?;
         if let Err(error) = lookup.current() {
             if let Some(first) = plan.pages.first() {
                 let _ = cache::close(&binding, &first.id);

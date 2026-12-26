@@ -20,8 +20,20 @@ pub(super) fn operation(dir: &str, selection: &WasmSourceSelection, id: &str) ->
     Ok(sha256_hex(&serde_json::to_vec(&(dir, selection, id)).map_err(|_| INVALID)?))
 }
 
+struct Scope {
+    profile: String,
+    owner: String,
+    extractor: Option<String>,
+}
+
+struct Active {
+    key: String,
+    stop: Arc<AtomicBool>,
+    source: Option<Scope>,
+}
+
 struct Running {
-    jobs: Vec<(String, Arc<AtomicBool>)>,
+    jobs: Vec<Active>,
     cancelled: VecDeque<(String, Instant)>,
 }
 
@@ -36,24 +48,33 @@ impl Job {
     pub fn start(
         dir: &str, selection: &WasmSourceSelection, operation_id: &str,
     ) -> Result<Self, String> {
-        Self::start_scoped(operation(dir, selection, operation_id)?)
+        let key = operation(dir, selection, operation_id)?;
+        Self::register(key, Some(Scope {
+            profile: sha256_hex(dir.as_bytes()),
+            owner: sha256_hex(selection.source_id.as_bytes()),
+            extractor: None,
+        }))
     }
 
     /// The caller has already derived an opaque key bound to its session.
     pub(in crate::data) fn start_scoped(key: String) -> Result<Self, String> {
+        Self::register(key, None)
+    }
+
+    fn register(key: String, source: Option<Scope>) -> Result<Self, String> {
         let mut running = RUNNING.lock().map_err(|_| STALE)?;
         running.cancelled.retain(|(_, at)| at.elapsed() < Duration::from_secs(30));
         if running.cancelled.iter().any(|(id, _)| id == &key) {
             return Err(CANCELLED.into());
         }
-        if running.jobs.iter().any(|(id, _)| id == &key) {
+        if running.jobs.iter().any(|job| job.key == key) {
             return Err("source.conflict".into());
         }
         if running.jobs.len() >= 4 {
             return Err("source.rate_limited".into());
         }
         let flag = Arc::new(AtomicBool::new(false));
-        running.jobs.push((key, Arc::clone(&flag)));
+        running.jobs.push(Active { key, stop: Arc::clone(&flag), source });
         Ok(Self(flag))
     }
 
@@ -68,7 +89,42 @@ impl Job {
 impl Drop for Job {
     fn drop(&mut self) {
         if let Ok(mut running) = RUNNING.lock() {
-            running.jobs.retain(|(_, flag)| !Arc::ptr_eq(flag, &self.0));
+            running.jobs.retain(|job| !Arc::ptr_eq(&job.stop, &self.0));
+        }
+    }
+}
+
+/// Called before rechecking the selected provider and starting extraction.
+/// An operation may use its owner and one independently approved extractor.
+pub(super) fn using_extractor(stop: &Arc<AtomicBool>, id: &str) -> Result<(), String> {
+    let digest = sha256_hex(id.as_bytes());
+    let mut running = RUNNING.lock().map_err(|_| STALE)?;
+    let scope = running.jobs.iter_mut().find(|job| Arc::ptr_eq(stop, &job.stop))
+        .and_then(|job| job.source.as_mut()).ok_or(STALE)?;
+    if stop.load(Ordering::Acquire) {
+        return Err(CANCELLED.into());
+    }
+    if digest != scope.owner {
+        if scope.extractor.as_ref().is_some_and(|old| old != &digest) {
+            return Err(STALE.into());
+        }
+        scope.extractor = Some(digest);
+    }
+    Ok(())
+}
+
+/// Stop in-flight source requests before evicting their results. Operations
+/// using the shared worker limit without a source (fonts, OPDS, etc.) survive.
+pub(super) fn cancel_for(dir: &str, id: Option<&str>) {
+    let profile = sha256_hex(dir.as_bytes());
+    let source = id.map(|id| sha256_hex(id.as_bytes()));
+    let running = RUNNING.lock().unwrap_or_else(|err| err.into_inner());
+    for job in &running.jobs {
+        if let Some(scope) = &job.source
+            && scope.profile == profile
+            && source.as_ref().is_none_or(|id| &scope.owner == id || scope.extractor.as_ref() == Some(id))
+        {
+            job.stop.store(true, Ordering::Release);
         }
     }
 }
@@ -81,8 +137,8 @@ pub(in crate::data) fn cancel(
 
 pub(in crate::data) fn cancel_scoped(key: String) -> Result<(), String> {
     let mut running = RUNNING.lock().map_err(|_| STALE)?;
-    if let Some((_, flag)) = running.jobs.iter().find(|(id, _)| id == &key) {
-        flag.store(true, Ordering::Release);
+    if let Some(job) = running.jobs.iter().find(|job| job.key == key) {
+        job.stop.store(true, Ordering::Release);
     } else {
         // A cancellation can reach the server before its request.
         if running.cancelled.len() >= 64 {

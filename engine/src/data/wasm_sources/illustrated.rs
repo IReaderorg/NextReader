@@ -19,7 +19,7 @@ use nextreader_source_host::{
     http::DEFAULT_MAX_COVER_BYTES,
 };
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 
 const DENIED: &str = "source.permission";
 const INVALID: &str = "source.invalid_response";
@@ -31,6 +31,12 @@ const MAX_CHAPTERS: usize = 1024;
 const MAX_PAGES: usize = 1024;
 const MAX_EXTRACTORS: usize = 4;
 const MAX_ORIGINS: usize = 32;
+
+pub(super) fn revoke(dir: &str, id: Option<&str>) {
+    cache::cancel_pending(dir, id);
+    index::revoke(dir, id);
+    cache::revoke(dir, id);
+}
 
 struct Page {
     segment: String,
@@ -51,7 +57,7 @@ struct Session {
     download: Option<download::Recipe>,
     origins: Vec<String>,
     extractors: HashMap<String, Grant>,
-    cancelled: std::sync::Arc<AtomicBool>,
+    cancelled: Arc<AtomicBool>,
     reads: cache::PageReads,
     images: cache::Images,
 }
@@ -95,15 +101,18 @@ impl Source {
     /// that require a separate chapter request. Never request every chapter.
     fn chapters(
         &self,
+        request: &cache::Metadata,
         mut visit: impl FnMut(&str, IllustratedChapter, Part) -> Result<bool, String>,
     ) -> Result<Option<String>, String> {
         let runtime = host().for_source(&self.grant.source_id)?;
-        let ctx = SourceContext::new(self.grant.policy.clone());
+        let mut ctx = SourceContext::new(self.grant.policy.clone());
+        ctx.cancelled = Arc::clone(&request.0);
         let mut query = Request { work_key: self.work.clone(), ..Default::default() };
         let mut cursors = HashSet::new();
         let mut parts = HashSet::new();
         let mut work_kind = None;
         for _ in 0..8 {
+            request.current()?;
             let response = runtime.content(&self.wasm, &query, &ctx)?;
             let work = response.work;
             if work_kind.as_ref().is_some_and(|kind| kind != &work.kind) {
@@ -145,6 +154,7 @@ impl Source {
     fn segments(
         &self,
         part: &Part,
+        request: &cache::Metadata,
         lookup: Option<&index::Lookup<'_>>,
         mut visit: impl FnMut(&Segment) -> Result<(), String>,
     ) -> Result<Option<String>, String> {
@@ -156,12 +166,14 @@ impl Source {
             return Ok(direction);
         }
         let runtime = host().for_source(&self.grant.source_id)?;
-        let ctx = SourceContext::new(self.grant.policy.clone());
+        let mut ctx = SourceContext::new(self.grant.policy.clone());
+        ctx.cancelled = Arc::clone(&request.0);
         let mut query = Request {
             work_key: self.work.clone(), part_key: Some(part.key.clone()), ..Default::default()
         };
         let mut cursors = HashSet::new();
         for _ in 0..8 {
+            request.current()?;
             let response = match lookup {
                 Some(active) => active.page(self, &query)?,
                 None => runtime.content(&self.wasm, &query, &ctx)?,
@@ -256,6 +268,7 @@ fn extractor<'a>(
     dir: &str,
     owner: &Grant,
     track: &Track,
+    request: &cache::Metadata,
     pinned: &'a mut HashMap<String, Grant>,
 ) -> Result<Option<&'a Grant>, String> {
     let Some(key) = track.deferred_key.as_deref().and_then(|k| k.strip_prefix("extract/")) else {
@@ -266,6 +279,7 @@ fn extractor<'a>(
         if pinned.len() >= MAX_EXTRACTORS {
             return Err(LIMIT.into());
         }
+        request.pin(source)?;
         let (grant, _, _) = Extraction::grant_for_reference(dir, owner, track.deferred_key.as_deref())?
             .ok_or(INVALID)?;
         pinned.insert(grant.source_id.clone(), grant);
@@ -280,17 +294,17 @@ pub fn plan(
     chapter_key: &str,
 ) -> Result<IllustratedPlan, String> {
     let binding = binding(dir, selection, book_url, chapter_key)?;
-    let _slot = cache::Slot::metadata()?;
+    let request = cache::Metadata::start(dir, &selection.source_id, Arc::default())?;
     let source = Source::open(dir, selection, book_url)?.ok_or(UNSUPPORTED)?;
     let mut selected = None;
-    source.chapters(|title, chapter, part| {
+    source.chapters(&request, |title, chapter, part| {
         if chapter.key != chapter_key {
             return Ok(false);
         }
         selected = Some((title.to_owned(), chapter, part));
         Ok(true)
     })?;
-    describe(dir, book_url, binding, source, selected.ok_or(STALE)?, None)
+    describe(dir, book_url, binding, source, selected.ok_or(STALE)?, &request, None)
 }
 
 fn describe(
@@ -299,6 +313,7 @@ fn describe(
     binding: String,
     source: Source,
     (title, mut chapter, part): (String, IllustratedChapter, Part),
+    request: &cache::Metadata,
     lookup: Option<&index::Lookup<'_>>,
 ) -> Result<IllustratedPlan, String> {
     let chapter_key = chapter.key.as_str();
@@ -312,7 +327,8 @@ fn describe(
     let mut extractors = HashMap::new();
     let mut origins = BTreeSet::new();
     let mut budget = 2 * 1024 * 1024usize;
-    chapter.direction = source.segments(&part, lookup, |segment| {
+    chapter.direction = source.segments(&part, request, lookup, |segment| {
+        request.current()?;
         if !matches!(segment.kind.as_str(), "text" | "image") {
             recipe = None;
             return Ok(());
@@ -331,7 +347,7 @@ fn describe(
             return Err(LIMIT.into());
         }
         let track = chosen(segment, source.metadata_only).ok_or(UNSUPPORTED)?;
-        let other = extractor(dir, &source.grant, track, &mut extractors)?;
+        let other = extractor(dir, &source.grant, track, request, &mut extractors)?;
         let grant = other.unwrap_or(&source.grant);
         if let Some(raw) = &track.url {
             origins.insert(origin(raw, grant)?);
@@ -397,10 +413,10 @@ fn describe(
     cache::remember(Session {
         binding, grant: source.grant, work: source.work, part: part.key, pages: descriptors,
         download: recipe,
-        origins: origins.clone(), extractors, cancelled: std::sync::Arc::new(AtomicBool::new(false)),
+        origins: origins.clone(), extractors, cancelled: Arc::new(AtomicBool::new(false)),
         reads: cache::PageReads::default(),
         images: cache::Images::default(),
-    })?;
+    }, request)?;
     Ok(IllustratedPlan {
         chapter, pages, origins, download, text_omitted: prose.omitted.then_some(true),
     })
@@ -464,7 +480,10 @@ pub fn read_image(
         &session.cancelled
     };
     let bytes = fetch::page(&session, dir, selection, &request.page_id, page, cancelled)?;
-    if let Some(job) = job { job.current()?; }
+    // A cached read can race a close even on clients without an operation ID.
+    if session.cancelled.load(Ordering::Acquire) || cancelled.load(Ordering::Acquire) {
+        return Err("source.cancelled".into());
+    }
     Ok(bytes)
 }
 

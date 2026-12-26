@@ -56,6 +56,13 @@ impl VideoAsset {
         self.grant.profile == dir
     }
 
+    pub(in crate::data) fn uses_source(&self, dir: &str, id: Option<&str>) -> bool {
+        let matches = |grant: &Grant| {
+            grant.profile == dir && id.is_none_or(|id| grant.source_id == id)
+        };
+        matches(&self.grant) || self.extractor.as_ref().is_some_and(matches)
+    }
+
     fn caption_current(&self, index: usize) -> bool {
         self.subtitle_expiry.get(index).is_some_and(|expiry| expiry.is_none_or(|until| {
             SystemTime::now().duration_since(UNIX_EPOCH).is_ok_and(|now| now.as_secs() < until)

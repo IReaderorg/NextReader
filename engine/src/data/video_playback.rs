@@ -11,7 +11,7 @@ use std::{
     io::{self, Read, Write},
     net::{Ipv4Addr, TcpListener, TcpStream},
     sync::{
-        Arc, LazyLock, Mutex, Weak,
+        Arc, LazyLock, Mutex, OnceLock, Weak,
         atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     thread,
@@ -34,7 +34,7 @@ enum Asset {
 
 struct Player {
     asset: Asset,
-    adaptive: Option<AdaptiveSession>,
+    adaptive: OnceLock<AdaptiveSession>,
     host: String,
     path: String,
     created: Instant,
@@ -53,19 +53,43 @@ pub fn open(asset: VideoAsset) -> Result<String, String> {
 }
 
 fn register(asset: Asset) -> Result<String, String> {
-    let mut players = PLAYERS.lock().map_err(|_| UNAVAILABLE)?;
-    players.retain(|_, entry| entry.strong_count() > 0);
-    if players.len() >= MAX_PLAYERS {
-        return Err("video.limit".into());
-    }
-    let (ticket, player) = start_listener(asset, Ipv4Addr::LOCALHOST, None)?;
-    players.insert(ticket.clone(), Arc::downgrade(&player));
+    let (ticket, _player) = start_listener(asset, Ipv4Addr::LOCALHOST, None)?;
     Ok(ticket)
+}
+
+/// Called during installation writes as well as profile locks. Match only
+/// immutable grant identities here. Destination players follow their owner.
+pub(in crate::data) fn revoke(dir: &str, id: Option<&str>) {
+    let mut stopped = Vec::new();
+    {
+        let players = PLAYERS.lock().unwrap_or_else(|e| e.into_inner());
+        for player in players.values().filter_map(Weak::upgrade) {
+            if matches!(&player.asset, Asset::Remote(asset) if asset.uses_source(dir, id)) {
+                player.stopped.store(true, Ordering::Release);
+                stopped.push(player);
+            }
+        }
+    }
+    for player in stopped {
+        captions::stop(&player);
+    }
 }
 
 fn start_listener(
     asset: Asset, local: Ipv4Addr, destination: Option<destinations::Scope>,
 ) -> Result<(String, Arc<Player>), String> {
+    // Reserve capacity before binding. Destinations have a separate limit
+    // and depend on an already registered parent ticket.
+    let registry = if destination.is_none() {
+        let mut players = PLAYERS.lock().map_err(|_| UNAVAILABLE)?;
+        players.retain(|_, entry| entry.strong_count() > 0);
+        if players.len() >= MAX_PLAYERS {
+            return Err("video.limit".into());
+        }
+        Some(players)
+    } else {
+        None
+    };
     let mut random = [0; 32];
     getrandom::fill(&mut random).map_err(|_| UNAVAILABLE)?;
     let path = format!("/{}", nextreader_source_host::runtime::sha256_hex(&random));
@@ -73,10 +97,6 @@ fn start_listener(
     listener.set_nonblocking(true).map_err(|_| UNAVAILABLE)?;
     let host = listener.local_addr().map_err(|_| UNAVAILABLE)?.to_string();
     let ticket = format!("http://{host}{path}");
-    let adaptive = match &asset {
-        Asset::Remote(remote) if destination.is_none() => AdaptiveSession::new(remote, &ticket)?,
-        _ => None,
-    };
     let lifetime = match &asset {
         Asset::Remote(remote) => match remote.quality().expires_at {
             Some(end) => {
@@ -90,7 +110,7 @@ fn start_listener(
     };
     let player = Arc::new(Player {
         asset,
-        adaptive,
+        adaptive: OnceLock::new(),
         host,
         path,
         created: Instant::now(),
@@ -103,6 +123,21 @@ fn start_listener(
         stream_outcome: AtomicUsize::new(0),
         destination,
     });
+    if let Some(mut players) = registry {
+        // Make setup revocable before consulting the installation. A source
+        // writer can hold the installation lock while stopping this ticket.
+        players.insert(ticket.clone(), Arc::downgrade(&player));
+        drop(players);
+        if !player.active() { return Err("video.stale".into()); }
+        if let Asset::Remote(remote) = &player.asset {
+            if let Some(session) = AdaptiveSession::new(remote, &ticket)? {
+                player.adaptive.set(session).map_err(|_| UNAVAILABLE)?;
+            } else if !remote.still_allowed() {
+                return Err("video.stale".into());
+            }
+        }
+    }
+    if !player.active() { return Err("video.stale".into()); }
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_io()
         .enable_time()
@@ -123,6 +158,7 @@ fn start_listener(
             }
         })
         .map_err(|_| UNAVAILABLE)?;
+    if !player.active() { return Err("video.stale".into()); }
     Ok((ticket, player))
 }
 
@@ -184,12 +220,12 @@ pub fn subtitles(ticket: &str, index: usize) -> Result<Vec<crate::domain::video:
 }
 
 pub fn close(ticket: &str) -> Result<(), String> {
-    if let Some(player) = PLAYERS
+    let player = PLAYERS
         .lock()
         .map_err(|_| UNAVAILABLE)?
         .remove(ticket)
-        .and_then(|entry| entry.upgrade())
-    {
+        .and_then(|entry| entry.upgrade());
+    if let Some(player) = player {
         player.stopped.store(true, Ordering::Release);
         captions::stop(&player);
     }
@@ -291,7 +327,7 @@ impl Player {
         if !self.active() {
             return empty(&mut socket, "410 Gone");
         }
-        let direct_live = self.adaptive.is_none() && matches!(&self.asset,
+        let direct_live = self.adaptive.get().is_none() && matches!(&self.asset,
             Asset::Remote(asset) if asset.quality().live && !asset.quality().seekable);
         // A station must not multiply a reader's long-lived upstream socket
         // for parallel decoder probes or a second local client.
@@ -307,7 +343,7 @@ impl Player {
         let range = request.range.as_deref();
         let started = Instant::now();
         let opened = match &self.asset {
-            Asset::Remote(asset) => match &self.adaptive {
+            Asset::Remote(asset) => match self.adaptive.get() {
                 Some(session) => session.open(asset, &request.path, range, &|| self.active()),
                 None => asset.open(range, None),
             },
@@ -409,7 +445,7 @@ impl Player {
             return None;
         }
         let path = message.path?.strip_prefix(&self.path)?;
-        if path != "/video" && !self.adaptive.as_ref().is_some_and(|session| session.accepts(path)) {
+        if path != "/video" && !self.adaptive.get().is_some_and(|session| session.accepts(path)) {
             return None;
         }
         Some(MediaRequest { method, range, path: path.to_owned() })

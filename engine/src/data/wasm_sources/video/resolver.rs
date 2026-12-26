@@ -42,14 +42,17 @@ fn cached(key: &str) -> Result<Option<Response>, String> {
     cached_bytes(key)?.map(|b| serde_json::from_slice(&b).map_err(|_| INVALID.to_owned())).transpose()
 }
 
-fn remember(binding: &str, key: String, result: &Response) -> Result<(), String> {
+fn remember(binding: &str, key: String, result: &Response, cancelled: &AtomicBool) -> Result<(), String> {
     let bytes: Arc<[u8]> = serde_json::to_vec(result).map_err(|_| INVALID)?.into();
-    remember_bytes(binding, key, bytes)
+    remember_bytes(binding, key, bytes, cancelled)
 }
 
-fn remember_bytes(binding: &str, key: String, bytes: Arc<[u8]>) -> Result<(), String> {
+fn remember_bytes(binding: &str, key: String, bytes: Arc<[u8]>, cancelled: &AtomicBool) -> Result<(), String> {
     if bytes.len() > MAX_BYTES { return Err(LIMIT.into()); }
     let mut pages = PAGES.lock().map_err(|_| STALE)?;
+    // Revocation signals the job before clearing this cache. Test the
+    // signal inside the same lock so a late response cannot refill it.
+    if cancelled.load(Ordering::Acquire) { return Err("source.cancelled".into()); }
     pages.retain(|entry| entry.when.elapsed() < TTL && entry.key != key);
     let mut bytes_used = bytes.len() + pages.iter().map(|p| p.bytes.len()).sum::<usize>();
     while pages.len() >= 24 || bytes_used > MAX_BYTES {
@@ -203,13 +206,14 @@ impl Lookup {
         if *approved != token || index > *page { return Err(DENIED.into()); }
         if started.elapsed() > Duration::from_secs(12) { return Err("source.timeout".into()); }
         if cancelled.load(Ordering::Acquire) { return Err("source.cancelled".into()); }
+        jobs::using_extractor(cancelled, &provider.source_id)?;
         owner.current()?;
         provider.current()?;
         let result = load(Arc::clone(cancelled))?;
         owner.current()?;
         provider.current()?;
         if cancelled.load(Ordering::Acquire) { return Err("source.cancelled".into()); }
-        remember(&sha256_hex(owner.profile.as_bytes()), key, &result)?;
+        remember(&sha256_hex(owner.profile.as_bytes()), key, &result, cancelled)?;
         Ok(result)
     }
 }
@@ -253,7 +257,8 @@ pub fn fetch_catalog(
     if episodes.is_empty() { return Err(super::UNSUPPORTED.into()); }
     if started.elapsed() > Duration::from_secs(24) { return Err("source.timeout".into()); }
     job.current()?;
-    remember_bytes(&sha256_hex(dir.as_bytes()), token.to_owned(), body)?;
+    remember_bytes(&sha256_hex(dir.as_bytes()), token.to_owned(), body, &job.0)?;
+    job.current()?;
     Ok(episodes)
 }
 

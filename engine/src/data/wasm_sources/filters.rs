@@ -304,10 +304,14 @@ pub fn source_filtered_books(
 ) -> Result<WasmBookPage, String> {
     check_filter_values(&filters)?;
     let installer = SourceInstaller::new(dir);
-    let (mut session, bytes, mut context) = {
+    let (mut session, bytes, mut context, pages) = {
         let _guard = source_guard();
         review(&installer, selection)?;
-        installer.catalog_session(&selection.source_id, Some(&selection.expected_sha256), true)?
+        let (session, bytes, mut context) = installer.catalog_session(
+            &selection.source_id, Some(&selection.expected_sha256), true,
+        )?;
+        let pages = super::access::begin_pages(dir, &session, &mut context);
+        (session, bytes, context, pages)
     };
     let module = host().prepare(&bytes).map_err(|_| INVALID)?;
     let digest = module.sha256();
@@ -325,7 +329,6 @@ pub fn source_filtered_books(
         session.verify(&installer, false)?;
     }
     let started = std::time::Instant::now();
-    let pages = super::access::begin_pages(dir, &session, &mut context);
     let result = trace_scope::measure(dir, Layer::Source, "source_filtered_books", || {
         super::access::foreground(dir).for_source(&selection.source_id)?
             .execute_prepared(&module, &request, &mut context)

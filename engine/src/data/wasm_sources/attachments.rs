@@ -3,6 +3,7 @@
 mod files;
 mod library;
 pub use library::{prepare_import, finish_import};
+pub(super) use library::revoke;
 pub(in crate::data) use library::illustrated_copy;
 mod player;
 mod render;
@@ -133,8 +134,27 @@ impl Asset<'_> {
 }
 
 impl Source {
+    fn attachments(&self, job: &Job, purpose: Purpose<'_>) -> Result<AttachmentCatalog, String> {
+        let mut items = Vec::new();
+        let mut extractors = HashMap::new();
+        let truncated = self.scan(job, purpose, &mut extractors, |item, _, _| {
+            items.push(item);
+            Ok(false)
+        })?;
+        // A later catalog page may have taken long enough for an earlier
+        // extractor to be replaced. Publish only one current set of grants.
+        let held = super::source_guard();
+        self.grant.current_guarded(&held)?;
+        for grant in extractors.values().flatten() {
+            grant.current_guarded(&held)?;
+        }
+        job.current()?;
+        Ok(AttachmentCatalog { items, truncated })
+    }
+
     fn scan(
         &self, job: &Job, purpose: Purpose<'_>,
+        extractors: &mut HashMap<String, Option<Grant>>,
         mut visit: impl FnMut(AttachmentItem, Asset<'_>, &Grant) -> Result<bool, String>,
     ) -> Result<bool, String> {
         let runtime = host().for_source(&self.grant.source_id)?;
@@ -146,7 +166,6 @@ impl Source {
         let mut cursors = HashSet::new();
         let mut parts = HashSet::new();
         let mut seen = HashSet::new();
-        let mut extractors = HashMap::new();
         let mut budget = 256 * 1024usize;
         let mut emit = |asset: Asset<'_>| -> Result<bool, String> {
             job.current()?;
@@ -154,7 +173,7 @@ impl Source {
                 return Ok(true);
             }
             let grant = if let Asset::Track(_, _, track) = asset {
-                let Some(grant) = pin(&self.grant, track, &mut extractors, purpose)? else {
+                let Some(grant) = pin(&self.grant, track, extractors, purpose)? else {
                     return Ok(false);
                 };
                 if self.metadata_only && grant.source_id == self.grant.source_id {
@@ -288,24 +307,19 @@ pub fn catalog(
     dir: &str, selection: &WasmSourceSelection, book_url: &str, operation_id: &str,
 ) -> Result<AttachmentCatalog, String> {
     let job = Job::start(dir, selection, operation_id)?;
-    let mut items = Vec::new();
-    let mut truncated = false;
     if let Some(source) = Source::open(dir, selection, book_url)? {
-        truncated = source.scan(&job, Purpose::Export, |item, _, _| {
-            items.push(item);
-            Ok(false)
-        })?;
-        source.grant.current()?;
+        return source.attachments(&job, Purpose::Export);
     }
     job.current()?;
-    Ok(AttachmentCatalog { items, truncated })
+    Ok(AttachmentCatalog { items: Vec::new(), truncated: false })
 }
 
 pub fn fetch(
     dir: &str, selection: &WasmSourceSelection, book_url: &str, id: &str,
     approved_origins: Vec<String>, operation_id: &str, consent: bool,
 ) -> Result<Vec<u8>, String> {
-    selected(dir, selection, book_url, id, approved_origins, operation_id, consent,
+    let job = Job::start(dir, selection, operation_id)?;
+    selected(dir, selection, book_url, id, approved_origins, &job, consent,
         |source, item, asset, grant, job| {
             let result = files::export(source, item, asset, grant, job, book_url)?;
             if result.is_empty() || result.len() > MAX_FILE { return Err(LIMIT.into()); }
@@ -318,7 +332,7 @@ pub fn fetch(
 
 fn selected<T>(
     dir: &str, selection: &WasmSourceSelection, book_url: &str, id: &str,
-    approved_origins: Vec<String>, operation_id: &str, consent: bool,
+    approved_origins: Vec<String>, job: &Job, consent: bool,
     apply: impl FnOnce(&Source, &AttachmentItem, Asset<'_>, &Grant, &Job) -> Result<T, String>,
 ) -> Result<T, String> {
     if !consent || approved_origins.len() > MAX_ORIGINS || approved_origins.iter().any(|s| s.len() > 4096) {
@@ -327,22 +341,25 @@ fn selected<T>(
     if id.len() != 64 || !id.bytes().all(|c| c.is_ascii_hexdigit()) {
         return Err("source.invalid".into());
     }
-    let job = Job::start(dir, selection, operation_id)?;
+    job.current()?;
     let source = Source::open(dir, selection, book_url)?.ok_or(UNSUPPORTED)?;
     let mut result = None;
     let mut apply = Some(apply);
-    source.scan(&job, Purpose::Export, |item, asset, grant| {
+    source.scan(job, Purpose::Export, &mut HashMap::new(), |item, asset, grant| {
         if item.id != id {
             return Ok(false);
         }
         if item.origins != approved_origins {
             return Err(DENIED.into());
         }
+        if grant.source_id != source.grant.source_id {
+            jobs::using_extractor(&job.0, &grant.source_id)?;
+        }
         source.grant.current()?;
         job.current()?;
         if grant.source_id != source.grant.source_id { grant.current()?; }
         let run = apply.take().ok_or(STALE)?;
-        result = Some(run(&source, &item, asset, grant, &job)?);
+        result = Some(run(&source, &item, asset, grant, job)?);
         Ok(true)
     })?;
     result.ok_or_else(|| STALE.into())

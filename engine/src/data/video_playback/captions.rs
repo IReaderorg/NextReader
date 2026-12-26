@@ -53,7 +53,7 @@ pub fn catalog(ticket: &str, operation: &str) -> Result<AttachmentCatalog, Strin
     Ok(scoped(ticket, operation, |player, asset, job| {
         // Both discovery paths read local metadata only. An unavailable
         // optional provider must not hide a different, usable track.
-        let adaptive = player.adaptive.as_ref()
+        let adaptive = player.adaptive.get()
             .map(|session| session.caption_tracks(asset)).transpose();
         let other = asset.caption_scope().map(|(dir, scope)| {
             attachments::captions(dir, scope, job)
@@ -85,7 +85,7 @@ pub fn read(
     if !consent { return Err("video.permission".into()); }
     scoped(ticket, operation, |player, asset, job| {
         if track.starts_with("hls.") {
-            let session = player.adaptive.as_ref().ok_or(STALE)?;
+            let session = player.adaptive.get().ok_or(STALE)?;
             return session.caption_cues(asset, track, &origins,
                 &|| player.active() && job.current().is_ok());
         }

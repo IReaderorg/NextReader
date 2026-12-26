@@ -45,13 +45,18 @@ fn grants() -> std::sync::MutexGuard<'static, HashMap<Website, Grant>> {
 }
 
 pub fn revoke(dir: &str, id: Option<&str>) {
+    // Targeted changes already hold the source write guard. Profile locks
+    // must also exclude registration of a lease from an older snapshot.
+    let _guard = id.is_none().then(super::source_write_guard);
     accounts::cancel_for(dir, id, false);
+    crate::data::video_playback::revoke(dir, id);
     clear(dir, id);
 }
 
 /// While a protected app is covered by its external browser, discard active
 /// grants. Only an unclaimed, short-lived device prompt may survive.
 pub fn pause(dir: &str) {
+    let _guard = super::source_write_guard();
     accounts::cancel_for(dir, None, true);
     clear(dir, None);
 }
@@ -60,9 +65,14 @@ fn clear(dir: &str, id: Option<&str>) {
     if id.is_none() {
         super::repositories::clear_reviews(dir);
     }
-    super::pagination::clear(dir, id);
+    super::jobs::cancel_for(dir, id);
+    super::illustrated::revoke(dir, id);
+    super::attachments::revoke(dir, id);
     super::video::clear_lookups(dir);
-    grants().retain(|key, _| key.profile != dir || id.is_some_and(|id| id != key.id));
+    // Keep the same grants -> pages order as begin_pages.
+    let mut grants = grants();
+    super::pagination::clear(dir, id);
+    grants.retain(|key, _| key.profile != dir || id.is_some_and(|id| id != key.id));
 }
 
 fn website(dir: &str, id: &str, digest: &str, origin: &str) -> Website {
@@ -128,7 +138,6 @@ pub fn review(
         && input.consent && row.approved_origins.contains(&input.origin)
     {
         accounts::changed(&key(&input.origin));
-        super::pagination::clear(dir, Some(&row.id));
     }
     let mut grants = grants();
     if let Some(input) = approval {
@@ -175,6 +184,7 @@ pub fn review(
         } else {
             grants.remove(&target);
         }
+        super::pagination::clear(dir, Some(&row.id));
     }
     Ok(row.approved_origins.iter().map(|origin| {
         let approved = grants.get(&key(origin));

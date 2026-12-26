@@ -176,6 +176,9 @@ impl SavePlan {
         // Never block a viewer request on a background chapter. Only this
         // single worker holds the chapter's decoded, normalized page set.
         let _slot = PREPARING.try_lock().map_err(|_| "source.rate_limited")?;
+        // The resolver and transport observe the job flag, not the viewer's.
+        // Closing or evicting this plan must also interrupt its in-flight copy.
+        self.session.reads.watch(&self.session.cancelled, &job.0)?;
         self.check_grants(&source_guard())?;
         let recipe = self.recipe()?;
         let mut batch = fetch::Batch {

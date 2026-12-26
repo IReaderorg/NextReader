@@ -469,19 +469,20 @@ fn with_source<T>(
     valid: impl Fn() -> bool,
     run: impl FnOnce(&[u8], &mut SourceContext) -> Result<T, String>,
 ) -> Result<T, String> {
-    let (mut session, wasm, mut ctx) = {
+    let (mut session, wasm, mut ctx, pages) = {
         let _guard = source_guard();
         if !valid() {
             return Err("downloads.stale".into());
         }
-        load_source_runtime(dir, source_id)?
+        let (session, wasm, mut ctx) = load_source_runtime(dir, source_id)?;
+        let pages = if matches!(operation, "source_book_list" | "source_search") {
+            access::begin_pages(dir, &session, &mut ctx)
+        } else {
+            None
+        };
+        (session, wasm, ctx, pages)
     };
     let started = std::time::Instant::now();
-    let pages = if matches!(operation, "source_book_list" | "source_search") {
-        access::begin_pages(dir, &session, &mut ctx)
-    } else {
-        None
-    };
     let result = trace_scope::measure(dir, Layer::Source, operation, || run(&wasm, &mut ctx));
     let _guard = source_write_guard();
     if !valid() {

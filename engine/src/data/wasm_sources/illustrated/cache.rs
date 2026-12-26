@@ -7,30 +7,64 @@ use std::{
 };
 
 static OPEN: Mutex<VecDeque<Arc<Session>>> = Mutex::new(VecDeque::new());
-static DISCOVERY: AtomicUsize = AtomicUsize::new(0);
+static DISCOVERY: Mutex<Vec<Pending>> = Mutex::new(Vec::new());
 static REQUESTS: AtomicUsize = AtomicUsize::new(0);
 
-pub(super) struct Slot(&'static AtomicUsize);
+// A review or plan is already cancellable before it has a public handle.
+struct Pending {
+    profile: String,
+    source: String,
+    extractors: Vec<String>,
+    cancelled: Arc<AtomicBool>,
+}
+
+pub(super) struct Metadata(pub(super) Arc<AtomicBool>);
+
+impl Metadata {
+    pub(super) fn start(dir: &str, source: &str, cancelled: Arc<AtomicBool>) -> Result<Self, String> {
+        let mut active = DISCOVERY.lock().map_err(|_| STALE)?;
+        if active.len() >= 2 { return Err("source.rate_limited".into()); }
+        active.push(Pending {
+            profile: dir.to_owned(), source: source.to_owned(), extractors: Vec::new(),
+            cancelled: Arc::clone(&cancelled),
+        });
+        Ok(Self(cancelled))
+    }
+
+    pub(super) fn pin(&self, id: &str) -> Result<(), String> {
+        let mut active = DISCOVERY.lock().map_err(|_| STALE)?;
+        self.current()?;
+        let pending = active.iter_mut().find(|p| Arc::ptr_eq(&p.cancelled, &self.0)).ok_or(STALE)?;
+        pending.extractors.push(id.to_owned());
+        Ok(())
+    }
+
+    pub(super) fn current(&self) -> Result<(), String> {
+        if self.0.load(Ordering::Acquire) { return Err("source.cancelled".into()); }
+        Ok(())
+    }
+}
+
+impl Drop for Metadata {
+    fn drop(&mut self) {
+        let mut active = DISCOVERY.lock().unwrap_or_else(|e| e.into_inner());
+        active.retain(|p| !Arc::ptr_eq(&p.cancelled, &self.0));
+    }
+}
+
+pub(super) struct Slot;
 
 impl Slot {
-    fn claim(count: &'static AtomicUsize) -> Result<Self, String> {
-        count.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| (n < 2).then_some(n + 1))
-            .map_err(|_| "source.rate_limited")?;
-        Ok(Self(count))
-    }
-
-    pub(super) fn metadata() -> Result<Self, String> {
-        Self::claim(&DISCOVERY)
-    }
-
     pub(super) fn page() -> Result<Self, String> {
-        Self::claim(&REQUESTS)
+        REQUESTS.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| (n < 2).then_some(n + 1))
+            .map_err(|_| "source.rate_limited")?;
+        Ok(Self)
     }
 }
 
 impl Drop for Slot {
     fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::AcqRel);
+        REQUESTS.fetch_sub(1, Ordering::AcqRel);
     }
 }
 
@@ -58,8 +92,35 @@ impl Session {
     }
 }
 
-pub(super) fn remember(session: Session) -> Result<(), String> {
+pub(super) fn cancel_pending(dir: &str, id: Option<&str>) {
+    // Signal builders first. Publishing checks that signal under the destination
+    // lock, so the subsequent sweep cannot miss a late insertion.
+    let active = DISCOVERY.lock().unwrap_or_else(|e| e.into_inner());
+    for request in active.iter() {
+        if request.profile == dir && id.is_none_or(|id| request.source == id
+            || request.extractors.iter().any(|other| other == id))
+        {
+            request.cancelled.store(true, Ordering::Release);
+        }
+    }
+}
+
+pub(super) fn revoke(dir: &str, id: Option<&str>) {
+    let mut open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
+    open.retain(|session| {
+        if session.grant.profile == dir && id.is_none_or(|id|
+            session.grant.source_id == id || session.extractors.contains_key(id))
+        {
+            session.stop();
+            return false;
+        }
+        true
+    });
+}
+
+pub(super) fn remember(session: Session, request: &Metadata) -> Result<(), String> {
     let mut open = OPEN.lock().map_err(|_| STALE)?;
+    request.current()?;
     if open.len() >= 3 && let Some(old) = open.pop_front() {
         old.stop();
     }

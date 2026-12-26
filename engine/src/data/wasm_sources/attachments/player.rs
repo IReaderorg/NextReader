@@ -100,15 +100,7 @@ pub(super) fn timed_segment(segment: &Segment) -> bool {
 pub(crate) fn captions(
     dir: &str, scope: &CaptionScope, job: &Job,
 ) -> Result<AttachmentCatalog, String> {
-    let source = scope.source(dir)?;
-    let mut items = Vec::new();
-    let truncated = source.scan(job, Purpose::Playback(scope), |item, _, _| {
-        items.push(item);
-        Ok(false)
-    })?;
-    source.grant.current()?;
-    job.current()?;
-    Ok(AttachmentCatalog { items, truncated })
+    scope.source(dir)?.attachments(job, Purpose::Playback(scope))
 }
 
 pub(crate) fn caption_cues(
@@ -123,7 +115,7 @@ pub(crate) fn caption_cues(
     }
     let source = scope.source(dir)?;
     let mut selected = None;
-    source.scan(job, Purpose::Playback(scope), |item, asset, grant| {
+    source.scan(job, Purpose::Playback(scope), &mut std::collections::HashMap::new(), |item, asset, grant| {
         if item.id != id {
             return Ok(false);
         }

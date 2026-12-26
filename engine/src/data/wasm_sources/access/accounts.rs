@@ -198,6 +198,7 @@ impl Flight {
         grant.bearer = Zeroizing::new(String::new());
         grant.replacement = Zeroizing::new(String::new());
         grant.account = Some(session);
+        super::super::pagination::clear(&site.profile, Some(&site.id));
         Ok(())
     }
 }
