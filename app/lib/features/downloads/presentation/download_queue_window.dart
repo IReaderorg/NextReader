@@ -201,16 +201,20 @@ final class _QueueWindow {
     _publish(rebuild: true);
   }
 
-  void filter(DownloadState? status) {
+  void filter(DownloadState? status, {_FailureReason? reason}) {
     if (_disposed || _busy || !current() || view.selection.active) return;
     view.status = status;
+    view.reason = status == DownloadState.failed ? reason : null;
     _refilter();
   }
 
   void showSearch(bool open, {bool reset = false}) {
     if (_disposed || _busy || !current() || view.selection.active) return;
     _typing?.cancel();
-    if (reset) view.status = null;
+    if (reset) {
+      view.status = null;
+      view.reason = null;
+    }
     view.searching = open;
     if (!open) {
       search.clear();

@@ -2,6 +2,9 @@ part of 'downloads_page.dart';
 
 enum _Transfer { pause, resume, retry, cancel }
 
+// A failed job without a reported cause is distinct from "all reasons".
+typedef _FailureReason = ({DownloadFailure? cause});
+
 bool _sameJob(DownloadJob before, DownloadJob now) =>
     before.bookId == now.bookId &&
     before.title == now.title &&
@@ -33,6 +36,7 @@ final class _QueueView {
   final _positions = <int, int>{};
   final _indices = <int, int>{};
   final counts = <DownloadState, int>{};
+  final failures = <_FailureReason, int>{};
   int version = 0;
   int? current;
   int pause = 0, resume = 0, retry = 0;
@@ -62,8 +66,9 @@ final class _QueueView {
   }
 
   DownloadState? status;
+  _FailureReason? reason;
 
-  bool get filtered => query.isNotEmpty || status != null;
+  bool get filtered => query.isNotEmpty || status != null || reason != null;
   int get total => counts.values.fold(0, (sum, n) => sum + n);
 
   int? position(Key key) => key is ValueKey<int> ? _positions[key.value] : null;
@@ -98,11 +103,13 @@ final class _QueueView {
     if (jobs.isEmpty) {
       query = '';
       status = null;
+      reason = null;
       searching = false;
     }
     ids.clear();
     _positions.clear();
     counts.clear();
+    failures.clear();
     current = null;
     pause = resume = retry = 0;
     if (_matches.isNotEmpty) {
@@ -111,9 +118,15 @@ final class _QueueView {
     for (final job in jobs) {
       final id = job.bookId;
       if (job.state == DownloadState.queued) current ??= id;
-      final matches = _matchesTitle(job);
-      if (matches) counts[job.state] = (counts[job.state] ?? 0) + 1;
-      if (!matches || (status != null && job.state != status)) continue;
+      if (!_matchesTitle(job)) continue;
+      counts[job.state] = (counts[job.state] ?? 0) + 1;
+      if (status != null && job.state != status) continue;
+      if (status == DownloadState.failed) {
+        final key = (cause: job.failure);
+        failures[key] = (failures[key] ?? 0) + 1;
+        // Keep the chosen cause even when a search or retry empties it.
+        if (reason != null && key != reason) continue;
+      }
       _positions[id] = ids.length;
       ids.add(id);
     }

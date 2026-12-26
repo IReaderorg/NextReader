@@ -198,6 +198,9 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
   }
 
   Future<void> _clearAll(_QueueWindow owner, _QueuePresentation snapshot) => owner.run(() async {
+    bool wholeQueue() => !owner.view.filtered && !owner.view.searching &&
+        !owner.view.selection.active;
+    if (!wholeQueue()) throw const DownloadException(DownloadIssue.stale);
     final permitted = owner._permission();
     final clear = await owner.service.queue.reviewClear(snapshot.revision);
     if (!permitted()) return;
@@ -213,7 +216,7 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
       action: strings.downloadClearAll,
     );
     if (!ok || !_current(owner) || owner._session != snapshot.session) return;
-    if (owner.view.changed(displayed, owner.service.queue.jobs)) {
+    if (!wholeQueue() || owner.view.changed(displayed, owner.service.queue.jobs)) {
       throw const DownloadException(DownloadIssue.stale);
     }
     await clear();
@@ -267,7 +270,8 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
           icon: const Icon(Icons.cleaning_services_outlined),
           onPressed: actions.busy ? null : () => showStorageCleanup(context),
         ),
-      if (actions.any && (browsing || actions.pause + actions.resume + actions.retry > 0))
+      if (actions.any && (browsing && (!filtered || compact || owner.view.ids.isNotEmpty) ||
+          actions.pause + actions.resume + actions.retry > 0))
         PopupMenuButton<_QueueChoice>(
           enabled: !actions.busy,
           tooltip: s.downloadActions,
@@ -339,7 +343,7 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
                 value: (_QueueAction.selectAll, actions, owner.presented),
                 child: Text(s.selectAll),
               ),
-            if (browsing)
+            if (browsing && !filtered)
               PopupMenuItem(
                 value: (_QueueAction.clear, actions, owner.presented),
                 child: Text(s.downloadClearQueue),
@@ -352,9 +356,15 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
   Widget _filters(_QueueWindow owner) {
     final s = context.l10n;
     final view = owner.view;
+    final reason = view.reason;
+    String label(_FailureReason value) =>
+        value.cause == null ? s.unknown : s.failure(value.cause!);
     if (view.selection.active) {
-      return Row(
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (reason != null)
+            Text(label(reason), maxLines: 2, overflow: TextOverflow.ellipsis),
           TextButton.icon(
             icon: const Icon(Icons.select_all_rounded),
             label: Text(s.selectAll),
@@ -385,7 +395,7 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
       );
     }
 
-    return Row(
+    final states = Row(
       children: [
         if (!view.searching)
           IconButton(
@@ -406,6 +416,41 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
               ],
             ),
           ),
+        ),
+      ],
+    );
+    if (view.status != DownloadState.failed ||
+        (reason == null && view.failures.length < 2)) return states;
+    final version = view.version;
+    final reasons = <_FailureReason>{...view.failures.keys, ?reason};
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        states,
+        DropdownButton<_FailureReason?>(
+          isExpanded: true,
+          itemHeight: null,
+          value: reason,
+          hint: Text(s.bookFlowAllFailureReasons),
+          items: [
+            DropdownMenuItem(value: null, child: Text(s.bookFlowAllFailureReasons)),
+            for (final item in reasons)
+              DropdownMenuItem(
+                value: item,
+                child: Row(
+                  children: [
+                    Expanded(child: Text(label(item))),
+                    const SizedBox(width: Space.sm),
+                    CountBadge(view.failures[item] ?? 0),
+                  ],
+                ),
+              ),
+          ],
+          onChanged: owner._busy ? null : (next) {
+            if (version == view.version && next != reason) {
+              owner.filter(DownloadState.failed, reason: next);
+            }
+          },
         ),
       ],
     );
@@ -721,7 +766,7 @@ class _DownloadRow extends StatelessWidget {
                   ? Icons.play_arrow_rounded
                   : Icons.pause_rounded,
             ),
-            onPressed: owner._busy
+            onPressed: owner._busy || (retry && !_eligible(job, _Transfer.retry))
                 ? null
                 : () => owner.one(
                     job,
