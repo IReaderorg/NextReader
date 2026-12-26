@@ -608,4 +608,32 @@ extension BookFlowStrings on AppStrings {
     'bookFlow.activityChanged',
     'The list changed. Review your selection before continuing.',
   );
+
+  String get bookFlowImportPaused =>
+      _text('bookFlow.importPaused', 'Import paused');
+
+  String get bookFlowImportPauseAfter =>
+      _text('bookFlow.importPauseAfter', 'Pause after this file');
+
+  String get bookFlowImportPausing => _text(
+    'bookFlow.importPausing',
+    'Finishing this file before pausing…',
+  );
+
+  String get bookFlowImportFinish =>
+      _text('bookFlow.importFinish', 'Finish now');
+
+  String get bookFlowImportChoose => _text(
+    'bookFlow.importChoose',
+    'Uncheck files to skip them. You can resume here while this dialog stays open.',
+  );
+
+  String get bookFlowImportSkipped =>
+      _text('bookFlow.importSkipped', 'Skipped');
+
+  String bookFlowImportRemaining(int included, int remaining) => _text(
+    'bookFlow.importRemaining',
+    'Selected to import: {0} of {1}',
+    [formatNumber(included), formatNumber(remaining)],
+  );
 }

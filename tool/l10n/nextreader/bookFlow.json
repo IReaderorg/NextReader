@@ -676,5 +676,47 @@
     "es": "La lista cambió. Revisa tu selección antes de continuar.",
     "fa": "فهرست تغییر کرد. پیش از ادامه، انتخاب خود را بررسی کنید.",
     "ar": "تغيّرت القائمة. راجع اختيارك قبل المتابعة."
+  },
+  "bookFlow.importPaused": {
+    "en": "Import paused",
+    "es": "Importación en pausa",
+    "fa": "درون‌ریزی موقتاً متوقف شد",
+    "ar": "تم إيقاف الاستيراد مؤقتًا"
+  },
+  "bookFlow.importPauseAfter": {
+    "en": "Pause after this file",
+    "es": "Pausar después de este archivo",
+    "fa": "توقف موقت پس از این فایل",
+    "ar": "إيقاف مؤقت بعد هذا الملف"
+  },
+  "bookFlow.importPausing": {
+    "en": "Finishing this file before pausing…",
+    "es": "Terminando de importar este archivo antes de pausar…",
+    "fa": "در حال تکمیل درون‌ریزی این فایل پیش از توقف موقت…",
+    "ar": "جارٍ إكمال استيراد هذا الملف قبل الإيقاف المؤقت…"
+  },
+  "bookFlow.importFinish": {
+    "en": "Finish now",
+    "es": "Finalizar ahora",
+    "fa": "همین حالا پایان دهید",
+    "ar": "إنهاء الآن"
+  },
+  "bookFlow.importChoose": {
+    "en": "Uncheck files to skip them. You can resume here while this dialog stays open.",
+    "es": "Desmarca los archivos que quieras omitir. Puedes reanudar la importación aquí mientras este diálogo siga abierto.",
+    "fa": "برای رد کردن فایل‌ها، علامت انتخاب آن‌ها را بردارید. تا وقتی این پنجره باز است، می‌توانید درون‌ریزی را از همین‌جا ادامه دهید.",
+    "ar": "ألغِ تحديد الملفات التي تريد تخطيها. يمكنك استئناف الاستيراد من هنا ما دام مربع الحوار مفتوحًا."
+  },
+  "bookFlow.importSkipped": {
+    "en": "Skipped",
+    "es": "Omitidos",
+    "fa": "ردشده",
+    "ar": "تم التخطي"
+  },
+  "bookFlow.importRemaining": {
+    "en": "Selected to import: {0} of {1}",
+    "es": "Seleccionados para importar: {0} de {1}",
+    "fa": "انتخاب‌شده برای درون‌ریزی: {0} از {1}",
+    "ar": "المحدّد للاستيراد: {0} من {1}"
   }
 }
