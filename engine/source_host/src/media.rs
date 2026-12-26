@@ -18,7 +18,7 @@ const UNSUPPORTED: &str = "media.unsupported";
 const PERMISSION: &str = "media.permission";
 const EXPIRED: &str = "media.expired";
 
-#[derive(Debug, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ManifestReview {
     pub manifest: SourceManifest,
@@ -100,6 +100,9 @@ pub fn decode_manifest(bytes: &[u8]) -> Result<ManifestReview, String> {
 
 pub(crate) fn decode_contract(bytes: &[u8]) -> Result<(ManifestReview, Negotiation), String> {
     let Extensions { media, page, negotiated, .. } = extensions(bytes)?;
+    if negotiated.extractor_only() && (page.is_some() || media.is_some()) {
+        return Err(capabilities::INCOMPATIBLE.into());
+    }
     let page_actions = page
         .into_iter()
         .filter(|ad| ad.version == page::VERSION)
@@ -111,6 +114,9 @@ pub(crate) fn decode_contract(bytes: &[u8]) -> Result<(ManifestReview, Negotiati
         })
         .collect();
     match serde_json::from_slice::<SourceResponse>(bytes).map_err(|_| INVALID)? {
+        SourceResponse::Manifest { manifest } if negotiated.extractor_only() && manifest.supports_latest => {
+            Err(capabilities::INCOMPATIBLE.into())
+        }
         SourceResponse::Manifest { manifest } => Ok((ManifestReview {
             manifest,
             media,

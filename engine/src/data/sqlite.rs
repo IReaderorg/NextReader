@@ -194,7 +194,7 @@ pub(super) fn write_position(
     )
 }
 
-pub const SCHEMA_VERSION: u32 = 45;
+pub const SCHEMA_VERSION: u32 = 47;
 
 fn upgrade_publication(conn: &Connection) -> Result<(), String> {
     // Older recovery fixtures can retain columns from a later schema.
@@ -714,6 +714,16 @@ impl SqliteLibrary {
                 txn.execute_batch(super::wasm_sources::illustrated::progress::SCHEMA).map_err(db_error)?;
                 txn.pragma_update(None, "user_version", 45).map_err(db_error)?;
             }
+            if current < 46 {
+                txn.execute_batch(super::video_playback::progress::SCHEMA).map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 46).map_err(db_error)?;
+            }
+            if current < 47 {
+                txn.execute_batch(super::wasm_sources::saved::SCHEMA).map_err(db_error)?;
+                txn.execute_batch(super::wasm_sources::illustrated::progress::MEDIA_SCHEMA)
+                    .map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 47).map_err(db_error)?;
+            }
             txn.commit().map_err(db_error)?;
         }
         Ok(())
@@ -868,7 +878,9 @@ impl SqliteLibrary {
         digest: &[u8],
         book: &Manuscript,
         images: &[(u32, Vec<super::wasm_sources::parts::ChapterImage>)],
+        checkpoint: impl Fn() -> Result<(), String>,
     ) -> Result<BookSummary, String> {
+        checkpoint()?;
         let txn = self.connection().transaction().map_err(db_error)?;
         let created=txn.execute("INSERT INTO books(digest,title,author,chapter_count,cover) VALUES(?,?,?,?,?) ON CONFLICT(digest) DO NOTHING",
             params![digest,book.title,book.author, book.chapters.len() as i64,book.cover]).map_err(db_error)?;
@@ -879,11 +891,13 @@ impl SqliteLibrary {
                 .prepare("INSERT INTO chapters(book_id,ordinal,title,body) VALUES(?,?,?,?)")
                 .map_err(db_error)?;
             for (index, chapter) in book.chapters.iter().enumerate() {
+                if index % 64 == 0 { checkpoint()?; }
                 add.execute(params![id, index as i64, chapter.title, chapter.text])
                     .map_err(db_error)?;
             }
             // A duplicate retains its exact local pages and reading state.
             for (index, pages) in images {
+                checkpoint()?;
                 let chapter = book
                     .chapters
                     .get(*index as usize)
@@ -898,6 +912,7 @@ impl SqliteLibrary {
             }
         }
         let result = by_digest(&txn, digest).map_err(db_error)?;
+        checkpoint()?;
         txn.commit().map_err(db_error)?;
         Ok(result)
     }
@@ -905,7 +920,7 @@ impl SqliteLibrary {
 
 impl LibraryRepository for SqliteLibrary {
     fn insert(&mut self, digest: &[u8], book: &Manuscript) -> Result<BookSummary, String> {
-        self.insert_with_images(digest, book, &[])
+        self.insert_with_images(digest, book, &[], || Ok(()))
     }
 
     fn list(&self) -> Result<Vec<BookSummary>, String> {

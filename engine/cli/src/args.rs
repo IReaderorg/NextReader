@@ -85,7 +85,7 @@ pub(crate) enum Action {
     /// Manage persistent chapter downloads. Local work runs in the foreground.
     #[command(subcommand)]
     Download(crate::download::DownloadCommand),
-    /// Import an EPUB, PDF, TXT or Markdown book.
+    /// Import an EPUB, CBZ, PDF, TXT or Markdown book.
     Import(crate::transfer::ImportArgs),
     /// Export a fully downloaded book as EPUB.
     Export(crate::transfer::ExportArgs),

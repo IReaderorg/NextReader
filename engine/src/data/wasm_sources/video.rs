@@ -1,16 +1,14 @@
 //! Offline WASM discovery and an explicit, revocable selection. Neither
 //! descriptors nor origin URLs with temporary credentials cross the bridge.
 use super::{
-    SourceContext, WasmSourceSelection, check_linked_origin, host, resolution::Grant,
+    SourceContext, WasmSourceSelection, attachments::CaptionScope, check_linked_origin, host, resolution::{Grant, book},
     sha256_hex, validate_public_https_url,
 };
 use crate::domain::video::{VideoEpisode, VideoQuality, VideoQualityPage, VideoTimeline};
-use nextreader_source_host::{media::supports, repository::approve_manifest_origins};
+use nextreader_source_host::media::supports;
 use nextreader_source_sdk::{
     media::{Part, Request, Response, VideoChoice},
 };
-use std::collections::VecDeque;
-use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use url::{Position, Url};
 
@@ -32,10 +30,6 @@ const EXPIRED: &str = "video.expired";
 const UNSUPPORTED: &str = "video.unsupported";
 const LIMIT: &str = "video.limit";
 
-// Manifest inspection runs without session state. Only remember a negative
-// answer for these exact bytes. Selection and playback always recheck grants.
-static NO_VIDEO: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
-
 /// One selected direct file and its same-origin tracks. No serialization or Debug.
 pub struct VideoAsset {
     grant: Grant,
@@ -43,10 +37,37 @@ pub struct VideoAsset {
     choice: VideoChoice,
     quality: VideoQuality,
     timeline: VideoTimeline,
+    progress: String,
+    subtitle_expiry: Vec<Option<u64>>,
+    caption_scope: Option<CaptionScope>,
     storyboard: Option<storyboard::Storyboard>,
 }
 
 impl VideoAsset {
+    pub(crate) fn caption_scope(&self) -> Option<(&str, &CaptionScope)> {
+        self.caption_scope.as_ref().map(|scope| (self.grant.profile.as_str(), scope))
+    }
+
+    pub(crate) fn progress_key(&self) -> Option<String> {
+        (self.quality.seekable && !self.quality.live).then(|| self.progress.clone())
+    }
+
+    pub(crate) fn belongs_to(&self, dir: &str) -> bool {
+        self.grant.profile == dir
+    }
+
+    fn caption_current(&self, index: usize) -> bool {
+        self.subtitle_expiry.get(index).is_some_and(|expiry| expiry.is_none_or(|until| {
+            SystemTime::now().duration_since(UNIX_EPOCH).is_ok_and(|now| now.as_secs() < until)
+        }))
+    }
+
+    pub(crate) fn downloadable_subtitle(&self, index: usize) -> bool {
+        self.quality.download_allowed && !self.quality.live && !self.quality.adaptive
+            && self.caption_current(index)
+            && u32::try_from(index).is_ok_and(|id| self.quality.subtitle_downloads.contains(&id))
+    }
+
     pub fn quality(&self) -> &VideoQuality {
         &self.quality
     }
@@ -105,13 +126,22 @@ impl VideoAsset {
             && self.still_allowed()
     }
 
+    pub(crate) fn stream_health(&self, error: Option<&str>, elapsed: std::time::Duration) {
+        // The resolver that provided the stream owns its health signal.
+        self.extractor.as_ref().unwrap_or(&self.grant).record("source_stream", error, elapsed);
+    }
+
     pub fn still_allowed(&self) -> bool {
         self.check().is_ok()
     }
 
     pub fn open(&self, range: Option<&str>, subtitle: Option<usize>) -> Result<VideoStream, String> {
         let raw = match subtitle {
-            Some(index) => &self.choice.subtitles.get(index).ok_or(INVALID)?.url,
+            Some(index) => {
+                let caption = self.choice.subtitles.get(index).ok_or(INVALID)?;
+                if !self.caption_current(index) { return Err(EXPIRED.into()); }
+                &caption.url
+            }
             None => &self.choice.url,
         };
         let url = validate_public_https_url(raw).map_err(|_| DENIED)?;
@@ -123,6 +153,9 @@ impl VideoAsset {
         )?;
         // Recheck before releasing any bytes. No install lock spans network I/O.
         self.check()?;
+        if subtitle.is_some_and(|i| !self.caption_current(i)) {
+            return Err(EXPIRED.into());
+        }
         Ok(stream)
     }
 }
@@ -132,9 +165,6 @@ pub fn catalog(
     selection: &WasmSourceSelection,
     book_url: &str,
 ) -> Result<Vec<VideoEpisode>, String> {
-    if NO_VIDEO.lock().is_ok_and(|known| known.contains(&format!("{}:{}", selection.source_id, selection.expected_sha256))) {
-        return Ok(Vec::new());
-    }
     resolve(dir, selection, book_url, None, None, &mut Lookup::Passive).map(|(episodes, _)| episodes)
 }
 
@@ -198,6 +228,13 @@ pub(super) fn work_key(book_url: &str, origins: &[String]) -> Result<String, Str
     Ok(key.to_owned())
 }
 
+// Deliberately independent of the installed revision, signed URL, server,
+// quality and extractor. The original source owns the episode identity.
+fn position_key(source: &str, work: &str, part: &str, segment: &str, kind: &str) -> Result<String, String> {
+    let identity = ("media.position.v1", source, work, part, segment, kind);
+    Ok(sha256_hex(&serde_json::to_vec(&identity).map_err(|_| INVALID)?))
+}
+
 fn resolve(
     dir: &str,
     selected: &WasmSourceSelection,
@@ -206,16 +243,18 @@ fn resolve(
     previews: Option<(u32, &mut VideoQualityPage)>,
     lookup: &mut Lookup,
 ) -> Result<(Vec<VideoEpisode>, Option<VideoAsset>), String> {
-    let (grant, wasm) = Grant::snapshot(dir, selected)?;
+    let snapshot = book::inspect(dir, selected, book::Area::Video).map_err(|error| {
+        match error.as_str() {
+            "source.invalid_response" => INVALID.to_owned(),
+            "source.permission" => DENIED.to_owned(),
+            _ => error,
+        }
+    })?;
+    let Some(book::Snapshot { grant, wasm, review, features }) = snapshot else {
+        return if choice_id.is_some() { Err(STALE.into()) } else { Ok((Vec::new(), None)) };
+    };
     let ctx = SourceContext::new(grant.policy.clone());
     let runtime = host().for_source(&grant.source_id)?;
-    let (review, features) = runtime.inspect_contract(&wasm, &ctx).map_err(|_| INVALID)?;
-    if review.manifest.id != grant.source_id || review.manifest.nsfw {
-        return Err(DENIED.into());
-    }
-    let primary = grant.policy.approved_origins.first().ok_or(DENIED)?;
-    approve_manifest_origins(&review.manifest.base_urls, std::slice::from_ref(primary))
-        .map_err(|_| DENIED)?;
     if features.enabled.iter().any(|entry| entry.id == "source.content" && entry.version == 1) {
         let key = work_key(book_url, &grant.policy.approved_origins)?;
         let metadata_only = features.enabled.iter().any(|e| e.id == "source.metadata");
@@ -227,8 +266,18 @@ fn resolve(
         }) {
             Ok((episodes, chosen)) if !episodes.is_empty() => {
                 grant.current()?;
-                return Ok((episodes, chosen.map(|((choice, quality, timeline, storyboard), extractor)| {
-                    VideoAsset { grant, choice, quality, timeline, storyboard, extractor }
+                return Ok((episodes, chosen.map(|((track, extractor), episode)| {
+                    let content::Selected { choice, quality, timeline, storyboard, subtitle_expiry } = track;
+                    let content::Episode { progress, part_key, segment_key } = episode;
+                    let caption_scope = (!quality.live && !quality.replay).then(|| {
+                        let clean = book_url.split(['?', '#']).next().unwrap_or_default();
+                        CaptionScope::new(
+                            selected.clone(), clean.to_owned(), part_key, segment_key,
+                            format!("https://{}", quality.host),
+                        )
+                    });
+                    VideoAsset { grant, choice, quality, timeline, storyboard, extractor, progress,
+                        caption_scope, subtitle_expiry }
                 })));
             }
             Err(error) if broadcast || error != "source.unsupported" => return Err(error),
@@ -242,15 +291,6 @@ fn resolve(
     }
     if matches!(lookup, Lookup::Approved { .. }) { return Err(STALE.into()); }
     let Some(ad) = review.media.filter(|ad| supports(ad, "movie") || supports(ad, "serial")) else {
-        let digest = format!("{}:{}", grant.source_id, sha256_hex(&wasm));
-        if let Ok(mut known) = NO_VIDEO.lock()
-            && !known.contains(&digest)
-        {
-            if known.len() >= 32 {
-                known.pop_front();
-            }
-            known.push_back(digest);
-        }
         return Ok((Vec::new(), None));
     };
     for kind in &ad.kinds {
@@ -278,14 +318,21 @@ fn resolve(
         }
         grant.current()?;
         let asset = match choice {
-            Some(choice) => {
+            Some((choice, part_key, segment_key)) => {
+                let progress = position_key(
+                    &grant.source_id, &request.work_key, &part_key, &segment_key, &request.media_kind,
+                )?;
                 let quality = episodes
                     .iter()
                     .flat_map(|episode| &episode.choices)
                     .find(|row| choice_id == Some(row.id.as_str()))
                     .cloned()
                     .ok_or(STALE)?;
-                Some(VideoAsset { grant, choice, quality, timeline: VideoTimeline::default(), storyboard: None, extractor: None })
+                Some(VideoAsset {
+                    grant, progress, quality, timeline: VideoTimeline::default(), storyboard: None,
+                    extractor: None, caption_scope: None,
+                    subtitle_expiry: vec![None; choice.subtitles.len()], choice,
+                })
             }
             None => None,
         };
@@ -298,7 +345,7 @@ fn project(
     response: Response,
     revision: &str,
     selected: Option<&str>,
-) -> Result<(Vec<VideoEpisode>, Option<VideoChoice>), String> {
+) -> Result<(Vec<VideoEpisode>, Option<(VideoChoice, String, String)>), String> {
     let mut result = Vec::new();
     let mut picked = None;
     for item in response.items {
@@ -329,6 +376,7 @@ fn project(
                 label: choice.quality.clone(),
                 host: url[Position::BeforeHost..Position::AfterPort].to_owned(),
                 subtitles: choice.subtitles.iter().map(|s| s.language.clone()).collect(),
+                subtitle_downloads: Vec::new(),
                 server: None,
                 language: None,
                 edition: None,
@@ -346,7 +394,7 @@ fn project(
                 expires_at: choice.expires_at.map(i64::try_from).transpose().map_err(|_| INVALID)?,
             });
             if chosen {
-                picked = Some(choice);
+                picked = Some((choice, item.key.clone(), key.clone()));
             }
         }
         if !qualities.is_empty() {

@@ -17,6 +17,7 @@ const OPERATIONS: &[&str] = &[
     "source_listings", "source_book_list", "source_search", "source_book_details",
     "source_chapters", "source_chapter_content", "source_catalog", "source_filtered_books",
     "source_filters", "source_playback", "source_image", "source_discovery",
+    "source_resolve", "source_stream",
 ];
 
 struct Window {

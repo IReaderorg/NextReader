@@ -131,6 +131,10 @@ fn query(
             encode(api::wasm_source_catalog(dir, id()?, digest, key)?)
         }
         "wasm_source_listings" => encode(api::wasm_source_listings(dir, id()?)?),
+        "wasm_source_filter_fields" => encode(api::wasm_source_filter_fields(
+            dir,
+            typed(params, "selection").map_err(|_| INVALID)?,
+        )?),
         "wasm_source_filters" => encode(api::wasm_source_filters(
             dir,
             typed(params, "selection").map_err(|_| INVALID)?,
@@ -321,17 +325,18 @@ pub(super) fn terminal(state: &ServerState, method: &str, params: &Value) -> Res
                 api::wasm_set_source_enabled(dir, row.id, enabled).map_err(|_| "source.storage")?,
             )
         }
-        "wasm_source_filters"
+        "wasm_source_filter_fields"
+        | "wasm_source_filters"
         | "wasm_source_filtered_books"
         | "wasm_source_book_list"
         | "wasm_source_search"
         | "wasm_source_book_details"
         | "wasm_source_chapters" => {
-            if method != "wasm_source_filters" {
+            if !matches!(method, "wasm_source_filters" | "wasm_source_filter_fields") {
                 consent(args)?;
             }
             let selected = match method {
-                "wasm_source_filters" | "wasm_source_filtered_books" => {
+                "wasm_source_filters" | "wasm_source_filter_fields" | "wasm_source_filtered_books" => {
                     args.get("selection").ok_or(INVALID)?
                 }
                 _ => params,
@@ -340,7 +345,7 @@ pub(super) fn terminal(state: &ServerState, method: &str, params: &Value) -> Res
             if !row.enabled || row.approved_origins.is_empty() {
                 return Err(PERMISSION.into());
             }
-            if !matches!(method, "wasm_source_book_details" | "wasm_source_filters")
+            if !matches!(method, "wasm_source_book_details" | "wasm_source_filters" | "wasm_source_filter_fields")
                 && u32_of(args, "page").map_err(|_| INVALID)? == 0
             {
                 return Err(INVALID.into());

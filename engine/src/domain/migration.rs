@@ -554,6 +554,18 @@ pub struct ProviderExternalId {
     pub value: String,
 }
 
+/// Inert suggestions from an installed module's offline work descriptor.
+/// No entry becomes a catalog link or receives access until reviewed.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderIdentity {
+    pub kind: String,
+    pub titles: Vec<String>,
+    pub language: Option<String>,
+    pub alias: Option<String>,
+    pub external_ids: Vec<ProviderExternalId>,
+}
+
 /// One optional edition. It points at a local library row or an inert source
 /// identity. Neither this model nor the preferred flag activates a source.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -580,6 +592,17 @@ pub struct ProviderState {
     pub work_key: String,
     pub revision: u32,
     pub editions: Vec<ProviderEdition>,
+}
+
+/// Ordered, local-only navigation choices. No result grants network access.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderTarget {
+    pub key: String,
+    pub local_book_id: Option<u32>,
+    pub active: bool,
+    pub ambiguous: bool,
+    pub can_switch: bool,
 }
 
 /// Review the entire proposed set, including removals and preference swaps.

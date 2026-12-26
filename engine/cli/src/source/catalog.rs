@@ -5,7 +5,7 @@ use super::{
 use crate::output::page;
 use nextreader_engine::{
     data::wasm_sources::{
-        WasmBookDetails, WasmBookPage, WasmChapterPage, WasmFilterValue, WasmSourceFilter,
+        WasmBookDetails, WasmBookPage, WasmChapterPage, WasmFilterField, WasmFilterValue,
     },
     domain::source_comparison::SourceComparison,
 };
@@ -70,12 +70,14 @@ fn author(value: &Option<String>) -> Option<String> {
 
 pub(super) fn filters(ctx: &Context, id: &str, offset: u32) -> CliResult<Value> {
     let row = selected(ctx, id)?;
-    let offered: Vec<WasmSourceFilter> = serde_json::from_value(
-        ctx.rpc("wasm_source_filters", json!({"selection":reviewed(&row)}))?,
+    let offered: Vec<WasmFilterField> = serde_json::from_value(
+        ctx.rpc("wasm_source_filter_fields", json!({"selection":reviewed(&row)}))?,
     )?;
     let mut report = page(ctx, &offered, offset, |field| {
         json!({
             "id":safe_text(&field.id,64),
+            "kind":field.kind,
+            "defaultToggle":field.default_toggle,
             "label":safe_text(&field.label,256),
             "options":field.options.iter().map(|value|safe_text(value,256)).collect::<Vec<_>>(),
         })

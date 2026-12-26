@@ -9,6 +9,7 @@ name = "nextreader-source"
 path = "src/main.rs"
 
 [dependencies]
+nextreader_engine = { path = "..", default-features = false, features = ["cli-dev"] }
 nextreader_source_host = { path = "../source_host" }
 serde_json = "1"
 

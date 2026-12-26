@@ -18,29 +18,38 @@ import 'domain/activity.dart';
 import 'domain/annotations.dart';
 import 'domain/app_updates.dart';
 import 'domain/art_generation.dart';
+import 'domain/attachments.dart';
 import 'domain/category_rules.dart';
 import 'domain/cloud_sync.dart';
 import 'domain/collection_page.dart';
 import 'domain/community.dart';
 import 'domain/community_translations.dart';
 import 'domain/diagnostics.dart';
+import 'domain/discovery.dart';
 import 'domain/downloads.dart';
 import 'domain/drive.dart';
 import 'domain/health.dart';
+import 'domain/illustrated.dart';
 import 'domain/linked.dart';
 import 'domain/migration.dart';
+import 'domain/offline_media.dart';
 import 'domain/peer_sync.dart';
 import 'domain/personal_sync.dart';
+import 'domain/plugin_tools.dart';
 import 'domain/plugins.dart';
 import 'domain/quotes.dart';
 import 'domain/reader_font.dart';
 import 'domain/reading_preferences.dart';
 import 'domain/reading_rules.dart';
+import 'domain/repositories.dart';
 import 'domain/reviews.dart';
 import 'domain/shelf.dart';
 import 'domain/shelf_query.dart';
 import 'domain/similar_titles.dart';
+import 'domain/source_accounts.dart';
 import 'domain/source_comparison.dart';
+import 'domain/source_health.dart';
+import 'domain/source_preferences.dart';
 import 'domain/speech_profiles.dart';
 import 'domain/speech_service.dart';
 import 'domain/statistics.dart';
@@ -49,6 +58,7 @@ import 'domain/sync_config.dart';
 import 'domain/tracking.dart';
 import 'domain/translation_service.dart';
 import 'domain/translations.dart';
+import 'domain/update_policy.dart';
 import 'domain/video.dart';
 import 'frb_generated.dart';
 
@@ -69,10 +79,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Activity dco_decode_activity(dynamic raw);
 
   @protected
+  ActivityClearPreview dco_decode_activity_clear_preview(dynamic raw);
+
+  @protected
   ActivityQuery dco_decode_activity_query(dynamic raw);
 
   @protected
   ActivityScope dco_decode_activity_scope(dynamic raw);
+
+  @protected
+  ActivityWindow dco_decode_activity_window(dynamic raw);
 
   @protected
   AdminUserItem dco_decode_admin_user_item(dynamic raw);
@@ -87,6 +103,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ArtModel dco_decode_art_model(dynamic raw);
 
   @protected
+  AttachmentCatalog dco_decode_attachment_catalog(dynamic raw);
+
+  @protected
+  AttachmentItem dco_decode_attachment_item(dynamic raw);
+
+  @protected
   BadgeCatalogItem dco_decode_badge_catalog_item(dynamic raw);
 
   @protected
@@ -99,7 +121,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BookSummary dco_decode_book_summary(dynamic raw);
 
   @protected
+  BookUpdatePolicy dco_decode_book_update_policy(dynamic raw);
+
+  @protected
   bool dco_decode_bool(dynamic raw);
+
+  @protected
+  ActivityClearPreview dco_decode_box_autoadd_activity_clear_preview(
+    dynamic raw,
+  );
 
   @protected
   ActivityQuery dco_decode_box_autoadd_activity_query(dynamic raw);
@@ -108,7 +138,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnnotationDraft dco_decode_box_autoadd_annotation_draft(dynamic raw);
 
   @protected
+  AttachmentItem dco_decode_box_autoadd_attachment_item(dynamic raw);
+
+  @protected
   BookSummary dco_decode_box_autoadd_book_summary(dynamic raw);
+
+  @protected
+  BookUpdatePolicy dco_decode_box_autoadd_book_update_policy(dynamic raw);
 
   @protected
   bool dco_decode_box_autoadd_bool(dynamic raw);
@@ -199,6 +235,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DiscordPost dco_decode_box_autoadd_discord_post(dynamic raw);
 
   @protected
+  DiscoveryRequest dco_decode_box_autoadd_discovery_request(dynamic raw);
+
+  @protected
   DonationLeaderboardEntry dco_decode_box_autoadd_donation_leaderboard_entry(
     dynamic raw,
   );
@@ -231,6 +270,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
+  IllustratedEdit dco_decode_box_autoadd_illustrated_edit(dynamic raw);
+
+  @protected
+  IllustratedOwner dco_decode_box_autoadd_illustrated_owner(dynamic raw);
+
+  @protected
+  IllustratedPosition dco_decode_box_autoadd_illustrated_position(dynamic raw);
+
+  @protected
+  IllustratedProgress dco_decode_box_autoadd_illustrated_progress(dynamic raw);
+
+  @protected
+  IllustratedRead dco_decode_box_autoadd_illustrated_read(dynamic raw);
+
+  @protected
   LeaderboardEntry dco_decode_box_autoadd_leaderboard_entry(dynamic raw);
 
   @protected
@@ -254,6 +308,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NextTranslation dco_decode_box_autoadd_next_translation(dynamic raw);
 
   @protected
+  OfflineMedia dco_decode_box_autoadd_offline_media(dynamic raw);
+
+  @protected
+  PersonalCaptions dco_decode_box_autoadd_personal_captions(dynamic raw);
+
+  @protected
   PersonalReader dco_decode_box_autoadd_personal_reader(dynamic raw);
 
   @protected
@@ -266,7 +326,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PluginTranslation dco_decode_box_autoadd_plugin_translation(dynamic raw);
 
   @protected
+  ProviderDraft dco_decode_box_autoadd_provider_draft(dynamic raw);
+
+  @protected
+  ProviderIdentity dco_decode_box_autoadd_provider_identity(dynamic raw);
+
+  @protected
+  ProviderOnlineApproval dco_decode_box_autoadd_provider_online_approval(
+    dynamic raw,
+  );
+
+  @protected
+  ProviderRecoveryDraft dco_decode_box_autoadd_provider_recovery_draft(
+    dynamic raw,
+  );
+
+  @protected
   QuoteRecord dco_decode_box_autoadd_quote_record(dynamic raw);
+
+  @protected
+  ReaderFontInfo dco_decode_box_autoadd_reader_font_info(dynamic raw);
 
   @protected
   ReaderFontQuery dco_decode_box_autoadd_reader_font_query(dynamic raw);
@@ -290,6 +369,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadingSession dco_decode_box_autoadd_reading_session(dynamic raw);
 
   @protected
+  RepositoryPolicy dco_decode_box_autoadd_repository_policy(dynamic raw);
+
+  @protected
   ReviewRecord dco_decode_box_autoadd_review_record(dynamic raw);
 
   @protected
@@ -300,6 +382,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SimilarQuery dco_decode_box_autoadd_similar_query(dynamic raw);
+
+  @protected
+  SourceAccountInfo dco_decode_box_autoadd_source_account_info(dynamic raw);
+
+  @protected
+  SourcePreferences dco_decode_box_autoadd_source_preferences(dynamic raw);
 
   @protected
   SpeechProfile dco_decode_box_autoadd_speech_profile(dynamic raw);
@@ -347,7 +435,35 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int dco_decode_box_autoadd_u_32(dynamic raw);
 
   @protected
+  VideoBroadcast dco_decode_box_autoadd_video_broadcast(dynamic raw);
+
+  @protected
+  VideoPosition dco_decode_box_autoadd_video_position(dynamic raw);
+
+  @protected
+  VideoResolutionReview dco_decode_box_autoadd_video_resolution_review(
+    dynamic raw,
+  );
+
+  @protected
+  WasmInstalledSource dco_decode_box_autoadd_wasm_installed_source(dynamic raw);
+
+  @protected
+  WasmLegacyMatch dco_decode_box_autoadd_wasm_legacy_match(dynamic raw);
+
+  @protected
   WasmRepoEntry dco_decode_box_autoadd_wasm_repo_entry(dynamic raw);
+
+  @protected
+  WasmRequestApproval dco_decode_box_autoadd_wasm_request_approval(dynamic raw);
+
+  @protected
+  WasmSavedMedia dco_decode_box_autoadd_wasm_saved_media(dynamic raw);
+
+  @protected
+  WasmSavedMediaReview dco_decode_box_autoadd_wasm_saved_media_review(
+    dynamic raw,
+  );
 
   @protected
   WasmSourceSelection dco_decode_box_autoadd_wasm_source_selection(dynamic raw);
@@ -549,6 +665,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DiscordPost dco_decode_discord_post(dynamic raw);
 
   @protected
+  DiscoveryAction dco_decode_discovery_action(dynamic raw);
+
+  @protected
+  DiscoveryItem dco_decode_discovery_item(dynamic raw);
+
+  @protected
+  DiscoveryOption dco_decode_discovery_option(dynamic raw);
+
+  @protected
+  DiscoveryPage dco_decode_discovery_page(dynamic raw);
+
+  @protected
+  DiscoveryRequest dco_decode_discovery_request(dynamic raw);
+
+  @protected
+  DiscoverySchema dco_decode_discovery_schema(dynamic raw);
+
+  @protected
   DonationLeaderboardEntry dco_decode_donation_leaderboard_entry(dynamic raw);
 
   @protected
@@ -615,6 +749,33 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_i_64(dynamic raw);
 
   @protected
+  IllustratedChapter dco_decode_illustrated_chapter(dynamic raw);
+
+  @protected
+  IllustratedEdit dco_decode_illustrated_edit(dynamic raw);
+
+  @protected
+  IllustratedIndex dco_decode_illustrated_index(dynamic raw);
+
+  @protected
+  IllustratedOwner dco_decode_illustrated_owner(dynamic raw);
+
+  @protected
+  IllustratedPage dco_decode_illustrated_page(dynamic raw);
+
+  @protected
+  IllustratedPlan dco_decode_illustrated_plan(dynamic raw);
+
+  @protected
+  IllustratedPosition dco_decode_illustrated_position(dynamic raw);
+
+  @protected
+  IllustratedProgress dco_decode_illustrated_progress(dynamic raw);
+
+  @protected
+  IllustratedRead dco_decode_illustrated_read(dynamic raw);
+
+  @protected
   KvEntry dco_decode_kv_entry(dynamic raw);
 
   @protected
@@ -658,6 +819,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ArtModel> dco_decode_list_art_model(dynamic raw);
+
+  @protected
+  List<AttachmentItem> dco_decode_list_attachment_item(dynamic raw);
 
   @protected
   List<BadgeCatalogItem> dco_decode_list_badge_catalog_item(dynamic raw);
@@ -734,6 +898,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<DeveloperPluginItem> dco_decode_list_developer_plugin_item(dynamic raw);
 
   @protected
+  List<DiscoveryAction> dco_decode_list_discovery_action(dynamic raw);
+
+  @protected
+  List<DiscoveryItem> dco_decode_list_discovery_item(dynamic raw);
+
+  @protected
+  List<DiscoveryOption> dco_decode_list_discovery_option(dynamic raw);
+
+  @protected
   List<DonationLeaderboardEntry> dco_decode_list_donation_leaderboard_entry(
     dynamic raw,
   );
@@ -754,6 +927,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<HistorySelection> dco_decode_list_history_selection(dynamic raw);
 
   @protected
+  List<IllustratedChapter> dco_decode_list_illustrated_chapter(dynamic raw);
+
+  @protected
+  List<IllustratedPage> dco_decode_list_illustrated_page(dynamic raw);
+
+  @protected
+  List<IllustratedPosition> dco_decode_list_illustrated_position(dynamic raw);
+
+  @protected
   List<KvEntry> dco_decode_list_kv_entry(dynamic raw);
 
   @protected
@@ -772,16 +954,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<MigrationRow> dco_decode_list_migration_row(dynamic raw);
 
   @protected
+  List<OfflineMedia> dco_decode_list_offline_media(dynamic raw);
+
+  @protected
+  List<OfflineMediaStatus> dco_decode_list_offline_media_status(dynamic raw);
+
+  @protected
   List<OpdsEntry> dco_decode_list_opds_entry(dynamic raw);
 
   @protected
   List<OwnedTitle> dco_decode_list_owned_title(dynamic raw);
 
   @protected
+  List<PackagePreference> dco_decode_list_package_preference(dynamic raw);
+
+  @protected
   List<PaymentProofItem> dco_decode_list_payment_proof_item(dynamic raw);
 
   @protected
   List<PeerPosition> dco_decode_list_peer_position(dynamic raw);
+
+  @protected
+  List<PluginDependency> dco_decode_list_plugin_dependency(dynamic raw);
+
+  @protected
+  List<PluginInstallEntry> dco_decode_list_plugin_install_entry(dynamic raw);
 
   @protected
   List<PluginInterval> dco_decode_list_plugin_interval(dynamic raw);
@@ -809,6 +1006,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ProfileComment> dco_decode_list_profile_comment(dynamic raw);
+
+  @protected
+  List<ProviderEdition> dco_decode_list_provider_edition(dynamic raw);
+
+  @protected
+  List<ProviderExternalId> dco_decode_list_provider_external_id(dynamic raw);
+
+  @protected
+  List<ProviderMatch> dco_decode_list_provider_match(dynamic raw);
+
+  @protected
+  List<ProviderTarget> dco_decode_list_provider_target(dynamic raw);
 
   @protected
   List<QuoteRecord> dco_decode_list_quote_record(dynamic raw);
@@ -853,10 +1062,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<RemoteGlossaryEntry> dco_decode_list_remote_glossary_entry(dynamic raw);
 
   @protected
+  List<RepositoryMember> dco_decode_list_repository_member(dynamic raw);
+
+  @protected
+  List<RepositoryRelease> dco_decode_list_repository_release(dynamic raw);
+
+  @protected
   List<RestoreNotice> dco_decode_list_restore_notice(dynamic raw);
 
   @protected
   List<ReviewRecord> dco_decode_list_review_record(dynamic raw);
+
+  @protected
+  List<ReviewedUpdate> dco_decode_list_reviewed_update(dynamic raw);
 
   @protected
   List<RuleBook> dco_decode_list_rule_book(dynamic raw);
@@ -877,6 +1095,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<SimilarCandidate> dco_decode_list_similar_candidate(dynamic raw);
+
+  @protected
+  List<SourceHealth> dco_decode_list_source_health(dynamic raw);
+
+  @protected
+  List<SourcePreference> dco_decode_list_source_preference(dynamic raw);
+
+  @protected
+  List<SourcePreferenceChoice> dco_decode_list_source_preference_choice(
+    dynamic raw,
+  );
 
   @protected
   List<SpeechProfile> dco_decode_list_speech_profile(dynamic raw);
@@ -928,6 +1157,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<VideoEpisode> dco_decode_list_video_episode(dynamic raw);
 
   @protected
+  List<VideoMarker> dco_decode_list_video_marker(dynamic raw);
+
+  @protected
   List<VideoQuality> dco_decode_list_video_quality(dynamic raw);
 
   @protected
@@ -945,6 +1177,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<WasmCookie> dco_decode_list_wasm_cookie(dynamic raw);
 
   @protected
+  List<WasmFilterField> dco_decode_list_wasm_filter_field(dynamic raw);
+
+  @protected
   List<WasmFilterValue> dco_decode_list_wasm_filter_value(dynamic raw);
 
   @protected
@@ -957,10 +1192,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<WasmRepoEntry> dco_decode_list_wasm_repo_entry(dynamic raw);
 
   @protected
+  List<WasmRequestAccess> dco_decode_list_wasm_request_access(dynamic raw);
+
+  @protected
+  List<WasmSavedMedia> dco_decode_list_wasm_saved_media(dynamic raw);
+
+  @protected
   List<WasmSettingEntry> dco_decode_list_wasm_setting_entry(dynamic raw);
 
   @protected
   List<WasmSourceFilter> dco_decode_list_wasm_source_filter(dynamic raw);
+
+  @protected
+  List<WasmSourceInspect> dco_decode_list_wasm_source_inspect(dynamic raw);
+
+  @protected
+  List<WasmSourceProfile> dco_decode_list_wasm_source_profile(dynamic raw);
+
+  @protected
+  List<WasmSourceRecovery> dco_decode_list_wasm_source_recovery(dynamic raw);
 
   @protected
   MigrationCandidates dco_decode_migration_candidates(dynamic raw);
@@ -990,6 +1240,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NextTranslation dco_decode_next_translation(dynamic raw);
 
   @protected
+  OfflineMedia dco_decode_offline_media(dynamic raw);
+
+  @protected
+  OfflineMediaStatus dco_decode_offline_media_status(dynamic raw);
+
+  @protected
   OpdsEntry dco_decode_opds_entry(dynamic raw);
 
   @protected
@@ -1000,6 +1256,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  AttachmentItem? dco_decode_opt_box_autoadd_attachment_item(dynamic raw);
 
   @protected
   BookSummary? dco_decode_opt_box_autoadd_book_summary(dynamic raw);
@@ -1069,6 +1328,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
+  IllustratedOwner? dco_decode_opt_box_autoadd_illustrated_owner(dynamic raw);
+
+  @protected
+  IllustratedPosition? dco_decode_opt_box_autoadd_illustrated_position(
+    dynamic raw,
+  );
+
+  @protected
+  IllustratedProgress? dco_decode_opt_box_autoadd_illustrated_progress(
+    dynamic raw,
+  );
+
+  @protected
   LeaderboardEntry? dco_decode_opt_box_autoadd_leaderboard_entry(dynamic raw);
 
   @protected
@@ -1089,6 +1361,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NextTranslation? dco_decode_opt_box_autoadd_next_translation(dynamic raw);
 
   @protected
+  OfflineMedia? dco_decode_opt_box_autoadd_offline_media(dynamic raw);
+
+  @protected
+  PersonalCaptions? dco_decode_opt_box_autoadd_personal_captions(dynamic raw);
+
+  @protected
   PersonalReader? dco_decode_opt_box_autoadd_personal_reader(dynamic raw);
 
   @protected
@@ -1096,6 +1374,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PluginTranslation? dco_decode_opt_box_autoadd_plugin_translation(dynamic raw);
+
+  @protected
+  ProviderIdentity? dco_decode_opt_box_autoadd_provider_identity(dynamic raw);
+
+  @protected
+  ReaderFontInfo? dco_decode_opt_box_autoadd_reader_font_info(dynamic raw);
 
   @protected
   ReaderPosition? dco_decode_opt_box_autoadd_reader_position(dynamic raw);
@@ -1114,6 +1398,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ShelfInfo? dco_decode_opt_box_autoadd_shelf_info(dynamic raw);
+
+  @protected
+  SourceAccountInfo? dco_decode_opt_box_autoadd_source_account_info(
+    dynamic raw,
+  );
+
+  @protected
+  SourcePreferences? dco_decode_opt_box_autoadd_source_preferences(dynamic raw);
 
   @protected
   SpeechServer? dco_decode_opt_box_autoadd_speech_server(dynamic raw);
@@ -1143,6 +1435,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
 
   @protected
+  VideoBroadcast? dco_decode_opt_box_autoadd_video_broadcast(dynamic raw);
+
+  @protected
+  VideoPosition? dco_decode_opt_box_autoadd_video_position(dynamic raw);
+
+  @protected
+  VideoResolutionReview? dco_decode_opt_box_autoadd_video_resolution_review(
+    dynamic raw,
+  );
+
+  @protected
+  WasmInstalledSource? dco_decode_opt_box_autoadd_wasm_installed_source(
+    dynamic raw,
+  );
+
+  @protected
+  WasmLegacyMatch? dco_decode_opt_box_autoadd_wasm_legacy_match(dynamic raw);
+
+  @protected
+  WasmSavedMediaReview? dco_decode_opt_box_autoadd_wasm_saved_media_review(
+    dynamic raw,
+  );
+
+  @protected
   List<String>? dco_decode_opt_list_String(dynamic raw);
 
   @protected
@@ -1160,7 +1476,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ProfileComment>? dco_decode_opt_list_profile_comment(dynamic raw);
 
   @protected
+  List<WasmListing>? dco_decode_opt_list_wasm_listing(dynamic raw);
+
+  @protected
   OwnedTitle dco_decode_owned_title(dynamic raw);
+
+  @protected
+  PackagePreference dco_decode_package_preference(dynamic raw);
 
   @protected
   PaymentProofItem dco_decode_payment_proof_item(dynamic raw);
@@ -1173,6 +1495,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PeerPreview dco_decode_peer_preview(dynamic raw);
+
+  @protected
+  PersonalCaptions dco_decode_personal_captions(dynamic raw);
 
   @protected
   PersonalProvider dco_decode_personal_provider(dynamic raw);
@@ -1196,6 +1521,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PluginColors dco_decode_plugin_colors(dynamic raw);
 
   @protected
+  PluginDependency dco_decode_plugin_dependency(dynamic raw);
+
+  @protected
+  PluginInstallEntry dco_decode_plugin_install_entry(dynamic raw);
+
+  @protected
+  PluginInstallReview dco_decode_plugin_install_review(dynamic raw);
+
+  @protected
   PluginInterval dco_decode_plugin_interval(dynamic raw);
 
   @protected
@@ -1206,6 +1540,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PluginOffer dco_decode_plugin_offer(dynamic raw);
+
+  @protected
+  PluginToolInfo dco_decode_plugin_tool_info(dynamic raw);
+
+  @protected
+  PluginToolResult dco_decode_plugin_tool_result(dynamic raw);
 
   @protected
   PluginTranslation dco_decode_plugin_translation(dynamic raw);
@@ -1227,6 +1567,42 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ProfileSummary dco_decode_profile_summary(dynamic raw);
+
+  @protected
+  ProviderDraft dco_decode_provider_draft(dynamic raw);
+
+  @protected
+  ProviderEdition dco_decode_provider_edition(dynamic raw);
+
+  @protected
+  ProviderExternalId dco_decode_provider_external_id(dynamic raw);
+
+  @protected
+  ProviderIdentity dco_decode_provider_identity(dynamic raw);
+
+  @protected
+  ProviderMatch dco_decode_provider_match(dynamic raw);
+
+  @protected
+  ProviderOnlineApproval dco_decode_provider_online_approval(dynamic raw);
+
+  @protected
+  ProviderOnlinePlan dco_decode_provider_online_plan(dynamic raw);
+
+  @protected
+  ProviderRecoveryDraft dco_decode_provider_recovery_draft(dynamic raw);
+
+  @protected
+  ProviderRecoveryPlan dco_decode_provider_recovery_plan(dynamic raw);
+
+  @protected
+  ProviderReview dco_decode_provider_review(dynamic raw);
+
+  @protected
+  ProviderState dco_decode_provider_state(dynamic raw);
+
+  @protected
+  ProviderTarget dco_decode_provider_target(dynamic raw);
 
   @protected
   QuoteExports dco_decode_quote_exports(dynamic raw);
@@ -1319,6 +1695,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RemoteGlossaryEntry dco_decode_remote_glossary_entry(dynamic raw);
 
   @protected
+  RepositoryMember dco_decode_repository_member(dynamic raw);
+
+  @protected
+  RepositoryPolicy dco_decode_repository_policy(dynamic raw);
+
+  @protected
+  RepositoryRelease dco_decode_repository_release(dynamic raw);
+
+  @protected
+  RepositoryReview dco_decode_repository_review(dynamic raw);
+
+  @protected
   RestoreNotice dco_decode_restore_notice(dynamic raw);
 
   @protected
@@ -1332,6 +1720,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReviewRecord dco_decode_review_record(dynamic raw);
+
+  @protected
+  ReviewedUpdate dco_decode_reviewed_update(dynamic raw);
 
   @protected
   RuleApplication dco_decode_rule_application(dynamic raw);
@@ -1391,10 +1782,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SmartCounts dco_decode_smart_counts(dynamic raw);
 
   @protected
+  SourceAccountInfo dco_decode_source_account_info(dynamic raw);
+
+  @protected
+  SourceAccountPrompt dco_decode_source_account_prompt(dynamic raw);
+
+  @protected
+  SourceAccountResult dco_decode_source_account_result(dynamic raw);
+
+  @protected
   SourceComparison dco_decode_source_comparison(dynamic raw);
 
   @protected
   SourceDiagnostics dco_decode_source_diagnostics(dynamic raw);
+
+  @protected
+  SourceHealth dco_decode_source_health(dynamic raw);
+
+  @protected
+  SourcePreference dco_decode_source_preference(dynamic raw);
+
+  @protected
+  SourcePreferenceChoice dco_decode_source_preference_choice(dynamic raw);
+
+  @protected
+  SourcePreferences dco_decode_source_preferences(dynamic raw);
 
   @protected
   SpeechMetadata dco_decode_speech_metadata(dynamic raw);
@@ -1529,13 +1941,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UserBadgeItem dco_decode_user_badge_item(dynamic raw);
 
   @protected
+  VideoBroadcast dco_decode_video_broadcast(dynamic raw);
+
+  @protected
   VideoCue dco_decode_video_cue(dynamic raw);
 
   @protected
   VideoEpisode dco_decode_video_episode(dynamic raw);
 
   @protected
+  VideoMarker dco_decode_video_marker(dynamic raw);
+
+  @protected
+  VideoPosition dco_decode_video_position(dynamic raw);
+
+  @protected
   VideoQuality dco_decode_video_quality(dynamic raw);
+
+  @protected
+  VideoQualityPage dco_decode_video_quality_page(dynamic raw);
+
+  @protected
+  VideoResolutionReview dco_decode_video_resolution_review(dynamic raw);
+
+  @protected
+  VideoTimeline dco_decode_video_timeline(dynamic raw);
 
   @protected
   WasmBookDetails dco_decode_wasm_book_details(dynamic raw);
@@ -1565,10 +1995,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   WasmCookie dco_decode_wasm_cookie(dynamic raw);
 
   @protected
+  WasmFilterField dco_decode_wasm_filter_field(dynamic raw);
+
+  @protected
   WasmFilterValue dco_decode_wasm_filter_value(dynamic raw);
 
   @protected
   WasmInstalledSource dco_decode_wasm_installed_source(dynamic raw);
+
+  @protected
+  WasmLegacyMatch dco_decode_wasm_legacy_match(dynamic raw);
 
   @protected
   WasmListing dco_decode_wasm_listing(dynamic raw);
@@ -1578,6 +2014,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WasmRepoIndex dco_decode_wasm_repo_index(dynamic raw);
+
+  @protected
+  WasmRequestAccess dco_decode_wasm_request_access(dynamic raw);
+
+  @protected
+  WasmRequestApproval dco_decode_wasm_request_approval(dynamic raw);
+
+  @protected
+  WasmSavedMedia dco_decode_wasm_saved_media(dynamic raw);
+
+  @protected
+  WasmSavedMediaPage dco_decode_wasm_saved_media_page(dynamic raw);
+
+  @protected
+  WasmSavedMediaReview dco_decode_wasm_saved_media_review(dynamic raw);
 
   @protected
   WasmSettingEntry dco_decode_wasm_setting_entry(dynamic raw);
@@ -1592,6 +2043,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   WasmSourceInspect dco_decode_wasm_source_inspect(dynamic raw);
 
   @protected
+  WasmSourceProfile dco_decode_wasm_source_profile(dynamic raw);
+
+  @protected
+  WasmSourceRecovery dco_decode_wasm_source_recovery(dynamic raw);
+
+  @protected
   WasmSourceSelection dco_decode_wasm_source_selection(dynamic raw);
 
   @protected
@@ -1601,10 +2058,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Activity sse_decode_activity(SseDeserializer deserializer);
 
   @protected
+  ActivityClearPreview sse_decode_activity_clear_preview(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ActivityQuery sse_decode_activity_query(SseDeserializer deserializer);
 
   @protected
   ActivityScope sse_decode_activity_scope(SseDeserializer deserializer);
+
+  @protected
+  ActivityWindow sse_decode_activity_window(SseDeserializer deserializer);
 
   @protected
   AdminUserItem sse_decode_admin_user_item(SseDeserializer deserializer);
@@ -1619,6 +2084,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ArtModel sse_decode_art_model(SseDeserializer deserializer);
 
   @protected
+  AttachmentCatalog sse_decode_attachment_catalog(SseDeserializer deserializer);
+
+  @protected
+  AttachmentItem sse_decode_attachment_item(SseDeserializer deserializer);
+
+  @protected
   BadgeCatalogItem sse_decode_badge_catalog_item(SseDeserializer deserializer);
 
   @protected
@@ -1631,7 +2102,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BookSummary sse_decode_book_summary(SseDeserializer deserializer);
 
   @protected
+  BookUpdatePolicy sse_decode_book_update_policy(SseDeserializer deserializer);
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  ActivityClearPreview sse_decode_box_autoadd_activity_clear_preview(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ActivityQuery sse_decode_box_autoadd_activity_query(
@@ -1644,7 +2123,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  AttachmentItem sse_decode_box_autoadd_attachment_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BookSummary sse_decode_box_autoadd_book_summary(SseDeserializer deserializer);
+
+  @protected
+  BookUpdatePolicy sse_decode_box_autoadd_book_update_policy(
+    SseDeserializer deserializer,
+  );
 
   @protected
   bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
@@ -1771,6 +2260,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DiscordPost sse_decode_box_autoadd_discord_post(SseDeserializer deserializer);
 
   @protected
+  DiscoveryRequest sse_decode_box_autoadd_discovery_request(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   DonationLeaderboardEntry sse_decode_box_autoadd_donation_leaderboard_entry(
     SseDeserializer deserializer,
   );
@@ -1811,6 +2305,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  IllustratedEdit sse_decode_box_autoadd_illustrated_edit(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  IllustratedOwner sse_decode_box_autoadd_illustrated_owner(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  IllustratedPosition sse_decode_box_autoadd_illustrated_position(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  IllustratedProgress sse_decode_box_autoadd_illustrated_progress(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  IllustratedRead sse_decode_box_autoadd_illustrated_read(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LeaderboardEntry sse_decode_box_autoadd_leaderboard_entry(
     SseDeserializer deserializer,
   );
@@ -1844,6 +2363,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  OfflineMedia sse_decode_box_autoadd_offline_media(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PersonalCaptions sse_decode_box_autoadd_personal_captions(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PersonalReader sse_decode_box_autoadd_personal_reader(
     SseDeserializer deserializer,
   );
@@ -1864,7 +2393,32 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ProviderDraft sse_decode_box_autoadd_provider_draft(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProviderIdentity sse_decode_box_autoadd_provider_identity(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProviderOnlineApproval sse_decode_box_autoadd_provider_online_approval(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProviderRecoveryDraft sse_decode_box_autoadd_provider_recovery_draft(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   QuoteRecord sse_decode_box_autoadd_quote_record(SseDeserializer deserializer);
+
+  @protected
+  ReaderFontInfo sse_decode_box_autoadd_reader_font_info(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ReaderFontQuery sse_decode_box_autoadd_reader_font_query(
@@ -1900,6 +2454,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RepositoryPolicy sse_decode_box_autoadd_repository_policy(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ReviewRecord sse_decode_box_autoadd_review_record(
     SseDeserializer deserializer,
   );
@@ -1912,6 +2471,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SimilarQuery sse_decode_box_autoadd_similar_query(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SourceAccountInfo sse_decode_box_autoadd_source_account_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SourcePreferences sse_decode_box_autoadd_source_preferences(
     SseDeserializer deserializer,
   );
 
@@ -1985,7 +2554,47 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
+  VideoBroadcast sse_decode_box_autoadd_video_broadcast(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  VideoPosition sse_decode_box_autoadd_video_position(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  VideoResolutionReview sse_decode_box_autoadd_video_resolution_review(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WasmInstalledSource sse_decode_box_autoadd_wasm_installed_source(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WasmLegacyMatch sse_decode_box_autoadd_wasm_legacy_match(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   WasmRepoEntry sse_decode_box_autoadd_wasm_repo_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WasmRequestApproval sse_decode_box_autoadd_wasm_request_approval(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WasmSavedMedia sse_decode_box_autoadd_wasm_saved_media(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WasmSavedMediaReview sse_decode_box_autoadd_wasm_saved_media_review(
     SseDeserializer deserializer,
   );
 
@@ -2241,6 +2850,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DiscordPost sse_decode_discord_post(SseDeserializer deserializer);
 
   @protected
+  DiscoveryAction sse_decode_discovery_action(SseDeserializer deserializer);
+
+  @protected
+  DiscoveryItem sse_decode_discovery_item(SseDeserializer deserializer);
+
+  @protected
+  DiscoveryOption sse_decode_discovery_option(SseDeserializer deserializer);
+
+  @protected
+  DiscoveryPage sse_decode_discovery_page(SseDeserializer deserializer);
+
+  @protected
+  DiscoveryRequest sse_decode_discovery_request(SseDeserializer deserializer);
+
+  @protected
+  DiscoverySchema sse_decode_discovery_schema(SseDeserializer deserializer);
+
+  @protected
   DonationLeaderboardEntry sse_decode_donation_leaderboard_entry(
     SseDeserializer deserializer,
   );
@@ -2313,6 +2940,39 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
 
   @protected
+  IllustratedChapter sse_decode_illustrated_chapter(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  IllustratedEdit sse_decode_illustrated_edit(SseDeserializer deserializer);
+
+  @protected
+  IllustratedIndex sse_decode_illustrated_index(SseDeserializer deserializer);
+
+  @protected
+  IllustratedOwner sse_decode_illustrated_owner(SseDeserializer deserializer);
+
+  @protected
+  IllustratedPage sse_decode_illustrated_page(SseDeserializer deserializer);
+
+  @protected
+  IllustratedPlan sse_decode_illustrated_plan(SseDeserializer deserializer);
+
+  @protected
+  IllustratedPosition sse_decode_illustrated_position(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  IllustratedProgress sse_decode_illustrated_progress(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  IllustratedRead sse_decode_illustrated_read(SseDeserializer deserializer);
+
+  @protected
   KvEntry sse_decode_kv_entry(SseDeserializer deserializer);
 
   @protected
@@ -2368,6 +3028,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ArtModel> sse_decode_list_art_model(SseDeserializer deserializer);
+
+  @protected
+  List<AttachmentItem> sse_decode_list_attachment_item(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<BadgeCatalogItem> sse_decode_list_badge_catalog_item(
@@ -2470,6 +3135,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<DiscoveryAction> sse_decode_list_discovery_action(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<DiscoveryItem> sse_decode_list_discovery_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<DiscoveryOption> sse_decode_list_discovery_option(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<DonationLeaderboardEntry> sse_decode_list_donation_leaderboard_entry(
     SseDeserializer deserializer,
   );
@@ -2492,6 +3172,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<HistorySelection> sse_decode_list_history_selection(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<IllustratedChapter> sse_decode_list_illustrated_chapter(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<IllustratedPage> sse_decode_list_illustrated_page(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<IllustratedPosition> sse_decode_list_illustrated_position(
     SseDeserializer deserializer,
   );
 
@@ -2524,10 +3219,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<OfflineMedia> sse_decode_list_offline_media(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<OfflineMediaStatus> sse_decode_list_offline_media_status(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<OpdsEntry> sse_decode_list_opds_entry(SseDeserializer deserializer);
 
   @protected
   List<OwnedTitle> sse_decode_list_owned_title(SseDeserializer deserializer);
+
+  @protected
+  List<PackagePreference> sse_decode_list_package_preference(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<PaymentProofItem> sse_decode_list_payment_proof_item(
@@ -2536,6 +3246,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<PeerPosition> sse_decode_list_peer_position(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PluginDependency> sse_decode_list_plugin_dependency(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PluginInstallEntry> sse_decode_list_plugin_install_entry(
     SseDeserializer deserializer,
   );
 
@@ -2569,6 +3289,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ProfileComment> sse_decode_list_profile_comment(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ProviderEdition> sse_decode_list_provider_edition(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ProviderExternalId> sse_decode_list_provider_external_id(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ProviderMatch> sse_decode_list_provider_match(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ProviderTarget> sse_decode_list_provider_target(
     SseDeserializer deserializer,
   );
 
@@ -2629,12 +3369,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<RepositoryMember> sse_decode_list_repository_member(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<RepositoryRelease> sse_decode_list_repository_release(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<RestoreNotice> sse_decode_list_restore_notice(
     SseDeserializer deserializer,
   );
 
   @protected
   List<ReviewRecord> sse_decode_list_review_record(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ReviewedUpdate> sse_decode_list_reviewed_update(
     SseDeserializer deserializer,
   );
 
@@ -2659,6 +3414,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<SimilarCandidate> sse_decode_list_similar_candidate(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<SourceHealth> sse_decode_list_source_health(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<SourcePreference> sse_decode_list_source_preference(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<SourcePreferenceChoice> sse_decode_list_source_preference_choice(
     SseDeserializer deserializer,
   );
 
@@ -2730,6 +3500,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<VideoMarker> sse_decode_list_video_marker(SseDeserializer deserializer);
+
+  @protected
   List<VideoQuality> sse_decode_list_video_quality(
     SseDeserializer deserializer,
   );
@@ -2753,6 +3526,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<WasmCookie> sse_decode_list_wasm_cookie(SseDeserializer deserializer);
 
   @protected
+  List<WasmFilterField> sse_decode_list_wasm_filter_field(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<WasmFilterValue> sse_decode_list_wasm_filter_value(
     SseDeserializer deserializer,
   );
@@ -2771,12 +3549,37 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<WasmRequestAccess> sse_decode_list_wasm_request_access(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<WasmSavedMedia> sse_decode_list_wasm_saved_media(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<WasmSettingEntry> sse_decode_list_wasm_setting_entry(
     SseDeserializer deserializer,
   );
 
   @protected
   List<WasmSourceFilter> sse_decode_list_wasm_source_filter(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<WasmSourceInspect> sse_decode_list_wasm_source_inspect(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<WasmSourceProfile> sse_decode_list_wasm_source_profile(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<WasmSourceRecovery> sse_decode_list_wasm_source_recovery(
     SseDeserializer deserializer,
   );
 
@@ -2810,6 +3613,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NextTranslation sse_decode_next_translation(SseDeserializer deserializer);
 
   @protected
+  OfflineMedia sse_decode_offline_media(SseDeserializer deserializer);
+
+  @protected
+  OfflineMediaStatus sse_decode_offline_media_status(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   OpdsEntry sse_decode_opds_entry(SseDeserializer deserializer);
 
   @protected
@@ -2820,6 +3631,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  AttachmentItem? sse_decode_opt_box_autoadd_attachment_item(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BookSummary? sse_decode_opt_box_autoadd_book_summary(
@@ -2913,6 +3729,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  IllustratedOwner? sse_decode_opt_box_autoadd_illustrated_owner(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  IllustratedPosition? sse_decode_opt_box_autoadd_illustrated_position(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  IllustratedProgress? sse_decode_opt_box_autoadd_illustrated_progress(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LeaderboardEntry? sse_decode_opt_box_autoadd_leaderboard_entry(
     SseDeserializer deserializer,
   );
@@ -2943,6 +3774,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  OfflineMedia? sse_decode_opt_box_autoadd_offline_media(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PersonalCaptions? sse_decode_opt_box_autoadd_personal_captions(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PersonalReader? sse_decode_opt_box_autoadd_personal_reader(
     SseDeserializer deserializer,
   );
@@ -2954,6 +3795,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PluginTranslation? sse_decode_opt_box_autoadd_plugin_translation(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProviderIdentity? sse_decode_opt_box_autoadd_provider_identity(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ReaderFontInfo? sse_decode_opt_box_autoadd_reader_font_info(
     SseDeserializer deserializer,
   );
 
@@ -2982,6 +3833,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ShelfInfo? sse_decode_opt_box_autoadd_shelf_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SourceAccountInfo? sse_decode_opt_box_autoadd_source_account_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SourcePreferences? sse_decode_opt_box_autoadd_source_preferences(
     SseDeserializer deserializer,
   );
 
@@ -3029,6 +3890,36 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
+  VideoBroadcast? sse_decode_opt_box_autoadd_video_broadcast(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  VideoPosition? sse_decode_opt_box_autoadd_video_position(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  VideoResolutionReview? sse_decode_opt_box_autoadd_video_resolution_review(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WasmInstalledSource? sse_decode_opt_box_autoadd_wasm_installed_source(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WasmLegacyMatch? sse_decode_opt_box_autoadd_wasm_legacy_match(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WasmSavedMediaReview? sse_decode_opt_box_autoadd_wasm_saved_media_review(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<String>? sse_decode_opt_list_String(SseDeserializer deserializer);
 
   @protected
@@ -3050,7 +3941,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<WasmListing>? sse_decode_opt_list_wasm_listing(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   OwnedTitle sse_decode_owned_title(SseDeserializer deserializer);
+
+  @protected
+  PackagePreference sse_decode_package_preference(SseDeserializer deserializer);
 
   @protected
   PaymentProofItem sse_decode_payment_proof_item(SseDeserializer deserializer);
@@ -3063,6 +3962,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PeerPreview sse_decode_peer_preview(SseDeserializer deserializer);
+
+  @protected
+  PersonalCaptions sse_decode_personal_captions(SseDeserializer deserializer);
 
   @protected
   PersonalProvider sse_decode_personal_provider(SseDeserializer deserializer);
@@ -3086,6 +3988,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PluginColors sse_decode_plugin_colors(SseDeserializer deserializer);
 
   @protected
+  PluginDependency sse_decode_plugin_dependency(SseDeserializer deserializer);
+
+  @protected
+  PluginInstallEntry sse_decode_plugin_install_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PluginInstallReview sse_decode_plugin_install_review(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PluginInterval sse_decode_plugin_interval(SseDeserializer deserializer);
 
   @protected
@@ -3096,6 +4011,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PluginOffer sse_decode_plugin_offer(SseDeserializer deserializer);
+
+  @protected
+  PluginToolInfo sse_decode_plugin_tool_info(SseDeserializer deserializer);
+
+  @protected
+  PluginToolResult sse_decode_plugin_tool_result(SseDeserializer deserializer);
 
   @protected
   PluginTranslation sse_decode_plugin_translation(SseDeserializer deserializer);
@@ -3119,6 +4040,52 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ProfileSummary sse_decode_profile_summary(SseDeserializer deserializer);
+
+  @protected
+  ProviderDraft sse_decode_provider_draft(SseDeserializer deserializer);
+
+  @protected
+  ProviderEdition sse_decode_provider_edition(SseDeserializer deserializer);
+
+  @protected
+  ProviderExternalId sse_decode_provider_external_id(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProviderIdentity sse_decode_provider_identity(SseDeserializer deserializer);
+
+  @protected
+  ProviderMatch sse_decode_provider_match(SseDeserializer deserializer);
+
+  @protected
+  ProviderOnlineApproval sse_decode_provider_online_approval(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProviderOnlinePlan sse_decode_provider_online_plan(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProviderRecoveryDraft sse_decode_provider_recovery_draft(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProviderRecoveryPlan sse_decode_provider_recovery_plan(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProviderReview sse_decode_provider_review(SseDeserializer deserializer);
+
+  @protected
+  ProviderState sse_decode_provider_state(SseDeserializer deserializer);
+
+  @protected
+  ProviderTarget sse_decode_provider_target(SseDeserializer deserializer);
 
   @protected
   QuoteExports sse_decode_quote_exports(SseDeserializer deserializer);
@@ -3223,6 +4190,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RepositoryMember sse_decode_repository_member(SseDeserializer deserializer);
+
+  @protected
+  RepositoryPolicy sse_decode_repository_policy(SseDeserializer deserializer);
+
+  @protected
+  RepositoryRelease sse_decode_repository_release(SseDeserializer deserializer);
+
+  @protected
+  RepositoryReview sse_decode_repository_review(SseDeserializer deserializer);
+
+  @protected
   RestoreNotice sse_decode_restore_notice(SseDeserializer deserializer);
 
   @protected
@@ -3238,6 +4217,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReviewRecord sse_decode_review_record(SseDeserializer deserializer);
+
+  @protected
+  ReviewedUpdate sse_decode_reviewed_update(SseDeserializer deserializer);
 
   @protected
   RuleApplication sse_decode_rule_application(SseDeserializer deserializer);
@@ -3301,10 +4283,39 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SmartCounts sse_decode_smart_counts(SseDeserializer deserializer);
 
   @protected
+  SourceAccountInfo sse_decode_source_account_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SourceAccountPrompt sse_decode_source_account_prompt(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SourceAccountResult sse_decode_source_account_result(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   SourceComparison sse_decode_source_comparison(SseDeserializer deserializer);
 
   @protected
   SourceDiagnostics sse_decode_source_diagnostics(SseDeserializer deserializer);
+
+  @protected
+  SourceHealth sse_decode_source_health(SseDeserializer deserializer);
+
+  @protected
+  SourcePreference sse_decode_source_preference(SseDeserializer deserializer);
+
+  @protected
+  SourcePreferenceChoice sse_decode_source_preference_choice(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SourcePreferences sse_decode_source_preferences(SseDeserializer deserializer);
 
   @protected
   SpeechMetadata sse_decode_speech_metadata(SseDeserializer deserializer);
@@ -3459,13 +4470,33 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UserBadgeItem sse_decode_user_badge_item(SseDeserializer deserializer);
 
   @protected
+  VideoBroadcast sse_decode_video_broadcast(SseDeserializer deserializer);
+
+  @protected
   VideoCue sse_decode_video_cue(SseDeserializer deserializer);
 
   @protected
   VideoEpisode sse_decode_video_episode(SseDeserializer deserializer);
 
   @protected
+  VideoMarker sse_decode_video_marker(SseDeserializer deserializer);
+
+  @protected
+  VideoPosition sse_decode_video_position(SseDeserializer deserializer);
+
+  @protected
   VideoQuality sse_decode_video_quality(SseDeserializer deserializer);
+
+  @protected
+  VideoQualityPage sse_decode_video_quality_page(SseDeserializer deserializer);
+
+  @protected
+  VideoResolutionReview sse_decode_video_resolution_review(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  VideoTimeline sse_decode_video_timeline(SseDeserializer deserializer);
 
   @protected
   WasmBookDetails sse_decode_wasm_book_details(SseDeserializer deserializer);
@@ -3501,12 +4532,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   WasmCookie sse_decode_wasm_cookie(SseDeserializer deserializer);
 
   @protected
+  WasmFilterField sse_decode_wasm_filter_field(SseDeserializer deserializer);
+
+  @protected
   WasmFilterValue sse_decode_wasm_filter_value(SseDeserializer deserializer);
 
   @protected
   WasmInstalledSource sse_decode_wasm_installed_source(
     SseDeserializer deserializer,
   );
+
+  @protected
+  WasmLegacyMatch sse_decode_wasm_legacy_match(SseDeserializer deserializer);
 
   @protected
   WasmListing sse_decode_wasm_listing(SseDeserializer deserializer);
@@ -3516,6 +4553,29 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   WasmRepoIndex sse_decode_wasm_repo_index(SseDeserializer deserializer);
+
+  @protected
+  WasmRequestAccess sse_decode_wasm_request_access(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WasmRequestApproval sse_decode_wasm_request_approval(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WasmSavedMedia sse_decode_wasm_saved_media(SseDeserializer deserializer);
+
+  @protected
+  WasmSavedMediaPage sse_decode_wasm_saved_media_page(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WasmSavedMediaReview sse_decode_wasm_saved_media_review(
+    SseDeserializer deserializer,
+  );
 
   @protected
   WasmSettingEntry sse_decode_wasm_setting_entry(SseDeserializer deserializer);
@@ -3534,6 +4594,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  WasmSourceProfile sse_decode_wasm_source_profile(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  WasmSourceRecovery sse_decode_wasm_source_recovery(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   WasmSourceSelection sse_decode_wasm_source_selection(
     SseDeserializer deserializer,
   );
@@ -3545,10 +4615,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_activity(Activity self, SseSerializer serializer);
 
   @protected
+  void sse_encode_activity_clear_preview(
+    ActivityClearPreview self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_activity_query(ActivityQuery self, SseSerializer serializer);
 
   @protected
   void sse_encode_activity_scope(ActivityScope self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_activity_window(
+    ActivityWindow self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_admin_user_item(AdminUserItem self, SseSerializer serializer);
@@ -3569,6 +4651,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_art_model(ArtModel self, SseSerializer serializer);
 
   @protected
+  void sse_encode_attachment_catalog(
+    AttachmentCatalog self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_attachment_item(
+    AttachmentItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_badge_catalog_item(
     BadgeCatalogItem self,
     SseSerializer serializer,
@@ -3587,7 +4681,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_book_summary(BookSummary self, SseSerializer serializer);
 
   @protected
+  void sse_encode_book_update_policy(
+    BookUpdatePolicy self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_activity_clear_preview(
+    ActivityClearPreview self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_activity_query(
@@ -3602,8 +4708,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_attachment_item(
+    AttachmentItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_book_summary(
     BookSummary self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_book_update_policy(
+    BookUpdatePolicy self,
     SseSerializer serializer,
   );
 
@@ -3761,6 +4879,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_discovery_request(
+    DiscoveryRequest self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_donation_leaderboard_entry(
     DonationLeaderboardEntry self,
     SseSerializer serializer,
@@ -3812,6 +4936,36 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_illustrated_edit(
+    IllustratedEdit self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_illustrated_owner(
+    IllustratedOwner self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_illustrated_position(
+    IllustratedPosition self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_illustrated_progress(
+    IllustratedProgress self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_illustrated_read(
+    IllustratedRead self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_leaderboard_entry(
     LeaderboardEntry self,
     SseSerializer serializer,
@@ -3854,6 +5008,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_offline_media(
+    OfflineMedia self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_personal_captions(
+    PersonalCaptions self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_personal_reader(
     PersonalReader self,
     SseSerializer serializer,
@@ -3878,8 +5044,38 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_provider_draft(
+    ProviderDraft self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_provider_identity(
+    ProviderIdentity self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_provider_online_approval(
+    ProviderOnlineApproval self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_provider_recovery_draft(
+    ProviderRecoveryDraft self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_quote_record(
     QuoteRecord self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_reader_font_info(
+    ReaderFontInfo self,
     SseSerializer serializer,
   );
 
@@ -3923,6 +5119,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_repository_policy(
+    RepositoryPolicy self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_review_record(
     ReviewRecord self,
     SseSerializer serializer,
@@ -3943,6 +5145,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_similar_query(
     SimilarQuery self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_source_account_info(
+    SourceAccountInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_source_preferences(
+    SourcePreferences self,
     SseSerializer serializer,
   );
 
@@ -4034,8 +5248,56 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_video_broadcast(
+    VideoBroadcast self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_video_position(
+    VideoPosition self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_video_resolution_review(
+    VideoResolutionReview self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_wasm_installed_source(
+    WasmInstalledSource self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_wasm_legacy_match(
+    WasmLegacyMatch self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_wasm_repo_entry(
     WasmRepoEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_wasm_request_approval(
+    WasmRequestApproval self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_wasm_saved_media(
+    WasmSavedMedia self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_wasm_saved_media_review(
+    WasmSavedMediaReview self,
     SseSerializer serializer,
   );
 
@@ -4358,6 +5620,36 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_discord_post(DiscordPost self, SseSerializer serializer);
 
   @protected
+  void sse_encode_discovery_action(
+    DiscoveryAction self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_discovery_item(DiscoveryItem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_discovery_option(
+    DiscoveryOption self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_discovery_page(DiscoveryPage self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_discovery_request(
+    DiscoveryRequest self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_discovery_schema(
+    DiscoverySchema self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_donation_leaderboard_entry(
     DonationLeaderboardEntry self,
     SseSerializer serializer,
@@ -4451,6 +5743,60 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
+  void sse_encode_illustrated_chapter(
+    IllustratedChapter self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_illustrated_edit(
+    IllustratedEdit self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_illustrated_index(
+    IllustratedIndex self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_illustrated_owner(
+    IllustratedOwner self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_illustrated_page(
+    IllustratedPage self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_illustrated_plan(
+    IllustratedPlan self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_illustrated_position(
+    IllustratedPosition self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_illustrated_progress(
+    IllustratedProgress self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_illustrated_read(
+    IllustratedRead self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_kv_entry(KvEntry self, SseSerializer serializer);
 
   @protected
@@ -4515,6 +5861,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_art_model(List<ArtModel> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_attachment_item(
+    List<AttachmentItem> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_badge_catalog_item(
@@ -4643,6 +5995,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_discovery_action(
+    List<DiscoveryAction> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_discovery_item(
+    List<DiscoveryItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_discovery_option(
+    List<DiscoveryOption> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_donation_leaderboard_entry(
     List<DonationLeaderboardEntry> self,
     SseSerializer serializer,
@@ -4675,6 +6045,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_history_selection(
     List<HistorySelection> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_illustrated_chapter(
+    List<IllustratedChapter> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_illustrated_page(
+    List<IllustratedPage> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_illustrated_position(
+    List<IllustratedPosition> self,
     SseSerializer serializer,
   );
 
@@ -4712,6 +6100,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_offline_media(
+    List<OfflineMedia> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_offline_media_status(
+    List<OfflineMediaStatus> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_opds_entry(
     List<OpdsEntry> self,
     SseSerializer serializer,
@@ -4724,6 +6124,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_package_preference(
+    List<PackagePreference> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_payment_proof_item(
     List<PaymentProofItem> self,
     SseSerializer serializer,
@@ -4732,6 +6138,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_peer_position(
     List<PeerPosition> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_plugin_dependency(
+    List<PluginDependency> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_plugin_install_entry(
+    List<PluginInstallEntry> self,
     SseSerializer serializer,
   );
 
@@ -4783,6 +6201,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_profile_comment(
     List<ProfileComment> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_provider_edition(
+    List<ProviderEdition> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_provider_external_id(
+    List<ProviderExternalId> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_provider_match(
+    List<ProviderMatch> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_provider_target(
+    List<ProviderTarget> self,
     SseSerializer serializer,
   );
 
@@ -4859,6 +6301,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_repository_member(
+    List<RepositoryMember> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_repository_release(
+    List<RepositoryRelease> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_restore_notice(
     List<RestoreNotice> self,
     SseSerializer serializer,
@@ -4867,6 +6321,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_review_record(
     List<ReviewRecord> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_reviewed_update(
+    List<ReviewedUpdate> self,
     SseSerializer serializer,
   );
 
@@ -4897,6 +6357,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_similar_candidate(
     List<SimilarCandidate> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_source_health(
+    List<SourceHealth> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_source_preference(
+    List<SourcePreference> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_source_preference_choice(
+    List<SourcePreferenceChoice> self,
     SseSerializer serializer,
   );
 
@@ -4985,6 +6463,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_video_marker(
+    List<VideoMarker> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_video_quality(
     List<VideoQuality> self,
     SseSerializer serializer,
@@ -5015,6 +6499,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_wasm_filter_field(
+    List<WasmFilterField> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_wasm_filter_value(
     List<WasmFilterValue> self,
     SseSerializer serializer,
@@ -5039,6 +6529,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_wasm_request_access(
+    List<WasmRequestAccess> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_wasm_saved_media(
+    List<WasmSavedMedia> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_wasm_setting_entry(
     List<WasmSettingEntry> self,
     SseSerializer serializer,
@@ -5047,6 +6549,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_wasm_source_filter(
     List<WasmSourceFilter> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_wasm_source_inspect(
+    List<WasmSourceInspect> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_wasm_source_profile(
+    List<WasmSourceProfile> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_wasm_source_recovery(
+    List<WasmSourceRecovery> self,
     SseSerializer serializer,
   );
 
@@ -5099,6 +6619,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_offline_media(OfflineMedia self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_offline_media_status(
+    OfflineMediaStatus self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opds_entry(OpdsEntry self, SseSerializer serializer);
 
   @protected
@@ -5109,6 +6638,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_attachment_item(
+    AttachmentItem? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_book_summary(
@@ -5219,6 +6754,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_illustrated_owner(
+    IllustratedOwner? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_illustrated_position(
+    IllustratedPosition? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_illustrated_progress(
+    IllustratedProgress? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_leaderboard_entry(
     LeaderboardEntry? self,
     SseSerializer serializer,
@@ -5255,6 +6808,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_offline_media(
+    OfflineMedia? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_personal_captions(
+    PersonalCaptions? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_personal_reader(
     PersonalReader? self,
     SseSerializer serializer,
@@ -5269,6 +6834,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_plugin_translation(
     PluginTranslation? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_provider_identity(
+    ProviderIdentity? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_reader_font_info(
+    ReaderFontInfo? self,
     SseSerializer serializer,
   );
 
@@ -5305,6 +6882,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_shelf_info(
     ShelfInfo? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_source_account_info(
+    SourceAccountInfo? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_source_preferences(
+    SourcePreferences? self,
     SseSerializer serializer,
   );
 
@@ -5360,6 +6949,42 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_video_broadcast(
+    VideoBroadcast? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_video_position(
+    VideoPosition? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_video_resolution_review(
+    VideoResolutionReview? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_wasm_installed_source(
+    WasmInstalledSource? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_wasm_legacy_match(
+    WasmLegacyMatch? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_wasm_saved_media_review(
+    WasmSavedMediaReview? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_list_String(List<String>? self, SseSerializer serializer);
 
   @protected
@@ -5387,7 +7012,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_list_wasm_listing(
+    List<WasmListing>? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_owned_title(OwnedTitle self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_package_preference(
+    PackagePreference self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_payment_proof_item(
@@ -5403,6 +7040,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_peer_preview(PeerPreview self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_personal_captions(
+    PersonalCaptions self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_personal_provider(
@@ -5444,6 +7087,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_plugin_colors(PluginColors self, SseSerializer serializer);
 
   @protected
+  void sse_encode_plugin_dependency(
+    PluginDependency self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_plugin_install_entry(
+    PluginInstallEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_plugin_install_review(
+    PluginInstallReview self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_plugin_interval(
     PluginInterval self,
     SseSerializer serializer,
@@ -5457,6 +7118,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_plugin_offer(PluginOffer self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_plugin_tool_info(
+    PluginToolInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_plugin_tool_result(
+    PluginToolResult self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_plugin_translation(
@@ -5494,6 +7167,69 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_profile_summary(
     ProfileSummary self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_provider_draft(ProviderDraft self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_provider_edition(
+    ProviderEdition self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_provider_external_id(
+    ProviderExternalId self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_provider_identity(
+    ProviderIdentity self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_provider_match(ProviderMatch self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_provider_online_approval(
+    ProviderOnlineApproval self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_provider_online_plan(
+    ProviderOnlinePlan self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_provider_recovery_draft(
+    ProviderRecoveryDraft self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_provider_recovery_plan(
+    ProviderRecoveryPlan self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_provider_review(
+    ProviderReview self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_provider_state(ProviderState self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_provider_target(
+    ProviderTarget self,
     SseSerializer serializer,
   );
 
@@ -5633,6 +7369,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_repository_member(
+    RepositoryMember self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_repository_policy(
+    RepositoryPolicy self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_repository_release(
+    RepositoryRelease self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_repository_review(
+    RepositoryReview self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_restore_notice(RestoreNotice self, SseSerializer serializer);
 
   @protected
@@ -5652,6 +7412,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_review_record(ReviewRecord self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_reviewed_update(
+    ReviewedUpdate self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_rule_application(
@@ -5726,6 +7492,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_smart_counts(SmartCounts self, SseSerializer serializer);
 
   @protected
+  void sse_encode_source_account_info(
+    SourceAccountInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_source_account_prompt(
+    SourceAccountPrompt self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_source_account_result(
+    SourceAccountResult self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_source_comparison(
     SourceComparison self,
     SseSerializer serializer,
@@ -5734,6 +7518,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_source_diagnostics(
     SourceDiagnostics self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_source_health(SourceHealth self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_source_preference(
+    SourcePreference self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_source_preference_choice(
+    SourcePreferenceChoice self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_source_preferences(
+    SourcePreferences self,
     SseSerializer serializer,
   );
 
@@ -5948,13 +7753,40 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_user_badge_item(UserBadgeItem self, SseSerializer serializer);
 
   @protected
+  void sse_encode_video_broadcast(
+    VideoBroadcast self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_video_cue(VideoCue self, SseSerializer serializer);
 
   @protected
   void sse_encode_video_episode(VideoEpisode self, SseSerializer serializer);
 
   @protected
+  void sse_encode_video_marker(VideoMarker self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_video_position(VideoPosition self, SseSerializer serializer);
+
+  @protected
   void sse_encode_video_quality(VideoQuality self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_video_quality_page(
+    VideoQualityPage self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_video_resolution_review(
+    VideoResolutionReview self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_video_timeline(VideoTimeline self, SseSerializer serializer);
 
   @protected
   void sse_encode_wasm_book_details(
@@ -6002,6 +7834,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_wasm_cookie(WasmCookie self, SseSerializer serializer);
 
   @protected
+  void sse_encode_wasm_filter_field(
+    WasmFilterField self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_wasm_filter_value(
     WasmFilterValue self,
     SseSerializer serializer,
@@ -6014,6 +7852,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_wasm_legacy_match(
+    WasmLegacyMatch self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_wasm_listing(WasmListing self, SseSerializer serializer);
 
   @protected
@@ -6021,6 +7865,36 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_wasm_repo_index(WasmRepoIndex self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_wasm_request_access(
+    WasmRequestAccess self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_wasm_request_approval(
+    WasmRequestApproval self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_wasm_saved_media(
+    WasmSavedMedia self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_wasm_saved_media_page(
+    WasmSavedMediaPage self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_wasm_saved_media_review(
+    WasmSavedMediaReview self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_wasm_setting_entry(
@@ -6043,6 +7917,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_wasm_source_inspect(
     WasmSourceInspect self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_wasm_source_profile(
+    WasmSourceProfile self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_wasm_source_recovery(
+    WasmSourceRecovery self,
     SseSerializer serializer,
   );
 

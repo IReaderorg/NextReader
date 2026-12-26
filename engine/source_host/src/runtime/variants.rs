@@ -1,19 +1,73 @@
 //! A bundle has one digest, many identities and no implicit default source.
 //! Directory discovery always runs offline. The selected manifest must match
 //! its directory row exactly before any routed operation can use a session.
-use super::{MAX_GUEST_PAYLOAD, ManifestReview, Module, Negotiation, SourceContext, WasmSourceHost};
-use crate::media;
+use super::{
+    ExecutionLimits, InstallationReview, MAX_GUEST_PAYLOAD, ManifestReview, Module, Negotiation, SourceContext,
+    WasmSourceHost,
+};
+use crate::{accounts, dependencies, discovery, media, preferences};
 use crate::protocol::{SourceManifest, SourceRequest};
 use crate::repository::{SOURCE_ID_MISMATCH, check_bundle_grants, is_valid_source_id};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
-use std::sync::Arc;
+use std::collections::{HashMap, HashSet};
+use std::mem::{size_of, size_of_val};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 const INVALID: &str = "source.invalid_response";
 const REQUIRED: &str = "source.selection_required";
 const UNSUPPORTED: &str = "source.unsupported";
 const MAX_DIRECTORY: usize = 64 * 1024;
 const MAX_VARIANTS: usize = 32;
+const MAX_CACHED_REVIEW: usize = 16 * 1024;
+const MAX_REVIEW_BYTES: usize = 64 * 1024;
+
+type Contract = (ManifestReview, Negotiation);
+
+struct CachedReview {
+    contract: Contract,
+    limits: ExecutionLimits,
+    bytes: usize,
+}
+
+/// One verified digest. The bare command and every wrapped variant have
+/// separate keys. Never retain profile settings or an active SourceContext.
+#[derive(Default)]
+pub(super) struct Declarations {
+    directory: Option<(Arc<Directory>, ExecutionLimits)>,
+    reviews: HashMap<String, CachedReview>,
+    bytes: usize,
+}
+
+fn within(saved: &ExecutionLimits, current: &ExecutionLimits) -> bool {
+    // Both invocations run without_session(), which forces zero requests.
+    saved.max_memory_bytes <= current.max_memory_bytes
+        && saved.max_fuel <= current.max_fuel
+        && saved.deadline <= current.deadline
+        && saved.max_response_bytes <= current.max_response_bytes
+        && saved.max_redirects <= current.max_redirects
+}
+
+impl Declarations {
+    fn remember(&mut self, key: &str, contract: &Contract, limits: &ExecutionLimits, wire: usize) {
+        // The serialized size bounds string contents, but short strings
+        // still need vector slots. Include those in the retention budget.
+        let (review, features) = contract;
+        let media = review.media.as_ref().map_or(0, |ad| ad.kinds.len() + ad.capabilities.len());
+        let bytes = wire + key.len() + size_of::<CachedReview>()
+            + (review.manifest.base_urls.len() + media) * size_of::<String>()
+            + size_of_val(review.page_actions.as_slice())
+            + size_of_val(features.enabled.as_slice()) + size_of_val(features.skipped.as_slice());
+        let other = self.bytes - self.reviews.get(key).map_or(0, |old| old.bytes);
+        if bytes > MAX_CACHED_REVIEW || bytes + other > MAX_REVIEW_BYTES {
+            return;
+        }
+        self.reviews.insert(key.to_owned(), CachedReview {
+            contract: contract.clone(), limits: limits.clone(), bytes,
+        });
+        self.bytes = other + bytes;
+    }
+}
 
 pub(super) enum Directory {
     Single(String),
@@ -127,26 +181,157 @@ impl WasmSourceHost {
         }
     }
 
-    pub(crate) fn installation_manifest(&self, wasm_bytes: &[u8]) -> Result<(SourceManifest, bool), String> {
+    /// Validate each active declaration offline, in installation order.
+    /// Errors pair the failing operation with the unchanged runtime failure.
+    /// Callers may name the operation without publishing guest error text.
+    pub fn installation_review(
+        &self,
+        wasm_bytes: &[u8],
+    ) -> Result<InstallationReview, (&'static str, String)> {
+        let manifest_error = |error| ("manifest", error);
         let closed = SourceContext::new(crate::policy::NetworkPolicy::strict(Vec::new()));
-        let (digest, module) = self.compile_cached(wasm_bytes)?;
-        let (review, contract) = self.review(&module, &closed, Some(&digest))?;
-        if contract.enabled.iter().any(|c| c.id == crate::preferences::ID) {
-            self.schema(&module, &digest, &closed)?;
-        }
-        if contract.enabled.iter().any(|entry| entry.id == crate::accounts::ID) {
-            self.accounts(wasm_bytes, &closed)?;
-        }
-        if contract.enabled.iter().any(|entry| entry.id == crate::discovery::ID) {
-            self.discovery(wasm_bytes, &crate::discovery::Request::schema(), &mut closed.without_session())?;
-        }
+        let (digest, module) = self.compile_cached(wasm_bytes).map_err(manifest_error)?;
+        let (review, features) = self.review(&module, &closed, Some(&digest)).map_err(manifest_error)?;
+        let enabled = |id: &str| features.enabled.iter().any(|entry| entry.id == id);
+        // Read static feeds once without a network or settings session. A
+        // dynamic legacy declaration may be unavailable in the closed host.
+        let listings = if features.extractor_only() {
+            Some(Vec::new())
+        } else {
+            self.listings(wasm_bytes, &mut closed.without_session()).ok().filter(|rows| {
+                let mut seen = HashSet::new();
+                rows.len() <= 64 && rows.iter().all(|row| {
+                    (1..=64).contains(&row.id.len()) && seen.insert(&row.id)
+                        && row.id.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+                        && !row.label.trim().is_empty() && row.label.len() <= 256
+                        && !row.label.chars().any(|c| c.is_control() ||
+                            matches!(c, '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+                })
+            })
+        };
+        let ireader_ids = if enabled("source.ireader") {
+            self.ireader_ids(&module, &digest, &closed).map_err(|e| ("source.ireader", e))?
+        } else {
+            Vec::new()
+        };
+        let dependencies = if enabled(dependencies::ID) {
+            self.dependency_rows(&module, &digest, &closed, &review.manifest.id)
+                .map_err(|e| (dependencies::ID, e))?
+        } else {
+            Vec::new()
+        };
+        let settings = if enabled(preferences::ID) {
+            self.schema(&module, &digest, &closed).map_err(|e| (preferences::ID, e))?
+        } else {
+            None
+        };
+        let accounts = if enabled(accounts::ID) {
+            self.accounts(wasm_bytes, &closed).map_err(|e| (accounts::ID, e))?
+        } else {
+            Vec::new()
+        };
+        let discovery = if enabled(discovery::ID) {
+            let response = self.discovery(
+                wasm_bytes, &discovery::Request::schema(), &mut closed.without_session(),
+            ).map_err(|e| (discovery::ID, e))?;
+            let discovery::Response::Schema(schema) = response else {
+                return Err((discovery::ID, INVALID.into()));
+            };
+            Some(schema)
+        } else {
+            None
+        };
         let bundled = self.source_id.is_some()
-            && matches!(&*self.directory(&module, Some(&digest), &closed)?, Directory::Bundle(_));
-        Ok((review.manifest, bundled))
+            && matches!(
+                &*self.directory(&module, Some(&digest), &closed).map_err(manifest_error)?,
+                Directory::Bundle(_)
+            );
+        Ok(InstallationReview { listings, ireader_ids, review, features, settings, accounts, dependencies, discovery, bundled })
+    }
+
+    fn ireader_ids(
+        &self, module: &Module, digest: &str, ctx: &SourceContext,
+    ) -> Result<Vec<i64>, String> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Aliases {
+            kind: String,
+            version: u32,
+            ids: Vec<i64>,
+        }
+        let request = serde_json::json!({"op":"ireader","version":1});
+        let bytes = self.invoke(module, &request, &mut ctx.without_session(), 512, Some(digest))?;
+        let aliases: Aliases = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
+        if aliases.kind != "ireader" || aliases.version != 1
+            || !(1..=8).contains(&aliases.ids.len())
+            || aliases.ids.iter().enumerate().any(|(i, id)| *id <= 0 || aliases.ids[..i].contains(id))
+        {
+            return Err(INVALID.into());
+        }
+        Ok(aliases.ids)
+    }
+
+    fn declarations(&self, digest: Option<&str>) -> Option<Arc<Mutex<Declarations>>> {
+        Some(Arc::clone(&self.cache.lock().ok()?.get(digest?)?.declarations))
     }
 
     fn cached_directory(&self, digest: Option<&str>) -> Option<Arc<Directory>> {
-        self.cache.lock().ok()?.get(digest?)?.directory.clone()
+        let cache = self.declarations(digest)?;
+        let state = cache.lock().ok()?;
+        state.directory.as_ref().map(|(directory, _)| Arc::clone(directory))
+    }
+
+    fn with_declarations<T>(
+        &self,
+        digest: Option<&str>,
+        ctx: &SourceContext,
+        read: impl FnOnce(&mut Declarations) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let started = Instant::now();
+        ctx.check_alive(started)?;
+        // Release the global lock before waiting on a digest. Only the
+        // offline manifest and directory paths use this local lock, and
+        // neither can recurse through session HTTP. Unbound modules and
+        // evicted prepared instances never populate another module's entry.
+        let shared = self.declarations(digest);
+        let mut guard = shared.as_ref().and_then(|cache| cache.lock().ok());
+        ctx.check_alive(started)?;
+        let result = match guard.as_deref_mut() {
+            Some(state) => read(state),
+            None => read(&mut Declarations::default()),
+        };
+        ctx.check_alive(started)?;
+        result
+    }
+
+    fn declaration(
+        &self,
+        module: &Module,
+        ctx: &SourceContext,
+        state: &mut Declarations,
+        expected: Option<&SourceManifest>,
+    ) -> Result<Contract, String> {
+        let key = expected.map_or("", |row| row.id.as_str());
+        if let Some(saved) = state.reviews.get(key)
+            && within(&saved.limits, &ctx.limits)
+        {
+            return Ok(saved.contract.clone());
+        }
+        let mut closed = ctx.without_session();
+        let bytes = if let Some(row) = expected {
+            self.invoke_raw(module, &wrapped(&row.id, &SourceRequest::Manifest), &mut closed, MAX_GUEST_PAYLOAD, None)?
+        } else {
+            self.invoke_raw(module, &SourceRequest::Manifest, &mut closed, MAX_GUEST_PAYLOAD, None)?
+        };
+        let contract = media::decode_contract(&bytes)?;
+        if expected.is_some_and(|row| row != &contract.0.manifest) {
+            return Err(SOURCE_ID_MISMATCH.into());
+        }
+        if !is_valid_source_id(&contract.0.manifest.id) {
+            return Err(INVALID.into());
+        }
+        state.remember(key, &contract, &closed.limits, bytes.len());
+        Ok(contract)
     }
 
     fn directory(
@@ -155,34 +340,25 @@ impl WasmSourceHost {
         digest: Option<&str>,
         ctx: &SourceContext,
     ) -> Result<Arc<Directory>, String> {
-        if let Some(directory) = self.cached_directory(digest) {
-            return Ok(directory);
-        }
-        let bytes = self.invoke_raw(
-            module, &SourceRequest::Manifest, &mut ctx.without_session(), MAX_GUEST_PAYLOAD, None,
-        )?;
-        let directory = match media::decode_contract(&bytes) {
-            Ok((review, _)) if is_valid_source_id(&review.manifest.id) => {
-                Directory::Single(review.manifest.id)
+        self.with_declarations(digest, ctx, |state| {
+            if let Some((directory, limits)) = &state.directory && within(limits, &ctx.limits) {
+                return Ok(Arc::clone(directory));
             }
-            Ok(_) => return Err(INVALID.into()),
-            Err(error) if error == UNSUPPORTED => {
-                let command = serde_json::json!({ "op": "variants", "version": 1 });
-                let bytes = self.invoke_raw(
-                    module, &command, &mut ctx.without_session(), MAX_DIRECTORY, None,
-                ).map_err(|e| if e == media::LIMIT { "source.limit".to_owned() } else { e })?;
-                decode(&bytes)?
-            }
-            Err(error) => return Err(error),
-        };
-        let directory = Arc::new(directory);
-        if let Some(key) = digest
-            && let Ok(mut cache) = self.cache.lock()
-            && let Some(row) = cache.get_mut(key)
-        {
-            row.directory = Some(Arc::clone(&directory));
-        }
-        Ok(directory)
+            let directory = match self.declaration(module, ctx, state, None) {
+                Ok((review, _)) => Directory::Single(review.manifest.id),
+                Err(error) if error == UNSUPPORTED => {
+                    let command = serde_json::json!({ "op": "variants", "version": 1 });
+                    let bytes = self.invoke_raw(
+                        module, &command, &mut ctx.without_session(), MAX_DIRECTORY, None,
+                    ).map_err(|e| if e == media::LIMIT { "source.limit".to_owned() } else { e })?;
+                    decode(&bytes)?
+                }
+                Err(error) => return Err(error),
+            };
+            let directory = Arc::new(directory);
+            state.directory = Some((Arc::clone(&directory), ctx.limits.clone()));
+            Ok(directory)
+        })
     }
 
     pub(super) fn review(
@@ -203,14 +379,13 @@ impl WasmSourceHost {
             (Some(directory), Some(id)) => directory.select(id)?,
             _ => None,
         };
-        let mut closed = ctx.without_session();
-        let bytes = if let Some(row) = expected {
+        if let Some(row) = expected {
             check_policy(row, ctx)?;
-            self.invoke_raw(module, &wrapped(&row.id, &SourceRequest::Manifest), &mut closed, MAX_GUEST_PAYLOAD, None)?
-        } else {
-            self.invoke_raw(module, &SourceRequest::Manifest, &mut closed, MAX_GUEST_PAYLOAD, None)?
-        };
-        let (review, features) = match media::decode_contract(&bytes) {
+        }
+        let result = self.with_declarations(digest, ctx, |state| {
+            self.declaration(module, ctx, state, expected)
+        });
+        let (review, features) = match result {
             Err(error) if error == UNSUPPORTED && self.source_id.is_none() => {
                 return Err(self.bare_error(module, digest, ctx));
             }

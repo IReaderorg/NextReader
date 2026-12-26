@@ -20,7 +20,7 @@ use nextreader_source_sdk::protocol::{
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use wasmi::errors::LimiterError;
 use wasmi::{Caller, Config, Engine, Linker, Module, ResourceLimiter, Store};
@@ -135,6 +135,21 @@ impl ResourceLimiter for StoreLimiter {
     }
 }
 
+/// Validated public declarations for one selected module or bundle variant.
+/// These fields carry no saved credentials, profile values or network grants.
+pub struct InstallationReview {
+    pub listings: Option<Vec<crate::protocol::Listing>>,
+    /// Collision-prone hints. Never substitute these for a source ID or grant.
+    pub ireader_ids: Vec<i64>,
+    pub review: ManifestReview,
+    pub features: Negotiation,
+    pub settings: Option<Arc<crate::preferences::Schema>>,
+    pub accounts: Vec<crate::accounts::DeviceAccount>,
+    pub dependencies: Vec<crate::dependencies::Requirement>,
+    pub discovery: Option<crate::discovery::Schema>,
+    pub bundled: bool,
+}
+
 pub struct SourceContext {
     pub policy: NetworkPolicy,
     pub cookies: CookieJar,
@@ -145,6 +160,16 @@ pub struct SourceContext {
 }
 
 impl SourceContext {
+    fn check_alive(&self, started_at: Instant) -> Result<(), String> {
+        if self.cancelled.load(Ordering::Relaxed) {
+            return Err("source operation cancelled".into());
+        }
+        if started_at.elapsed() > self.limits.deadline {
+            return Err("source operation timed out".into());
+        }
+        Ok(())
+    }
+
     fn without_session(&self) -> Self {
         let mut clean = Self::new(NetworkPolicy::strict(Vec::new()));
         clean.limits = self.limits.clone();
@@ -193,21 +218,18 @@ impl CallState<'_> {
     }
 
     fn check_alive(&self) -> Result<(), String> {
-        if self.ctx.cancelled.load(Ordering::Relaxed) {
-            return Err("source operation cancelled".into());
-        }
-        if self.started_at.elapsed() > self.ctx.limits.deadline {
-            return Err("source operation timed out".into());
-        }
-        Ok(())
+        self.ctx.check_alive(self.started_at)
     }
 }
 
+#[derive(Default)]
 struct CachedModule {
-    module: Module,
+    // Reserve the digest before compiling. Only callers for these bytes
+    // wait on this slot. A failure is removed, allowing a later retry.
+    module: Arc<OnceLock<Result<Module, String>>>,
     // Only the offline declaration. Never retain app approvals or credentials.
     http: HashMap<String, http::Contract>,
-    directory: Option<Arc<variants::Directory>>,
+    declarations: Arc<Mutex<variants::Declarations>>,
     schemas: HashMap<String, Option<Arc<crate::preferences::Schema>>>,
 }
 
@@ -274,6 +296,18 @@ impl WasmSourceHost {
         self.clone().with_http_access(access)
     }
 
+    /// Give an independent synthetic scenario a fresh rate schedule while
+    /// retaining this module's compiled code. Live clients always share their
+    /// existing schedule, including any rate-limit cooldown.
+    pub fn replay_session(&self, access: Arc<dyn http::Access>) -> Result<Self, String> {
+        if !self.transport.offline_replay() {
+            return Err("source.permission".into());
+        }
+        let mut host = self.scoped_http_access(access);
+        host.schedule = Arc::new(http::Schedule::default());
+        Ok(host)
+    }
+
     /// Keep authorized chapter assets on the same injected single-hop transport
     /// as the guest request. The caller must enforce policy through HttpBroker.
     pub fn transport(&self) -> &dyn HttpTransport {
@@ -285,32 +319,40 @@ impl WasmSourceHost {
             return Err("WASM module size out of bounds".into());
         }
         let digest = sha256_hex(wasm_bytes);
-        if let Ok(guard) = self.cache.lock()
-            && let Some(existing) = guard.get(&digest)
-        {
-            return Ok((digest, existing.module.clone()));
-        }
-        let module = Module::new(&self.engine, wasm_bytes)
-            .map_err(|e| format!("invalid WASM module: {e}"))?;
-        if let Ok(mut guard) = self.cache.lock() {
-            if !guard.contains_key(&digest)
-                && guard.len() >= MAX_CACHED_MODULES
-                && let Some(evict) = guard.keys().next().cloned()
-            {
-                guard.remove(&evict);
+        let mut retired = None;
+        let slot = {
+            let mut cache = self.cache.lock().map_err(|_| "source.unavailable")?;
+            if let Some(existing) = cache.get(&digest) {
+                Arc::clone(&existing.module)
+            } else {
+                if cache.len() >= MAX_CACHED_MODULES {
+                    // Never evict an in-flight compile and start another one
+                    // for the same digest. Keep the existing module bound.
+                    let evict = cache.iter().find(|(_, row)| row.module.get().is_some())
+                        .map(|(key, _)| key.clone()).ok_or("source.limit")?;
+                    retired = cache.remove(&evict);
+                }
+                Arc::clone(&cache.entry(digest.clone()).or_default().module)
             }
-            guard.insert(digest.clone(), CachedModule {
-                module: module.clone(),
-                http: HashMap::new(),
-                directory: None,
-                schemas: HashMap::new(),
-            });
+        };
+        // Releasing a large evicted module and compiling its replacement
+        // both happen outside the cache lock.
+        drop(retired);
+        let compiled = slot.get_or_init(|| {
+            Module::new(&self.engine, wasm_bytes).map_err(|e| format!("invalid WASM module: {e}"))
+        });
+        if compiled.is_err() && let Ok(mut cache) = self.cache.lock()
+            && cache.get(&digest).is_some_and(|row| Arc::ptr_eq(&row.module, &slot))
+        {
+            cache.remove(&digest);
         }
-        Ok((digest, module))
+        compiled.clone().map(|module| (digest, module))
     }
 
     pub fn cached_module_count(&self) -> usize {
-        self.cache.lock().map(|g| g.len()).unwrap_or(0)
+        self.cache.lock().map(|cache| {
+            cache.values().filter(|row| matches!(row.module.get(), Some(Ok(_)))).count()
+        }).unwrap_or(0)
     }
 
     pub fn prepare(&self, wasm_bytes: &[u8]) -> Result<CompiledSource, String> {
@@ -442,6 +484,32 @@ impl WasmSourceHost {
         result
     }
 
+    /// Read the selected source's public requirements without using any session.
+    pub fn dependencies(
+        &self, wasm: &[u8], ctx: &SourceContext,
+    ) -> Result<Vec<crate::dependencies::Requirement>, String> {
+        use crate::dependencies::{ID, VERSION};
+        let (digest, module) = self.compile_cached(wasm)?;
+        let (review, features) = self.review(&module, ctx, Some(&digest))?;
+        if !features.enabled.iter().any(|entry| entry.id == ID && entry.version == VERSION) {
+            return Err("source.unsupported".into());
+        }
+        self.dependency_rows(&module, &digest, ctx, &review.manifest.id)
+    }
+
+    fn dependency_rows(
+        &self, module: &Module, digest: &str, ctx: &SourceContext, owner: &str,
+    ) -> Result<Vec<crate::dependencies::Requirement>, String> {
+        use crate::dependencies::{self, MAX_REPLY_BYTES, VERSION};
+        let command = serde_json::json!({ "op": "dependencies", "version": VERSION });
+        let bytes = self.invoke(
+            module, &command, &mut ctx.without_session(), MAX_REPLY_BYTES, Some(digest),
+        ).map_err(|error| {
+            if error == media::LIMIT { "source.limit".to_owned() } else { error }
+        })?;
+        dependencies::checked_response(&bytes, owner)
+    }
+
     /// Only obtain public client metadata. Credentials, codes and tokens are
     /// handled outside WASM and never included in a source's input or output.
     pub fn accounts(
@@ -470,7 +538,9 @@ impl WasmSourceHost {
         let command = discovery::command(request)?;
         let (digest, module) = self.compile_cached(wasm)?;
         let (review, features) = self.review(&module, ctx, Some(&digest))?;
-        if !features.enabled.iter().any(|entry| entry.id == ID && entry.version == VERSION) {
+        if features.extractor_only()
+            || !features.enabled.iter().any(|entry| entry.id == ID && entry.version == VERSION)
+        {
             return Err("source.unsupported".to_owned());
         }
         let bytes = if request.operation == "schema" {
@@ -496,7 +566,9 @@ impl WasmSourceHost {
         let (digest, module) = self.compile_cached(wasm)?;
         let (review, features) = self.review(&module, ctx, Some(&digest))?;
         if review.manifest.id != id { return Err("source.stale".into()); }
-        if !features.enabled.iter().any(|entry| entry.id == ID && entry.version == VERSION) {
+        if features.extractor_only()
+            || !features.enabled.iter().any(|entry| entry.id == ID && entry.version == VERSION)
+        {
             return Err("source.unsupported".into());
         }
         ctx.http_cache.bind_owner(id, &digest)?;
@@ -528,6 +600,18 @@ impl WasmSourceHost {
         if matches!(request, SourceRequest::Manifest) {
             let (review, _) = self.review(module, ctx, digest)?;
             return Ok(SourceResponse::Manifest { manifest: review.manifest });
+        }
+        // All ABI 1 entry points, including raw Module and prepared handles,
+        // pass here. A cache miss requires an offline review. Recheck the
+        // selection and current grants even when returning an empty list.
+        if self.cached_contract(digest).is_none_or(|contract| contract.extractor_only)
+            && self.review(module, ctx, digest)?.1.extractor_only()
+        {
+            return match request {
+                SourceRequest::Listings => Ok(SourceResponse::Listings { listings: Vec::new() }),
+                SourceRequest::Filters => Ok(SourceResponse::Filters { filters: Vec::new() }),
+                _ => Err("source.unsupported".into()),
+            };
         }
         let bytes = self.invoke_active(module, digest, request, ctx, MAX_GUEST_PAYLOAD)?;
         let response: SourceResponse = serde_json::from_slice(&bytes).map_err(|_| INVALID_RESPONSE)?;
@@ -596,7 +680,14 @@ impl WasmSourceHost {
                 error
             }
         })?;
-        let mut response = content::checked_response(&bytes, request, &ctx.policy)?;
+        let lookup = if contract.enabled.iter().any(|entry| {
+            entry.id == content::ILLUSTRATED_ID && entry.version == content::VERSION
+        }) {
+            content::Lookup::OfflineIllustrated
+        } else {
+            content::Lookup::Standard
+        };
+        let mut response = content::checked_response(&bytes, request, &ctx.policy, lookup)?;
         crate::broadcast::require(&response.work, contract.enabled.iter().any(|entry| {
             entry.id == crate::broadcast::ID && entry.version == crate::broadcast::VERSION
         }))?;
@@ -624,16 +715,20 @@ impl WasmSourceHost {
         if !enabled(content::ID) || !enabled(content::RESOLVE_ID) {
             return Err("source.unsupported".into());
         }
-        if request.asset_key.is_none() && !enabled("source.extractor") {
+        let lookup = if request.asset_key.is_some() || enabled("source.extractor") {
+            content::Lookup::Standard
+        } else if enabled(content::ILLUSTRATED_ID) {
+            content::Lookup::ResolveIllustrated
+        } else {
             return Err("source.permission".into());
-        }
+        };
         ctx.http_cache.bind_owner(id, &digest)?;
         let bytes = self.invoke_active(
             &module, Some(&digest), &command, ctx, content::MAX_REPLY_BYTES,
         ).map_err(|error| {
             if error == media::LIMIT { content::LIMIT.to_owned() } else { error }
         })?;
-        let mut response = content::checked_response(&bytes, request, &ctx.policy)?;
+        let mut response = content::checked_response(&bytes, request, &ctx.policy, lookup)?;
         crate::broadcast::require(&response.work, enabled(crate::broadcast::ID))?;
         crate::storyboard::apply(&mut response.work, enabled(crate::storyboard::ID), &ctx.policy);
         Ok(response)
@@ -647,7 +742,10 @@ impl WasmSourceHost {
         ctx: &SourceContext,
     ) -> Result<Response, String> {
         let (digest, module) = self.compile_cached(wasm_bytes)?;
-        let (review, _) = self.review(&module, ctx, Some(&digest))?;
+        let (review, features) = self.review(&module, ctx, Some(&digest))?;
+        if features.extractor_only() {
+            return Err("source.unsupported".into());
+        }
         media::resolve(review.media.as_ref(), request, &ctx.policy, || {
             let command = Command {
                 op: Operation::Media,
@@ -675,7 +773,10 @@ impl WasmSourceHost {
         ctx: &SourceContext,
     ) -> Result<SourceResponse, String> {
         let (digest, module) = self.compile_cached(wasm_bytes)?;
-        let (review, _) = self.review(&module, ctx, Some(&digest))?;
+        let (review, features) = self.review(&module, ctx, Some(&digest))?;
+        if features.extractor_only() {
+            return Err("source.unsupported".into());
+        }
         let command = document.command(book_key, action, &review, &ctx.policy)?;
         let reply = self
             .invoke(
@@ -1107,13 +1208,24 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
                         let answer = crate::capabilities::probe(&req_bytes);
                         return encode_json_to_guest(&mut caller, &answer);
                     }
+                    ("pagination", Some(1)) => {
+                        let owner = caller.data_mut().http_contract().ok()
+                            .and_then(http::Contract::continuation_owner)
+                            .map(|(id, digest)| (id.to_owned(), digest.to_owned()));
+                        let Some((id, digest)) = owner else {
+                            return http_error(&mut caller, "source.permission");
+                        };
+                        let answer = caller.data_mut().ctx.http_cache.continuations
+                            .exchange(&id, &digest, &req_bytes);
+                        return encode_json_to_guest(&mut caller, &answer);
+                    }
                     ("utility", Some(1)) => {
                         return match crate::utilities::dispatch(&req_bytes, &mut caller.data_mut().html) {
                             Ok(bytes) => write_caller_bytes(&mut caller, &bytes),
                             Err(error) => http_error(&mut caller, &error),
                         };
                     }
-                    ("request", Some(2)) | ("events", Some(1)) => {
+                    ("request", Some(2)) | ("events" | "websocket", Some(1)) => {
                         let reply = extended_request(caller.data_mut(), &req_bytes);
                         return encode_json_to_guest(&mut caller, &reply);
                     }

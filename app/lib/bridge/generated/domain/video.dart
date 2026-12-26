@@ -7,6 +7,53 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+class VideoBroadcast {
+  final String kind;
+  final String channel;
+  final PlatformInt64? startsAt;
+  final PlatformInt64? endsAt;
+  final PlatformInt64? replayUntil;
+  final bool liveAllowed;
+  final bool seekAllowed;
+  final String state;
+
+  const VideoBroadcast({
+    required this.kind,
+    required this.channel,
+    this.startsAt,
+    this.endsAt,
+    this.replayUntil,
+    required this.liveAllowed,
+    required this.seekAllowed,
+    required this.state,
+  });
+
+  @override
+  int get hashCode =>
+      kind.hashCode ^
+      channel.hashCode ^
+      startsAt.hashCode ^
+      endsAt.hashCode ^
+      replayUntil.hashCode ^
+      liveAllowed.hashCode ^
+      seekAllowed.hashCode ^
+      state.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is VideoBroadcast &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          channel == other.channel &&
+          startsAt == other.startsAt &&
+          endsAt == other.endsAt &&
+          replayUntil == other.replayUntil &&
+          liveAllowed == other.liveAllowed &&
+          seekAllowed == other.seekAllowed &&
+          state == other.state;
+}
+
 class VideoCue {
   final int startMs;
   final int endMs;
@@ -36,6 +83,7 @@ class VideoEpisode {
   final String title;
   final int? season;
   final int? episode;
+  final VideoBroadcast? broadcast;
   final List<VideoQuality> choices;
 
   const VideoEpisode({
@@ -43,6 +91,7 @@ class VideoEpisode {
     required this.title,
     this.season,
     this.episode,
+    this.broadcast,
     required this.choices,
   });
 
@@ -52,6 +101,7 @@ class VideoEpisode {
       title.hashCode ^
       season.hashCode ^
       episode.hashCode ^
+      broadcast.hashCode ^
       choices.hashCode;
 
   @override
@@ -63,7 +113,57 @@ class VideoEpisode {
           title == other.title &&
           season == other.season &&
           episode == other.episode &&
+          broadcast == other.broadcast &&
           choices == other.choices;
+}
+
+class VideoMarker {
+  final String kind;
+  final int startMs;
+  final int endMs;
+
+  const VideoMarker({
+    required this.kind,
+    required this.startMs,
+    required this.endMs,
+  });
+
+  @override
+  int get hashCode => kind.hashCode ^ startMs.hashCode ^ endMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is VideoMarker &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          startMs == other.startMs &&
+          endMs == other.endMs;
+}
+
+class VideoPosition {
+  final int revision;
+  final int positionMs;
+  final int durationMs;
+
+  const VideoPosition({
+    required this.revision,
+    required this.positionMs,
+    required this.durationMs,
+  });
+
+  @override
+  int get hashCode =>
+      revision.hashCode ^ positionMs.hashCode ^ durationMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is VideoPosition &&
+          runtimeType == other.runtimeType &&
+          revision == other.revision &&
+          positionMs == other.positionMs &&
+          durationMs == other.durationMs;
 }
 
 class VideoQuality {
@@ -72,14 +172,46 @@ class VideoQuality {
   final String label;
   final String host;
   final List<String> subtitles;
+
+  /// Indices into subtitles. Absent rights never authorize saving a track.
+  final Uint32List subtitleDownloads;
   final PlatformInt64? expiresAt;
+  final String? server;
+  final String? language;
+  final String? edition;
+  final String? codec;
+  final String? format;
+  final int? resolution;
+  final bool audioOnly;
+  final bool deferred_;
+  final bool adaptive;
+  final bool seekable;
+  final bool live;
+  final bool replay;
+  final bool castAllowed;
+  final bool downloadAllowed;
 
   const VideoQuality({
     required this.id,
     required this.label,
     required this.host,
     required this.subtitles,
+    required this.subtitleDownloads,
     this.expiresAt,
+    this.server,
+    this.language,
+    this.edition,
+    this.codec,
+    this.format,
+    this.resolution,
+    required this.audioOnly,
+    required this.deferred_,
+    required this.adaptive,
+    required this.seekable,
+    required this.live,
+    required this.replay,
+    required this.castAllowed,
+    required this.downloadAllowed,
   });
 
   @override
@@ -88,7 +220,22 @@ class VideoQuality {
       label.hashCode ^
       host.hashCode ^
       subtitles.hashCode ^
-      expiresAt.hashCode;
+      subtitleDownloads.hashCode ^
+      expiresAt.hashCode ^
+      server.hashCode ^
+      language.hashCode ^
+      edition.hashCode ^
+      codec.hashCode ^
+      format.hashCode ^
+      resolution.hashCode ^
+      audioOnly.hashCode ^
+      deferred_.hashCode ^
+      adaptive.hashCode ^
+      seekable.hashCode ^
+      live.hashCode ^
+      replay.hashCode ^
+      castAllowed.hashCode ^
+      downloadAllowed.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -99,5 +246,87 @@ class VideoQuality {
           label == other.label &&
           host == other.host &&
           subtitles == other.subtitles &&
-          expiresAt == other.expiresAt;
+          subtitleDownloads == other.subtitleDownloads &&
+          expiresAt == other.expiresAt &&
+          server == other.server &&
+          language == other.language &&
+          edition == other.edition &&
+          codec == other.codec &&
+          format == other.format &&
+          resolution == other.resolution &&
+          audioOnly == other.audioOnly &&
+          deferred_ == other.deferred_ &&
+          adaptive == other.adaptive &&
+          seekable == other.seekable &&
+          live == other.live &&
+          replay == other.replay &&
+          castAllowed == other.castAllowed &&
+          downloadAllowed == other.downloadAllowed;
+}
+
+class VideoQualityPage {
+  final List<VideoQuality> choices;
+  final bool hasNextPage;
+
+  const VideoQualityPage({required this.choices, required this.hasNextPage});
+
+  @override
+  int get hashCode => choices.hashCode ^ hasNextPage.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is VideoQualityPage &&
+          runtimeType == other.runtimeType &&
+          choices == other.choices &&
+          hasNextPage == other.hasNextPage;
+}
+
+class VideoResolutionReview {
+  final String sourceId;
+  final List<String> origins;
+  final String token;
+
+  const VideoResolutionReview({
+    required this.sourceId,
+    required this.origins,
+    required this.token,
+  });
+
+  @override
+  int get hashCode => sourceId.hashCode ^ origins.hashCode ^ token.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is VideoResolutionReview &&
+          runtimeType == other.runtimeType &&
+          sourceId == other.sourceId &&
+          origins == other.origins &&
+          token == other.token;
+}
+
+class VideoTimeline {
+  final List<VideoMarker> markers;
+  final List<VideoCue> transcript;
+  final int? previewIntervalMs;
+
+  const VideoTimeline({
+    required this.markers,
+    required this.transcript,
+    this.previewIntervalMs,
+  });
+
+  @override
+  int get hashCode =>
+      markers.hashCode ^ transcript.hashCode ^ previewIntervalMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is VideoTimeline &&
+          runtimeType == other.runtimeType &&
+          markers == other.markers &&
+          transcript == other.transcript &&
+          previewIntervalMs == other.previewIntervalMs;
 }

@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 
 #[derive(Args)]
 pub(crate) struct ImportArgs {
-    /// EPUB, PDF, TXT or Markdown file to add to the library.
+    /// EPUB, CBZ, PDF, TXT or Markdown file to add to the library.
     file: PathBuf,
 }
 

@@ -14,10 +14,11 @@ use serde::{Deserialize, Serialize};
 mod fetch;
 mod preferences;
 mod review;
+mod sets;
 
-pub use fetch::{current_index, index_bytes};
+pub use fetch::{clear_reviews, current_index, index_bytes};
 pub use preferences::{allow_legacy, allow_local, configure, policy, removed};
-pub use review::{catalog, install, review, screenshot};
+pub use review::{catalog, install, install_set, review, screenshot};
 
 const INVALID: &str = "repository.invalid";
 const DENIED: &str = "repository.permission";

@@ -10,6 +10,8 @@ use std::collections::BTreeMap;
 
 pub const ID: &str = "source.content";
 pub const RESOLVE_ID: &str = "source.resolve";
+pub const ILLUSTRATED_ID: &str = "source.illustrated";
+pub const EXTRACTOR_ONLY_ID: &str = "source.extractor_only";
 pub const VERSION: u32 = 1;
 pub(crate) const MAX_REPLY_BYTES: usize = 2 * 1024 * 1024;
 pub(crate) const LIMIT: &str = "source.limit";
@@ -165,6 +167,29 @@ pub struct MetadataValue {
     pub values: BTreeMap<String, String>,
 }
 
+fn illustrated_kind(work: &Work) -> bool {
+    matches!(work.kind.as_str(), "manga" | "manhwa" | "manhua" | "comic" | "mixed" | "cbz")
+}
+
+/// An offline advertisement only. The caller still needs a reviewed
+/// installation and explicit permission before resolving the catalog.
+pub fn illustrated_index(work: &Work) -> bool {
+    work.parts.is_empty() && illustrated_kind(work)
+        && work.metadata.get("nextreader.illustrated").is_some_and(|entry| {
+            entry.version == VERSION
+                && entry.values.get("catalog").is_some_and(|value| value == "online")
+        })
+}
+
+/// Chosen by the host after negotiation. Never accept a lookup mode from a
+/// guest response or let an online operation return an offline stub.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Lookup {
+    Standard,
+    OfflineIllustrated,
+    ResolveIllustrated,
+}
+
 pub(crate) fn command(request: &Request) -> Result<Command<'_>, String> {
     validation::request(request)?;
     Ok(Command { op: "content", version: VERSION, request })
@@ -179,11 +204,12 @@ pub(crate) fn checked_response(
     bytes: &[u8],
     request: &Request,
     policy: &crate::policy::NetworkPolicy,
+    lookup: Lookup,
 ) -> Result<Response, String> {
     if bytes.len() > MAX_REPLY_BYTES {
         return Err(LIMIT.into());
     }
     let response = wire::decode(bytes)?;
-    validation::response(&response, request, policy)?;
+    validation::response(&response, request, policy, lookup)?;
     Ok(response)
 }

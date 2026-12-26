@@ -50,6 +50,7 @@ fn fetch(raw: &str, accept: &str, limit: usize) -> Result<(Url, service_http::Re
 pub fn download(raw: &str, format: &str, title: &str) -> Result<local::Import, String> {
     let mime = match format {
         "epub" => "application/epub+zip",
+        "cbz" => "application/vnd.comicbook+zip, application/x-cbz",
         "pdf" => "application/pdf",
         _ => return Err(INVALID.into()),
     };
@@ -61,7 +62,7 @@ pub fn download(raw: &str, format: &str, title: &str) -> Result<local::Import, S
         return Err(INVALID.into());
     }
     file.rewind().map_err(|_| "opds.storage")?;
-    // Only the PDF fallback title uses this name. Never open it as a path.
+    // Metadata only. Never open the catalog title as a path.
     let name: String = title
         .chars()
         .filter(|c| !c.is_control() && !matches!(c, '/' | '\\' | ':'))
@@ -114,6 +115,10 @@ fn format_for(mime: &str, rel: &str) -> Option<&'static str> {
             "opds-spec.org/acquisition" | "opds-spec.org/acquisition/open-access",
             "application/epub+zip",
         ) => Some("epub"),
+        (
+            "opds-spec.org/acquisition" | "opds-spec.org/acquisition/open-access",
+            "application/vnd.comicbook+zip" | "application/x-cbz",
+        ) => Some("cbz"),
         (
             "opds-spec.org/acquisition" | "opds-spec.org/acquisition/open-access",
             "application/pdf",

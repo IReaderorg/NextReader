@@ -1,6 +1,9 @@
 //! Bounded, side-effect-free operations shared by guest templates and direct
 //! implementations. Values returned here never authorize network access.
 mod assets;
+mod chapter;
+mod dates;
+mod rows;
 mod paths;
 pub use assets::attributes as hls_attributes;
 
@@ -63,6 +66,9 @@ pub fn execute(name: &str, input: &Value, html: &mut HtmlTable) -> Result<Value,
     }
     let text = || field(input, "text", MAX_TEXT);
     match name {
+        "chapter_html" => chapter::project(input),
+        "html_rows" => rows::project(input),
+        "dates" => dates::batch(input),
         "json_path" => paths::json(text()?, field(input, "path", 512)?),
         "xml" | "xpath" => paths::xml(text()?, field(input, "path", 512)?, None),
         "xml_rows" => paths::xml(text()?, field(input, "path", 512)?, Some(&input["fields"])),

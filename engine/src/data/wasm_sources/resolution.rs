@@ -1,5 +1,7 @@
 //! Authority for an offline publication description. A provider and any
 //! selected extractor keep different grants, revisions and settings.
+pub(super) mod book;
+
 use super::{NetworkPolicy, SourceContext, SourceInstaller, WasmSourceSelection,
     host, source_guard, is_valid_source_id, map_installed};
 use nextreader_source_host::{content, repository::approve_manifest_origins};
@@ -18,6 +20,7 @@ pub(super) struct Grant {
     pub source_id: String,
     pub policy: NetworkPolicy,
     pub revision: String,
+    digest: String,
 }
 
 impl Grant {
@@ -58,6 +61,7 @@ impl Grant {
             installer,
             profile: dir.to_owned(),
             source_id: row.id,
+            digest: row.sha256,
             policy: NetworkPolicy::strict(row.approved_origins),
             revision,
         })
@@ -80,22 +84,34 @@ impl Grant {
         if review.manifest.id != self.source_id || review.manifest.nsfw {
             return Err(DENIED.into());
         }
-        let result = if features.enabled.iter().any(|entry| {
+        let online = features.enabled.iter().any(|entry| {
             entry.id == content::RESOLVE_ID && entry.version == content::VERSION
-        }) {
+        });
+        let started = std::time::Instant::now();
+        let result = if online {
             runtime.resolve_content(wasm, request, &mut ctx)
         } else {
             runtime.content(wasm, request, &ctx)
-        }?;
+        };
         if ctx.cancelled.load(Ordering::Acquire) {
             return Err("source.cancelled".into());
         }
         self.current()?;
-        Ok(result)
+        if online {
+            self.record("source_resolve", result.as_ref().err().map(String::as_str), started.elapsed());
+        }
+        result
+    }
+
+    pub fn record(&self, operation: &str, error: Option<&str>, elapsed: Duration) {
+        super::health::record(&self.profile, &self.source_id, &self.digest, operation, error, elapsed);
     }
 
     pub fn current(&self) -> Result<(), String> {
-        let _guard = source_guard();
+        self.current_guarded(&source_guard())
+    }
+
+    pub fn current_guarded(&self, _held: &std::sync::RwLockReadGuard<'_, ()>) -> Result<(), String> {
         let primary = self.policy.approved_origins.first().ok_or(DENIED)?;
         let now = self.installer.webview_revision(&self.source_id, primary).map_err(|_| STALE)?;
         if now != self.revision {

@@ -9,19 +9,27 @@ pub const INCOMPATIBLE: &str = "source.incompatible";
 /// Exact contracts implemented by this host. A later version can coexist
 /// with the same operation at version 1 while older guests still use it.
 pub const SUPPORTED: &[(&str, u32)] = &[
+    ("source.ireader", 1),
     ("host.http", 1),
     ("host.http", 2),
     ("host.http.write", 1),
     ("host.http.cookies", 1),
     ("host.http.bearer", 1),
     (crate::accounts::ID, crate::accounts::VERSION),
+    (crate::dependencies::ID, crate::dependencies::VERSION),
     ("host.http.sse", 1),
+    ("host.http.websocket", 1),
     ("host.utilities", 1),
+    ("host.chapter_html", 1),
+    ("host.html_rows", 1),
+    ("host.pagination", 1),
+    ("host.dates", 1),
     ("host.html", 1),
     ("host.settings", 1),
     (crate::preferences::ID, crate::preferences::VERSION),
     (crate::content::ID, crate::content::VERSION),
     (crate::content::RESOLVE_ID, crate::content::VERSION),
+    (crate::content::ILLUSTRATED_ID, crate::content::VERSION),
     (crate::storyboard::ID, crate::storyboard::VERSION),
     ("source.filters", 1),
     (crate::broadcast::ID, crate::broadcast::VERSION),
@@ -29,6 +37,7 @@ pub const SUPPORTED: &[(&str, u32)] = &[
     (crate::discovery::ID, crate::discovery::VERSION),
     ("source.metadata", 1),
     ("source.extractor", 1),
+    (crate::content::EXTRACTOR_ONLY_ID, crate::content::VERSION),
     ("source.media", nextreader_source_sdk::media::VERSION),
     ("source.page", nextreader_source_sdk::page::VERSION),
 ];
@@ -50,6 +59,62 @@ pub struct Negotiation {
     pub skipped: Vec<Capability>,
 }
 
+/// Versioned prerequisites shared by activation and the author's compatibility
+/// report. A capability is usable only if the guest declared each prerequisite
+/// and the host recognizes all of them at the requested versions.
+pub fn prerequisites(id: &str, version: u32) -> &'static [(&'static str, u32)] {
+    match (id, version) {
+        ("host.http.write" | "host.http.cookies" | "host.http.bearer" |
+            "host.http.sse" | "host.http.websocket", 1) => &[("host.http", 2)],
+        (crate::accounts::ID, 1) => &[("host.http", 2), ("host.http.bearer", 1)],
+        (crate::content::ILLUSTRATED_ID, 1) => &[(crate::content::RESOLVE_ID, 1)],
+        (crate::content::EXTRACTOR_ONLY_ID, 1) => &[("source.extractor", 1)],
+        ("source.extractor" | "source.metadata" | crate::broadcast::ID
+            | crate::content::RESOLVE_ID | crate::storyboard::ID, 1) => &[(crate::content::ID, 1)],
+        _ => &[],
+    }
+}
+
+impl Negotiation {
+    /// An explicit restriction on catalog operations. This role grants no
+    /// authority to resolve a reference, open a connection or reuse a session.
+    pub fn extractor_only(&self) -> bool {
+        self.enabled.iter().any(|entry| {
+            entry.id == crate::content::EXTRACTOR_ONLY_ID && entry.version == crate::content::VERSION
+        })
+    }
+
+    /// A target report can remove support, never enable a declaration this
+    /// runtime skipped. Required entries in `skipped` block activation.
+    pub fn restricted_to(&self, advertised: impl Fn(&str, u32) -> bool) -> Self {
+        let mut report = Self { enabled: Vec::new(), skipped: self.skipped.clone() };
+        for feature in &self.enabled {
+            if advertised(&feature.id, feature.version) {
+                report.enabled.push(feature.clone());
+            } else {
+                report.skipped.push(feature.clone());
+            }
+        }
+        report.resolve_dependencies();
+        report
+    }
+
+    fn resolve_dependencies(&mut self) {
+        loop {
+            let Some(missing) = self.enabled.iter().position(|feature| {
+                prerequisites(&feature.id, feature.version).iter().any(|(id, version)| {
+                    !self.enabled.iter().any(|entry| entry.id == *id && entry.version == *version)
+                })
+            }) else { return };
+            self.skipped.push(self.enabled.remove(missing));
+        }
+    }
+
+    pub fn compatible(&self) -> bool {
+        !self.skipped.iter().any(|feature| feature.required)
+    }
+}
+
 pub fn negotiate(
     declarations: impl IntoIterator<Item = Capability>,
 ) -> Result<Negotiation, String> {
@@ -66,6 +131,10 @@ pub fn negotiate(
         {
             return Err(INVALID.into());
         }
+        // A host that skips this declaration would activate an incomplete package.
+        if entry.id == crate::dependencies::ID && !entry.required {
+            return Err(INCOMPATIBLE.into());
+        }
         if SUPPORTED.contains(&(entry.id.as_str(), entry.version)) {
             report.enabled.push(entry);
         } else if entry.required {
@@ -74,37 +143,18 @@ pub fn negotiate(
             report.skipped.push(entry);
         }
     }
-    if !report.enabled.iter().any(|e| e.id == "host.http" && e.version == 2) {
-        for feature in std::mem::take(&mut report.enabled) {
-            if matches!(feature.id.as_str(), "host.http.write" | "host.http.cookies" | "host.http.bearer" | "host.http.sse") {
-                if feature.required {
-                    return Err(INCOMPATIBLE.into());
-                }
-                report.skipped.push(feature);
-            } else {
-                report.enabled.push(feature);
-            }
-        }
-    }
-    if !report.enabled.iter().any(|e| e.id == "host.http.bearer" && e.version == 1)
-        && let Some(index) = report.enabled.iter().position(|e| e.id == crate::accounts::ID)
-    {
-        let entry = report.enabled.remove(index);
-        if entry.required { return Err(INCOMPATIBLE.into()); }
-        report.skipped.push(entry);
-    }
-    if !report.enabled.iter().any(|e| e.id == crate::content::ID) {
-        for feature in std::mem::take(&mut report.enabled) {
-            if matches!(feature.id.as_str(), "source.extractor" | "source.metadata" | crate::broadcast::ID
-                | crate::content::RESOLVE_ID | crate::storyboard::ID) {
-                if feature.required {
-                    return Err(INCOMPATIBLE.into());
-                }
-                report.skipped.push(feature);
-            } else {
-                report.enabled.push(feature);
-            }
-        }
+    report.resolve_dependencies();
+    if !report.compatible() { return Err(INCOMPATIBLE.into()); }
+    // A known role with missing prerequisites must never silently become
+    // a regular source. Unknown optional versions retain ABI 1 skip behavior.
+    if report.skipped.iter().any(|entry| {
+        entry.id == crate::content::EXTRACTOR_ONLY_ID && entry.version == crate::content::VERSION
+    }) || report.extractor_only() && report.enabled.iter().any(|entry| matches!(
+        entry.id.as_str(),
+        "source.filters" | "source.page" | "source.media" | "source.metadata"
+            | crate::content::ILLUSTRATED_ID | crate::discovery::ID | crate::updates::ID
+    )) {
+        return Err(INCOMPATIBLE.into());
     }
     Ok(report)
 }

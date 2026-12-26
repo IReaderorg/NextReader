@@ -5,6 +5,7 @@ mod dash;
 mod hls;
 
 use super::{DENIED, INVALID, LIMIT, STALE, UNSUPPORTED, VideoAsset, VideoStream, sha256_hex, stream};
+use crate::domain::{attachments::AttachmentItem, video::VideoCue};
 use nextreader_source_host::policy::validate_public_https_url;
 use reqwest::blocking::Client;
 use serde::Serialize;
@@ -50,6 +51,8 @@ pub(crate) struct Session {
     client: OnceLock<Result<Client, String>>,
     files: Mutex<HashMap<String, Resource>>,
     clocks: Mutex<HashMap<String, hls::Clock>>,
+    captions: Mutex<Vec<hls::Caption>>,
+    caption_reader: Mutex<()>,
 }
 
 impl Session {
@@ -65,6 +68,7 @@ impl Session {
         Ok(Some(Self {
             root, hls, ticket: ticket.into(), client: OnceLock::new(),
             files: Mutex::new(HashMap::new()), clocks: Mutex::new(HashMap::new()),
+            captions: Mutex::new(Vec::new()), caption_reader: Mutex::new(()),
         }))
     }
 
@@ -87,6 +91,42 @@ impl Session {
             return Err(DENIED.into());
         }
         asset.policy().validate_cached_response(url.as_str(), "").map_err(|_| DENIED.into())
+    }
+
+    /// Only manifests already opened for playback can contribute choices.
+    /// Subtitle locations are never registered with the decoder listener.
+    pub(crate) fn caption_tracks(&self, asset: &VideoAsset) -> Result<Vec<AttachmentItem>, String> {
+        if !self.hls || asset.quality.live || asset.quality.replay {
+            return Ok(Vec::new());
+        }
+        asset.check()?;
+        self.authorize(asset, &self.root)?;
+        let rows = self.captions.lock().map_err(|_| STALE)?;
+        Ok(rows.iter().map(|caption| caption.item.clone()).collect())
+    }
+
+    pub(crate) fn caption_cues(
+        &self, asset: &VideoAsset, id: &str, origins: &[String], active: &dyn Fn() -> bool,
+    ) -> Result<Vec<VideoCue>, String> {
+        if !self.hls || asset.quality.live || asset.quality.replay
+            || id.len() != 68 || !id.starts_with("hls.")
+            || origins.len() != 1 || origins[0].len() > 4096
+        {
+            return Err(DENIED.into());
+        }
+        let _reader = self.caption_reader.try_lock().map_err(|_| "video.busy")?;
+        let row = self.captions.lock().map_err(|_| STALE)?.iter()
+            .find(|row| row.item.id == id).cloned().ok_or(STALE)?;
+        if !active() { return Err(STALE.into()); }
+        if row.item.origins.as_slice() != origins { return Err(DENIED.into()); }
+        let current = || active() && self.captions.lock().is_ok_and(|rows| {
+            rows.iter().any(|entry| entry.item.id == id)
+        });
+        let mut build = Build::new(self, asset, &current);
+        let cues = hls::caption_cues(&mut build, &row)?;
+        if !current() { return Err(STALE.into()); }
+        asset.check()?;
+        Ok(cues)
     }
 
     pub(crate) fn open(
@@ -125,10 +165,7 @@ impl Session {
         } else {
             (self.root.clone(), asset.quality.audio_only, 0)
         };
-        let mut build = Build {
-            session: self, asset, active, files: HashMap::new(), bytes: 0,
-            deadline: Instant::now() + Duration::from_secs(20), documents: 0, input_bytes: 0,
-        };
+        let mut build = Build::new(self, asset, active);
         let selected = hls::selection(path);
         if selected.is_some() && !asset.quality.live {
             return Err(DENIED.into());
@@ -158,9 +195,18 @@ struct Build<'a> {
     deadline: Instant,
     documents: usize,
     input_bytes: usize,
+    captions: Option<Vec<hls::Caption>>,
 }
 
-impl Build<'_> {
+impl<'a> Build<'a> {
+    fn new(session: &'a Session, asset: &'a VideoAsset, active: &'a dyn Fn() -> bool) -> Self {
+        Self {
+            session, asset, active, files: HashMap::new(), bytes: 0,
+            deadline: Instant::now() + Duration::from_secs(20), documents: 0, input_bytes: 0,
+            captions: None,
+        }
+    }
+
     fn load(&mut self, url: &Url) -> Result<String, String> {
         if !(self.active)() { return Err(STALE.into()); }
         if self.documents > MAX_TRACKS { return Err(LIMIT.into()); }
@@ -259,6 +305,9 @@ impl Build<'_> {
                 resource.expires = Some(now + Duration::from_secs(seconds));
             }
             active.insert(path, resource);
+        }
+        if let Some(rows) = self.captions && let Ok(mut captions) = self.session.captions.lock() {
+            *captions = rows;
         }
         Ok(())
     }

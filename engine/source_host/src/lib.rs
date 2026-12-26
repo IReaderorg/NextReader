@@ -10,6 +10,7 @@ pub mod policy;
 pub mod repository;
 pub mod runtime;
 pub mod accounts;
+pub mod dependencies;
 pub mod broadcast;
 pub mod storyboard;
 pub mod updates;

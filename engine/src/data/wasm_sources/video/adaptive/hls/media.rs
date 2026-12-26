@@ -61,7 +61,7 @@ fn span(value: &str, previous: Option<u64>) -> Result<Window, String> {
     Window::new(offset, length.parse::<u64>().map_err(|_| INVALID)?)
 }
 
-fn duration(value: &str) -> Result<u64, String> {
+pub(super) fn duration(value: &str) -> Result<u64, String> {
     let seconds = value.split(',').next().ok_or(INVALID)?.parse::<f64>().map_err(|_| INVALID)?;
     if !(0.001..=3600.0).contains(&seconds) {
         return Err(INVALID.into());

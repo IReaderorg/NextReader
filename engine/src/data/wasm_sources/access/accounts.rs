@@ -185,7 +185,7 @@ impl Flight {
             return Err(DENIED.into());
         }
         let grant = grants.entry(site.clone()).or_insert_with(|| Grant {
-            since: Instant::now(), writes: false, events: false, jar: None,
+            since: Instant::now(), writes: false, events: false, sockets: false, jar: None,
             bearer: Zeroizing::new(String::new()), replacement: Zeroizing::new(String::new()),
             account: None,
         });

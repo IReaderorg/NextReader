@@ -5,6 +5,7 @@ pub mod art_generation;
 pub mod backup;
 mod categories;
 pub mod category_rules;
+pub(crate) mod cbz;
 pub(crate) mod chapter_images;
 pub mod cloud_sync;
 pub mod collection_page;

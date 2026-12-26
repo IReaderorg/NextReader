@@ -8,6 +8,7 @@ use rusqlite::Connection;
 impl Snapshot {
     pub(in crate::data) fn bind(&self, conn: &Connection, guard: &mut Guard) -> Result<(), String> {
         guard.catalog(conn)?;
+        self.media.bind(conn, guard)?;
         if !self.providers.is_empty() {
             guard.scan(
                 conn,

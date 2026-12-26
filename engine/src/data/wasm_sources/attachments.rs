@@ -1,17 +1,21 @@
 //! Review one offline descriptor at a time. Rebuild the same bounded catalog
 //! on save so no token, raw asset URL or guest response needs to be retained.
 mod files;
+mod library;
+pub use library::{prepare_import, finish_import};
+pub(in crate::data) use library::illustrated_copy;
+mod player;
 mod render;
+pub(in crate::data) use render::paragraph;
+
+pub(crate) use player::{CaptionScope, caption_cues, captions};
 
 use super::{
     NetworkPolicy, SourceContext, WasmSourceSelection, host, jobs::{self, Job},
-    resolution::{Extraction, Grant}, sha256_hex, validate_public_https_url, video::work_key,
+    resolution::{Extraction, Grant, book::BookSource as Source}, sha256_hex, validate_public_https_url,
 };
 use crate::domain::attachments::{AttachmentCatalog, AttachmentItem};
-use nextreader_source_host::{
-    content::{self, Part, Request, Segment, Track, Work},
-    repository::approve_manifest_origins,
-};
+use nextreader_source_host::content::{Part, Request, Segment, Track, Work};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -21,15 +25,15 @@ const STALE: &str = "source.stale";
 const UNSUPPORTED: &str = "source.unsupported";
 const LIMIT: &str = "source.limit";
 const MAX_FILE: usize = 2 * 1024 * 1024;
+const MAX_PUBLICATION: usize = 32 * 1024 * 1024;
 const MAX_PAGES: usize = 4;
 const MAX_ITEMS: usize = 128;
 const MAX_ORIGINS: usize = 32;
 
-struct Source {
-    grant: Grant,
-    wasm: Vec<u8>,
-    key: String,
-    metadata_only: bool,
+#[derive(Clone, Copy)]
+enum Purpose<'a> {
+    Export,
+    Playback(&'a CaptionScope),
 }
 
 #[derive(Clone, Copy)]
@@ -44,7 +48,7 @@ fn hash(value: &impl serde::Serialize) -> Result<String, String> {
     Ok(sha256_hex(&serde_json::to_vec(value).map_err(|_| INVALID)?))
 }
 
-fn public_label(text: &str) -> bool {
+pub(super) fn public_label(text: &str) -> bool {
     !text.contains("://") && !text.trim_start().starts_with("//") && !text.contains('\\')
         && !text.split_once('?').is_some_and(|(_, query)| query.contains('='))
         && !text.chars().any(|c| c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
@@ -57,8 +61,11 @@ fn origin(raw: &str, grant: &Grant) -> Result<String, String> {
 }
 
 impl Asset<'_> {
-    fn describe(&self, source: &Source, grant: &Grant) -> Result<AttachmentItem, String> {
+    fn describe(
+        &self, source: &Source, grant: &Grant, purpose: Purpose<'_>,
+    ) -> Result<AttachmentItem, String> {
         let mut size = 0;
+        let mut library_format = None;
         let mut origins = Vec::new();
         let (kind, title, language, extension, digest) = match *self {
             Self::Metadata(work) => (
@@ -69,17 +76,21 @@ impl Asset<'_> {
                 if part.segments.is_empty() {
                     origins.clone_from(&grant.policy.approved_origins);
                 }
+                library_format = Some("txt".to_owned());
                 ("chapter", part.title.clone(), part.language.clone(), "txt", hash(part)?)
             }
             Self::Captions(part, segment) => {
                 let kind = if segment.kind == "subtitle" { "subtitle" } else { "transcript" };
                 let timed = !segment.transcript.is_empty()
                     || !matches!(segment.format.as_deref(), None | Some("plain" | "text"));
+                if kind == "transcript" {
+                    library_format = Some("txt".to_owned());
+                }
                 (kind, part.title.clone(), part.language.clone(), if timed { "vtt" } else { "txt" },
                     hash(&(&part.key, segment))?)
             }
             Self::Track(part, segment, track) => {
-                let format = files::format(track, segment).ok_or(UNSUPPORTED)?;
+                let format = files::format(track, segment, purpose).ok_or(UNSUPPORTED)?;
                 origins = match &track.url {
                     Some(raw) => vec![origin(raw, grant)?],
                     None => grant.policy.approved_origins.clone(),
@@ -87,8 +98,12 @@ impl Asset<'_> {
                 size = track.size.unwrap_or_default() as u32;
                 let title = if part.title == track.label { part.title.clone() }
                     else { format!("{} · {}", part.title, track.label) };
+                if track.kind == "document" {
+                    library_format = Some(format.library_format().to_owned());
+                }
+                let export = if size as usize > MAX_FILE { "" } else { format.extension() };
                 (track.kind.as_str(), title, track.language.clone().or_else(|| part.language.clone()),
-                    format.extension(), hash(&(&part.key, &segment.key, track))?)
+                    export, hash(&(&part.key, &segment.key, track))?)
             }
         };
         if origins.len() > MAX_ORIGINS {
@@ -101,41 +116,25 @@ impl Asset<'_> {
             kind: kind.to_owned(),
             title,
             extension: extension.to_owned(),
+            library_format,
             language,
             size,
             extractor: (source.grant.source_id != grant.source_id).then(|| grant.source_id.clone()),
+            additional_extractors: None,
             origins,
         };
         item.id = hash(&("attachment/v1", &source.grant.profile, &source.grant.source_id,
-            &source.grant.revision, &source.key, &grant.revision, digest, &item))?;
+            &source.grant.revision, &source.work, &grant.revision, digest, &item))?;
+        if let Purpose::Playback(scope) = purpose {
+            scope.bind(&mut item, *self)?;
+        }
         Ok(item)
     }
 }
 
 impl Source {
-    fn open(
-        dir: &str, selection: &WasmSourceSelection, book_url: &str,
-    ) -> Result<Option<Self>, String> {
-        let (grant, wasm) = Grant::snapshot(dir, selection)?;
-        let (review, features) = host().for_source(&grant.source_id)?.inspect_contract(
-            &wasm, &SourceContext::new(grant.policy.clone()),
-        )?;
-        if review.manifest.id != grant.source_id || review.manifest.nsfw {
-            return Err(DENIED.into());
-        }
-        let primary = grant.policy.approved_origins.first().ok_or(DENIED)?;
-        approve_manifest_origins(&review.manifest.base_urls, std::slice::from_ref(primary))
-            .map_err(|_| DENIED)?;
-        if !features.enabled.iter().any(|f| f.id == content::ID && f.version == content::VERSION) {
-            return Ok(None);
-        }
-        let key = work_key(book_url, &grant.policy.approved_origins).map_err(|_| DENIED)?;
-        let metadata_only = features.enabled.iter().any(|f| f.id == "source.metadata");
-        Ok(Some(Self { grant, wasm, key, metadata_only }))
-    }
-
     fn scan(
-        &self, job: &Job,
+        &self, job: &Job, purpose: Purpose<'_>,
         mut visit: impl FnMut(AttachmentItem, Asset<'_>, &Grant) -> Result<bool, String>,
     ) -> Result<bool, String> {
         let runtime = host().for_source(&self.grant.source_id)?;
@@ -143,7 +142,7 @@ impl Source {
         context.cancelled = Arc::clone(&job.0);
         context.limits.max_requests = 0;
         context.limits.deadline = std::time::Duration::from_secs(8);
-        let mut query = Request { work_key: self.key.clone(), ..Default::default() };
+        let mut query = Request { work_key: self.work.clone(), ..Default::default() };
         let mut cursors = HashSet::new();
         let mut parts = HashSet::new();
         let mut seen = HashSet::new();
@@ -155,7 +154,7 @@ impl Source {
                 return Ok(true);
             }
             let grant = if let Asset::Track(_, _, track) = asset {
-                let Some(grant) = pin(&self.grant, track, &mut extractors)? else {
+                let Some(grant) = pin(&self.grant, track, &mut extractors, purpose)? else {
                     return Ok(false);
                 };
                 if self.metadata_only && grant.source_id == self.grant.source_id {
@@ -165,7 +164,7 @@ impl Source {
             } else {
                 &self.grant
             };
-            let item = asset.describe(self, grant)?;
+            let item = asset.describe(self, grant, purpose)?;
             if !public_label(&item.title) {
                 return Ok(false);
             }
@@ -188,7 +187,9 @@ impl Source {
                 return Err(STALE.into());
             }
             kind = Some(work.kind.clone());
-            if page == 0 && public_label(&work.title) && emit(Asset::Metadata(work))? {
+            if matches!(purpose, Purpose::Export) && page == 0
+                && public_label(&work.title) && emit(Asset::Metadata(work))?
+            {
                 return Ok(true);
             }
             for part in &work.parts {
@@ -199,26 +200,43 @@ impl Source {
                 if part.kind == "programme" || !public_label(&part.title) {
                     continue;
                 }
+                if let Purpose::Playback(scope) = purpose && !scope.includes(part)? {
+                    continue;
+                }
                 let text = part.segments.iter().any(|s| s.kind == "text");
                 let lazy = part.segments.is_empty() && matches!(part.kind.as_str(), "chapter" | "article")
                     && matches!(work.kind.as_str(), "novel" | "article" | "rich_article");
-                if !self.metadata_only && (text || lazy) && emit(Asset::Chapter(part))? {
+                if matches!(purpose, Purpose::Export)
+                    && !self.metadata_only && (text || lazy) && emit(Asset::Chapter(part))?
+                {
                     return Ok(true);
                 }
                 for segment in &part.segments {
-                    if !self.metadata_only
-                        && (!segment.transcript.is_empty() || segment.kind == "subtitle" && segment.text.is_some())
-                        && emit(Asset::Captions(part, segment))?
-                    {
+                    let inline = match purpose {
+                        Purpose::Export => !segment.transcript.is_empty()
+                            || segment.kind == "subtitle" && segment.text.is_some(),
+                        Purpose::Playback(scope) => {
+                            if !scope.includes_segment(segment) { continue; }
+                            player::timed_segment(segment)
+                        }
+                    };
+                    if !self.metadata_only && inline && emit(Asset::Captions(part, segment))? {
                         return Ok(true);
                     }
                     for track in &segment.tracks {
-                        if files::format(track, segment).is_some()
+                        if let Purpose::Playback(scope) = purpose && scope.duplicate(segment, track) {
+                            continue;
+                        }
+                        if files::format(track, segment, purpose).is_some()
                             && emit(Asset::Track(part, segment, track))?
                         {
                             return Ok(true);
                         }
                     }
+                }
+                // Other episodes are outside the ticket even when pages remain.
+                if matches!(purpose, Purpose::Playback(_)) {
+                    return Ok(false);
                 }
             }
             let Some(cursor) = reply.next_cursor else { return Ok(false) };
@@ -237,6 +255,7 @@ fn pin<'a>(
     owner: &'a Grant,
     track: &Track,
     pinned: &'a mut HashMap<String, Option<Grant>>,
+    purpose: Purpose<'_>,
 ) -> Result<Option<&'a Grant>, String> {
     let Some(reference) = track.deferred_key.as_deref().and_then(|value| value.strip_prefix("extract/")) else {
         return Ok(Some(owner));
@@ -246,9 +265,16 @@ fn pin<'a>(
         if pinned.len() >= 4 {
             return Ok(None);
         }
-        let result = Extraction::grant_for_reference(&owner.profile, owner, track.deferred_key.as_deref());
+        let result = match purpose {
+            Purpose::Export => Extraction::grant_for_reference(
+                &owner.profile, owner, track.deferred_key.as_deref(),
+            ).map(|result| result.map(|(grant, _, _)| grant)),
+            Purpose::Playback(_) => Extraction::from_reference(
+                &owner.profile, owner, track.deferred_key.as_deref(),
+            ).map(|result| result.map(|extractor| extractor.grant)),
+        };
         let grant = match result {
-            Ok(Some((grant, _, _))) => Some(grant),
+            Ok(Some(grant)) => Some(grant),
             Err(error) if matches!(error.as_str(), "source.unavailable" | "source.permission") => None,
             Err(error) => return Err(error),
             Ok(None) => return Err(INVALID.into()),
@@ -265,7 +291,7 @@ pub fn catalog(
     let mut items = Vec::new();
     let mut truncated = false;
     if let Some(source) = Source::open(dir, selection, book_url)? {
-        truncated = source.scan(&job, |item, _, _| {
+        truncated = source.scan(&job, Purpose::Export, |item, _, _| {
             items.push(item);
             Ok(false)
         })?;
@@ -279,6 +305,22 @@ pub fn fetch(
     dir: &str, selection: &WasmSourceSelection, book_url: &str, id: &str,
     approved_origins: Vec<String>, operation_id: &str, consent: bool,
 ) -> Result<Vec<u8>, String> {
+    selected(dir, selection, book_url, id, approved_origins, operation_id, consent,
+        |source, item, asset, grant, job| {
+            let result = files::export(source, item, asset, grant, job, book_url)?;
+            if result.is_empty() || result.len() > MAX_FILE { return Err(LIMIT.into()); }
+            if grant.source_id != source.grant.source_id { grant.current()?; }
+            source.grant.current()?;
+            job.current()?;
+            Ok(result)
+        })
+}
+
+fn selected<T>(
+    dir: &str, selection: &WasmSourceSelection, book_url: &str, id: &str,
+    approved_origins: Vec<String>, operation_id: &str, consent: bool,
+    apply: impl FnOnce(&Source, &AttachmentItem, Asset<'_>, &Grant, &Job) -> Result<T, String>,
+) -> Result<T, String> {
     if !consent || approved_origins.len() > MAX_ORIGINS || approved_origins.iter().any(|s| s.len() > 4096) {
         return Err(DENIED.into());
     }
@@ -287,8 +329,9 @@ pub fn fetch(
     }
     let job = Job::start(dir, selection, operation_id)?;
     let source = Source::open(dir, selection, book_url)?.ok_or(UNSUPPORTED)?;
-    let mut bytes = None;
-    source.scan(&job, |item, asset, grant| {
+    let mut result = None;
+    let mut apply = Some(apply);
+    source.scan(&job, Purpose::Export, |item, asset, grant| {
         if item.id != id {
             return Ok(false);
         }
@@ -297,21 +340,15 @@ pub fn fetch(
         }
         source.grant.current()?;
         job.current()?;
-        let result = files::export(&source, &item, asset, grant, &job, book_url)?;
-        if result.is_empty() || result.len() > MAX_FILE {
-            return Err(LIMIT.into());
-        }
-        if grant.source_id != source.grant.source_id {
-            grant.current()?;
-        }
-        source.grant.current()?;
-        job.current()?;
-        bytes = Some(result);
+        if grant.source_id != source.grant.source_id { grant.current()?; }
+        let run = apply.take().ok_or(STALE)?;
+        result = Some(run(&source, &item, asset, grant, &job)?);
         Ok(true)
     })?;
-    bytes.ok_or_else(|| STALE.into())
+    result.ok_or_else(|| STALE.into())
 }
 
 pub fn cancel(dir: &str, selection: &WasmSourceSelection, operation_id: &str) -> Result<(), String> {
-    jobs::cancel(dir, selection, operation_id)
+    jobs::cancel(dir, selection, operation_id)?;
+    library::discard(dir, selection, operation_id)
 }

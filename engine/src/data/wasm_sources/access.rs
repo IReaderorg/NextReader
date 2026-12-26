@@ -28,6 +28,7 @@ struct Grant {
     since: Instant,
     writes: bool,
     events: bool,
+    sockets: bool,
     jar: Option<Arc<Mutex<CookieJar>>>,
     bearer: Zeroizing<String>,
     replacement: Zeroizing<String>,
@@ -56,6 +57,10 @@ pub fn pause(dir: &str) {
 }
 
 fn clear(dir: &str, id: Option<&str>) {
+    if id.is_none() {
+        super::repositories::clear_reviews(dir);
+    }
+    super::pagination::clear(dir, id);
     super::video::clear_lookups(dir);
     grants().retain(|key, _| key.profile != dir || id.is_some_and(|id| id != key.id));
 }
@@ -104,7 +109,8 @@ pub fn review(
     let can_use_cookies = supports("host.http.cookies", 1);
     let can_use_token = supports("host.http.bearer", 1);
     let can_read_events = supports("host.http.sse", 1);
-    if !supports("host.http", 2) || !(can_write || can_use_cookies || can_use_token || can_read_events) {
+    let can_read_sockets = supports("host.http.websocket", 1);
+    if !supports("host.http", 2) || !(can_write || can_use_cookies || can_use_token || can_read_events || can_read_sockets) {
         return if approval.is_none() { Ok(Vec::new()) } else { Err(DENIED.into()) };
     }
     let key = |origin: &str| website(dir, &row.id, &row.sha256, origin);
@@ -122,6 +128,7 @@ pub fn review(
         && input.consent && row.approved_origins.contains(&input.origin)
     {
         accounts::changed(&key(&input.origin));
+        super::pagination::clear(dir, Some(&row.id));
     }
     let mut grants = grants();
     if let Some(input) = approval {
@@ -130,6 +137,7 @@ pub fn review(
         if !input.consent || !row.approved_origins.contains(&input.origin)
             || input.writes && !can_write || input.cookies && !can_use_cookies
             || input.events && !can_read_events
+            || input.sockets && !can_read_sockets
             || !bearer.is_empty() && !can_use_token
             || !replacement.is_empty() && bearer.is_empty()
             || !valid_bearer(&bearer) || !valid_bearer(&replacement)
@@ -143,7 +151,7 @@ pub fn review(
         {
             return Err(DENIED.into());
         }
-        if input.writes || input.cookies || input.events || input.keep_account || !bearer.is_empty() {
+        if input.writes || input.cookies || input.events || input.sockets || input.keep_account || !bearer.is_empty() {
             if grants.len() >= 64 && !grants.contains_key(&target) {
                 return Err("source.limit".into());
             }
@@ -159,6 +167,7 @@ pub fn review(
                 since: Instant::now(),
                 writes: input.writes,
                 events: input.events,
+                sockets: input.sockets,
                 jar,
                 bearer,
                 replacement,
@@ -184,6 +193,8 @@ pub fn review(
             can_use_cookies,
             can_use_token,
             can_read_events,
+            can_read_sockets,
+            sockets: approved.is_some_and(|entry| entry.sockets),
             events: approved.is_some_and(|entry| entry.events),
             writes: approved.is_some_and(|entry| entry.writes),
             cookies: approved.is_some_and(|entry| entry.jar.is_some()),
@@ -193,10 +204,27 @@ pub fn review(
     }).collect())
 }
 
+/// Temporary account changes have an independent lifetime. Only anonymous
+/// catalog sessions may reuse opaque continuation tokens between calls.
+pub(super) fn begin_pages(
+    dir: &str, session: &super::CatalogSession, context: &mut SourceContext,
+) -> Option<super::pagination::Lease> {
+    let grants = grants();
+    if grants.keys().any(|key| key.profile == dir && key.id == session.source_id()) {
+        super::pagination::clear(dir, Some(session.source_id()));
+        return None;
+    }
+    super::pagination::start(dir, session, context)
+}
+
 struct Profile(String);
 
 impl Access for Profile {
     fn foreground(&self) -> bool { true }
+
+    fn allow_websocket(&self, id: &str, sha: &str, origin: &str) -> bool {
+        grants().get(&website(&self.0, id, sha, origin)).is_some_and(|entry| entry.sockets)
+    }
 
     fn allow_sse(&self, id: &str, sha: &str, origin: &str) -> bool {
         grants().get(&website(&self.0, id, sha, origin)).is_some_and(|entry| entry.events)

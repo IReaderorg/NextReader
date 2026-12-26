@@ -37,6 +37,10 @@ pub enum RestoreNoticeKind {
     Downloads,
     CloudStrategy,
     ProviderLinks,
+    SavedMedia,
+    ExistingMedia,
+    IllustratedResume,
+    IllustratedBookmarks,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

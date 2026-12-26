@@ -75,6 +75,11 @@ enum RestoreNoticeKind {
   readingRules,
   downloads,
   cloudStrategy,
+  providerLinks,
+  savedMedia,
+  existingMedia,
+  illustratedResume,
+  illustratedBookmarks,
 }
 
 /// A preview ID detects changes. It never grants access or counts as consent.

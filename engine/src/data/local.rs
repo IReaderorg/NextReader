@@ -33,11 +33,24 @@ impl Import {
 }
 
 pub fn load_import(path: &Path) -> Result<Import, String> {
-    load_import_file(open_file(path)?, path)
+    load_named_import(path, path)
+}
+
+/// Open the staged file only. The picker display name supplies metadata
+/// (extension and fallback title) and is never used for filesystem access.
+pub fn load_named_import(path: &Path, name: &Path) -> Result<Import, String> {
+    load_import_file(open_file(path)?, name)
 }
 
 pub fn load_import_file(file: File, path: &Path) -> Result<Import, String> {
     let (book, parsed) = read_parts(file, path)?;
+    prepare_import(book, parsed)
+}
+
+pub(in crate::data) fn prepare_import(
+    book: Manuscript,
+    parsed: epub::ImportedPages,
+) -> Result<Import, String> {
     let mut images = Illustrations::default();
     let mut pages = Vec::with_capacity(parsed.len());
     for (index, entries) in parsed {
@@ -70,7 +83,14 @@ pub fn load_import_file(file: File, path: &Path) -> Result<Import, String> {
 }
 
 pub fn save_import(db: &str, import: Import) -> Result<BookSummary, String> {
-    SqliteLibrary::open(db)?.insert_with_images(&import.digest, &import.book, &import.pages)
+    save_checked_import(db, import, || Ok(()))
+}
+
+/// A rejected checkpoint rolls back the book, category rules and every page.
+pub(in crate::data) fn save_checked_import(
+    db: &str, import: Import, checkpoint: impl Fn() -> Result<(), String>,
+) -> Result<BookSummary, String> {
+    SqliteLibrary::open(db)?.insert_with_images(&import.digest, &import.book, &import.pages, checkpoint)
 }
 
 /// The same metadata guard as export, without materializing chapter bodies
@@ -144,10 +164,10 @@ fn open_file(path: &Path) -> Result<File, String> {
 
 pub fn import_limit(extension: &str) -> Result<u64, String> {
     match extension {
-        "epub" => Ok(super::epub::MAX_ARCHIVE as u64),
+        "epub" | "cbz" => Ok(super::epub::MAX_ARCHIVE as u64),
         "pdf" => Ok(super::pdf::MAX_FILE),
         "txt" | "md" => Ok(32 * 1024 * 1024),
-        _ => Err("Choose an EPUB, PDF, TXT or Markdown file.".into()),
+        _ => Err("Choose an EPUB, CBZ, PDF, TXT or Markdown file.".into()),
     }
 }
 
@@ -174,6 +194,9 @@ fn read_parts(file: File, path: &Path) -> Result<(Manuscript, epub::ImportedPage
     let bytes = read_book(file, limit)?;
     if extension == "epub" {
         return epub::parse_import(&bytes);
+    }
+    if extension == "cbz" {
+        return super::cbz::parse_import(&bytes, title);
     }
     let text = String::from_utf8(bytes).map_err(|_| "Please use a UTF-8 text file.")?;
     if text.contains('\0') {

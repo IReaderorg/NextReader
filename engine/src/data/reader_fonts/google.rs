@@ -2,7 +2,8 @@
 //! families, script tags and static style metadata are bundled. Never send
 //! local search strings, book text, user samples or credentials to a provider.
 use super::{INVALID, IO, LIMIT, MAX_BYTES, MAX_RECORDS, SqliteLibrary};
-use crate::data::service_http::send_bytes_timeout;
+use crate::data::service_http::{provider_bytes, send_bytes_timeout};
+use crate::data::wasm_sources::jobs::{self, Job};
 use crate::domain::reader_font::{
     ReaderFontDownload, ReaderFontFamily, ReaderFontInfo, ReaderFontPage, ReaderFontQuery,
 };
@@ -10,7 +11,8 @@ use flate2::read::GzDecoder;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashSet};
-use std::sync::{Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use url::Url;
 
@@ -213,22 +215,31 @@ pub(crate) fn keep_import(db: &str, digest: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn get(url: &Url, limit: usize, seconds: u64) -> Result<Vec<u8>, String> {
-    let (status, bytes) = send_bytes_timeout(
-        "GET",
-        url.as_str(),
-        &[],
-        None,
-        limit,
-        Duration::from_secs(seconds),
-    )?;
+fn get(
+    url: &Url,
+    limit: usize,
+    seconds: u64,
+    cancel: Option<&AtomicBool>,
+) -> Result<Vec<u8>, String> {
+    let timeout = Duration::from_secs(seconds);
+    // Both paths only receive the fixed CSS endpoint or the checked asset URL.
+    let (status, bytes) = if let Some(flag) = cancel {
+        provider_bytes("GET", url.as_str(), &[], None, limit, timeout, flag)?
+    } else {
+        send_bytes_timeout("GET", url.as_str(), &[], None, limit, timeout)?
+    };
     if status != 200 || bytes.is_empty() {
         return Err(NETWORK.into());
     }
     Ok(bytes)
 }
 
-fn fetch(family: &Family, variant: &str, sample: Option<&str>) -> Result<Vec<u8>, String> {
+fn fetch(
+    family: &Family,
+    variant: &str,
+    sample: Option<&str>,
+    cancel: Option<&AtomicBool>,
+) -> Result<Vec<u8>, String> {
     let mut css = Url::parse("https://fonts.googleapis.com/css2").map_err(|_| INVALID)?;
     let style = match variant.strip_suffix('i') {
         Some(weight) => format!("ital,wght@1,{weight}"),
@@ -239,7 +250,7 @@ fn fetch(family: &Family, variant: &str, sample: Option<&str>) -> Result<Vec<u8>
     if let Some(text) = sample {
         css.query_pairs_mut().append_pair("text", text);
     }
-    let response = get(&css, 64 * 1024, 10)?;
+    let response = get(&css, 64 * 1024, 10, cancel)?;
     let css = std::str::from_utf8(&response).map_err(|_| INVALID)?;
     let mut sources = css.split("url(").skip(1);
     let (raw, format) = sources
@@ -262,17 +273,60 @@ fn fetch(family: &Family, variant: &str, sample: Option<&str>) -> Result<Vec<u8>
         return Err(INVALID.into());
     }
     if sample.is_some() {
-        get(&target, 512 * 1024, 12)
+        get(&target, 512 * 1024, 12, cancel)
     } else {
-        get(&target, MAX_BYTES, 40)
+        get(&target, MAX_BYTES, 40, cancel)
     }
 }
 
 pub(crate) fn download(db: &str, name: &str, variant: &str) -> Result<ReaderFontInfo, String> {
     let family = find(name, Some(variant))?;
     let _slot = DOWNLOAD.try_lock().map_err(|_| "font.busy")?;
-    let bytes = fetch(family, variant, None)?;
-    super::save_with(db, &bytes, None, |info| {
+    let bytes = fetch(family, variant, None, None)?;
+    publish(db, name, variant, &bytes)
+}
+
+fn request_key(db: &str, operation: &str) -> Result<String, String> {
+    if !(16..=96).contains(&operation.len())
+        || !operation.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+    {
+        return Err(INVALID.into());
+    }
+    // A profile may have multiple windows showing the same style. Only the
+    // caller holding this request's opaque ID can cancel its transfer.
+    Ok(super::sha256_hex(format!("font/download/{db}/{operation}").as_bytes()))
+}
+
+pub(crate) fn download_cancel(db: &str, operation: &str) -> Result<(), String> {
+    jobs::cancel_scoped(request_key(db, operation)?).map_err(|_| "font.busy".into())
+}
+
+pub(crate) fn download_request(
+    db: &str,
+    name: &str,
+    variant: &str,
+    operation: &str,
+) -> Result<Option<ReaderFontInfo>, String> {
+    let family = find(name, Some(variant))?;
+    let job = match Job::start_scoped(request_key(db, operation)?) {
+        Ok(job) => job,
+        Err(error) if error == "source.cancelled" => return Ok(None),
+        Err(_) => return Err("font.busy".into()),
+    };
+    let _slot = DOWNLOAD.try_lock().map_err(|_| "font.busy")?;
+    let cancelled = Arc::clone(&job.0);
+    let result = fetch(family, variant, None, Some(&cancelled));
+    // Unregister under the shared job lock before reading the final flag.
+    // Once publishing begins, a late Cancel must never orphan or delete a face.
+    drop(job);
+    if cancelled.load(Ordering::Acquire) {
+        return Ok(None);
+    }
+    publish(db, name, variant, &result?).map(Some)
+}
+
+fn publish(db: &str, name: &str, variant: &str, bytes: &[u8]) -> Result<ReaderFontInfo, String> {
+    super::save_with(db, bytes, None, |info| {
         edit(db, |s| {
             s.downloads.retain(|d| {
                 d.info.digest != info.digest && (d.family != name || d.variant != variant)
@@ -310,7 +364,7 @@ pub(crate) fn preview(
         )?
         .ok_or(INVALID)?
     } else {
-        fetch(family, variant, Some(sample))?
+        fetch(family, variant, Some(sample), None)?
     };
     specimen::render(&data, sample)
 }

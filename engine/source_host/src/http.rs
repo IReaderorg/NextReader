@@ -11,6 +11,7 @@ pub use url::Url;
 mod extended;
 mod request;
 mod schedule;
+mod websocket;
 
 pub use extended::Access;
 pub(crate) use extended::{Contract, Execution, Reply};
@@ -45,6 +46,21 @@ pub trait HttpTransport: Send + Sync {
     /// implementation. The production client also checks cancellation per read.
     fn send_controlled(&self, req: &ControlledRequest<'_>) -> Result<RawHttpResponse, String> {
         self.send_once(req.url, req.method, req.headers, req.body, req.timeout, req.max_bytes)
+    }
+
+    // Only the in-memory CLI implementation opts into synthetic socket
+    // windows. BrowserTransport and all ordinary transports default to false.
+    fn offline_replay(&self) -> bool { false }
+
+    /// Only interactive, network-backed transports can upgrade a connection.
+    /// In particular, never turn a replay transport into a network client.
+    fn websocket_window(
+        &self,
+        _request: &ControlledRequest<'_>,
+        _max_messages: u8,
+        _authorized: &dyn Fn() -> bool,
+    ) -> Result<Vec<String>, String> {
+        Err("source.unsupported".into())
     }
 
     /// One anonymous foreground event window. Return only HTTP metadata,
@@ -101,6 +117,7 @@ pub fn tls_provider() -> rustls::crypto::CryptoProvider {
 /// and updates the per-source `CookieJar`.
 pub struct BrowserTransport {
     client: Option<reqwest::blocking::Client>,
+    interactive: bool,
 }
 
 impl Default for BrowserTransport {
@@ -112,7 +129,7 @@ impl Default for BrowserTransport {
 impl BrowserTransport {
     pub fn new() -> Self {
         // A fallback to a default client would enable redirects and proxies.
-        Self { client: Self::builder().build().ok() }
+        Self { client: Self::builder().build().ok(), interactive: true }
     }
 
     /// Keep a separate pool for the worker. A restricted client must never
@@ -133,7 +150,7 @@ impl BrowserTransport {
         }
         builder
             .build()
-            .map(|client| Self { client: Some(client) })
+            .map(|client| Self { client: Some(client), interactive: false })
             .map_err(|_| "downloads.network".into())
     }
 
@@ -155,6 +172,19 @@ impl BrowserTransport {
 }
 
 impl HttpTransport for BrowserTransport {
+    fn websocket_window(
+        &self,
+        request: &ControlledRequest<'_>,
+        max_messages: u8,
+        authorized: &dyn Fn() -> bool,
+    ) -> Result<Vec<String>, String> {
+        // A direct socket cannot inherit a scheduled worker's interface binding.
+        if !self.interactive || self.client.is_none() {
+            return Err(extended::PERMISSION.into());
+        }
+        websocket::read(request, max_messages, authorized)
+    }
+
     fn send_once(
         &self,
         url: &Url,
@@ -340,6 +370,16 @@ impl UreqTransport {
 }
 
 impl HttpTransport for UreqTransport {
+    fn websocket_window(
+        &self,
+        request: &ControlledRequest<'_>,
+        max_messages: u8,
+        authorized: &dyn Fn() -> bool,
+    ) -> Result<Vec<String>, String> {
+        self.controlled.get_or_init(BrowserTransport::new)
+            .websocket_window(request, max_messages, authorized)
+    }
+
     fn event_window(
         &self, req: &ControlledRequest<'_>, consume: &mut EventConsumer<'_>,
     ) -> Result<RawHttpResponse, String> {

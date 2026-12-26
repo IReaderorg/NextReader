@@ -1,7 +1,7 @@
 use super::{
     Asset, AttachmentItem, DENIED, Extraction, Grant, HashSet, INVALID, Job, LIMIT,
-    MAX_FILE, MAX_PAGES, NetworkPolicy, Part, Request, STALE, Segment, Source, Track,
-    UNSUPPORTED, origin, render, validate_public_https_url,
+    MAX_FILE, MAX_PUBLICATION, MAX_PAGES, NetworkPolicy, Part, Purpose, Request, STALE, Segment, Source, Track,
+    UNSUPPORTED, origin, player, render, validate_public_https_url,
 };
 use nextreader_source_host::http::{ControlledRequest, HttpTransport};
 use std::sync::Arc;
@@ -15,12 +15,34 @@ pub(super) enum Format {
     Html,
     Pdf,
     Epub,
+    Cbz,
     Timed,
 }
 
 impl Format {
     pub(super) fn extension(self) -> &'static str {
-        if self == Format::Timed { "vtt" } else { "txt" }
+        match self {
+            Self::Timed => "vtt",
+            Self::Cbz => "",
+            _ => "txt",
+        }
+    }
+
+    pub(super) fn library_format(self) -> &'static str {
+        match self {
+            Self::Pdf => "pdf",
+            Self::Epub => "epub",
+            Self::Cbz => "cbz",
+            Self::Plain | Self::Html => "txt",
+            Self::Timed => "vtt",
+        }
+    }
+
+    fn max_bytes(self) -> usize {
+        match self {
+            Self::Cbz | Self::Epub | Self::Pdf => MAX_PUBLICATION,
+            _ => MAX_FILE,
+        }
     }
 
     fn accepts(self, mime: &str) -> bool {
@@ -29,14 +51,18 @@ impl Format {
             Self::Html => matches!(mime, "text/html" | "application/xhtml+xml"),
             Self::Pdf => matches!(mime, "application/pdf" | "application/octet-stream"),
             Self::Epub => matches!(mime, "application/epub+zip" | "application/zip" | "application/octet-stream"),
+            Self::Cbz => matches!(mime, "application/vnd.comicbook+zip" | "application/x-cbz"
+                | "application/zip" | "application/octet-stream"),
             Self::Timed => matches!(mime, "text/vtt" | "text/plain" | "application/x-subrip"
                 | "application/srt" | "text/srt" | "text/x-ass" | "text/x-ssa" | "application/octet-stream"),
         }
     }
 }
 
-pub(super) fn format(track: &Track, segment: &Segment) -> Option<Format> {
-    if !track.download || track.adaptive || track.size.is_some_and(|s| s > MAX_FILE as u64)
+pub(super) fn format(track: &Track, segment: &Segment, purpose: Purpose<'_>) -> Option<Format> {
+    if matches!(purpose, Purpose::Export) && !track.download
+        || matches!(purpose, Purpose::Playback(_)) && track.kind != "subtitle"
+        || track.adaptive || track.size.is_some_and(|s| s > MAX_PUBLICATION as u64)
         || !matches!(track.kind.as_str(), "subtitle" | "document")
     {
         return None;
@@ -51,16 +77,20 @@ pub(super) fn format(track: &Track, segment: &Segment) -> Option<Format> {
             .unwrap_or_default(),
     };
     match (track.kind.as_str(), label.as_str()) {
+        ("subtitle", "" | "srt" | "vtt" | "webvtt" | "ass" | "ssa" | "text/vtt" | "application/x-subrip") => {
+            Some(Format::Timed)
+        }
+        ("subtitle", "application/srt" | "text/srt" | "text/x-ass" | "text/x-ssa")
+            if matches!(purpose, Purpose::Playback(_)) => Some(Format::Timed),
+        _ if matches!(purpose, Purpose::Playback(_)) => None,
         (_, "plain" | "text" | "txt" | "text/plain") => Some(Format::Plain),
         ("document", "markdown" | "md" | "text/markdown") => Some(Format::Plain),
         ("document", "html" | "htm" | "text/html" | "xhtml" | "application/xhtml+xml") => Some(Format::Html),
         ("document", "pdf" | "application/pdf") => Some(Format::Pdf),
         ("document", "epub" | "application/epub+zip") => Some(Format::Epub),
-        ("subtitle", "" | "srt" | "vtt" | "webvtt" | "ass" | "ssa" | "text/vtt" | "application/x-subrip") => {
-            Some(Format::Timed)
-        }
+        ("document", "cbz" | "application/vnd.comicbook+zip" | "application/x-cbz") => Some(Format::Cbz),
         _ => None,
-    }
+    }.filter(|format| track.size.is_none_or(|size| size <= format.max_bytes() as u64))
 }
 
 fn current(source: &Source, grant: &Grant, job: &Job, expires: Option<u64>) -> Result<(), String> {
@@ -81,24 +111,57 @@ fn current(source: &Source, grant: &Grant, job: &Job, expires: Option<u64>) -> R
 pub(super) fn export(
     source: &Source, item: &AttachmentItem, asset: Asset<'_>, grant: &Grant, job: &Job, book_url: &str,
 ) -> Result<Vec<u8>, String> {
+    if item.extension.is_empty() { return Err(DENIED.into()); }
     match asset {
         Asset::Metadata(work) => render::metadata(work),
         Asset::Chapter(part) => chapter(source, part, book_url, job),
         Asset::Captions(_, segment) => render::captions(segment, &item.extension),
-        Asset::Track(part, segment, track) => {
-            let access = Access { source, item, grant, job, track };
-            current(source, grant, job, track.expires_at)?;
-            let bytes = if track.url.is_some() {
-                access.download(track, segment)?
-            } else if item.extractor.is_some() {
-                access.extracted()?
-            } else {
-                access.resolved(part, segment)?
-            };
-            current(source, grant, job, track.expires_at)?;
-            Ok(bytes)
-        }
+        Asset::Track(part, segment, track) =>
+            Access { source, item, grant, job, track, purpose: Purpose::Export, publication: false }.read(part, segment),
     }
+}
+
+// Raw archives stay below this boundary. Only an explicit library import
+// can request them, and callers parse them before committing a local copy.
+pub(super) fn publication(
+    source: &Source, item: &AttachmentItem, asset: Asset<'_>, grant: &Grant, job: &Job, book_url: &str,
+) -> Result<Vec<u8>, String> {
+    match (item.library_format.as_deref(), asset) {
+        (Some("txt"), Asset::Chapter(_)) => export(source, item, asset, grant, job, book_url),
+        (Some("txt"), Asset::Captions(_, segment)) if item.kind == "transcript" =>
+            render::transcript(segment),
+        (Some("txt" | "epub" | "pdf" | "cbz"), Asset::Track(part, segment, track))
+            if track.kind == "document" && track.download =>
+            Access { source, item, grant, job, track, purpose: Purpose::Export, publication: true }
+                .read(part, segment),
+        _ => Err(DENIED.into()),
+    }
+}
+
+/// Playback never returns file bytes. A stream-only grant can only supply
+/// bounded, inert timed cues to the active player.
+pub(super) fn play(
+    source: &Source, item: &AttachmentItem, asset: Asset<'_>, grant: &Grant, job: &Job,
+    scope: &super::CaptionScope,
+) -> Result<Vec<crate::domain::video::VideoCue>, String> {
+    if item.kind != "subtitle" || item.extension != "vtt" {
+        return Err(DENIED.into());
+    }
+    let bytes = match asset {
+        Asset::Captions(_, segment) if player::timed_segment(segment) =>
+            render::captions(segment, "vtt")?,
+        Asset::Track(part, segment, track) if track.kind == "subtitle" =>
+            Access { source, item, grant, job, track, purpose: Purpose::Playback(scope), publication: false }
+                .read(part, segment)?,
+        _ => return Err(DENIED.into()),
+    };
+    job.current()?;
+    let cues = crate::domain::video::subtitles::parse(&bytes)
+        .map_err(|code| if code == "video.limit" { LIMIT } else { INVALID })?;
+    if cues.iter().any(|cue| cue.text.contains("://") || cue.text.trim_start().starts_with("//")) {
+        return Err(INVALID.into());
+    }
+    Ok(cues)
 }
 
 fn chapter(source: &Source, part: &Part, url: &str, job: &Job) -> Result<Vec<u8>, String> {
@@ -108,7 +171,7 @@ fn chapter(source: &Source, part: &Part, url: &str, job: &Job) -> Result<Vec<u8>
         return Ok(out.into_bytes());
     }
     let mut request = Request {
-        work_key: source.key.clone(), part_key: Some(part.key.clone()), ..Default::default()
+        work_key: source.work.clone(), part_key: Some(part.key.clone()), ..Default::default()
     };
     let mut cursors = HashSet::new();
     let mut keys = HashSet::new();
@@ -139,12 +202,30 @@ struct Access<'a> {
     grant: &'a Grant,
     job: &'a Job,
     track: &'a Track,
+    purpose: Purpose<'a>,
+    publication: bool,
 }
 
 impl Access<'_> {
+    fn read(&self, part: &Part, segment: &Segment) -> Result<Vec<u8>, String> {
+        if format(self.track, segment, self.purpose).is_none() {
+            return Err(DENIED.into());
+        }
+        current(self.source, self.grant, self.job, self.track.expires_at)?;
+        let bytes = if self.track.url.is_some() {
+            self.download(self.track, segment)?
+        } else if self.item.extractor.is_some() {
+            self.extracted()?
+        } else {
+            self.resolved(part, segment)?
+        };
+        current(self.source, self.grant, self.job, self.track.expires_at)?;
+        Ok(bytes)
+    }
+
     fn resolved(&self, part: &Part, segment: &Segment) -> Result<Vec<u8>, String> {
         let request = Request {
-            work_key: self.source.key.clone(),
+            work_key: self.source.work.clone(),
             part_key: Some(part.key.clone()),
             asset_key: Some(self.track.key.clone()),
             cursor: None,
@@ -200,10 +281,14 @@ impl Access<'_> {
         if self.track.kind == "subtitle" {
             let mut subtitles = part.segments.iter().filter(|s| s.kind == "subtitle");
             if let Some(segment) = subtitles.next() && subtitles.next().is_none() {
+                if matches!(self.purpose, Purpose::Playback(_)) && !player::timed_segment(segment) {
+                    return Err(UNSUPPORTED.into());
+                }
                 return render::captions(segment, &self.item.extension);
             }
         }
         if self.track.kind == "document" && !part.segments.is_empty()
+            && (!self.publication || self.item.library_format.as_deref() == Some("txt"))
             && part.segments.iter().all(|s| s.kind == "text")
         {
             let mut text = String::new();
@@ -217,10 +302,17 @@ impl Access<'_> {
     }
 
     fn download(&self, track: &Track, segment: &Segment) -> Result<Vec<u8>, String> {
-        let format = format(track, segment).ok_or(UNSUPPORTED)?;
-        if self.item.extension != format.extension() || track.deferred_key.is_some() {
+        let format = format(track, segment, self.purpose).ok_or(UNSUPPORTED)?;
+        let changed = if self.publication {
+            self.item.library_format.as_deref() != Some(format.library_format())
+        } else {
+            self.item.extension.is_empty() || self.item.extension != format.extension()
+        };
+        if changed || track.deferred_key.is_some() {
             return Err(STALE.into());
         }
+        let limit = if self.publication { format.max_bytes() } else { MAX_FILE };
+        if track.size.is_some_and(|n| n > limit as u64) { return Err(LIMIT.into()); }
         let expires = self.track.expires_at.into_iter().chain(track.expires_at).min();
         let raw = track.url.as_deref().ok_or(INVALID)?;
         let destination = origin(raw, self.grant)?;
@@ -235,7 +327,8 @@ impl Access<'_> {
         // external application handoff. Never forward a signed path.
         let response = super::super::transport().send_controlled(&ControlledRequest {
             url: &url, method: "GET", headers: &[], body: None,
-            timeout: Duration::from_secs(12), max_bytes: MAX_FILE, cancelled: &self.job.0,
+            timeout: Duration::from_secs(if limit > MAX_FILE { 45 } else { 12 }),
+            max_bytes: limit, cancelled: &self.job.0,
         }).map_err(|code| match code.as_str() {
             "source.cancelled" | "source.limit" | "source.unsupported" => code,
             _ => "source.network".to_owned(),
@@ -253,14 +346,17 @@ impl Access<'_> {
         let mime = types.next().and_then(|(_, v)| v.split(';').next()).ok_or(INVALID)?;
         if types.next().is_some() || !format.accepts(&mime.trim().to_ascii_lowercase())
             || response.headers.iter().any(|(name, _)| name.eq_ignore_ascii_case("content-range"))
-            || response.body.is_empty() || response.body.len() > MAX_FILE
+            || response.body.is_empty() || response.body.len() > limit
         {
             return Err(INVALID.into());
         }
         let bytes = match format {
             Format::Plain => render::plain(&response.body)?,
             Format::Html => render::html(raw, std::str::from_utf8(&response.body).map_err(|_| INVALID)?)?.into_bytes(),
+            Format::Pdf | Format::Epub | Format::Cbz if self.publication => response.body,
+            Format::Cbz => return Err(DENIED.into()),
             Format::Pdf | Format::Epub => render::document(response.body, format == Format::Pdf, Arc::clone(&self.job.0))?,
+            Format::Timed if matches!(self.purpose, Purpose::Playback(_)) => response.body,
             Format::Timed => render::timed(&response.body)?,
         };
         current(self.source, self.grant, self.job, expires)?;

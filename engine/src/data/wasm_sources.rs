@@ -20,12 +20,15 @@ mod browser_tests;
 pub(super) mod catalog;
 mod cover_preview;
 pub use cover_preview::cover_cache_size;
+mod pagination;
 mod filters;
 pub mod attachments;
 pub mod illustrated;
 mod icons;
 pub mod health;
 pub mod discovery;
+pub mod identity;
+pub mod saved;
 pub mod repositories;
 pub mod preferences;
 mod resolution;
@@ -36,7 +39,13 @@ pub mod video;
 pub use browser::{source_begin_webview, source_cache_webview_checked};
 pub(super) use catalog::{check_linked_origin, refresh_target_checked};
 pub use catalog::{refresh_target, source_catalog_checked, source_catalog_reviewed};
-pub use filters::{check_filter_values, source_filtered_books, source_filters};
+pub use filters::{check_filter_values, source_filter_fields, source_filtered_books, source_filters};
+#[cfg(feature = "cli-dev")]
+pub use {
+    catalog::reader_catalog,
+    filters::reader_filters,
+    parts::{ChapterImagePlacement, reader_chapter},
+};
 pub use icons::{repository_icon, source_icon};
 
 const MAX_REPO_INDEX_BYTES: usize = 2 * 1024 * 1024;
@@ -108,6 +117,54 @@ pub struct WasmInstalledSource {
     pub description: String,
 }
 
+#[derive(Debug, Clone, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WasmSourceRecovery {
+    pub current: WasmInstalledSource,
+    pub previous: Option<WasmInstalledSource>,
+}
+
+#[derive(Debug, Clone, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WasmSavedMedia {
+    pub id: u32,
+    pub source_id: String,
+    pub book_url: String,
+    pub title: String,
+    pub kind: String,
+    pub position_revision: u32,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WasmSavedMediaPage {
+    pub items: Vec<WasmSavedMedia>,
+    pub has_more: bool,
+}
+
+#[derive(Debug, Clone, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WasmSavedMediaReview {
+    pub token: String,
+    pub title: String,
+    pub kind: String,
+    pub saved_id: Option<u32>,
+}
+
+/// An absent capability hint is unknown on installs predating role negotiation.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WasmSourceProfile {
+    pub listings: Option<Vec<WasmListing>>,
+    pub source: WasmInstalledSource,
+    pub extractor: bool,
+    pub extractor_only: bool,
+    pub metadata_only: bool,
+    pub content: Option<bool>,
+    pub playback: Option<bool>,
+    pub discovery: Option<bool>,
+}
+
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WasmSourceInspect {
@@ -127,6 +184,14 @@ pub struct WasmSourceInspect {
 pub struct WasmListing {
     pub id: String,
     pub label: String,
+}
+
+/// One offline suggestion, bound to the exact selected installation.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WasmLegacyMatch {
+    pub selection: WasmSourceSelection,
+    pub book_url: String,
 }
 
 /// A filter choice belongs to the reviewed guest and its exact grants.
@@ -151,6 +216,10 @@ pub struct WasmRequestAccess {
     #[serde(default)]
     pub can_read_events: bool,
     #[serde(default)]
+    pub can_read_sockets: bool,
+    #[serde(default)]
+    pub sockets: bool,
+    #[serde(default)]
     pub events: bool,
     pub writes: bool,
     pub cookies: bool,
@@ -165,6 +234,8 @@ pub struct WasmRequestApproval {
     pub cookies: bool,
     #[serde(default)]
     pub events: bool,
+    #[serde(default)]
+    pub sockets: bool,
     pub bearer: String,
     pub refresh_bearer: String,
     #[serde(default)]
@@ -181,6 +252,17 @@ impl From<&WasmInstalledSource> for WasmSourceSelection {
             expected_cover_origins: row.cover_origins.clone(),
         }
     }
+}
+
+/// Read-only ABI 1 schema. User-entered values stay in the current request.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WasmFilterField {
+    pub id: String,
+    pub label: String,
+    pub kind: String,
+    pub options: Vec<String>,
+    pub default_toggle: Option<bool>,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -395,12 +477,18 @@ fn with_source<T>(
         load_source_runtime(dir, source_id)?
     };
     let started = std::time::Instant::now();
+    let pages = if matches!(operation, "source_book_list" | "source_search") {
+        access::begin_pages(dir, &session, &mut ctx)
+    } else {
+        None
+    };
     let result = trace_scope::measure(dir, Layer::Source, operation, || run(&wasm, &mut ctx));
     let _guard = source_write_guard();
     if !valid() {
         return Err("downloads.stale".into());
     }
     session.finish(&SourceInstaller::new(dir), &ctx)?;
+    if result.is_ok() { pagination::finish(pages, &mut ctx); }
     health::record(dir, source_id, session.sha256(), operation,
         result.as_ref().err().map(String::as_str), started.elapsed());
     result
@@ -470,6 +558,60 @@ fn map_index(parsed: RepositoryIndex) -> WasmRepoIndex {
         name: parsed.name,
         sources: parsed.sources.into_iter().map(map_repo_entry).collect(),
     }
+}
+
+/// A restored IReader ID is never an authority. Several old extensions shared
+/// numeric IDs. Require a canonical public link, one enabled primary origin
+/// and a matching digest-bound declaration. Never resolve a relative backup
+/// path against a guessed host or send the request during discovery.
+pub fn legacy_match(
+    dir: &str,
+    original: crate::domain::migration::MigrationOrigin,
+) -> Result<Option<WasmLegacyMatch>, String> {
+    if original.source_id.is_some() || original.book_url.is_some() {
+        return Ok(None);
+    }
+    let Some(id) = original.legacy_source_id.and_then(|s| s.parse::<i64>().ok()).filter(|id| *id > 0)
+    else { return Ok(None) };
+    let Some(book_url) = original.legacy_book_key else { return Ok(None) };
+    let Ok(url) = validate_public_https_url(&book_url) else { return Ok(None) };
+    if url.as_str() != book_url || url.path() == "/" || url.query().is_some() || url.fragment().is_some() {
+        return Ok(None);
+    }
+    let origin = url.origin().ascii_serialization();
+    let mut matched = None;
+    for (row, hints) in SourceInstaller::new(dir).list_extensions()? {
+        if row.nsfw || !row.enabled
+            || !hints.is_some_and(|p| !p.extractor_only && p.ireader_ids.contains(&id))
+            || row.approved_origins.first().is_none_or(|o| o.trim_end_matches('/') != origin)
+        {
+            continue;
+        }
+        if matched.is_some() { return Ok(None); }
+        matched = Some(WasmSourceSelection {
+            source_id: row.id,
+            expected_sha256: row.sha256,
+            expected_origins: row.approved_origins,
+            expected_cover_origins: row.cover_origins,
+        });
+    }
+    Ok(matched.map(|selection| WasmLegacyMatch { selection, book_url }))
+}
+
+pub fn list_source_profiles(dir: &str) -> Result<Vec<WasmSourceProfile>, String> {
+    Ok(SourceInstaller::new(dir).list_extensions()?.into_iter().map(|(row, hints)| {
+        WasmSourceProfile {
+            source: map_installed(row),
+            extractor: hints.as_ref().is_some_and(|p| p.extractor),
+            extractor_only: hints.as_ref().is_some_and(|p| p.extractor_only),
+            metadata_only: hints.as_ref().is_some_and(|p| p.metadata_only),
+            content: hints.as_ref().map(|p| p.content),
+            playback: hints.as_ref().map(|p| p.playback),
+            discovery: hints.as_ref().map(|p| p.discovery),
+            listings: hints.and_then(|p| p.listings).map(|rows| rows.into_iter()
+                .map(|r| WasmListing { id: r.id, label: r.label }).collect()),
+        }
+    }).collect())
 }
 
 pub fn list_sources(dir: &str) -> Result<Vec<WasmInstalledSource>, String> {
@@ -668,10 +810,10 @@ pub fn set_source_enabled(dir: &str, source_id: &str, enabled: bool) -> Result<(
     Ok(())
 }
 
-fn rollback_pair(
+fn selected_install(
     installer: &SourceInstaller,
     selected: &WasmSourceSelection,
-) -> Result<(InstalledWasmSource, Option<InstalledWasmSource>), String> {
+) -> Result<InstalledWasmSource, String> {
     let current = installer
         .installed_source_bounded(&selected.source_id, 8 * 1024 * 1024)?
         .filter(|row| {
@@ -681,6 +823,14 @@ fn rollback_pair(
                 && row.cover_origins == selected.expected_cover_origins
         })
         .ok_or("source.conflict")?;
+    Ok(current)
+}
+
+fn rollback_pair(
+    installer: &SourceInstaller,
+    selected: &WasmSourceSelection,
+) -> Result<(InstalledWasmSource, Option<InstalledWasmSource>), String> {
+    let current = selected_install(installer, selected)?;
     let previous = installer.rollback_candidate(&current.id)?;
     if let Some(old) = &previous
         && (old.id != current.id || old.nsfw != current.nsfw || old.sha256 == current.sha256)
@@ -688,6 +838,41 @@ fn rollback_pair(
         return Err("source.rollback_invalid".into());
     }
     Ok((current, previous))
+}
+
+fn recovery_rows(
+    plan: &[nextreader_source_host::repository::SourceRecovery],
+) -> Vec<WasmSourceRecovery> {
+    plan.iter().map(|item| WasmSourceRecovery {
+        current: map_installed(item.current.clone()),
+        previous: item.previous.clone().map(map_installed),
+    }).collect()
+}
+
+pub fn recovery_set(
+    dir: &str, selected: &WasmSourceSelection,
+) -> Result<Vec<WasmSourceRecovery>, String> {
+    let _guard = source_guard();
+    let installer = SourceInstaller::new(dir);
+    let current = selected_install(&installer, selected)?;
+    Ok(recovery_rows(&installer.recovery_set(host(), &current.id)?))
+}
+
+pub fn rollback_set(
+    dir: &str, selected: &WasmSourceSelection, reviewed: &[WasmSourceRecovery], consent: bool,
+) -> Result<(), String> {
+    if !consent || !(2..=32).contains(&reviewed.len()) {
+        return Err("source.permission".into());
+    }
+    let _guard = source_write_guard();
+    let installer = SourceInstaller::new(dir);
+    let current = selected_install(&installer, selected)?;
+    installer.rollback_set(host(), &current.id, |actual| recovery_rows(actual) == reviewed)?;
+    for item in reviewed {
+        icons::remove(dir, &item.current.id);
+        source_changed(dir, &item.current.id);
+    }
+    Ok(())
 }
 
 /// Read the exact permissions/version to review. Never reactivate on lookup.

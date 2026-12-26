@@ -105,10 +105,13 @@ fn collect_pages(
     Err(LIMIT.into())
 }
 
-fn execution_error(error: &str, origins: &[String], gui: bool) -> String {
+pub(super) fn execution_error(error: &str, origins: &[String], gui: bool) -> String {
     match verified_marker(error, origins.iter().map(String::as_str)) {
         Some(marker) if gui => marker,
         Some(_) => VERIFICATION.into(),
+        None if gui && error.starts_with("source.") => {
+            nextreader_source_host::runtime::guest_code(error).to_owned()
+        }
         None => UNAVAILABLE.into(),
     }
 }
@@ -118,6 +121,17 @@ pub(in crate::data) fn fetch(
     execute: impl FnMut(SourceRequest) -> Result<SourceResponse, String>,
 ) -> Result<WasmSourceCatalog, String> {
     fetch_with_changes(book_key, None, execute)
+}
+
+/// Same input checks and complete catalog as an interactive fetch. The
+/// author CLI supplies its own isolated, in-memory guest session.
+#[cfg(feature = "cli-dev")]
+pub fn reader_catalog(
+    book_key: &str,
+    execute: impl FnMut(SourceRequest) -> Result<SourceResponse, String>,
+) -> Result<WasmSourceCatalog, String> {
+    check_key(book_key)?;
+    fetch(book_key, execute)
 }
 
 pub(in crate::data) fn fetch_with_changes(

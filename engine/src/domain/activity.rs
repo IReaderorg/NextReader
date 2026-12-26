@@ -1,3 +1,5 @@
+use super::BookSummary;
+
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Activity {
@@ -35,6 +37,34 @@ pub struct ActivityQuery {
     #[serde(default)]
     pub until: Option<f64>,
 }
+/// Chapters and their display metadata from the same read transaction.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivityWindow {
+    pub events: Vec<Activity>,
+    pub books: Vec<BookSummary>,
+    pub has_next_page: bool,
+    pub updates: Vec<ReviewedUpdate>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewedUpdate {
+    pub book_id: u32,
+    pub index: u32,
+    pub revision: String,
+    pub bookmarked: bool,
+}
+
+/// All affected visits or updates, regardless of the visible filters.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivityClearPreview {
+    pub history: bool,
+    pub count: u32,
+    pub revision: String,
+}
+
 /// A history row as observed before the user approved its removal.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -67,6 +97,11 @@ pub fn query_activity(
     repo: &mut impl ActivityRepository,
     query: &ActivityQuery,
 ) -> Result<Vec<Activity>, String> {
+    validate_activity_query(query)?;
+    repo.query(query)
+}
+
+pub(crate) fn validate_activity_query(query: &ActivityQuery) -> Result<(), String> {
     if !(1..=250).contains(&query.limit) || query.offset.checked_add(query.limit).is_none() {
         return Err("collection.invalid".into());
     }
@@ -98,7 +133,7 @@ pub fn query_activity(
     {
         return Err("collection.invalid".into());
     }
-    repo.query(query)
+    Ok(())
 }
 pub fn remove_history_chapter(
     repo: &mut impl ActivityRepository,

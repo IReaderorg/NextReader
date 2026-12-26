@@ -1,7 +1,7 @@
 use super::{Reply, operations::Command};
 use crate::author::{Result, read};
 use nextreader_source_host::policy::{NetworkPolicy, validate_public_https_url};
-use nextreader_source_host::protocol::SourceRequest;
+use nextreader_source_host::protocol::{HostWebViewRequest, SourceRequest};
 use nextreader_source_host::repository::is_valid_source_id;
 use nextreader_source_host::runtime::guest_code;
 use serde_json::{Value, json};
@@ -15,22 +15,140 @@ pub(super) struct Case {
     pub name: String,
     pub request: Command,
     pub grants: Vec<String>,
+    pub access: super::access::Grants,
+    pub preferences: super::access::Preferences,
     pub replies: VecDeque<Reply>,
+    pub webview: Option<VecDeque<Rendered>>,
     pub expect: Option<Value>,
     pub error: Option<String>,
+}
+
+#[derive(Clone)]
+pub(super) struct Rendered {
+    pub origin: String,
+    pub url: String,
+    pub html: String,
+    selector: Option<String>,
+}
+
+impl Rendered {
+    fn parse(value: &Value) -> Result<Self> {
+        const BAD_PAGE: &str = "use a canonical public HTTPS URL and synthetic HTML for webview";
+        if !fields(value, &["url", "html", "waitSelector"]) {
+            return Err(BAD_PAGE);
+        }
+        let raw = value["url"].as_str().ok_or(BAD_PAGE)?;
+        let url = validate_public_https_url(raw).map_err(|_| BAD_PAGE)?;
+        if url.as_str() != raw || url.query().is_some() {
+            return Err(BAD_PAGE);
+        }
+        let html = value["html"].as_str().filter(|s| {
+            s.len() <= nextreader_source_host::page::MAX_BYTES && !s.trim().is_empty() && !s.contains('\0')
+        }).ok_or(BAD_PAGE)?;
+        let selector = value.get("waitSelector").map(|v| {
+            v.as_str().filter(|s| !s.trim().is_empty() && Self::valid_selector(s))
+                .map(str::to_owned).ok_or(BAD_PAGE)
+        }).transpose()?;
+        Ok(Self {
+            origin: NetworkPolicy::canonical_origin(&url).map_err(|_| BAD_PAGE)?,
+            url: raw.to_owned(), html: html.to_owned(), selector,
+        })
+    }
+
+    fn valid_selector(value: &str) -> bool {
+        value.len() <= 512 && !value.chars().any(char::is_control)
+    }
+
+    pub fn matches(&self, request: &HostWebViewRequest) -> bool {
+        request.url == self.url && request.wait_selector.as_deref().is_none_or(Self::valid_selector)
+            && self.selector.as_ref().is_none_or(|s| request.wait_selector.as_ref() == Some(s))
+    }
 }
 
 pub(super) fn fields(value: &Value, allowed: &[&str]) -> bool {
     value.as_object().is_some_and(|obj| obj.keys().all(|key| allowed.contains(&key.as_str())))
 }
 
-fn response(value: &Value) -> Result<Reply> {
-    if !fields(value, &["method", "url", "status", "contentType", "body"]) {
-        return Err(RESPONSE);
+fn header_map(value: Option<&Value>, response: bool) -> Result<Vec<(String, String)>> {
+    let Some(value) = value else { return Ok(Vec::new()) };
+    let entries = value.as_object().filter(|v| v.len() <= 16).ok_or(RESPONSE)?;
+    let mut result = Vec::new();
+    for (name, value) in entries {
+        let allowed = if response {
+            matches!(name.as_str(), "etag" | "last-modified" | "content-length" |
+                "content-range" | "accept-ranges" | "cache-control" | "retry-after" | "location")
+        } else {
+            matches!(name.as_str(), "accept" | "accept-language" | "if-range" | "if-match" |
+                "if-none-match" | "if-modified-since" | "if-unmodified-since" | "range" | "content-type")
+        };
+        let text = value.as_str().ok_or(RESPONSE)?;
+        if !allowed || text.is_empty() || text.len() > 1024 || !text.bytes().all(|v| (32..=126).contains(&v)) {
+            return Err(RESPONSE);
+        }
+        if name == "location" {
+            let url = validate_public_https_url(text).map_err(|_| RESPONSE)?;
+            if url.query().is_some() || url.fragment().is_some() { return Err(RESPONSE); }
+        }
+        result.push((name.clone(), text.to_owned()));
     }
+    Ok(result)
+}
+
+#[derive(Clone, Default)]
+pub(super) struct ExpectedRequest {
+    headers: Vec<(String, String)>,
+    body: Option<String>,
+    credential: Option<String>,
+    cookie: Option<bool>,
+}
+
+impl ExpectedRequest {
+    fn parse(value: Option<&Value>) -> Result<Self> {
+        let Some(value) = value else { return Ok(Self::default()) };
+        if !fields(value, &["headers", "body", "credential", "cookie"]) { return Err(RESPONSE); }
+        let body = value.get("body").map(|v| {
+            v.as_str().filter(|text| text.len() <= 128 * 1024).map(str::to_owned).ok_or(RESPONSE)
+        }).transpose()?;
+        let credential = value.get("credential").map(|v| {
+            v.as_str().filter(|s| matches!(*s, "none" | "original" | "replacement"))
+                .map(str::to_owned).ok_or(RESPONSE)
+        }).transpose()?;
+        let cookie = value.get("cookie").map(|v| v.as_bool().ok_or(RESPONSE)).transpose()?;
+        Ok(Self { headers: header_map(value.get("headers"), false)?, body, credential, cookie })
+    }
+
+    pub fn matches(&self, headers: &[(String, String)], body: Option<&[u8]>) -> bool {
+        let get = |name: &str| headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str());
+        self.headers.iter().all(|(k, v)| get(k) == Some(v.as_str()))
+            && self.body.as_ref().is_none_or(|v| Some(v.as_bytes()) == body)
+            && self.credential.as_deref().is_none_or(|v| match v {
+                "original" => get("authorization") == Some("Bearer offline-original"),
+                "replacement" => get("authorization") == Some("Bearer offline-replacement"),
+                _ => get("authorization").is_none(),
+            })
+            && self.cookie.is_none_or(|want| get("cookie").is_some() == want)
+    }
+}
+
+fn response(value: &Value) -> Result<Reply> {
     let raw = value["url"].as_str().ok_or(RESPONSE)?;
-    let url = validate_public_https_url(raw).map_err(|_| RESPONSE)?;
-    if url.as_str() != raw || url.query_pairs().any(|(key, _)| {
+    let websocket = value.get("messages").is_some();
+    let value_url = if websocket {
+        if !fields(value, &["url", "messages"]) || raw.contains(['@', '?', '#']) {
+            return Err(RESPONSE);
+        }
+        format!("https://{}", raw.strip_prefix("wss://").ok_or(RESPONSE)?)
+    } else {
+        if !fields(value, &["method", "url", "status", "contentType", "body", "bytes",
+            "expectRequest", "headers", "setSession"])
+        {
+            return Err(RESPONSE);
+        }
+        raw.to_owned()
+    };
+    let mut url = validate_public_https_url(&value_url).map_err(|_| RESPONSE)?;
+    if url.as_str() != value_url || url.query_pairs().any(|(key, _)| {
         matches!(key.to_ascii_lowercase().as_str(),
             "token" | "access_token" | "refresh_token" | "password" | "secret" | "api_key" |
             "apikey" | "authorization" | "session" | "cookie" | "signature" | "x-amz-signature")
@@ -38,6 +156,19 @@ fn response(value: &Value) -> Result<Reply> {
         return Err(RESPONSE);
     }
     let origin = NetworkPolicy::canonical_origin(&url).map_err(|_| RESPONSE)?;
+    if websocket {
+        let messages = value["messages"].as_array().filter(|v| v.len() <= 16).ok_or(RESPONSE)?;
+        let messages = messages.iter().map(|message| {
+            message.as_str().filter(|s| s.len() <= 16 * 1024).map(str::to_owned).ok_or(RESPONSE)
+        }).collect::<Result<Vec<_>>>()?;
+        if messages.iter().map(String::len).sum::<usize>() > 64 * 1024 { return Err(RESPONSE); }
+        url.set_scheme("wss").map_err(|_| RESPONSE)?;
+        return Ok(Reply {
+            url, origin, method: "WSS".into(), status: 101, headers: Vec::new(),
+            expected: ExpectedRequest::default(),
+            body: serde_json::to_vec(&messages).map_err(|_| RESPONSE)?,
+        });
+    }
     let method = match value.get("method") {
         None => "GET",
         Some(field) => field.as_str().ok_or(RESPONSE)?,
@@ -50,18 +181,30 @@ fn response(value: &Value) -> Result<Reply> {
         None => "text/html",
         Some(field) => field.as_str().ok_or(RESPONSE)?,
     };
-    if !matches!(method, "GET" | "POST" | "HEAD") || !(200..=599).contains(&status)
-        || mime.is_empty() || mime.len() > 128 || !mime.is_ascii() || mime.chars().any(char::is_control)
+    if !matches!(method, "GET" | "POST" | "HEAD" | "PUT" | "PATCH" | "DELETE")
+        || !(200..=599).contains(&status) || mime.is_empty() || mime.len() > 128 ||
+        !mime.is_ascii() || mime.chars().any(char::is_control)
     {
         return Err(RESPONSE);
     }
+    let body = match (value.get("body"), value.get("bytes")) {
+        (Some(text), None) => text.as_str().ok_or(RESPONSE)?.as_bytes().to_vec(),
+        (None, Some(binary)) => {
+            let bytes = binary.as_array().filter(|v| v.len() <= 256 * 1024).ok_or(RESPONSE)?;
+            bytes.iter().map(|v| {
+                v.as_u64().and_then(|n| u8::try_from(n).ok()).ok_or(RESPONSE)
+            }).collect::<Result<Vec<_>>>()?
+        }
+        _ => return Err(RESPONSE),
+    };
+    let mut headers = header_map(value.get("headers"), true)?;
+    headers.push(("content-type".into(), mime.to_owned()));
+    if value.get("setSession").map(|v| v.as_bool().ok_or(RESPONSE)).transpose()?.unwrap_or(false) {
+        headers.push(("set-cookie".into(), "fixture=1; Path=/; Secure; HttpOnly".into()));
+    }
     Ok(Reply {
-        method: method.to_owned(),
-        url,
-        origin,
-        status: status as u16,
-        content_type: mime.to_owned(),
-        body: value["body"].as_str().ok_or(RESPONSE)?.as_bytes().to_vec(),
+        method: method.to_owned(), url, origin, status: status as u16, headers, body,
+        expected: ExpectedRequest::parse(value.get("expectRequest"))?,
     })
 }
 
@@ -79,13 +222,23 @@ pub(super) fn load(path: &str, test: bool) -> Result<(String, Vec<Case>)> {
     let mut parsed = Vec::with_capacity(cases.len());
     for row in cases {
         let name = row["name"].as_str().ok_or(BAD)?;
-        if !fields(row, &["name", "request", "responses", "expect", "expectError", "grants"])
+        if !fields(row, &["name", "request", "responses", "webview", "expect", "expectError", "grants", "access", "preferences"])
             || !(1..=64).contains(&name.len()) || !names.insert(name)
             || !name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
         {
             return Err(BAD);
         }
         let request = Command::parse(&row["request"])?;
+        let access = super::access::Grants::parse(row.get("access"))?;
+        let preferences = super::access::Preferences::parse(row.get("preferences"))?;
+        if !access.origins.is_empty() && matches!(request, Command::Resolve(_)) {
+            return Err("resolver fixtures must remain anonymous");
+        }
+        if matches!(&request, Command::ReaderFilters(_))
+            && (!access.origins.is_empty() || row.get("preferences").is_some())
+        {
+            return Err("reader_filters inspects anonymous metadata. Omit access and preferences");
+        }
         let mut grants = Vec::new();
         if let Some(value) = row.get("grants") {
             let list = value.as_array().ok_or(BAD)?;
@@ -112,6 +265,13 @@ pub(super) fn load(path: &str, test: bool) -> Result<(String, Vec<Case>)> {
                 replies.push_back(response(item)?);
             }
         }
+        let webview = row.get("webview").map(|value| {
+            let pages = value.as_array().ok_or("webview must be an array of synthetic pages")?;
+            if replies.len() + pages.len() > 32 {
+                return Err("at most 32 synthetic responses are allowed per case");
+            }
+            pages.iter().map(Rendered::parse).collect::<Result<VecDeque<_>>>()
+        }).transpose()?;
         let expect = row.get("expect");
         let error = row.get("expectError");
         if expect.is_some_and(|v| !v.as_object().is_some_and(|obj| !obj.is_empty()))
@@ -122,7 +282,11 @@ pub(super) fn load(path: &str, test: bool) -> Result<(String, Vec<Case>)> {
         }
         let error = if let Some(value) = error {
             let code = value.as_str().ok_or(BAD)?;
-            if guest_code(code) != code && !matches!(code, "page.permission" | "source.invalid") {
+            let catalog_error = matches!(&request, Command::ReaderCatalog(_) | Command::ReaderFilters(_))
+                && matches!(code, "catalog.limit" | "catalog.invalid");
+            if guest_code(code) != code && !matches!(code, "page.permission" | "source.invalid")
+                && !catalog_error
+            {
                 return Err("expectError must be a supported public error code");
             }
             Some(code.to_owned())
@@ -132,8 +296,11 @@ pub(super) fn load(path: &str, test: bool) -> Result<(String, Vec<Case>)> {
         parsed.push(Case {
             name: name.to_owned(),
             grants,
+            access,
+            preferences,
             request,
             replies,
+            webview,
             expect: expect.cloned(),
             error,
         });
@@ -149,8 +316,11 @@ pub(super) fn smoke() -> Vec<Case> {
     ].into_iter().map(|(name, request)| Case {
         name: name.to_owned(),
         grants: Vec::new(),
+        access: Default::default(),
+        preferences: Default::default(),
         request: Command::Basic(request),
         replies: VecDeque::new(),
+        webview: None,
         expect: Some(json!({"kind":name})),
         error: None,
     }).collect()

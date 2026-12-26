@@ -11,7 +11,7 @@ const STALE: &str = "source.stale";
 const INVALID: &str = "source.invalid";
 const CANCELLED: &str = "source.cancelled";
 
-fn operation(dir: &str, selection: &WasmSourceSelection, id: &str) -> Result<String, String> {
+pub(super) fn operation(dir: &str, selection: &WasmSourceSelection, id: &str) -> Result<String, String> {
     if !(1..=96).contains(&id.len()) || !id.bytes().all(|c| {
         c.is_ascii_alphanumeric() || matches!(c, b'.' | b'-' | b'_')
     }) {
@@ -36,7 +36,11 @@ impl Job {
     pub fn start(
         dir: &str, selection: &WasmSourceSelection, operation_id: &str,
     ) -> Result<Self, String> {
-        let key = operation(dir, selection, operation_id)?;
+        Self::start_scoped(operation(dir, selection, operation_id)?)
+    }
+
+    /// The caller has already derived an opaque key bound to its session.
+    pub(in crate::data) fn start_scoped(key: String) -> Result<Self, String> {
         let mut running = RUNNING.lock().map_err(|_| STALE)?;
         running.cancelled.retain(|(_, at)| at.elapsed() < Duration::from_secs(30));
         if running.cancelled.iter().any(|(id, _)| id == &key) {
@@ -72,7 +76,10 @@ impl Drop for Job {
 pub(in crate::data) fn cancel(
     dir: &str, selection: &WasmSourceSelection, operation_id: &str,
 ) -> Result<(), String> {
-    let key = operation(dir, selection, operation_id)?;
+    cancel_scoped(operation(dir, selection, operation_id)?)
+}
+
+pub(in crate::data) fn cancel_scoped(key: String) -> Result<(), String> {
     let mut running = RUNNING.lock().map_err(|_| STALE)?;
     if let Some((_, flag)) = running.jobs.iter().find(|(id, _)| id == &key) {
         flag.store(true, Ordering::Release);

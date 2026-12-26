@@ -5,7 +5,7 @@ mod projection;
 
 use super::{
     NetworkPolicy, SourceContext, SourceInstaller, WasmSourceSelection, access, health,
-    host, is_valid_source_id, resolution::Grant, sha256_hex, source_guard, source_write_guard,
+    host, is_valid_source_id, resolution::book, sha256_hex, source_guard, source_write_guard,
     verified_marker,
 };
 use crate::{
@@ -76,7 +76,9 @@ pub fn schema(
     selection: &WasmSourceSelection,
 ) -> Result<DiscoverySchema, String> {
     check(dir, selection)?;
-    let (grant, bytes) = Grant::snapshot(dir, selection)?;
+    let Some(book::Snapshot { grant, wasm: bytes, .. }) =
+        book::inspect(dir, selection, book::Area::Discovery)?
+    else { return Ok(DiscoverySchema::default()) };
     let result = offline(&grant.source_id, &bytes, Arc::new(AtomicBool::new(false)))?;
     grant.current()?;
     Ok(result.map(DiscoverySchema::from).unwrap_or_default())

@@ -1,12 +1,11 @@
 //! Memory-only, per-plan images. A close or eviction revokes all outstanding
 //! reads without holding an installation lock during guest execution or IO.
-use super::{INVALID, STALE, Session, WasmSourceSelection};
+use super::{INVALID, STALE, Session};
 use std::{
     collections::VecDeque,
-    sync::{Arc, Mutex, atomic::{AtomicUsize, Ordering}},
+    sync::{Arc, Mutex, Weak, atomic::{AtomicBool, AtomicUsize, Ordering}},
 };
 
-static ORDINARY: Mutex<VecDeque<(String, String)>> = Mutex::new(VecDeque::new());
 static OPEN: Mutex<VecDeque<Arc<Session>>> = Mutex::new(VecDeque::new());
 static DISCOVERY: AtomicUsize = AtomicUsize::new(0);
 static REQUESTS: AtomicUsize = AtomicUsize::new(0);
@@ -35,24 +34,34 @@ impl Drop for Slot {
     }
 }
 
-pub(super) fn known_ordinary(selection: &WasmSourceSelection) -> bool {
-    ORDINARY.lock().is_ok_and(|known| known.iter()
-        .any(|(source, digest)| *source == selection.source_id && *digest == selection.expected_sha256))
+#[derive(Default)]
+pub(super) struct PageReads(Mutex<Vec<Weak<AtomicBool>>>);
+
+impl PageReads {
+    pub(super) fn watch(&self, closed: &AtomicBool, request: &Arc<AtomicBool>) -> Result<(), String> {
+        let mut active = self.0.lock().map_err(|_| STALE)?;
+        if closed.load(Ordering::Acquire) { return Err("source.cancelled".into()); }
+        active.retain(|flag| flag.strong_count() > 0);
+        active.push(Arc::downgrade(request));
+        Ok(())
+    }
 }
 
-pub(super) fn ordinary(selection: &WasmSourceSelection) {
-    if let Ok(mut known) = ORDINARY.lock() {
-        if known.len() >= 32 {
-            known.pop_front();
+impl Session {
+    fn stop(&self) {
+        self.cancelled.store(true, Ordering::Release);
+        if let Ok(mut active) = self.reads.0.lock() {
+            for flag in active.drain(..).filter_map(|weak| weak.upgrade()) {
+                flag.store(true, Ordering::Release);
+            }
         }
-        known.push_back((selection.source_id.clone(), selection.expected_sha256.clone()));
     }
 }
 
 pub(super) fn remember(session: Session) -> Result<(), String> {
     let mut open = OPEN.lock().map_err(|_| STALE)?;
     if open.len() >= 3 && let Some(old) = open.pop_front() {
-        old.cancelled.store(true, Ordering::Release);
+        old.stop();
     }
     open.push_back(Arc::new(session));
     Ok(())
@@ -77,7 +86,7 @@ pub(super) fn close(binding: &str, page_id: &str) -> Result<(), String> {
     let mut open = OPEN.lock().map_err(|_| STALE)?;
     open.retain(|session| {
         if session.binding == binding && session.pages.contains_key(page_id) {
-            session.cancelled.store(true, Ordering::Release);
+            session.stop();
             false
         } else {
             true

@@ -40,6 +40,13 @@ fn scope(dir: &str, url: &str) -> String {
     sha256_hex(format!("{dir}\0{url}").as_bytes())
 }
 
+/// Invalidate consent handles in this profile when access is sealed.
+pub fn clear_reviews(dir: &str) {
+    if let Ok(mut cache) = CACHE.lock() {
+        cache.retain(|entry| entry.scope != scope(dir, &entry.policy.url));
+    }
+}
+
 pub(super) fn revoke(dir: &str, url: &str) {
     let key = scope(dir, url);
     if let Ok(mut cache) = CACHE.lock() {

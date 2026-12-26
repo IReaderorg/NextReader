@@ -12,29 +12,38 @@ import 'domain/activity.dart';
 import 'domain/annotations.dart';
 import 'domain/app_updates.dart';
 import 'domain/art_generation.dart';
+import 'domain/attachments.dart';
 import 'domain/category_rules.dart';
 import 'domain/cloud_sync.dart';
 import 'domain/collection_page.dart';
 import 'domain/community.dart';
 import 'domain/community_translations.dart';
 import 'domain/diagnostics.dart';
+import 'domain/discovery.dart';
 import 'domain/downloads.dart';
 import 'domain/drive.dart';
 import 'domain/health.dart';
+import 'domain/illustrated.dart';
 import 'domain/linked.dart';
 import 'domain/migration.dart';
+import 'domain/offline_media.dart';
 import 'domain/peer_sync.dart';
 import 'domain/personal_sync.dart';
+import 'domain/plugin_tools.dart';
 import 'domain/plugins.dart';
 import 'domain/quotes.dart';
 import 'domain/reader_font.dart';
 import 'domain/reading_preferences.dart';
 import 'domain/reading_rules.dart';
+import 'domain/repositories.dart';
 import 'domain/reviews.dart';
 import 'domain/shelf.dart';
 import 'domain/shelf_query.dart';
 import 'domain/similar_titles.dart';
+import 'domain/source_accounts.dart';
 import 'domain/source_comparison.dart';
+import 'domain/source_health.dart';
+import 'domain/source_preferences.dart';
 import 'domain/speech_profiles.dart';
 import 'domain/speech_service.dart';
 import 'domain/statistics.dart';
@@ -43,6 +52,7 @@ import 'domain/sync_config.dart';
 import 'domain/tracking.dart';
 import 'domain/translation_service.dart';
 import 'domain/translations.dart';
+import 'domain/update_policy.dart';
 import 'domain/video.dart';
 import 'frb_generated.dart';
 
@@ -63,6 +73,18 @@ Future<bool> verifyLockSecret({
 
 Future<BookSummary> importFile({required String db, required String path}) =>
     RustLib.instance.api.crateApiImportFile(db: db, path: path);
+
+/// Android's system picker supplies a bounded private copy. Its display name
+/// is used for the title and format only, never for opening a file.
+Future<BookSummary> importNamedFile({
+  required String db,
+  required String path,
+  required String name,
+}) => RustLib.instance.api.crateApiImportNamedFile(
+  db: db,
+  path: path,
+  name: name,
+);
 
 Future<ReleaseCheck> checkAppUpdate({
   required String currentVersion,
@@ -419,6 +441,37 @@ Future<List<Activity>> libraryActivityQuery({
   required ActivityQuery query,
 }) => RustLib.instance.api.crateApiLibraryActivityQuery(db: db, query: query);
 
+Future<ActivityWindow> libraryActivityWindow({
+  required String db,
+  required ActivityQuery query,
+}) => RustLib.instance.api.crateApiLibraryActivityWindow(db: db, query: query);
+
+Future<ActivityClearPreview> previewActivityClear({
+  required String db,
+  required bool history,
+}) =>
+    RustLib.instance.api.crateApiPreviewActivityClear(db: db, history: history);
+
+Future<void> clearActivityReviewed({
+  required String db,
+  required ActivityClearPreview preview,
+}) => RustLib.instance.api.crateApiClearActivityReviewed(
+  db: db,
+  preview: preview,
+);
+
+Future<void> changeReviewedUpdates({
+  required String db,
+  required List<ReviewedUpdate> entries,
+  bool? read,
+  bool? bookmarked,
+}) => RustLib.instance.api.crateApiChangeReviewedUpdates(
+  db: db,
+  entries: entries,
+  read: read,
+  bookmarked: bookmarked,
+);
+
 Future<void> removeHistorySelected({
   required String db,
   required List<HistorySelection> entries,
@@ -637,6 +690,64 @@ Future<RefreshResult> refreshLinkedBookCounted({
   details: details,
 );
 
+Future<ProviderRecoveryPlan> previewProviderRecovery({
+  required String db,
+  required ProviderRecoveryDraft draft,
+}) =>
+    RustLib.instance.api.crateApiPreviewProviderRecovery(db: db, draft: draft);
+
+Future<BookSummary> applyProviderRecovery({
+  required String db,
+  required ProviderRecoveryDraft draft,
+  required String token,
+}) => RustLib.instance.api.crateApiApplyProviderRecovery(
+  db: db,
+  draft: draft,
+  token: token,
+);
+
+Future<ProviderState> providerLinks({
+  required String db,
+  required int bookId,
+}) => RustLib.instance.api.crateApiProviderLinks(db: db, bookId: bookId);
+
+Future<List<ProviderTarget>> providerTargets({
+  required String db,
+  required int bookId,
+  required String workKey,
+  required int revision,
+}) => RustLib.instance.api.crateApiProviderTargets(
+  db: db,
+  bookId: bookId,
+  workKey: workKey,
+  revision: revision,
+);
+
+Future<ProviderReview> previewProviderLinks({
+  required String db,
+  required ProviderDraft draft,
+}) => RustLib.instance.api.crateApiPreviewProviderLinks(db: db, draft: draft);
+
+Future<ProviderState> applyProviderLinks({
+  required String db,
+  required ProviderDraft draft,
+  required String token,
+}) => RustLib.instance.api.crateApiApplyProviderLinks(
+  db: db,
+  draft: draft,
+  token: token,
+);
+
+Future<List<ProviderMatch>> resolveExternalId({
+  required String db,
+  required String scheme,
+  required String value,
+}) => RustLib.instance.api.crateApiResolveExternalId(
+  db: db,
+  scheme: scheme,
+  value: value,
+);
+
 Future<MigrationPlan> previewMigration({
   required String db,
   required MigrationDraft draft,
@@ -823,6 +934,70 @@ Future<PluginLibrary> pluginImport({
   consent: consent,
 );
 
+Future<PluginInstallReview> pluginPreviewInstall({
+  required String dir,
+  required String url,
+  required String id,
+  required String sha256,
+  required int revision,
+  required bool consent,
+}) => RustLib.instance.api.crateApiPluginPreviewInstall(
+  dir: dir,
+  url: url,
+  id: id,
+  sha256: sha256,
+  revision: revision,
+  consent: consent,
+);
+
+Future<PluginLibrary> pluginInstallReviewed({
+  required String dir,
+  required String url,
+  required String id,
+  required String sha256,
+  required int revision,
+  required String token,
+  required bool consent,
+}) => RustLib.instance.api.crateApiPluginInstallReviewed(
+  dir: dir,
+  url: url,
+  id: id,
+  sha256: sha256,
+  revision: revision,
+  token: token,
+  consent: consent,
+);
+
+Future<PluginToolInfo> pluginToolInfo({
+  required String dir,
+  required String id,
+  required int revision,
+}) => RustLib.instance.api.crateApiPluginToolInfo(
+  dir: dir,
+  id: id,
+  revision: revision,
+);
+
+Future<PluginToolResult> pluginRunTool({
+  required String dir,
+  required String id,
+  required int revision,
+  required String sha256,
+  required String text,
+  required List<int> bytes,
+  String? approvedOrigin,
+  required bool consent,
+}) => RustLib.instance.api.crateApiPluginRunTool(
+  dir: dir,
+  id: id,
+  revision: revision,
+  sha256: sha256,
+  text: text,
+  bytes: bytes,
+  approvedOrigin: approvedOrigin,
+  consent: consent,
+);
+
 Future<PluginLibrary> pluginInstall({
   required String dir,
   required String url,
@@ -982,8 +1157,893 @@ Future<void> wasmBookPageClose({
   sessionId: sessionId,
 );
 
+/// Read-only, from local metadata. Fetching still needs a reviewed action.
+Future<WasmLegacyMatch?> wasmLegacyMatch({
+  required String db,
+  required String dir,
+  required int bookId,
+}) => RustLib.instance.api.crateApiWasmLegacyMatch(
+  db: db,
+  dir: dir,
+  bookId: bookId,
+);
+
+Future<List<WasmSourceProfile>> wasmListSourceProfiles({required String dir}) =>
+    RustLib.instance.api.crateApiWasmListSourceProfiles(dir: dir);
+
 Future<List<WasmInstalledSource>> wasmListSources({required String dir}) =>
     RustLib.instance.api.crateApiWasmListSources(dir: dir);
+
+Future<List<WasmSourceInspect>> wasmInspectVariants({
+  required List<int> wasmBytes,
+}) => RustLib.instance.api.crateApiWasmInspectVariants(wasmBytes: wasmBytes);
+
+Future<WasmInstalledSource> wasmInstallVariant({
+  required String dir,
+  required List<int> wasmBytes,
+  required String sourceId,
+  required String sha256,
+  required List<String> approvedOrigins,
+  required List<String> coverOrigins,
+  required bool consent,
+}) => RustLib.instance.api.crateApiWasmInstallVariant(
+  dir: dir,
+  wasmBytes: wasmBytes,
+  sourceId: sourceId,
+  sha256: sha256,
+  approvedOrigins: approvedOrigins,
+  coverOrigins: coverOrigins,
+  consent: consent,
+);
+
+Future<VideoQualityPage> wasmSourceVideoOptions({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  required String choiceId,
+  required int page,
+}) => RustLib.instance.api.crateApiWasmSourceVideoOptions(
+  dir: dir,
+  selection: selection,
+  bookUrl: bookUrl,
+  choiceId: choiceId,
+  page: page,
+);
+
+Future<WasmSavedMediaReview?> wasmSavedMediaReview({
+  required String db,
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+}) => RustLib.instance.api.crateApiWasmSavedMediaReview(
+  db: db,
+  dir: dir,
+  selection: selection,
+  bookUrl: bookUrl,
+);
+
+Future<WasmSavedMedia> wasmSavedMediaAdd({
+  required String db,
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  required WasmSavedMediaReview reviewed,
+  required bool consent,
+}) => RustLib.instance.api.crateApiWasmSavedMediaAdd(
+  db: db,
+  dir: dir,
+  selection: selection,
+  bookUrl: bookUrl,
+  reviewed: reviewed,
+  consent: consent,
+);
+
+Future<WasmSavedMediaPage> wasmSavedMediaPage({
+  required String db,
+  required String query,
+  int? before,
+}) => RustLib.instance.api.crateApiWasmSavedMediaPage(
+  db: db,
+  query: query,
+  before: before,
+);
+
+Future<void> wasmSavedMediaRemove({
+  required String db,
+  required WasmSavedMedia item,
+  required bool consent,
+}) => RustLib.instance.api.crateApiWasmSavedMediaRemove(
+  db: db,
+  item: item,
+  consent: consent,
+);
+
+Future<ProviderIdentity?> wasmSourceIdentity({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+}) => RustLib.instance.api.crateApiWasmSourceIdentity(
+  dir: dir,
+  selection: selection,
+  bookUrl: bookUrl,
+);
+
+Future<IllustratedIndex> wasmIllustratedIndex({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+}) => RustLib.instance.api.crateApiWasmIllustratedIndex(
+  dir: dir,
+  selection: selection,
+  bookUrl: bookUrl,
+);
+
+Future<IllustratedIndex> wasmIllustratedResolveIndex({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  required String token,
+  required List<String> approvedOrigins,
+  required String operationId,
+  required bool consent,
+}) => RustLib.instance.api.crateApiWasmIllustratedResolveIndex(
+  dir: dir,
+  selection: selection,
+  bookUrl: bookUrl,
+  token: token,
+  approvedOrigins: approvedOrigins,
+  operationId: operationId,
+  consent: consent,
+);
+
+Future<IllustratedPlan> wasmIllustratedResolvePlan({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  required String token,
+  required String chapterKey,
+  required List<String> approvedOrigins,
+  required String operationId,
+  required bool consent,
+}) => RustLib.instance.api.crateApiWasmIllustratedResolvePlan(
+  dir: dir,
+  selection: selection,
+  bookUrl: bookUrl,
+  token: token,
+  chapterKey: chapterKey,
+  approvedOrigins: approvedOrigins,
+  operationId: operationId,
+  consent: consent,
+);
+
+Future<void> wasmIllustratedCancelLookup({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String operationId,
+}) => RustLib.instance.api.crateApiWasmIllustratedCancelLookup(
+  dir: dir,
+  selection: selection,
+  operationId: operationId,
+);
+
+Future<void> wasmIllustratedCloseIndex({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  required String token,
+}) => RustLib.instance.api.crateApiWasmIllustratedCloseIndex(
+  dir: dir,
+  selection: selection,
+  bookUrl: bookUrl,
+  token: token,
+);
+
+Future<List<IllustratedChapter>> wasmIllustratedCatalog({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+}) => RustLib.instance.api.crateApiWasmIllustratedCatalog(
+  dir: dir,
+  selection: selection,
+  bookUrl: bookUrl,
+);
+
+Future<IllustratedPlan> wasmIllustratedPlan({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  required String chapterKey,
+}) => RustLib.instance.api.crateApiWasmIllustratedPlan(
+  dir: dir,
+  selection: selection,
+  bookUrl: bookUrl,
+  chapterKey: chapterKey,
+);
+
+Future<Uint8List> wasmIllustratedImage({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  required String chapterKey,
+  required String pageId,
+  required List<String> approvedOrigins,
+  required bool consent,
+}) => RustLib.instance.api.crateApiWasmIllustratedImage(
+  dir: dir,
+  selection: selection,
+  bookUrl: bookUrl,
+  chapterKey: chapterKey,
+  pageId: pageId,
+  approvedOrigins: approvedOrigins,
+  consent: consent,
+);
+
+Future<Uint8List> wasmIllustratedReadPage({
+  required String dir,
+  required WasmSourceSelection selection,
+  required IllustratedRead request,
+}) => RustLib.instance.api.crateApiWasmIllustratedReadPage(
+  dir: dir,
+  selection: selection,
+  request: request,
+);
+
+Future<void> wasmIllustratedClose({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  required String chapterKey,
+  required String pageId,
+}) => RustLib.instance.api.crateApiWasmIllustratedClose(
+  dir: dir,
+  selection: selection,
+  bookUrl: bookUrl,
+  chapterKey: chapterKey,
+  pageId: pageId,
+);
+
+Future<List<VideoCue>> videoEmbeddedSubtitles({required List<String> chunks}) =>
+    RustLib.instance.api.crateApiVideoEmbeddedSubtitles(chunks: chunks);
+
+Future<SourcePreferences?> wasmSourcePreferences({
+  required String dir,
+  required WasmSourceSelection selection,
+}) => RustLib.instance.api.crateApiWasmSourcePreferences(
+  dir: dir,
+  selection: selection,
+);
+
+Future<SourcePreferences> wasmSourceEditPreference({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String revision,
+  required String key,
+  required List<String> values,
+}) => RustLib.instance.api.crateApiWasmSourceEditPreference(
+  dir: dir,
+  selection: selection,
+  revision: revision,
+  key: key,
+  values: values,
+);
+
+Future<List<SourceHealth>> wasmSourceHealth({
+  required String dir,
+  required WasmSourceSelection selection,
+}) => RustLib.instance.api.crateApiWasmSourceHealth(
+  dir: dir,
+  selection: selection,
+);
+
+Future<BookUpdatePolicy> bookUpdatePolicy({
+  required String db,
+  required int bookId,
+}) => RustLib.instance.api.crateApiBookUpdatePolicy(db: db, bookId: bookId);
+
+Future<BookUpdatePolicy> setBookUpdatePolicy({
+  required String db,
+  required BookUpdatePolicy policy,
+}) => RustLib.instance.api.crateApiSetBookUpdatePolicy(db: db, policy: policy);
+
+Future<List<RefreshTarget>> bulkRefreshTargets({
+  required String db,
+  required List<int> bookIds,
+}) => RustLib.instance.api.crateApiBulkRefreshTargets(db: db, bookIds: bookIds);
+
+Future<List<OfflineMedia>> offlineMediaList({required String dir}) =>
+    RustLib.instance.api.crateApiOfflineMediaList(dir: dir);
+
+Future<List<OfflineMediaStatus>> offlineMediaLibrary({
+  required String db,
+  required String dir,
+  required bool incognito,
+}) => RustLib.instance.api.crateApiOfflineMediaLibrary(
+  db: db,
+  dir: dir,
+  incognito: incognito,
+);
+
+Future<OfflineMedia> offlineMediaStart({
+  required String dir,
+  required String ticket,
+  required String title,
+  required bool approved,
+  required bool incognito,
+}) => RustLib.instance.api.crateApiOfflineMediaStart(
+  dir: dir,
+  ticket: ticket,
+  title: title,
+  approved: approved,
+  incognito: incognito,
+);
+
+Future<OfflineMedia> offlineMediaResume({
+  required String dir,
+  required String id,
+  required String ticket,
+  required bool approved,
+  required bool incognito,
+}) => RustLib.instance.api.crateApiOfflineMediaResume(
+  dir: dir,
+  id: id,
+  ticket: ticket,
+  approved: approved,
+  incognito: incognito,
+);
+
+Future<OfflineMedia> offlineMediaSaveSubtitle({
+  required String dir,
+  required String id,
+  required String ticket,
+  required int index,
+  required String language,
+  required bool approved,
+  required bool incognito,
+}) => RustLib.instance.api.crateApiOfflineMediaSaveSubtitle(
+  dir: dir,
+  id: id,
+  ticket: ticket,
+  index: index,
+  language: language,
+  approved: approved,
+  incognito: incognito,
+);
+
+Future<String?> offlinePersonalRevision({
+  required String dir,
+  required String ticket,
+  required bool incognito,
+}) => RustLib.instance.api.crateApiOfflinePersonalRevision(
+  dir: dir,
+  ticket: ticket,
+  incognito: incognito,
+);
+
+Future<PersonalCaptions> offlinePersonalLoad({
+  required String dir,
+  required String ticket,
+  required String revision,
+  required bool incognito,
+}) => RustLib.instance.api.crateApiOfflinePersonalLoad(
+  dir: dir,
+  ticket: ticket,
+  revision: revision,
+  incognito: incognito,
+);
+
+/// Missing revision creates a new track. Only a matching revision can
+/// replace or remove an existing track on the selected offline item.
+Future<String?> offlinePersonalSave({
+  required String dir,
+  required String ticket,
+  String? revision,
+  PersonalCaptions? captions,
+  required bool approved,
+  required bool incognito,
+}) => RustLib.instance.api.crateApiOfflinePersonalSave(
+  dir: dir,
+  ticket: ticket,
+  revision: revision,
+  captions: captions,
+  approved: approved,
+  incognito: incognito,
+);
+
+Future<AttachmentCatalog> videoCaptionTracks({
+  required String ticket,
+  required String operationId,
+}) => RustLib.instance.api.crateApiVideoCaptionTracks(
+  ticket: ticket,
+  operationId: operationId,
+);
+
+Future<List<VideoCue>> videoReadCaption({
+  required String ticket,
+  required String operationId,
+  required String trackId,
+  required List<String> approvedOrigins,
+  required bool consent,
+}) => RustLib.instance.api.crateApiVideoReadCaption(
+  ticket: ticket,
+  operationId: operationId,
+  trackId: trackId,
+  approvedOrigins: approvedOrigins,
+  consent: consent,
+);
+
+Future<void> videoCancelCaption({
+  required String ticket,
+  required String operationId,
+}) => RustLib.instance.api.crateApiVideoCancelCaption(
+  ticket: ticket,
+  operationId: operationId,
+);
+
+Future<VideoPosition?> videoPosition({
+  required String db,
+  required String dir,
+  required String ticket,
+  required bool incognito,
+}) => RustLib.instance.api.crateApiVideoPosition(
+  db: db,
+  dir: dir,
+  ticket: ticket,
+  incognito: incognito,
+);
+
+Future<int> videoSavePosition({
+  required String db,
+  required String dir,
+  required String ticket,
+  required VideoPosition position,
+  required bool ended,
+  required bool incognito,
+}) => RustLib.instance.api.crateApiVideoSavePosition(
+  db: db,
+  dir: dir,
+  ticket: ticket,
+  position: position,
+  ended: ended,
+  incognito: incognito,
+);
+
+Future<void> videoClearPositions({
+  required String db,
+  required bool approved,
+}) => RustLib.instance.api.crateApiVideoClearPositions(
+  db: db,
+  approved: approved,
+);
+
+Future<OfflineMedia?> offlineMediaMatching({
+  required String dir,
+  required String ticket,
+}) =>
+    RustLib.instance.api.crateApiOfflineMediaMatching(dir: dir, ticket: ticket);
+
+Future<void> offlineMediaPause({required String dir, required String id}) =>
+    RustLib.instance.api.crateApiOfflineMediaPause(dir: dir, id: id);
+
+Future<void> offlineMediaRemove({required String dir, required String id}) =>
+    RustLib.instance.api.crateApiOfflineMediaRemove(dir: dir, id: id);
+
+Future<void> offlineMediaSuspend({required String dir}) =>
+    RustLib.instance.api.crateApiOfflineMediaSuspend(dir: dir);
+
+Future<String> offlineMediaPlay({required String dir, required String id}) =>
+    RustLib.instance.api.crateApiOfflineMediaPlay(dir: dir, id: id);
+
+Future<DiscoverySchema> wasmDiscoverySchema({
+  required String dir,
+  required WasmSourceSelection selection,
+}) => RustLib.instance.api.crateApiWasmDiscoverySchema(
+  dir: dir,
+  selection: selection,
+);
+
+Future<DiscoveryPage> wasmDiscoveryQuery({
+  required String dir,
+  required WasmSourceSelection selection,
+  required DiscoveryRequest request,
+  required String operationId,
+  required bool consent,
+}) => RustLib.instance.api.crateApiWasmDiscoveryQuery(
+  dir: dir,
+  selection: selection,
+  request: request,
+  operationId: operationId,
+  consent: consent,
+);
+
+Future<void> wasmDiscoveryCancel({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String operationId,
+}) => RustLib.instance.api.crateApiWasmDiscoveryCancel(
+  dir: dir,
+  selection: selection,
+  operationId: operationId,
+);
+
+Future<RepositoryPolicy> wasmRepositoryPolicy({
+  required String dir,
+  required String url,
+}) => RustLib.instance.api.crateApiWasmRepositoryPolicy(dir: dir, url: url);
+
+Future<RepositoryPolicy> wasmRepositoryConfigure({
+  required String dir,
+  required String url,
+  required RepositoryPolicy policy,
+  required bool approved,
+}) => RustLib.instance.api.crateApiWasmRepositoryConfigure(
+  dir: dir,
+  url: url,
+  policy: policy,
+  approved: approved,
+);
+
+Future<RepositoryReview> wasmRepositoryReview({
+  required String dir,
+  required String url,
+  required bool consent,
+}) => RustLib.instance.api.crateApiWasmRepositoryReview(
+  dir: dir,
+  url: url,
+  consent: consent,
+);
+
+Future<WasmInstalledSource> wasmRepositoryInstallSet({
+  required String dir,
+  required String url,
+  required String release,
+  required List<String> members,
+  required bool approved,
+}) => RustLib.instance.api.crateApiWasmRepositoryInstallSet(
+  dir: dir,
+  url: url,
+  release: release,
+  members: members,
+  approved: approved,
+);
+
+Future<WasmInstalledSource> wasmRepositoryInstall({
+  required String dir,
+  required String url,
+  required String release,
+  required bool approved,
+}) => RustLib.instance.api.crateApiWasmRepositoryInstall(
+  dir: dir,
+  url: url,
+  release: release,
+  approved: approved,
+);
+
+Future<Uint8List> wasmRepositoryScreenshot({
+  required String dir,
+  required String url,
+  required String release,
+  required int index,
+  required bool consent,
+}) => RustLib.instance.api.crateApiWasmRepositoryScreenshot(
+  dir: dir,
+  url: url,
+  release: release,
+  index: index,
+  consent: consent,
+);
+
+Future<List<PluginOffer>> pluginCatalogForProfile({
+  required String dir,
+  required String url,
+  required bool consent,
+}) => RustLib.instance.api.crateApiPluginCatalogForProfile(
+  dir: dir,
+  url: url,
+  consent: consent,
+);
+
+Future<IllustratedOwner?> wasmIllustratedOwner({
+  required String db,
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  int? bookId,
+}) => RustLib.instance.api.crateApiWasmIllustratedOwner(
+  db: db,
+  dir: dir,
+  selection: selection,
+  bookUrl: bookUrl,
+  bookId: bookId,
+);
+
+Future<int> wasmSavedMediaPosition({
+  required String db,
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  required IllustratedEdit edit,
+}) => RustLib.instance.api.crateApiWasmSavedMediaPosition(
+  db: db,
+  dir: dir,
+  selection: selection,
+  bookUrl: bookUrl,
+  edit: edit,
+);
+
+Future<IllustratedProgress?> wasmIllustratedProgress({
+  required String db,
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  int? bookId,
+}) => RustLib.instance.api.crateApiWasmIllustratedProgress(
+  db: db,
+  dir: dir,
+  selection: selection,
+  bookUrl: bookUrl,
+  bookId: bookId,
+);
+
+Future<int> wasmIllustratedSave({
+  required String db,
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  required IllustratedEdit edit,
+}) => RustLib.instance.api.crateApiWasmIllustratedSave(
+  db: db,
+  dir: dir,
+  selection: selection,
+  bookUrl: bookUrl,
+  edit: edit,
+);
+
+Future<Uint8List> videoStoryboardFrame({
+  required String ticket,
+  required int positionMs,
+}) => RustLib.instance.api.crateApiVideoStoryboardFrame(
+  ticket: ticket,
+  positionMs: positionMs,
+);
+
+Future<AttachmentCatalog> wasmAttachmentCatalog({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  required String operationId,
+}) => RustLib.instance.api.crateApiWasmAttachmentCatalog(
+  dir: dir,
+  selection: selection,
+  bookUrl: bookUrl,
+  operationId: operationId,
+);
+
+Future<Uint8List> wasmAttachmentFetch({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  required String id,
+  required List<String> approvedOrigins,
+  required String operationId,
+  required bool consent,
+}) => RustLib.instance.api.crateApiWasmAttachmentFetch(
+  dir: dir,
+  selection: selection,
+  bookUrl: bookUrl,
+  id: id,
+  approvedOrigins: approvedOrigins,
+  operationId: operationId,
+  consent: consent,
+);
+
+Future<String> wasmAttachmentPrepareImport({
+  required String db,
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  required String id,
+  required List<String> approvedOrigins,
+  required String operationId,
+  required bool consent,
+}) => RustLib.instance.api.crateApiWasmAttachmentPrepareImport(
+  db: db,
+  dir: dir,
+  selection: selection,
+  bookUrl: bookUrl,
+  id: id,
+  approvedOrigins: approvedOrigins,
+  operationId: operationId,
+  consent: consent,
+);
+
+Future<int> wasmAttachmentFinishImport({
+  required String db,
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  required String id,
+  required List<String> approvedOrigins,
+  required String operationId,
+  required String receipt,
+  required bool consent,
+}) => RustLib.instance.api.crateApiWasmAttachmentFinishImport(
+  db: db,
+  dir: dir,
+  selection: selection,
+  bookUrl: bookUrl,
+  id: id,
+  approvedOrigins: approvedOrigins,
+  operationId: operationId,
+  receipt: receipt,
+  consent: consent,
+);
+
+Future<void> wasmAttachmentCancel({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String operationId,
+}) => RustLib.instance.api.crateApiWasmAttachmentCancel(
+  dir: dir,
+  selection: selection,
+  operationId: operationId,
+);
+
+Future<VideoResolutionReview?> wasmVideoResolutionPlan({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  required String choiceId,
+}) => RustLib.instance.api.crateApiWasmVideoResolutionPlan(
+  dir: dir,
+  selection: selection,
+  bookUrl: bookUrl,
+  choiceId: choiceId,
+);
+
+Future<VideoQualityPage> wasmVideoResolve({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  required String choiceId,
+  required int page,
+  required String token,
+  required String operationId,
+  required bool consent,
+}) => RustLib.instance.api.crateApiWasmVideoResolve(
+  dir: dir,
+  selection: selection,
+  bookUrl: bookUrl,
+  choiceId: choiceId,
+  page: page,
+  token: token,
+  operationId: operationId,
+  consent: consent,
+);
+
+Future<void> wasmVideoResolveCancel({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String operationId,
+}) => RustLib.instance.api.crateApiWasmVideoResolveCancel(
+  dir: dir,
+  selection: selection,
+  operationId: operationId,
+);
+
+Future<SourceAccountPrompt> wasmSourceBeginSignIn({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String origin,
+  required String review,
+  required bool allowRenewal,
+  required bool consent,
+}) => RustLib.instance.api.crateApiWasmSourceBeginSignIn(
+  dir: dir,
+  selection: selection,
+  origin: origin,
+  review: review,
+  allowRenewal: allowRenewal,
+  consent: consent,
+);
+
+Future<SourceAccountResult> wasmSourceFinishSignIn({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String origin,
+  required String review,
+  required String attempt,
+  required bool consent,
+}) => RustLib.instance.api.crateApiWasmSourceFinishSignIn(
+  dir: dir,
+  selection: selection,
+  origin: origin,
+  review: review,
+  attempt: attempt,
+  consent: consent,
+);
+
+Future<void> wasmSourceCancelSignIn({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String attempt,
+}) => RustLib.instance.api.crateApiWasmSourceCancelSignIn(
+  dir: dir,
+  selection: selection,
+  attempt: attempt,
+);
+
+Future<void> wasmSourceRenewSignIn({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String origin,
+  required String review,
+  required bool consent,
+}) => RustLib.instance.api.crateApiWasmSourceRenewSignIn(
+  dir: dir,
+  selection: selection,
+  origin: origin,
+  review: review,
+  consent: consent,
+);
+
+Future<void> wasmSourceForgetSignIn({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String origin,
+  required String review,
+  required bool consent,
+}) => RustLib.instance.api.crateApiWasmSourceForgetSignIn(
+  dir: dir,
+  selection: selection,
+  origin: origin,
+  review: review,
+  consent: consent,
+);
+
+Future<void> wasmPauseAccess({required String dir}) =>
+    RustLib.instance.api.crateApiWasmPauseAccess(dir: dir);
+
+Future<ProviderOnlinePlan> providerOnlinePreview({
+  required String db,
+  required String dir,
+  required WasmSourceSelection selection,
+  required ProviderRecoveryDraft draft,
+  required String operationId,
+  required bool consent,
+}) => RustLib.instance.api.crateApiProviderOnlinePreview(
+  db: db,
+  dir: dir,
+  selection: selection,
+  draft: draft,
+  operationId: operationId,
+  consent: consent,
+);
+
+Future<BookSummary> providerOnlineApply({
+  required String db,
+  required String dir,
+  required WasmSourceSelection selection,
+  required ProviderRecoveryDraft draft,
+  required String operationId,
+  required ProviderOnlineApproval approval,
+}) => RustLib.instance.api.crateApiProviderOnlineApply(
+  db: db,
+  dir: dir,
+  selection: selection,
+  draft: draft,
+  operationId: operationId,
+  approval: approval,
+);
+
+Future<void> providerOnlineCancel({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String operationId,
+}) => RustLib.instance.api.crateApiProviderOnlineCancel(
+  dir: dir,
+  selection: selection,
+  operationId: operationId,
+);
 
 Future<WasmSourceInspect> wasmInspectBytes({required List<int> wasmBytes}) =>
     RustLib.instance.api.crateApiWasmInspectBytes(wasmBytes: wasmBytes);
@@ -1037,6 +2097,67 @@ Future<void> wasmSetSourceEnabled({
   enabled: enabled,
 );
 
+Future<List<WasmRequestAccess>> wasmSourceAccess({
+  required String dir,
+  required WasmSourceSelection selection,
+}) => RustLib.instance.api.crateApiWasmSourceAccess(
+  dir: dir,
+  selection: selection,
+);
+
+Future<List<WasmRequestAccess>> wasmSourceSetAccess({
+  required String dir,
+  required WasmSourceSelection selection,
+  required WasmRequestApproval approval,
+}) => RustLib.instance.api.crateApiWasmSourceSetAccess(
+  dir: dir,
+  selection: selection,
+  approval: approval,
+);
+
+Future<void> wasmRevokeAccess({required String dir}) =>
+    RustLib.instance.api.crateApiWasmRevokeAccess(dir: dir);
+
+Future<List<WasmSourceRecovery>> wasmSourceRecoverySet({
+  required String dir,
+  required WasmSourceSelection selection,
+}) => RustLib.instance.api.crateApiWasmSourceRecoverySet(
+  dir: dir,
+  selection: selection,
+);
+
+Future<void> wasmSourceRollbackSet({
+  required String dir,
+  required WasmSourceSelection selection,
+  required List<WasmSourceRecovery> reviewed,
+  required bool consent,
+}) => RustLib.instance.api.crateApiWasmSourceRollbackSet(
+  dir: dir,
+  selection: selection,
+  reviewed: reviewed,
+  consent: consent,
+);
+
+Future<WasmInstalledSource?> wasmSourceRollbackCandidate({
+  required String dir,
+  required WasmSourceSelection selection,
+}) => RustLib.instance.api.crateApiWasmSourceRollbackCandidate(
+  dir: dir,
+  selection: selection,
+);
+
+Future<WasmInstalledSource> wasmSourceRollback({
+  required String dir,
+  required WasmSourceSelection selection,
+  required WasmInstalledSource reviewed,
+  required bool consent,
+}) => RustLib.instance.api.crateApiWasmSourceRollback(
+  dir: dir,
+  selection: selection,
+  reviewed: reviewed,
+  consent: consent,
+);
+
 Future<void> wasmUninstallSource({
   required String dir,
   required String sourceId,
@@ -1064,18 +2185,36 @@ Future<List<VideoEpisode>> wasmSourceVideos({
   bookUrl: bookUrl,
 );
 
+/// Resolve the selected descriptor before asking for the actual host's consent.
+Future<VideoQuality> wasmSourceVideoPreview({
+  required String dir,
+  required WasmSourceSelection selection,
+  required String bookUrl,
+  required String choiceId,
+}) => RustLib.instance.api.crateApiWasmSourceVideoPreview(
+  dir: dir,
+  selection: selection,
+  bookUrl: bookUrl,
+  choiceId: choiceId,
+);
+
+Future<VideoTimeline> videoTimeline({required String ticket}) =>
+    RustLib.instance.api.crateApiVideoTimeline(ticket: ticket);
+
 /// Issue a local, temporary player URL for one reviewed media choice.
 Future<String> wasmSourcePlayVideo({
   required String dir,
   required WasmSourceSelection selection,
   required String bookUrl,
   required String choiceId,
+  required String approvedHost,
   required bool consent,
 }) => RustLib.instance.api.crateApiWasmSourcePlayVideo(
   dir: dir,
   selection: selection,
   bookUrl: bookUrl,
   choiceId: choiceId,
+  approvedHost: approvedHost,
   consent: consent,
 );
 
@@ -1093,8 +2232,54 @@ Future<List<VideoCue>> videoSourceSubtitles({
 );
 
 /// Revoke a playback URL. Safe to repeat during player teardown.
+/// Native-only handoff. A remote browser must never start a connection
+/// to the server's LAN or learn a second playback capability.
+Future<String> videoExternal({
+  required String ticket,
+  required int positionMs,
+  required bool approved,
+}) => RustLib.instance.api.crateApiVideoExternal(
+  ticket: ticket,
+  positionMs: positionMs,
+  approved: approved,
+);
+
+Future<String> videoCast({
+  required String ticket,
+  required String deviceUrl,
+  required int positionMs,
+  required bool approved,
+}) => RustLib.instance.api.crateApiVideoCast(
+  ticket: ticket,
+  deviceUrl: deviceUrl,
+  positionMs: positionMs,
+  approved: approved,
+);
+
+Future<void> videoDestinationControl({
+  required String handle,
+  required String action,
+  required int positionMs,
+}) => RustLib.instance.api.crateApiVideoDestinationControl(
+  handle: handle,
+  action: action,
+  positionMs: positionMs,
+);
+
+Future<void> videoDestinationRevoke({required String handle}) =>
+    RustLib.instance.api.crateApiVideoDestinationRevoke(handle: handle);
+
 Future<void> closeVideo({required String ticket}) =>
     RustLib.instance.api.crateApiCloseVideo(ticket: ticket);
+
+/// Extended projection. The older function keeps returning select menus only.
+Future<List<WasmFilterField>> wasmSourceFilterFields({
+  required String dir,
+  required WasmSourceSelection selection,
+}) => RustLib.instance.api.crateApiWasmSourceFilterFields(
+  dir: dir,
+  selection: selection,
+);
 
 /// Discover guest-owned choices without granting network or account access.
 Future<List<WasmSourceFilter>> wasmSourceFilters({
@@ -2014,6 +3199,26 @@ Future<ReaderFontInfo> readerFontDownload({
   db: db,
   family: family,
   variant: variant,
+);
+
+Future<ReaderFontInfo?> readerFontDownloadRequest({
+  required String db,
+  required String family,
+  required String variant,
+  required String operationId,
+}) => RustLib.instance.api.crateApiReaderFontDownloadRequest(
+  db: db,
+  family: family,
+  variant: variant,
+  operationId: operationId,
+);
+
+Future<void> readerFontDownloadCancel({
+  required String db,
+  required String operationId,
+}) => RustLib.instance.api.crateApiReaderFontDownloadCancel(
+  db: db,
+  operationId: operationId,
 );
 
 Future<void> readerFontFavorite({

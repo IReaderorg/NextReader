@@ -10,9 +10,24 @@ use std::sync::atomic::Ordering;
 const STORAGE: &str = "source.unavailable";
 const SCALE: u32 = 1_000_000;
 
-pub(in crate::data) const SCHEMA: &str = "
-CREATE TABLE illustrated_positions(
-    book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+// The two kinds of owner can have identical integer IDs. Pick a full set of
+// statements at the API boundary, never by inspecting an ID or a supplied URL.
+pub(in crate::data) struct Ledger {
+    schema: &'static str,
+    owner: &'static str,
+    positions: &'static str,
+    revision: &'static str,
+    store: &'static str,
+    count: &'static str,
+    remove: &'static str,
+}
+
+macro_rules! ledger {
+    ($table:literal, $parent:literal, $owner:literal) => {
+        Ledger {
+            schema: concat!("
+CREATE TABLE ", $table, "(
+    book_id INTEGER NOT NULL REFERENCES ", $parent, "(id) ON DELETE CASCADE,
     work_key BLOB NOT NULL CHECK(length(work_key)=32),
     slot TEXT NOT NULL,
     chapter_key TEXT NOT NULL CHECK(length(chapter_key)=64),
@@ -22,13 +37,38 @@ CREATE TABLE illustrated_positions(
     revision INTEGER NOT NULL CHECK(revision BETWEEN 1 AND 4294967295),
     PRIMARY KEY(book_id,work_key,slot),
     CHECK(slot='' OR slot=chapter_key)
-) WITHOUT ROWID;";
+) WITHOUT ROWID;"),
+            owner: concat!($owner, " WHERE source_id=?1 AND book_url=?2"),
+            positions: concat!(
+                "SELECT slot,chapter_key,page_key,page,[offset],revision FROM ", $table,
+                " WHERE book_id=?1 AND work_key=?2 ORDER BY slot LIMIT ?3"
+            ),
+            revision: concat!(
+                "SELECT revision FROM ", $table, " WHERE book_id=?1 AND work_key=?2 AND slot=''"
+            ),
+            store: concat!("INSERT INTO ", $table, "
+             (book_id,work_key,slot,chapter_key,page_key,page,[offset],revision)
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8)
+             ON CONFLICT(book_id,work_key,slot) DO UPDATE SET
+               chapter_key=excluded.chapter_key,page_key=excluded.page_key,page=excluded.page,
+               [offset]=excluded.[offset],revision=excluded.revision"),
+            count: concat!("SELECT COUNT(*) FROM ", $table, " WHERE book_id=?1 AND work_key=?2"),
+            remove: concat!("DELETE FROM ", $table, " WHERE book_id=?1 AND work_key=?2 AND slot=?3"),
+        }
+    };
+}
 
-fn linked(
-    conn: &Connection, source_id: &str, book_url: &str, expected: Option<u32>,
+pub(in crate::data) const LINKED: Ledger = ledger!("illustrated_positions", "books", "SELECT book_id FROM linked_books");
+pub(in crate::data) const MEDIA: Ledger = ledger!("media_illustrated_positions", "saved_media", "SELECT id FROM saved_media");
+
+pub(in crate::data) const SCHEMA: &str = LINKED.schema;
+pub(in crate::data) const MEDIA_SCHEMA: &str = MEDIA.schema;
+
+fn owner(
+    ledger: &Ledger, conn: &Connection, source_id: &str, book_url: &str, expected: Option<u32>,
 ) -> Result<Option<u32>, String> {
     let book_id: Option<u32> = conn.query_row(
-        "SELECT book_id FROM linked_books WHERE source_id=?1 AND book_url=?2",
+        ledger.owner,
         params![source_id, book_url], |row| row.get(0),
     ).optional().map_err(|_| STORAGE)?;
     Ok(book_id.filter(|id| expected.is_none_or(|value| *id == value)))
@@ -41,22 +81,47 @@ fn valid_key(key: &str) -> bool {
 pub fn load(
     db: &str, dir: &str, selection: &WasmSourceSelection, book_url: &str, book_id: Option<u32>,
 ) -> Result<Option<IllustratedProgress>, String> {
+    load_positions(&LINKED, db, dir, selection, book_url, book_id)
+}
+
+/// Here book_id is the saved_media row ID, even when a linked book also exists.
+pub fn load_media(
+    db: &str, dir: &str, selection: &WasmSourceSelection, book_url: &str,
+) -> Result<Option<IllustratedProgress>, String> {
+    load_positions(&MEDIA, db, dir, selection, book_url, None)
+}
+
+fn load_positions(
+    ledger: &Ledger, db: &str, dir: &str, selection: &WasmSourceSelection,
+    book_url: &str, book_id: Option<u32>,
+) -> Result<Option<IllustratedProgress>, String> {
     check_selection(selection, book_url)?;
     let grant = Grant::authority(dir, selection)?;
     work_key(book_url, &grant.policy.approved_origins).map_err(|_| DENIED)?;
     let mut library = SqliteLibrary::open(db).map_err(|_| STORAGE)?;
     let tx = library.connection().transaction().map_err(|_| STORAGE)?;
-    let Some(book_id) = linked(&tx, &selection.source_id, book_url, book_id)? else {
+    let Some(book_id) = owner(ledger, &tx, &selection.source_id, book_url, book_id)? else {
         return Ok(None);
     };
     let work = linked_digest(&grant.source_id, book_url);
+    let state = positions_in(ledger, &tx, book_id, &work)?;
+    drop(tx);
+    grant.current()?;
+    Ok(Some(state))
+}
+
+pub(in crate::data) fn valid_position(position: &IllustratedPosition) -> bool {
+    valid_key(&position.chapter_key) && valid_key(&position.page_key)
+        && (position.page as usize) < MAX_PAGES && position.offset <= SCALE
+}
+
+pub(in crate::data) fn positions_in(
+    ledger: &Ledger, conn: &Connection, book_id: u32, work: &[u8; 32],
+) -> Result<IllustratedProgress, String> {
     let mut state = IllustratedProgress {
         book_id, revision: 0, resume: None, bookmarks: Vec::new(),
     };
-    let mut stmt = tx.prepare_cached(
-        "SELECT slot,chapter_key,page_key,page,[offset],revision
-         FROM illustrated_positions WHERE book_id=?1 AND work_key=?2 ORDER BY slot LIMIT ?3",
-    ).map_err(|_| STORAGE)?;
+    let mut stmt = conn.prepare_cached(ledger.positions).map_err(|_| STORAGE)?;
     let rows = stmt.query_map(params![book_id, &work[..], MAX_CHAPTERS + 2], |row| {
         let position = IllustratedPosition {
             chapter_key: row.get(1)?, page_key: row.get(2)?, page: row.get(3)?, offset: row.get(4)?,
@@ -65,9 +130,7 @@ pub fn load(
     }).map_err(|_| STORAGE)?;
     for row in rows {
         let (slot, position, revision) = row.map_err(|_| STORAGE)?;
-        if revision == 0 || !valid_key(&position.chapter_key) || !valid_key(&position.page_key)
-            || position.page as usize >= MAX_PAGES || position.offset > SCALE
-        {
+        if revision == 0 || !valid_position(&position) {
             return Err(STORAGE.into());
         }
         if slot.is_empty() {
@@ -81,14 +144,72 @@ pub fn load(
             return Err(STORAGE.into());
         }
     }
-    drop(stmt);
-    drop(tx);
-    grant.current()?;
-    Ok(Some(state))
+    Ok(state)
+}
+
+pub(in crate::data) const MAX_BOOKMARKS: usize = MAX_CHAPTERS;
+
+/// Positions are ordered as resume followed by one mark per chapter. The
+/// destination owns its revision and any existing local choices. Inserting a
+/// missing bookmark advances the resume row's revision, just like a local edit.
+pub(in crate::data) fn restore_positions(
+    ledger: &Ledger,
+    conn: &Connection,
+    id: Option<u32>,
+    work: &[u8; 32],
+    positions: &[IllustratedPosition],
+    apply: bool,
+) -> Result<(bool, usize), String> {
+    let Some((resume, marks)) = positions.split_first() else {
+        return Ok((false, 0));
+    };
+    let Some(id) = id else {
+        // A preview of a new owner has no destination row yet.
+        if apply { return Err(STORAGE.into()); }
+        return Ok((true, marks.len()));
+    };
+    let state = positions_in(ledger, conn, id, work)?;
+    let local: std::collections::HashSet<_> = state.bookmarks.iter()
+        .map(|p| p.chapter_key.as_str()).collect();
+    let missing: Vec<_> = marks.iter()
+        .filter(|p| !local.contains(p.chapter_key.as_str())).collect();
+    if missing.len() + local.len() > MAX_BOOKMARKS { return Err(LIMIT.into()); }
+    let add_resume = state.resume.is_none();
+    if !add_resume && missing.is_empty() { return Ok((false, 0)); }
+    let revision = state.revision.checked_add(1).ok_or(LIMIT)?;
+    if apply {
+        let mut statement = conn.prepare_cached(ledger.store).map_err(|_| STORAGE)?;
+        let mut put = |slot: &str, position: &IllustratedPosition| -> Result<(), String> {
+            statement.execute(params![
+                id, &work[..], slot, &position.chapter_key, &position.page_key,
+                position.page, position.offset, revision,
+            ]).map_err(|_| STORAGE)?;
+            Ok(())
+        };
+        put("", state.resume.as_ref().unwrap_or(resume))?;
+        for mark in &missing {
+            put(&mark.chapter_key, mark)?;
+        }
+    }
+    Ok((add_resume, missing.len()))
 }
 
 pub fn save(
     db: &str, dir: &str, selection: &WasmSourceSelection, book_url: &str, edit: &IllustratedEdit,
+) -> Result<u32, String> {
+    save_position(&LINKED, db, dir, selection, book_url, edit)
+}
+
+/// The edit must refer to the same saved_media row returned by load_media.
+pub fn save_media(
+    db: &str, dir: &str, selection: &WasmSourceSelection, book_url: &str, edit: &IllustratedEdit,
+) -> Result<u32, String> {
+    save_position(&MEDIA, db, dir, selection, book_url, edit)
+}
+
+fn save_position(
+    ledger: &Ledger, db: &str, dir: &str, selection: &WasmSourceSelection,
+    book_url: &str, edit: &IllustratedEdit,
 ) -> Result<u32, String> {
     if edit.offset > SCALE || !matches!(edit.action.as_str(), "resume" | "bookmark" | "remove") {
         return Err(INVALID.into());
@@ -103,11 +224,11 @@ pub fn save(
     let mut library = SqliteLibrary::open(db).map_err(|_| STORAGE)?;
     let tx = library.connection().transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|_| STORAGE)?;
-    let book_id = linked(&tx, &session.grant.source_id, book_url, Some(edit.book_id))?
+    let book_id = owner(ledger, &tx, &session.grant.source_id, book_url, Some(edit.book_id))?
         .ok_or(STALE)?;
     let work = linked_digest(&session.grant.source_id, book_url);
     let previous: u32 = tx.query_row(
-        "SELECT revision FROM illustrated_positions WHERE book_id=?1 AND work_key=?2 AND slot=''",
+        ledger.revision,
         params![book_id, &work[..]], |row| row.get(0),
     ).optional().map_err(|_| STORAGE)?.unwrap_or(0);
     if previous != edit.revision {
@@ -116,12 +237,7 @@ pub fn save(
     let revision = previous.checked_add(1).ok_or(LIMIT)?;
     let store = |slot: &str| {
         tx.execute(
-            "INSERT INTO illustrated_positions
-             (book_id,work_key,slot,chapter_key,page_key,page,[offset],revision)
-             VALUES(?1,?2,?3,?4,?5,?6,?7,?8)
-             ON CONFLICT(book_id,work_key,slot) DO UPDATE SET
-               chapter_key=excluded.chapter_key,page_key=excluded.page_key,page=excluded.page,
-               [offset]=excluded.[offset],revision=excluded.revision",
+            ledger.store,
             params![book_id, &work[..], slot, &edit.chapter_key, &page.key, page.ordinal,
                 edit.offset, revision],
         ).map_err(|_| STORAGE)
@@ -131,7 +247,7 @@ pub fn save(
         "bookmark" => {
             store(&edit.chapter_key)?;
             let count: usize = tx.query_row(
-                "SELECT COUNT(*) FROM illustrated_positions WHERE book_id=?1 AND work_key=?2",
+                ledger.count,
                 params![book_id, &work[..]], |row| row.get(0),
             ).map_err(|_| STORAGE)?;
             if count > MAX_CHAPTERS + 1 {
@@ -140,7 +256,7 @@ pub fn save(
         }
         "remove" => {
             let removed = tx.execute(
-                "DELETE FROM illustrated_positions WHERE book_id=?1 AND work_key=?2 AND slot=?3",
+                ledger.remove,
                 params![book_id, &work[..], &edit.chapter_key],
             ).map_err(|_| STORAGE)?;
             if removed != 1 {

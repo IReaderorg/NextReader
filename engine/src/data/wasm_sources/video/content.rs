@@ -12,7 +12,13 @@ use nextreader_source_sdk::media::{Subtitle, VideoChoice};
 use std::collections::HashSet;
 use url::{Position, Url};
 
-type Selected = (VideoChoice, VideoQuality, VideoTimeline, Option<super::storyboard::Storyboard>);
+pub(super) struct Selected {
+    pub choice: VideoChoice,
+    pub quality: VideoQuality,
+    pub timeline: VideoTimeline,
+    pub storyboard: Option<super::storyboard::Storyboard>,
+    pub subtitle_expiry: Vec<Option<u64>>,
+}
 const MAX_EPISODES: usize = 512;
 const MAX_CHOICES: usize = 1024;
 
@@ -45,23 +51,47 @@ fn timeline(segment: &Segment) -> Result<VideoTimeline, String> {
     Ok(result)
 }
 
-fn subtitles(segment: &Segment, origin: &Url) -> Vec<Subtitle> {
+struct Caption {
+    track: Subtitle,
+    expires_at: Option<u64>,
+    downloadable: bool,
+}
+
+fn subtitles(segment: &Segment, origin: &Url, owner: Option<&Segment>) -> Vec<Caption> {
     segment.tracks.iter().filter_map(|track| {
         if track.kind != "subtitle" { return None; }
         let value = track.url.as_ref()?;
         let url = validate_public_https_url(value).ok()?;
-        (url.origin() == origin.origin()
-            && matches!(extension(&url).as_str(), "vtt" | "srt" | "ass" | "ssa"))
-            .then(|| Subtitle {
+        if url.origin() != origin.origin()
+            || !matches!(extension(&url).as_str(), "vtt" | "srt" | "ass" | "ssa")
+        {
+            return None;
+        }
+        let original = owner.and_then(|source| source.tracks.iter().find(|it| {
+            it.kind == "subtitle" && it.key == track.key && it.language == track.language
+        }));
+        let expires_at = track.expires_at.into_iter().chain(original.and_then(|it| it.expires_at)).min();
+        if expires_at.is_some_and(|until| {
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+                .map_or(true, |now| now.as_secs() >= until)
+        }) {
+            return None;
+        }
+        Some(Caption {
+            track: Subtitle {
                 language: track.language.clone().unwrap_or_else(|| track.label.clone()),
                 url: value.clone(),
-            })
+            },
+            expires_at,
+            // A resolver cannot silently upgrade a streaming-only permission.
+            downloadable: track.download && (owner.is_none() || original.is_some_and(|it| it.download)),
+        })
     }).collect()
 }
 
 fn describe(
     id: String,
-    segment: &Segment,
+    captions: &[Caption],
     track: &Track,
     url: Option<&Url>,
     guide: Option<&Guide>,
@@ -75,8 +105,11 @@ fn describe(
         format: format.map(String::from),
         label: track.label.clone(),
         host: url.map(|u| u[Position::BeforeHost..Position::AfterPort].to_owned()).unwrap_or_default(),
-        subtitles: url.map(|u| subtitles(segment, u).into_iter().map(|s| s.language).collect())
-            .unwrap_or_default(),
+        subtitles: captions.iter().map(|c| c.track.language.clone()).collect(),
+        subtitle_downloads: captions.iter().enumerate()
+            .filter(|(_, c)| c.downloadable)
+            .map(|(index, _)| index as u32)
+            .collect(),
         expires_at: track.expires_at.and_then(|v| i64::try_from(v).ok()),
         server: track.server.clone(),
         language: track.language.clone(),
@@ -96,6 +129,9 @@ fn describe(
     if let Some(guide) = guide {
         guide.restrict(&mut quality)?;
     }
+    if !quality.download_allowed || quality.adaptive {
+        quality.subtitle_downloads.clear();
+    }
     Ok(quality)
 }
 
@@ -104,17 +140,23 @@ fn playable(
     segment: &Segment,
     track: &Track,
     guide: Option<&Guide>,
+    owner: Option<&Segment>,
 ) -> Result<Selected, String> {
     let url = direct(track)?.ok_or(UNSUPPORTED)?;
+    let captions = subtitles(segment, &url, owner);
+    let quality = describe(id, &captions, track, Some(&url), guide)?;
+    let subtitle_expiry = captions.iter().map(|c| c.expires_at).collect();
     let mut choice = VideoChoice {
         quality: track.label.clone(),
         url: url.as_str().to_owned(),
         expires_at: track.expires_at,
-        subtitles: subtitles(segment, &url),
+        subtitles: captions.into_iter().map(|c| c.track).collect(),
     };
-    let quality = describe(id, segment, track, Some(&url), guide)?;
     broadcast::apply(&mut choice, &quality)?;
-    Ok((choice, quality, timeline(segment)?, super::storyboard::select(segment, track)))
+    Ok(Selected {
+        choice, quality, timeline: timeline(segment)?, subtitle_expiry,
+        storyboard: super::storyboard::select(segment, track),
+    })
 }
 
 pub(super) struct Query<'a> {
@@ -132,8 +174,17 @@ pub(super) struct Query<'a> {
 
 type Picked = (Selected, Option<Grant>);
 
+/// The original work owns progress and any separately declared subtitle
+/// tracks, including when a different provider resolves the video bytes.
+pub(super) struct Episode {
+    pub progress: String,
+    pub part_key: String,
+    pub segment_key: String,
+}
+
 fn restrict(quality: &mut VideoQuality, original: &VideoQuality) -> Result<(), String> {
     quality.download_allowed &= original.download_allowed;
+    if !quality.download_allowed { quality.subtitle_downloads.clear(); }
     quality.cast_allowed &= original.cast_allowed;
     quality.seekable &= original.seekable;
     quality.expires_at = quality.expires_at.into_iter().chain(original.expires_at).min();
@@ -144,6 +195,7 @@ fn extracted(
     owner: &Grant,
     extractor: Extraction,
     entry: &VideoQuality,
+    original: &Segment,
     reviewed: Option<&Guide>,
     selected: &str,
     mut previews: Option<(u32, &mut VideoQualityPage)>,
@@ -194,15 +246,16 @@ fn extracted(
                         let Some(url) = direct(track).ok().flatten() else { continue };
                         if let Some((_, out)) = &mut previews {
                             if out.choices.len() >= 128 { return Err(LIMIT.into()); }
-                            let mut value = describe(id.clone(), segment, track, Some(&url), guide.as_ref())?;
+                            let captions = subtitles(segment, &url, Some(original));
+                            let mut value = describe(id.clone(), &captions, track, Some(&url), guide.as_ref())?;
                             restrict(&mut value, entry)?;
                             out.choices.push(value);
                         }
                         if first.is_none() {
-                            let (mut choice, mut quality, info, preview) = playable(id, segment, track, guide.as_ref())?;
-                            restrict(&mut quality, entry)?;
-                            broadcast::apply(&mut choice, &quality)?;
-                            first = Some((choice, quality, info, preview));
+                            let mut value = playable(id, segment, track, guide.as_ref(), Some(original))?;
+                            restrict(&mut value.quality, entry)?;
+                            broadcast::apply(&mut value.choice, &value.quality)?;
+                            first = Some(value);
                         }
                     }
                 }
@@ -224,7 +277,7 @@ fn extracted(
     Err(STALE.into())
 }
 
-pub(super) fn resolve(query: Query<'_>) -> Result<(Vec<VideoEpisode>, Option<Picked>), String> {
+pub(super) fn resolve(query: Query<'_>) -> Result<(Vec<VideoEpisode>, Option<(Picked, Episode)>), String> {
     let Query { dir, grant, wasm, ctx, key, selected, mut previews, metadata_only, network, lookup } = query;
     let runtime = host().for_source(&grant.source_id)?;
     let mut query = Request {
@@ -238,6 +291,7 @@ pub(super) fn resolve(query: Query<'_>) -> Result<(Vec<VideoEpisode>, Option<Pic
     let mut seen_pages = HashSet::new();
     let mut count = 0;
     let mut picked = None;
+    let mut progress = None;
     for _ in 0..4 {
         let response = runtime.content(wasm, &query, ctx)?;
         let work = response.work;
@@ -271,9 +325,17 @@ pub(super) fn resolve(query: Query<'_>) -> Result<(Vec<VideoEpisode>, Option<Pic
                         &track.label, &track.language, &track.edition, &track.server,
                     );
                     let id = broadcast::selection(&binding, guide.as_ref(), track)?;
-                    let entry = describe(id.clone(), segment, track, url.as_ref(), guide.as_ref())?;
+                    let captions = url.as_ref().map(|u| subtitles(segment, u, None)).unwrap_or_default();
+                    let entry = describe(id.clone(), &captions, track, url.as_ref(), guide.as_ref())?;
                     if let Some(target) = selected.filter(|s| s.starts_with(&id)) {
                         if picked.is_some() { return Err(INVALID.into()); }
+                        progress = Some(Episode {
+                            progress: super::position_key(
+                                &grant.source_id, &work.key, &part.key, &segment.key, &track.kind,
+                            )?,
+                            part_key: part.key.clone(),
+                            segment_key: segment.key.clone(),
+                        });
                         // A deferred locator cannot be handed off. Retain the
                         // original source's upper bound for a reviewed direct
                         // result, separately from the visible placeholder.
@@ -281,13 +343,13 @@ pub(super) fn resolve(query: Query<'_>) -> Result<(Vec<VideoEpisode>, Option<Pic
                         rights.cast_allowed = track.cast && !track.adaptive;
                         if url.is_some() {
                             if target != id { return Err(STALE.into()); }
-                            picked = Some((playable(id, segment, track, guide.as_ref())?, None));
+                            picked = Some((playable(id, segment, track, guide.as_ref(), None)?, None));
                         } else if let Some(extractor) = Extraction::from_reference(
                             dir, grant, track.deferred_key.as_deref(),
                         )? {
                             if !lookup.inspect(grant, &extractor.grant, &id, extractor.network)? {
                                 picked = Some(extracted(
-                                    grant, extractor, &rights, guide.as_ref(), target, previews.take(), lookup,
+                                    grant, extractor, &rights, segment, guide.as_ref(), target, previews.take(), lookup,
                                 )?);
                             }
                         } else {
@@ -322,13 +384,13 @@ pub(super) fn resolve(query: Query<'_>) -> Result<(Vec<VideoEpisode>, Option<Pic
                                     && it.language == track.language && it.edition == track.edition
                                     && it.server == track.server && it.label == track.label
                             }).ok_or(STALE)?;
-                            let (mut choice, mut quality, info, preview) = playable(
-                                id, resolved_segment, actual, resolved_guide.as_ref(),
+                            let mut value = playable(
+                                id, resolved_segment, actual, resolved_guide.as_ref(), Some(segment),
                             )?;
                             // A successful resolve cannot add playback destinations.
-                            restrict(&mut quality, &rights)?;
-                            broadcast::apply(&mut choice, &quality)?;
-                            picked = Some(((choice, quality, info, preview), None));
+                            restrict(&mut value.quality, &rights)?;
+                            broadcast::apply(&mut value.choice, &value.quality)?;
+                            picked = Some((value, None));
                         }
                     }
                     choices.push(entry);
@@ -355,7 +417,7 @@ pub(super) fn resolve(query: Query<'_>) -> Result<(Vec<VideoEpisode>, Option<Pic
             });
         }
         let Some(next) = response.next_cursor else {
-            return Ok((episodes, picked));
+            return Ok((episodes, picked.zip(progress)));
         };
         if !seen_pages.insert(next.clone()) { return Err(INVALID.into()); }
         query.cursor = Some(next);

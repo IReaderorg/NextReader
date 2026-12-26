@@ -117,6 +117,41 @@ fn plan(pages: Vec<WasmChapterPageContent>) -> Result<(String, Vec<Reference>), 
     Ok((text, images))
 }
 
+#[cfg(feature = "cli-dev")]
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChapterImagePlacement {
+    sequence: u32,
+    text_offset: u32,
+    alt: Option<String>,
+}
+
+/// Stop before asset resolution. Check the same page structure, body and
+/// source origins without exposing signed image locations or opening sockets.
+#[cfg(feature = "cli-dev")]
+pub fn reader_chapter(
+    pages: Vec<nextreader_source_sdk::protocol::ChapterPageContent>,
+    policy: &super::NetworkPolicy,
+) -> Result<(String, Vec<ChapterImagePlacement>), String> {
+    let (text, references) = plan(super::chapter_pages(pages)).map_err(|error| match error {
+        Failure::Limit => "source.limit",
+        _ => "source.invalid_response",
+    })?;
+    if !text.is_empty() {
+        crate::domain::linked::validate_text(&text).map_err(|_| "source.invalid_response")?;
+    }
+    let mut images = Vec::with_capacity(references.len());
+    for image in references {
+        policy.validate_cached_response(&image.url, "").map_err(|_| "source.permission")?;
+        images.push(ChapterImagePlacement {
+            sequence: image.sequence,
+            text_offset: image.text_offset,
+            alt: image.alt,
+        });
+    }
+    Ok((text, images))
+}
+
 impl Access<'_> {
     fn active(&self) -> Result<(), Failure> {
         if (self.current)() {

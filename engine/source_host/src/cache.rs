@@ -1,3 +1,5 @@
+mod pagination;
+pub use pagination::Continuations;
 use crate::cookies::CookieJar;
 use nextreader_source_sdk::protocol::{HostHttpRequest, HostHttpResponse};
 use serde::{Deserialize, Serialize};
@@ -34,6 +36,8 @@ impl CachedHttpEntry {
 /// listings, book details, TOCs, and WebView-verified pages survive restarts.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct HttpCache {
+    #[serde(skip)]
+    pub continuations: Continuations,
     // Live guard for a context recovered from an installation. Never accept
     // this identity from a cache file or expose it to the guest.
     #[serde(skip)]
@@ -61,6 +65,7 @@ impl HttpCache {
 
     pub fn clear(&mut self) {
         self.entries.clear();
+        self.continuations = Continuations::default();
     }
 
     pub(crate) fn owner(&self) -> Option<(&str, &str)> {

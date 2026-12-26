@@ -7,7 +7,9 @@ use std::fs::{self, File, Metadata};
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
+
+mod build_watch;
 
 const ROOT: &str = "run this command from the root of a trusted nextreader-sources checkout";
 const TEMPLATE: &str = "missing or incompatible source template in tools/templates";
@@ -175,13 +177,11 @@ pub(super) fn build(options: &Options<'_>) -> Result<()> {
     {
         return Err("provide a Cargo package name from this source workspace");
     }
-    let mut paths = vec!["Cargo.toml", "Cargo.lock", "sdk", "templates", "sources"];
     let cases = options.get("--cases");
     if cases.is_none() && ["--source", "--case", "--trace"].iter().any(|flag| options.get(flag).is_some()) {
         return Err("build requires --cases FILE for replay options");
     }
-    paths.extend(cases);
-    watch(&paths, options.get("--watch").is_some(), || {
+    let compile = || {
         let mut cargo = Command::new("cargo").args([
             "build", "--locked", "--offline", "--release", "--target", "wasm32-unknown-unknown",
             "--package", package, "--message-format=json-render-diagnostics",
@@ -205,7 +205,12 @@ pub(super) fn build(options: &Options<'_>) -> Result<()> {
             super::replay::run(&bytes, options, true)?;
         }
         Ok(())
-    })
+    };
+    if options.get("--watch").is_some() {
+        build_watch::run(package, cases, compile)
+    } else {
+        compile()
+    }
 }
 
 // Cargo's artifact respects both an explicit target directory and workspace
@@ -240,7 +245,27 @@ fn built_module(mut stream: impl BufRead, package: &str) -> Result<Option<String
     }
 }
 
-type Snapshot = BTreeMap<PathBuf, (SystemTime, u64)>;
+// A replace-on-save editor can preserve both the byte length and mtime.
+// File identity catches replacements without hashing the tree on every tick.
+type Snapshot = BTreeMap<PathBuf, (SystemTime, u64, u64)>;
+
+fn identity(info: &Metadata) -> u64 {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        info.ino()
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        info.creation_time()
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = info;
+        0
+    }
+}
 
 fn collect(path: &Path, depth: u8, budget: &mut usize, output: &mut Snapshot) -> Result<()> {
     let problem = "cannot watch this input. Use local files and a smaller workspace";
@@ -251,11 +276,11 @@ fn collect(path: &Path, depth: u8, budget: &mut usize, output: &mut Snapshot) ->
         Err(_) => return Err(problem),
     };
     if linked(&info) {
-        return if depth == 0 { Err(problem) } else { Ok(()) };
+        return Err(problem);
     }
     if info.is_file() {
         if depth == 0 || matches!(path.extension().and_then(|s| s.to_str()), Some("rs" | "toml" | "lock")) {
-            output.insert(path.to_owned(), (info.modified().map_err(|_| problem)?, info.len()));
+            output.insert(path.to_owned(), (info.modified().map_err(|_| problem)?, info.len(), identity(&info)));
         }
     } else if info.is_dir() {
         if depth >= 16 {
@@ -289,17 +314,29 @@ pub(super) fn watch(paths: &[&str], enabled: bool, action: impl Fn() -> Result<(
         if let Err(message) = action() {
             eprintln!("error: {message}");
         }
-        // Wait for a complete write, including atomic replacement of a WASM file.
-        let mut changed = false;
-        loop {
-            std::thread::sleep(Duration::from_millis(450));
-            let files = snapshot()?;
-            if files != previous {
-                previous = files;
-                changed = true;
-            } else if changed {
-                break;
-            }
+        previous = settled(&previous, snapshot, None)?;
+    }
+}
+
+// Keep the pre-build snapshot so edits made while Cargo runs are not lost.
+// Wait for one quiet tick after a write, including atomic file replacement.
+fn settled(
+    previous: &Snapshot,
+    snapshot: impl Fn() -> Result<Snapshot>,
+    retry: Option<Duration>,
+) -> Result<Snapshot> {
+    let start = Instant::now();
+    let mut candidate = None;
+    loop {
+        std::thread::sleep(Duration::from_millis(450));
+        let files = snapshot()?;
+        if candidate.as_ref() == Some(&files) {
+            return Ok(files);
+        }
+        if candidate.is_some() || &files != previous {
+            candidate = Some(files);
+        } else if retry.is_some_and(|delay| start.elapsed() >= delay) {
+            return Ok(files);
         }
     }
 }

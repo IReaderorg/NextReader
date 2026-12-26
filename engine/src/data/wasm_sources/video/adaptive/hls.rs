@@ -1,6 +1,9 @@
 //! Rebuild HLS from understood tags only. No comments, remote locations,
 //! key references, embedded metadata or provider-supplied names are emitted.
+mod captions;
 mod media;
+
+pub(super) use captions::{Caption, caption_cues};
 
 use super::{
     Build, DENIED, HLS_MIME, INVALID, Info, Kind, LIMIT, MAX_DEPTH, MAX_FILES, MAX_TRACKS, Output, STALE, Track,
@@ -108,9 +111,12 @@ fn group(value: &str) -> String {
     format!("g{}", &sha256_hex(value.as_bytes())[..16])
 }
 
-fn master(build: &Build<'_>, base: &Url, text: &str, audio: bool) -> Result<Vec<Rendition>, String> {
+fn master(
+    build: &Build<'_>, base: &Url, text: &str, audio: bool,
+) -> Result<(Vec<Rendition>, Vec<Caption>), String> {
     let mut pending = None;
     let mut choices = Vec::new();
+    let mut subtitles = captions::Renditions::default();
     for line in text.lines().skip(1).map(str::trim).filter(|s| !s.is_empty()) {
         let (tag, value) = line.split_once(':').unwrap_or((line, ""));
         match tag {
@@ -119,10 +125,21 @@ fn master(build: &Build<'_>, base: &Url, text: &str, audio: bool) -> Result<Vec<
                 let fields = hls_attributes(value).map_err(|_| INVALID)?;
                 let metadata = info(&fields)?;
                 if metadata.bandwidth.is_none() { return Err(INVALID.into()); }
+                subtitles.reference(&fields);
                 pending = Some((metadata, fields.get("AUDIO").map(|name| group(name))));
             }
             "#EXT-X-MEDIA" => {
-                let fields = hls_attributes(value).map_err(|_| INVALID)?;
+                let fields = match hls_attributes(value) {
+                    Ok(fields) => fields,
+                    Err(_) if value.split(',').any(|field| matches!(
+                        field.trim(), "TYPE=SUBTITLES" | "TYPE=\"SUBTITLES\""
+                    )) => continue,
+                    Err(_) => return Err(INVALID.into()),
+                };
+                if fields.get("TYPE") == Some(&"SUBTITLES") {
+                    subtitles.offer(build, base, &fields);
+                    continue;
+                }
                 if fields.get("TYPE") != Some(&"AUDIO") { continue; }
                 let Some(uri) = fields.get("URI") else { continue };
                 let url = build.resolve(base, uri)?;
@@ -145,7 +162,7 @@ fn master(build: &Build<'_>, base: &Url, text: &str, audio: bool) -> Result<Vec<
         if choices.len() > MAX_TRACKS { return Err(LIMIT.into()); }
     }
     if choices.is_empty() || pending.is_some() { return Err(INVALID.into()); }
-    Ok(choices)
+    Ok((choices, subtitles.finish()))
 }
 
 fn native_master(build: &mut Build<'_>, choices: &[Rendition], depth: u8) -> Result<Output, String> {
@@ -211,10 +228,12 @@ pub(super) fn render(
 ) -> Result<Output, String> {
     let master = validate(text)?;
     let choices = if master {
-        let choices = self::master(build, base, text, audio)?;
+        let (choices, captions) = self::master(build, base, text, audio)?;
+        if depth == 0 { build.captions = Some(captions); }
         if !mse { return native_master(build, &choices, depth); }
         choices
     } else {
+        if depth == 0 { build.captions = Some(Vec::new()); }
         let quality = &build.asset.quality;
         let info = Info {
             height: quality.resolution,

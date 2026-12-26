@@ -272,6 +272,423 @@ class MigrationRow {
           reason == other.reason;
 }
 
+/// Review the entire proposed set, including removals and preference swaps.
+class ProviderDraft {
+  final int bookId;
+  final int revision;
+  final List<ProviderEdition> editions;
+
+  const ProviderDraft({
+    required this.bookId,
+    required this.revision,
+    required this.editions,
+  });
+
+  @override
+  int get hashCode => bookId.hashCode ^ revision.hashCode ^ editions.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProviderDraft &&
+          runtimeType == other.runtimeType &&
+          bookId == other.bookId &&
+          revision == other.revision &&
+          editions == other.editions;
+}
+
+/// One optional edition. It points at a local library row or an inert source
+/// identity. Neither this model nor the preferred flag activates a source.
+class ProviderEdition {
+  /// Leave empty when adding. Keep this key when a provider moves domains.
+  final String key;
+  final String kind;
+  final String title;
+  final String language;
+  final String translationGroup;
+  final bool preferred;
+  final String? sourceId;
+  final String? bookUrl;
+  final int? localBookId;
+  final List<String> aliases;
+  final List<ProviderExternalId> externalIds;
+
+  const ProviderEdition({
+    required this.key,
+    required this.kind,
+    required this.title,
+    required this.language,
+    required this.translationGroup,
+    required this.preferred,
+    this.sourceId,
+    this.bookUrl,
+    this.localBookId,
+    required this.aliases,
+    required this.externalIds,
+  });
+
+  @override
+  int get hashCode =>
+      key.hashCode ^
+      kind.hashCode ^
+      title.hashCode ^
+      language.hashCode ^
+      translationGroup.hashCode ^
+      preferred.hashCode ^
+      sourceId.hashCode ^
+      bookUrl.hashCode ^
+      localBookId.hashCode ^
+      aliases.hashCode ^
+      externalIds.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProviderEdition &&
+          runtimeType == other.runtimeType &&
+          key == other.key &&
+          kind == other.kind &&
+          title == other.title &&
+          language == other.language &&
+          translationGroup == other.translationGroup &&
+          preferred == other.preferred &&
+          sourceId == other.sourceId &&
+          bookUrl == other.bookUrl &&
+          localBookId == other.localBookId &&
+          aliases == other.aliases &&
+          externalIds == other.externalIds;
+}
+
+class ProviderExternalId {
+  final String scheme;
+  final String value;
+
+  const ProviderExternalId({required this.scheme, required this.value});
+
+  @override
+  int get hashCode => scheme.hashCode ^ value.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProviderExternalId &&
+          runtimeType == other.runtimeType &&
+          scheme == other.scheme &&
+          value == other.value;
+}
+
+/// Inert suggestions from an installed module's offline work descriptor.
+/// No entry becomes a catalog link or receives access until reviewed.
+class ProviderIdentity {
+  final String kind;
+  final List<String> titles;
+  final String? language;
+  final String? alias;
+  final List<ProviderExternalId> externalIds;
+
+  const ProviderIdentity({
+    required this.kind,
+    required this.titles,
+    this.language,
+    this.alias,
+    required this.externalIds,
+  });
+
+  @override
+  int get hashCode =>
+      kind.hashCode ^
+      titles.hashCode ^
+      language.hashCode ^
+      alias.hashCode ^
+      externalIds.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProviderIdentity &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          titles == other.titles &&
+          language == other.language &&
+          alias == other.alias &&
+          externalIds == other.externalIds;
+}
+
+class ProviderMatch {
+  final int bookId;
+
+  /// Empty for a match to a library book without an explicit edition.
+  final String key;
+  final String kind;
+  final String title;
+
+  const ProviderMatch({
+    required this.bookId,
+    required this.key,
+    required this.kind,
+    required this.title,
+  });
+
+  @override
+  int get hashCode =>
+      bookId.hashCode ^ key.hashCode ^ kind.hashCode ^ title.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProviderMatch &&
+          runtimeType == other.runtimeType &&
+          bookId == other.bookId &&
+          key == other.key &&
+          kind == other.kind &&
+          title == other.title;
+}
+
+class ProviderOnlineApproval {
+  final String token;
+
+  /// One to eight distinct recipient ordinals from the reviewed page.
+  final Uint32List indices;
+  final bool consent;
+
+  const ProviderOnlineApproval({
+    required this.token,
+    required this.indices,
+    required this.consent,
+  });
+
+  @override
+  int get hashCode => token.hashCode ^ indices.hashCode ^ consent.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProviderOnlineApproval &&
+          runtimeType == other.runtimeType &&
+          token == other.token &&
+          indices == other.indices &&
+          consent == other.consent;
+}
+
+/// One page of missing chapters. Only labels cross the review boundary,
+/// never provider URLs or temporary source session credentials.
+class ProviderOnlinePlan {
+  final String providerTitle;
+  final String token;
+  final List<MigrationRow> rows;
+
+  /// Corresponding catalog title per row, empty if there is no mapping.
+  final List<String> targetTitles;
+
+  /// Full donor catalog size for explicit, zero-based manual assignments.
+  final int targetCount;
+  final int matched;
+  final int unmatched;
+  final int? nextStart;
+
+  const ProviderOnlinePlan({
+    required this.providerTitle,
+    required this.token,
+    required this.rows,
+    required this.targetTitles,
+    required this.targetCount,
+    required this.matched,
+    required this.unmatched,
+    this.nextStart,
+  });
+
+  @override
+  int get hashCode =>
+      providerTitle.hashCode ^
+      token.hashCode ^
+      rows.hashCode ^
+      targetTitles.hashCode ^
+      targetCount.hashCode ^
+      matched.hashCode ^
+      unmatched.hashCode ^
+      nextStart.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProviderOnlinePlan &&
+          runtimeType == other.runtimeType &&
+          providerTitle == other.providerTitle &&
+          token == other.token &&
+          rows == other.rows &&
+          targetTitles == other.targetTitles &&
+          targetCount == other.targetCount &&
+          matched == other.matched &&
+          unmatched == other.unmatched &&
+          nextStart == other.nextStart;
+}
+
+class ProviderRecoveryDraft {
+  final int bookId;
+  final String editionKey;
+
+  /// Inclusive library ordinal. Use the previous plan's nextStart.
+  final int start;
+  final List<MigrationChoice> choices;
+
+  const ProviderRecoveryDraft({
+    required this.bookId,
+    required this.editionKey,
+    required this.start,
+    required this.choices,
+  });
+
+  @override
+  int get hashCode =>
+      bookId.hashCode ^ editionKey.hashCode ^ start.hashCode ^ choices.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProviderRecoveryDraft &&
+          runtimeType == other.runtimeType &&
+          bookId == other.bookId &&
+          editionKey == other.editionKey &&
+          start == other.start &&
+          choices == other.choices;
+}
+
+class ProviderRecoveryPlan {
+  final int providerBookId;
+  final String providerTitle;
+  final String token;
+
+  /// Only missing local chapters. targetIndex addresses providerBookId.
+  final List<MigrationRow> rows;
+  final int matched;
+  final int unmatched;
+  final int? nextStart;
+
+  const ProviderRecoveryPlan({
+    required this.providerBookId,
+    required this.providerTitle,
+    required this.token,
+    required this.rows,
+    required this.matched,
+    required this.unmatched,
+    this.nextStart,
+  });
+
+  @override
+  int get hashCode =>
+      providerBookId.hashCode ^
+      providerTitle.hashCode ^
+      token.hashCode ^
+      rows.hashCode ^
+      matched.hashCode ^
+      unmatched.hashCode ^
+      nextStart.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProviderRecoveryPlan &&
+          runtimeType == other.runtimeType &&
+          providerBookId == other.providerBookId &&
+          providerTitle == other.providerTitle &&
+          token == other.token &&
+          rows == other.rows &&
+          matched == other.matched &&
+          unmatched == other.unmatched &&
+          nextStart == other.nextStart;
+}
+
+class ProviderReview {
+  final String token;
+  final ProviderState state;
+  final List<ProviderMatch> matches;
+
+  const ProviderReview({
+    required this.token,
+    required this.state,
+    required this.matches,
+  });
+
+  @override
+  int get hashCode => token.hashCode ^ state.hashCode ^ matches.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProviderReview &&
+          runtimeType == other.runtimeType &&
+          token == other.token &&
+          state == other.state &&
+          matches == other.matches;
+}
+
+class ProviderState {
+  final int bookId;
+  final String workKey;
+  final int revision;
+  final List<ProviderEdition> editions;
+
+  const ProviderState({
+    required this.bookId,
+    required this.workKey,
+    required this.revision,
+    required this.editions,
+  });
+
+  @override
+  int get hashCode =>
+      bookId.hashCode ^
+      workKey.hashCode ^
+      revision.hashCode ^
+      editions.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProviderState &&
+          runtimeType == other.runtimeType &&
+          bookId == other.bookId &&
+          workKey == other.workKey &&
+          revision == other.revision &&
+          editions == other.editions;
+}
+
+/// Ordered, local-only navigation choices. No result grants network access.
+class ProviderTarget {
+  final String key;
+  final int? localBookId;
+  final bool active;
+  final bool ambiguous;
+  final bool canSwitch;
+
+  const ProviderTarget({
+    required this.key,
+    this.localBookId,
+    required this.active,
+    required this.ambiguous,
+    required this.canSwitch,
+  });
+
+  @override
+  int get hashCode =>
+      key.hashCode ^
+      localBookId.hashCode ^
+      active.hashCode ^
+      ambiguous.hashCode ^
+      canSwitch.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProviderTarget &&
+          runtimeType == other.runtimeType &&
+          key == other.key &&
+          localBookId == other.localBookId &&
+          active == other.active &&
+          ambiguous == other.ambiguous &&
+          canSwitch == other.canSwitch;
+}
+
 class RefreshResult {
   final BookSummary book;
 

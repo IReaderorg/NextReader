@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../domain/linked.dart';
+import '../domain/source_accounts.dart';
 import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -287,6 +288,42 @@ class WasmCookie {
           secure == other.secure;
 }
 
+/// Read-only ABI 1 schema. User-entered values stay in the current request.
+class WasmFilterField {
+  final String id;
+  final String label;
+  final String kind;
+  final List<String> options;
+  final bool? defaultToggle;
+
+  const WasmFilterField({
+    required this.id,
+    required this.label,
+    required this.kind,
+    required this.options,
+    this.defaultToggle,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      label.hashCode ^
+      kind.hashCode ^
+      options.hashCode ^
+      defaultToggle.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WasmFilterField &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          label == other.label &&
+          kind == other.kind &&
+          options == other.options &&
+          defaultToggle == other.defaultToggle;
+}
+
 class WasmFilterValue {
   final String id;
   final String value;
@@ -366,6 +403,25 @@ class WasmInstalledSource {
           coverOrigins == other.coverOrigins &&
           repositoryUrl == other.repositoryUrl &&
           description == other.description;
+}
+
+/// One offline suggestion, bound to the exact selected installation.
+class WasmLegacyMatch {
+  final WasmSourceSelection selection;
+  final String bookUrl;
+
+  const WasmLegacyMatch({required this.selection, required this.bookUrl});
+
+  @override
+  int get hashCode => selection.hashCode ^ bookUrl.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WasmLegacyMatch &&
+          runtimeType == other.runtimeType &&
+          selection == other.selection &&
+          bookUrl == other.bookUrl;
 }
 
 class WasmListing {
@@ -471,6 +527,205 @@ class WasmRepoIndex {
           repoVersion == other.repoVersion &&
           name == other.name &&
           sources == other.sources;
+}
+
+class WasmRequestAccess {
+  final String origin;
+  final bool canWrite;
+  final bool canUseCookies;
+  final bool canUseToken;
+  final SourceAccountInfo? account;
+  final bool canReadEvents;
+  final bool canReadSockets;
+  final bool sockets;
+  final bool events;
+  final bool writes;
+  final bool cookies;
+  final bool hasToken;
+
+  const WasmRequestAccess({
+    required this.origin,
+    required this.canWrite,
+    required this.canUseCookies,
+    required this.canUseToken,
+    this.account,
+    required this.canReadEvents,
+    required this.canReadSockets,
+    required this.sockets,
+    required this.events,
+    required this.writes,
+    required this.cookies,
+    required this.hasToken,
+  });
+
+  @override
+  int get hashCode =>
+      origin.hashCode ^
+      canWrite.hashCode ^
+      canUseCookies.hashCode ^
+      canUseToken.hashCode ^
+      account.hashCode ^
+      canReadEvents.hashCode ^
+      canReadSockets.hashCode ^
+      sockets.hashCode ^
+      events.hashCode ^
+      writes.hashCode ^
+      cookies.hashCode ^
+      hasToken.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WasmRequestAccess &&
+          runtimeType == other.runtimeType &&
+          origin == other.origin &&
+          canWrite == other.canWrite &&
+          canUseCookies == other.canUseCookies &&
+          canUseToken == other.canUseToken &&
+          account == other.account &&
+          canReadEvents == other.canReadEvents &&
+          canReadSockets == other.canReadSockets &&
+          sockets == other.sockets &&
+          events == other.events &&
+          writes == other.writes &&
+          cookies == other.cookies &&
+          hasToken == other.hasToken;
+}
+
+class WasmRequestApproval {
+  final String origin;
+  final bool writes;
+  final bool cookies;
+  final bool events;
+  final bool sockets;
+  final String bearer;
+  final String refreshBearer;
+  final bool keepAccount;
+  final bool consent;
+
+  const WasmRequestApproval({
+    required this.origin,
+    required this.writes,
+    required this.cookies,
+    required this.events,
+    required this.sockets,
+    required this.bearer,
+    required this.refreshBearer,
+    required this.keepAccount,
+    required this.consent,
+  });
+
+  @override
+  int get hashCode =>
+      origin.hashCode ^
+      writes.hashCode ^
+      cookies.hashCode ^
+      events.hashCode ^
+      sockets.hashCode ^
+      bearer.hashCode ^
+      refreshBearer.hashCode ^
+      keepAccount.hashCode ^
+      consent.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WasmRequestApproval &&
+          runtimeType == other.runtimeType &&
+          origin == other.origin &&
+          writes == other.writes &&
+          cookies == other.cookies &&
+          events == other.events &&
+          sockets == other.sockets &&
+          bearer == other.bearer &&
+          refreshBearer == other.refreshBearer &&
+          keepAccount == other.keepAccount &&
+          consent == other.consent;
+}
+
+class WasmSavedMedia {
+  final int id;
+  final String sourceId;
+  final String bookUrl;
+  final String title;
+  final String kind;
+  final int positionRevision;
+
+  const WasmSavedMedia({
+    required this.id,
+    required this.sourceId,
+    required this.bookUrl,
+    required this.title,
+    required this.kind,
+    required this.positionRevision,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      sourceId.hashCode ^
+      bookUrl.hashCode ^
+      title.hashCode ^
+      kind.hashCode ^
+      positionRevision.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WasmSavedMedia &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          sourceId == other.sourceId &&
+          bookUrl == other.bookUrl &&
+          title == other.title &&
+          kind == other.kind &&
+          positionRevision == other.positionRevision;
+}
+
+class WasmSavedMediaPage {
+  final List<WasmSavedMedia> items;
+  final bool hasMore;
+
+  const WasmSavedMediaPage({required this.items, required this.hasMore});
+
+  @override
+  int get hashCode => items.hashCode ^ hasMore.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WasmSavedMediaPage &&
+          runtimeType == other.runtimeType &&
+          items == other.items &&
+          hasMore == other.hasMore;
+}
+
+class WasmSavedMediaReview {
+  final String token;
+  final String title;
+  final String kind;
+  final int? savedId;
+
+  const WasmSavedMediaReview({
+    required this.token,
+    required this.title,
+    required this.kind,
+    this.savedId,
+  });
+
+  @override
+  int get hashCode =>
+      token.hashCode ^ title.hashCode ^ kind.hashCode ^ savedId.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WasmSavedMediaReview &&
+          runtimeType == other.runtimeType &&
+          token == other.token &&
+          title == other.title &&
+          kind == other.kind &&
+          savedId == other.savedId;
 }
 
 class WasmSettingEntry {
@@ -589,6 +844,72 @@ class WasmSourceInspect {
           supportsLatest == other.supportsLatest &&
           description == other.description &&
           sha256 == other.sha256;
+}
+
+/// An absent capability hint is unknown on installs predating role negotiation.
+class WasmSourceProfile {
+  final List<WasmListing>? listings;
+  final WasmInstalledSource source;
+  final bool extractor;
+  final bool extractorOnly;
+  final bool metadataOnly;
+  final bool? content;
+  final bool? playback;
+  final bool? discovery;
+
+  const WasmSourceProfile({
+    this.listings,
+    required this.source,
+    required this.extractor,
+    required this.extractorOnly,
+    required this.metadataOnly,
+    this.content,
+    this.playback,
+    this.discovery,
+  });
+
+  @override
+  int get hashCode =>
+      listings.hashCode ^
+      source.hashCode ^
+      extractor.hashCode ^
+      extractorOnly.hashCode ^
+      metadataOnly.hashCode ^
+      content.hashCode ^
+      playback.hashCode ^
+      discovery.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WasmSourceProfile &&
+          runtimeType == other.runtimeType &&
+          listings == other.listings &&
+          source == other.source &&
+          extractor == other.extractor &&
+          extractorOnly == other.extractorOnly &&
+          metadataOnly == other.metadataOnly &&
+          content == other.content &&
+          playback == other.playback &&
+          discovery == other.discovery;
+}
+
+class WasmSourceRecovery {
+  final WasmInstalledSource current;
+  final WasmInstalledSource? previous;
+
+  const WasmSourceRecovery({required this.current, this.previous});
+
+  @override
+  int get hashCode => current.hashCode ^ previous.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WasmSourceRecovery &&
+          runtimeType == other.runtimeType &&
+          current == other.current &&
+          previous == other.previous;
 }
 
 /// A filter choice belongs to the reviewed guest and its exact grants.

@@ -4,6 +4,25 @@ Rust owns the public operation signatures in `engine/src/api.rs` and the seriali
 
 The reader font catalog, preview, download, favorite, keep and forget operations are additive native and web calls. Ship the matching server and UI together. The terminal has no remote font actions. Earlier clients can read the selected face but cannot protect additional downloads during cleanup. Avoid opening a multi-font profile with an older client.
 
+The optional font download request accepts a per-download cancellation ID.
+A stopped transfer returns no font. Older servers can finish a download
+without supporting cancellation. The new activity window reads chapters and
+book summaries together. The web client can read earlier servers with the two
+original calls. Review-bound edits require a matching server. Restore previews
+can include four new media notices. These changes remain unverified.
+
+The reader previews the number of entries affected by clearing History or Updates.
+The Rust write compares the approved scope again in the same transaction. An
+older server must be updated to clear the whole list from this UI.
+
+Offline playback can read resume times for ready items in one query. Private
+sessions omit the lookup. A saved download can also hold one user-selected
+subtitle track, timing offset and optional completed translation. Reading and
+writing require its active local ticket. Replacing or removing the track needs
+the reviewed revision. The original source track stays separate. This local
+data is excluded from portable backups and the terminal. Older servers serve
+the normal downloads list without resume times or personal captions.
+
 The Batch 5 additions require matching native bindings, web client and
 server. Older clients do not understand the recovery, category order,
 archive or scoped cleanup contracts. WebDAV credentials and native device

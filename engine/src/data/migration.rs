@@ -4,7 +4,7 @@ pub use candidates::candidates;
 pub(crate) mod page;
 pub(in crate::data) mod provider_links;
 pub use provider_links::{
-    apply_provider_links, preview_provider_links, provider_links, resolve_external_id,
+    apply_provider_links, preview_provider_links, provider_links, provider_targets, resolve_external_id,
 };
 mod recovery;
 pub mod online;
@@ -321,7 +321,9 @@ fn review(conn: &Connection, draft: &MigrationDraft) -> Result<MigrationPlan, St
     if !valid_publication(publication.0, publication.1) {
         return Err("profile.damaged".into());
     }
-    plan(draft, &info, revision(conn, id)?, publication, chapters)
+    let mut review = plan(draft, &info, revision(conn, id)?, publication, chapters)?;
+    provider_links::bind_review(conn, draft, &info, &mut review)?;
+    Ok(review)
 }
 
 fn remember(conn: &Connection, id: u32) -> rusqlite::Result<()> {

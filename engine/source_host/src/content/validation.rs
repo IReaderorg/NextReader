@@ -116,8 +116,14 @@ fn link(raw: &str, policy: &NetworkPolicy, share: bool) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn response(reply: &Response, req: &Request, policy: &NetworkPolicy) -> Result<(), String> {
+pub(super) fn response(
+    reply: &Response, req: &Request, policy: &NetworkPolicy, lookup: super::Lookup,
+) -> Result<(), String> {
     let work = &reply.work;
+    let advertised = lookup == super::Lookup::OfflineIllustrated
+        && req.cursor.is_none() && req.part_key.is_none() && req.asset_key.is_none()
+        && reply.next_cursor.is_none() && super::illustrated_index(work);
+    let illustrated = lookup == super::Lookup::ResolveIllustrated;
     if reply.kind != "content" || reply.version != VERSION
         || reply.next_cursor.as_deref().is_some_and(|s| !cursor(s) || Some(s) == req.cursor.as_deref())
         || work.key != req.work_key || !WORK_KINDS.contains(&work.kind.as_str())
@@ -125,7 +131,8 @@ pub(super) fn response(reply: &Response, req: &Request, policy: &NetworkPolicy) 
         || !unique(&work.aliases, &work.key, key)
         || !unique(&work.titles, &work.title, |s| label(s, 512))
         || !work.external_ids.iter().all(|(id, value)| name(id) && key(value))
-        || !metadata(&work.metadata) || work.parts.is_empty()
+        || !metadata(&work.metadata) || work.parts.is_empty() && !advertised
+        || illustrated && !super::illustrated_kind(work)
         || req.part_key.is_some() && work.parts.len() != 1
     {
         return Err(INVALID.into());
@@ -146,6 +153,11 @@ pub(super) fn response(reply: &Response, req: &Request, policy: &NetworkPolicy) 
     let mut parts = HashSet::new();
     let (mut segment_count, mut cue_count, mut track_count) = (0, 0, 0);
     for part in &work.parts {
+        if illustrated && (!matches!(part.kind.as_str(), "chapter" | "special" | "episode" | "volume")
+            || req.part_key.is_none() && !part.segments.is_empty())
+        {
+            return Err(INVALID.into());
+        }
         if !key(&part.key) || !parts.insert(&part.key) || !PART_KINDS.contains(&part.kind.as_str())
             || req.part_key.as_ref().is_some_and(|id| id != &part.key || part.segments.is_empty())
             || part.collection_key.as_deref().is_some_and(|id| !groups.contains(id))
@@ -168,7 +180,9 @@ pub(super) fn response(reply: &Response, req: &Request, policy: &NetworkPolicy) 
             if segment_count > 2048 || cue_count > 6000 || track_count > 4096 {
                 return Err(LIMIT.into());
             }
-            if !keys.insert(&segment.key) || !valid_segment(segment) {
+            if !keys.insert(&segment.key) || !valid_segment(segment)
+                || illustrated && !matches!(segment.kind.as_str(), "text" | "image")
+            {
                 return Err(INVALID.into());
             }
             let selected = req.asset_key.as_ref() == Some(&segment.key);

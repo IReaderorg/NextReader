@@ -13,14 +13,15 @@ fn usage() {
   nextreader-source --version [--json]
   nextreader-source new <lang> <slug> <name> <origin> [--template direct|simple_html] [--nsfw]
   nextreader-source build <cargo-package> [--watch] [--cases FILE [--source ID] [--case NAME] [--trace]]
-  nextreader-source inspect <file.wasm> [--source ID]
-  nextreader-source compare <previous.wasm> <proposed.wasm> [--source ID [--previous-source OLD_ID]]
+  nextreader-source inspect <file.wasm> [--source ID] [--target-host legacy|FILE]
+  nextreader-source compare <previous.wasm> <proposed.wasm> [--source ID [--previous-source OLD_ID]] [--cases FILE [--case NAME]]
   nextreader-source docs <file.wasm> [--source ID]
   nextreader-source test|run <file.wasm> [--source ID] [--cases FILE [--case NAME]] [--trace] [--watch]
-  nextreader-source package <file.wasm> --out FILE [--source ID]
-  nextreader-source validate <file.wasm> [--source ID] [--index FILE --repo-url HTTPS_URL]
+  nextreader-source package <file.wasm> --out FILE [--source ID] [--index FILE --repo-url HTTPS_URL]
+  nextreader-source validate <file.wasm> [--source ID] [--index FILE --repo-url HTTPS_URL] [--target-host legacy|FILE]
   nextreader-source validate <index.json> --repo-url HTTPS_URL
-    Both index checks accept --public-key KEY --signature FILE
+    All index checks accept --public-key KEY --signature FILE
+    Declared package requirements are compared offline. No packages are installed or granted access.
   nextreader-source selector <page.html> [CSS] [--attr NAME] [--preview]
 
 Run new and build at the root of a trusted source workspace. Build uses Cargo offline and locked.

@@ -254,6 +254,12 @@ pub(super) fn accept(
 // Neither omitting the repository field nor using a second repository can
 // replace an installation protected by a different signed/held policy.
 pub(super) fn check_owner(dir: &str, requested: Option<&str>, id: &str) -> Result<(), String> {
+    check_owners(dir, requested, std::iter::once(id))
+}
+
+pub(super) fn check_owners<'a>(
+    dir: &str, requested: Option<&str>, ids: impl Iterator<Item = &'a str>,
+) -> Result<(), String> {
     let profiles = Profiles::read(dir)?;
     let other: Vec<_> = profiles.rows.iter()
         .filter(|s| s.managed() && Some(s.url.as_str()) != requested).collect();
@@ -261,15 +267,17 @@ pub(super) fn check_owner(dir: &str, requested: Option<&str>, id: &str) -> Resul
         return Ok(());
     }
     let installed = SourceInstaller::new(dir).list_sources().map_err(|_| STORAGE)?;
-    if installed.iter().any(|row| row.id.eq_ignore_ascii_case(id)
-        && other.iter().any(|s| row.repository_url.as_ref() == Some(&s.url)))
-    {
-        return Err(DENIED.into());
-    }
-    let trusted = profiles.rows.iter().any(|s| Some(s.url.as_str()) == requested
-        && s.policy.public_key.is_some() && s.covers(id));
-    if !trusted && other.iter().any(|s| s.covers(id)) {
-        return Err(DENIED.into());
+    for id in ids {
+        if installed.iter().any(|row| row.id.eq_ignore_ascii_case(id)
+            && other.iter().any(|s| row.repository_url.as_ref() == Some(&s.url)))
+        {
+            return Err(DENIED.into());
+        }
+        let trusted = profiles.rows.iter().any(|s| Some(s.url.as_str()) == requested
+            && s.policy.public_key.is_some() && s.covers(id));
+        if !trusted && other.iter().any(|s| s.covers(id)) {
+            return Err(DENIED.into());
+        }
     }
     Ok(())
 }

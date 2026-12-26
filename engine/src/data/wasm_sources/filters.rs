@@ -1,8 +1,8 @@
 //! Guest choices are immutable metadata. Only an authenticated book request
 //! receives the source's approved origins, settings, browser state and cache.
 use super::{
-    NetworkPolicy, SourceContext, SourceInstaller, WasmBookPage, WasmFilterValue, WasmSourceFilter,
-    WasmSourceSelection, host, map_book_page, source_guard, source_write_guard, verified_marker,
+    NetworkPolicy, SourceContext, SourceInstaller, WasmBookPage, WasmFilterField, WasmFilterValue, WasmSourceFilter,
+    WasmSourceSelection, host, map_book_page, source_guard, source_write_guard,
 };
 use crate::data::{telemetry::Layer, trace_scope};
 use nextreader_source_host::webview::WEBVIEW_REQUIRED_MARKER;
@@ -38,7 +38,11 @@ fn visible(text: &str) -> bool {
             .any(|c| c.is_control() || matches!(c,'\u{2028}'..='\u{202e}'|'\u{2066}'..='\u{2069}'))
 }
 
-fn choices(definitions: Vec<FilterDef>) -> Result<Vec<WasmSourceFilter>, String> {
+fn choices(definitions: Vec<FilterDef>) -> Result<Vec<WasmFilterField>, String> {
+    Ok(fields(definitions)?.into_iter().filter(|row| row.kind == "select").collect())
+}
+
+fn fields(definitions: Vec<FilterDef>) -> Result<Vec<WasmFilterField>, String> {
     if definitions.len() > MAX_FILTERS {
         return Err(LIMIT.into());
     }
@@ -54,15 +58,15 @@ fn choices(definitions: Vec<FilterDef>) -> Result<Vec<WasmSourceFilter>, String>
         if !identifier(id) || !ids.insert(id.clone()) {
             return Err(INVALID.into());
         }
-        // No reviewed guest defines free text or toggle semantics. Do not
-        // suggest that a field can be used if we cannot send it faithfully.
-        let FilterDef::Select { id, label, options } = definition else {
-            continue;
+        let (id, label, kind, options, default_toggle) = match definition {
+            FilterDef::Select { id, label, options } => (id, label, "select", options, None),
+            FilterDef::Text { id, label } => (id, label, "text", Vec::new(), None),
+            FilterDef::Toggle { id, label, default } => (id, label, "toggle", Vec::new(), Some(default)),
         };
         if options.len() > MAX_OPTIONS || label.len() > 256 {
             return Err(LIMIT.into());
         }
-        if options.is_empty() || !visible(&label) {
+        if (kind == "select" && options.is_empty()) || !visible(&label) {
             return Err(INVALID.into());
         }
         remaining = remaining.checked_sub(id.len() + label.len()).ok_or(LIMIT)?;
@@ -76,7 +80,7 @@ fn choices(definitions: Vec<FilterDef>) -> Result<Vec<WasmSourceFilter>, String>
             }
             remaining = remaining.checked_sub(value.len()).ok_or(LIMIT)?;
         }
-        result.push(WasmSourceFilter { id, label, options });
+        result.push(WasmFilterField { id, label, kind: kind.into(), options, default_toggle });
     }
     Ok(result)
 }
@@ -102,13 +106,19 @@ pub fn check_filter_values(requested: &[WasmFilterValue]) -> Result<(), String> 
 }
 
 fn validate(
-    offered: &[WasmSourceFilter],
+    offered: &[WasmFilterField],
     requested: Vec<WasmFilterValue>,
 ) -> Result<Vec<FilterValue>, String> {
     let mut result = Vec::new();
     for filter in offered {
         if let Some(input) = requested.iter().find(|input| input.id == filter.id) {
-            if !filter.options.contains(&input.value) {
+            let allowed = match filter.kind.as_str() {
+                "text" => input.value.len() <= 256 && visible(&input.value),
+                "toggle" => matches!(input.value.as_str(), "true" | "false"),
+                "select" => filter.options.contains(&input.value),
+                _ => false,
+            };
+            if !allowed {
                 return Err(INVALID.into());
             }
             result.push(FilterValue {
@@ -122,6 +132,24 @@ fn validate(
         return Err(INVALID.into());
     }
     Ok(result)
+}
+
+/// Replay the choices shown by the reader and the exact selections it
+/// would forward to the guest, without opening a registry or sending a query.
+#[cfg(feature = "cli-dev")]
+pub fn reader_filters(
+    definitions: Vec<FilterDef>,
+    selected: Option<Vec<WasmFilterValue>>,
+) -> Result<(Vec<WasmFilterField>, Vec<FilterValue>), String> {
+    if let Some(fields) = &selected {
+        check_filter_values(fields)?;
+    }
+    let offered = fields(definitions)?;
+    let values = match selected {
+        Some(fields) => validate(&offered, fields)?,
+        None => Vec::new(),
+    };
+    Ok((offered, values))
 }
 
 fn review(installer: &SourceInstaller, selected: &WasmSourceSelection) -> Result<(), String> {
@@ -152,6 +180,23 @@ pub fn source_filters(
     dir: &str,
     selection: &WasmSourceSelection,
 ) -> Result<Vec<WasmSourceFilter>, String> {
+    let offered = inspect_filters(dir, selection, choices)?;
+    Ok(offered.into_iter().map(|field| WasmSourceFilter {
+        id: field.id, label: field.label, options: field.options,
+    }).collect())
+}
+
+pub fn source_filter_fields(
+    dir: &str,
+    selection: &WasmSourceSelection,
+) -> Result<Vec<WasmFilterField>, String> {
+    inspect_filters(dir, selection, fields)
+}
+
+fn inspect_filters(
+    dir: &str, selection: &WasmSourceSelection,
+    project: fn(Vec<FilterDef>) -> Result<Vec<WasmFilterField>, String>,
+) -> Result<Vec<WasmFilterField>, String> {
     let installer = SourceInstaller::new(dir);
     let bytes = {
         let _guard = source_guard();
@@ -164,7 +209,7 @@ pub fn source_filters(
     let result = trace_scope::measure(dir, Layer::Source, "source_filters", || {
         let mut isolated = SourceContext::new(NetworkPolicy::strict(Vec::new()));
         let offered = host().for_source(&selection.source_id)?.filters(&bytes, &mut isolated).map_err(|_| INVALID)?;
-        choices(offered)
+        project(offered)
     });
     let _guard = source_guard();
     review(&installer, selection)?;
@@ -189,7 +234,7 @@ fn request(
     else {
         return Err(INVALID.into());
     };
-    let filters = validate(&choices(definitions)?, requested)?;
+    let filters = validate(&fields(definitions)?, requested)?;
     match (listing_id, query) {
         (Some(listing_id), None) if identifier(&listing_id) => {
             let SourceResponse::Listings { listings } = inspect(SourceRequest::Listings)? else {
@@ -280,13 +325,11 @@ pub fn source_filtered_books(
         session.verify(&installer, false)?;
     }
     let started = std::time::Instant::now();
+    let pages = super::access::begin_pages(dir, &session, &mut context);
     let result = trace_scope::measure(dir, Layer::Source, "source_filtered_books", || {
         super::access::foreground(dir).for_source(&selection.source_id)?
             .execute_prepared(&module, &request, &mut context)
-            .map_err(|error| {
-                verified_marker(&error, session.origins().iter().map(String::as_str))
-                    .unwrap_or_else(|| "source.unavailable".to_owned())
-            })
+            .map_err(|error| super::catalog::execution_error(&error, session.origins(), true))
             .and_then(page_result)
     });
     let _guard = source_write_guard();
@@ -296,6 +339,7 @@ pub fn source_filtered_books(
             .is_err_and(|e| e.starts_with(WEBVIEW_REQUIRED_MARKER))
     {
         session.finish(&installer, &context)?;
+        if result.is_ok() { super::pagination::finish(pages, &mut context); }
     } else {
         session.verify(&installer, false)?;
     }

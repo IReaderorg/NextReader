@@ -14,6 +14,7 @@ use url::Url;
 
 mod reply;
 mod events;
+mod messages;
 pub(crate) use reply::Response;
 
 #[derive(serde::Serialize)]
@@ -21,6 +22,7 @@ pub(crate) use reply::Response;
 pub(crate) enum Reply {
     Http(Response),
     Events(Vec<events::Event>),
+    Messages(Vec<String>),
 }
 
 pub(super) const INVALID: &str = "source.invalid_response";
@@ -37,6 +39,11 @@ const AUTH: &str = "source.authentication";
 /// exact reviewed origin and explicit grant in each callback. Never put
 /// these values into guest-readable settings, cache files or diagnostics.
 pub trait Access: Send + Sync {
+    /// Separate permission for one anonymous, foreground WebSocket window.
+    fn allow_websocket(&self, _source_id: &str, _sha256: &str, _origin: &str) -> bool {
+        false
+    }
+
     /// Dedicated reader consent for a short anonymous foreground SSE window.
     fn allow_sse(&self, _source_id: &str, _sha256: &str, _origin: &str) -> bool {
         false
@@ -66,25 +73,36 @@ pub trait Access: Send + Sync {
 #[derive(Clone)]
 pub(crate) struct Contract {
     pub enabled: bool,
+    pub extractor_only: bool,
+    pagination: bool,
     writes: bool,
     cookies: bool,
     bearer: bool,
     sse: bool,
+    websocket: bool,
     source: String,
     digest: Option<String>,
 }
 
 impl Contract {
+    pub(crate) fn continuation_owner(&self) -> Option<(&str, &str)> {
+        if !self.pagination { return None; }
+        Some((&self.source, self.digest.as_deref()?))
+    }
+
     pub(crate) fn new(source: String, digest: Option<&str>, features: &Negotiation) -> Self {
         let supports = |id: &str, version| {
             features.enabled.iter().any(|e| e.id == id && e.version == version)
         };
         Self {
             enabled: supports("host.http", 2),
+            pagination: supports("host.pagination", 1),
+            extractor_only: features.extractor_only(),
             writes: supports("host.http.write", 1),
             cookies: supports("host.http.cookies", 1),
             bearer: supports("host.http.bearer", 1),
             sse: supports("host.http.sse", 1),
+            websocket: supports("host.http.websocket", 1),
             source,
             digest: digest.map(str::to_owned),
         }
@@ -118,6 +136,7 @@ impl Execution<'_> {
         match route.op.as_str() {
             "request" => self.execute(bytes).map(Reply::Http),
             "events" => self.events(bytes).map(Reply::Events),
+            "websocket" => self.messages(bytes).map(Reply::Messages),
             _ => Err(UNSUPPORTED.into()),
         }
     }

@@ -419,7 +419,7 @@ pub(crate) fn merge_in(
     Ok(())
 }
 
-fn language(code: &str) -> bool {
+pub(crate) fn language(code: &str) -> bool {
     let (base, region) = code
         .split_once('-')
         .map_or((code, None), |(base, region)| (base, Some(region)));

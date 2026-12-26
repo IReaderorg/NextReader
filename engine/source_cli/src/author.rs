@@ -3,6 +3,7 @@ mod compare;
 mod manifest;
 mod replay;
 mod selector;
+mod target;
 mod workspace;
 
 use nextreader_source_host::protocol::ABI_VERSION;
@@ -33,9 +34,13 @@ pub(super) fn dispatch(args: &[String]) -> Option<Result<()>> {
                 [] => println!("nextreader-source {version}"),
                 [flag] if flag == "--json" => println!("{}", json!({
                     "name":"nextreader-source","version":version,"protocol":1,
-                    "abi":ABI_VERSION,"commands":COMMANDS,
+                    "abi":ABI_VERSION,"commands":COMMANDS,"packageVariants":1,
                     "hostContracts": nextreader_source_host::capabilities::SUPPORTED.iter()
-                        .map(|(id, version)| json!({"id": id, "version": version}))
+                        .map(|(id, version)| json!({
+                            "id": id, "version": version,
+                            "requires":nextreader_source_host::capabilities::prerequisites(id, *version)
+                                .iter().map(|(name, v)| json!({"id":name,"version":v})).collect::<Vec<_>>(),
+                        }))
                         .collect::<Vec<_>>(),
                 })),
                 _ => return Some(Err(USAGE)),
@@ -101,11 +106,12 @@ fn execute(command: &str, rest: &[String]) -> Result<()> {
     let allowed: &[&str] = match command {
         "new" => &["--template", "--nsfw"],
         "build" | "run" | "test" => &["--source", "--cases", "--case", "--trace", "--watch"],
-        "docs" | "inspect" => &["--source"],
-        "compare" => &["--source", "--previous-source"],
+        "docs" => &["--source"],
+        "inspect" => &["--source", "--target-host"],
+        "compare" => &["--source", "--previous-source", "--cases", "--case"],
         "selector" => &["--attr", "--preview"],
-        "validate" => &["--source", "--index", "--repo-url", "--public-key", "--signature"],
-        "package" => &["--source", "--out"],
+        "validate" => &["--source", "--index", "--repo-url", "--public-key", "--signature", "--target-host"],
+        "package" => &["--source", "--out", "--index", "--repo-url", "--public-key", "--signature"],
         _ => return Err(USAGE),
     };
     let options = Options::parse(rest, allowed)?;

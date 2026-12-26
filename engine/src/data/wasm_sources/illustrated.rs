@@ -1,18 +1,22 @@
-//! Resolve one illustrated chapter offline. Only the requested page can use
-//! the network, after an exact origin review. No raw asset URL crosses the API.
+//! Static descriptors run offline. Online chapter lookups and page images
+//! use separate, explicit grants. No raw asset URL crosses the API.
 mod cache;
+mod download;
 mod fetch;
+pub mod index;
+mod prose;
 pub mod progress;
 
+pub(in crate::data) use download::{SavePlan, approved_download};
+
 use super::{
-    NetworkPolicy, SourceContext, WasmSourceSelection, host, resolution::{Extraction, Grant},
+    NetworkPolicy, SourceContext, WasmSourceSelection, host, resolution::{Extraction, Grant, book::BookSource as Source},
     sha256_hex, validate_public_https_url, video::work_key,
 };
 use crate::domain::illustrated::{IllustratedChapter, IllustratedPage, IllustratedPlan};
 use nextreader_source_host::{
     content::{self, Part, Request, Segment, Track},
     http::DEFAULT_MAX_COVER_BYTES,
-    repository::approve_manifest_origins,
 };
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::atomic::AtomicBool;
@@ -27,13 +31,6 @@ const MAX_CHAPTERS: usize = 1024;
 const MAX_PAGES: usize = 1024;
 const MAX_EXTRACTORS: usize = 4;
 const MAX_ORIGINS: usize = 32;
-
-struct Source {
-    grant: Grant,
-    wasm: Vec<u8>,
-    work: String,
-    metadata_only: bool,
-}
 
 struct Page {
     segment: String,
@@ -51,9 +48,11 @@ struct Session {
     work: String,
     part: String,
     pages: HashMap<String, Page>,
+    download: Option<download::Recipe>,
     origins: Vec<String>,
     extractors: HashMap<String, Grant>,
     cancelled: std::sync::Arc<AtomicBool>,
+    reads: cache::PageReads,
     images: cache::Images,
 }
 
@@ -84,33 +83,6 @@ fn check_selection(selection: &WasmSourceSelection, book_url: &str) -> Result<()
 }
 
 impl Source {
-    fn open(
-        dir: &str,
-        selection: &WasmSourceSelection,
-        book_url: &str,
-    ) -> Result<Option<Self>, String> {
-        let (grant, wasm) = Grant::snapshot(dir, selection)?;
-        let ctx = SourceContext::new(grant.policy.clone());
-        let (review, features) = host().for_source(&grant.source_id)?
-            .inspect_contract(&wasm, &ctx).map_err(|_| INVALID)?;
-        if review.manifest.id != grant.source_id || review.manifest.nsfw {
-            return Err(DENIED.into());
-        }
-        let primary = grant.policy.approved_origins.first().ok_or(DENIED)?;
-        approve_manifest_origins(&review.manifest.base_urls, std::slice::from_ref(primary))
-            .map_err(|_| DENIED)?;
-        if !features.enabled.iter().any(|entry| {
-            entry.id == content::ID && entry.version == content::VERSION
-        }) {
-            cache::ordinary(selection);
-            return Ok(None);
-        }
-        let metadata_only = features.enabled.iter().any(|e| e.id == "source.metadata");
-        let work = work_key(book_url, &grant.policy.approved_origins)
-            .map_err(|_| DENIED)?;
-        Ok(Some(Self { grant, wasm, work, metadata_only }))
-    }
-
     fn chapter(&self, part: &Part) -> Result<IllustratedChapter, String> {
         Ok(IllustratedChapter {
             key: id(&("illustrated/v1", &self.grant.source_id, &self.work, &part.key))?,
@@ -123,8 +95,8 @@ impl Source {
     /// that require a separate chapter request. Never request every chapter.
     fn chapters(
         &self,
-        mut visit: impl FnMut(IllustratedChapter, Part) -> Result<bool, String>,
-    ) -> Result<(), String> {
+        mut visit: impl FnMut(&str, IllustratedChapter, Part) -> Result<bool, String>,
+    ) -> Result<Option<String>, String> {
         let runtime = host().for_source(&self.grant.source_id)?;
         let ctx = SourceContext::new(self.grant.policy.clone());
         let mut query = Request { work_key: self.work.clone(), ..Default::default() };
@@ -138,7 +110,10 @@ impl Source {
                 return Err(STALE.into());
             }
             if !matches!(work.kind.as_str(), "manga" | "manhua" | "manhwa" | "comic" | "cbz" | "mixed") {
-                return Ok(());
+                return Ok(None);
+            }
+            if content::illustrated_index(&work) {
+                return Ok(Some(work.kind));
             }
             work_kind = Some(work.kind);
             for part in work.parts {
@@ -154,11 +129,11 @@ impl Source {
                 {
                     continue;
                 }
-                if visit(self.chapter(&part)?, part)? {
-                    return Ok(());
+                if visit(&work.title, self.chapter(&part)?, part)? {
+                    return Ok(None);
                 }
             }
-            let Some(cursor) = response.next_cursor else { return Ok(()) };
+            let Some(cursor) = response.next_cursor else { return Ok(None) };
             if !cursors.insert(cursor.clone()) {
                 return Err(INVALID.into());
             }
@@ -170,6 +145,7 @@ impl Source {
     fn segments(
         &self,
         part: &Part,
+        lookup: Option<&index::Lookup<'_>>,
         mut visit: impl FnMut(&Segment) -> Result<(), String>,
     ) -> Result<Option<String>, String> {
         let mut direction = part.direction.clone();
@@ -186,8 +162,16 @@ impl Source {
         };
         let mut cursors = HashSet::new();
         for _ in 0..8 {
-            let response = runtime.content(&self.wasm, &query, &ctx)?;
+            let response = match lookup {
+                Some(active) => active.page(self, &query)?,
+                None => runtime.content(&self.wasm, &query, &ctx)?,
+            };
             let resolved = response.work.parts.first().ok_or(STALE)?;
+            if lookup.is_some() && (resolved.key != part.key || resolved.segments.is_empty()
+                || resolved.segments.iter().any(|row| !matches!(row.kind.as_str(), "text" | "image")))
+            {
+                return Err(INVALID.into());
+            }
             if resolved.title != part.title || resolved.kind != part.kind {
                 return Err(STALE.into());
             }
@@ -214,14 +198,39 @@ fn chosen(segment: &Segment, metadata_only: bool) -> Option<&Track> {
     if segment.kind != "image" {
         return None;
     }
-    segment.tracks.iter().find(|track| {
+    let candidates = segment.tracks.iter().filter(|track| {
         supported(track)
             && (!metadata_only || track.deferred_key.as_deref().is_some_and(|k| k.starts_with("extract/")))
+    });
+    let first = candidates.clone().next()?;
+    let now = fetch::now().ok();
+    // A lower-cost copy is interchangeable only within the same edition,
+    // language, region, server and retention policy. The chosen track still
+    // determines the exact origins and extractor shown before reading.
+    candidates.filter(|track| {
+        track.language == first.language && track.edition == first.edition
+            && track.region == first.region && track.server == first.server
+            && track.download == first.download
+    }).min_by_key(|track| {
+        let expired = track.expires_at.zip(now).is_some_and(|(until, now)| until <= now);
+        let rank = match (track.width, track.height) {
+            (Some(w), Some(h)) => {
+                let target = if h >= w.saturating_mul(3) { 800 } else { 1280 };
+                if w >= target { (0, w - target) }
+                else if w >= target / 2 { (1, target - w) }
+                else { (3, target - w) }
+            }
+            _ => (2, 0),
+        };
+        (expired, rank, track.size.unwrap_or(u64::MAX))
     })
 }
 
 fn supported(track: &Track) -> bool {
     track.kind == "image" && !track.adaptive
+        && track.width.zip(track.height).is_none_or(|(w, h)| {
+            crate::data::cover::page_dimensions(w, h)
+        })
         && track.size.is_none_or(|n| n <= DEFAULT_MAX_COVER_BYTES as u64)
         && track.format.as_ref().is_none_or(|s| matches!(s.to_ascii_lowercase().as_str(),
             "jpg" | "jpeg" | "png" | "webp" | "image/jpeg" | "image/jpg" | "image/png" | "image/webp"))
@@ -232,20 +241,7 @@ pub fn catalog(
     selection: &WasmSourceSelection,
     book_url: &str,
 ) -> Result<Vec<IllustratedChapter>, String> {
-    if cache::known_ordinary(selection) {
-        return Ok(Vec::new());
-    }
-    let _slot = cache::Slot::metadata()?;
-    let Some(source) = Source::open(dir, selection, book_url)? else {
-        return Ok(Vec::new());
-    };
-    let mut result = Vec::new();
-    source.chapters(|chapter, _| {
-        result.push(chapter);
-        Ok(false)
-    })?;
-    source.grant.current()?;
-    Ok(result)
+    Ok(index::review(dir, selection, book_url)?.chapters)
 }
 
 fn origin(raw: &str, grant: &Grant) -> Result<String, String> {
@@ -285,30 +281,51 @@ pub fn plan(
 ) -> Result<IllustratedPlan, String> {
     let binding = binding(dir, selection, book_url, chapter_key)?;
     let _slot = cache::Slot::metadata()?;
-    let mut generation = [0u8; 16];
-    getrandom::fill(&mut generation).map_err(|_| STALE)?;
     let source = Source::open(dir, selection, book_url)?.ok_or(UNSUPPORTED)?;
     let mut selected = None;
-    source.chapters(|chapter, part| {
+    source.chapters(|title, chapter, part| {
         if chapter.key != chapter_key {
             return Ok(false);
         }
-        selected = Some((chapter, part));
+        selected = Some((title.to_owned(), chapter, part));
         Ok(true)
     })?;
-    let (mut chapter, part) = selected.ok_or(STALE)?;
+    describe(dir, book_url, binding, source, selected.ok_or(STALE)?, None)
+}
+
+fn describe(
+    dir: &str,
+    book_url: &str,
+    binding: String,
+    source: Source,
+    (title, mut chapter, part): (String, IllustratedChapter, Part),
+    lookup: Option<&index::Lookup<'_>>,
+) -> Result<IllustratedPlan, String> {
+    let chapter_key = chapter.key.as_str();
+    let mut generation = [0u8; 16];
+    getrandom::fill(&mut generation).map_err(|_| STALE)?;
+    let mut recipe = download::Recipe::new(&title, &part);
+    let mut prose = prose::Passages::default();
     let mut pages = Vec::new();
     let mut descriptors = HashMap::new();
     let mut segments = HashSet::new();
     let mut extractors = HashMap::new();
     let mut origins = BTreeSet::new();
     let mut budget = 2 * 1024 * 1024usize;
-    chapter.direction = source.segments(&part, |segment| {
-        if segment.kind != "image" {
+    chapter.direction = source.segments(&part, lookup, |segment| {
+        if !matches!(segment.kind.as_str(), "text" | "image") {
+            recipe = None;
             return Ok(());
         }
+        if segments.len() >= 4096 { return Err(LIMIT.into()); }
         if !segments.insert(segment.key.clone()) {
             return Err(INVALID.into());
+        }
+        if segment.kind == "text" {
+            if !prose.push(segment, book_url, source.metadata_only, &mut recipe) {
+                recipe = None;
+            }
+            return Ok(());
         }
         if pages.len() >= MAX_PAGES {
             return Err(LIMIT.into());
@@ -332,6 +349,9 @@ pub fn plan(
         )).map_err(|_| INVALID)?;
         budget = budget.checked_sub(encoded.len()).ok_or(LIMIT)?;
         let page_id = sha256_hex(&encoded);
+        if let Some(copy) = &mut recipe && !copy.page(segment, track, &page_id) {
+            recipe = None;
+        }
         let key = id(&("illustrated-position/v1", chapter_key, &segment.key))?;
         descriptors.insert(page_id.clone(), Page {
             segment: segment.key.clone(),
@@ -341,29 +361,75 @@ pub fn plan(
             extractor: other.map(|g| g.source_id.clone()),
         });
         let (width, height) = match (track.width, track.height) {
-            (Some(w), Some(h)) if w <= 4096 && h <= 4096 && w * h <= 4 * 1024 * 1024 => (w, h),
+            (Some(w), Some(h)) if crate::data::cover::page_dimensions(w, h) => (w, h),
             _ => (0, 0),
         };
         pages.push(IllustratedPage {
             id: page_id, key, width, height,
             alt: segment.alt.as_ref().filter(|s| !s.contains("://")).cloned(),
+            before_text: prose.take(),
+            after_text: None,
         });
         Ok(())
     })?;
-    if pages.is_empty() {
-        return Err(UNSUPPORTED.into());
+    let Some(last) = pages.last_mut() else { return Err(UNSUPPORTED.into()) };
+    last.after_text = prose.take();
+    if prose.omitted {
+        // Never present a fragment as the complete story.
+        for page in &mut pages {
+            page.before_text = None;
+            page.after_text = None;
+        }
     }
     source.grant.current()?;
     for grant in extractors.values() {
         grant.current()?;
     }
     let origins: Vec<_> = origins.into_iter().collect();
+    let download = recipe.as_ref().map(|copy| {
+        let mut processors: Vec<_> = extractors.keys().cloned().collect();
+        processors.sort_unstable();
+        super::attachments::illustrated_copy(
+            &chapter.key, &pages[0].id, &chapter.title, &origins, copy.has_text(), processors,
+        )
+    });
+    if let Some(active) = lookup { active.current()?; }
     cache::remember(Session {
         binding, grant: source.grant, work: source.work, part: part.key, pages: descriptors,
+        download: recipe,
         origins: origins.clone(), extractors, cancelled: std::sync::Arc::new(AtomicBool::new(false)),
+        reads: cache::PageReads::default(),
         images: cache::Images::default(),
     })?;
-    Ok(IllustratedPlan { chapter, pages, origins })
+    Ok(IllustratedPlan {
+        chapter, pages, origins, download, text_omitted: prose.omitted.then_some(true),
+    })
+}
+
+fn approved_session(
+    dir: &str,
+    selection: &WasmSourceSelection,
+    book_url: &str,
+    chapter_key: &str,
+    page_id: &str,
+    approved_origins: &[String],
+    consent: bool,
+) -> Result<std::sync::Arc<Session>, String> {
+    if !consent || approved_origins.is_empty() || approved_origins.len() > MAX_ORIGINS
+        || approved_origins.iter().any(|s| s.len() > 4096)
+    {
+        return Err(DENIED.into());
+    }
+    let key = binding(dir, selection, book_url, chapter_key)?;
+    let session = cache::find(&key, page_id)?;
+    if approved_origins != session.origins.as_slice() {
+        let mut supplied = approved_origins.to_vec();
+        supplied.sort_unstable();
+        if supplied != session.origins {
+            return Err(DENIED.into());
+        }
+    }
+    Ok(session)
 }
 
 pub fn image(
@@ -372,22 +438,34 @@ pub fn image(
     book_url: &str,
     chapter_key: &str,
     page_id: &str,
-    mut approved_origins: Vec<String>,
+    approved_origins: Vec<String>,
     consent: bool,
 ) -> Result<Vec<u8>, String> {
-    if !consent || approved_origins.is_empty() || approved_origins.len() > MAX_ORIGINS
-        || approved_origins.iter().any(|s| s.len() > 4096)
-    {
-        return Err(DENIED.into());
-    }
-    let key = binding(dir, selection, book_url, chapter_key)?;
-    let session = cache::find(&key, page_id)?;
-    approved_origins.sort_unstable();
-    if approved_origins != session.origins {
-        return Err(DENIED.into());
-    }
-    let page = session.pages.get(page_id).ok_or(STALE)?;
-    fetch::page(&session, dir, selection, page_id, page)
+    read_image(dir, selection, &crate::domain::illustrated::IllustratedRead {
+        book_url: book_url.into(), chapter_key: chapter_key.into(), page_id: page_id.into(),
+        approved_origins, consent, operation_id: None,
+    })
+}
+
+pub fn read_image(
+    dir: &str, selection: &WasmSourceSelection, request: &crate::domain::illustrated::IllustratedRead,
+) -> Result<Vec<u8>, String> {
+    let session = approved_session(
+        dir, selection, &request.book_url, &request.chapter_key, &request.page_id,
+        &request.approved_origins, request.consent,
+    )?;
+    let page = session.pages.get(&request.page_id).ok_or(STALE)?;
+    let job = request.operation_id.as_deref()
+        .map(|op| super::jobs::Job::start(dir, selection, op)).transpose()?;
+    let cancelled = if let Some(job) = &job {
+        session.reads.watch(&session.cancelled, &job.0)?;
+        &job.0
+    } else {
+        &session.cancelled
+    };
+    let bytes = fetch::page(&session, dir, selection, &request.page_id, page, cancelled)?;
+    if let Some(job) = job { job.current()?; }
+    Ok(bytes)
 }
 
 /// Any page identifies this exact plan. Closing an evicted plan is a no-op,

@@ -48,6 +48,8 @@ pub struct Release {
     #[serde(default)]
     pub dependencies: Vec<String>,
     #[serde(default)]
+    pub requirements: Vec<crate::dependencies::Requirement>,
+    #[serde(default)]
     pub replacements: Vec<String>,
     #[serde(default = "unknown")]
     pub maintenance: String,
@@ -99,6 +101,12 @@ fn text(raw: &str, max_bytes: usize) -> bool {
 impl Release {
     fn validate(&mut self, origin: &url::Origin, stable_head: bool) -> Result<(), String> {
         let entry = &mut self.entry;
+        crate::dependencies::validate(&entry.id, &self.requirements).map_err(|_| INVALID)?;
+        if !self.requirements.is_empty() && !self.requirements.iter().map(|r| r.id.as_str())
+            .eq(self.dependencies.iter().map(String::as_str))
+        {
+            return Err(INVALID.into());
+        }
         if entry.version == 0 || entry.abi == 0 || !text(&entry.name, 120)
             || !text(&entry.lang, 48) || !text(&entry.description, 4096)
             || entry.cover_origins.len() > 32

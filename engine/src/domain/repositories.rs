@@ -49,6 +49,8 @@ pub struct RepositoryRelease {
     pub channel: String,
     pub size: Option<u32>,
     pub dependencies: Vec<String>,
+    #[serde(default)]
+    pub dependency_plan: Vec<RepositoryMember>,
     pub maintenance: String,
     pub replacements: Vec<String>,
     pub changelog: String,
@@ -56,4 +58,26 @@ pub struct RepositoryRelease {
     pub previous: bool,
     pub held: bool,
     pub compatible: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepositoryMember {
+    pub token: String,
+    pub id: String,
+    pub name: String,
+    pub lang: String,
+    pub channel: String,
+    pub sha256: String,
+    pub action: String,
+    pub version: u32,
+    pub abi: u32,
+    pub min_version: u32,
+    pub max_version: Option<u32>,
+    pub installed_version: Option<u32>,
+    pub size: Option<u32>,
+    pub nsfw: bool,
+    pub origins: Vec<String>,
+    pub cover_origins: Vec<String>,
+    pub required_by: Vec<String>,
 }

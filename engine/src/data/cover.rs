@@ -153,7 +153,7 @@ pub(super) fn with_raster<T>(
     orient: bool,
     consume: impl FnOnce(DynamicImage) -> Result<T, ImageFailure>,
 ) -> Result<T, ImageFailure> {
-    raster(bytes, orient, false, consume)
+    raster(bytes, orient, false, 4096, consume)
 }
 
 // Generated artwork can be a still WebP. Do not expand the accepted EPUB,
@@ -162,13 +162,14 @@ pub(super) fn with_artwork<T>(
     bytes: &[u8],
     consume: impl FnOnce(DynamicImage) -> Result<T, ImageFailure>,
 ) -> Result<T, ImageFailure> {
-    raster(bytes, true, true, consume)
+    raster(bytes, true, true, 4096, consume)
 }
 
 fn raster<T>(
     bytes: &[u8],
     orient: bool,
     artwork: bool,
+    max_height: u32,
     consume: impl FnOnce(DynamicImage) -> Result<T, ImageFailure>,
 ) -> Result<T, ImageFailure> {
     use ImageFailure::{Input, Invalid, Limit, Unavailable};
@@ -178,7 +179,7 @@ fn raster<T>(
     let _guard = DECODE.lock().map_err(|_| Unavailable)?;
     let mut limits = Limits::default();
     limits.max_image_width = Some(4096);
-    limits.max_image_height = Some(4096);
+    limits.max_image_height = Some(max_height);
     limits.max_alloc = Some(MAX_DECODED * 2);
     let input = Cursor::new(bytes);
     let image = match cover_media(bytes) {
@@ -218,7 +219,11 @@ pub(super) fn bounded_png(
     rgba: image::RgbaImage,
     max_bytes: usize,
 ) -> Result<Vec<u8>, ImageFailure> {
-    let pixels = u64::from(rgba.width()) * u64::from(rgba.height());
+    encode_png(&DynamicImage::ImageRgba8(rgba), max_bytes)
+}
+
+fn encode_png(image: &DynamicImage, max_bytes: usize) -> Result<Vec<u8>, ImageFailure> {
+    let pixels = u64::from(image.width()) * u64::from(image.height());
     let estimate = usize::try_from(pixels.saturating_mul(5).saturating_add(8192))
         .map_err(|_| ImageFailure::Limit)?;
     let cap = estimate.min(MAX_RASTER_BYTES).min(max_bytes);
@@ -227,12 +232,44 @@ pub(super) fn bounded_png(
     }
     let mut buffer = vec![0u8; cap];
     let mut out = Cursor::new(buffer.as_mut_slice());
-    DynamicImage::ImageRgba8(rgba)
-        .write_to(&mut out, image::ImageFormat::Png)
+    image.write_to(&mut out, image::ImageFormat::Png)
         .map_err(|_| ImageFailure::Limit)?;
     let length = out.position() as usize;
     buffer.truncate(length);
     Ok(buffer)
+}
+
+/// A narrow webtoon can be taller than a cover while still using fewer
+/// pixels. Only the transient viewer accepts this shape. Its memory, input,
+/// output and concurrent decode budgets remain unchanged.
+pub(super) fn page_dimensions(width: u32, height: u32) -> bool {
+    (1..=4096).contains(&width) && (1..=8192).contains(&height)
+        && u64::from(width) * u64::from(height) <= MAX_DECODED / 4
+}
+
+pub(super) fn reader_preview(bytes: &[u8], limit: usize) -> Result<Vec<u8>, ImageFailure> {
+    if bytes.len() > limit { return Err(ImageFailure::Limit); }
+    raster(bytes, true, true, 8192, |image| {
+        // Keep a full-size, metadata-free still when it already fits. Color
+        // photographs sometimes encode larger as PNG than the input JPEG.
+        let image = match image {
+            DynamicImage::ImageRgb8(_) | DynamicImage::ImageRgba8(_)
+                | DynamicImage::ImageLuma8(_) | DynamicImage::ImageLumaA8(_) => image,
+            other => DynamicImage::ImageRgba8(other.into_rgba8()),
+        };
+        let limit = limit.min(MAX_RASTER_BYTES);
+        let pixels = u64::from(image.width()) * u64::from(image.height());
+        let target = limit.saturating_sub(8192) as u64 / 5;
+        match encode_png(&image, limit) {
+            Err(ImageFailure::Limit) if target > 0 && pixels > target => {
+                let scale = (target as f64 / pixels as f64).sqrt();
+                let dimension = |px| ((f64::from(px) * scale) as u32).max(1);
+                let reduced = image.thumbnail(dimension(image.width()), dimension(image.height()));
+                encode_png(&reduced, limit)
+            }
+            result => result,
+        }
+    })
 }
 
 fn reserve_space(conn: &Connection, id: u32, len: usize) -> Result<(), String> {

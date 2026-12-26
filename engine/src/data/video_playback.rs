@@ -3,6 +3,8 @@
 //! forwarding, directory access or on-disk media cache is exposed.
 use super::wasm_sources::video::{AdaptiveSession, VideoAsset};
 pub mod offline;
+pub mod progress;
+pub mod captions;
 pub mod destinations;
 use std::{
     collections::HashMap,
@@ -38,9 +40,11 @@ struct Player {
     created: Instant,
     lifetime: Duration,
     live_reader: Mutex<()>,
+    caption_job: Mutex<Option<String>>,
     stopped: AtomicBool,
     connections: AtomicUsize,
     used: AtomicBool,
+    stream_outcome: AtomicUsize,
     destination: Option<destinations::Scope>,
 }
 
@@ -92,9 +96,11 @@ fn start_listener(
         created: Instant::now(),
         lifetime,
         live_reader: Mutex::new(()),
+        caption_job: Mutex::new(None),
         stopped: AtomicBool::new(false),
         connections: AtomicUsize::new(0),
         used: AtomicBool::new(false),
+        stream_outcome: AtomicUsize::new(0),
         destination,
     });
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -111,6 +117,7 @@ fn start_listener(
         .spawn(move || {
             runtime.block_on(worker.listen(socket));
             worker.stopped.store(true, Ordering::Release);
+            captions::stop(&worker);
             if let Some(scope) = &worker.destination {
                 let _ = scope.stop(&worker);
             }
@@ -138,7 +145,7 @@ pub fn timeline(ticket: &str) -> Result<crate::domain::video::VideoTimeline, Str
             Ok(timeline)
         }
         Asset::Remote(_) => Err("video.stale".into()),
-        Asset::Local(_) => Ok(Default::default()),
+        Asset::Local(saved) => saved.timeline(),
     }
 }
 
@@ -157,7 +164,10 @@ pub fn preview(ticket: &str, position_ms: u32) -> Result<Vec<u8>, String> {
 /// No subtitle URL or raw HTTP response is returned to the player.
 pub fn subtitles(ticket: &str, index: usize) -> Result<Vec<crate::domain::video::VideoCue>, String> {
     let player = current(ticket)?;
-    let Asset::Remote(asset) = &player.asset else { return Err("video.caption".into()) };
+    let asset = match &player.asset {
+        Asset::Remote(asset) => asset,
+        Asset::Local(saved) => return saved.subtitles(index),
+    };
     if index >= asset.subtitles() {
         return Err("video.caption".into());
     }
@@ -181,6 +191,7 @@ pub fn close(ticket: &str) -> Result<(), String> {
         .and_then(|entry| entry.upgrade())
     {
         player.stopped.store(true, Ordering::Release);
+        captions::stop(&player);
     }
     Ok(())
 }
@@ -227,6 +238,21 @@ impl Player {
             if worker.is_err() {
                 self.connections.fetch_sub(1, Ordering::AcqRel);
             }
+        }
+    }
+
+    // A media player may read hundreds of ranges or segments. Record the
+    // first upstream outcome and at most one later failure per session.
+    fn report_stream(&self, start: Instant, error: Option<&str>) {
+        let Asset::Remote(remote) = &self.asset else { return };
+        if self.destination.is_some() || !self.active() ||
+            matches!(error, Some("video.range" | "video.cancelled" | "source.cancelled"))
+        {
+            return;
+        }
+        let outcome = if error.is_some() { 2 } else { 1 };
+        if self.stream_outcome.fetch_max(outcome, Ordering::Relaxed) < outcome {
+            remote.stream_health(error, start.elapsed());
         }
     }
 
@@ -279,6 +305,7 @@ impl Player {
         };
         self.used.store(true, Ordering::Release);
         let range = request.range.as_deref();
+        let started = Instant::now();
         let opened = match &self.asset {
             Asset::Remote(asset) => match &self.adaptive {
                 Some(session) => session.open(asset, &request.path, range, &|| self.active()),
@@ -286,6 +313,9 @@ impl Player {
             },
             Asset::Local(saved) => saved.open(range),
         };
+        if let Err(error) = &opened && request.method == "GET" {
+            self.report_stream(started, Some(error.as_str()));
+        }
         let mut stream = match opened {
             Ok(stream) => stream,
             Err(error) => return empty(&mut socket, match error.as_str() {
@@ -319,9 +349,17 @@ impl Player {
         let mut buf = [0; 64 * 1024];
         while remaining != 0 && self.active() {
             let limit = remaining.min(buf.len() as u64) as usize;
-            let size = stream.body.read(&mut buf[..limit])?;
+            let size = stream.body.read(&mut buf[..limit]).inspect_err(|_| {
+                self.report_stream(started, Some("source.network"));
+            })?;
             if size == 0 || !self.active() {
+                if !stream.live && remaining != 0 && self.active() {
+                    self.report_stream(started, Some("source.network"));
+                }
                 break;
+            }
+            if remaining == stream.length {
+                self.report_stream(started, None);
             }
             if rechecked.elapsed() >= RECHECK {
                 if matches!(&self.asset, Asset::Remote(asset) if !asset.still_allowed()) {

@@ -3,6 +3,7 @@
 use super::{MigrationStore, db_error, revision, table_exists};
 use crate::domain::migration::{
     ProviderDraft, ProviderEdition, ProviderExternalId, ProviderMatch, ProviderReview, ProviderState,
+    ProviderTarget, MigrationOrigin, recovery::same_kind,
     provider_links::{
         INVALID, LIMIT, MAX_EDITIONS, STALE, external, fingerprint, proposed, valid_key,
         validate_stored,
@@ -128,6 +129,74 @@ fn current(conn: &Connection, id: u32, digest: &[u8]) -> Result<ProviderState, S
 
 pub fn provider_links(db: &str, book_id: u32) -> Result<ProviderState, String> {
     store(db)?.read(|conn| current(conn, book_id, &identity(conn, book_id)?.0))
+}
+
+fn target(
+    conn: &Connection, state: &ProviderState, owner: Option<&MigrationOrigin>,
+    edition: &ProviderEdition,
+) -> Result<ProviderTarget, String> {
+    let (local, ambiguous) = match super::recovery::provider_id(conn, edition) {
+        Ok(id) => (id, false),
+        // Multiple aliases point at distinct saved copies. Never pick one
+        // silently or replace the active catalog under that ambiguity.
+        Err(code) if code == INVALID => (None, true),
+        Err(error) => return Err(error),
+    };
+    let active = local == Some(state.book_id);
+    let canonical = owner.is_some_and(|o| {
+        o.source_id == edition.source_id && o.book_url == edition.book_url
+    });
+    let can_switch = owner.is_some() && !ambiguous && edition.source_id.is_some()
+        && !canonical && (local.is_none() || active)
+        && same_kind(state, owner, &edition.kind);
+    Ok(ProviderTarget {
+        key: edition.key.clone(), local_book_id: local, active, ambiguous, can_switch,
+    })
+}
+
+pub fn provider_targets(
+    db: &str, book_id: u32, work_key: &str, revision: u32,
+) -> Result<Vec<ProviderTarget>, String> {
+    if !valid_key(work_key) { return Err(INVALID.into()); }
+    store(db)?.read(|conn| {
+        let state = current(conn, book_id, &identity(conn, book_id)?.0)?;
+        if state.revision != revision || state.work_key != work_key {
+            return Err(STALE.into());
+        }
+        let owner = super::origin(conn, book_id)?;
+        let mut editions = state.editions.iter().collect::<Vec<_>>();
+        // Preserve the saved order for ties. Preference is presentation
+        // priority, never an instruction to fetch or migrate on opening.
+        editions.sort_by_cached_key(|row| (
+            !row.preferred, &row.kind, &row.language, row.translation_group.to_lowercase(),
+        ));
+        editions.into_iter().map(|edition| target(conn, &state, owner.as_ref(), edition)).collect()
+    })
+}
+
+pub(super) fn bind_review(
+    conn: &Connection, draft: &super::MigrationDraft, owner: &MigrationOrigin,
+    review: &mut super::MigrationPlan,
+) -> Result<(), String> {
+    if !table_exists(conn, "provider_works").map_err(db_error)? { return Ok(()); }
+    let Some(state) = stored(conn, draft.book_id)? else { return Ok(()) };
+    let target_book = &draft.target;
+    if let Some(edition) = state.editions.iter().find(|row| {
+        row.source_id.as_ref() == Some(&target_book.source_id)
+            && (row.book_url.as_ref() == Some(&target_book.book_url)
+                || row.aliases.contains(&target_book.book_url))
+    }) {
+        let route = target(conn, &state, Some(owner), edition)?;
+        if route.ambiguous || route.local_book_id.is_some_and(|id| id != state.book_id)
+            || !same_kind(&state, Some(owner), &edition.kind)
+        {
+            return Err(INVALID.into());
+        }
+    }
+    // Changing even an alias or the edition kind while the review is open
+    // invalidates the plan. Profiles without editions retain the old tokens.
+    review.token = fingerprint(b"nextreader/provider-migration/v1\0", &(&review.token, state))?;
+    Ok(())
 }
 
 fn collect(

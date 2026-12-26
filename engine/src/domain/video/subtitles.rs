@@ -257,7 +257,7 @@ fn interval(line: &str, webvtt: bool) -> Result<(u32, u32), &'static str> {
     Ok((start, end))
 }
 
-fn timestamp(value: &str, webvtt: bool) -> Result<u32, &'static str> {
+pub(crate) fn timestamp(value: &str, webvtt: bool) -> Result<u32, &'static str> {
     let (clock, ms) = if webvtt { value.split_once('.') } else { value.split_once([',', '.']) }
         .ok_or(INVALID)?;
     clock_ms(clock, ms, false)

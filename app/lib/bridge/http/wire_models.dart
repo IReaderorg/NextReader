@@ -228,6 +228,11 @@ enum RestoreNoticeKind {
   readingRules,
   downloads,
   cloudStrategy,
+  providerLinks,
+  savedMedia,
+  existingMedia,
+  illustratedResume,
+  illustratedBookmarks,
 }
 
 class BookSummary {
@@ -528,6 +533,31 @@ class Activity {
   };
 }
 
+class ActivityClearPreview {
+  final bool history;
+  final int count;
+  final String revision;
+
+  const ActivityClearPreview({
+    required this.history,
+    required this.count,
+    required this.revision,
+  });
+
+  factory ActivityClearPreview.fromJson(Map<String, dynamic> json) =>
+      ActivityClearPreview(
+        history: json['history'] as bool,
+        count: (json['count'] as num).toInt(),
+        revision: json['revision'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'history': history,
+    'count': count,
+    'revision': revision,
+  };
+}
+
 class ActivityQuery {
   final bool history;
   final int offset;
@@ -576,6 +606,43 @@ class ActivityQuery {
   };
 }
 
+class ActivityWindow {
+  final List<Activity> events;
+  final List<BookSummary> books;
+  final bool hasNextPage;
+  final List<ReviewedUpdate> updates;
+
+  const ActivityWindow({
+    required this.events,
+    required this.books,
+    required this.hasNextPage,
+    required this.updates,
+  });
+
+  factory ActivityWindow.fromJson(Map<String, dynamic> json) => ActivityWindow(
+    events: [
+      for (final e in json['events'] as List)
+        Activity.fromJson(e as Map<String, dynamic>),
+    ],
+    books: [
+      for (final e in json['books'] as List)
+        BookSummary.fromJson(e as Map<String, dynamic>),
+    ],
+    hasNextPage: json['hasNextPage'] as bool,
+    updates: [
+      for (final e in json['updates'] as List)
+        ReviewedUpdate.fromJson(e as Map<String, dynamic>),
+    ],
+  );
+
+  Map<String, dynamic> toJson() => {
+    'events': [for (final e in events) e.toJson()],
+    'books': [for (final e in books) e.toJson()],
+    'hasNextPage': hasNextPage,
+    'updates': [for (final e in updates) e.toJson()],
+  };
+}
+
 class HistorySelection {
   final int bookId;
   final int index;
@@ -598,6 +665,34 @@ class HistorySelection {
     'bookId': bookId,
     'index': index,
     'time': time,
+  };
+}
+
+class ReviewedUpdate {
+  final int bookId;
+  final int index;
+  final String revision;
+  final bool bookmarked;
+
+  const ReviewedUpdate({
+    required this.bookId,
+    required this.index,
+    required this.revision,
+    required this.bookmarked,
+  });
+
+  factory ReviewedUpdate.fromJson(Map<String, dynamic> json) => ReviewedUpdate(
+    bookId: (json['bookId'] as num).toInt(),
+    index: (json['index'] as num).toInt(),
+    revision: json['revision'] as String,
+    bookmarked: json['bookmarked'] as bool,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'bookId': bookId,
+    'index': index,
+    'revision': revision,
+    'bookmarked': bookmarked,
   };
 }
 
@@ -1163,6 +1258,413 @@ class MigrationRow {
     'notes': notes,
     'targetIndex': targetIndex,
     'reason': reason,
+  };
+}
+
+class ProviderDraft {
+  final int bookId;
+  final int revision;
+  final List<ProviderEdition> editions;
+
+  const ProviderDraft({
+    required this.bookId,
+    required this.revision,
+    required this.editions,
+  });
+
+  factory ProviderDraft.fromJson(Map<String, dynamic> json) => ProviderDraft(
+    bookId: (json['bookId'] as num).toInt(),
+    revision: (json['revision'] as num).toInt(),
+    editions: [
+      for (final e in json['editions'] as List)
+        ProviderEdition.fromJson(e as Map<String, dynamic>),
+    ],
+  );
+
+  Map<String, dynamic> toJson() => {
+    'bookId': bookId,
+    'revision': revision,
+    'editions': [for (final e in editions) e.toJson()],
+  };
+}
+
+class ProviderEdition {
+  final String key;
+  final String kind;
+  final String title;
+  final String language;
+  final String translationGroup;
+  final bool preferred;
+  final String? sourceId;
+  final String? bookUrl;
+  final int? localBookId;
+  final List<String> aliases;
+  final List<ProviderExternalId> externalIds;
+
+  const ProviderEdition({
+    required this.key,
+    required this.kind,
+    required this.title,
+    required this.language,
+    required this.translationGroup,
+    required this.preferred,
+    this.sourceId,
+    this.bookUrl,
+    this.localBookId,
+    required this.aliases,
+    required this.externalIds,
+  });
+
+  factory ProviderEdition.fromJson(Map<String, dynamic> json) =>
+      ProviderEdition(
+        key: json['key'] as String,
+        kind: json['kind'] as String,
+        title: json['title'] as String,
+        language: json['language'] as String,
+        translationGroup: json['translationGroup'] as String,
+        preferred: json['preferred'] as bool,
+        sourceId: json['sourceId'] as String?,
+        bookUrl: json['bookUrl'] as String?,
+        localBookId: (json['localBookId'] as num?)?.toInt(),
+        aliases: List<String>.from(json['aliases'] as List),
+        externalIds: [
+          for (final e in json['externalIds'] as List)
+            ProviderExternalId.fromJson(e as Map<String, dynamic>),
+        ],
+      );
+
+  Map<String, dynamic> toJson() => {
+    'key': key,
+    'kind': kind,
+    'title': title,
+    'language': language,
+    'translationGroup': translationGroup,
+    'preferred': preferred,
+    'sourceId': sourceId,
+    'bookUrl': bookUrl,
+    'localBookId': localBookId,
+    'aliases': List<String>.from(aliases),
+    'externalIds': [for (final e in externalIds) e.toJson()],
+  };
+}
+
+class ProviderExternalId {
+  final String scheme;
+  final String value;
+
+  const ProviderExternalId({required this.scheme, required this.value});
+
+  factory ProviderExternalId.fromJson(Map<String, dynamic> json) =>
+      ProviderExternalId(
+        scheme: json['scheme'] as String,
+        value: json['value'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {'scheme': scheme, 'value': value};
+}
+
+class ProviderIdentity {
+  final String kind;
+  final List<String> titles;
+  final String? language;
+  final String? alias;
+  final List<ProviderExternalId> externalIds;
+
+  const ProviderIdentity({
+    required this.kind,
+    required this.titles,
+    this.language,
+    this.alias,
+    required this.externalIds,
+  });
+
+  factory ProviderIdentity.fromJson(Map<String, dynamic> json) =>
+      ProviderIdentity(
+        kind: json['kind'] as String,
+        titles: List<String>.from(json['titles'] as List),
+        language: json['language'] as String?,
+        alias: json['alias'] as String?,
+        externalIds: [
+          for (final e in json['externalIds'] as List)
+            ProviderExternalId.fromJson(e as Map<String, dynamic>),
+        ],
+      );
+
+  Map<String, dynamic> toJson() => {
+    'kind': kind,
+    'titles': List<String>.from(titles),
+    'language': language,
+    'alias': alias,
+    'externalIds': [for (final e in externalIds) e.toJson()],
+  };
+}
+
+class ProviderMatch {
+  final int bookId;
+  final String key;
+  final String kind;
+  final String title;
+
+  const ProviderMatch({
+    required this.bookId,
+    required this.key,
+    required this.kind,
+    required this.title,
+  });
+
+  factory ProviderMatch.fromJson(Map<String, dynamic> json) => ProviderMatch(
+    bookId: (json['bookId'] as num).toInt(),
+    key: json['key'] as String,
+    kind: json['kind'] as String,
+    title: json['title'] as String,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'bookId': bookId,
+    'key': key,
+    'kind': kind,
+    'title': title,
+  };
+}
+
+class ProviderOnlineApproval {
+  final String token;
+  final Uint32List indices;
+  final bool consent;
+
+  const ProviderOnlineApproval({
+    required this.token,
+    required this.indices,
+    required this.consent,
+  });
+
+  factory ProviderOnlineApproval.fromJson(Map<String, dynamic> json) =>
+      ProviderOnlineApproval(
+        token: json['token'] as String,
+        indices: Uint32List.fromList([
+          for (final e in json['indices'] as List) (e as num).toInt(),
+        ]),
+        consent: json['consent'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'token': token,
+    'indices': List<int>.from(indices),
+    'consent': consent,
+  };
+}
+
+class ProviderOnlinePlan {
+  final String providerTitle;
+  final String token;
+  final List<MigrationRow> rows;
+  final List<String> targetTitles;
+  final int targetCount;
+  final int matched;
+  final int unmatched;
+  final int? nextStart;
+
+  const ProviderOnlinePlan({
+    required this.providerTitle,
+    required this.token,
+    required this.rows,
+    required this.targetTitles,
+    required this.targetCount,
+    required this.matched,
+    required this.unmatched,
+    this.nextStart,
+  });
+
+  factory ProviderOnlinePlan.fromJson(Map<String, dynamic> json) =>
+      ProviderOnlinePlan(
+        providerTitle: json['providerTitle'] as String,
+        token: json['token'] as String,
+        rows: [
+          for (final e in json['rows'] as List)
+            MigrationRow.fromJson(e as Map<String, dynamic>),
+        ],
+        targetTitles: List<String>.from(json['targetTitles'] as List),
+        targetCount: (json['targetCount'] as num).toInt(),
+        matched: (json['matched'] as num).toInt(),
+        unmatched: (json['unmatched'] as num).toInt(),
+        nextStart: (json['nextStart'] as num?)?.toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'providerTitle': providerTitle,
+    'token': token,
+    'rows': [for (final e in rows) e.toJson()],
+    'targetTitles': List<String>.from(targetTitles),
+    'targetCount': targetCount,
+    'matched': matched,
+    'unmatched': unmatched,
+    'nextStart': nextStart,
+  };
+}
+
+class ProviderRecoveryDraft {
+  final int bookId;
+  final String editionKey;
+  final int start;
+  final List<MigrationChoice> choices;
+
+  const ProviderRecoveryDraft({
+    required this.bookId,
+    required this.editionKey,
+    required this.start,
+    required this.choices,
+  });
+
+  factory ProviderRecoveryDraft.fromJson(Map<String, dynamic> json) =>
+      ProviderRecoveryDraft(
+        bookId: (json['bookId'] as num).toInt(),
+        editionKey: json['editionKey'] as String,
+        start: (json['start'] as num).toInt(),
+        choices: [
+          for (final e in json['choices'] as List)
+            MigrationChoice.fromJson(e as Map<String, dynamic>),
+        ],
+      );
+
+  Map<String, dynamic> toJson() => {
+    'bookId': bookId,
+    'editionKey': editionKey,
+    'start': start,
+    'choices': [for (final e in choices) e.toJson()],
+  };
+}
+
+class ProviderRecoveryPlan {
+  final int providerBookId;
+  final String providerTitle;
+  final String token;
+  final List<MigrationRow> rows;
+  final int matched;
+  final int unmatched;
+  final int? nextStart;
+
+  const ProviderRecoveryPlan({
+    required this.providerBookId,
+    required this.providerTitle,
+    required this.token,
+    required this.rows,
+    required this.matched,
+    required this.unmatched,
+    this.nextStart,
+  });
+
+  factory ProviderRecoveryPlan.fromJson(Map<String, dynamic> json) =>
+      ProviderRecoveryPlan(
+        providerBookId: (json['providerBookId'] as num).toInt(),
+        providerTitle: json['providerTitle'] as String,
+        token: json['token'] as String,
+        rows: [
+          for (final e in json['rows'] as List)
+            MigrationRow.fromJson(e as Map<String, dynamic>),
+        ],
+        matched: (json['matched'] as num).toInt(),
+        unmatched: (json['unmatched'] as num).toInt(),
+        nextStart: (json['nextStart'] as num?)?.toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'providerBookId': providerBookId,
+    'providerTitle': providerTitle,
+    'token': token,
+    'rows': [for (final e in rows) e.toJson()],
+    'matched': matched,
+    'unmatched': unmatched,
+    'nextStart': nextStart,
+  };
+}
+
+class ProviderReview {
+  final String token;
+  final ProviderState state;
+  final List<ProviderMatch> matches;
+
+  const ProviderReview({
+    required this.token,
+    required this.state,
+    required this.matches,
+  });
+
+  factory ProviderReview.fromJson(Map<String, dynamic> json) => ProviderReview(
+    token: json['token'] as String,
+    state: ProviderState.fromJson(json['state'] as Map<String, dynamic>),
+    matches: [
+      for (final e in json['matches'] as List)
+        ProviderMatch.fromJson(e as Map<String, dynamic>),
+    ],
+  );
+
+  Map<String, dynamic> toJson() => {
+    'token': token,
+    'state': state.toJson(),
+    'matches': [for (final e in matches) e.toJson()],
+  };
+}
+
+class ProviderState {
+  final int bookId;
+  final String workKey;
+  final int revision;
+  final List<ProviderEdition> editions;
+
+  const ProviderState({
+    required this.bookId,
+    required this.workKey,
+    required this.revision,
+    required this.editions,
+  });
+
+  factory ProviderState.fromJson(Map<String, dynamic> json) => ProviderState(
+    bookId: (json['bookId'] as num).toInt(),
+    workKey: json['workKey'] as String,
+    revision: (json['revision'] as num).toInt(),
+    editions: [
+      for (final e in json['editions'] as List)
+        ProviderEdition.fromJson(e as Map<String, dynamic>),
+    ],
+  );
+
+  Map<String, dynamic> toJson() => {
+    'bookId': bookId,
+    'workKey': workKey,
+    'revision': revision,
+    'editions': [for (final e in editions) e.toJson()],
+  };
+}
+
+class ProviderTarget {
+  final String key;
+  final int? localBookId;
+  final bool active;
+  final bool ambiguous;
+  final bool canSwitch;
+
+  const ProviderTarget({
+    required this.key,
+    this.localBookId,
+    required this.active,
+    required this.ambiguous,
+    required this.canSwitch,
+  });
+
+  factory ProviderTarget.fromJson(Map<String, dynamic> json) => ProviderTarget(
+    key: json['key'] as String,
+    localBookId: (json['localBookId'] as num?)?.toInt(),
+    active: json['active'] as bool,
+    ambiguous: json['ambiguous'] as bool,
+    canSwitch: json['canSwitch'] as bool,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'key': key,
+    'localBookId': localBookId,
+    'active': active,
+    'ambiguous': ambiguous,
+    'canSwitch': canSwitch,
   };
 }
 
@@ -6402,6 +6904,1293 @@ class ReleaseCheck {
   };
 }
 
+class IllustratedChapter {
+  final String key;
+  final String title;
+  final String? direction;
+
+  const IllustratedChapter({
+    required this.key,
+    required this.title,
+    this.direction,
+  });
+
+  factory IllustratedChapter.fromJson(Map<String, dynamic> json) =>
+      IllustratedChapter(
+        key: json['key'] as String,
+        title: json['title'] as String,
+        direction: json['direction'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'key': key,
+    'title': title,
+    'direction': direction,
+  };
+}
+
+class IllustratedEdit {
+  final int bookId;
+  final int revision;
+  final String chapterKey;
+  final String pageId;
+  final int offset;
+  final String action;
+
+  const IllustratedEdit({
+    required this.bookId,
+    required this.revision,
+    required this.chapterKey,
+    required this.pageId,
+    required this.offset,
+    required this.action,
+  });
+
+  factory IllustratedEdit.fromJson(Map<String, dynamic> json) =>
+      IllustratedEdit(
+        bookId: (json['bookId'] as num).toInt(),
+        revision: (json['revision'] as num).toInt(),
+        chapterKey: json['chapterKey'] as String,
+        pageId: json['pageId'] as String,
+        offset: (json['offset'] as num).toInt(),
+        action: json['action'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'bookId': bookId,
+    'revision': revision,
+    'chapterKey': chapterKey,
+    'pageId': pageId,
+    'offset': offset,
+    'action': action,
+  };
+}
+
+class IllustratedIndex {
+  final List<IllustratedChapter> chapters;
+  final List<String> origins;
+  final String? token;
+
+  const IllustratedIndex({
+    required this.chapters,
+    required this.origins,
+    this.token,
+  });
+
+  factory IllustratedIndex.fromJson(Map<String, dynamic> json) =>
+      IllustratedIndex(
+        chapters: [
+          for (final e in json['chapters'] as List)
+            IllustratedChapter.fromJson(e as Map<String, dynamic>),
+        ],
+        origins: List<String>.from(json['origins'] as List),
+        token: json['token'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'chapters': [for (final e in chapters) e.toJson()],
+    'origins': List<String>.from(origins),
+    'token': token,
+  };
+}
+
+class IllustratedOwner {
+  final bool media;
+  final IllustratedProgress progress;
+
+  const IllustratedOwner({required this.media, required this.progress});
+
+  factory IllustratedOwner.fromJson(Map<String, dynamic> json) =>
+      IllustratedOwner(
+        media: json['media'] as bool,
+        progress: IllustratedProgress.fromJson(
+          json['progress'] as Map<String, dynamic>,
+        ),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'media': media,
+    'progress': progress.toJson(),
+  };
+}
+
+class IllustratedPage {
+  final String id;
+  final String key;
+  final int width;
+  final int height;
+  final String? alt;
+  final List<String>? beforeText;
+  final List<String>? afterText;
+
+  const IllustratedPage({
+    required this.id,
+    required this.key,
+    required this.width,
+    required this.height,
+    this.alt,
+    this.beforeText,
+    this.afterText,
+  });
+
+  factory IllustratedPage.fromJson(Map<String, dynamic> json) =>
+      IllustratedPage(
+        id: json['id'] as String,
+        key: json['key'] as String,
+        width: (json['width'] as num).toInt(),
+        height: (json['height'] as num).toInt(),
+        alt: json['alt'] as String?,
+        beforeText: json['beforeText'] == null
+            ? null
+            : List<String>.from(json['beforeText'] as List),
+        afterText: json['afterText'] == null
+            ? null
+            : List<String>.from(json['afterText'] as List),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'key': key,
+    'width': width,
+    'height': height,
+    'alt': alt,
+    'beforeText': beforeText?.toList(),
+    'afterText': afterText?.toList(),
+  };
+}
+
+class IllustratedPlan {
+  final IllustratedChapter chapter;
+  final List<IllustratedPage> pages;
+  final List<String> origins;
+  final AttachmentItem? download;
+  final bool? textOmitted;
+
+  const IllustratedPlan({
+    required this.chapter,
+    required this.pages,
+    required this.origins,
+    this.download,
+    this.textOmitted,
+  });
+
+  factory IllustratedPlan.fromJson(Map<String, dynamic> json) =>
+      IllustratedPlan(
+        chapter: IllustratedChapter.fromJson(
+          json['chapter'] as Map<String, dynamic>,
+        ),
+        pages: [
+          for (final e in json['pages'] as List)
+            IllustratedPage.fromJson(e as Map<String, dynamic>),
+        ],
+        origins: List<String>.from(json['origins'] as List),
+        download: json['download'] == null
+            ? null
+            : AttachmentItem.fromJson(json['download'] as Map<String, dynamic>),
+        textOmitted: json['textOmitted'] as bool?,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'chapter': chapter.toJson(),
+    'pages': [for (final e in pages) e.toJson()],
+    'origins': List<String>.from(origins),
+    'download': download?.toJson(),
+    'textOmitted': textOmitted,
+  };
+}
+
+class IllustratedPosition {
+  final String chapterKey;
+  final String pageKey;
+  final int page;
+  final int offset;
+
+  const IllustratedPosition({
+    required this.chapterKey,
+    required this.pageKey,
+    required this.page,
+    required this.offset,
+  });
+
+  factory IllustratedPosition.fromJson(Map<String, dynamic> json) =>
+      IllustratedPosition(
+        chapterKey: json['chapterKey'] as String,
+        pageKey: json['pageKey'] as String,
+        page: (json['page'] as num).toInt(),
+        offset: (json['offset'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'chapterKey': chapterKey,
+    'pageKey': pageKey,
+    'page': page,
+    'offset': offset,
+  };
+}
+
+class IllustratedProgress {
+  final int bookId;
+  final int revision;
+  final IllustratedPosition? resume;
+  final List<IllustratedPosition> bookmarks;
+
+  const IllustratedProgress({
+    required this.bookId,
+    required this.revision,
+    this.resume,
+    required this.bookmarks,
+  });
+
+  factory IllustratedProgress.fromJson(Map<String, dynamic> json) =>
+      IllustratedProgress(
+        bookId: (json['bookId'] as num).toInt(),
+        revision: (json['revision'] as num).toInt(),
+        resume: json['resume'] == null
+            ? null
+            : IllustratedPosition.fromJson(
+                json['resume'] as Map<String, dynamic>,
+              ),
+        bookmarks: [
+          for (final e in json['bookmarks'] as List)
+            IllustratedPosition.fromJson(e as Map<String, dynamic>),
+        ],
+      );
+
+  Map<String, dynamic> toJson() => {
+    'bookId': bookId,
+    'revision': revision,
+    'resume': resume?.toJson(),
+    'bookmarks': [for (final e in bookmarks) e.toJson()],
+  };
+}
+
+class IllustratedRead {
+  final String bookUrl;
+  final String chapterKey;
+  final String pageId;
+  final List<String> approvedOrigins;
+  final String? operationId;
+  final bool consent;
+
+  const IllustratedRead({
+    required this.bookUrl,
+    required this.chapterKey,
+    required this.pageId,
+    required this.approvedOrigins,
+    this.operationId,
+    required this.consent,
+  });
+
+  factory IllustratedRead.fromJson(Map<String, dynamic> json) =>
+      IllustratedRead(
+        bookUrl: json['bookUrl'] as String,
+        chapterKey: json['chapterKey'] as String,
+        pageId: json['pageId'] as String,
+        approvedOrigins: List<String>.from(json['approvedOrigins'] as List),
+        operationId: json['operationId'] as String?,
+        consent: json['consent'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'bookUrl': bookUrl,
+    'chapterKey': chapterKey,
+    'pageId': pageId,
+    'approvedOrigins': List<String>.from(approvedOrigins),
+    'operationId': operationId,
+    'consent': consent,
+  };
+}
+
+class SourcePreference {
+  final String key;
+  final String kind;
+  final String label;
+  final String? hint;
+  final List<String> values;
+  final List<SourcePreferenceChoice> choices;
+  final int? min;
+  final int? max;
+  final int? step;
+  final int? limit;
+  final bool requiredValue;
+  final bool visible;
+  final String? origin;
+
+  const SourcePreference({
+    required this.key,
+    required this.kind,
+    required this.label,
+    this.hint,
+    required this.values,
+    required this.choices,
+    this.min,
+    this.max,
+    this.step,
+    this.limit,
+    required this.requiredValue,
+    required this.visible,
+    this.origin,
+  });
+
+  factory SourcePreference.fromJson(Map<String, dynamic> json) =>
+      SourcePreference(
+        key: json['key'] as String,
+        kind: json['kind'] as String,
+        label: json['label'] as String,
+        hint: json['hint'] as String?,
+        values: List<String>.from(json['values'] as List),
+        choices: [
+          for (final e in json['choices'] as List)
+            SourcePreferenceChoice.fromJson(e as Map<String, dynamic>),
+        ],
+        min: (json['min'] as num?)?.toInt(),
+        max: (json['max'] as num?)?.toInt(),
+        step: (json['step'] as num?)?.toInt(),
+        limit: (json['limit'] as num?)?.toInt(),
+        requiredValue: json['requiredValue'] as bool,
+        visible: json['visible'] as bool,
+        origin: json['origin'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'key': key,
+    'kind': kind,
+    'label': label,
+    'hint': hint,
+    'values': List<String>.from(values),
+    'choices': [for (final e in choices) e.toJson()],
+    'min': min,
+    'max': max,
+    'step': step,
+    'limit': limit,
+    'requiredValue': requiredValue,
+    'visible': visible,
+    'origin': origin,
+  };
+}
+
+class SourcePreferenceChoice {
+  final String key;
+  final String label;
+
+  const SourcePreferenceChoice({required this.key, required this.label});
+
+  factory SourcePreferenceChoice.fromJson(Map<String, dynamic> json) =>
+      SourcePreferenceChoice(
+        key: json['key'] as String,
+        label: json['label'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {'key': key, 'label': label};
+}
+
+class SourcePreferences {
+  final int version;
+  final String revision;
+  final List<SourcePreference> items;
+
+  const SourcePreferences({
+    required this.version,
+    required this.revision,
+    required this.items,
+  });
+
+  factory SourcePreferences.fromJson(Map<String, dynamic> json) =>
+      SourcePreferences(
+        version: (json['version'] as num).toInt(),
+        revision: json['revision'] as String,
+        items: [
+          for (final e in json['items'] as List)
+            SourcePreference.fromJson(e as Map<String, dynamic>),
+        ],
+      );
+
+  Map<String, dynamic> toJson() => {
+    'version': version,
+    'revision': revision,
+    'items': [for (final e in items) e.toJson()],
+  };
+}
+
+class SourceHealth {
+  final String operation;
+  final String state;
+  final int attempts;
+  final int failures;
+  final int lastMs;
+  final int updatedAt;
+
+  const SourceHealth({
+    required this.operation,
+    required this.state,
+    required this.attempts,
+    required this.failures,
+    required this.lastMs,
+    required this.updatedAt,
+  });
+
+  factory SourceHealth.fromJson(Map<String, dynamic> json) => SourceHealth(
+    operation: json['operation'] as String,
+    state: json['state'] as String,
+    attempts: (json['attempts'] as num).toInt(),
+    failures: (json['failures'] as num).toInt(),
+    lastMs: (json['lastMs'] as num).toInt(),
+    updatedAt: (json['updatedAt'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'operation': operation,
+    'state': state,
+    'attempts': attempts,
+    'failures': failures,
+    'lastMs': lastMs,
+    'updatedAt': updatedAt,
+  };
+}
+
+class BookUpdatePolicy {
+  final int bookId;
+  final int revision;
+  final String mode;
+  final int intervalHours;
+
+  const BookUpdatePolicy({
+    required this.bookId,
+    required this.revision,
+    required this.mode,
+    required this.intervalHours,
+  });
+
+  factory BookUpdatePolicy.fromJson(Map<String, dynamic> json) =>
+      BookUpdatePolicy(
+        bookId: (json['bookId'] as num).toInt(),
+        revision: (json['revision'] as num).toInt(),
+        mode: json['mode'] as String,
+        intervalHours: (json['intervalHours'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'bookId': bookId,
+    'revision': revision,
+    'mode': mode,
+    'intervalHours': intervalHours,
+  };
+}
+
+class OfflineMedia {
+  final String id;
+  final String title;
+  final String quality;
+  final String format;
+  final bool audioOnly;
+  final String state;
+  final int received;
+  final int total;
+  final String? issue;
+  final String? subtitle;
+  final bool hasTimeline;
+
+  const OfflineMedia({
+    required this.id,
+    required this.title,
+    required this.quality,
+    required this.format,
+    required this.audioOnly,
+    required this.state,
+    required this.received,
+    required this.total,
+    this.issue,
+    this.subtitle,
+    required this.hasTimeline,
+  });
+
+  factory OfflineMedia.fromJson(Map<String, dynamic> json) => OfflineMedia(
+    id: json['id'] as String,
+    title: json['title'] as String,
+    quality: json['quality'] as String,
+    format: json['format'] as String,
+    audioOnly: json['audioOnly'] as bool,
+    state: json['state'] as String,
+    received: (json['received'] as num).toInt(),
+    total: (json['total'] as num).toInt(),
+    issue: json['issue'] as String?,
+    subtitle: json['subtitle'] as String?,
+    hasTimeline: json['hasTimeline'] as bool,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'quality': quality,
+    'format': format,
+    'audioOnly': audioOnly,
+    'state': state,
+    'received': received,
+    'total': total,
+    'issue': issue,
+    'subtitle': subtitle,
+    'hasTimeline': hasTimeline,
+  };
+}
+
+class OfflineMediaStatus {
+  final OfflineMedia media;
+  final int resumeMs;
+  final int durationMs;
+
+  const OfflineMediaStatus({
+    required this.media,
+    required this.resumeMs,
+    required this.durationMs,
+  });
+
+  factory OfflineMediaStatus.fromJson(Map<String, dynamic> json) =>
+      OfflineMediaStatus(
+        media: OfflineMedia.fromJson(json['media'] as Map<String, dynamic>),
+        resumeMs: (json['resumeMs'] as num).toInt(),
+        durationMs: (json['durationMs'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'media': media.toJson(),
+    'resumeMs': resumeMs,
+    'durationMs': durationMs,
+  };
+}
+
+class PersonalCaptions {
+  final List<VideoCue> cues;
+  final int delayMs;
+  final List<String> translated;
+  final String? target;
+
+  const PersonalCaptions({
+    required this.cues,
+    required this.delayMs,
+    required this.translated,
+    this.target,
+  });
+
+  factory PersonalCaptions.fromJson(Map<String, dynamic> json) =>
+      PersonalCaptions(
+        cues: [
+          for (final e in json['cues'] as List)
+            VideoCue.fromJson(e as Map<String, dynamic>),
+        ],
+        delayMs: (json['delayMs'] as num).toInt(),
+        translated: List<String>.from(json['translated'] as List),
+        target: json['target'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'cues': [for (final e in cues) e.toJson()],
+    'delayMs': delayMs,
+    'translated': List<String>.from(translated),
+    'target': target,
+  };
+}
+
+class DiscoveryAction {
+  final String section;
+  final String label;
+  final String? target;
+  final String? bookUrl;
+
+  const DiscoveryAction({
+    required this.section,
+    required this.label,
+    this.target,
+    this.bookUrl,
+  });
+
+  factory DiscoveryAction.fromJson(Map<String, dynamic> json) =>
+      DiscoveryAction(
+        section: json['section'] as String,
+        label: json['label'] as String,
+        target: json['target'] as String?,
+        bookUrl: json['bookUrl'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'section': section,
+    'label': label,
+    'target': target,
+    'bookUrl': bookUrl,
+  };
+}
+
+class DiscoveryItem {
+  final String key;
+  final String kind;
+  final String title;
+  final String? author;
+  final String bookUrl;
+  final String? coverUrl;
+  final String? chapterUrl;
+  final String? episodeKey;
+  final String? relation;
+  final String? edition;
+  final String? summary;
+  final int? releaseAtMs;
+  final int? position;
+
+  const DiscoveryItem({
+    required this.key,
+    required this.kind,
+    required this.title,
+    this.author,
+    required this.bookUrl,
+    this.coverUrl,
+    this.chapterUrl,
+    this.episodeKey,
+    this.relation,
+    this.edition,
+    this.summary,
+    this.releaseAtMs,
+    this.position,
+  });
+
+  factory DiscoveryItem.fromJson(Map<String, dynamic> json) => DiscoveryItem(
+    key: json['key'] as String,
+    kind: json['kind'] as String,
+    title: json['title'] as String,
+    author: json['author'] as String?,
+    bookUrl: json['bookUrl'] as String,
+    coverUrl: json['coverUrl'] as String?,
+    chapterUrl: json['chapterUrl'] as String?,
+    episodeKey: json['episodeKey'] as String?,
+    relation: json['relation'] as String?,
+    edition: json['edition'] as String?,
+    summary: json['summary'] as String?,
+    releaseAtMs: (json['releaseAtMs'] as num?)?.toInt(),
+    position: (json['position'] as num?)?.toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'key': key,
+    'kind': kind,
+    'title': title,
+    'author': author,
+    'bookUrl': bookUrl,
+    'coverUrl': coverUrl,
+    'chapterUrl': chapterUrl,
+    'episodeKey': episodeKey,
+    'relation': relation,
+    'edition': edition,
+    'summary': summary,
+    'releaseAtMs': releaseAtMs,
+    'position': position,
+  };
+}
+
+class DiscoveryOption {
+  final String key;
+  final String kind;
+  final String label;
+
+  const DiscoveryOption({
+    required this.key,
+    required this.kind,
+    required this.label,
+  });
+
+  factory DiscoveryOption.fromJson(Map<String, dynamic> json) =>
+      DiscoveryOption(
+        key: json['key'] as String,
+        kind: json['kind'] as String,
+        label: json['label'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {'key': key, 'kind': kind, 'label': label};
+}
+
+class DiscoveryPage {
+  final List<DiscoveryItem> items;
+  final List<String> suggestions;
+  final List<DiscoveryAction> actions;
+  final String? nextCursor;
+
+  const DiscoveryPage({
+    required this.items,
+    required this.suggestions,
+    required this.actions,
+    this.nextCursor,
+  });
+
+  factory DiscoveryPage.fromJson(Map<String, dynamic> json) => DiscoveryPage(
+    items: [
+      for (final e in json['items'] as List)
+        DiscoveryItem.fromJson(e as Map<String, dynamic>),
+    ],
+    suggestions: List<String>.from(json['suggestions'] as List),
+    actions: [
+      for (final e in json['actions'] as List)
+        DiscoveryAction.fromJson(e as Map<String, dynamic>),
+    ],
+    nextCursor: json['nextCursor'] as String?,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'items': [for (final e in items) e.toJson()],
+    'suggestions': List<String>.from(suggestions),
+    'actions': [for (final e in actions) e.toJson()],
+    'nextCursor': nextCursor,
+  };
+}
+
+class DiscoveryRequest {
+  final String section;
+  final String? query;
+  final String? bookUrl;
+  final String? target;
+  final List<String> include;
+  final List<String> exclude;
+  final String? sort;
+  final String? variant;
+  final String? preferredEdition;
+  final String? cursor;
+
+  const DiscoveryRequest({
+    required this.section,
+    this.query,
+    this.bookUrl,
+    this.target,
+    required this.include,
+    required this.exclude,
+    this.sort,
+    this.variant,
+    this.preferredEdition,
+    this.cursor,
+  });
+
+  factory DiscoveryRequest.fromJson(Map<String, dynamic> json) =>
+      DiscoveryRequest(
+        section: json['section'] as String,
+        query: json['query'] as String?,
+        bookUrl: json['bookUrl'] as String?,
+        target: json['target'] as String?,
+        include: List<String>.from(json['include'] as List),
+        exclude: List<String>.from(json['exclude'] as List),
+        sort: json['sort'] as String?,
+        variant: json['variant'] as String?,
+        preferredEdition: json['preferredEdition'] as String?,
+        cursor: json['cursor'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'section': section,
+    'query': query,
+    'bookUrl': bookUrl,
+    'target': target,
+    'include': List<String>.from(include),
+    'exclude': List<String>.from(exclude),
+    'sort': sort,
+    'variant': variant,
+    'preferredEdition': preferredEdition,
+    'cursor': cursor,
+  };
+}
+
+class DiscoverySchema {
+  final List<DiscoveryOption> sections;
+  final List<DiscoveryOption> facets;
+  final List<DiscoveryOption> sorts;
+  final List<DiscoveryOption> variants;
+  final List<DiscoveryOption> editions;
+
+  const DiscoverySchema({
+    required this.sections,
+    required this.facets,
+    required this.sorts,
+    required this.variants,
+    required this.editions,
+  });
+
+  factory DiscoverySchema.fromJson(Map<String, dynamic> json) =>
+      DiscoverySchema(
+        sections: [
+          for (final e in json['sections'] as List)
+            DiscoveryOption.fromJson(e as Map<String, dynamic>),
+        ],
+        facets: [
+          for (final e in json['facets'] as List)
+            DiscoveryOption.fromJson(e as Map<String, dynamic>),
+        ],
+        sorts: [
+          for (final e in json['sorts'] as List)
+            DiscoveryOption.fromJson(e as Map<String, dynamic>),
+        ],
+        variants: [
+          for (final e in json['variants'] as List)
+            DiscoveryOption.fromJson(e as Map<String, dynamic>),
+        ],
+        editions: [
+          for (final e in json['editions'] as List)
+            DiscoveryOption.fromJson(e as Map<String, dynamic>),
+        ],
+      );
+
+  Map<String, dynamic> toJson() => {
+    'sections': [for (final e in sections) e.toJson()],
+    'facets': [for (final e in facets) e.toJson()],
+    'sorts': [for (final e in sorts) e.toJson()],
+    'variants': [for (final e in variants) e.toJson()],
+    'editions': [for (final e in editions) e.toJson()],
+  };
+}
+
+class PackagePreference {
+  final String id;
+  final String? channel;
+  final String updates;
+
+  const PackagePreference({
+    required this.id,
+    this.channel,
+    required this.updates,
+  });
+
+  factory PackagePreference.fromJson(Map<String, dynamic> json) =>
+      PackagePreference(
+        id: json['id'] as String,
+        channel: json['channel'] as String?,
+        updates: json['updates'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'channel': channel,
+    'updates': updates,
+  };
+}
+
+class RepositoryMember {
+  final String token;
+  final String id;
+  final String name;
+  final String lang;
+  final String channel;
+  final String sha256;
+  final String action;
+  final int version;
+  final int abi;
+  final int minVersion;
+  final int? maxVersion;
+  final int? installedVersion;
+  final int? size;
+  final bool nsfw;
+  final List<String> origins;
+  final List<String> coverOrigins;
+  final List<String> requiredBy;
+
+  const RepositoryMember({
+    required this.token,
+    required this.id,
+    required this.name,
+    required this.lang,
+    required this.channel,
+    required this.sha256,
+    required this.action,
+    required this.version,
+    required this.abi,
+    required this.minVersion,
+    this.maxVersion,
+    this.installedVersion,
+    this.size,
+    required this.nsfw,
+    required this.origins,
+    required this.coverOrigins,
+    required this.requiredBy,
+  });
+
+  factory RepositoryMember.fromJson(Map<String, dynamic> json) =>
+      RepositoryMember(
+        token: json['token'] as String,
+        id: json['id'] as String,
+        name: json['name'] as String,
+        lang: json['lang'] as String,
+        channel: json['channel'] as String,
+        sha256: json['sha256'] as String,
+        action: json['action'] as String,
+        version: (json['version'] as num).toInt(),
+        abi: (json['abi'] as num).toInt(),
+        minVersion: (json['minVersion'] as num).toInt(),
+        maxVersion: (json['maxVersion'] as num?)?.toInt(),
+        installedVersion: (json['installedVersion'] as num?)?.toInt(),
+        size: (json['size'] as num?)?.toInt(),
+        nsfw: json['nsfw'] as bool,
+        origins: List<String>.from(json['origins'] as List),
+        coverOrigins: List<String>.from(json['coverOrigins'] as List),
+        requiredBy: List<String>.from(json['requiredBy'] as List),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'token': token,
+    'id': id,
+    'name': name,
+    'lang': lang,
+    'channel': channel,
+    'sha256': sha256,
+    'action': action,
+    'version': version,
+    'abi': abi,
+    'minVersion': minVersion,
+    'maxVersion': maxVersion,
+    'installedVersion': installedVersion,
+    'size': size,
+    'nsfw': nsfw,
+    'origins': List<String>.from(origins),
+    'coverOrigins': List<String>.from(coverOrigins),
+    'requiredBy': List<String>.from(requiredBy),
+  };
+}
+
+class RepositoryPolicy {
+  final String revision;
+  final String channel;
+  final String? mirrorUrl;
+  final String? publicKey;
+  final List<PackagePreference> packages;
+
+  const RepositoryPolicy({
+    required this.revision,
+    required this.channel,
+    this.mirrorUrl,
+    this.publicKey,
+    required this.packages,
+  });
+
+  factory RepositoryPolicy.fromJson(Map<String, dynamic> json) =>
+      RepositoryPolicy(
+        revision: json['revision'] as String,
+        channel: json['channel'] as String,
+        mirrorUrl: json['mirrorUrl'] as String?,
+        publicKey: json['publicKey'] as String?,
+        packages: [
+          for (final e in json['packages'] as List)
+            PackagePreference.fromJson(e as Map<String, dynamic>),
+        ],
+      );
+
+  Map<String, dynamic> toJson() => {
+    'revision': revision,
+    'channel': channel,
+    'mirrorUrl': mirrorUrl,
+    'publicKey': publicKey,
+    'packages': [for (final e in packages) e.toJson()],
+  };
+}
+
+class RepositoryRelease {
+  final String release;
+  final String id;
+  final String name;
+  final String lang;
+  final int version;
+  final int abi;
+  final bool nsfw;
+  final List<String> origins;
+  final List<String> coverOrigins;
+  final String sha256;
+  final String? iconUrl;
+  final String description;
+  final String channel;
+  final int? size;
+  final List<String> dependencies;
+  final List<RepositoryMember> dependencyPlan;
+  final String maintenance;
+  final List<String> replacements;
+  final String changelog;
+  final List<String> screenshots;
+  final bool previous;
+  final bool held;
+  final bool compatible;
+
+  const RepositoryRelease({
+    required this.release,
+    required this.id,
+    required this.name,
+    required this.lang,
+    required this.version,
+    required this.abi,
+    required this.nsfw,
+    required this.origins,
+    required this.coverOrigins,
+    required this.sha256,
+    this.iconUrl,
+    required this.description,
+    required this.channel,
+    this.size,
+    required this.dependencies,
+    required this.dependencyPlan,
+    required this.maintenance,
+    required this.replacements,
+    required this.changelog,
+    required this.screenshots,
+    required this.previous,
+    required this.held,
+    required this.compatible,
+  });
+
+  factory RepositoryRelease.fromJson(Map<String, dynamic> json) =>
+      RepositoryRelease(
+        release: json['release'] as String,
+        id: json['id'] as String,
+        name: json['name'] as String,
+        lang: json['lang'] as String,
+        version: (json['version'] as num).toInt(),
+        abi: (json['abi'] as num).toInt(),
+        nsfw: json['nsfw'] as bool,
+        origins: List<String>.from(json['origins'] as List),
+        coverOrigins: List<String>.from(json['coverOrigins'] as List),
+        sha256: json['sha256'] as String,
+        iconUrl: json['iconUrl'] as String?,
+        description: json['description'] as String,
+        channel: json['channel'] as String,
+        size: (json['size'] as num?)?.toInt(),
+        dependencies: List<String>.from(json['dependencies'] as List),
+        dependencyPlan: [
+          for (final e in json['dependencyPlan'] as List)
+            RepositoryMember.fromJson(e as Map<String, dynamic>),
+        ],
+        maintenance: json['maintenance'] as String,
+        replacements: List<String>.from(json['replacements'] as List),
+        changelog: json['changelog'] as String,
+        screenshots: List<String>.from(json['screenshots'] as List),
+        previous: json['previous'] as bool,
+        held: json['held'] as bool,
+        compatible: json['compatible'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'release': release,
+    'id': id,
+    'name': name,
+    'lang': lang,
+    'version': version,
+    'abi': abi,
+    'nsfw': nsfw,
+    'origins': List<String>.from(origins),
+    'coverOrigins': List<String>.from(coverOrigins),
+    'sha256': sha256,
+    'iconUrl': iconUrl,
+    'description': description,
+    'channel': channel,
+    'size': size,
+    'dependencies': List<String>.from(dependencies),
+    'dependencyPlan': [for (final e in dependencyPlan) e.toJson()],
+    'maintenance': maintenance,
+    'replacements': List<String>.from(replacements),
+    'changelog': changelog,
+    'screenshots': List<String>.from(screenshots),
+    'previous': previous,
+    'held': held,
+    'compatible': compatible,
+  };
+}
+
+class RepositoryReview {
+  final String name;
+  final String channel;
+  final bool signed;
+  final bool unchanged;
+  final int? sequence;
+  final List<RepositoryRelease> releases;
+
+  const RepositoryReview({
+    required this.name,
+    required this.channel,
+    required this.signed,
+    required this.unchanged,
+    this.sequence,
+    required this.releases,
+  });
+
+  factory RepositoryReview.fromJson(Map<String, dynamic> json) =>
+      RepositoryReview(
+        name: json['name'] as String,
+        channel: json['channel'] as String,
+        signed: json['signed'] as bool,
+        unchanged: json['unchanged'] as bool,
+        sequence: (json['sequence'] as num?)?.toInt(),
+        releases: [
+          for (final e in json['releases'] as List)
+            RepositoryRelease.fromJson(e as Map<String, dynamic>),
+        ],
+      );
+
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'channel': channel,
+    'signed': signed,
+    'unchanged': unchanged,
+    'sequence': sequence,
+    'releases': [for (final e in releases) e.toJson()],
+  };
+}
+
+class AttachmentCatalog {
+  final List<AttachmentItem> items;
+  final bool truncated;
+
+  const AttachmentCatalog({required this.items, required this.truncated});
+
+  factory AttachmentCatalog.fromJson(Map<String, dynamic> json) =>
+      AttachmentCatalog(
+        items: [
+          for (final e in json['items'] as List)
+            AttachmentItem.fromJson(e as Map<String, dynamic>),
+        ],
+        truncated: json['truncated'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'items': [for (final e in items) e.toJson()],
+    'truncated': truncated,
+  };
+}
+
+class AttachmentItem {
+  final String id;
+  final String kind;
+  final String title;
+  final String extension_;
+  final String? libraryFormat;
+  final String? language;
+  final int size;
+  final String? extractor;
+  final List<String>? additionalExtractors;
+  final List<String> origins;
+
+  const AttachmentItem({
+    required this.id,
+    required this.kind,
+    required this.title,
+    required this.extension_,
+    this.libraryFormat,
+    this.language,
+    required this.size,
+    this.extractor,
+    this.additionalExtractors,
+    required this.origins,
+  });
+
+  factory AttachmentItem.fromJson(Map<String, dynamic> json) => AttachmentItem(
+    id: json['id'] as String,
+    kind: json['kind'] as String,
+    title: json['title'] as String,
+    extension_: json['extension_'] as String,
+    libraryFormat: json['libraryFormat'] as String?,
+    language: json['language'] as String?,
+    size: (json['size'] as num).toInt(),
+    extractor: json['extractor'] as String?,
+    additionalExtractors: json['additionalExtractors'] == null
+        ? null
+        : List<String>.from(json['additionalExtractors'] as List),
+    origins: List<String>.from(json['origins'] as List),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'kind': kind,
+    'title': title,
+    'extension_': extension_,
+    'libraryFormat': libraryFormat,
+    'language': language,
+    'size': size,
+    'extractor': extractor,
+    'additionalExtractors': additionalExtractors?.toList(),
+    'origins': List<String>.from(origins),
+  };
+}
+
+class SourceAccountInfo {
+  final String review;
+  final String clientId;
+  final List<String> scopes;
+  final bool connected;
+  final bool canRenew;
+
+  const SourceAccountInfo({
+    required this.review,
+    required this.clientId,
+    required this.scopes,
+    required this.connected,
+    required this.canRenew,
+  });
+
+  factory SourceAccountInfo.fromJson(Map<String, dynamic> json) =>
+      SourceAccountInfo(
+        review: json['review'] as String,
+        clientId: json['clientId'] as String,
+        scopes: List<String>.from(json['scopes'] as List),
+        connected: json['connected'] as bool,
+        canRenew: json['canRenew'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'review': review,
+    'clientId': clientId,
+    'scopes': List<String>.from(scopes),
+    'connected': connected,
+    'canRenew': canRenew,
+  };
+}
+
+class SourceAccountPrompt {
+  final String attempt;
+  final String code;
+  final String website;
+  final int waitSeconds;
+  final int expiresSeconds;
+
+  const SourceAccountPrompt({
+    required this.attempt,
+    required this.code,
+    required this.website,
+    required this.waitSeconds,
+    required this.expiresSeconds,
+  });
+
+  factory SourceAccountPrompt.fromJson(Map<String, dynamic> json) =>
+      SourceAccountPrompt(
+        attempt: json['attempt'] as String,
+        code: json['code'] as String,
+        website: json['website'] as String,
+        waitSeconds: (json['waitSeconds'] as num).toInt(),
+        expiresSeconds: (json['expiresSeconds'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'attempt': attempt,
+    'code': code,
+    'website': website,
+    'waitSeconds': waitSeconds,
+    'expiresSeconds': expiresSeconds,
+  };
+}
+
+class SourceAccountResult {
+  final bool connected;
+  final int waitSeconds;
+
+  const SourceAccountResult({
+    required this.connected,
+    required this.waitSeconds,
+  });
+
+  factory SourceAccountResult.fromJson(Map<String, dynamic> json) =>
+      SourceAccountResult(
+        connected: json['connected'] as bool,
+        waitSeconds: (json['waitSeconds'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'connected': connected,
+    'waitSeconds': waitSeconds,
+  };
+}
+
 class PluginColors {
   final int primary;
   final int onPrimary;
@@ -6523,6 +8312,103 @@ class PluginColors {
     'inverseSurface': inverseSurface,
     'inverseOnSurface': inverseOnSurface,
     'inversePrimary': inversePrimary,
+  };
+}
+
+class PluginDependency {
+  final String id;
+  final int minVersion;
+  final int? maxVersion;
+  final String? sha256;
+
+  const PluginDependency({
+    required this.id,
+    required this.minVersion,
+    this.maxVersion,
+    this.sha256,
+  });
+
+  factory PluginDependency.fromJson(Map<String, dynamic> json) =>
+      PluginDependency(
+        id: json['id'] as String,
+        minVersion: (json['minVersion'] as num).toInt(),
+        maxVersion: (json['maxVersion'] as num?)?.toInt(),
+        sha256: json['sha256'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'minVersion': minVersion,
+    'maxVersion': maxVersion,
+    'sha256': sha256,
+  };
+}
+
+class PluginInstallEntry {
+  final PluginOffer offer;
+  final List<PluginDependency> dependencies;
+  final String action;
+  final int? priorVersion;
+  final String? origin;
+
+  const PluginInstallEntry({
+    required this.offer,
+    required this.dependencies,
+    required this.action,
+    this.priorVersion,
+    this.origin,
+  });
+
+  factory PluginInstallEntry.fromJson(Map<String, dynamic> json) =>
+      PluginInstallEntry(
+        offer: PluginOffer.fromJson(json['offer'] as Map<String, dynamic>),
+        dependencies: [
+          for (final e in json['dependencies'] as List)
+            PluginDependency.fromJson(e as Map<String, dynamic>),
+        ],
+        action: json['action'] as String,
+        priorVersion: (json['priorVersion'] as num?)?.toInt(),
+        origin: json['origin'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'offer': offer.toJson(),
+    'dependencies': [for (final e in dependencies) e.toJson()],
+    'action': action,
+    'priorVersion': priorVersion,
+    'origin': origin,
+  };
+}
+
+class PluginInstallReview {
+  final String token;
+  final int revision;
+  final String rootId;
+  final List<PluginInstallEntry> packages;
+
+  const PluginInstallReview({
+    required this.token,
+    required this.revision,
+    required this.rootId,
+    required this.packages,
+  });
+
+  factory PluginInstallReview.fromJson(Map<String, dynamic> json) =>
+      PluginInstallReview(
+        token: json['token'] as String,
+        revision: (json['revision'] as num).toInt(),
+        rootId: json['rootId'] as String,
+        packages: [
+          for (final e in json['packages'] as List)
+            PluginInstallEntry.fromJson(e as Map<String, dynamic>),
+        ],
+      );
+
+  Map<String, dynamic> toJson() => {
+    'token': token,
+    'revision': revision,
+    'rootId': rootId,
+    'packages': [for (final e in packages) e.toJson()],
   };
 }
 
@@ -6705,6 +8591,113 @@ class PluginTranslation {
   };
 }
 
+class PluginToolInfo {
+  final String id;
+  final String kind;
+  final String sha256;
+  final String? origin;
+  final String? sourceId;
+  final bool fileInput;
+  final bool imageInput;
+  final String? suggestedExtension;
+  final int limit;
+
+  const PluginToolInfo({
+    required this.id,
+    required this.kind,
+    required this.sha256,
+    this.origin,
+    this.sourceId,
+    required this.fileInput,
+    required this.imageInput,
+    this.suggestedExtension,
+    required this.limit,
+  });
+
+  factory PluginToolInfo.fromJson(Map<String, dynamic> json) => PluginToolInfo(
+    id: json['id'] as String,
+    kind: json['kind'] as String,
+    sha256: json['sha256'] as String,
+    origin: json['origin'] as String?,
+    sourceId: json['sourceId'] as String?,
+    fileInput: json['fileInput'] as bool,
+    imageInput: json['imageInput'] as bool,
+    suggestedExtension: json['suggestedExtension'] as String?,
+    limit: (json['limit'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'kind': kind,
+    'sha256': sha256,
+    'origin': origin,
+    'sourceId': sourceId,
+    'fileInput': fileInput,
+    'imageInput': imageInput,
+    'suggestedExtension': suggestedExtension,
+    'limit': limit,
+  };
+}
+
+class PluginToolResult {
+  final String text;
+  final String? filename;
+
+  const PluginToolResult({required this.text, this.filename});
+
+  factory PluginToolResult.fromJson(Map<String, dynamic> json) =>
+      PluginToolResult(
+        text: json['text'] as String,
+        filename: json['filename'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {'text': text, 'filename': filename};
+}
+
+class VideoBroadcast {
+  final String kind;
+  final String channel;
+  final int? startsAt;
+  final int? endsAt;
+  final int? replayUntil;
+  final bool liveAllowed;
+  final bool seekAllowed;
+  final String state;
+
+  const VideoBroadcast({
+    required this.kind,
+    required this.channel,
+    this.startsAt,
+    this.endsAt,
+    this.replayUntil,
+    required this.liveAllowed,
+    required this.seekAllowed,
+    required this.state,
+  });
+
+  factory VideoBroadcast.fromJson(Map<String, dynamic> json) => VideoBroadcast(
+    kind: json['kind'] as String,
+    channel: json['channel'] as String,
+    startsAt: (json['startsAt'] as num?)?.toInt(),
+    endsAt: (json['endsAt'] as num?)?.toInt(),
+    replayUntil: (json['replayUntil'] as num?)?.toInt(),
+    liveAllowed: json['liveAllowed'] as bool,
+    seekAllowed: json['seekAllowed'] as bool,
+    state: json['state'] as String,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'kind': kind,
+    'channel': channel,
+    'startsAt': startsAt,
+    'endsAt': endsAt,
+    'replayUntil': replayUntil,
+    'liveAllowed': liveAllowed,
+    'seekAllowed': seekAllowed,
+    'state': state,
+  };
+}
+
 class VideoCue {
   final int startMs;
   final int endMs;
@@ -6734,6 +8727,7 @@ class VideoEpisode {
   final String title;
   final int? season;
   final int? episode;
+  final VideoBroadcast? broadcast;
   final List<VideoQuality> choices;
 
   const VideoEpisode({
@@ -6741,6 +8735,7 @@ class VideoEpisode {
     required this.title,
     this.season,
     this.episode,
+    this.broadcast,
     required this.choices,
   });
 
@@ -6749,6 +8744,9 @@ class VideoEpisode {
     title: json['title'] as String,
     season: (json['season'] as num?)?.toInt(),
     episode: (json['episode'] as num?)?.toInt(),
+    broadcast: json['broadcast'] == null
+        ? null
+        : VideoBroadcast.fromJson(json['broadcast'] as Map<String, dynamic>),
     choices: [
       for (final e in json['choices'] as List)
         VideoQuality.fromJson(e as Map<String, dynamic>),
@@ -6760,7 +8758,56 @@ class VideoEpisode {
     'title': title,
     'season': season,
     'episode': episode,
+    'broadcast': broadcast?.toJson(),
     'choices': [for (final e in choices) e.toJson()],
+  };
+}
+
+class VideoMarker {
+  final String kind;
+  final int startMs;
+  final int endMs;
+
+  const VideoMarker({
+    required this.kind,
+    required this.startMs,
+    required this.endMs,
+  });
+
+  factory VideoMarker.fromJson(Map<String, dynamic> json) => VideoMarker(
+    kind: json['kind'] as String,
+    startMs: (json['startMs'] as num).toInt(),
+    endMs: (json['endMs'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'kind': kind,
+    'startMs': startMs,
+    'endMs': endMs,
+  };
+}
+
+class VideoPosition {
+  final int revision;
+  final int positionMs;
+  final int durationMs;
+
+  const VideoPosition({
+    required this.revision,
+    required this.positionMs,
+    required this.durationMs,
+  });
+
+  factory VideoPosition.fromJson(Map<String, dynamic> json) => VideoPosition(
+    revision: (json['revision'] as num).toInt(),
+    positionMs: (json['positionMs'] as num).toInt(),
+    durationMs: (json['durationMs'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'revision': revision,
+    'positionMs': positionMs,
+    'durationMs': durationMs,
   };
 }
 
@@ -6769,14 +8816,44 @@ class VideoQuality {
   final String label;
   final String host;
   final List<String> subtitles;
+  final Uint32List subtitleDownloads;
   final int? expiresAt;
+  final String? server;
+  final String? language;
+  final String? edition;
+  final String? codec;
+  final String? format;
+  final int? resolution;
+  final bool audioOnly;
+  final bool deferred_;
+  final bool adaptive;
+  final bool seekable;
+  final bool live;
+  final bool replay;
+  final bool castAllowed;
+  final bool downloadAllowed;
 
   const VideoQuality({
     required this.id,
     required this.label,
     required this.host,
     required this.subtitles,
+    required this.subtitleDownloads,
     this.expiresAt,
+    this.server,
+    this.language,
+    this.edition,
+    this.codec,
+    this.format,
+    this.resolution,
+    required this.audioOnly,
+    required this.deferred_,
+    required this.adaptive,
+    required this.seekable,
+    required this.live,
+    required this.replay,
+    required this.castAllowed,
+    required this.downloadAllowed,
   });
 
   factory VideoQuality.fromJson(Map<String, dynamic> json) => VideoQuality(
@@ -6784,7 +8861,24 @@ class VideoQuality {
     label: json['label'] as String,
     host: json['host'] as String,
     subtitles: List<String>.from(json['subtitles'] as List),
+    subtitleDownloads: Uint32List.fromList([
+      for (final e in json['subtitleDownloads'] as List) (e as num).toInt(),
+    ]),
     expiresAt: (json['expiresAt'] as num?)?.toInt(),
+    server: json['server'] as String?,
+    language: json['language'] as String?,
+    edition: json['edition'] as String?,
+    codec: json['codec'] as String?,
+    format: json['format'] as String?,
+    resolution: (json['resolution'] as num?)?.toInt(),
+    audioOnly: json['audioOnly'] as bool,
+    deferred_: json['deferred_'] as bool,
+    adaptive: json['adaptive'] as bool,
+    seekable: json['seekable'] as bool,
+    live: json['live'] as bool,
+    replay: json['replay'] as bool,
+    castAllowed: json['castAllowed'] as bool,
+    downloadAllowed: json['downloadAllowed'] as bool,
   );
 
   Map<String, dynamic> toJson() => {
@@ -6792,7 +8886,98 @@ class VideoQuality {
     'label': label,
     'host': host,
     'subtitles': List<String>.from(subtitles),
+    'subtitleDownloads': List<int>.from(subtitleDownloads),
     'expiresAt': expiresAt,
+    'server': server,
+    'language': language,
+    'edition': edition,
+    'codec': codec,
+    'format': format,
+    'resolution': resolution,
+    'audioOnly': audioOnly,
+    'deferred_': deferred_,
+    'adaptive': adaptive,
+    'seekable': seekable,
+    'live': live,
+    'replay': replay,
+    'castAllowed': castAllowed,
+    'downloadAllowed': downloadAllowed,
+  };
+}
+
+class VideoQualityPage {
+  final List<VideoQuality> choices;
+  final bool hasNextPage;
+
+  const VideoQualityPage({required this.choices, required this.hasNextPage});
+
+  factory VideoQualityPage.fromJson(Map<String, dynamic> json) =>
+      VideoQualityPage(
+        choices: [
+          for (final e in json['choices'] as List)
+            VideoQuality.fromJson(e as Map<String, dynamic>),
+        ],
+        hasNextPage: json['hasNextPage'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'choices': [for (final e in choices) e.toJson()],
+    'hasNextPage': hasNextPage,
+  };
+}
+
+class VideoResolutionReview {
+  final String sourceId;
+  final List<String> origins;
+  final String token;
+
+  const VideoResolutionReview({
+    required this.sourceId,
+    required this.origins,
+    required this.token,
+  });
+
+  factory VideoResolutionReview.fromJson(Map<String, dynamic> json) =>
+      VideoResolutionReview(
+        sourceId: json['sourceId'] as String,
+        origins: List<String>.from(json['origins'] as List),
+        token: json['token'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'sourceId': sourceId,
+    'origins': List<String>.from(origins),
+    'token': token,
+  };
+}
+
+class VideoTimeline {
+  final List<VideoMarker> markers;
+  final List<VideoCue> transcript;
+  final int? previewIntervalMs;
+
+  const VideoTimeline({
+    required this.markers,
+    required this.transcript,
+    this.previewIntervalMs,
+  });
+
+  factory VideoTimeline.fromJson(Map<String, dynamic> json) => VideoTimeline(
+    markers: [
+      for (final e in json['markers'] as List)
+        VideoMarker.fromJson(e as Map<String, dynamic>),
+    ],
+    transcript: [
+      for (final e in json['transcript'] as List)
+        VideoCue.fromJson(e as Map<String, dynamic>),
+    ],
+    previewIntervalMs: (json['previewIntervalMs'] as num?)?.toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'markers': [for (final e in markers) e.toJson()],
+    'transcript': [for (final e in transcript) e.toJson()],
+    'previewIntervalMs': previewIntervalMs,
   };
 }
 
@@ -7845,6 +10030,39 @@ class WasmCookie {
   };
 }
 
+class WasmFilterField {
+  final String id;
+  final String label;
+  final String kind;
+  final List<String> options;
+  final bool? defaultToggle;
+
+  const WasmFilterField({
+    required this.id,
+    required this.label,
+    required this.kind,
+    required this.options,
+    this.defaultToggle,
+  });
+
+  factory WasmFilterField.fromJson(Map<String, dynamic> json) =>
+      WasmFilterField(
+        id: json['id'] as String,
+        label: json['label'] as String,
+        kind: json['kind'] as String,
+        options: List<String>.from(json['options'] as List),
+        defaultToggle: json['defaultToggle'] as bool?,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'label': label,
+    'kind': kind,
+    'options': List<String>.from(options),
+    'defaultToggle': defaultToggle,
+  };
+}
+
 class WasmFilterValue {
   final String id;
   final String value;
@@ -7915,6 +10133,26 @@ class WasmInstalledSource {
     'coverOrigins': List<String>.from(coverOrigins),
     'repositoryUrl': repositoryUrl,
     'description': description,
+  };
+}
+
+class WasmLegacyMatch {
+  final WasmSourceSelection selection;
+  final String bookUrl;
+
+  const WasmLegacyMatch({required this.selection, required this.bookUrl});
+
+  factory WasmLegacyMatch.fromJson(Map<String, dynamic> json) =>
+      WasmLegacyMatch(
+        selection: WasmSourceSelection.fromJson(
+          json['selection'] as Map<String, dynamic>,
+        ),
+        bookUrl: json['bookUrl'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'selection': selection.toJson(),
+    'bookUrl': bookUrl,
   };
 }
 
@@ -8014,6 +10252,206 @@ class WasmRepoIndex {
     'repoVersion': repoVersion,
     'name': name,
     'sources': [for (final e in sources) e.toJson()],
+  };
+}
+
+class WasmRequestAccess {
+  final String origin;
+  final bool canWrite;
+  final bool canUseCookies;
+  final bool canUseToken;
+  final SourceAccountInfo? account;
+  final bool canReadEvents;
+  final bool canReadSockets;
+  final bool sockets;
+  final bool events;
+  final bool writes;
+  final bool cookies;
+  final bool hasToken;
+
+  const WasmRequestAccess({
+    required this.origin,
+    required this.canWrite,
+    required this.canUseCookies,
+    required this.canUseToken,
+    this.account,
+    required this.canReadEvents,
+    required this.canReadSockets,
+    required this.sockets,
+    required this.events,
+    required this.writes,
+    required this.cookies,
+    required this.hasToken,
+  });
+
+  factory WasmRequestAccess.fromJson(Map<String, dynamic> json) =>
+      WasmRequestAccess(
+        origin: json['origin'] as String,
+        canWrite: json['canWrite'] as bool,
+        canUseCookies: json['canUseCookies'] as bool,
+        canUseToken: json['canUseToken'] as bool,
+        account: json['account'] == null
+            ? null
+            : SourceAccountInfo.fromJson(
+                json['account'] as Map<String, dynamic>,
+              ),
+        canReadEvents: json['canReadEvents'] as bool,
+        canReadSockets: json['canReadSockets'] as bool,
+        sockets: json['sockets'] as bool,
+        events: json['events'] as bool,
+        writes: json['writes'] as bool,
+        cookies: json['cookies'] as bool,
+        hasToken: json['hasToken'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'origin': origin,
+    'canWrite': canWrite,
+    'canUseCookies': canUseCookies,
+    'canUseToken': canUseToken,
+    'account': account?.toJson(),
+    'canReadEvents': canReadEvents,
+    'canReadSockets': canReadSockets,
+    'sockets': sockets,
+    'events': events,
+    'writes': writes,
+    'cookies': cookies,
+    'hasToken': hasToken,
+  };
+}
+
+class WasmRequestApproval {
+  final String origin;
+  final bool writes;
+  final bool cookies;
+  final bool events;
+  final bool sockets;
+  final String bearer;
+  final String refreshBearer;
+  final bool keepAccount;
+  final bool consent;
+
+  const WasmRequestApproval({
+    required this.origin,
+    required this.writes,
+    required this.cookies,
+    required this.events,
+    required this.sockets,
+    required this.bearer,
+    required this.refreshBearer,
+    required this.keepAccount,
+    required this.consent,
+  });
+
+  factory WasmRequestApproval.fromJson(Map<String, dynamic> json) =>
+      WasmRequestApproval(
+        origin: json['origin'] as String,
+        writes: json['writes'] as bool,
+        cookies: json['cookies'] as bool,
+        events: json['events'] as bool,
+        sockets: json['sockets'] as bool,
+        bearer: json['bearer'] as String,
+        refreshBearer: json['refreshBearer'] as String,
+        keepAccount: json['keepAccount'] as bool,
+        consent: json['consent'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'origin': origin,
+    'writes': writes,
+    'cookies': cookies,
+    'events': events,
+    'sockets': sockets,
+    'bearer': bearer,
+    'refreshBearer': refreshBearer,
+    'keepAccount': keepAccount,
+    'consent': consent,
+  };
+}
+
+class WasmSavedMedia {
+  final int id;
+  final String sourceId;
+  final String bookUrl;
+  final String title;
+  final String kind;
+  final int positionRevision;
+
+  const WasmSavedMedia({
+    required this.id,
+    required this.sourceId,
+    required this.bookUrl,
+    required this.title,
+    required this.kind,
+    required this.positionRevision,
+  });
+
+  factory WasmSavedMedia.fromJson(Map<String, dynamic> json) => WasmSavedMedia(
+    id: (json['id'] as num).toInt(),
+    sourceId: json['sourceId'] as String,
+    bookUrl: json['bookUrl'] as String,
+    title: json['title'] as String,
+    kind: json['kind'] as String,
+    positionRevision: (json['positionRevision'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'sourceId': sourceId,
+    'bookUrl': bookUrl,
+    'title': title,
+    'kind': kind,
+    'positionRevision': positionRevision,
+  };
+}
+
+class WasmSavedMediaPage {
+  final List<WasmSavedMedia> items;
+  final bool hasMore;
+
+  const WasmSavedMediaPage({required this.items, required this.hasMore});
+
+  factory WasmSavedMediaPage.fromJson(Map<String, dynamic> json) =>
+      WasmSavedMediaPage(
+        items: [
+          for (final e in json['items'] as List)
+            WasmSavedMedia.fromJson(e as Map<String, dynamic>),
+        ],
+        hasMore: json['hasMore'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'items': [for (final e in items) e.toJson()],
+    'hasMore': hasMore,
+  };
+}
+
+class WasmSavedMediaReview {
+  final String token;
+  final String title;
+  final String kind;
+  final int? savedId;
+
+  const WasmSavedMediaReview({
+    required this.token,
+    required this.title,
+    required this.kind,
+    this.savedId,
+  });
+
+  factory WasmSavedMediaReview.fromJson(Map<String, dynamic> json) =>
+      WasmSavedMediaReview(
+        token: json['token'] as String,
+        title: json['title'] as String,
+        kind: json['kind'] as String,
+        savedId: (json['savedId'] as num?)?.toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'token': token,
+    'title': title,
+    'kind': kind,
+    'savedId': savedId,
   };
 }
 
@@ -8131,6 +10569,82 @@ class WasmSourceInspect {
     'supportsLatest': supportsLatest,
     'description': description,
     'sha256': sha256,
+  };
+}
+
+class WasmSourceProfile {
+  final List<WasmListing>? listings;
+  final WasmInstalledSource source;
+  final bool extractor;
+  final bool extractorOnly;
+  final bool metadataOnly;
+  final bool? content;
+  final bool? playback;
+  final bool? discovery;
+
+  const WasmSourceProfile({
+    this.listings,
+    required this.source,
+    required this.extractor,
+    required this.extractorOnly,
+    required this.metadataOnly,
+    this.content,
+    this.playback,
+    this.discovery,
+  });
+
+  factory WasmSourceProfile.fromJson(Map<String, dynamic> json) =>
+      WasmSourceProfile(
+        listings: json['listings'] == null
+            ? null
+            : [
+                for (final e in json['listings'] as List)
+                  WasmListing.fromJson(e as Map<String, dynamic>),
+              ],
+        source: WasmInstalledSource.fromJson(
+          json['source'] as Map<String, dynamic>,
+        ),
+        extractor: json['extractor'] as bool,
+        extractorOnly: json['extractorOnly'] as bool,
+        metadataOnly: json['metadataOnly'] as bool,
+        content: json['content'] as bool?,
+        playback: json['playback'] as bool?,
+        discovery: json['discovery'] as bool?,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'listings': listings?.map((e) => e.toJson()).toList(),
+    'source': source.toJson(),
+    'extractor': extractor,
+    'extractorOnly': extractorOnly,
+    'metadataOnly': metadataOnly,
+    'content': content,
+    'playback': playback,
+    'discovery': discovery,
+  };
+}
+
+class WasmSourceRecovery {
+  final WasmInstalledSource current;
+  final WasmInstalledSource? previous;
+
+  const WasmSourceRecovery({required this.current, this.previous});
+
+  factory WasmSourceRecovery.fromJson(Map<String, dynamic> json) =>
+      WasmSourceRecovery(
+        current: WasmInstalledSource.fromJson(
+          json['current'] as Map<String, dynamic>,
+        ),
+        previous: json['previous'] == null
+            ? null
+            : WasmInstalledSource.fromJson(
+                json['previous'] as Map<String, dynamic>,
+              ),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'current': current.toJson(),
+    'previous': previous?.toJson(),
   };
 }
 

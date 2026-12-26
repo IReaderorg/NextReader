@@ -60,6 +60,16 @@ pub(super) fn html(url: &str, body: &str) -> Result<String, String> {
     Ok(text)
 }
 
+pub(in crate::data) fn paragraph(segment: &Segment, url: &str) -> Result<String, String> {
+    if segment.kind != "text" { return Err(UNSUPPORTED.into()); }
+    let text = segment.text.as_deref().ok_or(INVALID)?;
+    if segment.format.as_deref() == Some("html") {
+        html(url, text)
+    } else {
+        Ok(readable(text)?.to_owned())
+    }
+}
+
 pub(super) fn chapter(
     part: &Part, url: &str, out: &mut String, cancelled: &AtomicBool,
 ) -> Result<(), String> {
@@ -67,12 +77,7 @@ pub(super) fn chapter(
         if cancelled.load(Ordering::Acquire) {
             return Err("source.cancelled".into());
         }
-        let text = segment.text.as_deref().ok_or(INVALID)?;
-        if segment.format.as_deref() == Some("html") {
-            append(out, &html(url, text)?)?;
-        } else {
-            append(out, text)?;
-        }
+        append(out, &paragraph(segment, url)?)?;
     }
     Ok(())
 }
@@ -133,14 +138,29 @@ pub(super) fn captions(segment: &Segment, extension: &str) -> Result<Vec<u8>, St
     if extension == "txt" { plain(bytes) } else { timed(bytes) }
 }
 
+pub(super) fn transcript(segment: &Segment) -> Result<Vec<u8>, String> {
+    let mut out = String::new();
+    for cue in &segment.transcript {
+        append(&mut out, &cue.text)?;
+    }
+    if out.is_empty() { return Err(UNSUPPORTED.into()); }
+    Ok(out.into_bytes())
+}
+
+pub(super) fn parse<T: Send + 'static>(
+    task: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    static PARSER: Mutex<()> = Mutex::new(());
+    let _slot = PARSER.try_lock().map_err(|_| "source.rate_limited")?;
+    std::thread::Builder::new().name("source-publication".into())
+        .stack_size(4 * 1024 * 1024)
+        .spawn(task).map_err(|_| "source.unavailable")?.join().map_err(|_| INVALID)?
+}
+
 pub(super) fn document(
     bytes: Vec<u8>, is_pdf: bool, cancelled: Arc<AtomicBool>,
 ) -> Result<Vec<u8>, String> {
-    static PARSER: Mutex<()> = Mutex::new(());
-    let _slot = PARSER.try_lock().map_err(|_| "source.rate_limited")?;
-    std::thread::Builder::new().name("attachment-text".into())
-        .stack_size(4 * 1024 * 1024)
-        .spawn(move || {
+    parse(move || {
             if cancelled.load(Ordering::Acquire) {
                 return Err("source.cancelled".into());
             }
@@ -174,5 +194,5 @@ pub(super) fn document(
                 append(&mut out, &chapter.text)?;
             }
             Ok(out.into_bytes())
-        }).map_err(|_| "source.unavailable")?.join().map_err(|_| INVALID)?
+    })
 }

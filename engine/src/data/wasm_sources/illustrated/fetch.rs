@@ -5,13 +5,13 @@ use super::{
     STALE, Session, Track, UNSUPPORTED, WasmSourceSelection, cache, chosen,
     origin, supported,
 };
-use crate::data::{cover, wasm_sources::transport};
+use crate::data::{cover, wasm_sources::{jobs::Job, transport}};
 use nextreader_source_host::{
     cookies::CookieJar,
     http::{ControlledRequest, DEFAULT_MAX_COVER_BYTES, HttpBroker, HttpTransport, RawHttpResponse},
 };
 use std::{
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::{Arc, atomic::{AtomicBool, AtomicUsize, Ordering}},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use url::Url;
@@ -20,7 +20,7 @@ const NETWORK: &str = "source.network";
 const CANCELLED: &str = "source.cancelled";
 const MAX_TIME: Duration = Duration::from_secs(10);
 
-fn now() -> Result<u64, String> {
+pub(super) fn now() -> Result<u64, String> {
     Ok(SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| EXPIRED)?.as_secs())
 }
 
@@ -44,6 +44,8 @@ fn resolve(
     selection: &WasmSourceSelection,
     page: &Page,
     grant: &Grant,
+    cancelled: &Arc<AtomicBool>,
+    saving: bool,
 ) -> Result<Track, String> {
     let descriptor = &page.track;
     if descriptor.url.is_some() {
@@ -56,11 +58,17 @@ fn resolve(
         if extractor.grant.revision != grant.revision || extractor.grant.source_id != grant.source_id {
             return Err(STALE.into());
         }
-        let response = extractor.selected_page(None, session.cancelled.clone())?;
+        let response = extractor.selected_page(None, Arc::clone(cancelled))?;
         // An extractor handle represents one page. Multiple independent
         // images (or another cursor) cannot safely identify which to show.
         if response.next_cursor.is_some() {
             return Err(INVALID.into());
+        }
+        if saving && (response.work.parts.len() != 1
+            || response.work.parts[0].kind == "programme"
+            || response.work.parts[0].segments.len() != 1)
+        {
+            return Err(UNSUPPORTED.into());
         }
         let mut images = response.work.parts.iter().flat_map(|part| &part.segments)
             .filter(|s| s.kind == "image");
@@ -68,7 +76,18 @@ fn resolve(
         if images.next().is_some() {
             return Err(INVALID.into());
         }
-        return chosen(segment, false).cloned().ok_or_else(|| UNSUPPORTED.into());
+        if saving && (!segment.markers.is_empty() || !segment.transcript.is_empty()) {
+            return Err(UNSUPPORTED.into());
+        }
+        let selected = chosen(segment, false).ok_or(UNSUPPORTED)?;
+        if saving && (descriptor.edition.as_ref().is_some_and(|edition| selected.edition.as_ref() != Some(edition))
+            || descriptor.language.as_ref().is_some_and(|language| {
+                selected.language.as_ref().or(response.work.parts[0].language.as_ref()) != Some(language)
+            }))
+        {
+            return Err(STALE.into());
+        }
+        return Ok(selected.clone());
     }
 
     let (fresh, wasm) = Grant::snapshot(dir, selection)?;
@@ -80,7 +99,13 @@ fn resolve(
         part_key: Some(session.part.clone()),
         asset_key: Some(descriptor.key.clone()),
         cursor: None,
-    }, session.cancelled.clone())?;
+    }, Arc::clone(cancelled))?;
+    if saving {
+        let [resolved] = response.work.parts.as_slice() else { return Err(STALE.into()) };
+        if response.next_cursor.is_some() || !session.download.as_ref().is_some_and(|copy| copy.matches(resolved)) {
+            return Err(STALE.into());
+        }
+    }
     let segment = response.work.parts.first()
         .and_then(|part| part.segments.iter().find(|s| s.key == page.segment && s.kind == "image"))
         .ok_or(STALE)?;
@@ -101,7 +126,9 @@ pub(super) fn page(
     selection: &WasmSourceSelection,
     page_id: &str,
     page: &Page,
+    cancelled: &Arc<AtomicBool>,
 ) -> Result<Vec<u8>, String> {
+    if cancelled.load(Ordering::Acquire) { return Err(CANCELLED.into()); }
     let _slot = cache::Slot::page()?;
     let grant = match &page.extractor {
         Some(id) => session.extractors.get(id).ok_or(STALE)?,
@@ -111,7 +138,64 @@ pub(super) fn page(
     if let Some(bytes) = session.images.get(page_id, now()?) {
         return Ok(bytes.to_vec());
     }
-    let resolved = resolve(session, dir, selection, page, grant)?;
+    let (bytes, expires) = load(session, dir, selection, page, grant, cancelled, None)?;
+    if cancelled.load(Ordering::Acquire) { return Err(CANCELLED.into()); }
+    let png = cover::reader_preview(&bytes, DEFAULT_MAX_COVER_BYTES)
+        .map_err(|failure| match failure {
+        cover::ImageFailure::Limit => LIMIT,
+        cover::ImageFailure::Unavailable => "source.unavailable",
+        cover::ImageFailure::Invalid | cover::ImageFailure::Input => INVALID,
+    })?;
+    if cancelled.load(Ordering::Acquire) { return Err(CANCELLED.into()); }
+    current(session, grant, expires)?;
+    session.images.put(page_id, &png, expires);
+    Ok(png)
+}
+
+/// One independent transfer budget for a complete chapter. No viewer cache
+/// entry proves a right to retain the bytes, even on the same origin.
+pub(super) struct Batch<'a> {
+    pub job: &'a Job,
+    pub deadline: Instant,
+    pub remaining: usize,
+}
+
+impl Batch<'_> {
+    pub(super) fn page(
+        &mut self, session: &Session, dir: &str, selection: &WasmSourceSelection, page: &Page,
+    ) -> Result<(Vec<u8>, Option<u64>), String> {
+        self.job.current()?;
+        if !page.track.download { return Err(DENIED.into()); }
+        let remaining = self.deadline.saturating_duration_since(Instant::now());
+        if self.remaining == 0 || remaining.is_zero()
+            || page.track.url.is_none() && remaining < Duration::from_secs(12)
+        {
+            return Err(LIMIT.into());
+        }
+        let grant = match &page.extractor {
+            Some(id) => session.extractors.get(id).ok_or(STALE)?,
+            None => &session.grant,
+        };
+        current(session, grant, page.track.expires_at)?;
+        let cancelled = Arc::clone(&self.job.0);
+        load(session, dir, selection, page, grant, &cancelled, Some(self))
+    }
+}
+
+fn load(
+    session: &Session, dir: &str, selection: &WasmSourceSelection, page: &Page, grant: &Grant,
+    cancelled: &Arc<AtomicBool>, batch: Option<&mut Batch<'_>>,
+) -> Result<(Vec<u8>, Option<u64>), String> {
+    let resolved = resolve(session, dir, selection, page, grant, cancelled, batch.is_some())?;
+    if cancelled.load(Ordering::Acquire) { return Err(CANCELLED.into()); }
+    if let Some(batch) = batch.as_ref() {
+        batch.job.current()?;
+        if !resolved.download { return Err(DENIED.into()); }
+        if resolved.deferred_key.is_some() || !supported(&resolved) { return Err(UNSUPPORTED.into()); }
+        if resolved.size.is_some_and(|size| size > batch.remaining as u64) {
+            return Err(LIMIT.into());
+        }
+    }
     let raw = resolved.url.as_deref().ok_or(INVALID)?;
     let destination = origin(raw, grant)?;
     if !session.origins.contains(&destination) {
@@ -123,18 +207,28 @@ pub(super) fn page(
     if page.track.url.is_none() {
         current(session, grant, expires)?;
     }
+    let mut limit = DEFAULT_MAX_COVER_BYTES;
+    let mut deadline = Instant::now() + MAX_TIME;
+    if let Some(batch) = batch.as_ref() {
+        limit = limit.min(batch.remaining);
+        deadline = deadline.min(batch.deadline);
+    }
+    let timeout = deadline.saturating_duration_since(Instant::now());
+    if timeout.is_zero() { return Err(LIMIT.into()); }
     let wire = Wire {
         session,
         grant,
         expires,
-        started: Instant::now(),
-        remaining: AtomicUsize::new(DEFAULT_MAX_COVER_BYTES),
+        deadline,
+        cancelled,
+        saving: batch.is_some(),
+        remaining: AtomicUsize::new(limit),
     };
     // Empty jar, no cover grants, and strictly same-origin redirects. Even a
     // different approved image host may not receive this asset's signed path.
     let policy = NetworkPolicy::strict(vec![destination]);
     let bytes = HttpBroker::new(&wire, &policy, &mut CookieJar::default())
-        .with_limits(MAX_TIME, DEFAULT_MAX_COVER_BYTES, 2)
+        .with_limits(timeout, limit, 2)
         .fetch_cover(raw)
         .map_err(|code| match code.as_str() {
             "source.permission" | "source.limit" | "source.stale" | "source.expired" | "source.cancelled"
@@ -142,26 +236,29 @@ pub(super) fn page(
             | "source.invalid_response" | "source.authentication" | "source.unavailable" => code,
             _ => NETWORK.to_owned(),
         })?;
-    if session.cancelled.load(Ordering::Acquire) {
+    if session.cancelled.load(Ordering::Acquire) || cancelled.load(Ordering::Acquire) {
         return Err(CANCELLED.into());
     }
-    let png = cover::with_artwork(&bytes, |image| {
-        cover::bounded_png(image.into_rgba8(), DEFAULT_MAX_COVER_BYTES)
-    }).map_err(|failure| match failure {
-        cover::ImageFailure::Limit => LIMIT,
-        cover::ImageFailure::Unavailable => "source.unavailable",
-        cover::ImageFailure::Invalid | cover::ImageFailure::Input => INVALID,
-    })?;
-    current(session, grant, expires)?;
-    session.images.put(page_id, &png, expires);
-    Ok(png)
+    if let Some(batch) = batch {
+        if Instant::now() >= deadline { return Err(LIMIT.into()); }
+        if page.track.size.into_iter().chain(resolved.size).any(|n| n != bytes.len() as u64) {
+            return Err(INVALID.into());
+        }
+        // Charge every response, including the body of each permitted redirect.
+        let spent = limit.checked_sub(wire.remaining.load(Ordering::Relaxed)).ok_or(LIMIT)?;
+        batch.remaining = batch.remaining.checked_sub(spent).ok_or(LIMIT)?;
+        current(session, grant, expires)?;
+    }
+    Ok((bytes, expires))
 }
 
 struct Wire<'a> {
     session: &'a Session,
     grant: &'a Grant,
     expires: Option<u64>,
-    started: Instant,
+    deadline: Instant,
+    cancelled: &'a AtomicBool,
+    saving: bool,
     remaining: AtomicUsize,
 }
 
@@ -175,8 +272,9 @@ impl HttpTransport for Wire<'_> {
         timeout: Duration,
         max_bytes: usize,
     ) -> Result<RawHttpResponse, String> {
+        if self.cancelled.load(Ordering::Acquire) { return Err(CANCELLED.into()); }
         current(self.session, self.grant, self.expires)?;
-        let remaining = MAX_TIME.checked_sub(self.started.elapsed()).ok_or(NETWORK)?;
+        let remaining = self.deadline.saturating_duration_since(Instant::now());
         let cap = max_bytes.min(self.remaining.load(Ordering::Relaxed));
         if cap == 0 || remaining.is_zero() {
             return Err(LIMIT.into());
@@ -185,7 +283,7 @@ impl HttpTransport for Wire<'_> {
             url, method, headers, body,
             timeout: timeout.min(remaining),
             max_bytes: cap,
-            cancelled: &self.session.cancelled,
+            cancelled: self.cancelled,
         }).map_err(|error| match error.as_str() {
             "source.cancelled" => CANCELLED,
             "source.limit" => LIMIT,
@@ -197,6 +295,15 @@ impl HttpTransport for Wire<'_> {
         }).map_err(|_| LIMIT)?;
         if response.headers.iter().any(|(name, _)| name.eq_ignore_ascii_case("content-range")) {
             return Err(INVALID.into());
+        }
+        if self.saving && response.status == 200 {
+            let mut lengths = response.headers.iter()
+                .filter(|(key, _)| key.eq_ignore_ascii_case("content-length"));
+            if lengths.next().is_some_and(|(_, value)| {
+                value.parse::<usize>().ok() != Some(response.body.len())
+            }) || lengths.next().is_some() {
+                return Err(INVALID.into());
+            }
         }
         match response.status {
             200 | 301 | 302 | 303 | 307 | 308 => Ok(response),

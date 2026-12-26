@@ -136,6 +136,103 @@ class PluginColors {
           inversePrimary == other.inversePrimary;
 }
 
+/// An inclusive version range within the same repository. A digest pin
+/// further restricts compatible versions and never supplies a download URL.
+class PluginDependency {
+  final String id;
+  final int minVersion;
+  final int? maxVersion;
+  final String? sha256;
+
+  const PluginDependency({
+    required this.id,
+    required this.minVersion,
+    this.maxVersion,
+    this.sha256,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^ minVersion.hashCode ^ maxVersion.hashCode ^ sha256.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PluginDependency &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          minVersion == other.minVersion &&
+          maxVersion == other.maxVersion &&
+          sha256 == other.sha256;
+}
+
+class PluginInstallEntry {
+  final PluginOffer offer;
+  final List<PluginDependency> dependencies;
+
+  /// install, upgrade, or reuse. A reused package is never reinstalled.
+  final String action;
+  final int? priorVersion;
+
+  /// A destination to display. Installation never grants access to it.
+  final String? origin;
+
+  const PluginInstallEntry({
+    required this.offer,
+    required this.dependencies,
+    required this.action,
+    this.priorVersion,
+    this.origin,
+  });
+
+  @override
+  int get hashCode =>
+      offer.hashCode ^
+      dependencies.hashCode ^
+      action.hashCode ^
+      priorVersion.hashCode ^
+      origin.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PluginInstallEntry &&
+          runtimeType == other.runtimeType &&
+          offer == other.offer &&
+          dependencies == other.dependencies &&
+          action == other.action &&
+          priorVersion == other.priorVersion &&
+          origin == other.origin;
+}
+
+class PluginInstallReview {
+  final String token;
+  final int revision;
+  final String rootId;
+  final List<PluginInstallEntry> packages;
+
+  const PluginInstallReview({
+    required this.token,
+    required this.revision,
+    required this.rootId,
+    required this.packages,
+  });
+
+  @override
+  int get hashCode =>
+      token.hashCode ^ revision.hashCode ^ rootId.hashCode ^ packages.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PluginInstallReview &&
+          runtimeType == other.runtimeType &&
+          token == other.token &&
+          revision == other.revision &&
+          rootId == other.rootId &&
+          packages == other.packages;
+}
+
 class PluginInterval {
   final int focusMinutes;
   final int restMinutes;

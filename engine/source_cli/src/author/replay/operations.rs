@@ -1,11 +1,16 @@
 use super::fixtures::{fields, matches_value};
 use crate::author::Result;
-use nextreader_source_host::protocol::SourceRequest;
+use nextreader_engine::data::wasm_sources::{self, WasmFilterValue};
+use nextreader_source_host::policy::NetworkPolicy;
+use nextreader_source_host::protocol::{SourceRequest, SourceResponse};
 use nextreader_source_host::runtime::{CompiledSource, SourceContext, WasmSourceHost};
 use nextreader_source_host::{content, discovery, page, updates};
 use serde_json::{Value, json};
+use std::time::Instant;
 
 const BAD: &str = "invalid case request. Use ABI 1 fields or a supported version 1 extension";
+pub(super) const CATALOG_BUDGET: &str =
+    "reader catalog replay exceeded 256 guest calls. Isolate a case with --case NAME";
 
 pub(super) enum Command {
     Basic(SourceRequest),
@@ -16,12 +21,30 @@ pub(super) enum Command {
     Discovery(Option<discovery::Query>),
     Updates(updates::Request),
     Preferences,
+    Accounts,
+    ReaderCatalog(String),
+    ReaderFilters(Option<Vec<WasmFilterValue>>),
+    ReaderChapter(String),
 }
 
 impl Command {
     pub(super) fn parse(value: &Value) -> Result<Self> {
         let version = value["version"].as_u64();
         match value["op"].as_str().ok_or(BAD)? {
+            "reader_catalog" if version == Some(1) && fields(value, &["op", "version", "book_key"]) => {
+                Ok(Self::ReaderCatalog(value["book_key"].as_str().ok_or(BAD)?.to_owned()))
+            }
+            "reader_filters" if version == Some(1) && fields(value, &["op", "version", "selected"]) => {
+                let selected = value.get("selected")
+                    .map(|v| serde_json::from_value(v.clone()).map_err(|_| BAD))
+                    .transpose()?;
+                Ok(Self::ReaderFilters(selected))
+            }
+            "reader_chapter" if version == Some(1) && fields(value, &["op", "version", "chapter_key"]) => {
+                let key = value["chapter_key"].as_str()
+                    .filter(|s| !s.trim().is_empty() && s.len() <= 4096).ok_or(BAD)?;
+                Ok(Self::ReaderChapter(key.to_owned()))
+            }
             "content" | "resolve" if version == Some(1) && fields(value, &[
                 "op", "version", "work_key", "cursor", "part_key", "asset_key",
             ]) => {
@@ -47,6 +70,7 @@ impl Command {
                 }
                 _ => Err(BAD),
             },
+            "accounts" if version == Some(1) && fields(value, &["op", "version"]) => Ok(Self::Accounts),
             "preferences" if version == Some(1) && fields(value, &["op", "version"]) => Ok(Self::Preferences),
             "updates" if version == Some(1) && fields(value, &["op", "version", "book_key", "cursor", "limit"]) => {
                 let request = serde_json::from_value(json!({
@@ -83,6 +107,10 @@ impl Command {
             Self::Discovery(_) => ("discovery", "discovery"),
             Self::Updates(_) => ("updates", "updates"),
             Self::Preferences => ("preferences", "preferences"),
+            Self::Accounts => ("accounts", "accounts"),
+            Self::ReaderCatalog(_) => ("reader_catalog", "reader_catalog"),
+            Self::ReaderFilters(_) => ("reader_filters", "reader_filters"),
+            Self::ReaderChapter(_) => ("reader_chapter", "reader_chapter"),
         }
     }
 
@@ -100,9 +128,28 @@ impl Command {
         compiled: &CompiledSource,
         wasm: &[u8],
         ctx: &mut SourceContext,
+        remaining_catalog_calls: &mut usize,
     ) -> std::result::Result<Value, String> {
         let result = match self {
             Self::Basic(request) => json!(host.execute_prepared(compiled, request, ctx)?),
+            Self::ReaderCatalog(book_key) => {
+                reader_catalog(book_key, host, compiled, ctx, remaining_catalog_calls)?
+            }
+            Self::ReaderFilters(selected) => {
+                // Filter metadata is always inspected without a user session.
+                let mut isolated = SourceContext::new(NetworkPolicy::strict(Vec::new()));
+                let definitions = host.filters(wasm, &mut isolated).map_err(|_| "source.invalid")?;
+                let (filters, selected) = wasm_sources::reader_filters(definitions, selected.clone())?;
+                json!({"kind":"reader_filters", "version":1, "filters":filters, "selected":selected})
+            }
+            Self::ReaderChapter(key) => {
+                let request = SourceRequest::ChapterContent { chapter_key: key.clone() };
+                let SourceResponse::ChapterContent { pages } = host.execute_prepared(compiled, &request, ctx)? else {
+                    return Err("source.invalid_response".into());
+                };
+                let (text, images) = wasm_sources::reader_chapter(pages, &ctx.policy)?;
+                json!({"kind":"reader_chapter", "version":1, "text":text, "images":images})
+            }
             Self::Content(request) => json!(host.content(wasm, request, ctx)?),
             Self::Resolve(request) => json!(host.resolve_content(wasm, request, ctx)?),
             Self::Updates(request) => {
@@ -124,6 +171,10 @@ impl Command {
                     value["html"].as_str().ok_or(BAD)?,
                 )?;
                 json!(host.parse_book_page(wasm, key, &document, action, ctx)?)
+            }
+            Self::Accounts => {
+                let accounts = host.accounts(wasm, ctx)?;
+                json!({"kind":"accounts", "version":1, "accounts":accounts})
             }
             Self::Preferences => {
                 let schema = host.preferences(wasm, ctx)?.ok_or("source.unsupported")?;
@@ -148,4 +199,32 @@ impl Command {
         };
         Ok(result)
     }
+}
+
+fn reader_catalog(
+    key: &str,
+    host: &WasmSourceHost,
+    compiled: &CompiledSource,
+    ctx: &mut SourceContext,
+    remaining: &mut usize,
+) -> std::result::Result<Value, String> {
+    let started = Instant::now();
+    let budget = ctx.limits.deadline;
+    let mut pages = 0usize;
+    // Every page shares the same guest settings, synthetic responses and
+    // wall-clock budget. The engine owns pagination and deduplication.
+    let catalog = wasm_sources::reader_catalog(key, |request| {
+        *remaining = remaining.checked_sub(1).ok_or(CATALOG_BUDGET)?;
+        ctx.limits.deadline = budget.checked_sub(started.elapsed())
+            .filter(|time| !time.is_zero()).ok_or("source.timeout")?;
+        if matches!(request, SourceRequest::Chapters { .. }) {
+            pages += 1;
+        }
+        host.execute_prepared(compiled, &request, ctx)
+    })?;
+    Ok(json!({
+        "kind":"reader_catalog","version":1,"info":catalog.info,
+        "publicationStatus":catalog.publication_status,"pageCount":pages,
+        "chapterCount":catalog.chapters.len(),"chapters":catalog.chapters,
+    }))
 }

@@ -2,6 +2,16 @@
 //! resolver. Width and height are layout hints, zero when undisclosed.
 use serde::{Deserialize, Serialize};
 
+/// The first offline response contains either the static chapters or a
+/// review token. Approval replaces that token with a short-lived session.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IllustratedIndex {
+    pub chapters: Vec<IllustratedChapter>,
+    pub origins: Vec<String>,
+    pub token: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IllustratedChapter {
@@ -16,6 +26,10 @@ pub struct IllustratedPlan {
     pub chapter: IllustratedChapter,
     pub pages: Vec<IllustratedPage>,
     pub origins: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub download: Option<crate::domain::attachments::AttachmentItem>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_omitted: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -27,6 +41,10 @@ pub struct IllustratedPage {
     pub width: u32,
     pub height: u32,
     pub alt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before_text: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_text: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,4 +74,26 @@ pub struct IllustratedEdit {
     pub page_id: String,
     pub offset: u32,
     pub action: String,
+}
+
+/// A single viewport request has its own cancellation handle. Closing the
+/// whole approved plan still retires all of its outstanding handles.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IllustratedRead {
+    pub book_url: String,
+    pub chapter_key: String,
+    pub page_id: String,
+    pub approved_origins: Vec<String>,
+    pub operation_id: Option<String>,
+    pub consent: bool,
+}
+
+/// The owner decides which ledger an edit can touch. Media and text IDs
+/// need not be distinct across their independent SQLite tables.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IllustratedOwner {
+    pub media: bool,
+    pub progress: IllustratedProgress,
 }

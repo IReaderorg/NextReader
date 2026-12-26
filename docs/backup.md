@@ -88,6 +88,17 @@ and hidden empty categories are included when categories are selected.
 Existing category layouts take precedence during a merge. A custom export
 may omit selected sections. Keep a separate full copy before removing books.
 
+Version 17 carries reviewed links between editions. Version 18 also carries
+saved media titles, their public catalog addresses, illustrated reading
+positions and illustrated chapter bookmarks. These formats are in development.
+Use a matching reader to restore them. A library without these records keeps
+the earlier format.
+
+Restore matches illustrated pages to the original work and provider. It keeps
+local positions and bookmarks and adds missing ones. Video files, player
+sessions, playback positions and source permissions stay on the original device.
+Opening a restored title may require installing its provider and approving access.
+
 **Clear all books** requires saving a full backup including covers, selecting
 that same file and confirming the current counts. The engine rejects changed
 or incomplete snapshots and protected work. It also checks that the archive

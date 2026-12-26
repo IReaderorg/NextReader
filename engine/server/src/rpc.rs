@@ -699,6 +699,10 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 u32_of(params, "limit")?,
             )?)
         }
+        "library_activity_window" => {
+            let _guard = collection_lock(state)?;
+            encode(api::library_activity_window(db(), typed::<ActivityQuery>(params, "query")?)?)
+        }
         "library_activity_query" => {
             let _guard = lock(&state.db_lock);
             encode(api::library_activity_query(
@@ -706,9 +710,24 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 typed::<ActivityQuery>(params, "query")?,
             )?)
         }
+        "preview_activity_clear" => {
+            let _guard = collection_lock(state)?;
+            encode(api::preview_activity_clear(db(), bool_of(params, "history")?)?)
+        }
+        "clear_activity_reviewed" => {
+            let _guard = collection_lock(state)?;
+            encode(api::clear_activity_reviewed(db(), typed(params, "preview")?)?)
+        }
         "clear_history" => {
             let _guard = lock(&state.db_lock);
             encode(api::clear_history(db(), opt_u32(params, "id")?)?)
+        }
+        "change_reviewed_updates" => {
+            let _guard = collection_lock(state)?;
+            encode(api::change_reviewed_updates(
+                db(), typed(params, "entries")?,
+                opt_bool(params, "read")?, opt_bool(params, "bookmarked")?,
+            )?)
         }
         "remove_history_selected" => {
             let _guard = collection_lock(state)?;
@@ -905,6 +924,12 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         "provider_links" => {
             let _guard = lock(&state.db_lock);
             encode(api::provider_links(db(), u32_of(params, "bookId")?)?)
+        }
+        "provider_targets" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::provider_targets(
+                db(), u32_of(params, "bookId")?, string(params, "workKey")?, u32_of(params, "revision")?,
+            )?)
         }
         "preview_provider_links" => {
             let _guard = lock(&state.db_lock);
@@ -1236,6 +1261,14 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         "wasm_source_videos" | "wasm_source_play_video" | "close_video"
         | "video_source_subtitles" | "video_local_subtitles"
         | "wasm_source_video_preview" | "video_timeline"
+        | "video_storyboard_frame" | "video_embedded_subtitles"
+        | "wasm_video_resolution_plan" | "wasm_video_resolve" | "wasm_video_resolve_cancel"
+        | "offline_media_list" | "offline_media_library" | "offline_media_play" | "offline_media_matching"
+        | "offline_personal_revision" | "offline_personal_load" | "offline_personal_save"
+        | "offline_media_start" | "offline_media_resume" | "offline_media_save_subtitle"
+        | "offline_media_pause" | "offline_media_suspend" | "offline_media_remove"
+        | "video_caption_tracks" | "video_read_caption" | "video_cancel_caption"
+        | "video_position" | "video_save_position" | "video_clear_positions"
             if state.lan_tls.is_some() =>
         {
             Err("video.unsupported".into())
@@ -1422,6 +1455,14 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             dir(),
             string(params, "sessionId")?,
         )?),
+        "wasm_legacy_match" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::wasm_legacy_match(db(), dir(), u32_of(params, "bookId")?)?)
+        }
+        "wasm_list_source_profiles" => {
+            let _guard = lock(&state.source_lock);
+            encode(api::wasm_list_source_profiles(dir())?)
+        }
         "wasm_list_sources" => {
             let _guard = lock(&state.source_lock);
             encode(api::wasm_list_sources(dir())?)
@@ -1453,6 +1494,79 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 u32_of(params, "page")?,
             )?)
         }
+        "wasm_saved_media_review" => encode(api::wasm_saved_media_review(
+            db(), dir(), typed(params, "selection")?, string(params, "bookUrl")?,
+        )?),
+        "wasm_saved_media_add" => encode(api::wasm_saved_media_add(
+            db(), dir(), typed(params, "selection")?, string(params, "bookUrl")?,
+            typed(params, "reviewed")?, bool_of(params, "consent")?,
+        )?),
+        "wasm_saved_media_page" => encode(api::wasm_saved_media_page(
+            db(), string(params, "query")?, opt_u32(params, "before")?,
+        )?),
+        "wasm_saved_media_remove" => encode(api::wasm_saved_media_remove(
+            db(), typed(params, "item")?, bool_of(params, "consent")?,
+        )?),
+        "wasm_illustrated_owner" => encode(api::wasm_illustrated_owner(
+            db(), dir(), typed(params, "selection")?, string(params, "bookUrl")?,
+            opt_u32(params, "bookId")?,
+        )?),
+        "wasm_saved_media_position" => encode(api::wasm_saved_media_position(
+            db(), dir(), typed(params, "selection")?, string(params, "bookUrl")?,
+            typed(params, "edit")?,
+        )?),
+        "wasm_source_identity" => {
+            encode(api::wasm_source_identity(
+                dir(),
+                typed(params, "selection")?,
+                string(params, "bookUrl")?,
+            )?)
+        }
+        "wasm_illustrated_index" => {
+            encode(api::wasm_illustrated_index(
+                dir(),
+                typed(params, "selection")?,
+                string(params, "bookUrl")?,
+            )?)
+        }
+        "wasm_illustrated_resolve_index" => {
+            encode(api::wasm_illustrated_resolve_index(
+                dir(),
+                typed(params, "selection")?,
+                string(params, "bookUrl")?,
+                string(params, "token")?,
+                string_list(params, "approvedOrigins")?,
+                string(params, "operationId")?,
+                bool_of(params, "consent")?,
+            )?)
+        }
+        "wasm_illustrated_resolve_plan" => {
+            encode(api::wasm_illustrated_resolve_plan(
+                dir(),
+                typed(params, "selection")?,
+                string(params, "bookUrl")?,
+                string(params, "token")?,
+                string(params, "chapterKey")?,
+                string_list(params, "approvedOrigins")?,
+                string(params, "operationId")?,
+                bool_of(params, "consent")?,
+            )?)
+        }
+        "wasm_illustrated_cancel_lookup" => {
+            encode(api::wasm_illustrated_cancel_lookup(
+                dir(),
+                typed(params, "selection")?,
+                string(params, "operationId")?,
+            )?)
+        }
+        "wasm_illustrated_close_index" => {
+            encode(api::wasm_illustrated_close_index(
+                dir(),
+                typed(params, "selection")?,
+                string(params, "bookUrl")?,
+                string(params, "token")?,
+            )?)
+        }
         "wasm_illustrated_catalog" => {
             encode(api::wasm_illustrated_catalog(
                 dir(),
@@ -1467,6 +1581,13 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 string(params, "bookUrl")?,
                 string(params, "chapterKey")?,
             )?)
+        }
+        "wasm_illustrated_read_page" => {
+            encode(b64(api::wasm_illustrated_read_page(
+                dir(),
+                typed(params, "selection")?,
+                typed(params, "request")?,
+            )?))
         }
         "wasm_illustrated_image" => {
             encode(b64(api::wasm_illustrated_image(
@@ -1540,6 +1661,30 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 dir(),
             )?)
         }
+        "offline_media_library" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::offline_media_library(
+                db(), dir(), bool_of(params, "incognito")?,
+            )?)
+        }
+        "offline_personal_revision" => encode(api::offline_personal_revision(
+            dir(), string(params, "ticket")?, bool_of(params, "incognito")?,
+        )?),
+        "offline_personal_load" => encode(api::offline_personal_load(
+            dir(), string(params, "ticket")?, string(params, "revision")?,
+            bool_of(params, "incognito")?,
+        )?),
+        "offline_personal_save" => {
+            // Deletion requires an explicit null, a reviewed version and approval.
+            if !params.contains_key("captions") {
+                return Err("video.invalid".into());
+            }
+            encode(api::offline_personal_save(
+                dir(), string(params, "ticket")?, opt_string(params, "revision")?,
+                typed(params, "captions").map_err(|_| "video.invalid")?, bool_of(params, "approved")?,
+                bool_of(params, "incognito")?,
+            )?)
+        }
         "offline_media_start" => {
             encode(api::offline_media_start(
                 dir(),
@@ -1557,6 +1702,38 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 bool_of(params, "approved")?,
                 bool_of(params, "incognito")?,
             )?)
+        }
+        "offline_media_save_subtitle" => encode(api::offline_media_save_subtitle(
+            dir(), string(params, "id")?, string(params, "ticket")?, u32_of(params, "index")?,
+            string(params, "language")?, bool_of(params, "approved")?, bool_of(params, "incognito")?,
+        )?),
+        "video_caption_tracks" => encode(api::video_caption_tracks(
+            string(params, "ticket")?, string(params, "operationId")?,
+        )?),
+        "video_read_caption" => encode(api::video_read_caption(
+            string(params, "ticket")?, string(params, "operationId")?,
+            string(params, "trackId")?, typed(params, "approvedOrigins")?,
+            bool_of(params, "consent")?,
+        )?),
+        "video_cancel_caption" => encode(api::video_cancel_caption(
+            string(params, "ticket")?, string(params, "operationId")?,
+        )?),
+        "video_position" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::video_position(
+                db(), dir(), string(params, "ticket")?, bool_of(params, "incognito")?,
+            )?)
+        }
+        "video_save_position" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::video_save_position(
+                db(), dir(), string(params, "ticket")?, typed(params, "position")?,
+                bool_of(params, "ended")?, bool_of(params, "incognito")?,
+            )?)
+        }
+        "video_clear_positions" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::video_clear_positions(db(), bool_of(params, "approved")?)?)
         }
         "offline_media_matching" => {
             encode(api::offline_media_matching(
@@ -1630,6 +1807,15 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 bool_of(params, "consent")?,
             )?)
         }
+        "wasm_repository_install_set" => {
+            encode(api::wasm_repository_install_set(
+                dir(),
+                string(params, "url")?,
+                string(params, "release")?,
+                typed(params, "members")?,
+                bool_of(params, "approved")?,
+            )?)
+        }
         "wasm_repository_install" => {
             encode(api::wasm_repository_install(
                 dir(),
@@ -1698,6 +1884,30 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 string(params, "operationId")?,
                 bool_of(params, "consent")?,
             )?))
+        }
+        "wasm_attachment_prepare_import" => {
+            encode(api::wasm_attachment_prepare_import(
+                db(), dir(),
+                typed(params, "selection")?,
+                string(params, "bookUrl")?,
+                string(params, "id")?,
+                string_list(params, "approvedOrigins")?,
+                string(params, "operationId")?,
+                bool_of(params, "consent")?,
+            )?)
+        }
+        "wasm_attachment_finish_import" => {
+            let _guard = collection_lock(state)?;
+            encode(api::wasm_attachment_finish_import(
+                db(), dir(),
+                typed(params, "selection")?,
+                string(params, "bookUrl")?,
+                string(params, "id")?,
+                string_list(params, "approvedOrigins")?,
+                string(params, "operationId")?,
+                string(params, "receipt")?,
+                bool_of(params, "consent")?,
+            )?)
         }
         "wasm_attachment_cancel" => {
             encode(api::wasm_attachment_cancel(
@@ -1869,6 +2079,19 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             encode(api::wasm_source_set_access(dir(), typed(params, "selection")?, approval)?)
         }
         "wasm_revoke_access" => encode(api::wasm_revoke_access(dir())?),
+        "wasm_source_recovery_set" => {
+            let _guard = lock(&state.source_lock);
+            encode(api::wasm_source_recovery_set(dir(), typed(params, "selection")?)?)
+        }
+        "wasm_source_rollback_set" => {
+            let _guard = lock(&state.source_lock);
+            encode(api::wasm_source_rollback_set(
+                dir(),
+                typed(params, "selection")?,
+                typed(params, "reviewed")?,
+                bool_of(params, "consent")?,
+            )?)
+        }
         "wasm_source_rollback_candidate" => {
             let _guard = lock(&state.source_lock);
             encode(api::wasm_source_rollback_candidate(
@@ -1893,6 +2116,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             )?)
         }
         "wasm_source_listings"
+        | "wasm_source_filter_fields"
         | "wasm_source_filters"
         | "wasm_source_filtered_books"
         | "wasm_source_book_list"
@@ -2037,6 +2261,13 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             db(),
             string(params, "family")?,
             string(params, "variant")?,
+        )?),
+        "reader_font_download_request" => encode(api::reader_font_download_request(
+            db(), string(params, "family")?, string(params, "variant")?,
+            string(params, "operationId")?,
+        )?),
+        "reader_font_download_cancel" => encode(api::reader_font_download_cancel(
+            db(), string(params, "operationId")?,
         )?),
         "reader_font_favorite" => encode(api::reader_font_favorite(
             db(),

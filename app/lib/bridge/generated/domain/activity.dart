@@ -3,9 +3,12 @@
 
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
+import '../domain.dart';
 import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+
+import 'shelf_query.dart';
 
 class Activity {
   final int bookId;
@@ -44,6 +47,31 @@ class Activity {
           time == other.time &&
           available == other.available &&
           wasRead == other.wasRead;
+}
+
+/// All affected visits or updates, regardless of the visible filters.
+class ActivityClearPreview {
+  final bool history;
+  final int count;
+  final String revision;
+
+  const ActivityClearPreview({
+    required this.history,
+    required this.count,
+    required this.revision,
+  });
+
+  @override
+  int get hashCode => history.hashCode ^ count.hashCode ^ revision.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ActivityClearPreview &&
+          runtimeType == other.runtimeType &&
+          history == other.history &&
+          count == other.count &&
+          revision == other.revision;
 }
 
 class ActivityQuery {
@@ -99,6 +127,38 @@ class ActivityQuery {
 
 enum ActivityScope { all, uncategorized, category }
 
+/// Chapters and their display metadata from the same read transaction.
+class ActivityWindow {
+  final List<Activity> events;
+  final List<BookSummary> books;
+  final bool hasNextPage;
+  final List<ReviewedUpdate> updates;
+
+  const ActivityWindow({
+    required this.events,
+    required this.books,
+    required this.hasNextPage,
+    required this.updates,
+  });
+
+  @override
+  int get hashCode =>
+      events.hashCode ^
+      books.hashCode ^
+      hasNextPage.hashCode ^
+      updates.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ActivityWindow &&
+          runtimeType == other.runtimeType &&
+          events == other.events &&
+          books == other.books &&
+          hasNextPage == other.hasNextPage &&
+          updates == other.updates;
+}
+
 /// A history row as observed before the user approved its removal.
 class HistorySelection {
   final int bookId;
@@ -122,4 +182,35 @@ class HistorySelection {
           bookId == other.bookId &&
           index == other.index &&
           time == other.time;
+}
+
+class ReviewedUpdate {
+  final int bookId;
+  final int index;
+  final String revision;
+  final bool bookmarked;
+
+  const ReviewedUpdate({
+    required this.bookId,
+    required this.index,
+    required this.revision,
+    required this.bookmarked,
+  });
+
+  @override
+  int get hashCode =>
+      bookId.hashCode ^
+      index.hashCode ^
+      revision.hashCode ^
+      bookmarked.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReviewedUpdate &&
+          runtimeType == other.runtimeType &&
+          bookId == other.bookId &&
+          index == other.index &&
+          revision == other.revision &&
+          bookmarked == other.bookmarked;
 }

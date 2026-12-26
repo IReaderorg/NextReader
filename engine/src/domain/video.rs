@@ -43,6 +43,9 @@ pub struct VideoQuality {
     pub label: String,
     pub host: String,
     pub subtitles: Vec<String>,
+    /// Indices into subtitles. Absent rights never authorize saving a track.
+    #[serde(default)]
+    pub subtitle_downloads: Vec<u32>,
     pub expires_at: Option<i64>,
     pub server: Option<String>,
     pub language: Option<String>,
@@ -92,4 +95,12 @@ pub struct VideoResolutionReview {
     pub source_id: String,
     pub origins: Vec<String>,
     pub token: String,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoPosition {
+    pub revision: u32,
+    pub position_ms: u32,
+    pub duration_ms: u32,
 }

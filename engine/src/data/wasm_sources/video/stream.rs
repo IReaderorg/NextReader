@@ -373,6 +373,24 @@ fn collect(mut response: Response, limit: usize, active: &dyn Fn() -> bool) -> R
     Ok(bytes)
 }
 
+pub(super) fn webvtt(
+    client: &Client,
+    url: Url,
+    limit: usize,
+    timeout: Duration,
+    active: &dyn Fn() -> bool,
+) -> Result<String, String> {
+    if !active() { return Err(super::STALE.into()); }
+    if limit == 0 || timeout.is_zero() { return Err(LIMIT.into()); }
+    let response = get(client, url, "text/vtt, text/plain", None, Some(timeout))?;
+    if !matches!(content_type(response.headers())?.as_str(),
+        "text/vtt" | "text/plain" | "application/octet-stream") {
+        return Err(UNSUPPORTED.into());
+    }
+    let bytes = collect(response, limit.min(CAPTION_BYTES as usize), active)?;
+    String::from_utf8(bytes).map_err(|_| INVALID.into())
+}
+
 pub(super) fn manifest(
     client: &Client,
     url: Url,

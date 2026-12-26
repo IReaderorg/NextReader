@@ -1,5 +1,5 @@
 use super::{
-    BUSY, LIMIT, OfflineMedia, STALE, STORAGE, VideoStream, issue, label, ownership,
+    BUSY, LIMIT, OfflineMedia, STALE, STORAGE, VideoStream, issue, label, ownership, sidecar,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -18,11 +18,28 @@ const MAX_TOTAL: i64 = 32 * 1024 * 1024 * 1024;
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Record {
-    pub item: OfflineMedia,
+    #[serde(rename = "item")]
+    pub entry: Entry,
     pub identity: String,
     pub validator: Option<String>,
     pub checksum: Option<String>,
     pub removed: bool,
+}
+
+// Keep optional fields inside the extensible v1 "item" object. Older readers
+// reject unknown record keys, but can reopen the original media unchanged.
+#[derive(Clone, Serialize, Deserialize)]
+pub(super) struct Entry {
+    #[serde(flatten)]
+    pub item: OfflineMedia,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeline_file: Option<sidecar::FileRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle_file: Option<sidecar::FileRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub personal_file: Option<sidecar::FileRef>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -32,7 +49,7 @@ struct Index {
     rows: Vec<Record>,
 }
 
-fn digest(value: &str) -> bool {
+pub(super) fn digest(value: &str) -> bool {
     value.len() == 64 && value.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
@@ -45,8 +62,13 @@ impl Index {
         let mut resources = HashSet::new();
         let mut reserved = 0;
         for row in &self.rows {
-            let item = &row.item;
+            let item = &row.entry.item;
             if !digest(&item.id) || !digest(&row.identity)
+                || row.entry.progress_key.as_deref().is_some_and(|s| !digest(s))
+                || item.has_timeline != row.entry.timeline_file.is_some()
+                || item.subtitle.is_some() != row.entry.subtitle_file.is_some()
+                || (row.entry.personal_file.is_some() && item.state != "ready")
+                || item.subtitle.as_deref().is_some_and(|s| !label(s, 256))
                 || !ids.insert(&item.id) || !resources.insert(&row.identity)
                 || !label(&item.title, 512) || !label(&item.quality, 256)
                 || VideoStream::progressive_mime(&item.format)
@@ -65,6 +87,13 @@ impl Index {
                 return Err(STORAGE.into());
             }
             reserved += item.total;
+            for file in [
+                &row.entry.timeline_file,
+                &row.entry.subtitle_file,
+                &row.entry.personal_file,
+            ].into_iter().flatten() {
+                reserved += file.size()?;
+            }
             if reserved > MAX_TOTAL {
                 return Err(LIMIT.into());
             }
@@ -87,8 +116,8 @@ impl Index {
         index.validate()?;
         // A restart never sends a network request or reuses stale credentials.
         for row in &mut index.rows {
-            if row.item.state == "downloading" {
-                row.item.state = "paused".into();
+            if row.entry.item.state == "downloading" {
+                row.entry.item.state = "paused".into();
             }
         }
         Ok(index.rows)
@@ -100,6 +129,7 @@ pub(super) struct State {
     pub rows: Vec<Record>,
     pub jobs: HashMap<String, Arc<AtomicBool>>,
     pub readers: HashMap<String, Weak<AtomicBool>>,
+    pub subtitle_jobs: HashMap<String, Weak<AtomicBool>>,
 }
 
 impl State {
@@ -108,11 +138,19 @@ impl State {
     }
 
     pub fn position(&self, id: &str) -> Result<usize, String> {
-        self.rows.iter().position(|row| row.item.id == id && !row.removed)
+        self.rows.iter().position(|row| row.entry.item.id == id && !row.removed)
             .ok_or_else(|| STALE.into())
     }
 
     pub fn edit(&mut self, edit: impl FnOnce(&mut Vec<Record>)) -> Result<(), String> {
+        self.edit_while(edit, || true)
+    }
+
+    pub fn edit_while(
+        &mut self,
+        edit: impl FnOnce(&mut Vec<Record>),
+        current: impl FnOnce() -> bool,
+    ) -> Result<(), String> {
         let mut next = Index { version: 1, rows: self.rows.clone() };
         edit(&mut next.rows);
         next.validate()?;
@@ -124,6 +162,8 @@ impl State {
         let mut staged = tempfile::NamedTempFile::new_in(&self.root).map_err(|_| STORAGE)?;
         staged.write_all(&bytes).map_err(|_| STORAGE)?;
         staged.as_file().sync_all().map_err(|_| STORAGE)?;
+        // A ticket can close while even a small index is being synced.
+        if !current() { return Err(STALE.into()); }
         staged.persist(self.root.join(INDEX)).map_err(|_| STORAGE)?;
         self.rows = next.rows;
         Ok(())
@@ -132,20 +172,25 @@ impl State {
     // The durable tombstone always precedes file removal. A worker retains its
     // slot until its file handle has closed, so it cannot recreate this path.
     pub fn retire(&mut self, id: &str) -> Result<(), String> {
-        if self.jobs.contains_key(id) || !self.rows.iter().any(|r| r.removed && r.item.id == id) {
+        if self.jobs.contains_key(id) || !self.rows.iter().any(|r| r.removed && r.entry.item.id == id) {
             return Err(BUSY.into());
         }
         let path = self.path(id);
-        ensure_media_path(&path)?;
-        match ownership::open_single(&path, OpenOptions::new().read(true)) {
-            Ok(file) => {
-                drop(file);
-                fs::remove_file(path).map_err(|_| STORAGE)?;
-            }
-            Err(e) if e.kind() == ErrorKind::NotFound => {}
-            Err(_) => return Err(STORAGE.into()),
+        remove_single(&path)?;
+        sidecar::retire(&path)?;
+        self.edit(|rows| rows.retain(|row| row.entry.item.id != id))
+    }
+}
+
+pub(super) fn remove_single(path: &Path) -> Result<(), String> {
+    ensure_media_path(path)?;
+    match ownership::open_single(path, OpenOptions::new().read(true)) {
+        Ok(file) => {
+            drop(file);
+            fs::remove_file(path).map_err(|_| STORAGE.into())
         }
-        self.edit(|rows| rows.retain(|row| row.item.id != id))
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+        Err(_) => Err(STORAGE.into()),
     }
 }
 
@@ -210,8 +255,11 @@ impl Store {
         }
         let media = ownership::exclusive(&root).map_err(lock_issue)?;
         let rows = Index::read(&root.join(INDEX))?;
-        let mut state = State { root: root.clone(), rows, jobs: HashMap::new(), readers: HashMap::new() };
-        let pending: Vec<_> = state.rows.iter().filter(|r| r.removed).map(|r| r.item.id.clone()).collect();
+        let mut state = State {
+            root: root.clone(), rows, jobs: HashMap::new(), readers: HashMap::new(),
+            subtitle_jobs: HashMap::new(),
+        };
+        let pending: Vec<_> = state.rows.iter().filter(|r| r.removed).map(|r| r.entry.item.id.clone()).collect();
         for id in pending {
             // Failed cleanup stays tombstoned for retry on the next reopen.
             let _ = state.retire(&id);
