@@ -42,6 +42,7 @@ final class HttpApiClient {
     'restore_backup_checked_upload',
     'recover_legacy_preview_upload',
     'recover_legacy_checked_upload',
+    'recover_legacy_selected_upload',
     'storage_clear_books_upload',
   };
 
@@ -853,6 +854,80 @@ Future<RestoreReport> restoreBackupCheckedUpload({
     'previewId': previewId,
   }),
   RestoreReport.fromJson,
+);
+
+// The preview is read-only. The older response has counts but no choices.
+// A selected write always uses a distinct method, even if the server changes.
+Future<LegacyRecoveryOptions> recoverLegacyOptions({
+  required String db,
+  required String path,
+}) async => _one(
+  await httpApiClient.call('recover_legacy_preview', {
+    'path': path,
+    'withChoices': true,
+  }),
+  LegacyRecoveryOptions.fromJson,
+);
+
+Future<LegacyRecoveryOptions> recoverLegacyOptionsUpload({
+  required String db,
+  required String name,
+  required List<int> bytes,
+}) async => _one(
+  await httpApiClient.call('recover_legacy_preview_upload', {
+    'name': name,
+    'data': bytes,
+    'withChoices': true,
+  }),
+  LegacyRecoveryOptions.fromJson,
+);
+
+// One bit per archive slot keeps a full 10,000-book selection inside the
+// existing framed document metadata limit. Slots are zero-based, LSB first.
+String _recoveryBitmap(Uint32List slots) {
+  if (slots.isEmpty || slots.length > 10000) {
+    throw const RpcFailure('restore.invalid');
+  }
+  final bits = Uint8List(1250);
+  for (final slot in slots) {
+    final byte = slot >> 3;
+    final mask = 1 << (slot & 7);
+    if (byte >= bits.length || (bits[byte] & mask) != 0) {
+      throw const RpcFailure('restore.invalid');
+    }
+    bits[byte] |= mask;
+  }
+  return base64Encode(bits);
+}
+
+Future<LegacyRecoveryReview> recoverLegacySelected({
+  required String db,
+  required String path,
+  required String previewId,
+  required Uint32List slots,
+}) async => _one(
+  await httpApiClient.call('recover_legacy_selected', {
+    'path': path,
+    'previewId': previewId,
+    'slots': _recoveryBitmap(slots),
+  }),
+  LegacyRecoveryReview.fromJson,
+);
+
+Future<LegacyRecoveryReview> recoverLegacySelectedUpload({
+  required String db,
+  required String name,
+  required List<int> bytes,
+  required String previewId,
+  required Uint32List slots,
+}) async => _one(
+  await httpApiClient.call('recover_legacy_selected_upload', {
+    'name': name,
+    'data': bytes,
+    'previewId': previewId,
+    'slots': _recoveryBitmap(slots),
+  }),
+  LegacyRecoveryReview.fromJson,
 );
 
 Future<LegacyRecoveryReview> recoverLegacyPreview({

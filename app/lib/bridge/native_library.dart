@@ -78,7 +78,7 @@ class NativeLibrary
         CheckedReaderPositions,
         BackupArchive,
         CustomBackupRepository,
-        LegacyTextRecovery,
+        SelectedLegacyTextRecovery,
         RestorableBackupArchive {
   NativeLibrary({this.database, this._saver = const DocumentSaver()})
     : _location = EngineDatabase(database);
@@ -910,6 +910,99 @@ class NativeLibrary
     (id) async => mapBackupReport(await apply(id)),
     approve,
   );
+
+  @override
+  Future<LegacyRecovery?> recoverSelectedText({
+    required Future<List<int>?> Function(
+      LegacyRecovery plan,
+      List<LegacyRecoveryBook> choices,
+    ) select,
+    required Future<bool> Function(LegacyRecovery) approveLegacy,
+  }) {
+    Future<LegacyRecovery?> review(
+      Future<wire.LegacyRecoveryOptions> Function() inspect,
+      Future<wire.LegacyRecoveryReview> Function(String, Uint32List) apply,
+      Future<wire.LegacyRecoveryReview> Function(String) applyLegacy,
+    ) {
+      List<LegacyRecoveryBook>? choices;
+      Uint32List? selection;
+      return _reviewAndApply<LegacyRecovery>(
+        () async {
+          final plan = await inspect();
+          choices = plan.choices?.map<LegacyRecoveryBook>((row) => (
+            slot: row.slot,
+            title: row.title,
+            author: row.author,
+            chapters: row.chapters,
+          )).toList(growable: false);
+          return (
+            report: (books: plan.books, chapters: plan.chapters),
+            previewId: plan.previewId,
+          );
+        },
+        (id) async {
+          final result = choices == null
+              ? await applyLegacy(id)
+              : await apply(id, selection!);
+          return (books: result.books, chapters: result.chapters);
+        },
+        (report) async {
+          final books = choices;
+          if (books == null) {
+            return await approveLegacy(report) &&
+                report.books > 0 && report.chapters > 0;
+          }
+          final slots = await select(report, books);
+          if (slots == null || slots.isEmpty) return false;
+          // Do not truncate arbitrary Dart integers when crossing the bridge.
+          if (slots.length > books.length ||
+              slots.any((slot) => slot < 0 || slot >= 10000)) {
+            throw RestoreIssue.stale;
+          }
+          selection = Uint32List.fromList(slots);
+          return true;
+        },
+      );
+    }
+
+    return pickLibraryDocument<LegacyRecovery?>(
+      backup: true,
+      local: (path) => review(
+        () async => api.recoverLegacyOptions(db: await _db, path: path),
+        (id, slots) async => api.recoverLegacySelected(
+          db: await _db,
+          path: path,
+          previewId: id,
+          slots: slots,
+        ),
+        (id) async => api.recoverLegacyChecked(
+          db: await _db,
+          path: path,
+          previewId: id,
+        ),
+      ),
+      bytes: (name, data) => review(
+        () async => api.recoverLegacyOptionsUpload(
+          db: await _db,
+          name: name,
+          bytes: data,
+        ),
+        (id, slots) async => api.recoverLegacySelectedUpload(
+          db: await _db,
+          name: name,
+          bytes: data,
+          previewId: id,
+          slots: slots,
+        ),
+        (id) async => api.recoverLegacyCheckedUpload(
+          db: await _db,
+          name: name,
+          bytes: data,
+          previewId: id,
+        ),
+      ),
+    );
+  }
 
   @override
   Future<LegacyRecovery?> recoverLegacyText(

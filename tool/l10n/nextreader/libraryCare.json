@@ -1,4 +1,28 @@
 {
+  "libraryCare.libraryCareArchiveAll": {
+    "en": "Individual book selection is unavailable. Recovery will include all matching books in this archive.",
+    "es": "No se pueden elegir libros por separado. Se recuperará el texto de todos los libros coincidentes de este archivo.",
+    "fa": "انتخاب جداگانهٔ کتاب‌ها در دسترس نیست. متن همهٔ کتاب‌های منطبق در این نسخهٔ پشتیبان بازیابی می‌شود.",
+    "ar": "لا يمكن تحديد الكتب بشكل منفرد. ستشمل الاستعادة جميع الكتب المطابقة في هذا الأرشيف."
+  },
+  "libraryCare.archiveSelection": {
+    "en": "Selected books · {0}\nChapters to recover · {1}",
+    "es": "Libros seleccionados · {0}\nCapítulos para recuperar · {1}",
+    "fa": "کتاب‌های انتخاب‌شده · {0}\nفصل‌های قابل بازیابی · {1}",
+    "ar": "الكتب المحددة · {0}\nالفصول المطلوب استعادتها · {1}"
+  },
+  "libraryCare.libraryCareArchivePrivate": {
+    "en": "Exit incognito mode and unlock restricted content to review book titles.",
+    "es": "Sal del modo incógnito y desbloquea el contenido restringido para revisar los títulos de los libros.",
+    "fa": "برای مرور عنوان کتاب‌ها، از حالت ناشناس خارج شوید و قفل محتوای محدودشده را باز کنید.",
+    "ar": "اخرج من وضع التصفح المتخفي وافتح قفل المحتوى المقيّد لمراجعة عناوين الكتب."
+  },
+  "libraryCare.libraryCareArchiveChapters": {
+    "en": "Chapters with recoverable text · {0}",
+    "es": "Capítulos con texto recuperable · {0}",
+    "fa": "فصل‌های دارای متن قابل بازیابی · {0}",
+    "ar": "فصول يمكن استعادة نصّها · {0}"
+  },
   "libraryCare.editionRange": {
     "en": "Showing {0}–{1} of {2} matches · {3} editions in total",
     "es": "Se muestran {0}–{1} de {2} coincidencias · {3} versiones en total",

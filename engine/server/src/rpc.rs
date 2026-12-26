@@ -691,12 +691,17 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         "recover_legacy_preview" => upload::restore_path(
             state,
             Path::new(&string(params, "path")?),
-            upload::RestoreMode::RecoveryPreview,
+            upload::RestoreMode::recovery_preview(params)?,
         ),
         "recover_legacy_checked" => upload::restore_path(
             state,
             Path::new(&string(params, "path")?),
             upload::RestoreMode::recovery_checked(params)?,
+        ),
+        "recover_legacy_selected" => upload::restore_path(
+            state,
+            Path::new(&string(params, "path")?),
+            upload::RestoreMode::recovery_selected(params)?,
         ),
         "backup_library" => {
             let _guard = collection_lock(state)?;

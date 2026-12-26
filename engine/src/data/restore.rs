@@ -112,6 +112,28 @@ pub struct LegacyRecoveryReview {
     pub preview_id: String,
 }
 
+/// One eligible destination in the current library. The slot is an index
+/// into this exact archive, never a database ID or a source key.
+#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LegacyRecoveryBook {
+    pub slot: u32,
+    pub title: String,
+    pub author: String,
+    pub chapters: u32,
+}
+
+#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LegacyRecoveryOptions {
+    pub books: u32,
+    pub chapters: u32,
+    pub preview_id: String,
+    /// Older hosts can report totals only. Current hosts always supply a list.
+    #[serde(default)]
+    pub choices: Option<Vec<LegacyRecoveryBook>>,
+}
+
 /// Own the decoded input across the server's preference migration and lock.
 /// Final verification still takes place in the write transaction.
 pub struct ApprovedRestore {

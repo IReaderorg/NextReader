@@ -60,6 +60,20 @@ nextreader backup recover-missing complete.gz --dry-run --json
 nextreader backup recover-missing complete.gz --preview-id "$TEXT_ID" --yes --json
 ```
 
+To recover a subset, request the eligible archive slots first. Include
+`--include-names` only in a private local terminal. For a long list use
+`--page-size` and the returned `nextOffset` as `--offset`.
+
+```sh
+nextreader --mode local backup recover-missing complete.gz --dry-run --choices --include-names --json
+# Use the returned previewId and only the slots you reviewed.
+nextreader backup recover-missing complete.gz --slot 0 --slot 2 --preview-id "$CHOICES_ID" --dry-run
+nextreader backup recover-missing complete.gz --slot 0 --slot 2 --preview-id "$CHOICES_ID" --yes
+```
+
+Slot numbers are specific to one archive and may have gaps. Selected
+and whole-library recovery IDs are separate.
+
 The counts include only existing, unavailable, empty chapters in unmigrated
 books identified by the original source, book and chapter keys. Books with
 download jobs are skipped. A zero-count review is safe to stop. Applying
@@ -96,7 +110,7 @@ The SQLite reader checks cover and chapter sizes before loading those bytes. The
 
 The managed database is initialized in private staging storage, checkpointed and closed before publication without replacement. A damaged or empty database, an orphaned journal or an unexpected file type blocks initialization. Preserve the database and all sidecar files for recovery. Never remove a journal to make a failed startup appear successful.
 
-Browser uploads use a bounded JSON envelope and a temporary file. The user-supplied filename selects a format and title. It cannot name a temporary storage directory. The browser sends the selected bytes again when you confirm. The engine checks those bytes against the reviewed preview. The current HTTP encoding can still require memory for the request and decoded strings.
+Browser uploads use a bounded JSON envelope or a negotiated binary frame for supported files over 256 KiB. The supplied name selects a format and title. It cannot name a temporary directory. Confirmation sends the selected bytes again. The engine checks them against the preview before applying. The browser can hold both the input file and request in memory.
 
 Use an existing destination directory and a fresh output filename. The CLI refuses to replace an existing file. Both modes use a private, random transfer directory in the selected profile. The verified loopback RPC carries an opaque identifier, request metadata and compact results. The server resolves only the fixed payload under that profile. A book’s basename supplies fallback title metadata.
 

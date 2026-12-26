@@ -307,7 +307,7 @@ pub fn delete_category(db: String, category: u32) -> Result<(), String> {
 }
 
 use crate::data::restore::{
-    self, LegacyRecoveryReview, PreparedRestore, RestorePreview, RestoreReport,
+    self, LegacyRecoveryOptions, LegacyRecoveryReview, PreparedRestore, RestorePreview, RestoreReport,
 };
 pub fn restore_backup(db: String, path: String, apply: bool) -> Result<RestoreReport, String> {
     if restore::legacy_path(std::path::Path::new(&path)) {
@@ -345,6 +345,35 @@ pub fn recover_legacy_preview(db: String, path: String) -> Result<LegacyRecovery
     }
     PreparedRestore::path(path)
         .and_then(|input| input.preview_missing(&db))
+        .map_err(restore::checked_error)
+}
+
+/// Choices belong to the exact selected archive and current eligible records.
+pub fn recover_legacy_options(db: String, path: String) -> Result<LegacyRecoveryOptions, String> {
+    let path = std::path::Path::new(&path);
+    if !restore::legacy_path(path) {
+        return Err("restore.invalid".into());
+    }
+    PreparedRestore::path(path)
+        .and_then(|input| input.missing_options(&db))
+        .map_err(restore::checked_error)
+}
+
+/// Only selected book slots can be recovered with a choices preview.
+pub fn recover_legacy_selected(
+    db: String,
+    path: String,
+    preview_id: String,
+    slots: Vec<u32>,
+) -> Result<LegacyRecoveryReview, String> {
+    restore::validate_preview_id(&preview_id)?;
+    let path = std::path::Path::new(&path);
+    if !restore::legacy_path(path) || slots.is_empty() || slots.len() > 10_000 {
+        return Err("restore.invalid".into());
+    }
+    PreparedRestore::path(path)
+        .and_then(|input| input.confirm_missing_selected(&db, &preview_id, slots))
+        .and_then(|approved| approved.apply())
         .map_err(restore::checked_error)
 }
 

@@ -3,7 +3,7 @@
 use super::{
     BASE64, ServerState, collection_lock, encode, invalid, lock, transfer::archive_error, value,
 };
-use base64::read::DecoderReader;
+use base64::{Engine as _, read::DecoderReader};
 use nextreader_engine::data::{
     backup, legacy, local, ownership,
     restore::{self, PreparedRestore},
@@ -100,8 +100,9 @@ impl<'a> Document<'a> {
             "import_upload" => Self::Import,
             "restore_backup_preview_upload" => Self::Restore(RestoreMode::Preview),
             "restore_backup_checked_upload" => Self::Restore(RestoreMode::checked(params)?),
-            "recover_legacy_preview_upload" => Self::Restore(RestoreMode::RecoveryPreview),
+            "recover_legacy_preview_upload" => Self::Restore(RestoreMode::recovery_preview(params)?),
             "recover_legacy_checked_upload" => Self::Restore(RestoreMode::recovery_checked(params)?),
+            "recover_legacy_selected_upload" => Self::Restore(RestoreMode::recovery_selected(params)?),
             "storage_clear_books_upload" => Self::ClearBooks,
             _ => return Ok(None),
         }))
@@ -148,11 +149,20 @@ pub(crate) fn dispatch_document(
     let permits_review = matches!(
         &document,
         Document::ClearBooks
-            | Document::Restore(RestoreMode::Checked(_) | RestoreMode::RecoveryChecked(_))
+            | Document::Restore(
+                RestoreMode::Checked(_)
+                    | RestoreMode::RecoveryChecked(_)
+                    | RestoreMode::RecoverySelected(..)
+            )
     );
     if params.keys().any(|key| match key.as_str() {
         "name" => false,
         "previewId" => !permits_review,
+        "withChoices" => !matches!(
+            &document,
+            Document::Restore(RestoreMode::RecoveryPreview | RestoreMode::RecoveryOptions)
+        ),
+        "slots" => !matches!(&document, Document::Restore(RestoreMode::RecoverySelected(..))),
         _ => true,
     }) {
         return Err(INVALID.into());
@@ -207,7 +217,9 @@ pub(super) enum RestoreMode<'a> {
     Preview,
     Checked(&'a str),
     RecoveryPreview,
+    RecoveryOptions,
     RecoveryChecked(&'a str),
+    RecoverySelected(&'a str, Vec<u32>),
 }
 
 impl<'a> RestoreMode<'a> {
@@ -224,12 +236,56 @@ impl<'a> RestoreMode<'a> {
         Ok(Self::Checked(Self::preview_id(params)?))
     }
 
+    pub(super) fn recovery_preview(params: &Map<String, Value>) -> Result<Self, String> {
+        match params.get("withChoices") {
+            None | Some(Value::Bool(false)) => Ok(Self::RecoveryPreview),
+            Some(Value::Bool(true)) => Ok(Self::RecoveryOptions),
+            _ => Err("restore.invalid".into()),
+        }
+    }
+
     pub(super) fn recovery_checked(params: &'a Map<String, Value>) -> Result<Self, String> {
+        if params.contains_key("slots") {
+            return Err("restore.invalid".into());
+        }
         Ok(Self::RecoveryChecked(Self::preview_id(params)?))
     }
 
+    pub(super) fn recovery_selected(params: &'a Map<String, Value>) -> Result<Self, String> {
+        // The fixed bitmap covers all 10,000 archive book positions without
+        // raising the framed document's metadata budget.
+        const BYTES: usize = 1_250;
+        let id = Self::preview_id(params)?;
+        let encoded = params
+            .get("slots")
+            .and_then(Value::as_str)
+            .filter(|s| Some(s.len()) == base64::encoded_len(BYTES, true))
+            .ok_or("restore.invalid")?;
+        let bitmap = BASE64.decode(encoded).map_err(|_| "restore.invalid")?;
+        if bitmap.len() != BYTES || BASE64.encode(&bitmap) != encoded {
+            return Err("restore.invalid".into());
+        }
+        let mut slots = Vec::new();
+        for (index, mut bits) in bitmap.into_iter().enumerate() {
+            while bits != 0 {
+                slots.push(index as u32 * 8 + bits.trailing_zeros());
+                bits &= bits - 1;
+            }
+        }
+        if slots.is_empty() {
+            return Err("restore.invalid".into());
+        }
+        Ok(Self::RecoverySelected(id, slots))
+    }
+
     fn validate_format(&self, legacy: bool) -> Result<(), String> {
-        if !legacy && matches!(self, Self::RecoveryPreview | Self::RecoveryChecked(_)) {
+        if !legacy && matches!(
+            self,
+            Self::RecoveryPreview
+                | Self::RecoveryOptions
+                | Self::RecoveryChecked(_)
+                | Self::RecoverySelected(..)
+        ) {
             return Err("restore.invalid".into());
         }
         Ok(())
@@ -281,6 +337,11 @@ pub(super) fn restore(
 ) -> Result<Value, String> {
     let db = state.db_path();
     let input = PreparedRestore::read(file, old);
+    let recover = |approved: restore::ApprovedRecovery| {
+        // Text-only recovery must never create a library or migrate preferences.
+        let _guard = lock(&state.db_lock);
+        encode(approved.apply().map_err(restore::checked_error)?)
+    };
     match mode {
         RestoreMode::Legacy(false) => {
             let archive = input?;
@@ -315,13 +376,22 @@ pub(super) fn restore(
                     .map_err(restore::checked_error)?,
             )
         }
+        RestoreMode::RecoveryOptions => {
+            let archive = input.map_err(restore::checked_error)?;
+            let _guard = lock(&state.db_lock);
+            encode(archive.missing_options(&db).map_err(restore::checked_error)?)
+        }
         RestoreMode::RecoveryChecked(id) => {
             let approved = input
                 .and_then(|archive| archive.confirm_missing(&db, id))
                 .map_err(restore::checked_error)?;
-            // Text-only recovery must never create a library or migrate preferences.
-            let _guard = lock(&state.db_lock);
-            encode(approved.apply().map_err(restore::checked_error)?)
+            recover(approved)
+        }
+        RestoreMode::RecoverySelected(id, slots) => {
+            let approved = input
+                .and_then(|archive| archive.confirm_missing_selected(&db, id, slots))
+                .map_err(restore::checked_error)?;
+            recover(approved)
         }
     }
 }

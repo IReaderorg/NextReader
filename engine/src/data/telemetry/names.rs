@@ -8,9 +8,13 @@ pub(super) fn operation(name: &str) -> &'static str {
     let name = name.strip_prefix("nextreader ").unwrap_or(name);
     match name {
         "recover_legacy_preview"
+        | "recover_legacy_options"
+        | "recover_legacy_selected"
+        | "recover_legacy_selected_upload"
         | "recover_legacy_preview_upload"
         | "recover_legacy_checked"
         | "recover_legacy_checked_upload"
+        | "terminal_recover_legacy_selected"
         | "terminal_recover_legacy_checked" => "backup",
         "storage_list" | "storage_preview" | "storage_cleanup" | "storage list"
         | "storage preview" | "storage cleanup" => "downloads",

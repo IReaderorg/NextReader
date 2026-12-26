@@ -16,6 +16,8 @@ import '../../storage/storage_scope.dart';
 import 'backup_preview.dart';
 import 'custom_backup.dart';
 
+part 'legacy_text_selection.dart';
+
 class BackupPage extends StatelessWidget {
   const BackupPage({super.key, required this.library, required this.onChanged});
   final BackupRepository library;
@@ -231,7 +233,10 @@ class _BackupPageState extends State<_BackupView> {
 
   Future<void> _restore({LegacyTextRecovery? recovery}) async {
     if (recovery != null && !identical(recovery, widget.library)) return;
-    final review = _begin();
+    final reading = recovery is SelectedLegacyTextRecovery
+        ? ReadingScope.maybeOf(context)
+        : null;
+    final review = _begin(reading: reading);
     if (review == null) return;
     final library = widget.library;
     final onChanged = widget.onChanged;
@@ -266,22 +271,110 @@ class _BackupPageState extends State<_BackupView> {
           ),
         );
       } else {
-        result = await recovery.recoverLegacyText((preview) async {
+        // One archive can offer one decision. Cancellation or failure after
+        // opening the selector must never turn into approval for every book.
+        var offered = false;
+        bool offer(LegacyRecovery preview) {
+          if (offered) return false;
+          offered = true;
           if (preview.chapters == 0 || preview.books == 0) {
             empty = true;
             return false;
           }
+          return true;
+        }
+
+        Future<bool> approveLegacy(LegacyRecovery preview) async {
+          if (!offer(preview)) return false;
           return decide(() {
             final strings = context.l10n;
             return confirmReaderAction(
               context,
               strings.backupRecoverTitle,
-              strings.backupRecoverDetail(preview.chapters, preview.books),
+              [
+                strings.libraryCareArchiveAll,
+                strings.backupRecoverDetail(preview.chapters, preview.books),
+              ].join('\n\n'),
               action: strings.backupRecoverConfirm,
               onRoute: review.watch,
             );
           });
-        });
+        }
+
+        Future<List<int>?> select(
+          LegacyRecovery plan,
+          List<LegacyRecoveryBook> choices,
+        ) async {
+          if (!offer(plan)) return null;
+          List<int>? slots;
+          final accepted = await decide(() async {
+            if (!mounted || !identical(reading, ReadingScope.maybeOf(context))) {
+              return false;
+            }
+            final security = review.security;
+            if (reading?.incognito == true || security?.session.adultLocked == true) {
+              notify(context, context.l10n.libraryCareArchivePrivate);
+              return false;
+            }
+            if (choices.length > 10000) throw RestoreIssue.limit;
+            final available = <int>{};
+            var chapters = 0;
+            for (final book in choices) {
+              if (book.chapters <= 0 || !available.add(book.slot)) {
+                throw RestoreIssue.stale;
+              }
+              chapters += book.chapters;
+            }
+            if (choices.length != plan.books || chapters != plan.chapters) {
+              throw RestoreIssue.stale;
+            }
+            // The picker may have obscured the app. Bind the private book
+            // list to the resumed session, never to the pre-picker session.
+            final session = security?.coverSession;
+            void privacyChanged() {
+              if (reading?.incognito == true ||
+                  security?.session.adultLocked == true ||
+                  security?.coverSession != session) {
+                review.cancel();
+              }
+            }
+            security?.addListener(privacyChanged);
+            reading?.addListener(privacyChanged);
+            final lifecycle = AppLifecycleListener(
+              onHide: review.cancel,
+              onPause: review.cancel,
+            );
+            try {
+              final selected = await _selectLegacyText(
+                context,
+                plan,
+                List<LegacyRecoveryBook>.unmodifiable(choices),
+                review.watch,
+              );
+              if (selected == null || selected.isEmpty || !mounted ||
+                  !review.active || !identical(reading, ReadingScope.maybeOf(context))) {
+                return false;
+              }
+              for (final slot in selected) {
+                if (!available.remove(slot)) throw RestoreIssue.stale;
+              }
+              slots = List<int>.unmodifiable(selected);
+              return true;
+            } finally {
+              lifecycle.dispose();
+              security?.removeListener(privacyChanged);
+              reading?.removeListener(privacyChanged);
+            }
+          });
+          return accepted ? slots : null;
+        }
+
+        result = recovery is SelectedLegacyTextRecovery
+            ? await recovery.recoverSelectedText(
+                select: select,
+                approveLegacy: approveLegacy,
+              )
+            : await recovery.recoverLegacyText(approveLegacy);
       }
       if (empty || result?.chapters == 0) {
         await review.waitForPicker();

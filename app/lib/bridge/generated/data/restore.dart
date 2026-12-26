@@ -7,6 +7,69 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+/// One eligible destination in the current library. The slot is an index
+/// into this exact archive, never a database ID or a source key.
+class LegacyRecoveryBook {
+  final int slot;
+  final String title;
+  final String author;
+  final int chapters;
+
+  const LegacyRecoveryBook({
+    required this.slot,
+    required this.title,
+    required this.author,
+    required this.chapters,
+  });
+
+  @override
+  int get hashCode =>
+      slot.hashCode ^ title.hashCode ^ author.hashCode ^ chapters.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LegacyRecoveryBook &&
+          runtimeType == other.runtimeType &&
+          slot == other.slot &&
+          title == other.title &&
+          author == other.author &&
+          chapters == other.chapters;
+}
+
+class LegacyRecoveryOptions {
+  final int books;
+  final int chapters;
+  final String previewId;
+
+  /// Older hosts can report totals only. Current hosts always supply a list.
+  final List<LegacyRecoveryBook>? choices;
+
+  const LegacyRecoveryOptions({
+    required this.books,
+    required this.chapters,
+    required this.previewId,
+    this.choices,
+  });
+
+  @override
+  int get hashCode =>
+      books.hashCode ^
+      chapters.hashCode ^
+      previewId.hashCode ^
+      choices.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LegacyRecoveryOptions &&
+          runtimeType == other.runtimeType &&
+          books == other.books &&
+          chapters == other.chapters &&
+          previewId == other.previewId &&
+          choices == other.choices;
+}
+
 /// Existing IReader books and missing chapters eligible for text recovery.
 /// The same counts are returned after a successful checked apply.
 class LegacyRecoveryReview {

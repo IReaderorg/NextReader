@@ -41,7 +41,10 @@ When you apply a restore, Omnira reads the backup again and checks identities in
 If you restored a metadata-only backup and later find a copy with offline
 chapters, keep both files. Under **Backup and restore**, choose **Recover
 missing text** and select the more complete IReader archive. Check the
-number of matching books and empty chapters before choosing **Recover**.
+eligible books and empty chapter counts. Select the books you want and
+review the selection before choosing **Recover**. Older servers only
+offer a separate confirmation to recover all matches. A selected
+recovery cannot be retried as a whole-library restore.
 On Android, approval stops scheduled backups. Review the folder and
 turn the schedule on again when ready. Cancellation leaves it unchanged.
 

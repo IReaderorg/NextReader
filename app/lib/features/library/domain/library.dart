@@ -203,6 +203,24 @@ abstract interface class LegacyTextRecovery {
   );
 }
 
+/// Slot numbers are temporary, valid only for this reviewed IReader archive.
+typedef LegacyRecoveryBook = ({
+  int slot,
+  String title,
+  String author,
+  int chapters,
+});
+
+abstract interface class SelectedLegacyTextRecovery implements LegacyTextRecovery {
+  Future<LegacyRecovery?> recoverSelectedText({
+    required Future<List<int>?> Function(
+      LegacyRecovery plan,
+      List<LegacyRecoveryBook> choices,
+    ) select,
+    required Future<bool> Function(LegacyRecovery) approveLegacy,
+  });
+}
+
 abstract interface class RestorableBackupArchive {
   Future<Uint8List> backupBytes();
   Future<BackupReport?> restoreBytes(

@@ -814,6 +814,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LeaderboardEntry dco_decode_leaderboard_entry(dynamic raw);
 
   @protected
+  LegacyRecoveryBook dco_decode_legacy_recovery_book(dynamic raw);
+
+  @protected
+  LegacyRecoveryOptions dco_decode_legacy_recovery_options(dynamic raw);
+
+  @protected
   LegacyRecoveryReview dco_decode_legacy_recovery_review(dynamic raw);
 
   @protected
@@ -972,6 +978,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<LeaderboardEntry> dco_decode_list_leaderboard_entry(dynamic raw);
+
+  @protected
+  List<LegacyRecoveryBook> dco_decode_list_legacy_recovery_book(dynamic raw);
 
   @protected
   List<LinkedChapter> dco_decode_list_linked_chapter(dynamic raw);
@@ -1539,6 +1548,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<DonorBadgeInfo>? dco_decode_opt_list_donor_badge_info(dynamic raw);
+
+  @protected
+  List<LegacyRecoveryBook>? dco_decode_opt_list_legacy_recovery_book(
+    dynamic raw,
+  );
 
   @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
@@ -3116,6 +3130,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LeaderboardEntry sse_decode_leaderboard_entry(SseDeserializer deserializer);
 
   @protected
+  LegacyRecoveryBook sse_decode_legacy_recovery_book(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LegacyRecoveryOptions sse_decode_legacy_recovery_options(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LegacyRecoveryReview sse_decode_legacy_recovery_review(
     SseDeserializer deserializer,
   );
@@ -3332,6 +3356,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<LeaderboardEntry> sse_decode_list_leaderboard_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LegacyRecoveryBook> sse_decode_list_legacy_recovery_book(
     SseDeserializer deserializer,
   );
 
@@ -4111,6 +4140,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<DonorBadgeInfo>? sse_decode_opt_list_donor_badge_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LegacyRecoveryBook>? sse_decode_opt_list_legacy_recovery_book(
     SseDeserializer deserializer,
   );
 
@@ -6078,6 +6112,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_legacy_recovery_book(
+    LegacyRecoveryBook self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_legacy_recovery_options(
+    LegacyRecoveryOptions self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_legacy_recovery_review(
     LegacyRecoveryReview self,
     SseSerializer serializer,
@@ -6344,6 +6390,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_leaderboard_entry(
     List<LeaderboardEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_legacy_recovery_book(
+    List<LegacyRecoveryBook> self,
     SseSerializer serializer,
   );
 
@@ -7334,6 +7386,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_list_donor_badge_info(
     List<DonorBadgeInfo>? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_list_legacy_recovery_book(
+    List<LegacyRecoveryBook>? self,
     SseSerializer serializer,
   );
 

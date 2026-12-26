@@ -9913,6 +9913,69 @@ class ShelfTab {
   Map<String, dynamic> toJson() => {'id': id, 'name': name, 'count': count};
 }
 
+class LegacyRecoveryBook {
+  final int slot;
+  final String title;
+  final String author;
+  final int chapters;
+
+  const LegacyRecoveryBook({
+    required this.slot,
+    required this.title,
+    required this.author,
+    required this.chapters,
+  });
+
+  factory LegacyRecoveryBook.fromJson(Map<String, dynamic> json) =>
+      LegacyRecoveryBook(
+        slot: (json['slot'] as num).toInt(),
+        title: json['title'] as String,
+        author: json['author'] as String,
+        chapters: (json['chapters'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'slot': slot,
+    'title': title,
+    'author': author,
+    'chapters': chapters,
+  };
+}
+
+class LegacyRecoveryOptions {
+  final int books;
+  final int chapters;
+  final String previewId;
+  final List<LegacyRecoveryBook>? choices;
+
+  const LegacyRecoveryOptions({
+    required this.books,
+    required this.chapters,
+    required this.previewId,
+    this.choices,
+  });
+
+  factory LegacyRecoveryOptions.fromJson(Map<String, dynamic> json) =>
+      LegacyRecoveryOptions(
+        books: (json['books'] as num).toInt(),
+        chapters: (json['chapters'] as num).toInt(),
+        previewId: json['previewId'] as String,
+        choices: json['choices'] == null
+            ? null
+            : [
+                for (final e in json['choices'] as List)
+                  LegacyRecoveryBook.fromJson(e as Map<String, dynamic>),
+              ],
+      );
+
+  Map<String, dynamic> toJson() => {
+    'books': books,
+    'chapters': chapters,
+    'previewId': previewId,
+    'choices': choices?.map((e) => e.toJson()).toList(),
+  };
+}
+
 class LegacyRecoveryReview {
   final int books;
   final int chapters;

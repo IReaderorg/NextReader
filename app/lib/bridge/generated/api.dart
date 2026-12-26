@@ -423,6 +423,25 @@ Future<LegacyRecoveryReview> recoverLegacyPreview({
   required String path,
 }) => RustLib.instance.api.crateApiRecoverLegacyPreview(db: db, path: path);
 
+/// Choices belong to the exact selected archive and current eligible records.
+Future<LegacyRecoveryOptions> recoverLegacyOptions({
+  required String db,
+  required String path,
+}) => RustLib.instance.api.crateApiRecoverLegacyOptions(db: db, path: path);
+
+/// Only selected book slots can be recovered with a choices preview.
+Future<LegacyRecoveryReview> recoverLegacySelected({
+  required String db,
+  required String path,
+  required String previewId,
+  required List<int> slots,
+}) => RustLib.instance.api.crateApiRecoverLegacySelected(
+  db: db,
+  path: path,
+  previewId: previewId,
+  slots: slots,
+);
+
 /// An ordinary restore decision cannot approve recovery of existing chapters.
 Future<LegacyRecoveryReview> recoverLegacyChecked({
   required String db,

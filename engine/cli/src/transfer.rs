@@ -62,6 +62,24 @@ pub(crate) struct BackupCreate {
     no_covers: bool,
 }
 
+const RECOVERY_SLOTS: usize = 10_000;
+
+#[derive(Args)]
+pub(crate) struct RecoverySelection {
+    /// With --dry-run, list eligible book slots and counts for a selective preview.
+    #[arg(long, conflicts_with = "slot")]
+    choices: bool,
+    /// Show private titles and authors with --choices in local mode only.
+    #[arg(long, requires = "choices")]
+    include_names: bool,
+    /// Start at this row of the choices list. Use nextOffset with the same preview ID.
+    #[arg(long, requires = "choices", value_parser = clap::value_parser!(u32).range(0..=9999))]
+    offset: Option<u32>,
+    /// Select a slot from --choices. Repeat for more books. Writes require that preview ID.
+    #[arg(long, value_parser = clap::value_parser!(u32).range(0..=9999))]
+    slot: Vec<u32>,
+}
+
 #[derive(Subcommand)]
 pub(crate) enum BackupCommand {
     /// Save a portable snapshot to a new file.
@@ -76,6 +94,8 @@ pub(crate) enum BackupCommand {
         /// Apply only this reviewed selection. Requires --yes.
         #[arg(long)]
         preview_id: Option<String>,
+        #[command(flatten)]
+        selection: RecoverySelection,
     },
     /// Merge an Omnira (.nrb) or legacy IReader archive. Requires --yes.
     Restore {
@@ -246,9 +266,11 @@ pub(crate) fn backup(ctx: &Context, command: BackupCommand) -> CliResult<Value> 
         }
         BackupCommand::Inspect { file } => archive(ctx, &file, true, false, None),
         BackupCommand::Preview { file } => archive(ctx, &file, false, false, None),
-        BackupCommand::RecoverMissing { file, preview_id } => {
-            recover_missing(ctx, &file, preview_id.as_deref())
-        }
+        BackupCommand::RecoverMissing {
+            file,
+            preview_id,
+            selection,
+        } => recover_missing(ctx, &file, preview_id.as_deref(), selection),
         BackupCommand::Restore { file, preview_id } => {
             ctx.confirm()?;
             archive(ctx, &file, false, !ctx.dry_run, preview_id.as_deref())
@@ -264,9 +286,65 @@ fn preview_access(ctx: &Context) -> CliResult<()> {
     }
 }
 
-fn recover_missing(ctx: &Context, path: &Path, preview_id: Option<&str>) -> CliResult<Value> {
+fn recovery_options(
+    ctx: &Context,
+    archive: restore::PreparedRestore,
+    selection: &RecoverySelection,
+) -> CliResult<(restore::LegacyRecoveryReview, Option<Value>)> {
+    let options = archive
+        .missing_options(&ctx.db())
+        .map_err(|error| CliError::engine(restore::checked_error(error)))?;
+    let rows = options.choices.ok_or_else(|| CliError::new("unavailable"))?;
+    let mut review = restore::LegacyRecoveryReview {
+        books: options.books,
+        chapters: options.chapters,
+        preview_id: options.preview_id,
+    };
+    if selection.choices {
+        let page = crate::output::page(ctx, &rows, selection.offset.unwrap_or(0), |book| {
+            let mut item = json!({"slot":book.slot,"chapters":book.chapters});
+            if selection.include_names {
+                item["title"] = book.title.as_str().into();
+                item["author"] = book.author.as_str().into();
+            }
+            item
+        });
+        return Ok((review, Some(page)));
+    }
+    // Eligibility and the archive-specific slot numbers come from the engine.
+    // Sum only matching rows, including when a requested slot has gone stale.
+    review.books = 0;
+    review.chapters = 0;
+    for book in rows {
+        if selection.slot.binary_search(&book.slot).is_ok() {
+            review.books += 1;
+            review.chapters += book.chapters;
+        }
+    }
+    Ok((review, None))
+}
+
+fn recover_missing(
+    ctx: &Context,
+    path: &Path,
+    preview_id: Option<&str>,
+    mut selection: RecoverySelection,
+) -> CliResult<Value> {
     ctx.confirm()?;
-    if !restore::legacy_path(path) || (!ctx.dry_run && preview_id.is_none()) {
+    let selected = !selection.slot.is_empty();
+    if !restore::legacy_path(path)
+        || (!ctx.dry_run && (preview_id.is_none() || selection.choices))
+        || selection.slot.len() > RECOVERY_SLOTS
+    {
+        return Err(CliError::new("invalid_input"));
+    }
+    if selection.include_names && ctx.is_server() {
+        return Err(CliError::new("unavailable"));
+    }
+    selection.slot.sort_unstable();
+    if selection.slot.last().is_some_and(|&s| s as usize >= RECOVERY_SLOTS)
+        || selection.slot.windows(2).any(|pair| pair[0] == pair[1])
+    {
         return Err(CliError::new("invalid_input"));
     }
     if let Some(id) = preview_id {
@@ -274,24 +352,49 @@ fn recover_missing(ctx: &Context, path: &Path, preview_id: Option<&str>) -> CliR
     }
     let input = Input::open(path, legacy::MAX_FILE_BYTES as u64)?;
     let bytes = input.bytes;
+    let mut page = None;
     let review: restore::LegacyRecoveryReview = if ctx.dry_run {
         preview_access(ctx)?;
-        let review = restore::PreparedRestore::read(input.file, true)
-            .and_then(|input| input.preview_missing(&ctx.db()))
+        let archive = restore::PreparedRestore::read(input.file, true)
             .map_err(|error| CliError::engine(restore::checked_error(error)))?;
+        let review = if selected || selection.choices {
+            let (review, choices) = recovery_options(ctx, archive, &selection)?;
+            page = choices;
+            review
+        } else {
+            archive
+                .preview_missing(&ctx.db())
+                .map_err(|error| CliError::engine(restore::checked_error(error)))?
+        };
         ctx.check()?;
         review
     } else {
         ctx.library()?;
-        serde_json::from_value(input.upload(
-            ctx,
-            "terminal_recover_legacy_checked",
-            json!({"confirmed":true, "previewId":preview_id}),
-        )?)?
+        let mut params = json!({"confirmed":true, "previewId":preview_id});
+        let method = if selected {
+            // Use the existing framed restore bitmap and a distinct operation
+            // so an older host cannot silently ignore the selection.
+            let mut slots = [0u8; RECOVERY_SLOTS / 8];
+            for &slot in &selection.slot {
+                slots[slot as usize / 8] |= 1 << (slot % 8);
+            }
+            params["slots"] = crate::files::encode(&slots).into();
+            "terminal_recover_legacy_selected"
+        } else {
+            "terminal_recover_legacy_checked"
+        };
+        serde_json::from_value(input.upload(ctx, method, params)?)?
     };
     if preview_id.is_some_and(|id| id != review.preview_id) {
         return Err(CliError::new(if ctx.dry_run {
             "conflict"
+        } else {
+            "contract"
+        }));
+    }
+    if selected && selection.slot.len() != review.books as usize {
+        return Err(CliError::new(if ctx.dry_run {
+            "invalid_input"
         } else {
             "contract"
         }));
@@ -302,6 +405,11 @@ fn recover_missing(ctx: &Context, path: &Path, preview_id: Option<&str>) -> CliR
     });
     if ctx.dry_run && preview_id.is_none() {
         result["previewId"] = review.preview_id.into();
+    }
+    if let Some(mut page) = page {
+        result["choices"] = page["items"].take();
+        result["offset"] = page["offset"].take();
+        result["nextOffset"] = page["nextOffset"].take();
     }
     Ok(result)
 }

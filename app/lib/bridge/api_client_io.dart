@@ -2,6 +2,7 @@
 // with the web client (upload-based import/restore).
 
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
@@ -104,6 +105,33 @@ Future<restore_wire.LegacyRecoveryReview> recoverLegacyPreviewUpload({
   name,
   bytes,
   (file) => recoverLegacyPreview(db: db, path: file),
+);
+
+Future<restore_wire.LegacyRecoveryOptions> recoverLegacyOptionsUpload({
+  required String db,
+  required String name,
+  required List<int> bytes,
+}) => _withTempFile(
+  name,
+  bytes,
+  (file) => recoverLegacyOptions(db: db, path: file),
+);
+
+Future<restore_wire.LegacyRecoveryReview> recoverLegacySelectedUpload({
+  required String db,
+  required String name,
+  required List<int> bytes,
+  required String previewId,
+  required Uint32List slots,
+}) => _withTempFile(
+  name,
+  bytes,
+  (file) => recoverLegacySelected(
+    db: db,
+    path: file,
+    previewId: previewId,
+    slots: slots,
+  ),
 );
 
 Future<restore_wire.LegacyRecoveryReview> recoverLegacyCheckedUpload({

@@ -1,6 +1,28 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCareArchiveAll => _text(
+    'libraryCare.libraryCareArchiveAll',
+    'Individual book selection is unavailable. Recovery will include all matching books in this archive.',
+  );
+
+  String libraryCareArchiveSelection(int books, int chapters) => _text(
+    'libraryCare.archiveSelection',
+    'Selected books · {0}\nChapters to recover · {1}',
+    [formatNumber(books), formatNumber(chapters)],
+  );
+
+  String get libraryCareArchivePrivate => _text(
+    'libraryCare.libraryCareArchivePrivate',
+    'Exit incognito mode and unlock restricted content to review book titles.',
+  );
+
+  String libraryCareArchiveChapters(int chapters) => _text(
+    'libraryCare.libraryCareArchiveChapters',
+    'Chapters with recoverable text · {0}',
+    [formatNumber(chapters)],
+  );
+
   String libraryCareEditionRange(
     String first,
     String last,
