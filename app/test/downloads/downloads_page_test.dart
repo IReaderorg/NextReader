@@ -125,6 +125,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(prompts, 1);
       expect(find.text(strings.downloadVerificationFailed), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.text(strings.downloadVerificationFailed),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Semantics && widget.properties.liveRegion == true,
+          ),
+        ),
+        findsOneWidget,
+      );
       expect(find.textContaining('DownloadException'), findsNothing);
       expect(service.queue.jobs.single.failure, DownloadFailure.verification);
       expect(store.starts, 0);

@@ -386,13 +386,17 @@ final class _QueueWindow {
       await action();
     } catch (error) {
       if (!_disposed && current()) {
-        onIssue(error);
-        if (error is DownloadException) {
-          if (error.issue == DownloadIssue.stale && permitted()) {
+        final issue = error is DownloadException ? error.issue : null;
+        final queueIssue = service.queue.issue;
+        // The inline live region already announces a failed verification.
+        // Use the snackbar only if another queue error takes precedence.
+        if (issue == DownloadIssue.verification &&
+            (queueIssue == null || queueIssue == issue)) {
+          _loadIssue = issue;
+        } else {
+          onIssue(error);
+          if (issue == DownloadIssue.stale && permitted()) {
             _refreshStale();
-          }
-          if (error.issue == DownloadIssue.verification) {
-            _loadIssue = error.issue;
           }
         }
       }

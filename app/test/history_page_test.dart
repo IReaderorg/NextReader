@@ -161,11 +161,28 @@ void main() {
       await tester.tap(find.byTooltip('Resume').first);
       expect(opened.last, (a.id, 1));
 
-      await tester.tap(find.byTooltip('Resume').at(1));
+      final unavailable = find.ancestor(
+        of: find.text('Text unavailable'),
+        matching: find.bySubtype<Card>(),
+      );
+      expect(unavailable, findsOneWidget);
+      expect(
+        find.descendant(of: unavailable, matching: find.byTooltip('Resume')),
+        findsNothing,
+      );
+      final details = find.descendant(
+        of: unavailable,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is IconButton && widget.tooltip == 'View details',
+        ),
+      );
+      expect(details, findsOneWidget);
+      await tester.tap(details);
       expect(opened.last, (a.id, null));
 
       await tester.tap(find.byType(BookCover).first);
       expect(opened.last, (a.id, null));
+      expect(opened, [(a.id, 1), (a.id, null), (a.id, null)]);
     },
   );
 

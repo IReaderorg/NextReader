@@ -17,7 +17,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text(book.title).first);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Tracking'));
+      final trackingAction = find.byTooltip('Tracking');
+      expect(trackingAction, findsOneWidget);
+      await tester.ensureVisible(trackingAction);
+      await tester.pumpAndSettle();
+      await tester.tap(trackingAction);
       await tester.pumpAndSettle();
       final tracking = find.byType(TrackingPage);
       expect(tracking, findsOneWidget);

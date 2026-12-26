@@ -370,15 +370,23 @@ void main() {
       expect(find.text(s.today), findsOneWidget);
       expect(find.text(s.yesterday), findsOneWidget);
 
-      // Load more paginates inside the active category filter.
-      final moreButton = find.text(s.activityMore);
+      // Scrolling near the end now requests the next page automatically.
+      final nextPage = find.text('Archived 60');
+      expect(nextPage, findsNothing);
+      final beforePaging = library.offsets.length;
       await tester.scrollUntilVisible(
-        moreButton,
-        600,
-        scrollable: find.byType(Scrollable).first,
+        nextPage,
+        400,
+        scrollable: find
+            .descendant(
+              of: find.byType(RefreshIndicator),
+              matching: find.byType(Scrollable),
+            )
+            .first,
       );
-      await tester.tap(moreButton);
       await tester.pumpAndSettle();
+      expect(nextPage, findsOneWidget);
+      expect(library.offsets.length, beforePaging + 1);
       expect(library.filters.last, const ActivityFilter.category(1));
       expect(library.offsets.last, 60);
 
@@ -452,6 +460,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Fantasy'));
       await tester.pump();
+      expect(library.filters.last, const ActivityFilter.category(1));
 
       // Finish the old download lookup: must NOT queue.
       library.wait!.complete();
@@ -476,7 +485,10 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       await tester.tap(find.text(s.categoryRuleUncategorized));
+      await tester.pump();
+      expect(library.filters.last, const ActivityFilter.uncategorized());
       await tester.pumpAndSettle();
+      expect(find.text('FreshUncat'), findsOneWidget);
       staleFetch.complete([
         (
           bookId: 2,
@@ -490,6 +502,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('FreshUncat'), findsOneWidget);
       expect(find.text('StaleFantasy'), findsNothing);
+      expect(library.store.adds, isEmpty);
     },
   );
 
@@ -661,10 +674,17 @@ void main() {
       expect(library.store.adds.single.$2, [7]);
       expect(find.text(s.downloadQueuedChapters(1)), findsOneWidget);
 
+      Future<void> openClearUpdates() async {
+        await tester.tap(find.byTooltip(s.moreOptions));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(s.activityClearUpdates));
+        await tester.pumpAndSettle();
+        expect(find.text(s.activityClearUpdatesTitle), findsOneWidget);
+        expect(find.text(s.activityClearUpdatesDetail), findsOneWidget);
+      }
+
       // Cancel Clear Updates leaves items intact.
-      await tester.tap(find.byTooltip(s.activityClearUpdates));
-      await tester.pumpAndSettle();
-      expect(find.text(s.activityClearUpdatesTitle), findsOneWidget);
+      await openClearUpdates();
       await tester.tap(find.text(s.cancel));
       await tester.pumpAndSettle();
       expect(library.clearedUpdates, 0);
@@ -672,17 +692,17 @@ void main() {
 
       // Failure shows safe localized message without raw exception text.
       library.failClearUpdates = true;
-      await tester.tap(find.byTooltip(s.activityClearUpdates));
-      await tester.pumpAndSettle();
+      await openClearUpdates();
       await tester.tap(find.text(s.clear));
       await tester.pumpAndSettle();
       expect(find.text(s.activityUpdatesClearFailed), findsOneWidget);
       expect(find.textContaining('private-clear-error'), findsNothing);
+      expect(library.clearedUpdates, 0);
+      expect(find.text('Echo'), findsNWidgets(2));
 
       // Confirm Clear Updates empties the feed.
       library.failClearUpdates = false;
-      await tester.tap(find.byTooltip(s.activityClearUpdates));
-      await tester.pumpAndSettle();
+      await openClearUpdates();
       await tester.tap(find.text(s.clear));
       await tester.pumpAndSettle();
       expect(library.clearedUpdates, 1);

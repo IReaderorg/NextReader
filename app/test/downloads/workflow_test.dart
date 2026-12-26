@@ -89,6 +89,28 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Re-download 1'));
     await tester.pumpAndSettle();
+    final dialog = find.byType(AlertDialog);
+    final labels = tester.element(dialog).l10n;
+    expect(
+      find.descendant(
+        of: dialog,
+        matching: find.text(labels.healthChapterTitle(1, 'Spring')),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text(labels.bookFlowRepairWarning), findsOneWidget);
+    expect(store.repairs, isEmpty);
+    await tester.tap(
+      find.descendant(of: dialog, matching: find.text('Re-download 1')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining(labels.downloadPendingSelection),
+      findsOneWidget,
+    );
+    expect(find.widgetWithText(FilledButton, labels.retry), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, labels.cancel));
+    await tester.pumpAndSettle();
     expect((await library.read(saved.id, 0)).text, 'Saved');
     expect(store.repairs.single.$1, saved.id);
     expect(store.repairs.single.$2.single.index, 0);
@@ -116,6 +138,7 @@ void main() {
   testWidgets(
     'source and library share a book header, synopsis and online chapter reader',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       tester.view.physicalSize = const Size(360, 760);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -163,10 +186,18 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(start.hitTestable());
       await tester.pumpAndSettle();
-      expect(find.textContaining('Read Spring'), findsOneWidget);
+      expect(catalog.calls, contains('Spring'));
+      expect(
+        find.textContaining('Read Spring', findRichText: true),
+        findsOneWidget,
+      );
       await tester.tap(find.byTooltip('Next chapter'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Read Summer'), findsOneWidget);
+      expect(catalog.calls, contains('Summer'));
+      expect(
+        find.textContaining('Read Summer', findRichText: true),
+        findsOneWidget,
+      );
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect((await library.books()).single.downloaded, 2);

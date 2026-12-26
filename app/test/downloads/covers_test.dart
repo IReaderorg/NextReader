@@ -249,14 +249,25 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byType(CoveredArt), findsOneWidget);
+      final previous = tester.element(find.byType(CoveredArt));
+      final artwork = find.descendant(
+        of: find.byType(CoveredArt),
+        matching: find.byType(Image),
+      );
+      expect(artwork, findsOneWidget);
       final entry = registry.find(source.id);
       covers.sessionChanged(source);
       await tester.pumpAndSettle();
-      expect(find.byType(CoveredArt), findsNothing);
+      // The privacy gate wraps the fallback as well as a loaded image.
+      expect(previous.mounted, isFalse);
+      expect(artwork, findsNothing);
+      expect(find.byType(Image), findsNothing);
       expect(find.byType(MissingBookCover), findsOneWidget);
       covers.sessionChanged(source);
       await tester.pumpAndSettle();
       expect(find.byType(CoveredArt), findsOneWidget);
+      expect(artwork, findsOneWidget);
+      expect(find.byType(MissingBookCover), findsNothing);
       expect(previews.calls, hasLength(3));
       expect(registry.find(source.id), same(entry));
       expect(tester.takeException(), isNull);
