@@ -81,6 +81,7 @@ class _SideBySideBilingualBody extends StatelessWidget {
       ProseAlignment.justify => TextAlign.justify,
     };
     final dividerColor = Theme.of(context).colorScheme.outlineVariant;
+    final edge = BorderSide(color: dividerColor, width: 2);
     final selectable = settings.readerOptions.selectable;
     final size = MediaQuery.textScalerOf(context).scale(baseStyle.fontSize ?? 16);
     final labels = context.l10n;
@@ -121,13 +122,13 @@ class _SideBySideBilingualBody extends StatelessWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(
             border: mark
-                ? BorderDirectional(
-                    start: BorderSide(color: dividerColor, width: 2),
-                  )
+                ? (direction == TextDirection.rtl ? Border(right: edge) : Border(left: edge))
                 : null,
           ),
           child: Padding(
-            padding: EdgeInsetsDirectional.only(start: mark ? Space.md : 0),
+            padding: mark
+                ? const EdgeInsetsDirectional.only(start: Space.md).resolve(direction)
+                : EdgeInsets.zero,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -154,17 +155,24 @@ class _SideBySideBilingualBody extends StatelessWidget {
       );
     }
 
+    // Paged rows are built in order. A full-width unpaired passage doesn't
+    // label the two columns which may follow on the same page.
+    var columnsLabelled = false;
     Widget row(BuildContext context, int index) {
       final pair = rows[index];
       final first = index == (window?.start ?? 0);
+      final unpaired = pair.original.isEmpty || pair.translated.isEmpty;
+      final caption = window == null ? first : !columnsLabelled;
+      if (window != null && !unpaired) columnsLabelled = true;
       final content = Padding(
         padding: EdgeInsets.only(top: first ? 0 : settings.paragraphSpace),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final width = constraints.maxWidth;
             final column = (width - Space.lg) / 2;
-            final stacked = window?.stacked ??
-                (column < size * 10 || pair.original.isEmpty || pair.translated.isEmpty);
+            // An absent counterpart can use the full line. A collapsed
+            // range on a continuation page still owns its original column.
+            final stacked = unpaired || (window?.stacked ?? column < size * 10);
             Widget? side(bool original) {
               final text = original ? pair.original : pair.translated;
               final range = original ? window?.original : window?.translated;
@@ -179,7 +187,7 @@ class _SideBySideBilingualBody extends StatelessWidget {
                   text,
                   original: original,
                   stacked: stacked,
-                  first: first,
+                  first: caption,
                   range: range,
                 ),
               );
