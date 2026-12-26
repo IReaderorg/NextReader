@@ -15,7 +15,7 @@ import '../../../settings.dart';
 import '../../downloads/domain/downloads.dart';
 import '../../downloads/domain/linked_library.dart' show RefreshProblem;
 import '../../sources/book_actions.dart' show SourceIssueLabel;
-import '../../sources/domain/source.dart' show SourceFailure;
+import '../../sources/domain/source.dart' show SourceFailure, SourceIssue;
 import '../../security/security_controller.dart' show SecurityController, SecurityScope;
 import '../../downloads/domain/source_library.dart';
 import '../../downloads/download_services.dart';

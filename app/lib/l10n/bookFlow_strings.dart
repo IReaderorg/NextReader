@@ -1,6 +1,39 @@
 part of 'app_strings.dart';
 
 extension BookFlowStrings on AppStrings {
+  String get bookFlowAllFailureReasons => _text(
+    'bookFlow.allFailureReasons',
+    'All failure reasons',
+  );
+
+  String get bookFlowRetryableOnly => _text(
+    'bookFlow.retryableOnly',
+    'Retryable only',
+  );
+
+  String bookFlowVisibleFailures(int visible, int recorded) => _text(
+    'bookFlow.visibleFailures',
+    'Showing {0} of {1} recorded failures',
+    [formatNumber(visible), formatNumber(recorded)],
+  );
+
+  String get bookFlowDeselectVisible => _text(
+    'bookFlow.deselectVisible',
+    'Deselect visible books',
+  );
+
+  String bookFlowShowHiddenRetries(int count) => _text(
+    'bookFlow.showHiddenRetries',
+    'Show hidden selections ({0})',
+    [formatNumber(count)],
+  );
+
+  String bookFlowRetryVisible(int count) => _text(
+    'bookFlow.retryVisible',
+    'Retry visible selection ({0})',
+    [formatNumber(count)],
+  );
+
   String bookFlowCancelSelected(int count) => _text(
     'bookFlow.cancelSelected',
     'Cancel selected downloads ({0})',

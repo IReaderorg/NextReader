@@ -1,4 +1,40 @@
 {
+  "bookFlow.allFailureReasons": {
+    "en": "All failure reasons",
+    "es": "Todos los motivos del fallo",
+    "fa": "همهٔ دلایل خطا",
+    "ar": "كل أسباب الفشل"
+  },
+  "bookFlow.retryableOnly": {
+    "en": "Retryable only",
+    "es": "Solo los que se pueden reintentar",
+    "fa": "فقط موارد قابل تلاش مجدد",
+    "ar": "ما يمكن إعادة محاولته فقط"
+  },
+  "bookFlow.visibleFailures": {
+    "en": "Showing {0} of {1} recorded failures",
+    "es": "Se muestran {0} de {1} fallos registrados",
+    "fa": "نمایش {0} از {1} خطای ثبت‌شده",
+    "ar": "يُعرض {0} من أصل {1} إخفاقًا مسجّلًا"
+  },
+  "bookFlow.deselectVisible": {
+    "en": "Deselect visible books",
+    "es": "Deseleccionar los libros visibles",
+    "fa": "لغو انتخاب کتاب‌های نمایان",
+    "ar": "إلغاء تحديد الكتب الظاهرة"
+  },
+  "bookFlow.showHiddenRetries": {
+    "en": "Show hidden selections ({0})",
+    "es": "Mostrar selecciones ocultas ({0})",
+    "fa": "نمایش انتخاب‌های پنهان ({0})",
+    "ar": "عرض التحديدات المخفية ({0})"
+  },
+  "bookFlow.retryVisible": {
+    "en": "Retry visible selection ({0})",
+    "es": "Reintentar la selección visible ({0})",
+    "fa": "تلاش دوباره برای انتخاب‌های نمایان ({0})",
+    "ar": "إعادة المحاولة للعناصر المحددة الظاهرة ({0})"
+  },
   "bookFlow.cancelSelected": {
     "en": "Cancel selected downloads ({0})",
     "es": "Cancelar descargas seleccionadas ({0})",
