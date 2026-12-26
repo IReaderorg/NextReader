@@ -48,6 +48,7 @@ enum _CacheAction { refresh, filter, download, upcoming, remove, clear }
 
 typedef _Preview = ({
   String title,
+  bool available,
   ChapterAudioCoverage? coverage,
   SpeechIssue? issue,
 });
@@ -382,8 +383,7 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
   ) async {
     final anchor = widget.chapter!;
     final book = widget.book!;
-    if (!current() || index >= book.chapters.length ||
-        !book.chapters[index].available) return null;
+    if (!current() || index < 0 || index >= book.chapterCount) return null;
     final candidate = await book.cacheCandidate(anchor, index, page: page, current: current);
     if (!current() || candidate == null || !candidate.remember ||
         candidate.bookId != anchor.bookId || candidate.chapterIndex != index ||
@@ -411,28 +411,35 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     bool current() => _current(generation) && _expanded && page == _page &&
         _canBrowse && range == _range(page);
     if (range == null || !current()) return {};
-    final chapters = widget.book!.chapters;
+    final book = widget.book!;
     final rows = <int, _Preview>{};
     for (var i = range.start; i < range.end; i++) {
-      final title = chapters[i].title;
-      // Show gaps in the five-chapter window without looking up their text
-      // or treating an unavailable chapter as an empty audio cache.
-      if (!chapters[i].available) {
-        rows[i] = (title: title, coverage: null, issue: null);
-        continue;
-      }
+      if (!current()) return {};
+      var title = _upcoming[i]?.title ?? '';
+      var available = false;
       ChapterAudioCoverage? coverage;
       SpeechIssue? issue;
       try {
-        final candidate = await _candidate(page, i, current);
-        if (candidate != null) coverage = await _inspect(candidate, current);
+        final heading = await book.headingAt(i, current: current);
+        if (!current()) return {};
+        if (heading == null) {
+          issue = SpeechIssue.unavailable;
+        } else {
+          title = heading.title;
+          available = heading.available;
+          // Keep gaps visible without requesting their chapter text.
+          if (available) {
+            final candidate = await _candidate(page, i, current);
+            if (candidate != null) coverage = await _inspect(candidate, current);
+          }
+        }
       } on SynthesisFailure catch (failure) {
         issue = failure.issue;
       } catch (_) {
         issue = SpeechIssue.unavailable;
       }
       if (!current()) return {};
-      rows[i] = (title: title, coverage: coverage, issue: issue);
+      rows[i] = (title: title, available: available, coverage: coverage, issue: issue);
     }
     return rows;
   }
@@ -511,8 +518,10 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
       try {
         final candidate = await _candidate(page, index, current);
         if (!current()) return SpeechIssue.cancelled;
-        if (candidate == null || index >= widget.book!.chapters.length ||
-            widget.book!.chapters[index].title != approved.title) {
+        if (candidate == null) return SpeechIssue.stale;
+        final heading = await widget.book!.headingAt(index, current: current);
+        if (!current()) return SpeechIssue.cancelled;
+        if (heading == null || !heading.available || heading.title != approved.title) {
           return SpeechIssue.stale;
         }
         final reviewed = approved.coverage;
@@ -773,13 +782,17 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
   }
 
   String _chapterLabel(AppStrings s, int index, String title) =>
-      s.readerOptionValue(s.formatNumber(index + 1), title);
+      title.isEmpty ? s.formatNumber(index + 1) : s.readerOptionValue(s.formatNumber(index + 1), title);
 
   bool _available(int index, _Preview row) {
-    final chapters = widget.book?.chapters;
     final range = _range(_page);
-    return range != null && index >= range.start && index < range.end && chapters != null &&
-        chapters[index].available && chapters[index].title == row.title;
+    if (!row.available || range == null || index < range.start || index >= range.end) {
+      return false;
+    }
+    // A group can straddle two heading pages. Its reviewed rows remain
+    // usable for selection, but review and dispatch both reopen the heading.
+    final heading = widget.book!.heading(index);
+    return heading == null || heading.available && heading.title == row.title;
   }
 
   bool _selectable(int index, _Preview? row) =>
@@ -841,7 +854,9 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     final coverage = row.coverage;
     final label = _chapterLabel(s, index, row.title);
     final available = _available(index, row);
-    final status = !available ? s.speechMissingChapter : row.issue?.message(s) ?? (coverage != null
+    final status = row.issue?.message(s) ?? (!available
+        ? s.speechMissingChapter
+        : coverage != null
         ? _status(s, coverage)
         : widget.chapter!.translated
         ? s.speechTranslationUnavailable

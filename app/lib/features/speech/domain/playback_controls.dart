@@ -92,6 +92,8 @@ final class PlaybackControls {
 
   void _select(Narration chapter, int at) {
     if (chapter.id == selected.id && offset == at) return;
+    final source = book;
+    if (source != null) source.catalog.pin(source.index + at);
     _selected = chapter;
     _offset = at;
     _passages = null;
@@ -137,7 +139,8 @@ final class PlaybackControls {
         !source.follow(playing, target - 1)) {
       throw PlaybackFailure.stale;
     }
-    if (source.index + target >= source.chapters.length) return null;
+    final index = source.index + target;
+    if (index < 0 || index >= source.chapterCount) return null;
     final next = await source.translatedJump(
       target,
       current: () =>

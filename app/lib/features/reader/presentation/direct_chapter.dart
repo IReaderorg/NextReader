@@ -25,6 +25,37 @@ extension _DirectChapter on _ReaderPageState {
       _security?.sealed != true && _readerRoute?.isCurrent != false &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
+  void _retireHeadingWindow() {
+    _catalogTicket = null;
+    _catalogRead = null;
+    _catalogForDrawer = false;
+    _drawerWindow = null;
+    _afterDrawerClose = null;
+  }
+
+  /// The player owns a fresh window, independent of the reader's drawer.
+  /// Pass the reader guard only to the initial reads, never to the queue.
+  Future<ListeningCatalog?> _listeningWindow(
+    ChapterWindowReader reader,
+    bool Function() current,
+  ) async {
+    final book = widget.book;
+    final start = index;
+    final view = await reader.headingWindow(book.id, current: current);
+    if (!current()) throw ChapterFlagsIssue.stale;
+    if (view == null) return null;
+    if (view.total != book.count || start < 0 || start >= view.total) {
+      throw ChapterFlagsIssue.stale;
+    }
+    final catalog = ListeningCatalog.window(view);
+    final row = await catalog.around(start, current: current);
+    if (!current() || row == null || !row.available || row.title != _currentHeading.title ||
+        row.title != original?.title) {
+      throw ChapterFlagsIssue.stale;
+    }
+    return catalog;
+  }
+
   Future<ChapterInfo?> _nextHeading(
     int target,
     String? expected,

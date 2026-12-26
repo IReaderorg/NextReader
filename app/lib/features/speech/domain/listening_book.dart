@@ -1,5 +1,6 @@
 import '../../library/domain/library.dart';
 import '../../translation/domain/saved_translation.dart';
+import 'listening_catalog.dart';
 import 'speech.dart';
 
 /// The player can move only between locally available chapters. Opening the
@@ -8,7 +9,8 @@ final class ListeningBook {
   ListeningBook({
     required this.book,
     required this.index,
-    required this.chapters,
+    required List<ChapterInfo> chapters,
+    ListeningCatalog? catalog,
     required this.original,
     required Chapter displayed,
     required String? translated,
@@ -20,7 +22,7 @@ final class ListeningBook {
     bool? readTranslatedAloud,
     this.saved,
     this.remember = true,
-  }) {
+  }) : catalog = catalog ?? ListeningCatalog.complete(chapters) {
     // The visual chapter can contain two languages. Give the player exactly
     // one edition and reuse the reader's prepared original when available.
     final Chapter spoken;
@@ -50,7 +52,14 @@ final class ListeningBook {
   final Book book;
   final bool remember;
   final int index;
-  final List<ChapterInfo> chapters;
+  final ListeningCatalog catalog;
+  List<ChapterInfo> get chapters => catalog.chapters;
+  int get chapterCount => catalog.total;
+  ChapterInfo? heading(int index) => catalog.heading(index);
+  Future<ChapterInfo?> headingAt(
+    int index, {
+    required bool Function() current,
+  }) => catalog.headingAt(index, current: current);
   final Chapter original;
   Chapter? _prepared;
   final SavedTranslationRepository? saved;
@@ -110,16 +119,17 @@ final class ListeningBook {
     required bool Function() current,
   }) async {
     final before = _active;
-    if (!before.readingTranslation || !available(offset) || !current()) {
-      return null;
-    }
-    final next = await _matchingTranslation(
-      before.narration,
-      offset,
-      () => current() && before == _active,
-    );
-    if (next == null || !current() || before != _active) return null;
-    final part = (title: chapters[index + offset].title, text: next.text);
+    bool active() => current() && before == _active;
+    if (!before.readingTranslation || !active()) return null;
+    final target = index + offset;
+    final row = catalog.window == null
+        ? heading(target)
+        : await catalog.around(target, current: active);
+    if (row == null || !canOpenLoaded(target, row)) return null;
+    bool valid() => active() && heading(target) == row;
+    final next = await _matchingTranslation(before.narration, offset, valid);
+    if (next == null || !valid()) return null;
+    final part = (title: row.title, text: next.text);
     return (
       offset: offset,
       narration: narration(part, offset, translated: true),
@@ -134,7 +144,7 @@ final class ListeningBook {
     bool Function() current,
   ) async {
     final at = anchor.chapterIndex;
-    if (at == null || at < 0 || at >= chapters.length || !current()) return null;
+    if (at == null || at < 0 || at >= chapterCount || !current()) return null;
     final from = await _saved(at - index);
     if (!current() || from == null || from.text != anchor.text) return null;
     final next = await _saved(offset);
@@ -150,15 +160,15 @@ final class ListeningBook {
     final at = anchor.chapterIndex;
     if (!remember || !anchor.scoped || anchor.bookId != book.id ||
         anchor.translated != isTranslated || at == null || at < 0 ||
-        at >= chapters.length - 1 || page < 0) {
+        at >= chapterCount - 1 || page < 0) {
       return null;
     }
     const size = 5;
-    final remaining = chapters.length - at - 1;
+    final remaining = chapterCount - at - 1;
     if (page > (remaining - 1) ~/ size) return null;
     final start = at + 1 + page * size;
     final end = start + size;
-    return (start: start, end: end > chapters.length ? chapters.length : end);
+    return (start: start, end: end > chapterCount ? chapterCount : end);
   }
 
   /// Prepare only the requested local edition for an explicit audio review.
@@ -172,13 +182,16 @@ final class ListeningBook {
   }) async {
     final range = cacheRange(anchor, page);
     final before = _active;
-    bool valid() => current() && _active == before;
-    if (!valid() || range == null || target < range.start ||
-        target >= range.end || !chapters[target].available) {
+    bool active() => current() && _active == before;
+    if (!active() || range == null || target < range.start || target >= range.end) {
       return null;
     }
+    final row = await headingAt(target, current: active);
+    if (row == null || !row.available) return null;
+    bool valid() => active() && heading(target) == row;
+    if (!valid()) return null;
     final offset = target - index;
-    final title = chapters[target].title;
+    final title = row.title;
     final String text;
     if (anchor.translated) {
       final next = await _matchingTranslation(anchor, offset, valid);
@@ -258,13 +271,17 @@ final class ListeningBook {
     return prepare(chapter.text);
   }
 
+  /// A stamped drawer result may be outside the retained playback pages.
+  bool canOpenLoaded(int index, ChapterInfo row) =>
+      index >= 0 &&
+      index < chapterCount &&
+      row.available &&
+      (!isTranslated || saved != null || index == this.index + _active.offset);
+
   bool available(int offset) {
-    if (isTranslated && saved == null) return offset == _active.offset;
-    if (offset == 0) return true;
     final target = index + offset;
-    return target >= 0 &&
-        target < chapters.length &&
-        chapters[target].available;
+    final row = heading(target);
+    return row != null && canOpenLoaded(target, row);
   }
 
   Future<Chapter> raw(int offset) async =>
@@ -285,18 +302,26 @@ final class ListeningBook {
   }
 
   Future<Narration?> load(int offset) async {
-    if (!available(offset)) return null;
-    if (offset == _active.offset) {
-      if (remember) register(_active.narration, index + offset);
-      return _active.narration;
+    final before = _active;
+    final target = index + offset;
+    bool current() => _active == before;
+    final row = catalog.window == null
+        ? heading(target)
+        : await catalog.around(target, current: current);
+    if (row == null || !canOpenLoaded(target, row)) return null;
+    bool valid() => current() && heading(target) == row;
+    if (!valid()) return null;
+    if (offset == before.offset) {
+      if (remember) register(before.narration, target);
+      return before.narration;
     }
     // Automatic queue preparation must never fall back to another language.
     if (isTranslated) return null;
     final chapter = await raw(offset);
-    return narration((
-      title: chapter.title,
-      text: await _original(chapter, offset),
-    ), offset);
+    if (!valid() || chapter.title != row.title) return null;
+    final text = await _original(chapter, offset);
+    if (!valid()) return null;
+    return narration((title: chapter.title, text: text), offset);
   }
 }
 

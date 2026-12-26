@@ -2,6 +2,7 @@ import 'package:nextreader/design/motion.dart';
 
 import 'dart:async';
 
+import '../../speech/domain/listening_catalog.dart';
 import '../../speech/presentation/speech_sheet.dart';
 import '../../translation/domain/saved_translation.dart'
     show SavedTextSearch, SavedTranslationIndexIssue;
@@ -642,10 +643,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _headingRequest = null;
     }
     if (!_inReader) {
-      _catalogTicket = null;
-      _catalogRead = null;
-      _drawerWindow = null;
-      _afterDrawerClose = null;
+      _retireHeadingWindow();
     } else if (_singleHeading != null && !_catalogFailed && !marking) {
       if (_drawerOpen && _drawerWindow == null) {
         unawaited(_requireCatalog(drawerOnly: true));
@@ -1498,18 +1496,38 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         identical(widget.library, owner) && identical(widget.settings, settings) &&
         widget.book.id == book.id && widget.book.sourceId == book.sourceId &&
         widget.book.title == book.title && !_viewingImages;
+    ListeningCatalog? catalog;
     if (_singleHeading != null) {
-      if (!await _requireCatalog() || !mounted || !ownsReader() ||
-          settings.incognito != private || part != displayed || original == null ||
-          settings.readerOptions.mode != mode || _translationVersion != version ||
-          rules != _rulesVersion || showOriginal != plain) return;
+      bool preparing() => ownsReader() && widget.book.count == book.count &&
+          settings.incognito == private && part == displayed && original != null &&
+          settings.readerOptions.mode == mode && _translationVersion == version &&
+          rules == _rulesVersion && showOriginal == plain &&
+          _headingRequest == null && _chapterStep == null;
+      if (!preparing()) return;
+      if (owner case final ChapterWindowReader reader) {
+        try {
+          catalog = await _listeningWindow(reader, preparing);
+        } catch (issue) {
+          if (mounted && preparing()) {
+            notify(context, issue == ChapterFlagsIssue.stale
+                ? context.l10n.catalogChanged
+                : context.l10n.safeSourceReadTitle);
+          }
+          return;
+        }
+        if (!mounted || !preparing()) return;
+      }
+      // Only a host without a window can fall back to the full catalog.
+      if (catalog == null && !await _requireCatalog()) return;
+      if (!mounted || !preparing()) return;
     }
     (Narration, int)? requested;
     await showListeningPlayer(
       context,
       book: widget.book,
       library: widget.library,
-      chapters: _chapters,
+      catalog: catalog,
+      chapters: catalog?.chapters ?? _chapters,
       index: index,
       original: original!,
       displayed: part,
@@ -1536,6 +1554,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         settings.readerOptions.mode == mode && layout == _layoutRequest &&
         version == _translationVersion && rules == _rulesVersion &&
         showOriginal == plain && part == displayed && fraction == before &&
+        (catalog == null || widget.book.count == book.count &&
+            _headingRequest == null && _chapterStep == null) &&
         !_auto.running;
     void unavailable() {
       if (ownsReader()) notify(context, context.l10n.readingFlowPassageUnavailable);
@@ -1557,13 +1577,21 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       return;
     }
     final range = TextRange(start: offset, end: text.length - cluster.stringAfterLength);
-    final row = _chapters[target];
+    final ChapterInfo row;
     final OpenedReading snapshot;
     try {
+      final reviewed = catalog == null
+          ? (target < _chapters.length ? _chapters[target] : null)
+          : catalog.heading(target) ?? await catalog.headingAt(target, current: current);
+      if (!current() || reviewed == null || catalog != null && !reviewed.available) {
+        unavailable();
+        return;
+      }
       final matches = await owner.shelfPage([book.id]);
       if (!current() || matches.length != 1 ||
           matches.single.id != book.id || matches.single.title != book.title ||
           matches.single.author != book.author ||
+          (catalog != null && matches.single.count != book.count) ||
           matches.single.sourceId != book.sourceId ||
           matches.single.sourceLanguage != book.sourceLanguage) {
         unavailable();
@@ -1571,11 +1599,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       }
       final latest = await owner.headingAt(book.id, target);
       if (!current() || latest == null || !latest.available ||
-          latest.title != row.title || latest.addedAt != row.addedAt ||
-          latest.uploadedAtMs != row.uploadedAtMs) {
+          latest.title != reviewed.title || latest.addedAt != reviewed.addedAt ||
+          latest.uploadedAtMs != reviewed.uploadedAtMs) {
         unavailable();
         return;
       }
+      row = latest;
       snapshot = await _localPassage(target, current);
     } catch (_) {
       unavailable();
@@ -1595,7 +1624,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       unavailable();
       return;
     }
-    _revealPassage(target, snapshot, range, narration.translated, useRaw);
+    _revealPassage(target, snapshot, range, narration.translated, useRaw, heading: row);
   }
 
   // Stage a local snapshot without disturbing the current viewport or
@@ -1667,6 +1696,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     bool translatedAudio,
     bool useRaw, {
     NotebookTarget? notebook,
+    ChapterInfo? heading,
   }) {
     _pauseReading();
     _cancelWifiPreload();
@@ -1676,6 +1706,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final revision = ++generation;
     final section = snapshot.reading;
     setState(() {
+      if (_singleHeading != null && heading != null) {
+        _retireHeadingWindow();
+        _headingRequest = null;
+        _chapterStep = null;
+        _catalogFailed = false;
+        _bookmarkRevision = null;
+        _singleHeading = heading;
+        _imageViewer = GlobalKey<ImageChapterViewerState>();
+      }
       _stream = GlobalKey<InfiniteReaderState>();
       _pager = GlobalKey<PagedChapterState>();
       _pages.value = null;

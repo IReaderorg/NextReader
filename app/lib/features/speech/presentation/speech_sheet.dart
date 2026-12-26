@@ -18,6 +18,7 @@ import '../../security/security_controller.dart';
 import '../../statistics/reading_activity.dart';
 import '../../translation/translation.dart';
 import '../domain/listening_book.dart';
+import '../domain/listening_catalog.dart';
 import '../domain/playback_controls.dart';
 import '../domain/listening_preferences.dart';
 import '../domain/listening_style.dart';
@@ -49,6 +50,7 @@ Future<void> showListeningPlayer(
   required Book book,
   required LibraryRepository library,
   required List<ChapterInfo> chapters,
+  ListeningCatalog? catalog,
   required int index,
   required Chapter original,
   required Chapter displayed,
@@ -74,7 +76,7 @@ Future<void> showListeningPlayer(
   final fromReader = listenFrom != null;
   if (listenFrom != null) {
     final text = displayed.text;
-    if (index < 0 || index >= chapters.length || text.length > 2000000 ||
+    if (index < 0 || index >= (catalog?.total ?? chapters.length) || text.length > 2000000 ||
         listenFrom < 0 || listenFrom >= text.length ||
         CharacterRange.at(text, listenFrom, listenFrom + 1).stringBeforeLength != listenFrom ||
         displayed.title != original.title) {
@@ -82,8 +84,10 @@ Future<void> showListeningPlayer(
       return;
     }
   }
+  catalog?.pin(index);
   final sessions = StatisticsScope.of(context);
   final source = ListeningBook(
+    catalog: catalog,
     book: book,
     index: index,
     chapters: chapters,
@@ -346,6 +350,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     _visible = ModalRoute.isCurrentOf(context) ?? true;
     if (!_visible) _cancelledStart = true;
     _syncWake();
+    if (_present) _followConfirmedChapter();
   }
 
   @override
@@ -361,6 +366,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     } else if (mounted && !_leaving) {
       // Reconcile the most recent background event once, without replaying
       // every word callback received while the route was covered.
+      _followConfirmedChapter();
       setState(() {});
     }
     _syncWake();
@@ -415,6 +421,38 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       _visible &&
       _security?.sealed != true &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+  // A queue that outlived its original route owns a separate catalog. Load
+  // neighbours only when that queue actually confirms a different chapter.
+  void _followConfirmedChapter() {
+    final book = widget.book;
+    if (_fromReader || !_present || book == null || book.catalog.window == null) return;
+    final id = _latest?.chapterId;
+    final spoken = _controls.sequence.playing(id);
+    final at = spoken?.chapterIndex;
+    if (spoken == null || at == null || spoken.bookId != book.book.id ||
+        spoken.remember != book.remember || spoken.translated != book.isTranslated ||
+        at < 0 || at >= book.chapterCount) return;
+    if (book.heading(at) != null && (at == 0 || book.heading(at - 1) != null) &&
+        (at + 1 == book.chapterCount || book.heading(at + 1) != null)) return;
+    final permitted = _permission();
+    bool current() => _present && permitted() && identical(widget.book, book) &&
+        _latest?.chapterId == id && _controls.sequence.playing(id)?.id == spoken.id &&
+        spoken.translated == book.isTranslated;
+    unawaited(() async {
+      try {
+        final row = await book.catalog.around(at, current: current);
+        if (!current() || row == null || !row.available) return;
+        setState(() {
+          _controls.update(_latest!);
+          if (_controls.selected.chapterIndex == at) book.catalog.pin(at);
+        });
+      } catch (_) {
+        // Never interrupt the confirmed native audio or retry on word events.
+        if (current()) notify(context, context.l10n.catalogChanged);
+      }
+    }());
+  }
 
   void _onSpeech(SpeechState state) {
     if (!mounted || _leaving) return;
@@ -472,6 +510,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       _restored = null;
     }
     if (changed) {
+      _followConfirmedChapter();
       _selection++;
       if (!identical(selected, _controls.selected) ||
           state.chapterId != null && state.chapterId != _controls.selected.id) {
@@ -810,8 +849,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
           final server = _server;
           final book = widget.book;
           final index = (book?.index ?? 0) + next;
-          final title = book != null && index >= 0 && index < book.chapters.length
-              ? book.chapters[index].title : null;
+          final title = book?.heading(index)?.title;
           bool current() =>
               permitted() &&
               request == _jumpRevision &&
@@ -828,8 +866,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
               _latest?.resumeOnFocus == before.resumeOnFocus &&
               _latest?.engine == before.engine && _latest?.voice == before.voice &&
               _latest?.online == before.online &&
-              (book == null || index >= 0 && index < book.chapters.length &&
-                  book.chapters[index].title == title);
+              (book == null || title != null && book.heading(index)?.title == title);
           bool authorized() => !_controls.active || server == null || server.offline ||
               book != null && identical(speechServers.forBook(book.book.id), server);
           // Check again after local loading, before the existing guarded
@@ -1085,7 +1122,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     final index = book.index + _controls.offset;
     if (narration.bookId != book.book.id ||
         narration.chapterIndex != index ||
-        index < 0 || index >= book.chapters.length ||
+        index < 0 || index >= book.chapterCount ||
         narration.remember != book.remember ||
         narration.translated != book.isTranslated) {
       return null;
@@ -1356,8 +1393,32 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       }
     }
 
+    void pickChapter(int index, [ChapterInfo? reviewed]) {
+      if (book == null || !_present || !permitted() ||
+          !identical(widget.book, book)) return;
+      if (reviewed != null) {
+        if (!book.canOpenLoaded(index, reviewed)) return;
+        book.catalog.remember(index, reviewed);
+      }
+      final offset = index - book.index;
+      if (offset != _controls.offset || _retarget) _selectChapter(offset);
+    }
+
+    Future<bool> expandChapters() async {
+      if (book == null) return false;
+      bool current() => _present && permitted() && identical(widget.book, book) &&
+          _scaffold.currentState?.isDrawerOpen == true;
+      if (!current() || !await book.catalog.expand(current: current) || !current()) {
+        return false;
+      }
+      setState(() {});
+      return true;
+    }
+
+    final window = book?.catalog.window;
+    final canPick = !awaiting || _retarget;
     bool unavailable(int target) => book != null && !awaiting && !_fromReader &&
-        book.index + target >= 0 && book.index + target < book.chapters.length &&
+        book.index + target >= 0 && book.index + target < book.chapterCount &&
         !book.available(target);
 
     VoidCallback? jump(int direction) {
@@ -1378,8 +1439,8 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     String? destinationTitle(int direction) {
       if (book == null) return null;
       final index = book.index + chapterCursor + direction;
-      if (index < 0 || index >= book.chapters.length) return null;
-      final name = book.chapters[index].title;
+      final name = book.heading(index)?.title;
+      if (name == null) return null;
       return unavailable(chapterCursor + direction)
           ? labels.listeningUnavailableChapter(name)
           : name;
@@ -1395,9 +1456,8 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       };
     }
 
-    final title = book == null
-        ? _controls.selected.title
-        : book.chapters[book.index + _controls.offset].title;
+    final title = book?.heading(book.index + _controls.offset)?.title ??
+        _controls.selected.title;
     final immersive = !_fromReader && _fullscreen;
     final paged = prefs?.value.paged ?? _paged;
     // The dialog covers this route. Keep its ownership tied to the exact
@@ -1454,15 +1514,12 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
             : ChapterDrawer(
                 chapters: book.chapters,
                 current: book.index + _controls.offset,
-                canOpen: (index) => book.available(index - book.index),
-                onSelect: awaiting && !_retarget
-                    ? null
-                    : (index) {
-                        final offset = index - book.index;
-                        if (offset != _controls.offset || _retarget) {
-                          _selectChapter(offset);
-                        }
-                      },
+                window: window,
+                loadAll: window == null ? null : expandChapters,
+                canOpen: window == null ? (i) => book.available(i - book.index) : null,
+                canOpenLoaded: book.canOpenLoaded,
+                onSelect: canPick ? pickChapter : null,
+                onSelectLoaded: window != null && canPick ? pickChapter : null,
               ),
         endDrawer: _fromReader ? null : ListeningSettings(
           state: state,
