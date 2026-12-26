@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
@@ -93,6 +94,26 @@ enum _JobGroup {
   };
 }
 
+// Polls return fresh task objects. Retain the displayed objects when the
+// snapshot is unchanged, including the records outside the current filter.
+bool _sameQueue(TranslationSnapshot previous, TranslationSnapshot next) {
+  if (identical(previous, next)) return true;
+  if (previous.paused != next.paused ||
+      previous.tasks.length != next.tasks.length ||
+      !listEquals(previous.submitted, next.submitted)) return false;
+  for (var i = 0; i < next.tasks.length; i++) {
+    final a = previous.tasks[i];
+    final b = next.tasks[i];
+    if (identical(a, b)) continue;
+    if (a.id != b.id || a.status != b.status || a.done != b.done ||
+        a.total != b.total || a.saved != b.saved || a.issue != b.issue ||
+        a.revision != b.revision || a.bookId != b.bookId ||
+        a.chapterIndex != b.chapterIndex || a.foreground != b.foreground ||
+        a.useGlossary != b.useGlossary || a.title != b.title) return false;
+  }
+  return true;
+}
+
 class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     with WidgetsBindingObserver {
   static const _limit = 50;
@@ -111,7 +132,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
   bool _bound = false, _locked = false;
   ModalRoute<dynamic>? _review;
   MaterialPageRoute<void>? _chapterRoute;
-  TranslationSnapshot? _queue;
+  final _queue = ValueNotifier<TranslationSnapshot?>(null);
   List<TranslationTask> _tasks = const [];
   Map<_JobGroup, int> _counts = const {};
   _JobGroup? _group;
@@ -156,7 +177,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     }
     if (!_owns(_scope)) return;
     if (_loading) scheduleMicrotask(_readSaved);
-    if (_queue == null || _activeJobs) unawaited(_syncQueue());
+    if (_queue.value == null || _activeJobs) unawaited(_syncQueue());
   }
 
   bool _owns(int scope) =>
@@ -208,7 +229,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     _deleteUnsupported = _queueChanged = false;
     _requested = _offset = 0;
     _issue = null;
-    _queue = null;
+    _queue.value = null;
     _tasks = const [];
     _savedJobs = const {};
     _activeJobs = _canClearJobs = false;
@@ -256,6 +277,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     _dismissReview();
     _search.dispose();
     _jobSearch.dispose();
+    _queue.dispose();
     super.dispose();
   }
 
@@ -296,6 +318,17 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
             : await widget.service.control(action, id: id);
       }
       if (!mounted || request != _revision) return;
+      final previous = _queue.value;
+      if (previous != null && _sameQueue(previous, state)) {
+        if (_editing || _issue != null) {
+          setState(() {
+            _issue = null;
+            _editing = false;
+          });
+        }
+        _resumePolling();
+        return;
+      }
       final tasks = <TranslationTask>[];
       final counts = <_JobGroup, int>{};
       final saved = <String>{};
@@ -310,27 +343,26 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
         clearable = clearable || _canClear(task);
         if (task.saved) {
           saved.add(task.id);
-          if (_queue != null && !_savedJobs.contains(task.id)) changed = true;
+          if (previous != null && !_savedJobs.contains(task.id)) changed = true;
         }
       }
-      setState(() {
-        _issue = null;
-        _editing = false;
-        _queue = state;
-        _tasks = tasks;
-        _savedJobs = saved;
-        _counts = counts;
-        // A running request can finish a part before it returns to the queue.
-        _activeJobs = running || !state.paused && counts.containsKey(_JobGroup.active);
-        _canClearJobs = clearable;
-        if (changed) {
-          if (_deleting) {
-            _queueChanged = true;
-          } else {
-            _requestSaved(refresh: true, delay: _debounce?.isActive == true);
-          }
-        }
-      });
+      _tasks = tasks;
+      _savedJobs = saved;
+      _counts = counts;
+      // A running request can finish a part before it returns to the queue.
+      _activeJobs = running || !state.paused && counts.containsKey(_JobGroup.active);
+      _canClearJobs = clearable;
+      if (changed && _deleting) _queueChanged = true;
+      final refresh = changed && !_deleting;
+      if (_editing || _issue != null || refresh) {
+        setState(() {
+          _issue = null;
+          _editing = false;
+          if (refresh) _requestSaved(refresh: true, delay: _debounce?.isActive == true);
+        });
+      }
+      // Publish only after the filters, counts and review guards agree.
+      _queue.value = state;
       _resumePolling();
     } catch (failure) {
       if (!mounted || request != _revision) return;
@@ -413,7 +445,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     final reading = ReadingScope.maybeOf(context);
     final legacy = _legacyClear;
     if (_editing || _deleting || _issue != null || _collapsed || !_foreground ||
-        !_current(scope, session) || !identical(queue, _queue) || _clearUnsupported ||
+        !_current(scope, session) || !identical(queue, _queue.value) || _clearUnsupported ||
         !legacy && widget.service is! ReviewedTranslationQueue) return;
     if (reading?.incognito == true) {
       notify(context, context.l10n.catalogTextPrivacy);
@@ -429,7 +461,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     bool current() => !revoked && _owns(scope) && _foreground &&
         security?.coverSession == session && reading?.incognito != true &&
         identical(ReadingScope.maybeOf(context), reading) &&
-        identical(widget.service, service) && identical(_queue, queue) &&
+        identical(widget.service, service) && identical(_queue.value, queue) &&
         widget.bookId == bookId && !_collapsed && filters == (_group, _jobSearch.text);
     void revoke() {
       revoked = true;
@@ -920,7 +952,10 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
                       ),
                     ),
                   ),
-                _queueSection(),
+                ValueListenableBuilder<TranslationSnapshot?>(
+                  valueListenable: _queue,
+                  builder: (_, queue, _) => _queueSection(queue),
+                ),
                 SliverToBoxAdapter(
                   child: KeyedSubtree(
                     key: _savedStart,
@@ -980,8 +1015,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     );
   }
 
-  Widget _queueSection() {
-    final queue = _queue;
+  Widget _queueSection(TranslationSnapshot? queue) {
     if (queue == null) return const SliverToBoxAdapter();
     if (_tasks.isEmpty && !queue.paused) return const SliverToBoxAdapter();
     final strings = context.l10n;
@@ -1071,7 +1105,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
         else if (!_collapsed && tasks.isNotEmpty)
           SliverSettingsGroup(
             itemCount: tasks.length,
-            itemBuilder: (_, i) => _taskTile(tasks[i]),
+            itemBuilder: (_, i) => _taskTile(tasks[i], paused: queue.paused),
           ),
         const SliverToBoxAdapter(child: SizedBox(height: Space.section)),
       ],
@@ -1266,7 +1300,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
         : strings.communityPair(chapter, title);
   }
 
-  Widget _taskTile(TranslationTask task) {
+  Widget _taskTile(TranslationTask task, {required bool paused}) {
     final strings = context.l10n;
     final disabled = _editing || _issue != null;
     final retryable = task.chapterIndex != null &&
@@ -1277,7 +1311,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
         task.total > 0 && task.done > 0;
     final subtitle = switch (task.status) {
       TranslationTaskStatus.queued =>
-        _queue!.paused
+        paused
             ? strings.savedTranslationPaused
             : strings.savedTranslationQueued,
       TranslationTaskStatus.running =>
