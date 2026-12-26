@@ -88,11 +88,23 @@ class ListeningSettings extends StatelessWidget {
     final prefs = preferences;
     final editable =
         state.phase == SpeechPhase.idle || state.phase == SpeechPhase.failed;
+    final address = server == null ? null : Uri.tryParse(server!.address);
+    final validServer = address != null &&
+        (address.scheme == 'https' || address.scheme == 'http') &&
+        address.host.isNotEmpty && address.userInfo.isEmpty;
+    bool canBrowse(Narration chapter) =>
+        !awaiting && !settings.incognito && validServer &&
+        cacheInvalidated != null && cacheBook?.remember != false &&
+        chapter.remember && chapter.text.isNotEmpty &&
+        (state.phase == SpeechPhase.speaking || state.phase == SpeechPhase.paused) &&
+        state.chapterId == chapter.id;
     final selection = server == null
         ? (state.engine.isEmpty ? labels.systemDefault : state.engine)
+        : !validServer
+        ? server!.kind.label(labels)
         : labels.readerOptionValue(
             server!.kind.label(labels),
-            '\u2066${Uri.parse(server!.address).origin}\u2069',
+            '\u2066${address.origin}\u2069',
           );
     final selectedVoice = state.voices[state.voice] ?? state.voice;
 
@@ -297,22 +309,27 @@ class ListeningSettings extends StatelessWidget {
                         ActionTile(
                           icon: Icons.audio_file_outlined,
                           title: labels.listeningCache,
-                          subtitle: server?.offline == true
+                          subtitle: canBrowse(chapter)
+                              ? labels.listeningCacheReadOnly
+                              : server?.offline == true
                               ? labels.listeningOffline
                               : labels.listeningDownload,
-                          onTap: !editable || awaiting
+                          onTap: awaiting || (!editable && !canBrowse(chapter))
                               ? null
                               : () async {
-                                  if (cacheCurrent?.call() == false) return;
+                                  if (editable
+                                      ? cacheCurrent?.call() == false
+                                      : !canBrowse(chapter)) return;
                                   final result = await showAudioCache(
                                     context,
+                                    readOnly: !editable,
                                     chapter: chapter,
                                     server: server,
                                     book: cacheBook,
                                     current: cacheCurrent,
                                     invalidated: cacheInvalidated,
                                   );
-                                  if (context.mounted && result != null &&
+                                  if (editable && context.mounted && result != null &&
                                       cacheCurrent?.call() != false) {
                                     setServer?.call(result);
                                   }

@@ -1,4 +1,10 @@
 {
+  "listeningFlow.cacheTransferFinished": {
+    "en": "Download finished. Offline playback stops if a clip is missing.",
+    "es": "Descarga finalizada. La reproducción sin conexión se detiene si falta algún clip.",
+    "fa": "دانلود تمام شد. اگر قطعه‌ای موجود نباشد، پخش آفلاین متوقف می‌شود.",
+    "ar": "اكتمل التنزيل. يتوقف التشغيل دون اتصال إذا كان أحد المقاطع مفقودًا."
+  },
   "listeningFlow.shelfSeason": {
     "en": "Season",
     "es": "Temporada",
@@ -250,6 +256,60 @@
     "es": "Retrasar los subtítulos",
     "fa": "نمایش دیرتر زیرنویس",
     "ar": "عرض الترجمة لاحقًا"
+  },
+  "listeningFlow.cacheReady": {
+    "en": "Ready offline with this voice",
+    "es": "Disponible sin conexión con esta voz",
+    "fa": "با این صدا برای پخش آفلاین آماده است",
+    "ar": "جاهز للاستماع دون اتصال بهذا الصوت"
+  },
+  "listeningFlow.cacheIncomplete": {
+    "en": "Download the missing clips to finish this chapter offline.",
+    "es": "Descarga los fragmentos que faltan para terminar este capítulo sin conexión.",
+    "fa": "برای تمام کردن این فصل به‌صورت آفلاین، بخش‌های صوتی باقی‌مانده را دانلود کنید.",
+    "ar": "نزّل المقاطع الناقصة لإكمال هذا الفصل دون اتصال."
+  },
+  "listeningFlow.cacheUnknown": {
+    "en": "Offline availability cannot be confirmed for this chapter.",
+    "es": "No se puede confirmar si este capítulo está disponible sin conexión.",
+    "fa": "امکان بررسی دسترسی آفلاین به این فصل وجود ندارد.",
+    "ar": "يتعذر التأكد من توفر هذا الفصل دون اتصال."
+  },
+  "listeningFlow.cacheReadOnly": {
+    "en": "You can check saved audio during playback. Stop playback to make changes.",
+    "es": "Puedes consultar el audio guardado durante la reproducción. Detén la reproducción para hacer cambios.",
+    "fa": "هنگام پخش می‌توانید صدای ذخیره‌شده را بررسی کنید. برای ایجاد تغییرات، پخش را متوقف کنید.",
+    "ar": "يمكنك التحقق من الصوت المحفوظ أثناء التشغيل. أوقف التشغيل لإجراء تغييرات."
+  },
+  "listeningFlow.cacheScope": {
+    "en": "All books and voices",
+    "es": "Todos los libros y voces",
+    "fa": "همهٔ کتاب‌ها و صداها",
+    "ar": "جميع الكتب والأصوات"
+  },
+  "listeningFlow.cacheSelectionChanged": {
+    "en": "The listening selection changed. Reopen the cache from the player.",
+    "es": "La selección de audio ha cambiado. Vuelve a abrir la caché desde el reproductor.",
+    "fa": "انتخاب شما برای شنیدن تغییر کرد. حافظهٔ پنهان را دوباره از پخش‌کننده باز کنید.",
+    "ar": "تغيّر اختيار الاستماع. أعد فتح ذاكرة التخزين المؤقت من المشغّل."
+  },
+  "listeningFlow.cacheReadyCount": {
+    "en": "Ready offline · {0} of {1} chapters checked",
+    "es": "Disponibles sin conexión · {0} de {1} capítulos revisados",
+    "fa": "آماده برای پخش آفلاین · {0} از {1} فصل بررسی‌شده",
+    "ar": "جاهز دون اتصال · {0} من أصل {1} فصلًا تم التحقق منها"
+  },
+  "listeningFlow.cacheSelected": {
+    "en": "Chapters selected · {0}",
+    "es": "Capítulos seleccionados · {0}",
+    "fa": "فصل‌های انتخاب‌شده · {0}",
+    "ar": "الفصول المحددة · {0}"
+  },
+  "listeningFlow.cacheTransfer": {
+    "en": "{0} of {1} clips downloaded in this attempt",
+    "es": "Se han descargado {0} de {1} fragmentos en este intento.",
+    "fa": "در این تلاش، {0} از {1} بخش صوتی دانلود شد.",
+    "ar": "تم تنزيل {0} من أصل {1} مقطعًا في هذه المحاولة."
   },
   "listeningFlow.returnToSpeech": {
     "en": "Return to spoken text",

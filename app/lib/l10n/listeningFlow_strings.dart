@@ -1,6 +1,10 @@
 part of 'app_strings.dart';
 
 extension ListeningFlowStrings on AppStrings {
+  String get listeningCacheTransferFinished => _text(
+    'listeningFlow.cacheTransferFinished',
+    'Download finished. Offline playback stops if a clip is missing.',
+  );
   String get listeningShelfSeason =>
       _text('listeningFlow.shelfSeason', 'Season');
   String get listeningShelfEdition =>
@@ -130,6 +134,45 @@ extension ListeningFlowStrings on AppStrings {
       _text('listeningFlow.captionsEarlier', 'Show captions earlier');
   String get videoCaptionsLater =>
       _text('listeningFlow.captionsLater', 'Show captions later');
+  String get listeningCacheReady => _text(
+    'listeningFlow.cacheReady',
+    'Ready offline with this voice',
+  );
+  String get listeningCacheIncomplete => _text(
+    'listeningFlow.cacheIncomplete',
+    'Download the missing clips to finish this chapter offline.',
+  );
+  String get listeningCacheUnknown => _text(
+    'listeningFlow.cacheUnknown',
+    'Offline availability cannot be confirmed for this chapter.',
+  );
+  String get listeningCacheReadOnly => _text(
+    'listeningFlow.cacheReadOnly',
+    'You can check saved audio during playback. Stop playback to make changes.',
+  );
+  String get listeningCacheScope => _text(
+    'listeningFlow.cacheScope',
+    'All books and voices',
+  );
+  String get listeningCacheSelectionChanged => _text(
+    'listeningFlow.cacheSelectionChanged',
+    'The listening selection changed. Reopen the cache from the player.',
+  );
+  String listeningCacheReadyCount(int ready, int checked) => _text(
+    'listeningFlow.cacheReadyCount',
+    'Ready offline · {0} of {1} chapters checked',
+    [formatNumber(ready), formatNumber(checked)],
+  );
+  String listeningCacheSelected(int count) => _text(
+    'listeningFlow.cacheSelected',
+    'Chapters selected · {0}',
+    [formatNumber(count)],
+  );
+  String listeningCacheTransfer(int done, int total) => _text(
+    'listeningFlow.cacheTransfer',
+    '{0} of {1} clips downloaded in this attempt',
+    [formatNumber(done), formatNumber(total)],
+  );
   String get listeningFlowReturnToSpeech =>
       _text('listeningFlow.returnToSpeech', 'Return to spoken text');
 }
