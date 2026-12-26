@@ -25,13 +25,19 @@ class _KeepSettingsState extends State<_KeepSettings>
 class _SettingList {
   final scroll = ScrollController();
   final _nodes = <FocusNode>[];
+  int _count = 0;
   List<Widget>? rows;
+
+  void prepare(int count) {
+    _count = count;
+    while (_nodes.length < count) {
+      _nodes.add(FocusNode(skipTraversal: true));
+    }
+  }
 
   List<Widget> attach(List<Widget> items) {
     rows = items;
-    while (_nodes.length < items.length) {
-      _nodes.add(FocusNode(skipTraversal: true));
-    }
+    prepare(items.length);
     return [
       for (final (i, row) in items.indexed)
         if (row is Divider || (row is SizedBox && row.child == null))
@@ -51,14 +57,27 @@ class _SettingList {
   // Rows have variable heights. Advance past the last laid-out row towards
   // the target, then align its actual top. Never assume a fixed tile size.
   Future<void> reveal(int index, String? detail, bool Function() current) async {
-    final items = rows!;
-    for (var pass = 0; pass <= items.length && current(); pass++) {
-      if (scroll.positions.length != 1 || items.length != rows?.length) return;
+    final count = _count;
+    for (var pass = 0; pass <= count && current(); pass++) {
+      if (scroll.positions.length != 1 || count != _count) return;
       final position = scroll.position;
       if (!position.hasContentDimensions || position.isScrollingNotifier.value) return;
       final row = _nodes[index];
       final target = row.context;
       if (target != null && target.mounted && row.parent != null) {
+        // The finder keeps the caret in the field. Scroll only the obscured
+        // edge of a result, even if the keyboard just resized the viewport.
+        if (rows == null) {
+          final box = target.findRenderObject();
+          if (box is! RenderBox || !box.attached || !box.hasSize) return;
+          final top = RenderAbstractViewport.of(box).getOffsetToReveal(box, 0).offset;
+          if (top < position.pixels || box.size.height > position.viewportDimension) {
+            await position.ensureVisible(box);
+          } else if (top + box.size.height > position.pixels + position.viewportDimension) {
+            await position.ensureVisible(box, alignment: 1);
+          }
+          return;
+        }
         // A grouped control (for example typography) can fill several screens.
         // Look only inside this mounted group for its visible subheading.
         BuildContext? heading;
@@ -76,9 +95,9 @@ class _SettingList {
         await position.ensureVisible((heading ?? target).findRenderObject()!);
         return;
       }
-      var distance = items.length;
+      var distance = count;
       double? offset;
-      for (var i = 0; i < items.length; i++) {
+      for (var i = 0; i < count; i++) {
         final node = _nodes[i];
         if ((i - index).abs() >= distance || node.parent == null) continue;
         final context = node.context;
@@ -164,12 +183,14 @@ extension _ReaderSettingsSearch on _PreferencesSheetState {
       bool current() => context.mounted && host?.isCurrent == true &&
           identical(widget.settings, owner) && DefaultTabController.of(context) == tabs;
       if (!current()) return;
-      if (result == null) {
-        if (previous?.context?.mounted == true) previous!.requestFocus();
+      if (result == null && previous != null && previous.context?.mounted == true &&
+          previous.canRequestFocus && previous.ancestors.contains(_sheetFocus)) {
+        previous.requestFocus();
         return;
       }
+      _sheetFocus.requestFocus();
+      if (result == null) return;
       final (hit, label) = result;
-      FocusManager.instance.primaryFocus?.unfocus();
       tabs.animateTo(hit.tab);
       if (hit.tab == 3) return;
       final list = _lists[hit.tab];
@@ -204,22 +225,162 @@ class _SettingFinder extends StatefulWidget {
 }
 
 class _SettingFinderState extends State<_SettingFinder> {
-  String _term = '';
+  final _field = FocusNode();
+  final _input = TextEditingController();
+  final _results = _SettingList();
+  final _matches = <(_SettingHit, String)>[];
+  String _query = '';
+  int _active = 0;
+  int _reveal = 0;
+  double? _viewport;
+
+  bool get _composing => !_input.value.composing.isCollapsed;
 
   @override
-  Widget build(BuildContext context) {
-    final s = context.l10n;
-    final matches = <(_SettingHit, String)>[];
+  void initState() {
+    super.initState();
+    _filter();
+    _input.addListener(_edited);
+  }
+
+  @override
+  void dispose() {
+    _input.dispose();
+    _field.dispose();
+    _results.dispose();
+    super.dispose();
+  }
+
+  void _filter() {
+    _query = _input.text;
+    final term = _query.trim().toLowerCase();
+    _matches.clear();
     for (final hit in widget.hits) {
-      final label = hit.labels.where((v) => v.toLowerCase().contains(_term)).firstOrNull;
-      if (label != null || widget.tabs[hit.tab].toLowerCase().contains(_term)) {
-        matches.add((hit, label ?? hit.labels.first));
+      final label = hit.labels.where((v) => v.toLowerCase().contains(term)).firstOrNull;
+      if (label != null || widget.tabs[hit.tab].toLowerCase().contains(term)) {
+        _matches.add((hit, label ?? hit.labels.first));
       }
     }
-    void choose((_SettingHit, String) hit) {
-      if (ModalRoute.isCurrentOf(context) == true) Navigator.pop(context, hit);
+    _results.prepare(_matches.length);
+    _active = 0;
+    _reveal++;
+  }
+
+  void _edited() {
+    // IMEs can commit a candidate without changing the text.
+    if (_composing || _input.text == _query) return;
+    if (_results.scroll.hasClients) _results.scroll.jumpTo(0);
+    setState(_filter);
+  }
+
+  Future<void> _showActive() async {
+    final ticket = ++_reveal;
+    if (_matches.isEmpty) return;
+    await WidgetsBinding.instance.endOfFrame;
+    bool current() => mounted && ticket == _reveal &&
+        ModalRoute.isCurrentOf(context) == true;
+    if (current()) await _results.reveal(_active, null, current);
+  }
+
+  void _choose(int index) {
+    if (!_composing && index < _matches.length &&
+        ModalRoute.isCurrentOf(context) == true) {
+      Navigator.pop(context, _matches[index]);
     }
-    return Dialog(
+  }
+
+  Widget _search(BuildContext context) {
+    final s = context.l10n;
+    return Focus(
+      canRequestFocus: false,
+      onKeyEvent: (_, event) {
+        final keyboard = HardwareKeyboard.instance;
+        if (!_field.hasPrimaryFocus || keyboard.isControlPressed ||
+            keyboard.isAltPressed || keyboard.isMetaPressed || keyboard.isShiftPressed ||
+            (event is! KeyDownEvent && event is! KeyRepeatEvent)) {
+          return KeyEventResult.ignored;
+        }
+        final key = event.logicalKey;
+        final enter = key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter;
+        final down = key == LogicalKeyboardKey.arrowDown;
+        if (!down && key != LogicalKeyboardKey.arrowUp && !enter &&
+            key != LogicalKeyboardKey.escape) return KeyEventResult.ignored;
+        if (_composing) return KeyEventResult.skipRemainingHandlers;
+        if (key == LogicalKeyboardKey.escape) return KeyEventResult.ignored;
+        if (enter) {
+          if (event is KeyDownEvent) _choose(_active);
+        } else if (_matches.isNotEmpty) {
+          final next = (_active + (down ? 1 : -1)).clamp(0, _matches.length - 1).toInt();
+          if (_active != next) setState(() => _active = next);
+          _showActive();
+        }
+        return KeyEventResult.handled;
+      },
+      child: TextField(
+        controller: _input,
+        focusNode: _field,
+        autofocus: true,
+        autocorrect: false,
+        enableSuggestions: false,
+        textInputAction: TextInputAction.search,
+        onEditingComplete: () => _choose(_active),
+        decoration: InputDecoration(
+          isDense: true,
+          labelText: s.searchSettings,
+          prefixIcon: _query.isEmpty
+              ? const Icon(Icons.search_rounded)
+              : IconButton(
+                  tooltip: s.clearSearch,
+                  icon: const Icon(Icons.backspace_outlined),
+                  onPressed: () {
+                    _input.clear();
+                    _field.requestFocus();
+                  },
+                ),
+          suffixIcon: const CloseButton(),
+        ),
+      ),
+    );
+  }
+
+  Widget _result(BuildContext context, int index) {
+    final (hit, label) = _matches[index];
+    final selected = index == _active;
+    final colors = Theme.of(context).colorScheme;
+    return Focus(
+      focusNode: _results._nodes[index],
+      includeSemantics: false,
+      onFocusChange: (focused) {
+        if (focused && mounted && index < _matches.length && index != _active) {
+          _reveal++;
+          setState(() => _active = index);
+        }
+      },
+      child: Semantics(
+        liveRegion: selected,
+        value: selected ? context.l10n.readingFlowMatch(index + 1, _matches.length) : null,
+        child: ListTile(
+          selected: selected,
+          selectedTileColor: colors.secondaryContainer,
+          selectedColor: colors.onSecondaryContainer,
+          title: Text(label),
+          subtitle: Text(widget.tabs[hit.tab]),
+          onTap: () => _choose(index),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => CallbackShortcuts(
+    bindings: {
+      const SingleActivator(LogicalKeyboardKey.keyF, control: true): _field.requestFocus,
+      const SingleActivator(LogicalKeyboardKey.keyF, meta: true): _field.requestFocus,
+      const SingleActivator(LogicalKeyboardKey.escape, includeRepeats: false): () {
+        if (ModalRoute.isCurrentOf(context) == true) Navigator.maybePop(context);
+      },
+    },
+    child: Dialog(
       insetPadding: const EdgeInsets.all(Space.md),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520, maxHeight: 540),
@@ -227,42 +388,37 @@ class _SettingFinderState extends State<_SettingFinder> {
           children: [
             Padding(
               padding: const EdgeInsets.all(Space.sm),
-              child: TextField(
-                autofocus: true,
-                autocorrect: false,
-                enableSuggestions: false,
-                textInputAction: TextInputAction.search,
-                decoration: InputDecoration(
-                  labelText: s.searchSettings,
-                  prefixIcon: const Icon(Icons.search_rounded),
-                  suffixIcon: const CloseButton(),
-                ),
-                onChanged: (value) => setState(() => _term = value.trim().toLowerCase()),
-                onSubmitted: (_) {
-                  if (matches.isNotEmpty) choose(matches.first);
-                },
-              ),
+              child: _search(context),
             ),
             Expanded(
-              child: matches.isEmpty
-                  ? Center(child: Text(s.noMatchesFound))
-                  : ListView.builder(
-                      key: ValueKey(_term),
-                      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                      itemCount: matches.length,
-                      itemBuilder: (_, i) {
-                        final (hit, label) = matches[i];
-                        return ListTile(
-                          title: Text(label),
-                          subtitle: Text(widget.tabs[hit.tab]),
-                          onTap: () => choose(matches[i]),
-                        );
+              child: _matches.isEmpty
+                  ? Center(
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(context.l10n.noMatchesFound),
+                      ),
+                    )
+                  : NotificationListener<ScrollMetricsNotification>(
+                      onNotification: (event) {
+                        // Lazy rows refine the extent as we scroll. Only a
+                        // viewport resize should bring the selection back.
+                        if (event.depth == 0 && _viewport != event.metrics.viewportDimension) {
+                          _viewport = event.metrics.viewportDimension;
+                          if (_field.hasFocus) _showActive();
+                        }
+                        return false;
                       },
+                      child: ListView.builder(
+                        controller: _results.scroll,
+                        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                        itemCount: _matches.length,
+                        itemBuilder: _result,
+                      ),
                     ),
             ),
           ],
         ),
       ),
-    );
-  }
+    ),
+  );
 }

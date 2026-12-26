@@ -1,5 +1,6 @@
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, KeyDownEvent, KeyRepeatEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/controls.dart' show notify;
 import 'package:nextreader/design/theme.dart';
@@ -42,6 +43,7 @@ class PreferencesSheet extends StatefulWidget {
 
 class _PreferencesSheetState extends State<PreferencesSheet> {
   static const _pages = 4;
+  final _sheetFocus = FocusNode(skipTraversal: true);
   final _fontSearch = TextEditingController();
   String? _presetFamily;
   int _fontRequest = 0;
@@ -162,6 +164,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
       list.dispose();
     }
     _fontSearch.dispose();
+    _sheetFocus.dispose();
     super.dispose();
   }
 
@@ -791,8 +794,8 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
           () => _findSetting(context),
     },
     child: Focus(
+      focusNode: _sheetFocus,
       autofocus: true,
-      skipTraversal: true,
       child: Column(
         children: [
           Row(
