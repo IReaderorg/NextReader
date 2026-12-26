@@ -412,5 +412,11 @@
     "es": "No hay más coincidencias. Usa «Anterior» para volver a los resultados anteriores.",
     "fa": "مورد دیگری پیدا نشد. برای بازگشت به نتایج پیشین، «قبلی» را انتخاب کنید.",
     "ar": "لا توجد مطابقات أخرى. اختر «السابق» للعودة إلى النتائج السابقة."
+  },
+  "readingFlow.pageText": {
+    "en": "Read or translate page text",
+    "es": "Leer o traducir el texto de la página",
+    "fa": "خواندن یا ترجمهٔ متن صفحه",
+    "ar": "قراءة نص الصفحة أو ترجمته"
   }
 }

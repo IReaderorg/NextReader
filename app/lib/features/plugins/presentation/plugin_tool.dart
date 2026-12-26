@@ -1,17 +1,104 @@
 part of 'plugins_page.dart';
 
+typedef _ReaderImage = ({
+  int page,
+  int count,
+  int size,
+  Future<Uint8List> Function() read,
+  bool Function() current,
+});
+
+/// Offer only installed tools that understand the host's image contract.
+/// A page is read locally after selection. Running a tool is a separate action.
+Future<void> Function(int)? readerImageTool(
+  BuildContext context, {
+  required int count,
+  required int Function(int) size,
+  required Future<Uint8List> Function(int) read,
+  required bool Function() current,
+}) {
+  final scope = PluginScope.maybeOf(context);
+  final controller = scope?.controller;
+  final store = controller?.store;
+  if (controller == null || store is! PluginToolStore || count < 1) return null;
+  bool accepts(String? kind) => kind == 'ocr' || kind == 'imageTranslation';
+  if (!scope!.enabled.any((item) => accepts(item.toolKind))) return null;
+
+  return (page) async {
+    bool active() => context.mounted && current() &&
+        ModalRoute.of(context)?.isCurrent == true;
+    if (page < 0 || page >= count || !active()) return;
+    final library = controller.library;
+    if (library == null) return;
+    final tools = library.installed.where((item) =>
+        item.enabled && item.info.kind == PluginKind.tool &&
+        accepts(item.info.toolKind)).toList(growable: false);
+    if (tools.isEmpty) return;
+    final choice = tools.length == 1
+        ? tools.single
+        : await sheet<PluginPackage>(
+            context,
+            ListView.builder(
+              shrinkWrap: true,
+              itemCount: tools.length + 1,
+              itemBuilder: (context, index) {
+                final s = context.l10n;
+                if (index == 0) {
+                  return ListTile(
+                    title: Text(s.imageReaderPage(page + 1, count)),
+                    subtitle: Text(s.pluginToolHint),
+                    trailing: const CloseButton(),
+                  );
+                }
+                final plugin = tools[index - 1];
+                return ListTile(
+                  title: Text(plugin.info.name),
+                  subtitle: Text(plugin.info.type(s)),
+                  onTap: () => Navigator.pop(context, plugin),
+                );
+              },
+            ),
+          );
+    if (choice == null || !context.mounted || !active()) return;
+    if (controller.library?.revision != library.revision) {
+      notify(context, context.l10n.pluginStale);
+      return;
+    }
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => _ToolPage(
+          controller: controller,
+          store: store,
+          plugin: choice,
+          revision: library.revision,
+          image: (
+            page: page,
+            count: count,
+            size: size(page),
+            read: () => read(page),
+            current: current,
+          ),
+        ),
+      ),
+    );
+  };
+}
+
 class _ToolPage extends StatefulWidget {
   const _ToolPage({
     required this.controller,
     required this.store,
     required this.plugin,
     required this.revision,
+    this.image,
   });
 
   final PluginController controller;
   final PluginToolStore store;
   final PluginPackage plugin;
   final int revision;
+  final _ReaderImage? image;
 
   @override
   State<_ToolPage> createState() => _ToolPageState();
@@ -26,13 +113,15 @@ class _ToolPageState extends State<_ToolPage> {
   Future<PluginToolInfo>? _info;
   ModalRoute<dynamic>? _review;
   Uint8List? _bytes;
+  ResizeImage? _preview;
   PluginToolResult? _result;
   PluginIssue? _error;
   bool _busy = false;
   int _generation = 0;
 
   bool get _blocked =>
-      _security?.sealed != false || _reading?.incognito != false;
+      _security?.sealed != false || _reading?.incognito != false ||
+      widget.image?.current() == false;
 
   bool get _installed {
     final library = widget.controller.library;
@@ -89,7 +178,31 @@ class _ToolPageState extends State<_ToolPage> {
   }
 
   Future<PluginToolInfo> _load() async {
+    final generation = _generation;
     final info = await widget.store.toolInfo(widget.plugin.info, widget.revision);
+    if (widget.image case final image?) {
+      if (!info.imageInput || info.origin == null ||
+          (info.kind != 'ocr' && info.kind != 'imageTranslation')) {
+        throw const PluginFailure(PluginIssue.mismatch);
+      }
+      if (image.size < 1 || image.size > info.limit) {
+        throw const PluginFailure(PluginIssue.inputLimit);
+      }
+      bool current() => mounted && generation == _generation && !_blocked &&
+          _installed && ModalRoute.of(context)?.isCurrent == true;
+      if (!current()) throw const PluginFailure(PluginIssue.stale);
+      final bytes = await image.read();
+      if (!current() || bytes.length != image.size) {
+        throw const PluginFailure(PluginIssue.stale);
+      }
+      _bytes = bytes;
+      _preview = ResizeImage(
+        MemoryImage(bytes),
+        width: 384,
+        height: 384,
+        policy: ResizeImagePolicy.fit,
+      );
+    }
     if (mounted && !_blocked && info.kind == 'source') await _sources?.load();
     return info;
   }
@@ -102,8 +215,15 @@ class _ToolPageState extends State<_ToolPage> {
     setState(_clear);
   }
 
+  void _forgetImage() {
+    final preview = _preview;
+    _preview = null;
+    if (preview != null) unawaited(preview.evict());
+  }
+
   void _clear() {
     _generation++;
+    _forgetImage();
     _busy = false;
     _text.clear();
     _bytes = null;
@@ -118,6 +238,7 @@ class _ToolPageState extends State<_ToolPage> {
     _reading?.removeListener(_guard);
     _changes?.cancel();
     _text.dispose();
+    _forgetImage();
     _bytes = null;
     _result = null;
     super.dispose();
@@ -174,6 +295,8 @@ class _ToolPageState extends State<_ToolPage> {
         [
           widget.plugin.info.name,
           origin,
+          if (widget.image case final image?)
+            s.imageReaderPage(image.page + 1, image.count),
           if (bytes.isNotEmpty) s.pluginSize(bytes.length.toString()),
           s.pluginRunConsent,
         ].join('\n\n'),
@@ -267,7 +390,22 @@ class _ToolPageState extends State<_ToolPage> {
               Text(s.pluginInputLimit, style: theme.textTheme.labelLarge),
               Text(s.pluginSize(info.limit.toString())),
             ],
-            if (file) ...[
+            if (widget.image case final image?) ...[
+              const SizedBox(height: Space.md),
+              Text(s.imageReaderPage(image.page + 1, image.count),
+                  style: theme.textTheme.titleMedium),
+              Text(s.pluginPageScope),
+              if (_preview case final preview?) ...[
+                const SizedBox(height: Space.sm),
+                Image(
+                  image: preview,
+                  height: 168,
+                  fit: BoxFit.contain,
+                  excludeFromSemantics: true,
+                  errorBuilder: (context, _, _) => Text(s.pluginToolFailed),
+                ),
+              ],
+            ] else if (file) ...[
               const SizedBox(height: Space.md),
               OutlinedButton.icon(
                 onPressed: _busy ? null : () => _pick(info),
@@ -369,7 +507,14 @@ class _ToolPageState extends State<_ToolPage> {
                       label: Text(s.pluginSave),
                     ),
                   TextButton.icon(
-                    onPressed: _busy ? null : () => setState(_clear),
+                    onPressed: _busy
+                        ? null
+                        : widget.image == null
+                        ? () => setState(_clear)
+                        : () {
+                            setState(_clear);
+                            Navigator.pop(context);
+                          },
                     icon: const Icon(Icons.clear_all),
                     label: Text(s.clear),
                   ),

@@ -195,4 +195,6 @@ extension PluginStrings on AppStrings {
       _text('plugin.website', 'Website access');
   String get pluginNoMatch =>
       _text('plugin.noMatch', 'No entry matches this word. Try another spelling.');
+  String get pluginPageScope =>
+      _text('plugin.pluginPageScope', 'Only this page and any instructions you add will be sent if you approve. The result won’t change your book.');
 }

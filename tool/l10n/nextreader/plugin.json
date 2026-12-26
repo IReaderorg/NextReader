@@ -466,5 +466,11 @@
     "es": "No se encontró la palabra. Prueba otra ortografía.",
     "fa": "این واژه پیدا نشد. املای دیگری را امتحان کنید.",
     "ar": "لم يُعثر على الكلمة. جرّب تهجئة أخرى."
+  },
+  "plugin.pluginPageScope": {
+    "en": "Only this page and any instructions you add will be sent if you approve. The result won’t change your book.",
+    "es": "Solo se enviarán esta página y las instrucciones que añadas si das tu aprobación. El resultado no cambiará el libro.",
+    "fa": "فقط در صورت تأیید شما، همین صفحه و دستورهایی که اضافه می‌کنید ارسال می‌شود. نتیجه کتاب شما را تغییر نمی‌دهد.",
+    "ar": "لن تُرسَل إلا هذه الصفحة وأي تعليمات تضيفها بعد موافقتك. لن تغيّر النتيجة كتابك."
   }
 }

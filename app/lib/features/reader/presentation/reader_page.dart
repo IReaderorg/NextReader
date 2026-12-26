@@ -15,6 +15,7 @@ import 'package:nextreader/l10n/app_strings.dart';
 
 import '../../downloads/download_services.dart';
 import '../../plugins/plugin_scope.dart';
+import '../../plugins/presentation/plugins_page.dart' show readerImageTool;
 import '../../preferences/presentation/reader_controls.dart' show savePreference;
 import '../../../platform/validated_wifi.dart';
 import '../../sources/domain/source.dart';
@@ -2771,6 +2772,24 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final revision = generation;
     final settings = widget.settings;
     final pictures = _pictures(_images!, index, prepared: false);
+    final local = pictures.reader;
+    final owns = _editionGuard();
+    final onPageTool = local == null || !widget.book.isLocal ||
+            settings.incognito || _security?.sealed != false
+        ? null
+        : readerImageTool(
+            context,
+            count: pictures.images.items.length,
+            size: (page) => pictures.images.items[page].bytes,
+            current: () => owns() && _viewingImages && widget.book.isLocal &&
+                identical(_images, pictures.images),
+            read: (page) => local.readChapterImage(
+              pictures.bookId,
+              pictures.index,
+              pictures.images.items[page].sequence,
+              pictures.images.revision,
+            ),
+          );
     bool current() =>
         mounted &&
         revision == generation &&
@@ -2781,6 +2800,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       builder: (context, box) => ImageChapterViewer(
         key: _imageViewer,
         pictures: pictures,
+        onPageTool: onPageTool,
         size: box.biggest,
         mode: settings.imageReadingMode,
         options: settings.readerOptions,

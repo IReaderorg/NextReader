@@ -19,6 +19,14 @@ part 'image_page_fit.dart';
 part 'image_spread_layout.dart';
 
 typedef _Location = ({int page, bool start, bool end});
+typedef _ToolPages = ({int first, int last});
+typedef _PageToolChoice = ({
+  ScrollController controller,
+  String mode,
+  int focus,
+  _ToolPages pages,
+  int page,
+});
 
 /// A seek can jump past unread panels. Pages without source dimensions start
 /// with a portrait slot until the visible image supplies its proportions.
@@ -201,6 +209,7 @@ class ImageChapterViewer extends StatefulWidget {
     required this.onMode,
     required this.onChapters,
     this.onSettings,
+    this.onPageTool,
     this.followSource,
   });
 
@@ -215,6 +224,8 @@ class ImageChapterViewer extends StatefulWidget {
   final ValueChanged<String> onMode;
   final VoidCallback onChapters;
   final VoidCallback? onSettings;
+  /// The zero-based image ordinal within this chapter, never a spread index.
+  final Future<void> Function(int page)? onPageTool;
   final bool? followSource;
 
   @override
@@ -237,6 +248,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   _PageFit _fit = _PageFit.contain;
   bool _manualZoom = false;
   bool _fitPending = false;
+  bool _pageToolBusy = false;
   int? _turnTarget;
   late ScrollController _scroll;
   _Strip? _strip;
@@ -1197,6 +1209,101 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     );
   }
 
+  // Resolve only when opening or choosing from the menu. Slider previews and
+  // halfway-through-a-swipe PageView notifications are not settled locations.
+  _ToolPages? get _toolPages {
+    if (_pageToolBusy || _drag.value != null || _turnTarget != null ||
+        _fitPending || _jumpDialog.active || _pointers.isNotEmpty ||
+        _zoomMotion.isAnimating || widget.size.isEmpty ||
+        _scroll.positions.length != 1 || !_scroll.position.hasContentDimensions ||
+        _scroll.position.isScrollingNotifier.value) return null;
+    final focus = _location.value.page;
+    if (_strip != null) {
+      final visible = _visible.value;
+      // A zoomed strip can pan past the original top page. Keep a specific
+      // seek target whenever it is one of several short visible images.
+      final page = focus.clamp(visible.first, visible.last);
+      return (first: page, last: page);
+    }
+    final spread = _spread(focus);
+    final position = (_scroll as PageController).page;
+    if (position == null || (position - spread).abs() * widget.size.width >= .5) {
+      return null;
+    }
+    final first = _first(spread);
+    final last = _last(spread);
+    if (first != last && _zoomed) {
+      final view = Rect.fromPoints(
+        _zoom.toScene(Offset.zero),
+        _zoom.toScene(widget.size.bottomRight(Offset.zero)),
+      );
+      bool visible(int page) =>
+          this._panelArt(page, widget.size, first, last, _rtl).overlaps(view);
+      final a = visible(first);
+      final b = visible(last);
+      if (!a && !b) return null;
+      if (!a) return (first: last, last: last);
+      if (!b) return (first: first, last: first);
+    }
+    return (first: first, last: last);
+  }
+
+  List<PopupMenuItem<Object>> _pageTools(AppStrings s) {
+    final pages = _toolPages;
+    if (pages == null) {
+      return [PopupMenuItem(enabled: false, child: Text(s.readingFlowPageText))];
+    }
+    return [
+      for (var page = pages.first; page <= pages.last; page++)
+        PopupMenuItem<Object>(
+          value: (
+            controller: _scroll,
+            mode: widget.mode,
+            focus: _location.value.page,
+            pages: pages,
+            page: page,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(s.readingFlowPageText),
+              Row(
+                children: [
+                  if (pages.first != pages.last)
+                    Icon(
+                      (page == pages.first) != _rtl
+                          ? Icons.arrow_left_rounded
+                          : Icons.arrow_right_rounded,
+                      textDirection: TextDirection.ltr,
+                    ),
+                  Flexible(
+                    child: Text(
+                      s.imageReaderPage(page + 1, _count),
+                      style: Theme.of(context).textTheme.labelMedium,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+    ];
+  }
+
+  Future<void> _openPageTool(_PageToolChoice choice) async {
+    final open = widget.onPageTool;
+    if (open == null || !widget.chrome || choice.controller != _scroll ||
+        choice.mode != widget.mode || choice.focus != _location.value.page ||
+        choice.pages != _toolPages || ModalRoute.isCurrentOf(context) != true) return;
+    _pageToolBusy = true;
+    try {
+      await open(choice.page);
+    } finally {
+      _pageToolBusy = false;
+    }
+  }
+
   Widget _pageActions(int page, String label, int first, int last) => LayoutBuilder(
     builder: (context, box) {
       final s = context.l10n;
@@ -1271,16 +1378,21 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
               onPressed: _toggleZoom,
               icon: Icon(_zoomed ? Icons.zoom_out_map_rounded : Icons.zoom_in_rounded),
             ),
-          PopupMenuButton<String>(
+          PopupMenuButton<Object>(
             // A menu opened on another spread must not focus a new pair.
             key: _paired ? ValueKey((controller, first, last)) : null,
-            tooltip: overflow
+            tooltip: overflow || widget.onPageTool != null
                 ? s.readerActions
                 : [s.imageReaderMode, modes[widget.mode]].whereType<String>().join(' · '),
             icon: overflow ? const Icon(Icons.more_vert_rounded)
                 : Icon(icon, semanticLabel: modes[widget.mode]),
             onSelected: (choice) {
               if (!mounted || pictures != widget.pictures || mode != widget.mode) return;
+              if (choice is _PageToolChoice) {
+                unawaited(_openPageTool(choice));
+                return;
+              }
+              if (choice is! String) return;
               switch (choice) {
                 case 'one-page':
                   _setSpread(false, _cover);
@@ -1316,6 +1428,10 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
               }
             },
             itemBuilder: (_) => [
+              if (widget.onPageTool != null) ...[
+                ..._pageTools(s),
+                const PopupMenuDivider(),
+              ],
               if (widget.followSource case final automatic?)
                 CheckedPopupMenuItem(
                   value: 'source',

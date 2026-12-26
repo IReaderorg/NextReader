@@ -230,4 +230,6 @@ extension ReadingFlowStrings on AppStrings {
     'readingFlow.noMoreHits',
     'No more matches. Use Previous to return to earlier results.',
   );
+  String get readingFlowPageText =>
+      _text('readingFlow.pageText', 'Read or translate page text');
 }
