@@ -95,9 +95,15 @@ class ReaderFontChoice extends StatelessWidget {
                 ? strings.deleteFont
                 : strings.readerFontReplace(replacement),
           ),
-          content: Text(
-            font.name,
-            textDirection: dialog.labelDirection(font.name),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(font.name, textDirection: dialog.labelDirection(font.name)),
+              Text(strings.pluginSize(strings.formatNumber(font.size))),
+              if (fonts.active?.digest == font.digest)
+                Text(strings.readingFlowActiveFont),
+            ],
           ),
           actions: [
             TextButton(
@@ -148,6 +154,7 @@ class ReaderFontChoice extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(strings.failedToLoadFont(face.name)),
+                if (!face.saved) Text(strings.pluginSize(strings.formatNumber(face.size))),
                 TextButton.icon(
                   onPressed: canPick ? () => _retry(context, face) : null,
                   icon: const Icon(Icons.refresh_rounded),
@@ -155,7 +162,16 @@ class ReaderFontChoice extends StatelessWidget {
                 ),
               ],
             )
-          : Text(face == null || face.saved ? _limits(context) : face.name),
+          : face == null || face.saved
+          ? Text(_limits(context))
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(face.name, textDirection: context.labelDirection(face.name)),
+                Text(strings.pluginSize(strings.formatNumber(face.size))),
+              ],
+            ),
       enabled: canPick,
       onTap: canPick ? () => _pick(context) : null,
       trailing: fonts.busy

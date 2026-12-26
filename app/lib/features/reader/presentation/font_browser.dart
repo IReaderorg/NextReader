@@ -61,6 +61,9 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
   (String, String)? _downloadingStyle;
   List<String> _scripts = const [];
   List<SavedFace> _saved = const [];
+  List<SavedFace> _ordered = const [];
+  int? _savedBytes;
+  bool _largest = false, _currentOnly = false;
   _Section _section = _Section.builtIn;
   String _catalogQuery = '';
   String _order = 'popular', _script = '', _category = '';
@@ -121,6 +124,7 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
     _search.clear();
     _savedSearch.clear();
     _lastStyle = _downloadingStyle = null;
+    _largest = _currentOnly = false;
     _setSaved(const []);
     _scripts = const [];
     _order = 'popular';
@@ -200,11 +204,36 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
     _savedRevision++;
     _saved = faces;
     _offline.clear();
+    // The catalog contains faces. Several styles can name the same file.
+    final sizes = <String, int>{};
+    var consistent = true;
     for (final face in faces) {
+      final font = face.font;
+      if (sizes.putIfAbsent(font.digest, () => font.size) != font.size) {
+        consistent = false;
+      }
       if (face.variant.isNotEmpty) {
         (_offline[face.family] ??= {})[face.variant] = face.font;
       }
     }
+    _savedBytes = consistent ? sizes.values.fold<int>(0, (a, b) => a + b) : null;
+    if (!sizes.containsKey(widget.fonts.active?.digest)) _currentOnly = false;
+    _orderSaved();
+  }
+
+  void _orderSaved() {
+    if (!_largest || _saved.length < 2) {
+      _ordered = _saved;
+      return;
+    }
+    // Sort only on a catalog or order change. Equal sizes keep their
+    // original order, and the specimen picker keeps its family style order.
+    final entries = _saved.indexed.toList()
+      ..sort((a, b) {
+        final size = b.$2.font.size.compareTo(a.$2.font.size);
+        return size == 0 ? a.$1.compareTo(b.$1) : size;
+      });
+    _ordered = [for (final entry in entries) entry.$2];
   }
 
   void _resetPages() {
@@ -695,11 +724,25 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
         row.family,
         textDirection: context.labelDirection(row.family),
       ),
-      subtitle: Text(
-        [_style(s, row.variant), if (active) s.readerFontExample].join(' · '),
-        style: active ? TextStyle(fontFamily: row.font.family) : null,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
+      subtitle: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(s.communityPair(
+            _style(s, row.variant),
+            s.pluginSize(s.formatNumber(row.font.size)),
+          )),
+          if (active) ...[
+            Text(s.readingFlowActiveFont),
+            Text(
+              s.readerFontExample,
+              textDirection: context.labelDirection(s.readerFontExample),
+              style: TextStyle(fontFamily: row.font.family),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ],
       ),
       onTap: enabled ? () => _apply(row.font) : null,
       trailing: IconButton(
@@ -794,9 +837,15 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
     final owner = _owner;
     final categories = _categories(s);
     final query = _savedSearch.text.trim().toLowerCase();
-    final saved = !mine || query.isEmpty
-        ? _saved
-        : _saved.where((face) {
+    final active = widget.fonts.active?.digest;
+    final hasCurrent = mine && active != null &&
+        _saved.any((face) => face.font.digest == active);
+    final currentOnly = hasCurrent && _currentOnly;
+    final saved = currentOnly
+        ? _saved.where((face) => face.font.digest == active).toList(growable: false)
+        : !mine || query.isEmpty
+        ? _ordered
+        : _ordered.where((face) {
             final family = face.family.toLowerCase();
             return family.contains(query) ||
                 face.font.name.toLowerCase().contains(query) ||
@@ -863,13 +912,47 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
                                   s.fontLimits,
                                   style: Theme.of(context).textTheme.bodySmall,
                                 ),
+                                if (!_loading && !_failed && !_busy && _saved.isNotEmpty &&
+                                    _savedBytes != null)
+                                  Text(
+                                    s.communityPair(s.fontMine, s.pluginSize(s.formatNumber(_savedBytes!))),
+                                    style: Theme.of(context).textTheme.labelLarge,
+                                  ),
                                 const Divider(),
                                 if (transfer != null) ...[
                                   Text(transfer.$1),
                                   Text(_style(s, transfer.$2)),
                                   const LoadingBar(),
                                 ],
-                                if (_saved.isNotEmpty || _savedSearch.text.isNotEmpty)
+                                if (_saved.length > 1 || currentOnly)
+                                  Wrap(
+                                    spacing: Space.sm,
+                                    runSpacing: Space.xs,
+                                    children: [
+                                      if (hasCurrent)
+                                        FilterChip(
+                                          label: Text(s.readingFlowActiveFont),
+                                          selected: currentOnly,
+                                          onSelected: (value) {
+                                            FocusScope.of(context).unfocus();
+                                            setState(() => _currentOnly = value);
+                                          },
+                                        ),
+                                      if (_saved.length > 1)
+                                        FilterChip(
+                                          label: Text(s.libraryCareDriveLargest),
+                                          selected: _largest,
+                                          onSelected: currentOnly ? null : (value) {
+                                            setState(() {
+                                              _largest = value;
+                                              _orderSaved();
+                                            });
+                                          },
+                                        ),
+                                    ],
+                                  ),
+                                if (!currentOnly &&
+                                    (_saved.isNotEmpty || _savedSearch.text.isNotEmpty))
                                   _searchBox(_savedSearch, mine: true),
                               ],
                             )
