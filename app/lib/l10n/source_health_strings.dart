@@ -1,6 +1,12 @@
 part of 'app_strings.dart';
 
 extension SourceHealthStrings on AppStrings {
+  String get sourceRoleExtractorOnly =>
+      _text('sourceHealth.extractorOnly', 'Extractor only');
+  String get sourceRoleWithExtractor =>
+      _text('sourceHealth.withExtractor', 'Source and extractor');
+  String get sourceRoleMetadataOnly =>
+      _text('sourceHealth.metadataOnly', 'Metadata only');
   String get sourceHealth =>
       _text('sourceHealth.title', 'Source health');
   String get sourceHealthHint =>
@@ -36,7 +42,7 @@ extension SourceHealthStrings on AppStrings {
   String get sourceHealthFiltered =>
       _text('sourceHealth.filtered', 'Filtered results');
   String get sourceHealthPlayback =>
-      _text('sourceHealth.playback', 'Playback');
+      _text('sourceHealth.playback', 'Open player');
   String get sourceHealthDiscovery =>
       _text('sourceHealth.discovery', 'Discovery');
   String get sourceHealthCatalog =>
@@ -45,4 +51,8 @@ extension SourceHealthStrings on AppStrings {
       _text('sourceHealth.images', 'Images');
   String sourceHealthStats(int v0, int v1, int v2) =>
       _text('sourceHealth.stats', 'Requests · {0}    Failures · {1}    Last response · {2} ms', [formatNumber(v0), formatNumber(v1), formatNumber(v2)]);
+  String get sourceHealthResolve =>
+      _text('sourceHealth.resolve', 'Media and page lookup');
+  String get sourceHealthStream =>
+      _text('sourceHealth.stream', 'Stream access');
 }

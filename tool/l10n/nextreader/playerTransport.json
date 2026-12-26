@@ -1,0 +1,44 @@
+{
+  "playerTransport.mute": {
+    "en": "Mute",
+    "es": "Silenciar",
+    "fa": "قطع صدا",
+    "ar": "كتم الصوت"
+  },
+  "playerTransport.unmute": {
+    "en": "Unmute",
+    "es": "Activar sonido",
+    "fa": "وصل صدا",
+    "ar": "إلغاء كتم الصوت"
+  },
+  "playerTransport.volume": {
+    "en": "Volume",
+    "es": "Volumen",
+    "fa": "بلندی صدا",
+    "ar": "مستوى الصوت"
+  },
+  "playerTransport.position": {
+    "en": "Playback position",
+    "es": "Posición de reproducción",
+    "fa": "موقعیت پخش",
+    "ar": "موضع التشغيل"
+  },
+  "playerTransport.fullscreen": {
+    "en": "Full screen",
+    "es": "Pantalla completa",
+    "fa": "تمام‌صفحه",
+    "ar": "ملء الشاشة"
+  },
+  "playerTransport.switch": {
+    "en": "Server and quality",
+    "es": "Servidor y calidad",
+    "fa": "سرور و کیفیت",
+    "ar": "الخادم والجودة"
+  },
+  "playerTransport.restartWarning": {
+    "en": "This stream does not support seeking. Switch and start from the beginning?",
+    "es": "Esta transmisión no permite desplazarse por el vídeo. ¿Cambiar y empezar desde el principio?",
+    "fa": "امکان جابه‌جایی در این پخش وجود ندارد. پخش جدید از ابتدا شروع شود؟",
+    "ar": "لا يدعم هذا البث تغيير موضع التشغيل. هل تريد التبديل والبدء من البداية؟"
+  }
+}

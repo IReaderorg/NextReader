@@ -9,6 +9,7 @@ import '../community/presentation/community_hub_page.dart';
 import '../community/presentation/feature_store_page.dart';
 import '../downloads/download_services.dart';
 import '../downloads/download_actions.dart';
+import '../downloads/domain/linked_library.dart' show RefreshDownloads;
 import '../downloads/presentation/download_delay.dart';
 import '../library/domain/library.dart';
 import '../library/presentation/backup_page.dart';
@@ -21,6 +22,7 @@ import '../statistics/reading_activity.dart';
 import '../storage/presentation/sync_backup_page.dart';
 import '../tracking/tracking.dart';
 import '../translation/translation.dart';
+import 'presentation/library_schedule_controls.dart';
 import 'presentation/preference_pages.dart';
 
 Future<void> showSettings(
@@ -41,26 +43,23 @@ Future<void> showSettings(
 );
 
 class _SettingEntry {
-  const _SettingEntry({
+  _SettingEntry({
     required this.icon,
     required this.title,
     this.subtitle,
-    this.keywords = '',
+    String keywords = '',
+    List<String> options = const [],
     required this.onTap,
-  });
+  }) : _terms = [title, subtitle ?? '', keywords, ...options].join(' ').toLowerCase();
 
   final IconData icon;
   final String title;
   final String? subtitle;
-  final String keywords;
+  final String _terms;
   final VoidCallback onTap;
 
-  bool matches(String query, String sectionTitle) {
-    if (query.isEmpty) return true;
-    final haystack = '$sectionTitle $title ${subtitle ?? ''} $keywords'
-        .toLowerCase();
-    return haystack.contains(query);
-  }
+  bool matches(List<String> terms, [String section = '']) =>
+      terms.every((word) => _terms.contains(word) || section.contains(word));
 }
 
 class _SettingSection {
@@ -95,37 +94,45 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   final TextEditingController _searchController = TextEditingController();
+  final _query = ValueNotifier<String>('');
+  final _results = ScrollController(keepScrollOffset: false);
   bool _searching = false;
-  String _query = '';
 
   @override
   void dispose() {
     _searchController.dispose();
+    _query.dispose();
+    _results.dispose();
     super.dispose();
   }
 
   void _toggleSearch() {
-    setState(() {
-      _searching = !_searching;
-      if (!_searching) {
-        _searchController.clear();
-        _query = '';
-      }
-    });
+    if (_searching) {
+      FocusScope.of(context).unfocus();
+      _clearSearch();
+    }
+    setState(() => _searching = !_searching);
   }
 
   void _clearSearch() {
-    setState(() {
-      _searchController.clear();
-      _query = '';
-    });
+    _searchController.clear();
+    _search('');
+  }
+
+  void _search(String text) {
+    final next = text.trim().toLowerCase();
+    if (next == _query.value) return;
+    if (_results.hasClients && _results.offset != 0) _results.jumpTo(0);
+    _query.value = next;
   }
 
   List<_SettingSection> _sections(BuildContext context) {
     final strings = context.l10n;
-    final activity = StatisticsScope.of(context);
+    final activity = context
+        .dependOnInheritedWidgetOfExactType<StatisticsScope>()
+        ?.activity;
     final downloads = context
-        .getInheritedWidgetOfExactType<DownloadScope>()
+        .dependOnInheritedWidgetOfExactType<DownloadScope>()
         ?.downloads;
 
     Future<void> openDownloads() async {
@@ -142,7 +149,13 @@ class _SettingsPageState extends State<SettingsPage> {
             icon: Icons.tune_rounded,
             title: strings.general,
             subtitle: strings.generalSummary,
-            keywords: 'language translation updater history library downloads performance',
+            keywords: 'language translation updater history confirm exit back',
+            options: [
+              strings.appLanguage,
+              strings.generalHistoryTab,
+              strings.generalUpdates,
+              strings.optionsConfirmExit,
+            ],
             onTap: () => showGeneralPreferences(
               context,
               widget.settings,
@@ -153,8 +166,28 @@ class _SettingsPageState extends State<SettingsPage> {
           _SettingEntry(
             icon: Icons.palette_outlined,
             title: strings.appearance,
-            subtitle: strings.communityPair(strings.theme, strings.appLanguage),
-            keywords: 'palette colors dark light oled sepia warm gold locale',
+            subtitle: strings.communityPair(strings.theme, strings.appearanceAppFont),
+            keywords: 'palette colors dark light oled sepia warm gold typeface hex',
+            options: [
+              if (widget.settings.systemAccents != null) strings.appearanceMaterialYou,
+              strings.optionsTrueBlack,
+              strings.appearanceCoverTheme,
+              strings.appearanceFollowReader,
+              strings.appearanceDarkThemes,
+              strings.appearanceLightThemes,
+              strings.appearanceCustomize,
+              strings.optionsAccentColor,
+              strings.optionsSecondaryColor,
+              strings.appearanceToolbar,
+              strings.optionsExportTheme,
+              strings.optionsSaveTheme,
+              strings.optionsBackupAllThemes,
+              strings.optionsImportTheme,
+              strings.optionsNovelInfo,
+              strings.optionsHideBackdrop,
+              strings.optionsUseFloatingReadButton,
+              strings.optionsRelativeTimestamps,
+            ],
             onTap: () => showAppearancePreferences(context, widget.settings),
           ),
           _SettingEntry(
@@ -162,6 +195,12 @@ class _SettingsPageState extends State<SettingsPage> {
             title: strings.optionsPerformance,
             subtitle: strings.optionsPerformanceHint,
             keywords: 'performance animations older devices thumbnail quality memory haptics loading',
+            options: [
+              strings.optionsMaxPerformance,
+              strings.optionsThumbnailQuality,
+              strings.optionsDisableHaptics,
+              strings.optionsDisableLoadingAnimations,
+            ],
             onTap: () => showPerformancePreferences(context, widget.settings),
           ),
         ],
@@ -179,6 +218,23 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             keywords:
                 'font size serif margins brightness keep screen on volume keys',
+            options: [
+              strings.fontSize,
+              strings.fontWeight,
+              if (widget.settings.fonts != null) strings.importFont,
+              strings.margins,
+              strings.customBrightness,
+              strings.readingMode,
+              strings.keepScreenOn,
+              strings.readerTextShadow,
+              strings.showScrollbar,
+              strings.reducedAnimations,
+              strings.autoScroll,
+              strings.selectableMode,
+              strings.readingBreakTitle,
+              strings.optionsPreloadNextChapter,
+              strings.optionsReadingSpeed,
+            ],
             onTap: () => showReaderPreferences(context, widget.settings),
           ),
           _SettingEntry(
@@ -208,7 +264,18 @@ class _SettingsPageState extends State<SettingsPage> {
             icon: Icons.library_books_outlined,
             title: strings.library,
             subtitle: strings.communityPair(strings.layout, strings.categories),
-            keywords: 'grid columns list collections smart rules tabs confirm exit back',
+            keywords: 'grid columns list collections smart rules tabs badges',
+            options: [
+              strings.shelfAutomatic,
+              strings.optionsLibraryFab,
+              strings.readerShowCharacterArt,
+              strings.readerOnlyUpdateOnFinding,
+              strings.optionsLastUpdateTime,
+              if (widget.library is RefreshDownloads) strings.optionsDownloadNew,
+              strings.similarSettings,
+              strings.badges,
+              if (LibraryScheduleControls.supported) strings.scheduleLibrary,
+            ],
             onTap: () => showLibraryPreferences(
               context,
               widget.settings,
@@ -372,6 +439,7 @@ class _SettingsPageState extends State<SettingsPage> {
             title: strings.securityPrivacy,
             subtitle: strings.storageHubPrivacyHint,
             keywords: 'lock pin biometric incognito adult 18+',
+            options: [strings.incognitoMode, strings.readingStatistics],
             onTap: () => showPrivacyPreferences(context, widget.settings),
           ),
           _SettingEntry(
@@ -392,117 +460,157 @@ class _SettingsPageState extends State<SettingsPage> {
               keywords: 'statistics streak goals quotes badges time',
               onTap: () => showReadingHub(context, repository: activity.clock),
             ),
+          if (widget.onDiagnostics case final open?)
+            _SettingEntry(
+              icon: Icons.monitor_heart_outlined,
+              title: strings.diagnosticsTitle,
+              subtitle: strings.storageHubDiagnosticsHint,
+              keywords: 'diagnostics report runtime health errors',
+              onTap: open,
+            ),
         ],
       ),
     ];
   }
 
+  Widget _body(List<_SettingSection> sections, String query) {
+    final s = context.l10n;
+    final terms = query.isEmpty ? const <String>[] : query.split(RegExp(r'\s+'));
+    final visible = <(_SettingSection, List<_SettingEntry>)>[];
+    for (final section in sections) {
+      final rows = terms.isEmpty
+          ? section.entries
+          : [for (final entry in section.entries) if (entry.matches(terms)) entry];
+      if (rows.isNotEmpty) visible.add((section, rows));
+    }
+    // A group label is a fallback. Searching for “Appearance” should not also
+    // return every sibling under Appearance & Theme.
+    if (visible.isEmpty) {
+      for (final section in sections) {
+        final title = section.title.toLowerCase();
+        final rows = [
+          for (final entry in section.entries)
+            if (entry.matches(terms, title)) entry,
+        ];
+        if (rows.isNotEmpty) visible.add((section, rows));
+      }
+    }
+    if (visible.isEmpty) {
+      return EmptyPanel(
+        icon: Icons.search_off_rounded,
+        title: s.noMatchingSettings,
+        message: s.settingsNoMatchHint,
+        action: FilledButton.tonal(
+          onPressed: _clearSearch,
+          child: Text(s.clearSearch),
+        ),
+      );
+    }
+    return ListView.separated(
+      key: PageStorageKey(('settings', _searching)),
+      controller: _searching ? _results : null,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, Space.xl),
+      itemCount: visible.length,
+      separatorBuilder: (_, _) => const SizedBox(height: Space.lg),
+      itemBuilder: (context, index) {
+        final (section, rows) = visible[index];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SectionHeader(section.title, icon: section.icon),
+            SettingsGroup(
+              children: [
+                for (final entry in rows)
+                  ActionTile(
+                    key: ValueKey(entry.title),
+                    icon: entry.icon,
+                    title: entry.title,
+                    subtitle: entry.subtitle,
+                    onTap: () {
+                      FocusScope.of(context).unfocus();
+                      entry.onTap();
+                    },
+                  ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
-    final term = _query.trim().toLowerCase();
-
-    return Scaffold(
-      appBar: AppBar(
-        leading: _searching
-            ? IconButton(
-                tooltip: strings.closeSearch,
-                icon: const Icon(Icons.arrow_back_rounded),
-                onPressed: _toggleSearch,
-              )
-            : null,
-        title: _searching
-            ? TextField(
-                controller: _searchController,
-                autofocus: true,
-                textInputAction: TextInputAction.search,
-                onChanged: (value) => setState(() => _query = value),
-                decoration: InputDecoration(
-                  hintText: strings.searchSettingsHint,
-                  border: InputBorder.none,
-                  isDense: true,
-                  suffixIcon: _query.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: strings.clear,
-                          icon: const Icon(Icons.clear_rounded),
-                          onPressed: _clearSearch,
-                        ),
-                ),
-              )
-            : Text(
-                strings.settings,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-        actions: [
-          if (!_searching)
-            IconButton(
-              tooltip: strings.searchSettings,
-              icon: const Icon(Icons.search_rounded),
-              onPressed: _toggleSearch,
-            ),
-        ],
-      ),
-      body: SafeArea(
-        top: false,
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: ListenableBuilder(
-              listenable: widget.settings,
-              builder: (context, _) {
-                final visibleSections =
-                    <(_SettingSection, List<_SettingEntry>)>[];
-                for (final section in _sections(context)) {
-                  final matching = [
-                    for (final entry in section.entries)
-                      if (entry.matches(term, section.title)) entry,
-                  ];
-                  if (matching.isNotEmpty) {
-                    visibleSections.add((section, matching));
-                  }
-                }
-
-                if (visibleSections.isEmpty) {
-                  return EmptyPanel(
-                    icon: Icons.search_off_rounded,
-                    title: strings.noMatchingSettings,
-                    message: strings.settingsNoMatchHint,
-                    action: FilledButton.tonal(
-                      onPressed: _clearSearch,
-                      child: Text(strings.clearSearch),
-                    ),
-                  );
-                }
-
-                return ListView(
-                  padding: const EdgeInsets.fromLTRB(
-                    Space.lg,
-                    Space.sm,
-                    Space.lg,
-                    Space.xl,
-                  ),
-                  children: [
-                    for (final (i, item) in visibleSections.indexed) ...[
-                      if (i > 0) const SizedBox(height: Space.lg),
-                      SectionHeader(item.$1.title, icon: item.$1.icon),
-                      SettingsGroup(
-                        children: [
-                          for (final entry in item.$2)
-                            ActionTile(
-                              icon: entry.icon,
-                              title: entry.title,
-                              subtitle: entry.subtitle,
-                              onTap: entry.onTap,
+    // The destinations depend on locale and installed services. Individual
+    // preference writes do not change this page's labels or actions.
+    final sections = _sections(context);
+    return PopScope<void>(
+      canPop: !_searching,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && _searching) _toggleSearch();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          toolbarHeight: (MediaQuery.textScalerOf(context).scale(18) * 1.6 + Space.lg)
+              .clamp(kToolbarHeight, 112.0)
+              .toDouble(),
+          leading: _searching
+              ? IconButton(
+                  tooltip: strings.closeSearch,
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  onPressed: _toggleSearch,
+                )
+              : null,
+          titleSpacing: _searching ? 0 : null,
+          title: _searching
+              ? TextField(
+                  controller: _searchController,
+                  autofocus: true,
+                  textInputAction: TextInputAction.search,
+                  onChanged: _search,
+                  onTapOutside: (_) => FocusScope.of(context).unfocus(),
+                  decoration: InputDecoration(
+                    hintText: strings.searchSettingsHint,
+                    border: InputBorder.none,
+                    isDense: true,
+                    suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: _searchController,
+                      builder: (context, value, _) => value.text.isEmpty
+                          ? const SizedBox.shrink()
+                          : IconButton(
+                              tooltip: strings.clearSearch,
+                              icon: const Icon(Icons.clear_rounded),
+                              onPressed: _clearSearch,
                             ),
-                        ],
-                      ),
-                    ],
-                  ],
-                );
-              },
+                    ),
+                  ),
+                )
+              : Text(
+                  strings.settings,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+          actions: [
+            if (!_searching)
+              IconButton(
+                tooltip: strings.searchSettings,
+                icon: const Icon(Icons.search_rounded),
+                onPressed: _toggleSearch,
+              ),
+          ],
+        ),
+        body: SafeArea(
+          top: false,
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: ValueListenableBuilder<String>(
+                valueListenable: _query,
+                builder: (_, query, _) => _body(sections, query),
+              ),
             ),
           ),
         ),

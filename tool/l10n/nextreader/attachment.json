@@ -1,4 +1,82 @@
 {
+  "attachment.publication": {
+    "en": "Book file",
+    "es": "Archivo de libro",
+    "fa": "فایل کتاب",
+    "ar": "ملف كتاب"
+  },
+  "attachment.reviewFile": {
+    "en": "Review file",
+    "es": "Revisar archivo",
+    "fa": "بررسی فایل",
+    "ar": "مراجعة الملف"
+  },
+  "attachment.saveToLibrary": {
+    "en": "Save to library",
+    "es": "Guardar en la biblioteca",
+    "fa": "ذخیره در کتابخانه",
+    "ar": "حفظ في المكتبة"
+  },
+  "attachment.libraryFormat": {
+    "en": "Library copy ({0})",
+    "es": "Copia en la biblioteca ({0})",
+    "fa": "نسخهٔ کتابخانه ({0})",
+    "ar": "نسخة المكتبة ({0})"
+  },
+  "attachment.independent": {
+    "en": "The local copy is separate from the source book and won’t receive its updates.",
+    "es": "La copia local es independiente del libro de la fuente y no recibirá sus actualizaciones.",
+    "fa": "نسخهٔ محلی از کتاب منبع جداست و به‌روزرسانی‌های آن را دریافت نمی‌کند.",
+    "ar": "النسخة المحلية مستقلة عن كتاب المصدر ولن تتلقى تحديثاته."
+  },
+  "attachment.pdfHint": {
+    "en": "Text only. PDF files can be up to 32 MiB.",
+    "es": "Solo texto. Los archivos PDF pueden ocupar hasta 32 MiB.",
+    "fa": "فقط متن ذخیره می‌شود. حداکثر حجم فایل PDF برابر ۳۲ مِبی‌بایت است.",
+    "ar": "يُحفظ النص فقط. الحد الأقصى لحجم ملف PDF هو ٣٢ ميبيبايت."
+  },
+  "attachment.illustratedHint": {
+    "en": "Supported illustrations are included. Files can be up to 32 MiB.",
+    "es": "Se conservan las ilustraciones compatibles. El límite es de 32 MiB por archivo.",
+    "fa": "تصاویر پشتیبانی‌شده هم ذخیره می‌شوند. حداکثر حجم هر فایل ۳۲ مِبی‌بایت است.",
+    "ar": "تُحفظ الصور المدعومة أيضًا. الحد الأقصى لحجم الملف هو ٣٢ ميبيبايت."
+  },
+  "attachment.textHint": {
+    "en": "Plain text up to 2 MiB.",
+    "es": "Texto sin formato de hasta 2 MiB.",
+    "fa": "متن ساده تا ۲ مِبی‌بایت.",
+    "ar": "نص عادي بحجم لا يتجاوز ٢ ميبيبايت."
+  },
+  "attachment.exportLimit": {
+    "en": "Exports are limited to 2 MiB.",
+    "es": "La exportación se limita a 2 MiB.",
+    "fa": "حداکثر حجم خروجی ۲ مِبی‌بایت است.",
+    "ar": "الحد الأقصى لحجم الملف المُصدّر هو ٢ ميبيبايت."
+  },
+  "attachment.saving": {
+    "en": "Saving to your library…",
+    "es": "Guardando en la biblioteca…",
+    "fa": "در حال ذخیره در کتابخانه…",
+    "ar": "جارٍ الحفظ في المكتبة…"
+  },
+  "attachment.libraryReady": {
+    "en": "Your local copy is ready in the library.",
+    "es": "La copia local ya está en la biblioteca.",
+    "fa": "نسخهٔ محلی در کتابخانه آماده است.",
+    "ar": "نسختك المحلية جاهزة في المكتبة."
+  },
+  "attachment.importFailed": {
+    "en": "Could not save this file to your library. Check the source and available storage.",
+    "es": "No se pudo guardar el archivo en la biblioteca. Comprueba la fuente y el espacio disponible.",
+    "fa": "فایل در کتابخانه ذخیره نشد. منبع و فضای خالی دستگاه را بررسی کنید.",
+    "ar": "تعذر حفظ الملف في مكتبتك. تحقّق من المصدر ومساحة التخزين المتاحة."
+  },
+  "attachment.importLimit": {
+    "en": "This file exceeds the import limit for its format.",
+    "es": "Este archivo supera el límite de importación de su formato.",
+    "fa": "حجم این فایل از حد مجاز برای وارد کردن این قالب بیشتر است.",
+    "ar": "يتجاوز هذا الملف حد الاستيراد المسموح به لتنسيقه."
+  },
   "attachment.limit": {
     "en": "This file exceeds the 2 MiB export limit.",
     "es": "Este archivo supera el límite de exportación de 2 MiB.",
@@ -6,16 +84,16 @@
     "ar": "يتجاوز هذا الملف الحد الأقصى للتصدير وهو ٢ ميبيبايت."
   },
   "attachment.browse": {
-    "en": "Export source files",
-    "es": "Exportar archivos de la fuente",
-    "fa": "خروجی گرفتن از فایل‌های منبع",
-    "ar": "تصدير ملفات المصدر"
+    "en": "Source files",
+    "es": "Archivos de la fuente",
+    "fa": "فایل‌های منبع",
+    "ar": "ملفات المصدر"
   },
   "attachment.intro": {
-    "en": "Choose a file to review. Each export is limited to 2 MiB.",
-    "es": "Elige un archivo para revisarlo. Cada exportación se limita a 2 MiB.",
-    "fa": "یک فایل را برای بررسی انتخاب کنید. حجم هر خروجی حداکثر ۲ مِبی‌بایت است.",
-    "ar": "اختر ملفًا لمراجعته. الحد الأقصى لكل ملف مُصدّر هو ٢ ميبيبايت."
+    "en": "Select a file to review its format, size and source.",
+    "es": "Elige un archivo para revisar su formato, tamaño y fuente.",
+    "fa": "برای بررسی قالب، حجم و منبع، فایلی را انتخاب کنید.",
+    "ar": "اختر ملفًا لمراجعة تنسيقه وحجمه ومصدره."
   },
   "attachment.truncated": {
     "en": "Only some of the available files are shown.",
@@ -96,10 +174,10 @@
     "ar": "هل تسمح بإرسال طلبات إلى المواقع التالية للحصول على هذا الملف؟"
   },
   "attachment.local": {
-    "en": "This export uses local data and requires no network requests.",
-    "es": "Esta exportación usa datos locales y no necesita conectarse a la red.",
-    "fa": "این خروجی از داده‌های محلی استفاده می‌کند و نیازی به درخواست شبکه ندارد.",
-    "ar": "يعتمد هذا التصدير على البيانات المحلية ولا يتطلب طلبات عبر الشبكة."
+    "en": "This file is available without a network request.",
+    "es": "Este archivo está disponible sin conexión.",
+    "fa": "این فایل بدون اتصال به اینترنت در دسترس است.",
+    "ar": "هذا الملف متاح دون اتصال بالشبكة."
   },
   "attachment.extractor": {
     "en": "This file also uses the following installed extractor.",
@@ -124,5 +202,29 @@
     "es": "El acceso al archivo ha cambiado. Vuelve a abrir el libro y elige de nuevo el archivo.",
     "fa": "دسترسی به فایل تغییر کرده است. کتاب را دوباره باز کنید و فایل را انتخاب کنید.",
     "ar": "تغيّر الوصول إلى الملف. أعد فتح الكتاب واختر الملف من جديد."
+  },
+  "attachment.imageChapter": {
+    "en": "Image chapter",
+    "es": "Capítulo de imágenes",
+    "fa": "فصل تصویری",
+    "ar": "فصل مصوّر"
+  },
+  "attachment.mixedChapter": {
+    "en": "Illustrated chapter with text",
+    "es": "Capítulo ilustrado con texto",
+    "fa": "فصل دارای تصویر و متن",
+    "ar": "فصل مصوّر مع نص"
+  },
+  "attachment.extractors": {
+    "en": "Installed extractors used by this file",
+    "es": "Extractores instalados que utiliza este archivo",
+    "fa": "استخراج‌گرهای نصب‌شده برای این فایل",
+    "ar": "أدوات الاستخراج المثبتة التي يستخدمها هذا الملف"
+  },
+  "attachment.pageHint": {
+    "en": "Save every page in order. The chapter must fit within 48 MiB of image downloads and 48 MiB of saved content. An interrupted download won’t add a partial copy.",
+    "es": "Guarda todas las páginas en orden. El capítulo admite hasta 48 MiB de imágenes descargadas y 48 MiB de contenido guardado. Si se interrumpe la descarga, no se guardará una copia parcial.",
+    "fa": "همهٔ صفحه‌ها به‌ترتیب ذخیره می‌شوند. حداکثر حجم دریافت تصویرها و محتوای ذخیره‌شده هرکدام ۴۸ مگابایت است. اگر دریافت متوقف شود، نسخهٔ ناقص اضافه نمی‌شود.",
+    "ar": "احفظ كل الصفحات بالترتيب. الحد الأقصى لتنزيل الصور 48 MiB وللمحتوى المحفوظ 48 MiB. لن تُضاف نسخة ناقصة إذا انقطع التنزيل."
   }
 }

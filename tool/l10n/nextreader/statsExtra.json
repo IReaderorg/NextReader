@@ -262,5 +262,11 @@
     "es": "«{0}»",
     "fa": "«{0}»",
     "ar": "«{0}»"
+  },
+  "statsExtra.statsQuoteTooLong": {
+    "en": "Shorten this field to {0} characters or fewer.",
+    "es": "Acorta este campo a {0} caracteres o menos.",
+    "fa": "متن این کادر را به {0} نویسه یا کمتر کاهش دهید.",
+    "ar": "اختصر هذا الحقل إلى {0} حرفًا كحد أقصى."
   }
 }

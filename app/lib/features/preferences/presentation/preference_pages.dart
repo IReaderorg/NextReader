@@ -31,6 +31,7 @@ Future<void> openPreferencePage(
   ReadingPreferences settings, {
   required String Function(AppStrings) title,
   required List<Widget> Function(BuildContext) content,
+  Record Function()? observe,
 }) => Navigator.of(context).push<void>(
   MaterialPageRoute(
     builder: (context) => Scaffold(
@@ -47,17 +48,10 @@ Future<void> openPreferencePage(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
-            child: ListenableBuilder(
-              listenable: settings,
-              builder: (context, _) => ListView(
-                padding: const EdgeInsets.fromLTRB(
-                  Space.lg,
-                  Space.sm,
-                  Space.lg,
-                  Space.xl,
-                ),
-                children: content(context),
-              ),
+            child: _PreferenceRows(
+              settings: settings,
+              content: content,
+              observe: observe,
             ),
           ),
         ),
@@ -66,6 +60,65 @@ Future<void> openPreferencePage(
   ),
 );
 
+/// Preference pages can stay on the stack behind another page or picker.
+/// A route becoming current rebuilds with the latest settings automatically.
+class _PreferenceRows extends StatefulWidget {
+  const _PreferenceRows({
+    required this.settings,
+    required this.content,
+    required this.observe,
+  });
+  final ReadingPreferences settings;
+  final List<Widget> Function(BuildContext) content;
+  final Record Function()? observe;
+
+  @override
+  State<_PreferenceRows> createState() => _PreferenceRowsState();
+}
+
+class _PreferenceRowsState extends State<_PreferenceRows> {
+  ModalRoute<dynamic>? _route;
+  Record? _selection;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.settings.addListener(_changed);
+  }
+
+  @override
+  void didUpdateWidget(_PreferenceRows oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.settings == oldWidget.settings) return;
+    oldWidget.settings.removeListener(_changed);
+    widget.settings.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    widget.settings.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    if (_route?.isCurrent == false) return;
+    final next = widget.observe?.call();
+    if (next != null && next == _selection) return;
+    setState(() => _selection = next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _route = ModalRoute.of(context);
+    _selection = widget.observe?.call();
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(Space.lg, Space.sm, Space.lg, Space.xl),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      children: widget.content(context),
+    );
+  }
+}
+
 Future<void> showAppearancePreferences(
   BuildContext context,
   ReadingPreferences settings,
@@ -73,6 +126,23 @@ Future<void> showAppearancePreferences(
   context,
   settings,
   title: (s) => s.appearance,
+  observe: () => (
+    settings.palette,
+    settings.pluginThemeKey,
+    settings.systemAccents,
+    settings.materialYou,
+    settings.trueBlackMode,
+    settings.coverTheme,
+    settings.appTypeface,
+    settings.fonts?.active,
+    settings.serif,
+    settings.customPrimaryColor,
+    settings.customSecondaryColor,
+    settings.customToolbarColor,
+    settings.hideNovelBackdrop,
+    settings.novelInfoFab,
+    settings.relativeTime,
+  ),
   content: (context) {
     final strings = context.l10n;
     return [
@@ -110,121 +180,60 @@ Future<void> showAppearancePreferences(
                     () => settings.update(coverTheme: v),
                   ),
           ),
+          _AppFontTile(settings: settings),
         ],
       ),
-      const Divider(),
-      _heading(context, strings.appearanceFontCustomization),
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        title: Text(strings.appearanceAppFont),
-        subtitle: Text(strings.appearanceFontHint),
-        trailing: PopupMenuButton<AppTypeface>(
-          tooltip: strings.appearanceAppFont,
-          initialValue: settings.appTypeface,
-          itemBuilder: (_) => [
-            for (final face in AppTypeface.values)
-              PopupMenuItem(
-                key: ValueKey('app-font-${face.name}'),
-                value: face,
-                child: Text(
-                  face == AppTypeface.reader
-                      ? strings.appearanceFollowReader
-                      : settings.appFontFamily(face),
-                  style: TextStyle(fontFamily: settings.appFontFamily(face)),
-                ),
-              ),
-          ],
-          onSelected: (face) =>
-              savePreference(context, () => settings.update(appTypeface: face)),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              minHeight: Space.target,
-              maxWidth: MediaQuery.sizeOf(context).width * .38,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: Text(
-                    settings.appTypeface == AppTypeface.reader
-                        ? settings.fonts?.active?.name ??
-                              strings.appearanceFollowReader
-                        : settings.appFontFamily(settings.appTypeface),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                const Icon(Icons.arrow_drop_down_rounded),
-              ],
-            ),
-          ),
-        ),
-      ),
-      const Divider(),
+      const SizedBox(height: Space.lg),
       _FilterableAppearanceChoices(settings: settings),
       const Divider(),
       _heading(context, strings.appearanceCustomize),
-      _AccentRow(
-        key: const Key('appearance-primary-color'),
-        title: strings.optionsAccentColor,
-        inherited: Theme.of(context).colorScheme.primary,
-        selected: settings.customPrimaryColor,
-        onSelect: (color) => savePreference(
-          context,
-          () => color == null
-              ? settings.update(clearCustomPrimary: true)
-              : settings.update(customPrimaryColor: color),
-        ),
-      ),
-      _AccentRow(
-        key: const Key('appearance-secondary-color'),
-        title: strings.optionsSecondaryColor,
-        inherited: Theme.of(context).colorScheme.secondary,
-        selected: settings.customSecondaryColor,
-        onSelect: (color) => savePreference(
-          context,
-          () => color == null
-              ? settings.update(clearCustomSecondary: true)
-              : settings.update(customSecondaryColor: color),
-        ),
-      ),
-      _AccentRow(
-        key: const Key('appearance-toolbar-color'),
-        title: strings.appearanceToolbar,
-        inherited:
-            Theme.of(context).appBarTheme.backgroundColor ??
-            Theme.of(context).colorScheme.surface,
-        selected: settings.customToolbarColor,
-        onSelect: (color) => savePreference(
-          context,
-          () => color == null
-              ? settings.update(clearCustomToolbar: true)
-              : settings.update(customToolbarColor: color),
-        ),
-      ),
-      const Divider(),
-      SectionHeader(strings.optionsThemeManagement),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-        child: _ThemeManagementActions(settings: settings),
-      ),
-      const SizedBox(height: Space.lg),
       SettingsGroup(
         children: [
-          ActionTile(
-            icon: Icons.language_rounded,
-            title: strings.appLanguage,
-            subtitle: strings.languageName(settings.languageTag),
-            onTap: () => showLanguagePicker(
+          _AccentRow(
+            key: const Key('appearance-primary-color'),
+            title: strings.optionsAccentColor,
+            inherited: Theme.of(context).colorScheme.primary,
+            selected: settings.customPrimaryColor,
+            onSelect: (color) => savePreference(
               context,
-              selected: settings.languageTag,
-              onSelected: (tag) => savePreference(
-                context,
-                () => settings.update(languageTag: tag),
-              ),
+              () => color == null
+                  ? settings.update(clearCustomPrimary: true)
+                  : settings.update(customPrimaryColor: color),
+            ),
+          ),
+          _AccentRow(
+            key: const Key('appearance-secondary-color'),
+            title: strings.optionsSecondaryColor,
+            inherited: Theme.of(context).colorScheme.secondary,
+            selected: settings.customSecondaryColor,
+            onSelect: (color) => savePreference(
+              context,
+              () => color == null
+                  ? settings.update(clearCustomSecondary: true)
+                  : settings.update(customSecondaryColor: color),
+            ),
+          ),
+          _AccentRow(
+            key: const Key('appearance-toolbar-color'),
+            title: strings.appearanceToolbar,
+            inherited:
+                Theme.of(context).appBarTheme.backgroundColor ??
+                Theme.of(context).colorScheme.surface,
+            selected: settings.customToolbarColor,
+            onSelect: (color) => savePreference(
+              context,
+              () => color == null
+                  ? settings.update(clearCustomToolbar: true)
+                  : settings.update(customToolbarColor: color),
             ),
           ),
         ],
+      ),
+      const Divider(),
+      SectionHeader(strings.optionsThemeManagement),
+      ListenableBuilder(
+        listenable: settings,
+        builder: (_, _) => _ThemeManagementActions(settings: settings),
       ),
       const SizedBox(height: Space.lg),
       SectionHeader(strings.optionsNovelInfo),
@@ -250,28 +259,16 @@ Future<void> showAppearancePreferences(
       ),
       const SizedBox(height: Space.lg),
       SectionHeader(strings.optionsRelativeTimestamps),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-        child: SegmentedButton<RelativeTimeMode>(
-          segments: [
-            ButtonSegment(
-              value: RelativeTimeMode.off,
-              label: Text(strings.optionsRelativeTimeOff),
-            ),
-            ButtonSegment(
-              value: RelativeTimeMode.short,
-              label: Text(strings.optionsRelativeTimeShort),
-            ),
-            ButtonSegment(
-              value: RelativeTimeMode.long,
-              label: Text(strings.optionsRelativeTimeLong),
-            ),
-          ],
-          selected: {settings.relativeTime},
-          onSelectionChanged: (selection) => savePreference(
-            context,
-            () => settings.update(relativeTime: selection.first),
-          ),
+      _PreferenceSegments<RelativeTimeMode>(
+        selected: settings.relativeTime,
+        options: {
+          RelativeTimeMode.off: strings.optionsRelativeTimeOff,
+          RelativeTimeMode.short: strings.optionsRelativeTimeShort,
+          RelativeTimeMode.long: strings.optionsRelativeTimeLong,
+        },
+        onChanged: (choice) => savePreference(
+          context,
+          () => settings.update(relativeTime: choice),
         ),
       ),
     ];
@@ -294,9 +291,8 @@ List<Widget> _libraryDefaults(
   BuildContext context,
   ReadingPreferences settings,
   LibraryRepository library,
-  VoidCallback onChanged, {
-  required bool sections,
-}) {
+  VoidCallback onChanged,
+) {
   final shelf = ShelfView.decode(settings.shelfView);
   final strings = context.l10n;
   return [
@@ -329,8 +325,6 @@ List<Widget> _libraryDefaults(
         () => settings.update(showCharacterArtInDetails: v),
       ),
     ),
-    if (sections)
-      _heading(context, strings.sourceHubSearchAll, Icons.search_rounded),
     SwitchListTile.adaptive(
       secondary: const Icon(Icons.search_rounded),
       title: Text(strings.readerOnlyUpdateOnFinding),
@@ -348,8 +342,6 @@ List<Widget> _libraryDefaults(
       onChanged: (v) =>
           savePreference(context, () => settings.update(showLastUpdateTime: v)),
     ),
-    if (sections && library is RefreshDownloads)
-      _heading(context, strings.generalAutoDownload, Icons.download_rounded),
     if (library is RefreshDownloads)
       SwitchListTile.adaptive(
         secondary: const Icon(Icons.download_for_offline_outlined),
@@ -401,6 +393,11 @@ Future<void> showGeneralPreferences(
   context,
   settings,
   title: (s) => s.general,
+  observe: () => (
+    settings.languageTag,
+    settings.showHistoryTab,
+    settings.confirmExit,
+  ),
   content: (context) {
     final s = context.l10n;
     final pacing = context
@@ -439,23 +436,34 @@ Future<void> showGeneralPreferences(
             savePreference(context, () => settings.update(showHistoryTab: v)),
       ),
       _confirmExit(context, settings),
-      _heading(context, s.library, Icons.library_books_outlined),
-      ..._libraryDefaults(
-        context,
-        settings,
-        library,
-        onChanged,
-        sections: true,
-      ),
       _heading(context, s.generalInterface, Icons.tune_rounded),
-      ..._performanceRows(context, settings),
-      _heading(
-        context,
-        s.communityPair(s.community, s.leaderboard),
-        Icons.groups_outlined,
+      SettingsGroup(
+        children: [
+          ActionTile(
+            icon: Icons.library_books_outlined,
+            title: s.library,
+            subtitle: s.communityPair(s.layout, s.categories),
+            onTap: () => showLibraryPreferences(
+              context,
+              settings,
+              library,
+              onChanged,
+            ),
+          ),
+          ActionTile(
+            icon: Icons.speed_rounded,
+            title: s.optionsPerformance,
+            subtitle: s.optionsPerformanceHint,
+            onTap: () => showPerformancePreferences(context, settings),
+          ),
+          ActionTile(
+            icon: Icons.leaderboard_outlined,
+            title: s.leaderboard,
+            subtitle: s.leaderboardRefreshHint,
+            onTap: () => showLeaderboardPreferences(context, settings),
+          ),
+        ],
       ),
-      LeaderboardRefreshTile(settings: settings, donations: false),
-      LeaderboardRefreshTile(settings: settings, donations: true),
       if (pacing != null) ...[
         _heading(context, s.downloads, Icons.download_rounded),
         ActionTile(
@@ -476,6 +484,13 @@ Future<void> showPerformancePreferences(
   context,
   settings,
   title: (s) => s.optionsPerformance,
+  observe: () => (
+    settings.maxPerformanceMode,
+    settings.effectiveThumbnailQuality,
+    settings.hapticsDisabled,
+    settings.staticLoading,
+    settings.reduceMotion,
+  ),
   content: (context) => _performanceRows(context, settings),
 );
 
@@ -502,43 +517,34 @@ List<Widget> _performanceRows(
       onChanged: (v) =>
           savePreference(context, () => settings.update(maxPerformanceMode: v)),
     ),
-    ListTile(
-      title: Text(s.optionsThumbnailQuality),
-      subtitle: Text(s.optionsThumbnailQualityHint),
+    PopupMenuButton<ThumbnailQuality>(
+      initialValue: settings.effectiveThumbnailQuality,
       enabled: !forced,
-      trailing: PopupMenuButton<ThumbnailQuality>(
-        initialValue: settings.effectiveThumbnailQuality,
-        enabled: !forced,
-        tooltip: s.optionsThumbnailQuality,
-        itemBuilder: (_) => [
-          for (final quality in ThumbnailQuality.values)
-            PopupMenuItem(value: quality, child: Text(qualityLabel(quality))),
-        ],
-        onSelected: (v) =>
-            savePreference(context, () => settings.update(thumbnailQuality: v)),
-        child: Container(
-          constraints: BoxConstraints(
-            maxWidth: MediaQuery.sizeOf(context).width * .34,
+      tooltip: s.optionsThumbnailQuality,
+      itemBuilder: (_) => [
+        for (final quality in ThumbnailQuality.values)
+          CheckedPopupMenuItem(
+            value: quality,
+            checked: settings.effectiveThumbnailQuality == quality,
+            child: Text(qualityLabel(quality)),
           ),
-          padding: const EdgeInsets.all(Space.sm),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surfaceContainerHighest,
-            borderRadius: Space.control,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: Text(
-                  qualityLabel(settings.effectiveThumbnailQuality),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const Icon(Icons.arrow_drop_down_rounded),
-            ],
-          ),
+      ],
+      onSelected: (value) {
+        if (settings.maxPerformanceMode || settings.thumbnailQuality == value) return;
+        savePreference(context, () => settings.update(thumbnailQuality: value));
+      },
+      child: ListTile(
+        leading: const Icon(Icons.photo_outlined),
+        title: Text(s.optionsThumbnailQuality),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(qualityLabel(settings.effectiveThumbnailQuality)),
+            Text(s.optionsThumbnailQualityHint),
+          ],
         ),
+        enabled: !forced,
+        trailing: const Icon(Icons.arrow_drop_down_rounded),
       ),
     ),
     SwitchListTile.adaptive(
@@ -717,20 +723,13 @@ Future<void> showLibraryPreferences(
               if (context.mounted) onChanged();
             },
           ),
-          ..._libraryDefaults(
-            context,
-            settings,
-            library,
-            onChanged,
-            sections: false,
-          ),
+          ..._libraryDefaults(context, settings, library, onChanged),
           ActionTile(
             icon: Icons.manage_search_rounded,
             title: strings.similarSettings,
             subtitle: strings.similarLocalHint,
             onTap: () => showSimilarPreferences(context, settings),
           ),
-          _confirmExit(context, settings),
         ],
       ),
     ];
@@ -917,9 +916,12 @@ const _accentPresets = <int>[
   0xFF006A6A,
 ];
 
+final _hexDigits = RegExp(r'^[0-9a-fA-F]{6}$');
+
 int? _parseHexColor(String input) {
-  final trimmed = input.trim().replaceFirst('#', '');
-  if (!RegExp(r'^[0-9a-fA-F]{6}$').hasMatch(trimmed)) return null;
+  final raw = input.trim();
+  final trimmed = raw.startsWith('#') ? raw.substring(1) : raw;
+  if (!_hexDigits.hasMatch(trimmed)) return null;
   final rgb = int.tryParse(trimmed, radix: 16);
   if (rgb == null) return null;
   return 0xFF000000 | rgb;
@@ -927,6 +929,195 @@ int? _parseHexColor(String input) {
 
 String _formatHexColor(int color) =>
     '#${(color & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
+
+class _AppFontTile extends StatelessWidget {
+  const _AppFontTile({required this.settings});
+  final ReadingPreferences settings;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final current = settings.appTypeface;
+    return ActionTile(
+      icon: Icons.text_fields_rounded,
+      title: s.appearanceAppFont,
+      subtitle: current == AppTypeface.reader
+          ? s.communityPair(
+              s.appearanceFollowReader,
+              settings.fonts?.active?.name ?? settings.appFontFamily(current),
+            )
+          : settings.appFontFamily(current),
+      onTap: () async {
+        final chosen = await sheet<AppTypeface>(
+          context,
+          _AppFontPicker(settings: settings),
+        );
+        if (!context.mounted || chosen == null || chosen == settings.appTypeface) {
+          return;
+        }
+        await savePreference(context, () => settings.update(appTypeface: chosen));
+      },
+    );
+  }
+}
+
+/// Only preview faces already available in the renderer. Following the
+/// reader is a live choice, separate from selecting or importing a reader font.
+class _AppFontPicker extends StatefulWidget {
+  const _AppFontPicker({required this.settings});
+  final ReadingPreferences settings;
+  @override
+  State<_AppFontPicker> createState() => _AppFontPickerState();
+}
+
+class _AppFontPickerState extends State<_AppFontPicker> {
+  final _search = TextEditingController();
+  bool _preview = true;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final theme = Theme.of(context);
+    final settings = widget.settings;
+    final query = _search.text.trim().toLowerCase();
+    String name(AppTypeface face) => face == AppTypeface.reader
+        ? s.communityPair(
+            s.appearanceFollowReader,
+            settings.fonts?.active?.name ?? settings.appFontFamily(face),
+          )
+        : settings.appFontFamily(face);
+    final faces = [
+      for (final face in AppTypeface.values)
+        if (name(face).toLowerCase().contains(query)) face,
+    ];
+    return ListView(
+      padding: Space.sheet,
+      shrinkWrap: true,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text(s.appearanceAppFont, style: theme.textTheme.titleLarge)),
+            IconButton(
+              tooltip: s.fontPreview,
+              isSelected: _preview,
+              icon: const Icon(Icons.visibility_off_outlined),
+              selectedIcon: const Icon(Icons.visibility_outlined),
+              onPressed: () => setState(() => _preview = !_preview),
+            ),
+            const CloseButton(),
+          ],
+        ),
+        Text(s.appearanceFontHint, style: theme.textTheme.bodyMedium),
+        const SizedBox(height: Space.md),
+        TextField(
+          controller: _search,
+          onTapOutside: (_) => FocusScope.of(context).unfocus(),
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
+            hintText: s.readerFontHint,
+            prefixIcon: const Icon(Icons.search_rounded),
+            suffixIcon: _search.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: s.clearSearch,
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => setState(_search.clear),
+                  ),
+          ),
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: Space.sm),
+        if (faces.isEmpty)
+          Text(s.noMatchesFound)
+        else
+          RadioGroup<AppTypeface>(
+            groupValue: settings.appTypeface,
+            onChanged: (face) {
+              if (face != null) Navigator.pop(context, face);
+            },
+            child: Column(
+              children: [
+                for (final face in faces)
+                  RadioListTile<AppTypeface>(
+                    key: ValueKey('app-font-${face.name}'),
+                    value: face,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(name(face)),
+                    subtitle: !_preview
+                        ? null
+                        : Text(
+                            s.readerFontExample,
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              fontFamily: settings.appFontFamily(face),
+                              fontFamilyFallback: ReaderDesign.proseFallback,
+                            ),
+                          ),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _PreferenceSegments<T> extends StatelessWidget {
+  const _PreferenceSegments({
+    this.groupKey,
+    required this.options,
+    required this.selected,
+    required this.onChanged,
+  });
+  final Key? groupKey;
+  final Map<T, String> options;
+  final T selected;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.textScalerOf(context).scale(14);
+    return LayoutBuilder(
+      builder: (context, box) {
+        if (box.maxWidth < size * 21 ||
+            options.values.any((label) => label.length > 10)) {
+          return Wrap(
+            key: groupKey,
+            spacing: Space.sm,
+            runSpacing: Space.xs,
+            children: [
+              for (final item in options.entries)
+                ChoiceChip(
+                  label: Text(item.value),
+                  selected: selected == item.key,
+                  onSelected: (active) {
+                    if (active) onChanged(item.key);
+                  },
+                ),
+            ],
+          );
+        }
+        return SegmentedButton<T>(
+          key: groupKey,
+          segments: [
+            for (final item in options.entries)
+              ButtonSegment<T>(value: item.key, label: Text(item.value)),
+          ],
+          selected: {selected},
+          onSelectionChanged: (choices) {
+            if (choices.first != selected) onChanged(choices.first);
+          },
+        );
+      },
+    );
+  }
+}
 
 class _FilterableAppearanceChoices extends StatefulWidget {
   const _FilterableAppearanceChoices({required this.settings});
@@ -946,26 +1137,34 @@ class _FilterableAppearanceChoicesState
   Widget build(BuildContext context) {
     final s = context.l10n;
     final settings = widget.settings;
+    final active = settings.pluginThemeKey == null
+        ? null
+        : PluginScope.enabledOf(context)
+            .where((plugin) =>
+                plugin.selectionKey == settings.pluginThemeKey &&
+                plugin.light != null && plugin.dark != null)
+            .firstOrNull;
     Future<void> choose(Palette value) => settings.update(palette: value);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SegmentedButton<Brightness?>(
-          key: const Key('appearance-theme-filter'),
-          segments: [
-            ButtonSegment(value: null, label: Text(s.optionsThemeFilterAll)),
-            ButtonSegment(
-              value: Brightness.light,
-              label: Text(s.optionsThemeFilterLight),
-            ),
-            ButtonSegment(
-              value: Brightness.dark,
-              label: Text(s.optionsThemeFilterDark),
-            ),
-          ],
-          selected: {_filter},
-          onSelectionChanged: (selection) =>
-              setState(() => _filter = selection.first),
+        Semantics(
+          header: true,
+          child: Text(
+            s.readerOptionValue(s.theme, active?.name ?? paletteLabel(context, settings.palette)),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
+        const SizedBox(height: Space.sm),
+        _PreferenceSegments<Brightness?>(
+          groupKey: const Key('appearance-theme-filter'),
+          selected: _filter,
+          options: {
+            null: s.optionsThemeFilterAll,
+            Brightness.light: s.optionsThemeFilterLight,
+            Brightness.dark: s.optionsThemeFilterDark,
+          },
+          onChanged: (value) => setState(() => _filter = value),
         ),
         const SizedBox(height: Space.sm),
         for (final brightness in Brightness.values.reversed)
@@ -1006,6 +1205,8 @@ class _PaletteCarousel extends StatelessWidget {
     final theme = Theme.of(context);
     final dark = brightness == Brightness.dark;
     final platform = MediaQuery.platformBrightnessOf(context);
+    final fontSize = MediaQuery.textScalerOf(context).scale(14);
+    final tileWidth = (fontSize * 8).clamp(120.0, 192.0).toDouble();
     final palettes = Palette.reference
         .where((choice) => ReaderDesign.isDark(choice, platform) == dark)
         .toList(growable: false);
@@ -1013,21 +1214,33 @@ class _PaletteCarousel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: Space.lg),
-        Text(
-          dark ? s.appearanceDarkThemes : s.appearanceLightThemes,
-          style: theme.textTheme.headlineSmall,
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: Space.sm,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                dark ? s.appearanceDarkThemes : s.appearanceLightThemes,
+                style: theme.textTheme.titleSmall,
+              ),
+            ),
+            Text(
+              s.appearanceThemeCount(palettes.length),
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
         ),
         const SizedBox(height: Space.sm),
-        Text(s.appearanceThemeCount(palettes.length)),
-        const SizedBox(height: Space.md),
         SizedBox(
-          height: 224 + MediaQuery.textScalerOf(context).scale(14) * 3,
-          child: ListView.separated(
+          height: 172 + fontSize * 3,
+          child: ListView.builder(
             key: PageStorageKey(brightness),
             primary: false,
             scrollDirection: Axis.horizontal,
             itemCount: palettes.length,
-            separatorBuilder: (_, _) => const SizedBox(width: Space.md),
+            itemExtent: tileWidth + Space.md,
             itemBuilder: (context, index) {
               final choice = palettes[index];
               final name = paletteLabel(context, choice);
@@ -1042,8 +1255,8 @@ class _PaletteCarousel extends StatelessWidget {
                   borderRadius: Space.control,
                   onTap: () => savePreference(context, () => onChanged(choice)),
                   child: ExcludeSemantics(
-                    child: SizedBox(
-                      width: 122,
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.only(end: Space.md),
                       child: Column(
                         children: [
                           _ThemePhone(
@@ -1090,121 +1303,99 @@ class _ThemePhone extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final ink = dark ? Colors.white : Colors.black;
-    final onPrimary =
-        ThemeData.estimateBrightnessForColor(primary) == Brightness.dark
+    final onPrimary = ThemeData.estimateBrightnessForColor(primary) == Brightness.dark
         ? Colors.white
         : Colors.black;
-    final corners = BorderRadius.circular(4);
-    Widget block(double width, double height, double opacity) => Container(
+    final colors = theme.colorScheme;
+    Widget line(double width) => Container(
+      height: 5,
       width: width,
-      height: height,
       decoration: BoxDecoration(
-        color: ink.withValues(alpha: opacity),
-        borderRadius: BorderRadius.circular(1.5),
+        color: ink.withValues(alpha: .48),
+        borderRadius: BorderRadius.circular(4),
       ),
     );
+    // The accessible name and scaled label live outside the decorative sample.
     return MediaQuery.withNoTextScaling(
       child: Container(
-        height: 220,
+        height: 166,
+        padding: const EdgeInsets.all(Space.sm),
         decoration: BoxDecoration(
           color: surface,
+          borderRadius: Space.control,
           border: Border.all(
-            color: selected
-                ? Theme.of(context).colorScheme.primary
-                : Colors.black,
-            width: 3,
+            color: selected ? colors.primary : colors.outlineVariant,
+            width: selected ? 3 : 1,
           ),
-          borderRadius: BorderRadius.circular(16),
         ),
         child: Column(
           children: [
-            Container(
-              height: 24,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: Colors.black,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: selected
-                  ? const Icon(
-                      Icons.check_rounded,
-                      color: Colors.white,
-                      size: 18,
-                    )
-                  : null,
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              child: Row(
-                children: [
-                  Text(
-                    MaterialLocalizations.of(context).formatTimeOfDay(
-                      const TimeOfDay(hour: 9, minute: 41),
-                      alwaysUse24HourFormat: true,
-                    ),
-                    style: TextStyle(color: ink, fontSize: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    context.l10n.library,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(color: ink),
                   ),
-                  const Spacer(),
-                  Icon(Icons.signal_cellular_alt, color: ink, size: 11),
-                  Icon(Icons.wifi, color: ink, size: 11),
-                  Icon(Icons.battery_full, color: ink, size: 11),
-                ],
-              ),
+                ),
+                const SizedBox(width: Space.xs),
+                Icon(Icons.search_rounded, color: ink, size: 15),
+              ],
             ),
-            Container(
-              height: 32,
-              margin: const EdgeInsets.symmetric(horizontal: 12),
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              decoration: BoxDecoration(color: primary, borderRadius: corners),
-              child: Row(
-                children: [
-                  Icon(Icons.menu, color: onPrimary, size: 14),
-                  Expanded(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        context.l10n.library,
-                        style: TextStyle(fontSize: 11, color: onPrimary),
+            const SizedBox(height: Space.sm),
+            for (final width in const [44.0, 34.0])
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: Space.xs),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: primary.withValues(alpha: .24),
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: Center(
+                            child: Icon(Icons.menu_book_rounded, size: 16, color: primary),
+                          ),
+                        ),
                       ),
+                      const SizedBox(width: Space.sm),
+                      SizedBox(
+                        width: 52,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [line(width), const SizedBox(height: Space.xs), line(24)],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            const SizedBox(height: Space.xs),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Icon(Icons.collections_bookmark_outlined, size: 16, color: ink),
+                Icon(Icons.history_rounded, size: 16, color: ink),
+                DecoratedBox(
+                  decoration: BoxDecoration(color: primary, shape: BoxShape.circle),
+                  child: Padding(
+                    padding: const EdgeInsets.all(Space.xs),
+                    child: Icon(
+                      selected ? Icons.check_rounded : Icons.add_rounded,
+                      size: 18,
+                      color: onPrimary,
                     ),
                   ),
-                  Icon(Icons.search, color: onPrimary, size: 14),
-                ],
-              ),
+                ),
+              ],
             ),
-            for (final height in const [48.0, 22.0])
-              Container(
-                height: height,
-                margin: const EdgeInsetsDirectional.only(
-                  top: 8,
-                  start: 12,
-                  end: 12,
-                ),
-                clipBehavior: Clip.hardEdge,
-                decoration: BoxDecoration(
-                  color: ink.withValues(alpha: .12),
-                  borderRadius: corners,
-                ),
-                child: Row(
-                  children: [
-                    Container(width: 32, color: primary.withValues(alpha: .30)),
-                    const SizedBox(width: 8),
-                    Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        block(36, 8, .70),
-                        const SizedBox(height: 4),
-                        block(25, 6, .45),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            const Spacer(),
-            if (dark) block(double.infinity, 4, .25),
-            const SizedBox(height: 12),
           ],
         ),
       ),
@@ -1228,114 +1419,61 @@ class _AccentRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = selected ?? inherited.toARGB32();
-    return Card.filled(
-      child: ListTile(
-        title: Text(title),
-        subtitle: Text(_formatHexColor(color)),
-        trailing: CircleAvatar(
-          backgroundColor: Theme.of(context).colorScheme.outline,
-          child: CircleAvatar(radius: 18, backgroundColor: Color(color)),
-        ),
-        onTap: () => sheet<void>(
+    return ListTile(
+      title: Text(title),
+      subtitle: Text(_formatHexColor(color), textDirection: TextDirection.ltr),
+      trailing: _ColorDot(color, diameter: 36),
+      onTap: () async {
+        // A dismissed sheet returns null. A selected default returns a record
+        // with a null color so Back never resets a previously chosen accent.
+        final result = await sheet<({int? color})>(
           context,
-          Padding(
-            padding: Space.sheet,
-            child: SingleChildScrollView(
-              child: _ColorPalettePicker(
-                selected: selected,
-                onSelect: (value) {
-                  Navigator.pop(context);
-                  onSelect(value);
-                },
-              ),
-            ),
-          ),
-        ),
-      ),
+          _ColorPalettePicker(title: title, selected: selected, initial: color),
+        );
+        if (context.mounted && result != null && result.color != selected) {
+          onSelect(result.color);
+        }
+      },
     );
   }
 }
 
-class _ColorPalettePicker extends StatelessWidget {
-  const _ColorPalettePicker({required this.selected, required this.onSelect});
-
-  final int? selected;
-  final ValueChanged<int?> onSelect;
-
-  Future<void> _showHexDialog(BuildContext context) async {
-    final chosen = await showDialog<int>(
-      context: context,
-      builder: (_) => _HexColorDialog(initialColor: selected),
-    );
-    if (chosen != null && context.mounted) {
-      onSelect(chosen);
-    }
-  }
+class _ColorDot extends StatelessWidget {
+  const _ColorDot(this.color, {this.diameter = 18});
+  final int color;
+  final double diameter;
 
   @override
-  Widget build(BuildContext context) {
-    final s = context.l10n;
-    final outline = Theme.of(context).colorScheme.outlineVariant;
-    Widget dot(int color) => Container(
-      width: 18,
-      height: 18,
-      decoration: BoxDecoration(
-        color: Color(color),
-        shape: BoxShape.circle,
-        border: Border.all(color: outline),
-      ),
-    );
-    return Wrap(
-      spacing: Space.sm,
-      runSpacing: Space.sm,
-      children: [
-        ChoiceChip(
-          label: Text(s.optionsAccentDefault),
-          selected: selected == null,
-          onSelected: (on) {
-            if (on) onSelect(null);
-          },
-        ),
-        for (final color in _accentPresets)
-          ChoiceChip(
-            avatar: dot(color),
-            label: Text(_formatHexColor(color)),
-            selected: selected == color,
-            onSelected: (on) {
-              if (on) onSelect(color);
-            },
-          ),
-        ActionChip(
-          avatar: selected != null && !_accentPresets.contains(selected)
-              ? dot(selected!)
-              : const Icon(Icons.colorize_rounded, size: 16),
-          label: Text(
-            selected != null && !_accentPresets.contains(selected)
-                ? _formatHexColor(selected!)
-                : s.optionsAccentCustomHex,
-          ),
-          onPressed: () => _showHexDialog(context),
-        ),
-      ],
-    );
-  }
-}
-
-class _HexColorDialog extends StatefulWidget {
-  const _HexColorDialog({required this.initialColor});
-  final int? initialColor;
-
-  @override
-  State<_HexColorDialog> createState() => _HexColorDialogState();
-}
-
-class _HexColorDialogState extends State<_HexColorDialog> {
-  late final _controller = TextEditingController(
-    text: widget.initialColor == null
-        ? ''
-        : _formatHexColor(widget.initialColor!),
+  Widget build(BuildContext context) => Container(
+    width: diameter,
+    height: diameter,
+    decoration: BoxDecoration(
+      color: Color(color),
+      shape: BoxShape.circle,
+      border: Border.all(color: Theme.of(context).colorScheme.outline),
+    ),
   );
-  String? _errorText;
+}
+
+class _ColorPalettePicker extends StatefulWidget {
+  const _ColorPalettePicker({
+    required this.title,
+    required this.selected,
+    required this.initial,
+  });
+  final String title;
+  final int? selected;
+  final int initial;
+
+  @override
+  State<_ColorPalettePicker> createState() => _ColorPalettePickerState();
+}
+
+class _ColorPalettePickerState extends State<_ColorPalettePicker> {
+  late final _controller = TextEditingController(
+    text: _formatHexColor(widget.initial),
+  );
+  bool _invalid = false;
 
   @override
   void dispose() {
@@ -1343,38 +1481,94 @@ class _HexColorDialogState extends State<_HexColorDialog> {
     super.dispose();
   }
 
-  void _submit() {
-    final parsed = _parseHexColor(_controller.text);
-    if (parsed == null) {
-      setState(() => _errorText = context.l10n.optionsAccentHexInvalid);
-      return;
+  void _choose(int? color) {
+    if (ModalRoute.isCurrentOf(context) == true) {
+      Navigator.pop<({int? color})>(context, (color: color));
     }
-    Navigator.pop(context, parsed);
+  }
+
+  void _submit() {
+    final color = _parseHexColor(_controller.text);
+    if (color == null) {
+      setState(() => _invalid = true);
+    } else {
+      _choose(color);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
-    return AlertDialog(
-      title: Text(s.optionsAccentCustomHex),
-      content: TextField(
-        controller: _controller,
-        autofocus: true,
-        textDirection: TextDirection.ltr,
-        decoration: InputDecoration(
-          hintText: s.optionsAccentHexHint,
-          errorText: _errorText,
-          errorMaxLines: 2,
-        ),
-        onSubmitted: (_) => _submit(),
+    return SingleChildScrollView(
+      padding: Space.sheet,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(widget.title, style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: Space.md),
+          Wrap(
+            spacing: Space.sm,
+            runSpacing: Space.xs,
+            children: [
+              ChoiceChip(
+                label: Text(s.optionsAccentDefault),
+                selected: widget.selected == null,
+                onSelected: (_) => _choose(null),
+              ),
+              for (final color in _accentPresets)
+                ChoiceChip(
+                  avatar: _ColorDot(color),
+                  label: Text(_formatHexColor(color), textDirection: TextDirection.ltr),
+                  selected: widget.selected == color,
+                  onSelected: (_) => _choose(color),
+                ),
+            ],
+          ),
+          const SizedBox(height: Space.md),
+          TextField(
+            controller: _controller,
+            textDirection: TextDirection.ltr,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: InputDecoration(
+              labelText: s.optionsAccentCustomHex,
+              hintText: s.optionsAccentHexHint,
+              errorText: _invalid ? s.optionsAccentHexInvalid : null,
+              errorMaxLines: 5,
+              suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _controller,
+                builder: (_, input, _) {
+                  final color = _parseHexColor(input.text);
+                  return Center(
+                    widthFactor: 1,
+                    heightFactor: 1,
+                    child: color == null
+                        ? const Icon(Icons.colorize_rounded)
+                        : _ColorDot(color, diameter: 24),
+                  );
+                },
+              ),
+            ),
+            onChanged: (_) {
+              if (_invalid) setState(() => _invalid = false);
+            },
+            onSubmitted: (_) => _submit(),
+          ),
+          const SizedBox(height: Space.lg),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: Space.sm,
+            children: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(s.cancel),
+              ),
+              FilledButton(onPressed: _submit, child: Text(s.apply)),
+            ],
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(s.cancel),
-        ),
-        FilledButton(onPressed: _submit, child: Text(s.apply)),
-      ],
     );
   }
 }
@@ -1446,14 +1640,34 @@ class _ThemeManagementActions extends StatelessWidget {
                       border: Border.all(color: outline),
                     ),
                   ),
-                  label: Text(theme.name),
-                  onPressed: () async {
+                  tooltip: theme.name,
+                  label: Text(
+                    theme.name,
+                    textDirection: context.labelDirection(theme.name),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  onPressed: () => savePreference(context, () async {
                     await settings.applySavedTheme(theme);
                     if (context.mounted) {
-                      notify(context, s.optionsThemeApplied(theme.name));
+                      notify(context, context.l10n.optionsThemeApplied(theme.name));
                     }
+                  }),
+                  deleteButtonTooltipMessage: s.deleteCustomTheme,
+                  onDeleted: () async {
+                    final remove = await confirmReaderAction(
+                      context,
+                      s.deleteCustomTheme,
+                      theme.name,
+                      action: s.delete,
+                    );
+                    if (!context.mounted || !remove ||
+                        !settings.savedThemes.contains(theme)) return;
+                    await savePreference(context, () async {
+                      await settings.deleteSavedTheme(theme.name);
+                      if (context.mounted) notify(context, context.l10n.themeWasDeleted);
+                    });
                   },
-                  onDeleted: () => settings.deleteSavedTheme(theme.name),
                 ),
             ],
           ),
@@ -1511,6 +1725,7 @@ class _SaveThemeDialog extends StatefulWidget {
 class _SaveThemeDialogState extends State<_SaveThemeDialog> {
   final _controller = TextEditingController();
   bool _saving = false;
+  bool _failed = false;
 
   @override
   void dispose() {
@@ -1520,14 +1735,29 @@ class _SaveThemeDialogState extends State<_SaveThemeDialog> {
 
   Future<void> _submit() async {
     final name = _controller.text.trim();
-    if (name.isEmpty || _saving) return;
-    setState(() => _saving = true);
-    final ok = await widget.settings.saveCurrentTheme(name);
+    if (_saving) return;
+    if (name.isEmpty) {
+      setState(() => _failed = true);
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _failed = false;
+    });
+    bool ok;
+    try {
+      ok = await widget.settings.saveCurrentTheme(name);
+    } on Object {
+      ok = false;
+    }
     if (!mounted) return;
-    if (ok) {
+    if (ok && ModalRoute.isCurrentOf(context) == true) {
       Navigator.pop(context, name);
     } else {
-      setState(() => _saving = false);
+      setState(() {
+        _saving = false;
+        _failed = !ok;
+      });
     }
   }
 
@@ -1535,12 +1765,21 @@ class _SaveThemeDialogState extends State<_SaveThemeDialog> {
   Widget build(BuildContext context) {
     final s = context.l10n;
     return AlertDialog(
+      scrollable: true,
       title: Text(s.optionsSaveTheme),
       content: TextField(
         controller: _controller,
         autofocus: true,
+        enabled: !_saving,
         maxLength: 48,
-        decoration: InputDecoration(hintText: s.optionsSaveThemeHint),
+        decoration: InputDecoration(
+          hintText: s.optionsSaveThemeHint,
+          errorText: _failed ? s.appearanceSaveFailed : null,
+          errorMaxLines: 6,
+        ),
+        onChanged: (_) {
+          if (_failed) setState(() => _failed = false);
+        },
         onSubmitted: (_) => _submit(),
       ),
       actions: [
@@ -1579,14 +1818,25 @@ class _ImportThemeDialogState extends State<_ImportThemeDialog> {
       _saving = true;
       _errorText = null;
     });
-    final ok = await widget.settings.importThemeJson(_controller.text);
+    bool ok;
+    var failed = false;
+    try {
+      ok = await widget.settings.importThemeJson(_controller.text);
+    } on Object {
+      ok = false;
+      failed = true;
+    }
     if (!mounted) return;
-    if (ok) {
+    if (ok && ModalRoute.isCurrentOf(context) == true) {
       Navigator.pop(context, true);
     } else {
       setState(() {
         _saving = false;
-        _errorText = context.l10n.optionsThemeInvalid;
+        _errorText = ok
+            ? null
+            : failed
+            ? context.l10n.appearanceImportFailed
+            : context.l10n.optionsThemeInvalid;
       });
     }
   }
@@ -1595,17 +1845,24 @@ class _ImportThemeDialogState extends State<_ImportThemeDialog> {
   Widget build(BuildContext context) {
     final s = context.l10n;
     return AlertDialog(
+      scrollable: true,
       title: Text(s.optionsImportTheme),
       content: TextField(
         controller: _controller,
+        enabled: !_saving,
+        autocorrect: false,
+        enableSuggestions: false,
         minLines: 3,
         maxLines: 6,
         textDirection: TextDirection.ltr,
         decoration: InputDecoration(
           hintText: s.optionsImportThemeHint,
           errorText: _errorText,
-          errorMaxLines: 2,
+          errorMaxLines: 6,
         ),
+        onChanged: (_) {
+          if (_errorText != null) setState(() => _errorText = null);
+        },
       ),
       actions: [
         TextButton(

@@ -221,15 +221,17 @@ class _BadgesSection extends StatelessWidget {
           ],
           if (pending.length > 3)
             ExpansionTile(
+              key: const PageStorageKey('reading-locked-badges'),
               tilePadding: EdgeInsets.zero,
               title: Text(strings.insightLocked),
               children: [cards(pending.skip(3))],
             ),
           if (bonus.isNotEmpty)
             ExpansionTile(
+              key: const PageStorageKey('reading-extra-badges'),
               tilePadding: EdgeInsets.zero,
               title: Text(strings.statsExtra),
-              trailing: Text(
+              subtitle: Text(
                 strings.insightBadgeCount(
                   bonus.where((b) => b.unlocked).length,
                   bonus.length,
@@ -435,7 +437,9 @@ class _ReadingMixCard extends StatelessWidget {
             current: visual,
             target: 100,
             color: colors.primary,
-            track: colors.tertiary,
+            track: visual == 0 && listening == 0
+                ? colors.outlineVariant
+                : colors.tertiary,
             height: Space.md,
           ),
           const SizedBox(height: Space.md),

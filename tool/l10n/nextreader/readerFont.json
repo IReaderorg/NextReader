@@ -154,5 +154,11 @@
     "es": "Favoritas",
     "fa": "برگزیده‌ها",
     "ar": "المفضلة"
+  },
+  "readerFont.cancelUnavailable": {
+    "en": "Could not stop the download. It may still finish.",
+    "es": "No se pudo detener la descarga. Es posible que finalice.",
+    "fa": "توقف دانلود ممکن نشد. ممکن است دانلود کامل شود.",
+    "ar": "تعذّر إيقاف التنزيل. قد يكتمل رغم ذلك."
   }
 }

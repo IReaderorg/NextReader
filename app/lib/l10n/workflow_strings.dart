@@ -118,6 +118,8 @@ extension WorkflowStrings on AppStrings {
   );
   String get migrationReview =>
       _text('workflow.migrationReview', 'Review chapters');
+  String legacySourceSuggestion(String name) =>
+      _text('workflow.legacySourceSuggestion', 'Review the original IReader link with {0}', [name]);
   String get migrationFind => _text('workflow.migrationFind', 'Find book');
   String get migrationUndo => _text('workflow.migrationUndo', 'Undo migration');
   String get migrationNoSources => _text(
@@ -322,4 +324,12 @@ extension WorkflowStrings on AppStrings {
     'workflow.setupSaveFailed',
     'Could not save your setup. Please try again.',
   );
+  String get workflowFilterTooLong =>
+      _text('workflow.filterTooLong', 'Shorten this filter to 256 bytes or less.');
+  String get workflowUpdateSelectionLimit =>
+      _text('workflow.updateSelectionLimit', 'Select up to 5,000 chapters at once.');
+  String get workflowUpdateReviewRequired =>
+      _text('workflow.updateReviewRequired', 'Update the server and refresh the chapter list before editing this selection.');
+  String get workflowUpdateSelectionChanged =>
+      _text('workflow.updateSelectionChanged', 'Some chapters changed. Review the refreshed list and select them again.');
 }

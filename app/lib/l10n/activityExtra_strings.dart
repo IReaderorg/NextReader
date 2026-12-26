@@ -40,4 +40,28 @@ extension ActivityExtraStrings on AppStrings {
   );
   String get activityTooMany =>
       _text('activityExtra.tooMany', 'Select up to 5,000 entries');
+  String get activitySearchUpdates =>
+      _text('activityExtra.activitySearchUpdates', 'Search updates');
+  String get activityNoUpdateMatches =>
+      _text('activityExtra.activityNoUpdateMatches', 'No matching updates');
+  String get activitySearchUpdatesHint =>
+      _text('activityExtra.activitySearchUpdatesHint', 'Try a different book or chapter title.');
+  String get activityDateRange =>
+      _text('activityExtra.activityDateRange', 'Choose dates');
+  String activityDateSpan(String v0, String v1) =>
+      _text('activityExtra.activityDateSpan', '{0} – {1}', [v0, v1]);
+  String get activityShorterSearch =>
+      _text('activityExtra.activityShorterSearch', 'Use a shorter search term.');
+  String get activityClearAllFiltered =>
+      _text('activityExtra.activityClearAllFiltered', 'Clear the entire reading history, including visits outside these dates? Your reading progress will stay intact.');
+  String get activityBackToTop =>
+      _text('activityExtra.activityBackToTop', 'Back to top');
+  String activityReviewedHistory(String v0) =>
+      _text('activityExtra.activityReviewedHistory', 'Clear your entire reading history? This includes all visits outside any selected dates. Entries to remove: {0}. Reading progress and notes will stay intact.', [v0]);
+  String activityReviewedUpdates(String v0) =>
+      _text('activityExtra.activityReviewedUpdates', 'Clear the Updates list across all categories? Entries to clear: {0}. Books, downloads and reading progress will stay intact.', [v0]);
+  String get activityClearStale =>
+      _text('activityExtra.activityClearStale', 'The list changed. Nothing was cleared. Review the new entries and try again.');
+  String get activityClearUpgrade =>
+      _text('activityExtra.activityClearUpgrade', 'Update the reader server to preview and clear this list.');
 }

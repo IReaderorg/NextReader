@@ -36,6 +36,10 @@ extension ReaderExtraStrings on AppStrings {
       _text('readerExtra.loadMoreSources', 'Load more across all sources');
   String readerSourceCount(String name, int count) =>
       _text('readerExtra.sourceCount', '{0} ({1})', [name, count]);
+  String readerSpacingPixels(String amount) =>
+      _text('readerExtra.spacingPixels', '{0} px', [amount]);
+  String get readerScrollbarDrag =>
+      _text('readerExtra.scrollbarDrag', 'Scrollbar dragging');
   String get readerContentPadding =>
       _text('readerExtra.contentPadding', 'Content padding');
   String get readerContentTop =>

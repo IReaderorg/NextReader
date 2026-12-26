@@ -1,0 +1,56 @@
+{
+  "offlineCaption.download": {
+    "en": "Save subtitles offline",
+    "es": "Guardar subtítulos sin conexión",
+    "fa": "ذخیرهٔ آفلاین زیرنویس",
+    "ar": "حفظ الترجمة بلا اتصال"
+  },
+  "offlineCaption.replace": {
+    "en": "Replace saved subtitles",
+    "es": "Sustituir subtítulos guardados",
+    "fa": "جایگزینی زیرنویس ذخیره‌شده",
+    "ar": "استبدال الترجمة المحفوظة"
+  },
+  "offlineCaption.track": {
+    "en": "Track {0}",
+    "es": "Pista {0}",
+    "fa": "ترک {0}",
+    "ar": "المسار {0}"
+  },
+  "offlineCaption.consent": {
+    "en": "Download “{0}” subtitles from {1} for “{2}”? The site will receive your IP address.",
+    "es": "¿Descargar los subtítulos «{0}» de {1} para «{2}»? El sitio recibirá tu dirección IP.",
+    "fa": "زیرنویس «{0}» برای «{2}» از {1} دانلود شود؟ این سایت نشانی IP شما را دریافت می‌کند.",
+    "ar": "هل تريد تنزيل ترجمة «{0}» من {1} لملف «{2}»؟ سيحصل الموقع على عنوان IP الخاص بك."
+  },
+  "offlineCaption.replaceConsent": {
+    "en": "Replace “{0}” with “{1}” subtitles from {2} for “{3}”? The site will receive your IP address. Only one subtitle track is kept offline.",
+    "es": "¿Sustituir «{0}» por los subtítulos «{1}» de {2} para «{3}»? El sitio recibirá tu dirección IP. Solo se guarda una pista de subtítulos sin conexión.",
+    "fa": "برای «{3}» زیرنویس «{0}» با «{1}» از {2} جایگزین شود؟ این سایت نشانی IP شما را دریافت می‌کند. فقط یک زیرنویس آفلاین نگه داشته می‌شود.",
+    "ar": "هل تريد استبدال «{0}» بترجمة «{1}» من {2} لملف «{3}»؟ سيحصل الموقع على عنوان IP الخاص بك. يمكنك حفظ مسار ترجمة واحد فقط بلا اتصال."
+  },
+  "offlineCaption.timelineConsent": {
+    "en": "Download this selection from {0}? It will use device storage and include available timeline markers and the timed transcript. You can save a subtitle track separately.",
+    "es": "¿Descargar esta selección de {0}? Ocupará espacio en el dispositivo e incluirá los marcadores y la transcripción sincronizada disponibles. Puedes guardar una pista de subtítulos por separado.",
+    "fa": "این مورد از {0} دانلود شود؟ فایل به همراه نشانه‌های زمانی و متن زمان‌بندی‌شدهٔ موجود در فضای دستگاه ذخیره می‌شود. می‌توانید یک زیرنویس را جداگانه ذخیره کنید.",
+    "ar": "هل تريد تنزيل هذا الملف من {0}؟ سيشغل مساحة على الجهاز ويشمل العلامات الزمنية والنص المتزامن إن توفرا. يمكنك حفظ مسار ترجمة منفصل."
+  },
+  "offlineCaption.timeline": {
+    "en": "Timeline saved",
+    "es": "Cronología guardada",
+    "fa": "خط زمانی ذخیره شده است",
+    "ar": "تم حفظ الخط الزمني"
+  },
+  "offlineCaption.saved": {
+    "en": "Saved “{0}” subtitles for offline playback.",
+    "es": "Se han guardado los subtítulos «{0}» para reproducirlos sin conexión.",
+    "fa": "زیرنویس «{0}» برای پخش آفلاین ذخیره شد.",
+    "ar": "تم حفظ ترجمة «{0}» للتشغيل بلا اتصال."
+  },
+  "offlineCaption.failed": {
+    "en": "Could not save subtitles. Try again or choose another track.",
+    "es": "No se han podido guardar los subtítulos. Vuelve a intentarlo o elige otra pista.",
+    "fa": "زیرنویس ذخیره نشد. دوباره تلاش کنید یا زیرنویس دیگری را انتخاب کنید.",
+    "ar": "تعذّر حفظ الترجمة. أعد المحاولة أو اختر مسارًا آخر."
+  }
+}

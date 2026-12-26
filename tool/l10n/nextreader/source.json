@@ -1,4 +1,16 @@
 {
+  "source.timeout": {
+    "en": "The source took too long to respond. Check your connection and try again.",
+    "es": "La fuente tardó demasiado en responder. Comprueba tu conexión e inténtalo de nuevo.",
+    "fa": "پاسخ منبع بیش از حد طول کشید. اتصال خود را بررسی و دوباره تلاش کنید.",
+    "ar": "استغرق المصدر وقتًا طويلًا للرد. تحقّق من اتصالك وحاول مجددًا."
+  },
+  "source.limit": {
+    "en": "This request exceeds the source limits. Try a smaller selection or another source.",
+    "es": "La solicitud supera los límites de la fuente. Selecciona menos elementos o prueba con otra fuente.",
+    "fa": "این درخواست از محدودیت‌های منبع فراتر می‌رود. موارد کمتری انتخاب کنید یا منبع دیگری را امتحان کنید.",
+    "ar": "يتجاوز هذا الطلب حدود المصدر. اختر عددًا أقل من العناصر أو جرّب مصدرًا آخر."
+  },
   "source.authentication": {
     "en": "Sign in on the source website to access this content.",
     "es": "Inicia sesión en el sitio de la fuente para acceder al contenido.",
@@ -220,5 +232,17 @@
     "es": "Permite flujos breves de eventos anónimos al usar esta fuente.",
     "fa": "هنگام استفاده از این منبع، دریافت کوتاه‌مدت و ناشناس رویدادها را مجاز می‌کند.",
     "ar": "السماح بتدفقات قصيرة ومجهولة لأحداث الموقع أثناء استخدام هذا المصدر."
+  },
+  "source.accessSockets": {
+    "en": "Receive WebSocket messages",
+    "es": "Recibir mensajes de WebSocket",
+    "fa": "دریافت پیام‌های وب‌سوکت",
+    "ar": "تلقّي رسائل WebSocket"
+  },
+  "source.accessSocketsHint": {
+    "en": "Allow anonymous, read-only connections for up to five seconds while you use this source.",
+    "es": "Permitir conexiones anónimas de solo lectura de hasta cinco segundos mientras usas esta fuente.",
+    "fa": "هنگام استفاده از این منبع، اتصال ناشناس و فقط خواندنی تا پنج ثانیه مجاز باشد.",
+    "ar": "السماح باتصالات مجهولة للقراءة فقط لمدة تصل إلى خمس ثوانٍ أثناء استخدام هذا المصدر."
   }
 }

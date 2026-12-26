@@ -241,4 +241,88 @@ extension VideoStrings on AppStrings {
       _text('video.loadPreview', 'Load preview');
   String get videoPreviewPosition =>
       _text('video.previewPosition', 'Preview position');
+  String get videoHistoryClear =>
+      _text('video.historyClear', 'Clear playback positions');
+  String get videoHistoryExplain =>
+      _text('video.historyExplain', 'Start all episodes from the beginning next time. Your downloads and reading progress will stay intact.');
+  String get videoHistoryCleared =>
+      _text('video.historyCleared', 'Playback positions cleared.');
+  String get videoHistoryIssue =>
+      _text('video.historyIssue', 'Playback positions are unavailable.');
+  String get videoOtherCaptions =>
+      _text('video.otherCaptions', 'Other subtitles');
+  String videoCaptionConsent(String v0, String v1) =>
+      _text('video.captionConsent', 'Load “{0}” from the following sites? They will receive your IP address.\n\n{1}', [v0, v1]);
+  String videoTranslatePartial(String v0) =>
+      _text('video.translatePartial', 'Translation stopped at {0}%. Finished lines are still visible. Retry with the same settings to resume.', [v0]);
+  String get videoTranslateLimit =>
+      _text('video.translateLimit', 'This translation reached the memory limit. The remaining lines use the original subtitles.');
+  String get videoFollowCue =>
+      _text('video.followCue', 'Follow current line');
+  String get videoJumpToCue =>
+      _text('video.jumpToCue', 'Jump to current line');
+  String get videoShowMarkers =>
+      _text('video.showMarkers', 'Show chapters');
+  String get videoAllSeasons =>
+      _text('video.allSeasons', 'All seasons');
+  String get videoFindEpisode =>
+      _text('video.findEpisode', 'Episode title or number');
+  String get videoFindProgramme =>
+      _text('video.findProgramme', 'Programme or channel');
+  String get offlineMediaSearch =>
+      _text('video.offlineMediaSearch', 'Search saved media');
+  String get offlineMediaNoMatch =>
+      _text('video.offlineMediaNoMatch', 'No matching saved media');
+  String get offlineMediaVideo =>
+      _text('video.offlineMediaVideo', 'Video');
+  String get offlineMediaAudio =>
+      _text('video.offlineMediaAudio', 'Audio');
+  String get offlineMediaUnfinished =>
+      _text('video.offlineMediaUnfinished', 'Unfinished');
+  String get offlineMediaFailed =>
+      _text('video.offlineMediaFailed', 'Download failed');
+  String get offlineMediaLocalTrack =>
+      _text('video.offlineMediaLocalTrack', 'Saved on this device');
+  String get offlineMediaFormat =>
+      _text('video.offlineMediaFormat', 'Format');
+  String offlineMediaResumeAt(String v0) =>
+      _text('video.offlineMediaResumeAt', 'Resume at {0}', [v0]);
+  String get offlineMediaBusy =>
+      _text('video.offlineMediaBusy', 'This media file is busy. Try again shortly.');
+  String get offlineMediaHistoryPrompt =>
+      _text('video.offlineMediaHistoryPrompt', 'Retry to load your saved position, or play from the beginning without changing it.');
+  String get personalCaptionsTitle =>
+      _text('video.personalCaptionsTitle', 'My subtitle file');
+  String get personalCaptionsHint =>
+      _text('video.personalCaptionsHint', 'Pick a file to keep its subtitles and timing with this download.');
+  String get personalCaptionsRestore =>
+      _text('video.personalCaptionsRestore', 'Use saved file');
+  String get personalCaptionsSave =>
+      _text('video.personalCaptionsSave', 'Save subtitle file');
+  String get personalCaptionsReplace =>
+      _text('video.personalCaptionsReplace', 'Replace saved file');
+  String personalCaptionsInclude(String v0) =>
+      _text('video.personalCaptionsInclude', 'Include completed translation · {0}', [v0]);
+  String get personalCaptionsConsent =>
+      _text('video.personalCaptionsConsent', 'Keep the picked subtitles and timing on this device with this download? The original file stays unchanged.');
+  String get personalCaptionsReplaceConsent =>
+      _text('video.personalCaptionsReplaceConsent', 'Replace the saved personal subtitles, timing and any saved translation with this selection? The original file stays unchanged.');
+  String get personalCaptionsDelete =>
+      _text('video.personalCaptionsDelete', 'Remove saved file');
+  String get personalCaptionsDeleteConsent =>
+      _text('video.personalCaptionsDeleteConsent', 'Remove the saved personal subtitles, timing and translation from this download? The original file stays unchanged.');
+  String get personalCaptionsSaved =>
+      _text('video.personalCaptionsSaved', 'Personal subtitles saved on this device.');
+  String get personalCaptionsRemoved =>
+      _text('video.personalCaptionsRemoved', 'Personal subtitles removed from this download.');
+  String get personalCaptionsFailed =>
+      _text('video.personalCaptionsFailed', 'Could not update personal subtitles. Refresh and try again.');
+  String get personalCaptionsChanged =>
+      _text('video.personalCaptionsChanged', 'The saved file changed. Refresh before continuing.');
+  String get personalCaptionsUnavailable =>
+      _text('video.personalCaptionsUnavailable', 'Could not read the saved personal subtitles.');
+  String get personalCaptionsLimit =>
+      _text('video.personalCaptionsLimit', 'Keep up to 6,000 cues and 5 MiB total. Try saving without the translation.');
+  String get personalCaptionsUnsupported =>
+      _text('video.personalCaptionsUnsupported', 'Update the reader server to save personal subtitles.');
 }

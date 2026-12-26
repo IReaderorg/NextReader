@@ -44,4 +44,8 @@ extension FilingStrings on AppStrings {
     'filing.conflict',
     'The library changed. Review the categories again. A replaced or removed book can prevent recovery.',
   );
+  String filingBatchChoose(String v0) =>
+      _text('filing.filingBatchChoose', 'Choose a category for the imported books ({0})', [v0]);
+  String get filingBatchSaved =>
+      _text('filing.filingBatchSaved', 'Some imported books could not be filed. Choose their categories from the library.');
 }

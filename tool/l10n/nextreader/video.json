@@ -718,5 +718,257 @@
     "es": "Posición de la vista previa",
     "fa": "موقعیت پیش‌نمایش",
     "ar": "موضع المعاينة"
+  },
+  "video.historyClear": {
+    "en": "Clear playback positions",
+    "es": "Borrar posiciones de reproducción",
+    "fa": "پاک کردن موقعیت پخش",
+    "ar": "محو مواضع التشغيل"
+  },
+  "video.historyExplain": {
+    "en": "Start all episodes from the beginning next time. Your downloads and reading progress will stay intact.",
+    "es": "La próxima vez se reproducirán todos los episodios desde el inicio. Se conservarán tus descargas y tu progreso de lectura.",
+    "fa": "دفعهٔ بعد همهٔ قسمت‌ها از ابتدا پخش می‌شوند. دانلودها و پیشرفت مطالعهٔ شما باقی می‌مانند.",
+    "ar": "ستبدأ كل الحلقات من البداية في المرة القادمة. ستبقى تنزيلاتك وتقدّم القراءة محفوظين."
+  },
+  "video.historyCleared": {
+    "en": "Playback positions cleared.",
+    "es": "Se han borrado las posiciones de reproducción.",
+    "fa": "موقعیت‌های پخش پاک شد.",
+    "ar": "تم محو مواضع التشغيل."
+  },
+  "video.historyIssue": {
+    "en": "Playback positions are unavailable.",
+    "es": "Las posiciones de reproducción no están disponibles.",
+    "fa": "موقعیت‌های پخش در دسترس نیستند.",
+    "ar": "مواضع التشغيل غير متاحة."
+  },
+  "video.otherCaptions": {
+    "en": "Other subtitles",
+    "es": "Otros subtítulos",
+    "fa": "زیرنویس‌های دیگر",
+    "ar": "ترجمات أخرى"
+  },
+  "video.captionConsent": {
+    "en": "Load “{0}” from the following sites? They will receive your IP address.\n\n{1}",
+    "es": "¿Cargar «{0}» desde estos sitios? Recibirán tu dirección IP.\n\n{1}",
+    "fa": "«{0}» از این سایت‌ها دریافت شود؟ آدرس IP شما را دریافت می‌کنند.\n\n{1}",
+    "ar": "هل تريد تحميل «{0}» من المواقع التالية؟ سيصل إليها عنوان IP الخاص بك.\n\n{1}"
+  },
+  "video.translatePartial": {
+    "en": "Translation stopped at {0}%. Finished lines are still visible. Retry with the same settings to resume.",
+    "es": "La traducción se detuvo al {0} %. Las líneas traducidas siguen visibles. Vuelve a intentarlo con los mismos ajustes para continuar.",
+    "fa": "ترجمه در {0}٪ متوقف شد. خط‌های ترجمه‌شده همچنان نمایش داده می‌شوند. برای ادامه با همان تنظیمات دوباره تلاش کنید.",
+    "ar": "توقفت الترجمة عند {0}٪. لا تزال الأسطر المترجمة ظاهرة. أعد المحاولة بالإعدادات ذاتها للمتابعة."
+  },
+  "video.translateLimit": {
+    "en": "This translation reached the memory limit. The remaining lines use the original subtitles.",
+    "es": "Se alcanzó el límite de memoria para esta traducción. El resto de líneas se muestra en el idioma original.",
+    "fa": "ترجمه به سقف حافظه رسید. بقیهٔ خط‌ها با زیرنویس اصلی نمایش داده می‌شوند.",
+    "ar": "بلغت الترجمة حد الذاكرة. تظهر الأسطر المتبقية بالنص الأصلي."
+  },
+  "video.followCue": {
+    "en": "Follow current line",
+    "es": "Seguir la línea actual",
+    "fa": "دنبال کردن خط فعلی",
+    "ar": "متابعة السطر الحالي"
+  },
+  "video.jumpToCue": {
+    "en": "Jump to current line",
+    "es": "Ir a la línea actual",
+    "fa": "رفتن به خط فعلی",
+    "ar": "الانتقال إلى السطر الحالي"
+  },
+  "video.showMarkers": {
+    "en": "Show chapters",
+    "es": "Mostrar capítulos",
+    "fa": "نمایش فصل‌ها",
+    "ar": "عرض الفصول"
+  },
+  "video.allSeasons": {
+    "en": "All seasons",
+    "es": "Todas las temporadas",
+    "fa": "همهٔ فصل‌ها",
+    "ar": "كل المواسم"
+  },
+  "video.findEpisode": {
+    "en": "Episode title or number",
+    "es": "Título o número del episodio",
+    "fa": "عنوان یا شمارهٔ قسمت",
+    "ar": "عنوان الحلقة أو رقمها"
+  },
+  "video.findProgramme": {
+    "en": "Programme or channel",
+    "es": "Programa o canal",
+    "fa": "برنامه یا شبکه",
+    "ar": "البرنامج أو القناة"
+  },
+  "video.offlineMediaSearch": {
+    "en": "Search saved media",
+    "es": "Buscar contenido guardado",
+    "fa": "جست‌وجو در رسانه‌های ذخیره‌شده",
+    "ar": "البحث في الوسائط المحفوظة"
+  },
+  "video.offlineMediaNoMatch": {
+    "en": "No matching saved media",
+    "es": "No se encontró contenido guardado",
+    "fa": "رسانهٔ مطابقی پیدا نشد",
+    "ar": "لا توجد وسائط محفوظة مطابقة"
+  },
+  "video.offlineMediaVideo": {
+    "en": "Video",
+    "es": "Vídeo",
+    "fa": "ویدیو",
+    "ar": "فيديو"
+  },
+  "video.offlineMediaAudio": {
+    "en": "Audio",
+    "es": "Audio",
+    "fa": "صدا",
+    "ar": "صوت"
+  },
+  "video.offlineMediaUnfinished": {
+    "en": "Unfinished",
+    "es": "Sin terminar",
+    "fa": "ناتمام",
+    "ar": "غير مكتمل"
+  },
+  "video.offlineMediaFailed": {
+    "en": "Download failed",
+    "es": "Error de descarga",
+    "fa": "بارگیری ناموفق بود",
+    "ar": "تعذّر التنزيل"
+  },
+  "video.offlineMediaLocalTrack": {
+    "en": "Saved on this device",
+    "es": "Guardado en este dispositivo",
+    "fa": "ذخیره‌شده روی این دستگاه",
+    "ar": "محفوظ على هذا الجهاز"
+  },
+  "video.offlineMediaFormat": {
+    "en": "Format",
+    "es": "Formato",
+    "fa": "قالب",
+    "ar": "الصيغة"
+  },
+  "video.offlineMediaResumeAt": {
+    "en": "Resume at {0}",
+    "es": "Continuar desde {0}",
+    "fa": "ادامه از {0}",
+    "ar": "متابعة من {0}"
+  },
+  "video.offlineMediaBusy": {
+    "en": "This media file is busy. Try again shortly.",
+    "es": "Este archivo multimedia está en uso. Inténtalo de nuevo en unos instantes.",
+    "fa": "این پرونده در حال استفاده است. کمی بعد دوباره تلاش کنید.",
+    "ar": "ملف الوسائط قيد الاستخدام. حاول مجددًا بعد قليل."
+  },
+  "video.offlineMediaHistoryPrompt": {
+    "en": "Retry to load your saved position, or play from the beginning without changing it.",
+    "es": "Vuelve a cargar tu posición guardada o reproduce desde el principio sin modificarla.",
+    "fa": "بارگیری موقعیت ذخیره‌شده را دوباره امتحان کنید یا بدون تغییر آن از ابتدا پخش کنید.",
+    "ar": "أعِد محاولة تحميل موضعك المحفوظ، أو ابدأ التشغيل من البداية دون تغييره."
+  },
+  "video.personalCaptionsTitle": {
+    "en": "My subtitle file",
+    "es": "Mi archivo de subtítulos",
+    "fa": "پروندهٔ زیرنویس من",
+    "ar": "ملف ترجمتي"
+  },
+  "video.personalCaptionsHint": {
+    "en": "Pick a file to keep its subtitles and timing with this download.",
+    "es": "Elige un archivo para guardar los subtítulos y sus tiempos con esta descarga.",
+    "fa": "یک پرونده انتخاب کنید تا زیرنویس و زمان‌بندی آن با این بارگیری ذخیره شود.",
+    "ar": "اختر ملفًا لحفظ الترجمة وتوقيتها مع هذا التنزيل."
+  },
+  "video.personalCaptionsRestore": {
+    "en": "Use saved file",
+    "es": "Usar archivo guardado",
+    "fa": "استفاده از پروندهٔ ذخیره‌شده",
+    "ar": "استخدام الملف المحفوظ"
+  },
+  "video.personalCaptionsSave": {
+    "en": "Save subtitle file",
+    "es": "Guardar archivo de subtítulos",
+    "fa": "ذخیرهٔ پروندهٔ زیرنویس",
+    "ar": "حفظ ملف الترجمة"
+  },
+  "video.personalCaptionsReplace": {
+    "en": "Replace saved file",
+    "es": "Reemplazar archivo guardado",
+    "fa": "جایگزینی پروندهٔ ذخیره‌شده",
+    "ar": "استبدال الملف المحفوظ"
+  },
+  "video.personalCaptionsInclude": {
+    "en": "Include completed translation · {0}",
+    "es": "Incluir traducción completa · {0}",
+    "fa": "ذخیرهٔ ترجمهٔ کامل · {0}",
+    "ar": "تضمين الترجمة المكتملة · {0}"
+  },
+  "video.personalCaptionsConsent": {
+    "en": "Keep the picked subtitles and timing on this device with this download? The original file stays unchanged.",
+    "es": "¿Guardar los subtítulos elegidos y sus tiempos en este dispositivo junto a la descarga? El archivo original no se modificará.",
+    "fa": "زیرنویس و زمان‌بندی آن همراه این بارگیری در دستگاه ذخیره شود؟ پروندهٔ اصلی بدون تغییر می‌ماند.",
+    "ar": "هل تريد حفظ الترجمة المختارة وتوقيتها على هذا الجهاز مع التنزيل؟ سيبقى الملف الأصلي كما هو."
+  },
+  "video.personalCaptionsReplaceConsent": {
+    "en": "Replace the saved personal subtitles, timing and any saved translation with this selection? The original file stays unchanged.",
+    "es": "¿Reemplazar los subtítulos, los tiempos y la traducción guardada por esta selección? El archivo original no se modificará.",
+    "fa": "زیرنویس شخصی، زمان‌بندی و ترجمهٔ ذخیره‌شده با این انتخاب جایگزین شوند؟ پروندهٔ اصلی بدون تغییر می‌ماند.",
+    "ar": "هل تريد استبدال الترجمة الشخصية وتوقيتها وأي ترجمة محفوظة بهذا الاختيار؟ سيبقى الملف الأصلي كما هو."
+  },
+  "video.personalCaptionsDelete": {
+    "en": "Remove saved file",
+    "es": "Quitar archivo guardado",
+    "fa": "حذف پروندهٔ ذخیره‌شده",
+    "ar": "إزالة الملف المحفوظ"
+  },
+  "video.personalCaptionsDeleteConsent": {
+    "en": "Remove the saved personal subtitles, timing and translation from this download? The original file stays unchanged.",
+    "es": "¿Quitar los subtítulos personales, los tiempos y la traducción de esta descarga? El archivo original no se modificará.",
+    "fa": "زیرنویس شخصی، زمان‌بندی و ترجمه از این بارگیری حذف شوند؟ پروندهٔ اصلی بدون تغییر می‌ماند.",
+    "ar": "هل تريد إزالة الترجمة الشخصية وتوقيتها والنسخة المترجمة من هذا التنزيل؟ سيبقى الملف الأصلي كما هو."
+  },
+  "video.personalCaptionsSaved": {
+    "en": "Personal subtitles saved on this device.",
+    "es": "Subtítulos personales guardados en este dispositivo.",
+    "fa": "زیرنویس شخصی روی این دستگاه ذخیره شد.",
+    "ar": "حُفظت الترجمة الشخصية على هذا الجهاز."
+  },
+  "video.personalCaptionsRemoved": {
+    "en": "Personal subtitles removed from this download.",
+    "es": "Se quitaron los subtítulos personales de esta descarga.",
+    "fa": "زیرنویس شخصی از این بارگیری حذف شد.",
+    "ar": "أُزيلت الترجمة الشخصية من هذا التنزيل."
+  },
+  "video.personalCaptionsFailed": {
+    "en": "Could not update personal subtitles. Refresh and try again.",
+    "es": "No se pudieron actualizar los subtítulos personales. Actualiza la lista e inténtalo de nuevo.",
+    "fa": "به‌روزرسانی زیرنویس شخصی ممکن نشد. فهرست را تازه‌سازی و دوباره تلاش کنید.",
+    "ar": "تعذّر تحديث الترجمة الشخصية. حدّث القائمة ثم حاول مجددًا."
+  },
+  "video.personalCaptionsChanged": {
+    "en": "The saved file changed. Refresh before continuing.",
+    "es": "El archivo guardado cambió. Actualiza la lista antes de continuar.",
+    "fa": "پروندهٔ ذخیره‌شده تغییر کرد. پیش از ادامه فهرست را تازه‌سازی کنید.",
+    "ar": "تغيّر الملف المحفوظ. حدّث القائمة قبل المتابعة."
+  },
+  "video.personalCaptionsUnavailable": {
+    "en": "Could not read the saved personal subtitles.",
+    "es": "No se pudieron leer los subtítulos personales guardados.",
+    "fa": "خواندن زیرنویس شخصی ذخیره‌شده ممکن نشد.",
+    "ar": "تعذّرت قراءة الترجمة الشخصية المحفوظة."
+  },
+  "video.personalCaptionsLimit": {
+    "en": "Keep up to 6,000 cues and 5 MiB total. Try saving without the translation.",
+    "es": "Se permiten hasta 6000 subtítulos y 5 MiB en total. Prueba a guardar sin la traducción.",
+    "fa": "حداکثر ۶۰۰۰ بخش و در مجموع ۵ مگابایت مجاز است. بدون ترجمه ذخیره کنید.",
+    "ar": "الحد الأقصى 6000 مقطع و5 ميبيبايت إجمالًا. جرّب الحفظ دون النسخة المترجمة."
+  },
+  "video.personalCaptionsUnsupported": {
+    "en": "Update the reader server to save personal subtitles.",
+    "es": "Actualiza el servidor del lector para guardar subtítulos personales.",
+    "fa": "برای ذخیرهٔ زیرنویس شخصی، سرور کتاب‌خوان را به‌روز کنید.",
+    "ar": "حدّث خادم القارئ لحفظ الترجمة الشخصية."
   }
 }

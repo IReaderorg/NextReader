@@ -5,6 +5,12 @@ extension ImageReaderStrings on AppStrings {
       _text('imageReader.open', 'View illustrated pages');
   String get imageReaderText =>
       _text('imageReader.text', 'Return to text');
+  String get imageReaderWithText =>
+      _text('imageReader.withText', 'Read with text and images');
+  String get imageReaderImagesOnly =>
+      _text('imageReader.imagesOnly', 'Show images only');
+  String get imageReaderTextOmitted =>
+      _text('imageReader.textOmitted', 'Some text is missing from this chapter.');
   String get imageReaderMode =>
       _text('imageReader.mode', 'Page layout');
   String get imageReaderLtr =>
@@ -37,4 +43,29 @@ extension ImageReaderStrings on AppStrings {
       _text('imageReader.positionMoved', 'The saved page is no longer available. This chapter will open at the beginning.');
   String get imageReaderOriginsLinkedHint =>
       _text('imageReader.originsLinkedHint', 'Only the websites below can load images during this session. They can see your network address and which pages you request. Illustrated progress and bookmarks stay on this device, separate from text reading.');
+  String get imageReaderLookupTitle =>
+      _text('imageReader.lookupTitle', 'Allow chapter and page lists?');
+  String get imageReaderLookupHint =>
+      _text('imageReader.lookupHint', 'During this session the reader will ask these sites for the chapter list and for the list of pages in each chapter you open. It starts with your saved chapter or the first chapter. These sites can see your IP address and what you select. Images require separate approval.');
+  String get imageReaderLoadChapters =>
+      _text('imageReader.loadChapters', 'Allow and load chapters');
+  String get imageReaderLookupRetry =>
+      _text('imageReader.lookupRetry', 'Allow and retry');
+  String get imageReaderLoadingChapters =>
+      _text('imageReader.loadingChapters', 'Loading the chapter list…');
+  String get imageReaderLoadingPages =>
+      _text('imageReader.loadingPages', 'Loading the page list…');
+  String get imageReaderLookupExpired =>
+      _text('imageReader.lookupExpired', 'Access to the chapter list has ended. Review these websites again to continue.');
+  String get imageReaderTwoPages =>
+      _text('imageReader.twoPages', 'Two pages in landscape');
+  String imageReaderSpread(int first, int last, int total) => _text(
+    'imageReader.spread',
+    'Pages {0} and {1} of {2}',
+    [formatNumber(first), formatNumber(last), formatNumber(total)],
+  );
+  String get imageReaderPreviousSpread =>
+      _text('imageReader.previousSpread', 'Previous spread');
+  String get imageReaderNextSpread =>
+      _text('imageReader.nextSpread', 'Next spread');
 }

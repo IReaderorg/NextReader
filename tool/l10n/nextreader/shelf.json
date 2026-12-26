@@ -140,10 +140,10 @@
     "ar": "جرّب بحثًا آخر أو غيّر عوامل التصفية."
   },
   "shelf.browseHint": {
-    "en": "Browse sources to find a book, or import an EPUB or PDF from your device.",
-    "es": "Explora las fuentes para buscar un libro o importa un archivo EPUB o PDF desde tu dispositivo.",
-    "fa": "کتابی از منابع پیدا کنید یا یک فایل EPUB یا PDF از دستگاهتان وارد کنید.",
-    "ar": "تصفّح المصادر للعثور على كتاب، أو استورد ملف EPUB أو PDF من جهازك."
+    "en": "Browse sources, or import a book or comic from your device.",
+    "es": "Explora las fuentes o importa un libro o cómic desde tu dispositivo.",
+    "fa": "منابع را مرور کنید یا کتاب یا کمیکی از دستگاه وارد کنید.",
+    "ar": "تصفح المصادر أو استورد كتابًا أو قصة مصورة من جهازك."
   },
   "shelf.closeSearch": {
     "en": "Close search",

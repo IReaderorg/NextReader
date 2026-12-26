@@ -221,10 +221,11 @@ class _Metrics extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    const gradients = [
-      [Color(0xFF5364C3), Color(0xFF764BA2)],
-      [Color(0xFF087368), Color(0xFF146939)],
-      [Color(0xFF923999), Color(0xFFBF3151)],
+    final colors = theme.colorScheme;
+    final tones = [
+      (colors.primaryContainer, colors.onPrimaryContainer),
+      (colors.secondaryContainer, colors.onSecondaryContainer),
+      (colors.tertiaryContainer, colors.onTertiaryContainer),
     ];
     return LayoutBuilder(
       builder: (context, size) {
@@ -240,15 +241,9 @@ class _Metrics extends StatelessWidget {
             for (final (i, item) in items.indexed)
               SizedBox(
                 width: width,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: Space.card,
-                    gradient: LinearGradient(
-                      begin: AlignmentDirectional.topStart,
-                      end: AlignmentDirectional.bottomEnd,
-                      colors: gradients[i],
-                    ),
-                  ),
+                child: Material(
+                  color: tones[i].$1,
+                  borderRadius: Space.card,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: Space.sm,
@@ -257,19 +252,19 @@ class _Metrics extends StatelessWidget {
                     child: MergeSemantics(
                       child: Column(
                         children: [
-                          Icon(item.icon, color: Colors.white),
+                          Icon(item.icon, color: tones[i].$2),
                           const SizedBox(height: Space.sm),
                           Text(
                             item.value,
                             style: theme.textTheme.titleLarge?.copyWith(
-                              color: Colors.white,
+                              color: tones[i].$2,
                             ),
                             textAlign: TextAlign.center,
                           ),
                           Text(
                             item.label,
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: Colors.white,
+                              color: tones[i].$2,
                             ),
                             textAlign: TextAlign.center,
                           ),
@@ -359,7 +354,7 @@ class _Details extends StatelessWidget {
                       ? (size.maxWidth - Space.sm) / 2
                       : size.maxWidth,
                   child: Material(
-                    color: theme.colorScheme.surfaceContainerLow,
+                    color: theme.colorScheme.surface,
                     borderRadius: Space.control,
                     child: Padding(
                       padding: const EdgeInsets.all(Space.md),

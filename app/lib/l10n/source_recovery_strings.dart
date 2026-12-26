@@ -1,6 +1,58 @@
 part of 'app_strings.dart';
 
 extension SourceStrings on AppStrings {
+  String get sourceRecoverySetUnverified => _text(
+    'sourceRecovery.setUnverified',
+    'Could not confirm all package changes. Reopen Sources and review the installed versions before trying again.',
+  );
+  String get sourceRecoveryInstallConflict => _text(
+    'sourceRecovery.installConflict',
+    'These packages have conflicting requirements. Check the required versions before installing them together.',
+  );
+  String get sourceRecoveryReview => _text(
+    'sourceRecovery.review',
+    'Review rollback',
+  );
+  String get sourceRecoverySetTitle => _text(
+    'sourceRecovery.setTitle',
+    'Restore previous package versions',
+  );
+  String get sourceRecoverySetHint => _text(
+    'sourceRecovery.setHint',
+    'Review each version and its permissions. These packages will change together using files on this device.',
+  );
+  String get sourceRecoveryDetachWarning => _text(
+    'sourceRecovery.detachWarning',
+    'Packages marked for removal were added with this update. Removing them clears their cookies. Settings and saved books stay on this device.',
+  );
+  String get sourceRecoveryCurrent => _text(
+    'sourceRecovery.current',
+    'Installed now',
+  );
+  String get sourceRecoveryPrevious => _text(
+    'sourceRecovery.previous',
+    'After rollback',
+  );
+  String get sourceRecoveryDetach => _text(
+    'sourceRecovery.detach',
+    'This package will be removed.',
+  );
+  String get sourceRecoverySetDone => _text(
+    'sourceRecovery.setDone',
+    'Package rollback complete.',
+  );
+  String get sourceRecoveryDependencyConflict => _text(
+    'sourceRecovery.dependencyConflict',
+    'Another installed package needs this source. Update or remove the dependent package first.',
+  );
+  String get sourceTimeout => _text(
+    'source.timeout',
+    'The source took too long to respond. Check your connection and try again.',
+  );
+  String get sourceLimit => _text(
+    'source.limit',
+    'This request exceeds the source limits. Try a smaller selection or another source.',
+  );
   String get sourceAuthentication =>
       _text('source.authentication', 'Sign in on the source website to access this content.');
   String get sourceVerificationRequired =>
@@ -75,4 +127,8 @@ extension SourceStrings on AppStrings {
       _text('source.accessEvents', 'Receive website events');
   String get sourceAccessEventsHint =>
       _text('source.accessEventsHint', 'Allow short, anonymous event streams while using this source.');
+  String get sourceAccessSockets =>
+      _text('source.accessSockets', 'Receive WebSocket messages');
+  String get sourceAccessSocketsHint =>
+      _text('source.accessSocketsHint', 'Allow anonymous, read-only connections for up to five seconds while you use this source.');
 }

@@ -51,6 +51,10 @@ extension ReaderFontStrings on AppStrings {
     'readerFont.limits',
     'Up to 32 fonts, 16 MiB per file and 64 MiB total.',
   );
+  String get fontCancelUnavailable => _text(
+    'readerFont.cancelUnavailable',
+    'Could not stop the download. It may still finish.',
+  );
   String get fontPreview => _text('readerFont.preview', 'Font preview');
   String get fontFavorites => _text('readerFont.favorites', 'Favorites');
 }

@@ -462,10 +462,10 @@
     "ar": "تنظيم المكتبة"
   },
   "options.librarySummary": {
-    "en": "Keep local EPUB, TXT and PDF files alongside novels linked to online sources.",
-    "es": "Guarda tus archivos EPUB, TXT y PDF junto a las novelas vinculadas a fuentes en línea.",
-    "fa": "فایل‌های محلی EPUB، ‏TXT و PDF را در کنار رمان‌های متصل به منابع آنلاین نگه دارید.",
-    "ar": "احتفظ بملفات EPUB وTXT وPDF المحلية بجانب الروايات المرتبطة بمصادر على الإنترنت."
+    "en": "Keep local books and comics alongside titles linked to online sources.",
+    "es": "Guarda libros y cómics locales junto a títulos vinculados a fuentes en línea.",
+    "fa": "کتاب‌ها و کمیک‌های محلی را در کنار عنوان‌های متصل به منابع آنلاین نگه دارید.",
+    "ar": "احتفظ بكتبك وقصصك المصورة المحلية بجانب العناوين المرتبطة بمصادر على الإنترنت."
   },
   "options.displayTip": {
     "en": "Open the library display options to choose a list, a grid or a shelf of covers.",

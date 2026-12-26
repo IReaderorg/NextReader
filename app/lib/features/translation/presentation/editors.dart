@@ -103,6 +103,7 @@ Future<bool?> configureServer(
         stale = true;
       },
     ),
+    enableDrag: false,
   );
   return stale || saved == true;
 }
@@ -141,11 +142,37 @@ class _ServerEditorState extends State<TranslationServerEditor> {
       (widget.panels == null
           ? TranslationProviderKind.libreTranslate
           : TranslationProviderKind.googleTranslate);
-  late TranslationTuning tuning =
-      widget.server?.tuning ??
-      (widget.server == null
-          ? const TranslationTuning()
-          : const TranslationTuning(delayMs: 0, preserveNovelStyle: false));
+  late final tuning = ValueNotifier(
+    widget.server?.tuning ??
+        (widget.server == null
+            ? const TranslationTuning()
+            : const TranslationTuning(delayMs: 0, preserveNovelStyle: false)),
+  );
+  late final Object? _openedServer;
+
+  Object? _tuningValues(TranslationTuning? value) => value == null
+      ? null
+      : (
+          value.contextTokens,
+          value.paragraphs,
+          value.delayMs,
+          value.style,
+          value.tone,
+          value.preserveNovelStyle,
+          value.hideBatchWarning,
+        );
+
+  Object? _serverValues(TranslationServer? value) => value == null
+      ? null
+      : (
+          value.provider,
+          value.endpoint,
+          value.model,
+          value.prompt,
+          value.source,
+          value.target,
+          _tuningValues(value.tuning),
+        );
   late final address = TextEditingController(
     text: provider.fixed || provider == TranslationProviderKind.huggingFace
         ? widget.server?.origin ?? provider.address
@@ -165,6 +192,7 @@ class _ServerEditorState extends State<TranslationServerEditor> {
   @override
   void initState() {
     super.initState();
+    _openedServer = _serverValues(widget.server);
     if (widget.choice case final choice?) {
       if (choice.provider != provider) _select(choice.provider);
       source.text = choice.source;
@@ -204,7 +232,8 @@ class _ServerEditorState extends State<TranslationServerEditor> {
   }
 
   Future<void> _saveServer(TranslationServer? next) {
-    if (widget.choice?.current() == false) {
+    if (widget.choice?.current() == false ||
+        _openedServer != _serverValues(widget.server)) {
       throw const RuleFailure(RuleIssue.stale);
     }
     return widget.repository.setServer(next);
@@ -221,6 +250,7 @@ class _ServerEditorState extends State<TranslationServerEditor> {
 
   @override
   void dispose() {
+    tuning.dispose();
     address.dispose();
     model.dispose();
     prompt.dispose();
@@ -288,16 +318,31 @@ class _ServerEditorState extends State<TranslationServerEditor> {
               counterText: '',
             ),
           ),
-        TranslationTuningControls(
-          key: const ValueKey('server-tuning'),
-          initial: tuning,
-          usesModel: usesModel,
-          onChanged: (value) => tuning = value,
+        // A distant tab may be evicted. Read the current draft when the
+        // controls mount again, without rebuilding every tab on slider drags.
+        Builder(
+          builder: (_) => TranslationTuningControls(
+            key: const ValueKey('server-tuning'),
+            initial: tuning.value,
+            usesModel: usesModel,
+            onChanged: (value) => tuning.value = value,
+          ),
         ),
       ],
     ];
     return _EditorFrame(
       panels: widget.panels,
+      inputs: [address, model, prompt, source, target, tuning],
+      snapshot: () => (
+        _draftKey,
+        address.text,
+        model.text,
+        prompt.text,
+        source.text,
+        target.text,
+        _tuningValues(tuning.value),
+      ),
+      stale: _openedServer != _serverValues(widget.server),
       styleFields: styleFields,
       title: widget.panels == null ? s.readingRuleServer : s.suiteModel,
       isServer: true,
@@ -310,7 +355,7 @@ class _ServerEditorState extends State<TranslationServerEditor> {
           provider: provider,
           model: usesModel ? model.text : '',
           prompt: usesModel ? prompt.text : '',
-          tuning: local ? null : tuning,
+          tuning: local ? null : tuning.value,
         ),
       ),
       remove: widget.server == null || widget.choice != null
@@ -557,25 +602,40 @@ class _RuleEditorState extends State<RuleEditor> {
       widget.repository.putRule(_draft(), revision: widget.revision);
 
   Future<void> _presets(RuleTools tools) async {
-    final s = context.l10n;
     final preset = await sheet<TextRule>(
       context,
       _CleanupPresets(tools: tools),
     );
     if (!mounted || preset == null) return;
-    if (source.text.isNotEmpty &&
-            !await confirmReaderAction(
-              context,
-              s.cleanupReplace,
-              s.cleanupReplaceHint,
-            ) ||
-        !mounted) {
+    await _replacePattern(
+      preset.source,
+      regex: preset.isRegex,
+      sensitive: preset.matchCase,
+    );
+  }
+
+  Future<void> _replacePattern(
+    String pattern, {
+    required bool regex,
+    required bool sensitive,
+  }) async {
+    if (source.text == pattern && regex == isRegex && sensitive == matchCase) {
       return;
     }
+    if (source.text.isNotEmpty) {
+      final s = context.l10n;
+      final approved = await confirmReaderAction(
+        context,
+        s.cleanupReplace,
+        s.cleanupReplaceHint,
+        action: s.apply,
+      );
+      if (!mounted || !approved) return;
+    }
     setState(() {
-      source.text = preset.source;
-      matchCase = preset.matchCase;
-      isRegex = preset.isRegex;
+      source.text = pattern;
+      matchCase = sensitive;
+      isRegex = regex;
     });
   }
 
@@ -587,6 +647,9 @@ class _RuleEditorState extends State<RuleEditor> {
     final entry = widget.entry;
     return _EditorFrame(
       title: entry == null ? widget.kind.addLabel(s) : widget.kind.editLabel(s),
+      inputs: [source, target, note],
+      snapshot: () =>
+          (source.text, target.text, note.text, matchCase, isRegex, type),
       save: _save,
       onConflict: widget.onConflict,
       remove: entry == null
@@ -604,6 +667,9 @@ class _RuleEditorState extends State<RuleEditor> {
         TextField(
           key: const ValueKey('rule-source'),
           controller: source,
+          autocorrect: false,
+          enableSuggestions: !isRegex,
+          enableIMEPersonalizedLearning: false,
           maxLength: isRegex ? 128 : 256,
           textInputAction: TextInputAction.next,
           decoration: InputDecoration(
@@ -641,10 +707,11 @@ class _RuleEditorState extends State<RuleEditor> {
               ])
                 ActionChip(
                   label: Text(preset, overflow: TextOverflow.ellipsis),
-                  onPressed: () => setState(() {
-                    source.text = preset;
-                    isRegex = false;
-                  }),
+                  onPressed: () => _replacePattern(
+                    preset,
+                    regex: false,
+                    sensitive: matchCase,
+                  ),
                 ),
             ],
           ),
@@ -652,6 +719,8 @@ class _RuleEditorState extends State<RuleEditor> {
           TextField(
             key: const ValueKey('rule-target'),
             controller: target,
+            autocorrect: false,
+            enableIMEPersonalizedLearning: false,
             maxLength: 512,
             textInputAction: TextInputAction.next,
             decoration: InputDecoration(
@@ -720,6 +789,9 @@ class _RuleEditorState extends State<RuleEditor> {
 class _EditorFrame extends StatefulWidget {
   const _EditorFrame({
     required this.title,
+    required this.inputs,
+    required this.snapshot,
+    this.stale = false,
     required this.save,
     required this.remove,
     required this.children,
@@ -729,6 +801,9 @@ class _EditorFrame extends StatefulWidget {
     this.styleFields = const [],
   });
   final String title;
+  final List<Listenable> inputs;
+  final Object Function() snapshot;
+  final bool stale;
   final Future<void> Function() save;
   final Future<void> Function()? remove;
   final Future<void> Function()? onConflict;
@@ -744,19 +819,80 @@ class _EditorFrame extends StatefulWidget {
 class _EditorFrameState extends State<_EditorFrame> {
   bool saving = false;
   RuleIssue? issue;
-  bool get conflict => issue == RuleIssue.stale;
+  bool get conflict => widget.stale || issue == RuleIssue.stale;
+  late final Object _opened;
+  late final Listenable _inputs;
+  bool _dirty = false;
+  bool _confirming = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _opened = widget.snapshot();
+    _inputs = Listenable.merge(widget.inputs)..addListener(_edited);
+  }
+
+  @override
+  void didUpdateWidget(_EditorFrame oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Chips and switches rebuild the parent, text and sliders notify directly.
+    _dirty = widget.snapshot() != _opened;
+  }
+
+  void _edited() {
+    final changed = widget.snapshot() != _opened;
+    if (_dirty != changed) setState(() => _dirty = changed);
+  }
+
+  @override
+  void dispose() {
+    _inputs.removeListener(_edited);
+    super.dispose();
+  }
+
+  Future<void> _leave({bool popRoute = false}) async {
+    if (saving || _confirming) return;
+    if (widget.snapshot() != _opened) {
+      _confirming = true;
+      final s = context.l10n;
+      final discard = await confirmReaderAction(
+        context,
+        widget.title,
+        s.providerDiscard,
+        action: s.readerLeaveUnsaved,
+      );
+      _confirming = false;
+      if (!mounted || !discard || ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+    }
+    if (popRoute) {
+      Navigator.pop(context);
+    } else {
+      _done();
+    }
+  }
 
   void _done({bool saved = false}) {
     if (widget.panels case final panels?) {
       if (saved) notify(context, context.l10n.suiteSaved);
       panels.refresh();
     } else {
-      Navigator.pop(context, saved ? true : null);
+      // Another route may have opened above a slow save. Only close this
+      // editor, still returning its result to the owning rule list.
+      final route = ModalRoute.of<bool>(context);
+      if (route == null || !route.isActive) return;
+      final navigator = Navigator.of(context);
+      if (route.isCurrent) {
+        navigator.pop(saved ? true : null);
+      } else {
+        navigator.removeRoute(route, saved ? true : null);
+      }
     }
   }
 
   Future<void> _submit({bool remove = false}) async {
-    if (saving || conflict) return;
+    if (saving || conflict || _confirming) return;
     final s = context.l10n;
     if (remove &&
         !await confirmReaderAction(
@@ -766,7 +902,12 @@ class _EditorFrameState extends State<_EditorFrame> {
         )) {
       return;
     }
-    if (!mounted) return;
+    if (!mounted ||
+        saving ||
+        conflict ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
     FocusScope.of(context).unfocus();
     setState(() {
       issue = null;
@@ -791,7 +932,7 @@ class _EditorFrameState extends State<_EditorFrame> {
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
-    final message = switch (issue) {
+    final message = switch (widget.stale ? RuleIssue.stale : issue) {
       null => null,
       RuleIssue.stale =>
         widget.isServer
@@ -835,7 +976,7 @@ class _EditorFrameState extends State<_EditorFrame> {
                 children: [
                   if (conflict)
                     FilledButton(
-                      onPressed: saving ? null : () => _done(),
+                      onPressed: saving ? null : () => _leave(),
                       child: Text(
                         widget.isServer ? s.close : s.readingRuleReviewRules,
                       ),
@@ -847,7 +988,7 @@ class _EditorFrameState extends State<_EditorFrame> {
                         child: Text(s.delete),
                       ),
                     TextButton(
-                      onPressed: saving ? null : () => _done(),
+                      onPressed: saving ? null : () => _leave(),
                       child: Text(s.cancel),
                     ),
                     FilledButton(
@@ -866,7 +1007,10 @@ class _EditorFrameState extends State<_EditorFrame> {
         );
     final panels = widget.panels;
     return PopScope(
-      canPop: !saving,
+      canPop: !saving && !_dirty,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && _dirty && !saving) _leave(popRoute: true);
+      },
       child: panels == null
           ? form(widget.title, widget.children)
           : AbsorbPointer(

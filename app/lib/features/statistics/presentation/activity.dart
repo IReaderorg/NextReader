@@ -18,17 +18,52 @@ class _ActivityState extends State<_Activity> {
     _selection = null;
   });
 
+  Future<void> _pickDay() async {
+    final days = widget.days;
+    final visible = (_selection ?? days.length - _offset - 1).clamp(0, days.length - 1);
+    final available = {for (final day in days) day.day};
+    final date = await showDatePicker(
+      context: context,
+      firstDate: civilDate(days.first.day),
+      lastDate: civilDate(days.last.day),
+      initialDate: civilDate(days[visible].day),
+      selectableDayPredicate: (day) => available.contains(readingDay(day)),
+    );
+    if (!mounted || date == null) return;
+    final day = readingDay(date);
+    final index = widget.days.indexWhere((item) => item.day == day);
+    if (index < 0) return;
+    setState(() {
+      _selection = index;
+      _offset = widget.days.length - index - 1;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final locale = MaterialLocalizations.of(context);
     return _Section(
       title: context.l10n.readingActivity,
+      action: widget.days.length < 2
+          ? null
+          : IconButton(
+              tooltip: locale.datePickerHelpText,
+              onPressed: _pickDay,
+              icon: const Icon(Icons.calendar_month_outlined),
+            ),
       child: LayoutBuilder(
         builder: (context, size) {
           final columns = (size.maxWidth / Space.target).floor().clamp(1, 7);
           final days = widget.days;
-          final end = (days.length - _offset).clamp(1, days.length);
+          var end = (days.length - _offset).clamp(1, days.length);
+          if (_selection case final index?) {
+            // Keep a picked date in view when the number of columns changes.
+            end = end.clamp(
+              columns.clamp(1, days.length),
+              (index + columns).clamp(1, days.length),
+            );
+          }
           final start = (end - columns).clamp(0, end);
           final selection = (_selection ?? (end - 1)).clamp(start, end - 1);
           final selected = days[selection];
@@ -60,7 +95,7 @@ class _ActivityState extends State<_Activity> {
                     onPressed: end == days.length
                         ? null
                         : () => _move(
-                            (_offset - columns).clamp(0, days.length - 1),
+                            (days.length - end - columns).clamp(0, days.length - 1),
                           ),
                     icon: const Icon(Icons.chevron_right_rounded),
                   ),

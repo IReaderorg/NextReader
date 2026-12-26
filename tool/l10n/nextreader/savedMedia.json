@@ -1,0 +1,152 @@
+{
+  "savedMedia.title": {
+    "en": "Saved media",
+    "es": "Multimedia guardado",
+    "fa": "رسانه‌های ذخیره‌شده",
+    "ar": "الوسائط المحفوظة"
+  },
+  "savedMedia.open": {
+    "en": "Open saved media",
+    "es": "Abrir multimedia guardado",
+    "fa": "باز کردن رسانه‌های ذخیره‌شده",
+    "ar": "فتح الوسائط المحفوظة"
+  },
+  "savedMedia.save": {
+    "en": "Save to library",
+    "es": "Guardar en la biblioteca",
+    "fa": "ذخیره در کتابخانه",
+    "ar": "حفظ في المكتبة"
+  },
+  "savedMedia.added": {
+    "en": "Saved to the media shelf in Library.",
+    "es": "Guardado en la sección multimedia de la biblioteca.",
+    "fa": "در بخش رسانه‌های کتابخانه ذخیره شد.",
+    "ar": "حُفظ في قسم الوسائط بالمكتبة."
+  },
+  "savedMedia.retry": {
+    "en": "Retry media lookup",
+    "es": "Volver a buscar el contenido multimedia",
+    "fa": "تلاش دوباره برای یافتن رسانه",
+    "ar": "إعادة البحث عن الوسائط"
+  },
+  "savedMedia.private": {
+    "en": "Saved media is hidden while the app is locked or incognito mode is on.",
+    "es": "El contenido multimedia guardado se oculta al bloquear la aplicación o activar el modo incógnito.",
+    "fa": "وقتی برنامه قفل است یا حالت ناشناس روشن است، رسانه‌های ذخیره‌شده پنهان می‌شوند.",
+    "ar": "تُخفى الوسائط المحفوظة عندما يكون التطبيق مقفلًا أو وضع التصفح المتخفي مفعّلًا."
+  },
+  "savedMedia.search": {
+    "en": "Search saved media",
+    "es": "Buscar en el contenido guardado",
+    "fa": "جست‌وجو در رسانه‌های ذخیره‌شده",
+    "ar": "البحث في الوسائط المحفوظة"
+  },
+  "savedMedia.empty": {
+    "en": "No saved media yet",
+    "es": "Aún no hay contenido guardado",
+    "fa": "هنوز رسانه‌ای ذخیره نشده است",
+    "ar": "لا توجد وسائط محفوظة بعد"
+  },
+  "savedMedia.hint": {
+    "en": "Open a title in Sources and save it here. Saving a title keeps a link on this device. Downloads are separate.",
+    "es": "Abre un título en Fuentes y guárdalo aquí. Se conservará un enlace en este dispositivo. Las descargas se hacen por separado.",
+    "fa": "عنوانی را در بخش منابع باز کنید و اینجا ذخیره کنید. پیوند آن روی این دستگاه می‌ماند. دانلود جداگانه انجام می‌شود.",
+    "ar": "افتح عنوانًا في المصادر واحفظه هنا. يُحفظ رابط العنوان على هذا الجهاز. يمكنك تنزيل المحتوى بشكل منفصل."
+  },
+  "savedMedia.noResults": {
+    "en": "No matching titles",
+    "es": "No se encontraron títulos",
+    "fa": "عنوانی پیدا نشد",
+    "ar": "لا توجد عناوين مطابقة"
+  },
+  "savedMedia.trySearch": {
+    "en": "Try another title or clear the search.",
+    "es": "Prueba con otro título o borra la búsqueda.",
+    "fa": "عنوان دیگری را امتحان کنید یا جست‌وجو را پاک کنید.",
+    "ar": "جرّب عنوانًا آخر أو امسح البحث."
+  },
+  "savedMedia.failed": {
+    "en": "Couldn’t load saved media.",
+    "es": "No se pudo cargar el contenido multimedia guardado.",
+    "fa": "رسانه‌های ذخیره‌شده بارگیری نشدند.",
+    "ar": "تعذّر تحميل الوسائط المحفوظة."
+  },
+  "savedMedia.page": {
+    "en": "Page {0}",
+    "es": "Página {0}",
+    "fa": "صفحهٔ {0}",
+    "ar": "الصفحة {0}"
+  },
+  "savedMedia.position": {
+    "en": "Progress saved",
+    "es": "Progreso guardado",
+    "fa": "پیشرفت ذخیره شده است",
+    "ar": "تم حفظ التقدّم"
+  },
+  "savedMedia.unavailable": {
+    "en": "Source unavailable",
+    "es": "Fuente no disponible",
+    "fa": "منبع در دسترس نیست",
+    "ar": "المصدر غير متاح"
+  },
+  "savedMedia.missing": {
+    "en": "The original source or title is unavailable. This item will stay on your shelf.",
+    "es": "La fuente original o el título no están disponibles. El título seguirá guardado.",
+    "fa": "منبع اصلی یا عنوان در دسترس نیست. این مورد در قفسهٔ شما می‌ماند.",
+    "ar": "المصدر الأصلي أو العنوان غير متاح. سيبقى هذا العنصر على رفّك."
+  },
+  "savedMedia.remove": {
+    "en": "Remove from shelf",
+    "es": "Quitar de la estantería",
+    "fa": "حذف از قفسه",
+    "ar": "إزالة من الرفّ"
+  },
+  "savedMedia.confirm": {
+    "en": "Remove “{0}” and its illustrated reading position and bookmarks? Offline media and downloads will stay on this device.",
+    "es": "¿Quitar «{0}», la posición de lectura de sus páginas ilustradas y sus marcadores? El contenido sin conexión y las descargas seguirán en este dispositivo.",
+    "fa": "«{0}» همراه با موقعیت مطالعه و نشانک‌های صفحه‌های مصور آن حذف شود؟ رسانه‌های آفلاین و دانلودها روی این دستگاه می‌مانند.",
+    "ar": "هل تريد إزالة «{0}» وموضع القراءة والإشارات المرجعية لصفحاته المصوّرة؟ ستبقى الوسائط المتاحة بلا اتصال والتنزيلات على هذا الجهاز."
+  },
+  "savedMedia.removed": {
+    "en": "Removed from saved media.",
+    "es": "Se quitó del contenido multimedia guardado.",
+    "fa": "از رسانه‌های ذخیره‌شده حذف شد.",
+    "ar": "تمت الإزالة من الوسائط المحفوظة."
+  },
+  "savedMedia.comic": {
+    "en": "Illustrated",
+    "es": "Ilustrado",
+    "fa": "مصور",
+    "ar": "مصوّر"
+  },
+  "savedMedia.video": {
+    "en": "Video",
+    "es": "Vídeo",
+    "fa": "ویدیو",
+    "ar": "فيديو"
+  },
+  "savedMedia.audio": {
+    "en": "Audio",
+    "es": "Audio",
+    "fa": "صوت",
+    "ar": "صوت"
+  },
+  "savedMedia.document": {
+    "en": "Document",
+    "es": "Documento",
+    "fa": "سند",
+    "ar": "مستند"
+  },
+  "savedMedia.broadcast": {
+    "en": "Broadcast",
+    "es": "Emisión",
+    "fa": "پخش",
+    "ar": "بث"
+  },
+  "savedMedia.mixed": {
+    "en": "Media",
+    "es": "Multimedia",
+    "fa": "رسانه",
+    "ar": "وسائط"
+  }
+}

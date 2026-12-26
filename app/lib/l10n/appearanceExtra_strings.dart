@@ -60,4 +60,8 @@ extension AppearanceExtraStrings on AppStrings {
     'appearanceExtra.coverHint',
     'Use the saved cover to color book details.',
   );
+  String get appearanceSaveFailed =>
+      _text('appearanceExtra.appearanceSaveFailed', 'Could not save this theme. Try a shorter name or remove a saved theme.');
+  String get appearanceImportFailed =>
+      _text('appearanceExtra.appearanceImportFailed', 'Could not finish importing this theme. Check your saved themes and try again.');
 }

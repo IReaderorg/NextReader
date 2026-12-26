@@ -3,16 +3,19 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
 import '../../../design/motion.dart';
+import '../../../design/navigation.dart' show HomeToolbar;
 import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../platform/text_share.dart';
 import '../../community/presentation/discord_share.dart';
 import '../domain/quotes.dart';
+import 'draft_guard.dart';
 
 part 'quote_story.dart';
 
@@ -61,41 +64,98 @@ class _QuotesPageState extends State<QuotesPage> {
   late Future<List<SavedQuote>> _quotes = widget.repository.load();
   final _search = TextEditingController();
   Timer? _debounce;
-  final _scroll = ScrollController();
-  final _focus = FocusNode();
+  final _scroll = ScrollController(keepScrollOffset: false);
   bool _showSearch = false;
+  String _query = '';
+  List<SavedQuote>? _layoutRows;
+  double? _layoutScale;
+  Widget? _layout;
 
   @override
   void didUpdateWidget(QuotesPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.repository != widget.repository) _refresh();
+    if (identical(oldWidget.repository, widget.repository)) return;
+    _debounce?.cancel();
+    _search.clear();
+    _query = '';
+    _showSearch = false;
+    _layoutRows = null;
+    _layout = null;
+    _quotes = widget.repository.load();
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
     _search.dispose();
-    _focus.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
-  void _refresh() {
+  void _refresh({bool top = false}) {
     _debounce?.cancel();
     if (!mounted) return;
-    final request = widget.repository.load(query: _search.text);
+    final query = _search.text;
+    if ((top || query != _query) && _scroll.hasClients) _scroll.jumpTo(0);
+    if (query != _query) {
+      _layoutRows = null;
+      _layout = null;
+    }
+    final request = widget.repository.load(query: query);
     setState(() {
+      _query = query;
       _quotes = request;
     });
   }
 
+  Future<void> _pullRefresh() async {
+    _refresh();
+    try {
+      await _quotes;
+    } catch (_) {
+      // The gallery's FutureBuilder presents the retry action.
+    }
+  }
+
+  void _openSearch() {
+    if (!_showSearch) setState(() => _showSearch = true);
+  }
+
+  void _clearSearch() {
+    _debounce?.cancel();
+    _search.clear();
+    if (_query.isNotEmpty) _refresh();
+  }
+
+  void _closeSearch() {
+    _clearSearch();
+    setState(() => _showSearch = false);
+  }
+
+  void _searchChanged(String value) {
+    _debounce?.cancel();
+    if (value == _query) return;
+    if (value.isEmpty) {
+      _refresh();
+    } else {
+      _debounce = Timer(const Duration(milliseconds: 200), _refresh);
+    }
+  }
+
   Future<void> _edit([SavedQuote? quote]) async {
+    final repository = widget.repository;
     final saved = await showQuoteEditor(
       context,
-      repository: widget.repository,
+      repository: repository,
       initial: quote,
     );
-    if (saved) _refresh();
+    if (!mounted || !saved || !identical(repository, widget.repository)) return;
+    if (quote == null) {
+      // Newest cards are first. A previous filter may hide this one.
+      _search.clear();
+      _showSearch = false;
+    }
+    _refresh(top: quote == null);
   }
 
   Future<void> _delete(SavedQuote quote) async {
@@ -107,14 +167,15 @@ class _QuotesPageState extends State<QuotesPage> {
       labels.statsRemove,
       action: labels.quoteDelete,
     );
-    if (!mounted || !accepted || repository != widget.repository) return;
+    bool current() => mounted && identical(repository, widget.repository);
+    if (!current() || !accepted) return;
     try {
-      await widget.repository.delete(quote);
-      if (mounted) notify(context, context.l10n.quoteRemoved);
+      await repository.delete(quote);
+      if (current()) notify(context, context.l10n.quoteRemoved);
     } catch (_) {
-      if (mounted) notify(context, context.l10n.quoteDeleteFailed);
+      if (current()) notify(context, context.l10n.quoteDeleteFailed);
     }
-    _refresh();
+    if (current()) _refresh();
   }
 
   Widget _gallery(List<SavedQuote> list) {
@@ -122,10 +183,13 @@ class _QuotesPageState extends State<QuotesPage> {
     // either the viewport or the result set changes. No offscreen text is
     // laid out, no card is rendered for export and no book lookup is needed.
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    if (identical(_layoutRows, list) && _layoutScale == scale) return _layout!;
+    _layoutRows = list;
+    _layoutScale = scale;
     double? width;
     late Widget columns;
     const gap = Space.md;
-    return SliverPadding(
+    return _layout = SliverPadding(
       padding: const EdgeInsets.symmetric(horizontal: Space.lg - gap / 2),
       sliver: SliverLayoutBuilder(
         builder: (_, constraints) {
@@ -195,166 +259,137 @@ class _QuotesPageState extends State<QuotesPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(
-        context.l10n.statsMyQuotes,
-        style: Theme.of(context).textTheme.headlineSmall
-            ?.copyWith(fontWeight: FontWeight.bold),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      actions: [
-        IconButton(
-          tooltip: context.l10n.quoteSearch,
-          icon: const Icon(Icons.search_rounded),
-          onPressed: () {
-            if (_scroll.hasClients) _scroll.jumpTo(0);
-            setState(() => _showSearch = true);
-            _focus.requestFocus();
-          },
-        ),
-      ],
-    ),
-    floatingActionButton: SizedBox.square(
-      dimension: 64,
-      child: FloatingActionButton(
-        shape: const CircleBorder(),
-        backgroundColor: Theme.of(context).colorScheme.primary,
-        foregroundColor: Theme.of(context).colorScheme.onPrimary,
-        tooltip: context.l10n.quoteNew,
-        onPressed: () => _edit(),
-        child: const Icon(Icons.add_rounded, size: 28),
-      ),
-    ),
-    body: SafeArea(
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: Space.maxWidth),
-          child: FutureBuilder<List<SavedQuote>>(
-            future: _quotes,
-            builder: (context, snapshot) {
-              final strings = context.l10n;
-              final list = snapshot.data ?? const <SavedQuote>[];
-              final searching = _search.text.isNotEmpty;
-              if (snapshot.hasError) {
-                return EmptyPanel(
-                  title: strings.quoteLoadFailed,
-                  message: strings.quoteRetryHint,
-                  action: TextButton(
-                    onPressed: _refresh,
-                    child: Text(strings.retry),
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    return PopScope<void>(
+      canPop: !_showSearch,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && _showSearch) _closeSearch();
+      },
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.keyF, control: true): _openSearch,
+          const SingleActivator(LogicalKeyboardKey.keyF, meta: true): _openSearch,
+          if (_showSearch)
+            const SingleActivator(LogicalKeyboardKey.escape): _closeSearch,
+        },
+        child: Focus(
+          autofocus: true,
+          skipTraversal: true,
+          child: Scaffold(
+            floatingActionButton: FloatingActionButton(
+              tooltip: s.quoteNew,
+              onPressed: () => _edit(),
+              child: const Icon(Icons.add_rounded),
+            ),
+            body: SafeArea(
+              child: Column(
+                children: [
+                  HomeToolbar(
+                    s.statsMyQuotes,
+                    leading: Navigator.canPop(context) ? const BackButton() : null,
+                    controller: _search,
+                    hint: s.quoteSearch,
+                    onSearch: _searchChanged,
+                    onClear: _clearSearch,
+                    onClose: _showSearch ? _closeSearch : null,
+                    actions: [
+                      IconButton(
+                        tooltip: s.quoteSearch,
+                        icon: const Icon(Icons.search_rounded),
+                        onPressed: _openSearch,
+                      ),
+                    ],
                   ),
-                );
-              }
-              if (snapshot.connectionState == ConnectionState.done &&
-                  !_showSearch &&
-                  !searching &&
-                  list.isEmpty) {
-                return EmptyPanel(
-                  title: strings.quoteEmpty,
-                  message: strings.quoteEmptyHint,
-                  action: FilledButton.icon(
-                    onPressed: () => _edit(),
-                    icon: const Icon(Icons.format_quote_rounded),
-                    label: Text(strings.quoteCreate),
-                  ),
-                );
-              }
-              return CustomScrollView(
-                controller: _scroll,
-                semanticChildCount: list.length,
-                slivers: [
-                  if (_showSearch)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          Space.page,
-                          Space.page,
-                          Space.page,
-                          Space.md,
-                        ),
-                        child: TextField(
-                          controller: _search,
-                          focusNode: _focus,
-                          autofocus: true,
-                          decoration: InputDecoration(
-                            prefixIcon: const Icon(Icons.search_rounded),
-                            labelText: strings.quoteSearch,
-                            suffixIcon: IconButton(
-                              tooltip: strings.closeSearch,
-                              icon: const Icon(Icons.close),
-                              onPressed: () {
-                                _search.clear();
-                                _showSearch = false;
-                                _refresh();
-                              },
-                            ),
-                          ),
-                          onChanged: (_) {
-                            _debounce?.cancel();
-                            _debounce = Timer(
-                              const Duration(milliseconds: 200),
-                              _refresh,
-                            );
-                          },
-                          onSubmitted: (_) => _refresh(),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: Space.maxWidth),
+                        child: FutureBuilder<List<SavedQuote>>(
+                          // Keep the gallery mounted on a same-query refresh.
+                          // Never carry another search or library's rows over.
+                          key: ValueKey((widget.repository, _query)),
+                          future: _quotes,
+                          builder: _results,
                         ),
                       ),
                     ),
-                  if (snapshot.connectionState == ConnectionState.done)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: Space.lg,
-                          vertical: Space.md,
-                        ),
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: Material(
-                            color: Theme.of(context).colorScheme.primary,
-                            borderRadius: Space.pill,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: Space.md,
-                                vertical: Space.xs,
-                              ),
-                              child: Text(
-                                strings.quoteCount(list.length),
-                                style: Theme.of(context).textTheme.labelMedium
-                                    ?.copyWith(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onPrimary,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  if (snapshot.connectionState != ConnectionState.done)
-                    const SliverToBoxAdapter(child: LoadingBar())
-                  else if (list.isEmpty)
-                    SliverToBoxAdapter(
-                      child: EmptyPanel(
-                        title: strings.quoteNoMatch,
-                        message: strings.quoteSearchHint,
-                      ),
-                    )
-                  else
-                    _gallery(list),
-                  const SliverToBoxAdapter(child: SizedBox(height: 96)),
+                  ),
                 ],
-              );
-            },
+              ),
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
+
+  Widget _results(BuildContext context, AsyncSnapshot<List<SavedQuote>> snapshot) {
+    final strings = context.l10n;
+    final waiting = snapshot.connectionState != ConnectionState.done;
+    if (!waiting && snapshot.hasError) {
+      return EmptyPanel(
+        title: strings.quoteLoadFailed,
+        message: strings.quoteRetryHint,
+        action: TextButton(onPressed: _refresh, child: Text(strings.retry)),
+      );
+    }
+    final list = snapshot.data;
+    if (list == null) return const Align(alignment: Alignment.topCenter, child: LoadingBar());
+    if (list.isEmpty) {
+      final filtered = _query.isNotEmpty;
+      return EmptyPanel(
+        title: filtered ? strings.quoteNoMatch : strings.quoteEmpty,
+        message: filtered ? strings.quoteSearchHint : strings.quoteEmptyHint,
+        action: filtered
+            ? TextButton(onPressed: _clearSearch, child: Text(strings.clearSearch))
+            : FilledButton.icon(
+                onPressed: () => _edit(),
+                icon: const Icon(Icons.format_quote_rounded),
+                label: Text(strings.quoteCreate),
+              ),
+      );
+    }
+    final theme = Theme.of(context);
+    return RefreshIndicator(
+      onRefresh: _pullRefresh,
+      child: CustomScrollView(
+        controller: _scroll,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        physics: const AlwaysScrollableScrollPhysics(),
+        semanticChildCount: list.length,
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: Space.md),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Semantics(
+                  liveRegion: _showSearch,
+                  child: Material(
+                    color: theme.colorScheme.secondaryContainer,
+                    borderRadius: Space.pill,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.xs),
+                      child: Text(
+                        strings.quoteCount(list.length),
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: theme.colorScheme.onSecondaryContainer,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SliverIgnorePointer(ignoring: waiting, sliver: _gallery(list)),
+          const SliverToBoxAdapter(child: SizedBox(height: 96)),
+        ],
+      ),
+    );
+  }
 }
 
 Future<void> _copyQuote(BuildContext context, String text, String success) =>
@@ -451,7 +486,7 @@ class _SavedQuoteCardState extends State<_SavedQuoteCard> {
         author: quote.author,
         chapterTitle: quote.chapterTitle,
         style: quote.style,
-        onEdit: widget.onEdit,
+        onEdit: _exporting ? null : widget.onEdit,
         actions: [
           // Keep the action locked until dismissal, without animating a card
           // behind the non-opaque export sheet.
@@ -468,7 +503,7 @@ class _SavedQuoteCardState extends State<_SavedQuoteCard> {
               onSelected: (action) => action(),
               key: ValueKey(('quote-menu', quote.id)),
               tooltip: strings.moreOptions,
-              iconColor: Colors.white,
+              iconColor: _galleryInk(quote.id),
               itemBuilder: (_) => [
                 PopupMenuItem(
                   value: widget.onEdit,
@@ -751,6 +786,7 @@ class _QuoteEditorSheetState extends State<QuoteEditorSheet> {
     text: widget.initial?.chapterTitle ?? widget.prefillChapter ?? '',
   );
   late QuoteStyle _style;
+  late final QuoteStyle _initialStyle;
   late final PageController _pages;
   Future<void> _preference = Future.value();
   bool _initialized = false;
@@ -765,11 +801,23 @@ class _QuoteEditorSheetState extends State<QuoteEditorSheet> {
         widget.initial?.style ??
         QuoteStyle.values.asNameMap()[preferred] ??
         QuoteStyle.gradientSunset;
+    _initialStyle = _style;
     _pages = PageController(initialPage: _storyStyles.indexOf(_style));
   }
 
   bool _failed = false;
   bool _saving = false;
+  bool _saved = false;
+
+  bool get _dirty =>
+      _text.text != (widget.initial?.text ?? widget.prefillText ?? '') ||
+      _book.text != (widget.initial?.bookTitle ?? widget.prefillBookTitle ?? '') ||
+      _author.text != (widget.initial?.author ?? widget.prefillAuthor ?? '') ||
+      _chapter.text != (widget.initial?.chapterTitle ?? widget.prefillChapter ?? '') ||
+      (_style != _initialStyle && _text.text.trim().isNotEmpty);
+
+  int _limit(TextEditingController field) =>
+      field == _text ? _maxTextLength : _maxMetaLength;
 
   @override
   void dispose() {
@@ -841,12 +889,10 @@ class _QuoteEditorSheetState extends State<QuoteEditorSheet> {
     });
     try {
       final saved = await widget.repository.save(_submission(context.l10n));
-      if (mounted && export) {
+      if (mounted && export && ModalRoute.isCurrentOf(context) == true) {
         await _exportCard(context, widget.repository, saved);
       }
-      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
-        Navigator.pop(context, true);
-      }
+      if (mounted) setState(() => _saved = true);
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -863,31 +909,55 @@ class _QuoteEditorSheetState extends State<QuoteEditorSheet> {
     String key,
   ) async {
     if (_saving) return;
-    var value = field.text;
+    final initial = field.text;
+    final limit = _limit(field);
+    final multiline = field == _text;
+    var value = initial;
     final result = await showDialog<String>(
       context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(label),
-        scrollable: true,
-        content: TextFormField(
-          key: ValueKey(key),
-          initialValue: value,
-          autofocus: true,
-          minLines: field == _text ? 3 : 1,
-          maxLines: field == _text ? 10 : 1,
-          maxLength: field == _text ? _maxTextLength : _maxMetaLength,
-          onChanged: (next) => value = next,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: Text(dialog.l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, value),
-            child: Text(dialog.l10n.done),
-          ),
-        ],
+      builder: (dialog) => StatefulBuilder(
+        builder: (context, update) {
+          final s = context.l10n;
+          // Rust stores UTF-16 limits. Keep the entire paste available for
+          // editing, including when a single glyph spans several units.
+          final tooLong = value.length > limit;
+          return StatisticsDraftGuard<String>(
+            dirty: value != initial,
+            child: AlertDialog(
+              title: Text(label),
+              scrollable: true,
+              content: TextFormField(
+                key: ValueKey(key),
+                initialValue: initial,
+                autofocus: true,
+                minLines: multiline ? 3 : 1,
+                maxLines: multiline ? 10 : 1,
+                textInputAction: multiline ? TextInputAction.newline : TextInputAction.done,
+                decoration: InputDecoration(
+                  counterText: s.statsProgress(value.length, limit),
+                  errorText: tooLong ? s.statsQuoteTooLong(limit) : null,
+                  errorMaxLines: 5,
+                ),
+                onChanged: (next) => update(() => value = next),
+                onFieldSubmitted: multiline
+                    ? null
+                    : (text) {
+                        if (text.length <= limit) Navigator.pop(dialog, text);
+                      },
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.maybePop(dialog),
+                  child: Text(s.cancel),
+                ),
+                FilledButton(
+                  onPressed: tooLong ? null : () => Navigator.pop(dialog, value),
+                  child: Text(s.done),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
     if (!mounted || result == null) return;
@@ -907,13 +977,31 @@ class _QuoteEditorSheetState extends State<QuoteEditorSheet> {
       chapterTitle: _chapter.text,
       style: _style,
     );
-    final ready = !_saving && draft.text.trim().isNotEmpty;
+    final tooLong = [
+      (_text, s.quoteText, 'quote-text'),
+      (_book, s.bookTitle, 'quote-book'),
+      (_author, s.quoteAuthor, 'quote-author'),
+      (_chapter, s.quoteChapter, 'quote-chapter'),
+    ].where((item) => item.$1.text.length > _limit(item.$1)).firstOrNull;
+    final ready = !_saving && tooLong == null && draft.text.trim().isNotEmpty;
     return _QuoteStoryEditor(
       pages: _pages,
       onSelected: _selected,
       draft: draft,
       busy: _saving,
       failed: _failed,
+      saved: _saved,
+      dirty: _dirty,
+      warning: tooLong == null
+          ? null
+          : Card(
+              child: ListTile(
+                title: Text(tooLong.$2),
+                subtitle: Text(s.statsQuoteTooLong(_limit(tooLong.$1))),
+                trailing: const Icon(Icons.edit_outlined),
+                onTap: () => _editField(tooLong.$1, tooLong.$2, tooLong.$3),
+              ),
+            ),
       onMove: _rotate,
       onEditQuote: () => _editField(_text, s.quoteText, 'quote-text'),
       onEditBook: () => _editField(_book, s.bookTitle, 'quote-book'),

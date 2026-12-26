@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart';
 import '../../../design/controls.dart';
+import '../../../design/motion.dart';
+import '../../../design/navigation.dart' show HomeToolbar;
 import '../../../design/open_book.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
@@ -11,6 +13,7 @@ import '../domain/quotes.dart';
 import '../../security/security_controller.dart';
 import '../domain/statistics.dart';
 import '../reading_activity.dart';
+import 'draft_guard.dart';
 import 'quotes_page.dart';
 
 part 'activity.dart';
@@ -50,7 +53,13 @@ class _ReadingHubState extends State<ReadingHub> {
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(onResume: _load);
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        if (mounted && !_resetting && ModalRoute.isCurrentOf(context) == true) {
+          unawaited(_load());
+        }
+      },
+    );
     unawaited(_load());
   }
 
@@ -70,7 +79,7 @@ class _ReadingHubState extends State<ReadingHub> {
       _quoteCount = null;
       _quoteFailed = false;
       unawaited(_load());
-    } else if (oldWidget.quotes != widget.quotes) {
+    } else if (!identical(oldWidget.quotes, widget.quotes)) {
       _quoteCount = null;
       _quoteFailed = false;
       unawaited(_loadQuoteCount());
@@ -84,12 +93,13 @@ class _ReadingHubState extends State<ReadingHub> {
     try {
       final count = await quotes.count();
       if (!mounted || revision != _quoteRevision) return;
+      if (_quoteCount == count && !_quoteFailed) return;
       setState(() {
         _quoteCount = count;
         _quoteFailed = false;
       });
     } catch (_) {
-      if (mounted && revision == _quoteRevision) {
+      if (mounted && revision == _quoteRevision && !_quoteFailed) {
         setState(() => _quoteFailed = true);
       }
     }
@@ -113,14 +123,29 @@ class _ReadingHubState extends State<ReadingHub> {
     }
   }
 
-  Future<void> _goals() async {
+  Future<void> _quotes() async {
+    final repository = widget.quotes;
+    if (repository == null || _resetting) return;
+    await showQuotesPage(context, repository: repository);
+    if (mounted && identical(widget.quotes, repository)) await _load();
+  }
+
+  Future<void> _goals(GoalPeriod? focus) async {
     final data = _value;
     if (data == null || _resetting) return;
+    final repository = widget.repository;
+    bool current() => mounted && identical(widget.repository, repository);
     final changed = await sheet<bool>(
       context,
-      _GoalEditor(goals: data.goals, save: SaveReadingGoals(widget.repository)),
+      _GoalEditor(
+        goals: data.goals,
+        focus: focus,
+        current: current,
+        save: SaveReadingGoals(repository),
+      ),
+      enableDrag: false,
     );
-    if (mounted && changed == true) await _load();
+    if (current() && changed == true) await _load();
   }
 
   Future<void> _reset() async {
@@ -157,7 +182,7 @@ class _ReadingHubState extends State<ReadingHub> {
         action: FilledButton(onPressed: _load, child: Text(context.l10n.retry)),
       );
     }
-    if (data == null) return const Center(child: CircularProgressIndicator());
+    if (data == null) return const Center(child: LoadingSpinner());
     final wide = MediaQuery.sizeOf(context).width >= Space.rail;
     return RefreshIndicator(
       onRefresh: _load,
@@ -223,10 +248,7 @@ class _ReadingHubState extends State<ReadingHub> {
                 _Section(
                   title: context.l10n.statsMyQuotes,
                   action: TextButton.icon(
-                    onPressed: () async {
-                      await showQuotesPage(context, repository: widget.quotes!);
-                      if (mounted) await _load();
-                    },
+                    onPressed: _quotes,
                     icon: const Icon(Icons.format_quote_rounded),
                     label: Text(context.l10n.open),
                   ),
@@ -253,7 +275,7 @@ class _ReadingHubState extends State<ReadingHub> {
                           style: Theme.of(context).textTheme.bodyMedium,
                         )
                       else
-                        const LinearProgressIndicator(),
+                        const LoadingBar(),
                       const SizedBox(height: Space.sm),
                       Align(
                         alignment: AlignmentDirectional.centerStart,
@@ -284,27 +306,37 @@ class _ReadingHubState extends State<ReadingHub> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(
-        context.l10n.readingHub,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      actions: [
-        IconButton(
-          onPressed: _resetting ? null : _load,
-          tooltip: context.l10n.refresh,
-          icon: const Icon(Icons.refresh_rounded),
-        ),
-        IconButton(
-          onPressed: _failed || _value == null || _resetting ? null : _reset,
-          tooltip: context.l10n.resetStatistics,
-          icon: const Icon(Icons.restart_alt_rounded),
-        ),
-      ],
-    ),
     body: SafeArea(
-      child: AbsorbPointer(absorbing: _resetting, child: _content()),
+      child: Column(
+        children: [
+          HomeToolbar(
+            context.l10n.readingHub,
+            leading: Navigator.canPop(context) ? const BackButton() : null,
+            actions: [
+              if (widget.quotes != null)
+                IconButton(
+                  onPressed: _resetting ? null : _quotes,
+                  tooltip: context.l10n.statsMyQuotes,
+                  icon: const Icon(Icons.format_quote_rounded),
+                ),
+              IconButton(
+                onPressed: _resetting ? null : _load,
+                tooltip: context.l10n.refresh,
+                icon: const Icon(Icons.refresh_rounded),
+              ),
+              IconButton(
+                onPressed: _failed || _value == null || _resetting ? null : _reset,
+                tooltip: context.l10n.resetStatistics,
+                icon: const Icon(Icons.restart_alt_rounded),
+              ),
+            ],
+          ),
+          if (_resetting) const LoadingBar(),
+          Expanded(
+            child: AbsorbPointer(absorbing: _resetting, child: _content()),
+          ),
+        ],
+      ),
     ),
   );
 }
@@ -328,9 +360,15 @@ class _Section extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: Space.sm,
               children: [
-                Expanded(child: Text(title, style: theme.textTheme.titleLarge)),
+                Semantics(
+                  header: true,
+                  child: Text(title, style: theme.textTheme.titleLarge),
+                ),
                 ?action,
               ],
             ),

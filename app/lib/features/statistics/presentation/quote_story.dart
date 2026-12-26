@@ -18,24 +18,30 @@ LinearGradient _storyGradient(QuoteStyle style) {
   );
 }
 
-// The gallery follows IReader's ID-based color choices. The saved style
-// remains authoritative when editing or exporting a quote.
+// The gallery keeps IReader's ID-based color families. Pair each ramp with
+// readable ink at both ends, independently of the saved export palette.
 const _galleryColors = [
-  (Color(0xFFFF6B6B), Color(0xFFFFE66D)),
-  (Color(0xFF667EEA), Color(0xFF764BA2)),
-  (Color(0xFF11998E), Color(0xFF38EF7D)),
-  (Color(0xFFDA22FF), Color(0xFF9733EE)),
-  (Color(0xFF2C3E50), Color(0xFF4CA1AF)),
-  (Color(0xFFF093FB), Color(0xFFF5576C)),
-  (Color(0xFFFA709A), Color(0xFFFEE140)),
-  (Color(0xFF30CFD0), Color(0xFF330867)),
+  (Color(0xFFFF6B6B), Color(0xFFFFE66D), Colors.black),
+  (Color(0xFF5364C3), Color(0xFF764BA2), Colors.white),
+  (Color(0xFF11998E), Color(0xFF38EF7D), Colors.black),
+  (Color(0xFFA022D0), Color(0xFF8733CC), Colors.white),
+  (Color(0xFF2C3E50), Color(0xFF337080), Colors.white),
+  (Color(0xFFF093FB), Color(0xFFF5576C), Colors.black),
+  (Color(0xFFFA709A), Color(0xFFFEE140), Colors.black),
+  (Color(0xFF117171), Color(0xFF330867), Colors.white),
 ];
 
-LinearGradient _galleryGradient(String id) {
+Color _galleryInk(String id) => _galleryColors[_galleryIndex(id)].$3;
+
+int _galleryIndex(String id) {
   final digit = id.isEmpty
       ? 0
       : int.tryParse(id[id.length - 1], radix: 16) ?? id.length;
-  final (start, end) = _galleryColors[digit % _galleryColors.length];
+  return digit % _galleryColors.length;
+}
+
+LinearGradient _galleryGradient(String id) {
+  final (start, end, _) = _galleryColors[_galleryIndex(id)];
   return LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
@@ -80,11 +86,11 @@ class _StoryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final id = card.galleryId;
     final preview = id != null;
-    final ink = preview ? Colors.white : card.style.palette.$2;
+    final ink = id == null ? card.style.palette.$2 : _galleryInk(id);
     final s = context.l10n;
     final textStyle = TextStyle(
       color: ink,
-      shadows: ink == Colors.white
+      shadows: !preview && ink == Colors.white
           ? const [Shadow(color: Colors.black87, blurRadius: 4)]
           : null,
     );
@@ -100,76 +106,66 @@ class _StoryCard extends StatelessWidget {
         ),
         child: InkWell(
           onTap: card.onEdit,
-          child: Stack(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(Space.lg),
-                child: DefaultTextStyle(
-                  style: textStyle,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+          child: Padding(
+            padding: EdgeInsets.all(preview ? Space.md : Space.lg),
+            child: DefaultTextStyle(
+              style: textStyle,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
-                      Row(
-                        children: [
-                          Expanded(child: _StoryBrand(ink, compact: true)),
-                          if (card.actions.isNotEmpty)
-                            const SizedBox(width: Space.xl),
-                          Icon(
-                            Icons.format_quote_rounded,
-                            size: 20,
-                            color: ink.withValues(alpha: .35),
-                          ),
-                        ],
+                      Expanded(
+                        child: ExcludeSemantics(child: _StoryBrand(ink, compact: true)),
                       ),
-                      const SizedBox(height: Space.xl),
-                      Text(
-                        preview ? s.statsQuotePreview(card.text) : card.text,
-                        maxLines: preview ? 6 : null,
-                        overflow: preview ? TextOverflow.ellipsis : null,
-                        style: textStyle.copyWith(
-                          fontSize: preview ? 14 : 16,
-                          fontStyle: FontStyle.italic,
-                          height: 1.43,
-                        ),
-                      ),
-                      const SizedBox(height: Space.xl),
-                      Text(
-                        card.bookTitle,
-                        style: textStyle.copyWith(
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        maxLines: preview ? 1 : null,
-                        overflow: preview ? TextOverflow.ellipsis : null,
-                      ),
-                      for (final value in [
-                        if (card.author.isNotEmpty)
-                          s.statsByAuthor(card.author),
-                        if (card.chapterTitle.isNotEmpty) card.chapterTitle,
-                      ])
-                        Padding(
-                          padding: const EdgeInsets.only(top: Space.xs),
-                          child: Text(
-                            value,
-                            style: textStyle.copyWith(fontSize: 12),
-                            maxLines: preview ? 1 : null,
-                            overflow: preview ? TextOverflow.ellipsis : null,
-                          ),
+                      if (card.actions.isNotEmpty)
+                        ...card.actions
+                      else
+                        Icon(
+                          Icons.format_quote_rounded,
+                          size: 20,
+                          color: ink.withValues(alpha: .35),
                         ),
                     ],
                   ),
-                ),
-              ),
-              if (card.actions.isNotEmpty)
-                PositionedDirectional(
-                  top: Space.xs,
-                  end: Space.lg,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: card.actions,
+                  const SizedBox(height: Space.xl),
+                  Text(
+                    preview ? s.statsQuotePreview(card.text) : card.text,
+                    maxLines: preview ? 6 : null,
+                    overflow: preview ? TextOverflow.ellipsis : null,
+                    style: textStyle.copyWith(
+                      fontSize: preview ? 14 : 16,
+                      fontStyle: FontStyle.italic,
+                      height: 1.43,
+                    ),
                   ),
-                ),
-            ],
+                  const SizedBox(height: Space.xl),
+                  Text(
+                    card.bookTitle,
+                    style: textStyle.copyWith(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    maxLines: preview ? 1 : null,
+                    overflow: preview ? TextOverflow.ellipsis : null,
+                  ),
+                  for (final value in [
+                    if (card.author.isNotEmpty)
+                      s.statsByAuthor(card.author),
+                    if (card.chapterTitle.isNotEmpty) card.chapterTitle,
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(top: Space.xs),
+                      child: Text(
+                        value,
+                        style: textStyle.copyWith(fontSize: 12),
+                        maxLines: preview ? 1 : null,
+                        overflow: preview ? TextOverflow.ellipsis : null,
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -184,6 +180,9 @@ class _QuoteStoryEditor extends StatelessWidget {
     required this.draft,
     required this.busy,
     required this.failed,
+    required this.saved,
+    required this.dirty,
+    required this.warning,
     required this.onMove,
     required this.onEditQuote,
     required this.onEditBook,
@@ -196,7 +195,8 @@ class _QuoteStoryEditor extends StatelessWidget {
 
   final PageController pages;
   final SavedQuote draft;
-  final bool busy, failed;
+  final bool busy, failed, dirty, saved;
+  final Widget? warning;
   final ValueChanged<int> onMove, onSelected;
   final VoidCallback onEditQuote, onEditBook, onEditAuthor, onEditChapter;
   final VoidCallback? onSave, onSaveExport, onShare;
@@ -228,8 +228,10 @@ class _QuoteStoryEditor extends StatelessWidget {
         if (index < _storyStyles.length - 1) _arrow(context, 1),
       ],
     );
-    return PopScope(
-      canPop: !busy,
+    return StatisticsDraftGuard<bool>(
+      dirty: dirty,
+      busy: busy,
+      savedResult: saved ? true : null,
       child: Scaffold(
         body: DecoratedBox(
           decoration: BoxDecoration(gradient: _storyGradient(draft.style)),
@@ -252,7 +254,8 @@ class _QuoteStoryEditor extends StatelessWidget {
               child: LayoutBuilder(
                 builder: (context, box) {
                   final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-                  if (box.maxHeight < 460 * scale ||
+                  if (warning != null || failed ||
+                      box.maxHeight < 460 * scale ||
                       box.maxWidth < 310 * scale) {
                     // Short landscapes and large text need room for wrapped
                     // controls. Keep the entire arrangement reachable.
@@ -311,7 +314,7 @@ class _QuoteStoryEditor extends StatelessWidget {
                   backgroundColor: Colors.black54,
                   foregroundColor: Colors.white,
                 ),
-                onPressed: busy ? null : () => Navigator.pop(context, false),
+                onPressed: busy ? null : () => Navigator.maybePop(context, false),
                 icon: const Icon(Icons.close),
               ),
               Wrap(
@@ -353,11 +356,15 @@ class _QuoteStoryEditor extends StatelessWidget {
           ),
           if (busy && ModalRoute.isCurrentOf(context) != false)
             const LoadingBar(),
+          ?warning,
           if (failed)
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(Space.md),
-                child: Text(s.quoteSaveFailed),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(s.quoteSaveFailed),
+                ),
               ),
             ),
         ],

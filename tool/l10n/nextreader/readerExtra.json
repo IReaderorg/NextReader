@@ -220,5 +220,17 @@
     "es": "Abre los libros de la biblioteca en otra ventana o pestaña. Si se bloquea, se abren aquí.",
     "fa": "کتاب‌های کتابخانه را در پنجره یا زبانه‌ای جداگانه باز کنید. اگر مسدود بود، همین‌جا باز می‌شوند.",
     "ar": "افتح كتب المكتبة في نافذة أو علامة تبويب منفصلة. إذا حُظرت، تُفتح هنا."
+  },
+  "readerExtra.spacingPixels": {
+    "en": "{0} px",
+    "es": "{0} px",
+    "fa": "{0} پیکسل",
+    "ar": "{0} بكسل"
+  },
+  "readerExtra.scrollbarDrag": {
+    "en": "Scrollbar dragging",
+    "es": "Arrastrar la barra de desplazamiento",
+    "fa": "کشیدن نوار پیمایش",
+    "ar": "سحب شريط التمرير"
   }
 }

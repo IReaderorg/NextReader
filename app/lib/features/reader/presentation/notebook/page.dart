@@ -6,16 +6,25 @@ Future<NotebookTarget?> showNotebook(
   required int bookId,
   int? index,
   bool search = false,
-}) => Navigator.of(context).push<NotebookTarget>(
-  MaterialPageRoute(
-    builder: (_) => _NotebookPage(
-      notebook: notebook,
-      bookId: bookId,
-      index: index,
-      search: search,
+}) async {
+  if (!context.mounted || ModalRoute.isCurrentOf(context) == false) return null;
+  final result = await Navigator.of(context).push<NotebookTarget>(
+    MaterialPageRoute(
+      builder: (_) => _NotebookPage(
+        notebook: notebook,
+        bookId: bookId,
+        index: index,
+        search: search,
+      ),
     ),
-  ),
-);
+  );
+  if (!context.mounted ||
+      ModalRoute.isCurrentOf(context) == false ||
+      result?.bookId != bookId) {
+    return null;
+  }
+  return result;
+}
 
 class _NotebookPage extends StatefulWidget {
   const _NotebookPage({
@@ -35,17 +44,23 @@ class _NotebookPage extends StatefulWidget {
 class _NotebookPageState extends State<_NotebookPage> {
   static const _limit = 50;
   final _query = TextEditingController();
+  final _scroll = ScrollController(keepScrollOffset: false);
   late bool _search = widget.search;
   late int? _index = widget.index;
   int _generation = 0;
+  Future<void>? _activeRead;
+  bool _leaving = false;
+  bool _dialog = false;
+  bool _deleting = false;
   bool _loading = false;
   _NoteIssue? _error;
   int _offset = 0;
+  int _requestedOffset = 0;
   bool _moreNotes = false;
   List<Note> _notes = const [];
   final _history = <SearchCursor?>[];
   TextResults? _results;
-  SearchCursor? _current;
+  SearchCursor? _currentPage;
   String _term = '';
 
   @override
@@ -56,34 +71,51 @@ class _NotebookPageState extends State<_NotebookPage> {
 
   @override
   void dispose() {
+    _scroll.dispose();
     _query.dispose();
     super.dispose();
   }
 
-  void _reset() {
+  bool get _blocked => _leaving || _deleting || _dialog;
+  bool get _current => mounted && !_leaving && ModalRoute.isCurrentOf(context) == true;
+
+  void _top() {
+    if (_scroll.hasClients && _scroll.offset > 0) _scroll.jumpTo(0);
+  }
+
+  void _interrupt() {
     _generation++;
     _loading = false;
     _error = null;
+  }
+
+  void _resetSearch() {
+    _interrupt();
     _history.clear();
-    _current = null;
+    _currentPage = null;
     _results = null;
-    _notes = const [];
-    _moreNotes = false;
-    _offset = 0;
     _term = '';
   }
 
   void _changeMode() {
+    if (_blocked) return;
+    _top();
     setState(() {
-      _reset();
+      // Keep the last complete page when returning to the same scope.
+      _interrupt();
       _search = !_search;
     });
-    if (!_search) unawaited(_loadNotes(0));
+    if (!_search && _notes.isEmpty) unawaited(_loadNotes(_offset));
   }
 
   void _changeScope(bool chapter) {
+    if (_blocked || chapter == (_index != null)) return;
+    _top();
     setState(() {
-      _reset();
+      _resetSearch();
+      _notes = const [];
+      _moreNotes = false;
+      _offset = 0;
       _index = chapter ? widget.index : null;
     });
     if (!_search) {
@@ -93,53 +125,91 @@ class _NotebookPageState extends State<_NotebookPage> {
     }
   }
 
-  Future<void> _loadNotes(int offset) async {
+  // A native scan cannot be aborted mid-page. Invalidate it immediately
+  // and wait for that one pass before starting the latest requested read.
+  Future<void> _read(
+    Future<void> Function(int request) operation,
+    _NoteIssue failure,
+  ) async {
     final request = ++_generation;
     setState(() {
       _loading = true;
       _error = null;
     });
-    try {
-      final notes = await widget.notebook.notes(
-        widget.bookId,
-        index: _index,
-        offset: offset,
-        limit: _limit + 1,
-      );
+    final previous = _activeRead;
+    if (previous != null) {
+      await previous;
       if (!mounted || request != _generation) return;
-      if (notes.isEmpty && offset > 0) {
-        await _loadNotes(offset - _limit);
+    }
+    Future<void> run() async {
+      try {
+        await operation(request);
+      } catch (_) {
+        if (mounted && request == _generation) {
+          setState(() {
+            _loading = false;
+            _error = failure;
+          });
+        }
+      }
+    }
+
+    final active = _activeRead = run();
+    await active;
+    if (identical(_activeRead, active)) _activeRead = null;
+  }
+
+  Future<void> _loadNotes(int offset) {
+    _requestedOffset = offset;
+    final scope = _index;
+    return _read((request) async {
+      var start = offset;
+      while (true) {
+        final notes = await widget.notebook.notes(
+          widget.bookId,
+          index: scope,
+          offset: start,
+          limit: _limit + 1,
+        );
+        if (!mounted || request != _generation) return;
+        // A deletion can empty the final page. If a larger change emptied
+        // earlier pages too, go straight to the first instead of walking them.
+        if (notes.isEmpty && start > 0) {
+          start = start == offset ? (start - _limit).clamp(0, start) : 0;
+          continue;
+        }
+        if (_offset != start) _top();
+        setState(() {
+          _notes = notes.take(_limit).toList(growable: false);
+          _offset = start;
+          _moreNotes = notes.length > _limit;
+          _loading = false;
+        });
         return;
       }
-      setState(() {
-        _notes = notes.take(_limit).toList();
-        _offset = offset;
-        _moreNotes = notes.length > _limit;
-        _loading = false;
-      });
-    } catch (_) {
-      if (!mounted || request != _generation) return;
-      setState(() {
-        _loading = false;
-        _error = _NoteIssue.load;
-      });
-    }
+    }, _NoteIssue.load);
+  }
+
+  void _typed(String value) {
+    if (_loading || _error != null || _results != null) setState(_resetSearch);
   }
 
   Future<void> _find({SearchCursor? cursor, bool back = false}) async {
+    if (_blocked || !_search || _loading || !_current) return;
     final query = _query.text.trim();
     if (query.isEmpty || !_within(query, 256)) {
-      setState(() => _error = _NoteIssue.query);
+      setState(() {
+        _resetSearch();
+        _error = _NoteIssue.query;
+      });
       return;
     }
-    final request = ++_generation;
+    if ((cursor != null || back) && query != _term) return;
+    FocusScope.of(context).unfocus();
+    _top();
     final scope = _index;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    var from = cursor;
-    try {
+    await _read((request) async {
+      var from = cursor;
       // The native scanner bounds each pass by bytes and chapters. Skip
       // empty batches, but bound automatic continuation for very large books.
       for (var scan = 0; scan < 8; scan++) {
@@ -166,77 +236,125 @@ class _NotebookPageState extends State<_NotebookPage> {
           if (back) {
             _history.removeLast();
           } else if (cursor != null) {
-            _history.add(_current);
+            _history.add(_currentPage);
           } else {
             _history.clear();
           }
-          _current = cursor;
+          _currentPage = cursor;
           _term = query;
           _results = page;
           _loading = false;
         });
         return;
       }
-    } catch (_) {
-      if (!mounted || request != _generation) return;
-      setState(() {
-        _loading = false;
-        _error = _NoteIssue.search;
-      });
+    }, _NoteIssue.search);
+  }
+
+  void _open(NotebookTarget target) {
+    if (_blocked || _loading || !_current || target.bookId != widget.bookId) {
+      return;
+    }
+    _leaving = true;
+    _generation++;
+    Navigator.pop(context, target);
+  }
+
+  void _page({required bool forward}) {
+    if (_blocked || _loading || _error != null || !_current) return;
+    if (_search) {
+      if (forward) {
+        final next = _results?.next;
+        if (next != null) unawaited(_find(cursor: next));
+      } else if (_history.isNotEmpty) {
+        unawaited(_find(cursor: _history.last, back: true));
+      }
+    } else if (forward ? _moreNotes : _offset > 0) {
+      unawaited(_loadNotes(_offset + (forward ? _limit : -_limit)));
     }
   }
 
   Future<void> _update(Note note) async {
-    await _edit(
-      context,
-      widget.notebook,
-      bookId: note.bookId,
-      index: note.index,
-      start: note.start,
-      end: note.end,
-      quote: note.quote,
-      prior: note,
-    );
-    if (mounted) await _loadNotes(_offset);
+    if (_blocked || _loading || !_current || _search) return;
+    final request = _generation;
+    _dialog = true;
+    try {
+      await _edit(
+        context,
+        widget.notebook,
+        bookId: note.bookId,
+        index: note.index,
+        start: note.start,
+        end: note.end,
+        quote: note.quote,
+        prior: note,
+      );
+    } finally {
+      _dialog = false;
+    }
+    // A conflict may also have updated the stored note while editing.
+    if (mounted && !_leaving && request == _generation) await _loadNotes(_offset);
   }
 
   Future<void> _delete(Note note) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(context.l10n.noteDelete),
-        scrollable: true,
-        content: Text(note.quote, maxLines: 5, overflow: TextOverflow.ellipsis),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(context.l10n.cancel),
+    if (_blocked || _loading || !_current || _search) return;
+    final revision = _generation;
+    _dialog = true;
+    bool? confirmed;
+    try {
+      confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(context.l10n.noteDelete),
+          scrollable: true,
+          content: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(note.quote, maxLines: 5, overflow: TextOverflow.ellipsis),
+              if (note.note.isNotEmpty) ...[
+                const SizedBox(height: Space.md),
+                Text(note.note, maxLines: 5, overflow: TextOverflow.ellipsis),
+              ],
+            ],
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(context.l10n.delete),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(context.l10n.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(context.l10n.delete),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      _dialog = false;
+    }
+    if (confirmed != true || !_current || revision != _generation) return;
     final request = ++_generation;
-    setState(() => _loading = true);
+    setState(() {
+      _deleting = true;
+      _loading = true;
+    });
     try {
       await widget.notebook.deleteNote(note);
       _changed(note.bookId, note.index);
     } catch (_) {
-      if (mounted && request == _generation) {
+      if (_current && request == _generation) {
         notify(context, context.l10n.noteDeleteFailed);
       }
+    } finally {
+      if (mounted) setState(() => _deleting = false);
     }
-    if (mounted && request == _generation) await _loadNotes(_offset);
+    if (mounted && !_leaving && request == _generation) await _loadNotes(_offset);
   }
 
   Widget _note(Note note) {
     final color = HighlightColor
         .values[note.color.clamp(0, HighlightColor.values.length - 1)];
     return Column(
+      key: ValueKey(note.id),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
@@ -256,20 +374,20 @@ class _NotebookPageState extends State<_NotebookPage> {
             ),
             IconButton(
               tooltip: context.l10n.edit,
-              onPressed: () => _update(note),
+              onPressed: _loading ? null : () => _update(note),
               icon: const Icon(Icons.edit_outlined),
             ),
             IconButton(
               tooltip: context.l10n.delete,
-              onPressed: () => _delete(note),
+              onPressed: _loading ? null : () => _delete(note),
               icon: const Icon(Icons.delete_outline_rounded),
             ),
           ],
         ),
         ListTile(
-          onTap: note.status != null
+          onTap: _loading || note.status != null
               ? null
-              : () => Navigator.pop(context, NotebookTarget.note(note)),
+              : () => _open(NotebookTarget.note(note)),
           title: Text(note.quote, maxLines: 4, overflow: TextOverflow.ellipsis),
           subtitle: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -284,147 +402,211 @@ class _NotebookPageState extends State<_NotebookPage> {
     );
   }
 
-  Widget _hit(TextHit hit) => ListTile(
-    title: Text(hit.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-    subtitle: Text(hit.excerpt, maxLines: 5, overflow: TextOverflow.ellipsis),
-    onTap: () => Navigator.pop(
-      context,
-      NotebookTarget.search(widget.bookId, hit, _term),
+  Widget _hit(TextHit hit) {
+    final query = _term;
+    return ListTile(
+      key: ValueKey((hit.index, hit.start, hit.end)),
+      title: MetadataLabel(hit.title, maxLines: 2),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            context.l10n.savedTranslationChapter(hit.index + 1),
+            style: Theme.of(context).textTheme.labelMedium,
+          ),
+          Text(hit.excerpt, maxLines: 5, overflow: TextOverflow.ellipsis),
+        ],
+      ),
+      onTap: _loading
+          ? null
+          : () {
+              if (!_search || query != _term || query != _query.text.trim()) {
+                return;
+              }
+              _open(NotebookTarget.search(widget.bookId, hit, query));
+            },
+    );
+  }
+
+  Widget _status(Widget child) => SliverFillRemaining(
+    hasScrollBody: false,
+    child: Center(
+      child: Padding(
+        padding: const EdgeInsets.all(Space.page),
+        child: Semantics(liveRegion: true, child: child),
+      ),
     ),
   );
 
   Widget _resultsList() {
-    if (_loading) return const Center(child: LoadingSpinner());
-    if (_error case final issue?) {
-      return Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(Space.page),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Semantics(
-                liveRegion: true,
-                child: Text(issue.message(context.l10n)),
-              ),
-              TextButton(
-                onPressed: () => _search ? _find() : _loadNotes(_offset),
-                child: Text(context.l10n.retry),
-              ),
-            ],
-          ),
+    final s = context.l10n;
+    if (_loading && (_search || _notes.isEmpty)) {
+      return _status(const LoadingSpinner());
+    }
+    final issue = _error;
+    if (issue != null && issue != _NoteIssue.query) {
+      return _status(
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(issue.message(s), textAlign: TextAlign.center),
+            TextButton(
+              onPressed: () => _search ? _find() : _loadNotes(_requestedOffset),
+              child: Text(s.retry),
+            ),
+          ],
         ),
       );
     }
     final count = _search ? (_results?.hits.length ?? 0) : _notes.length;
     if (count == 0) {
       final message = !_search
-          ? context.l10n.noteEmpty
+          ? s.noteEmpty
           : _results == null
-          ? context.l10n.noteSearchHint
+          ? s.noteSearchHint
           : _results!.next != null
-          ? context.l10n.noteMoreSearch
-          : context.l10n.noMatchesFound;
-      return Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(Space.page),
-          child: Text(message, textAlign: TextAlign.center),
-        ),
-      );
+          ? s.noteMoreSearch
+          : s.noMatchesFound;
+      return _status(Text(message, textAlign: TextAlign.center));
     }
-    return ListView.separated(
-      key: ValueKey((_search, _index, _offset, _current, _term)),
+    return SliverList.separated(
       itemCount: count,
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       separatorBuilder: (_, _) => const Divider(height: 1),
       itemBuilder: (_, i) =>
           _search ? _hit(_results!.hits[i]) : _note(_notes[i]),
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final back = _search ? _history.isNotEmpty : _offset > 0;
-    final next = _search ? _results?.next != null : _moreNotes;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_search ? context.l10n.search : context.l10n.bookNotes),
-        actions: [
-          IconButton(
-            tooltip: _search ? context.l10n.bookNotes : context.l10n.search,
-            onPressed: _changeMode,
-            icon: Icon(
-              _search ? Icons.sticky_note_2_outlined : Icons.search_rounded,
+  Widget _filters(AppStrings s) => Padding(
+    padding: const EdgeInsets.symmetric(
+      horizontal: Space.page,
+      vertical: Space.sm,
+    ),
+    child: Column(
+      children: [
+        if (widget.index != null)
+          Wrap(
+            spacing: Space.sm,
+            alignment: WrapAlignment.center,
+            children: [
+              for (final chapter in [true, false])
+                ChoiceChip(
+                  label: Text(chapter ? s.noteThisChapter : s.noteWholeBook),
+                  selected: chapter == (_index != null),
+                  onSelected: _deleting ? null : (_) => _changeScope(chapter),
+                ),
+            ],
+          ),
+        if (_search) ...[
+          if (widget.index != null) const SizedBox(height: Space.sm),
+          TextField(
+            controller: _query,
+            autofocus: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            enableIMEPersonalizedLearning: false,
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              labelText: s.search,
+              errorText: _error == _NoteIssue.query ? s.noteQueryLength : null,
+              errorMaxLines: 4,
+              prefixIcon: IconButton(
+                tooltip: s.search,
+                onPressed: _loading ? null : _find,
+                icon: const Icon(Icons.search_rounded),
+              ),
+              suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _query,
+                builder: (context, value, _) => value.text.isEmpty
+                    ? const SizedBox.shrink()
+                    : IconButton(
+                        tooltip: s.clearSearch,
+                        icon: const Icon(Icons.clear_rounded),
+                        onPressed: () {
+                          _query.clear();
+                          setState(_resetSearch);
+                        },
+                      ),
+              ),
             ),
+            onChanged: _typed,
+            onSubmitted: (_) => _find(),
           ),
         ],
-      ),
-      body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: Space.rail),
-            child: Column(
-              children: [
-                if (widget.index != null)
-                  Padding(
-                    padding: Space.gutter,
-                    child: FilterChip(
-                      label: Text(
-                        _index == null
-                            ? context.l10n.noteWholeBook
-                            : context.l10n.noteThisChapter,
-                      ),
-                      selected: _index != null,
-                      onSelected: _changeScope,
-                    ),
-                  ),
-                if (_search)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: Space.page,
-                      vertical: Space.sm,
-                    ),
-                    child: TextField(
-                      controller: _query,
-                      autofocus: true,
-                      textInputAction: TextInputAction.search,
-                      decoration: InputDecoration(
-                        hintText: context.l10n.search,
-                        suffixIcon: IconButton(
-                          tooltip: context.l10n.search,
-                          onPressed: _loading ? null : _find,
-                          icon: const Icon(Icons.search_rounded),
-                        ),
-                      ),
-                      onChanged: (_) => setState(_reset),
-                      onSubmitted: (_) => _find(),
-                    ),
-                  ),
-                Expanded(child: _resultsList()),
-                if (!_loading && _error == null && (back || next))
-                  Wrap(
-                    spacing: Space.md,
-                    children: [
-                      if (back)
-                        TextButton(
-                          onPressed: () => _search
-                              ? _find(cursor: _history.last, back: true)
-                              : _loadNotes(_offset - _limit),
-                          child: Text(context.l10n.optionsPrevious),
-                        ),
-                      if (next)
-                        TextButton(
-                          onPressed: () => _search
-                              ? _find(cursor: _results!.next)
-                              : _loadNotes(_offset + _limit),
-                          child: Text(context.l10n.next),
-                        ),
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final back = _search ? _history.isNotEmpty : _offset > 0;
+    final next = _search ? _results?.next != null : _moreNotes;
+    return PopScope<NotebookTarget>(
+      canPop: !_deleting,
+      onPopInvokedWithResult: (popped, _) {
+        if (popped) {
+          _leaving = true;
+          _generation++;
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(_search ? s.search : s.bookNotes),
+          actions: [
+            IconButton(
+              tooltip: _search ? s.bookNotes : s.search,
+              onPressed: _deleting ? null : _changeMode,
+              icon: Icon(
+                _search ? Icons.sticky_note_2_outlined : Icons.search_rounded,
+              ),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: Space.rail),
+              child: Stack(
+                children: [
+                  CustomScrollView(
+                    controller: _scroll,
+                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                    slivers: [
+                      if (widget.index != null || _search)
+                        SliverToBoxAdapter(child: _filters(s)),
+                      _resultsList(),
                     ],
                   ),
-              ],
+                  if (_loading && !_search && _notes.isNotEmpty)
+                    const LinearProgressIndicator(),
+                ],
+              ),
             ),
           ),
         ),
+        bottomNavigationBar: _loading || _error != null || !(back || next)
+            ? null
+            : SafeArea(
+                top: false,
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: Space.md,
+                  children: [
+                    if (back)
+                      TextButton(
+                        onPressed: () => _page(forward: false),
+                        child: Text(s.optionsPrevious),
+                      ),
+                    if (next)
+                      TextButton(
+                        onPressed: () => _page(forward: true),
+                        child: Text(s.next),
+                      ),
+                  ],
+                ),
+              ),
       ),
     );
   }

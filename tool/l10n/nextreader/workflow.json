@@ -696,5 +696,35 @@
     "es": "No se pudo guardar la configuración. Inténtalo de nuevo.",
     "fa": "ذخیرهٔ تنظیمات ممکن نشد. دوباره تلاش کنید.",
     "ar": "تعذّر حفظ الإعدادات. حاول مجددًا."
+  },
+  "workflow.legacySourceSuggestion": {
+    "en": "Review the original IReader link with {0}",
+    "es": "Revisar el enlace original de IReader con {0}",
+    "fa": "بازبینی پیوند اصلی IReader با {0}",
+    "ar": "مراجعة رابط IReader الأصلي باستخدام {0}"
+  },
+  "workflow.filterTooLong": {
+    "en": "Shorten this filter to 256 bytes or less.",
+    "es": "Acorta este filtro a 256 bytes o menos.",
+    "fa": "این فیلتر را به حداکثر ۲۵۶ بایت کوتاه کنید.",
+    "ar": "اختصر هذا الفلتر إلى ٢٥٦ بايت أو أقل."
+  },
+  "workflow.updateSelectionLimit": {
+    "en": "Select up to 5,000 chapters at once.",
+    "es": "Selecciona hasta 5.000 capítulos a la vez.",
+    "fa": "هر بار حداکثر ۵٬۰۰۰ فصل انتخاب کنید.",
+    "ar": "اختر حتى ٥٬٠٠٠ فصل في كل مرة."
+  },
+  "workflow.updateReviewRequired": {
+    "en": "Update the server and refresh the chapter list before editing this selection.",
+    "es": "Actualiza el servidor y la lista de capítulos antes de editar esta selección.",
+    "fa": "پیش از ویرایش این انتخاب، سرور و فهرست فصل‌ها را به‌روز کنید.",
+    "ar": "حدّث الخادم وقائمة الفصول قبل تعديل هذا التحديد."
+  },
+  "workflow.updateSelectionChanged": {
+    "en": "Some chapters changed. Review the refreshed list and select them again.",
+    "es": "Algunos capítulos cambiaron. Revisa la lista actualizada y vuelve a seleccionarlos.",
+    "fa": "چند فصل تغییر کرده است. فهرست تازه را بررسی و دوباره انتخاب کنید.",
+    "ar": "تغيّرت بعض الفصول. راجع القائمة المحدّثة وحدّدها مجددًا."
   }
 }

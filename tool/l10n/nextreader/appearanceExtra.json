@@ -130,5 +130,17 @@
     "es": "Colorear los detalles del libro con la portada guardada.",
     "fa": "رنگ جزئیات کتاب را از جلد ذخیره‌شده بگیر",
     "ar": "استخدام ألوان الغلاف المحفوظ في تفاصيل الكتاب."
+  },
+  "appearanceExtra.appearanceSaveFailed": {
+    "en": "Could not save this theme. Try a shorter name or remove a saved theme.",
+    "es": "No se pudo guardar el tema. Prueba con un nombre más corto o elimina un tema guardado.",
+    "fa": "ذخیرهٔ پوسته ممکن نشد. نام کوتاه‌تری انتخاب کنید یا یک پوستهٔ ذخیره‌شده را حذف کنید.",
+    "ar": "تعذّر حفظ المظهر. جرّب اسمًا أقصر أو احذف مظهرًا محفوظًا."
+  },
+  "appearanceExtra.appearanceImportFailed": {
+    "en": "Could not finish importing this theme. Check your saved themes and try again.",
+    "es": "No se pudo completar la importación. Revisa los temas guardados e inténtalo de nuevo.",
+    "fa": "درون‌ریزی پوسته کامل نشد. پوسته‌های ذخیره‌شده را بررسی و دوباره تلاش کنید.",
+    "ar": "تعذّر إكمال استيراد هذا المظهر. راجع مظاهرك المحفوظة وحاول مجددًا."
   }
 }

@@ -1,6 +1,16 @@
 part of 'app_strings.dart';
 
 extension ProviderStrings on AppStrings {
+  String get providerTargetsFailed =>
+      _text('provider.targetsFailed', 'Refresh to open or switch editions. You can still edit or unlink them.');
+  String get providerAmbiguous =>
+      _text('provider.ambiguous', 'Several library books match. Edit this edition and review its other URLs.');
+  String get providerOpenOnline =>
+      _text('provider.openOnline', 'Open online');
+  String get providerSwitch =>
+      _text('provider.switch', 'Switch provider');
+  String providerOpenConsent(String url, String origins) =>
+      _text('provider.openConsent', 'Load this edition from the source?\n\n{0}\n\nThe source may contact these sites for book details and covers.\n{1}', [url, origins]);
   String get providerLinks =>
       _text('provider.links', 'Provider links');
   String get providerLinksHint =>
@@ -119,4 +129,8 @@ extension ProviderStrings on AppStrings {
       _text('provider.recoverDone', 'Chapters recovered · {0}', [formatNumber(v0)]);
   String get providerRecoverMixed =>
       _text('provider.recoverMixed', 'Restore any original archive chapters first. Copying from another edition marks this book as a mixed edition. Tap a chapter to change or skip a match.');
+  String get providerSuggestions =>
+      _text('provider.suggestions', 'Suggestions from this source');
+  String get providerSuggestionsHint =>
+      _text('provider.suggestionsHint', 'Choose values to add to your draft. You can review them before saving.');
 }

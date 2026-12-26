@@ -76,5 +76,77 @@
     "es": "Selecciona hasta 5000 entradas",
     "fa": "حداکثر ۵۰۰۰ مورد انتخاب کنید",
     "ar": "حدد ٥٠٠٠ عنصر كحد أقصى"
+  },
+  "activityExtra.activitySearchUpdates": {
+    "en": "Search updates",
+    "es": "Buscar actualizaciones",
+    "fa": "جست‌وجو در به‌روزرسانی‌ها",
+    "ar": "البحث في التحديثات"
+  },
+  "activityExtra.activityNoUpdateMatches": {
+    "en": "No matching updates",
+    "es": "No hay actualizaciones que coincidan",
+    "fa": "به‌روزرسانی مطابقی پیدا نشد",
+    "ar": "لا توجد تحديثات مطابقة"
+  },
+  "activityExtra.activitySearchUpdatesHint": {
+    "en": "Try a different book or chapter title.",
+    "es": "Prueba con otro título de libro o capítulo.",
+    "fa": "عنوان کتاب یا فصل دیگری را جست‌وجو کنید.",
+    "ar": "جرّب عنوان كتاب أو فصل آخر."
+  },
+  "activityExtra.activityDateRange": {
+    "en": "Choose dates",
+    "es": "Elegir fechas",
+    "fa": "انتخاب بازهٔ زمانی",
+    "ar": "اختيار التواريخ"
+  },
+  "activityExtra.activityDateSpan": {
+    "en": "{0} – {1}",
+    "es": "{0} – {1}",
+    "fa": "از {0} تا {1}",
+    "ar": "من {0} إلى {1}"
+  },
+  "activityExtra.activityShorterSearch": {
+    "en": "Use a shorter search term.",
+    "es": "Usa una búsqueda más corta.",
+    "fa": "عبارت جست‌وجو را کوتاه‌تر کنید.",
+    "ar": "استخدم عبارة بحث أقصر."
+  },
+  "activityExtra.activityClearAllFiltered": {
+    "en": "Clear the entire reading history, including visits outside these dates? Your reading progress will stay intact.",
+    "es": "¿Borrar todo el historial, incluidas las visitas fuera de estas fechas? Se conservará tu progreso.",
+    "fa": "همهٔ سابقهٔ خواندن، از جمله بازدیدهای خارج از این بازه، پاک شود؟ پیشرفت مطالعه حفظ می‌شود.",
+    "ar": "هل تريد مسح سجل القراءة بالكامل، بما فيه الزيارات خارج هذه التواريخ؟ سيُحفظ تقدّم القراءة."
+  },
+  "activityExtra.activityBackToTop": {
+    "en": "Back to top",
+    "es": "Volver arriba",
+    "fa": "بازگشت به بالای فهرست",
+    "ar": "العودة إلى الأعلى"
+  },
+  "activityExtra.activityReviewedHistory": {
+    "en": "Clear your entire reading history? This includes all visits outside any selected dates. Entries to remove: {0}. Reading progress and notes will stay intact.",
+    "es": "¿Borrar todo el historial, incluidas las visitas fuera de las fechas seleccionadas? Se eliminarán {0} entradas. Se conservarán el progreso y las notas.",
+    "fa": "همهٔ سابقه، حتی بازدیدهای خارج از تاریخ‌های انتخابی، پاک شود؟ تعداد موارد حذف‌شده: {0}. پیشرفت مطالعه و یادداشت‌ها باقی می‌ماند.",
+    "ar": "هل تريد مسح سجل القراءة بالكامل، بما فيه الزيارات خارج التواريخ المختارة؟ عدد الإدخالات التي ستُحذف: {0}. سيُحفظ تقدّمك وملاحظاتك."
+  },
+  "activityExtra.activityReviewedUpdates": {
+    "en": "Clear the Updates list across all categories? Entries to clear: {0}. Books, downloads and reading progress will stay intact.",
+    "es": "¿Vaciar la lista de actualizaciones de todas las categorías? Se quitarán {0} entradas. Se conservarán los libros, las descargas y el progreso.",
+    "fa": "فهرست به‌روزرسانی‌های همهٔ دسته‌ها پاک شود؟ تعداد موارد: {0}. کتاب‌ها، بارگیری‌ها و پیشرفت مطالعه باقی می‌ماند.",
+    "ar": "هل تريد مسح قائمة التحديثات من كل التصنيفات؟ عدد الإدخالات: {0}. ستبقى الكتب والتنزيلات وتقدّم القراءة."
+  },
+  "activityExtra.activityClearStale": {
+    "en": "The list changed. Nothing was cleared. Review the new entries and try again.",
+    "es": "La lista cambió. No se eliminó nada. Revisa las entradas nuevas e inténtalo de nuevo.",
+    "fa": "فهرست تغییر کرد و چیزی حذف نشد. موارد جدید را بررسی و دوباره تلاش کنید.",
+    "ar": "تغيّرت القائمة ولم يُمسح شيء. راجع الإدخالات الجديدة ثم حاول مجددًا."
+  },
+  "activityExtra.activityClearUpgrade": {
+    "en": "Update the reader server to preview and clear this list.",
+    "es": "Actualiza el servidor del lector para revisar y vaciar esta lista.",
+    "fa": "برای بازبینی و پاک کردن این فهرست، سرور کتاب‌خوان را به‌روز کنید.",
+    "ar": "حدّث خادم القارئ لمراجعة القائمة ومسحها."
   }
 }

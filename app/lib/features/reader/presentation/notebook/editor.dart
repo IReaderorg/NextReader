@@ -21,6 +21,7 @@ Future<bool> _edit(
         quote: quote,
         prior: prior,
       ),
+      enableDrag: false,
     ) ??
     false;
 
@@ -50,6 +51,38 @@ class _NoteEditorState extends State<_NoteEditor> {
   late int _color = widget.prior?.color ?? 0;
   _NoteIssue? _error;
   bool _busy = false;
+  bool _confirming = false;
+  bool _edited = false;
+
+  bool get _dirty => _edited || _color != (widget.prior?.color ?? 0);
+
+  Future<void> _leave() async {
+    if (_busy || _confirming || ModalRoute.isCurrentOf(context) != true) return;
+    if (_dirty) {
+      _confirming = true;
+      final labels = context.l10n;
+      final discard = await confirmReaderAction(
+        context,
+        widget.prior == null ? labels.noteAdd : labels.noteEdit,
+        labels.providerDiscard,
+        action: labels.readerLeaveUnsaved,
+      );
+      _confirming = false;
+      if (!mounted || !discard || ModalRoute.isCurrentOf(context) != true) {
+        return;
+      }
+    }
+    Navigator.pop(context, false);
+  }
+
+  void _typing(String text) {
+    final edited = text != (widget.prior?.note ?? '');
+    if (edited == _edited && _error != _NoteIssue.length) return;
+    setState(() {
+      _edited = edited;
+      if (_error == _NoteIssue.length) _error = null;
+    });
+  }
 
   @override
   void dispose() {
@@ -61,23 +94,25 @@ class _NoteEditorState extends State<_NoteEditor> {
     context,
     widget.quote,
     success: context.l10n.noteCopied,
-    onFailure: () => setState(() => _error = _NoteIssue.copy),
+    onFailure: () => notify(context, _NoteIssue.copy.message(context.l10n)),
   );
 
   Future<void> _save() async {
-    if (_busy) return;
+    if (_busy || _confirming || ModalRoute.isCurrentOf(context) != true) return;
     final note = _note.text;
     if (!_within(note, 16384)) {
       setState(() => _error = _NoteIssue.length);
       return;
     }
+    FocusScope.of(context).unfocus();
     setState(() {
       _busy = true;
       _error = null;
     });
+    final Note result;
     try {
       final prior = widget.prior;
-      final result = prior == null
+      result = prior == null
           ? await widget.notebook.annotate(
               widget.bookId,
               widget.index,
@@ -88,16 +123,24 @@ class _NoteEditorState extends State<_NoteEditor> {
               _color,
             )
           : await widget.notebook.editNote(prior, note, _color);
-      _changed(result.bookId, result.index);
-      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
-        Navigator.pop(context, true);
-      }
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _busy = false;
         _error = widget.prior == null ? _NoteIssue.insert : _NoteIssue.edit;
       });
+      return;
+    }
+    // The write has committed. A route change must never offer to insert it
+    // again or pop another screen opened while the save was in flight.
+    _changed(result.bookId, result.index);
+    if (!mounted) return;
+    final route = ModalRoute.of<bool>(context);
+    if (route == null || !route.isActive) return;
+    if (route.isCurrent) {
+      Navigator.of(context).pop(true);
+    } else {
+      Navigator.of(context).removeRoute(route, true);
     }
   }
 
@@ -105,9 +148,20 @@ class _NoteEditorState extends State<_NoteEditor> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final labels = context.l10n;
+    return PopScope<bool>(
+      canPop: !_busy && !_dirty,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && !_busy && _dirty) unawaited(_leave());
+      },
+      child: _form(theme, labels),
+    );
+  }
+
+  Widget _form(ThemeData theme, AppStrings labels) {
     return ListView(
       shrinkWrap: true,
       padding: Space.sheet,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       children: [
         Row(
           children: [
@@ -119,7 +173,7 @@ class _NoteEditorState extends State<_NoteEditor> {
             ),
             IconButton(
               tooltip: labels.noteCopy,
-              onPressed: _copy,
+              onPressed: _busy ? null : _copy,
               icon: const Icon(Icons.copy_rounded),
             ),
           ],
@@ -155,12 +209,26 @@ class _NoteEditorState extends State<_NoteEditor> {
         TextField(
           controller: _note,
           enabled: !_busy,
+          enableIMEPersonalizedLearning: false,
+          onChanged: _typing,
           minLines: 2,
           maxLines: 6,
           decoration: InputDecoration(
             labelText: labels.notesOptional,
             hintText: labels.noteHint,
             hintMaxLines: 3,
+            suffixIcon: _error == null
+                ? null
+                : ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: _note,
+                    builder: (context, value, _) => value.text.isEmpty
+                        ? const SizedBox.shrink()
+                        : IconButton(
+                            tooltip: labels.copy,
+                            onPressed: () => copyText(context, value.text),
+                            icon: const Icon(Icons.copy_rounded),
+                          ),
+                  ),
           ),
         ),
         if (_error case final error?)
@@ -175,7 +243,24 @@ class _NoteEditorState extends State<_NoteEditor> {
             ),
           ),
         const SizedBox(height: Space.lg),
-        FilledButton(onPressed: _busy ? null : _save, child: Text(labels.save)),
+        if (_busy) const LinearProgressIndicator(),
+        Wrap(
+          alignment: WrapAlignment.end,
+          spacing: Space.sm,
+          runSpacing: Space.xs,
+          children: [
+            TextButton(
+              onPressed: _busy ? null : _leave,
+              child: Text(labels.cancel),
+            ),
+            FilledButton(
+              onPressed: _busy ? null : _save,
+              child: Text(_error == _NoteIssue.insert || _error == _NoteIssue.edit
+                  ? labels.retry
+                  : labels.save),
+            ),
+          ],
+        ),
       ],
     );
   }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app_services.dart';
@@ -50,7 +52,10 @@ class _SettingsState extends State<TranslationSettingsPage> {
   TranslationSettings? _changed;
 
   void _rulesChanged(TranslationSettings next) {
-    if (mounted) setState(() => _changed = next);
+    if (!mounted || (_changed?.rules.revision ?? -1) > next.rules.revision) {
+      return;
+    }
+    setState(() => _changed = next);
   }
 
   _GlossarySync? _syncing;
@@ -101,7 +106,7 @@ class _SettingsState extends State<TranslationSettingsPage> {
     setState(() => _syncing = _GlossarySync.preparing);
     try {
       final config = await (services?.syncConfig ?? syncConfigStore).load();
-      if (!mounted) return;
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
       final s = context.l10n;
       final destination = config.authUrl;
       if (config.requiresReview || destination == null || destination.isEmpty) {
@@ -117,7 +122,13 @@ class _SettingsState extends State<TranslationSettingsPage> {
         s.readingRuleSyncConfirm(destination),
         action: s.cloudUpload,
       );
-      if (!mounted || !approved) return;
+      if (!mounted || !approved || ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      if ((_changed?.rules.revision ?? revision) != revision) {
+        notify(context, context.l10n.readingRuleSyncStale);
+        return;
+      }
       setState(() => _syncing = _GlossarySync.uploading);
       final uploaded = await community.syncReadingGlossary(
         revision: revision,
@@ -129,7 +140,16 @@ class _SettingsState extends State<TranslationSettingsPage> {
       }
     } on CommunityBackendException catch (error) {
       if (!mounted) return;
-      if (error.issue == CommunityIssue.stale) _refresh();
+      if (error.issue == CommunityIssue.stale) {
+        // A sync conflict must not tear down the model and style drafts.
+        try {
+          _rulesChanged(await widget.repository.load());
+        } catch (_) {
+          if (mounted) notify(context, context.l10n.readingRuleReloadFailed);
+          return;
+        }
+        if (!mounted) return;
+      }
       final s = context.l10n;
       notify(context, switch (error.issue) {
         CommunityIssue.conflict => s.readingRuleSyncConflict,
@@ -341,8 +361,105 @@ class ReadingRuleList extends StatefulWidget {
   State<ReadingRuleList> createState() => _ReadingRuleListState();
 }
 
-class _ReadingRuleListState extends State<ReadingRuleList> {
+class _ReadingRuleListState extends State<ReadingRuleList>
+    with AutomaticKeepAliveClientMixin {
   late ReadingRules rules = widget.rules;
+  final _query = TextEditingController();
+  Timer? _debounce;
+  (ReadingRules, RuleKind, int?)? _indexed;
+  final _scoped = <TextRule>[];
+  final _filtersByPattern = <(String, bool, bool), TextRule>{};
+  String? _shownQuery;
+  List<TextRule> _shown = const [];
+
+  @override
+  bool get wantKeepAlive => true;
+
+  PageStorageBucket? _storage;
+  Object get _location => (widget.repository, widget.kind, widget.bookId);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final storage = PageStorage.maybeOf(context);
+    if (storage == null || identical(storage, _storage)) return;
+    _storage = storage;
+    // Saving a model reloads the suite. Keep the chosen book and query with
+    // the existing route's scroll offset, never in the saved preferences.
+    final previous = storage.readState(context, identifier: _location);
+    if (previous is (int?, String?, String)) {
+      scope = previous.$1;
+      scopeTitle = previous.$2;
+      _query.text = previous.$3;
+      search = _query.text.trim().toLowerCase();
+    }
+  }
+
+  @override
+  void deactivate() {
+    _storage?.writeState(
+      context,
+      (scope, scopeTitle, _query.text),
+      identifier: _location,
+    );
+    super.deactivate();
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _query.dispose();
+    super.dispose();
+  }
+
+  // Rule execution and order belong to the engine. Cache just this tab's
+  // visible rows, so unrelated settings or theme updates don't rescan them.
+  List<TextRule> _visible() {
+    final key = (rules, widget.kind, scope);
+    if (_indexed != key) {
+      _indexed = key;
+      _shownQuery = null;
+      _scoped.clear();
+      _filtersByPattern.clear();
+      for (final entry in rules.entries) {
+        if (entry.bookId != scope) continue;
+        if (entry.kind == widget.kind) _scoped.add(entry);
+        if (widget.kind == RuleKind.replacement &&
+            entry.kind == RuleKind.filter) {
+          _filtersByPattern.putIfAbsent(
+            (entry.source, entry.isRegex, entry.matchCase),
+            () => entry,
+          );
+        }
+      }
+    }
+    if (_shownQuery != search) {
+      _shownQuery = search;
+      _shown = search.isEmpty
+          ? List<TextRule>.of(_scoped, growable: false)
+          : _scoped.where((entry) =>
+              entry.source.toLowerCase().contains(search) ||
+              entry.target.toLowerCase().contains(search) ||
+              entry.note.toLowerCase().contains(search),
+            ).toList(growable: false);
+    }
+    return _shown;
+  }
+
+  void _search(String value, {bool immediate = false}) {
+    _debounce?.cancel();
+    final next = value.trim().toLowerCase();
+    if (next == search) return;
+    if (!immediate && next.isNotEmpty && _scoped.length > 80) {
+      _debounce = Timer(
+        const Duration(milliseconds: 150),
+        () => setState(() => search = next),
+      );
+    } else {
+      setState(() => search = next);
+    }
+  }
+
   late Future<List<TextRule>>? _presets = switch (widget.repository) {
     final RuleTools tools
         when widget.kind == RuleKind.replacement && widget.onUpdated != null =>
@@ -353,7 +470,10 @@ class _ReadingRuleListState extends State<ReadingRuleList> {
   @override
   void didUpdateWidget(ReadingRuleList oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.rules.revision > rules.revision) rules = widget.rules;
+    if (widget.rules.revision > rules.revision) {
+      rules = widget.rules;
+      _reloadFailed = false;
+    }
   }
 
   Future<void> _filters() async {
@@ -394,10 +514,11 @@ class _ReadingRuleListState extends State<ReadingRuleList> {
 
   Future<void> _reload() async {
     if (!mounted) return;
+    final previous = rules.revision;
     setState(() => _busy = true);
     try {
       final updated = await widget.repository.load();
-      if (mounted) {
+      if (mounted && updated.rules.revision >= rules.revision) {
         setState(() {
           rules = updated.rules;
           _reloadFailed = false;
@@ -405,7 +526,9 @@ class _ReadingRuleListState extends State<ReadingRuleList> {
         widget.onUpdated?.call(updated);
       }
     } catch (_) {
-      if (mounted) setState(() => _reloadFailed = true);
+      if (mounted && previous == rules.revision) {
+        setState(() => _reloadFailed = true);
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -423,15 +546,20 @@ class _ReadingRuleListState extends State<ReadingRuleList> {
         revision: rules.revision,
         onConflict: _reload,
       ),
+      enableDrag: false,
     );
     if (changed == true) await _reload();
   }
 
-  Future<void> _change(Future<void> Function(int revision) save) async {
+  Future<void> _change(int revision, Future<void> Function() save) async {
     if (_busy || _reloadFailed) return;
+    if (revision != rules.revision) {
+      notify(context, context.l10n.readingRuleStale);
+      return;
+    }
     setState(() => _busy = true);
     try {
-      await save(rules.revision);
+      await save();
       await _reload();
     } catch (error) {
       final issue = error is RuleFailure ? error.issue : RuleIssue.storage;
@@ -446,18 +574,10 @@ class _ReadingRuleListState extends State<ReadingRuleList> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final s = context.l10n;
-    final entries = rules.entries
-        .where(
-          (rule) =>
-              rule.kind == widget.kind &&
-              rule.bookId == scope &&
-              (search.isEmpty ||
-                  rule.source.toLowerCase().contains(search) ||
-                  rule.target.toLowerCase().contains(search) ||
-                  rule.note.toLowerCase().contains(search)),
-        )
-        .toList();
+    final entries = _visible();
+    final revision = rules.revision;
     return Scaffold(
       appBar: widget.onUpdated != null
           ? null
@@ -502,7 +622,7 @@ class _ReadingRuleListState extends State<ReadingRuleList> {
                     ),
                     itemCount: entries.length + 1,
                     itemBuilder: (context, index) {
-                      if (index == 0) return _header(entries.isEmpty);
+                      if (index == 0) return _header(entries.length);
                       final entry = entries[index - 1];
                       final detail = [
                         if (filter)
@@ -536,7 +656,8 @@ class _ReadingRuleListState extends State<ReadingRuleList> {
                                 onChanged: _busy
                                     ? null
                                     : (_) => _change(
-                                        (revision) => widget.repository.putRule(
+                                        revision,
+                                        () => widget.repository.putRule(
                                           entry.toggle(),
                                           revision: revision,
                                         ),
@@ -550,7 +671,8 @@ class _ReadingRuleListState extends State<ReadingRuleList> {
                                 enabled: !_busy,
                                 tooltip: s.readingRuleReorder,
                                 onSelected: (direction) => _change(
-                                  (revision) => widget.repository.moveRule(
+                                  revision,
+                                  () => widget.repository.moveRule(
                                     entry.id,
                                     direction,
                                     revision: revision,
@@ -623,16 +745,9 @@ class _ReadingRuleListState extends State<ReadingRuleList> {
 
   Widget _preset(TextRule preset) {
     final s = context.l10n;
-    final current = rules.entries
-        .where(
-          (rule) =>
-              rule.kind == RuleKind.filter &&
-              rule.bookId == scope &&
-              rule.source == preset.source &&
-              rule.isRegex == preset.isRegex &&
-              rule.matchCase == preset.matchCase,
-        )
-        .firstOrNull;
+    final revision = rules.revision;
+    final current =
+        _filtersByPattern[(preset.source, preset.isRegex, preset.matchCase)];
     final (label, hint) = switch (preset.id) {
       'navigation' => (s.cleanupNavigation, s.suiteNavigation),
       'promotion' => (s.cleanupPromotion, s.suitePromotion),
@@ -662,14 +777,14 @@ class _ReadingRuleListState extends State<ReadingRuleList> {
                     matchCase: preset.matchCase,
                   );
               _change(
-                (revision) =>
-                    widget.repository.putRule(rule, revision: revision),
+                revision,
+                () => widget.repository.putRule(rule, revision: revision),
               );
             },
     );
   }
 
-  Widget _header(bool empty) {
+  Widget _header(int count) {
     final s = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -729,14 +844,18 @@ class _ReadingRuleListState extends State<ReadingRuleList> {
             MetadataLabel(scopeTitle!, maxLines: 2),
           const SizedBox(height: Space.md),
         ],
-        TextField(
-          decoration: InputDecoration(
-            prefixIcon: const Icon(Icons.search_rounded),
-            labelText: s.search,
-          ),
-          onChanged: (value) =>
-              setState(() => search = value.trim().toLowerCase()),
+        _RuleSearchField(
+          controller: _query,
+          onChanged: _search,
+          onSubmitted: (value) => _search(value, immediate: true),
         ),
+        if (count > 0) ...[
+          const SizedBox(height: Space.xs),
+          Text(
+            s.cleanupCount(s.formatNumber(count)),
+            style: Theme.of(context).textTheme.labelMedium,
+          ),
+        ],
         const SizedBox(height: Space.md),
         Text(switch (widget.kind) {
           RuleKind.glossary => s.readingRuleGlossaryInfo,
@@ -752,7 +871,7 @@ class _ReadingRuleListState extends State<ReadingRuleList> {
           ),
         ?widget.extra,
         if (_busy) const LinearProgressIndicator(),
-        if (empty) ...[
+        if (count == 0) ...[
           const SizedBox(height: Space.section),
           Text(
             search.isNotEmpty
@@ -767,6 +886,58 @@ class _ReadingRuleListState extends State<ReadingRuleList> {
           ),
         ],
       ],
+    );
+  }
+}
+
+class _RuleSearchField extends StatelessWidget {
+  const _RuleSearchField({
+    required this.controller,
+    required this.onChanged,
+    required this.onSubmitted,
+    this.books = false,
+  });
+
+  final TextEditingController controller;
+  final ValueChanged<String> onChanged;
+  final ValueChanged<String> onSubmitted;
+  final bool books;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    return TextField(
+      controller: controller,
+      textInputAction: TextInputAction.search,
+      onChanged: onChanged,
+      onSubmitted: onSubmitted,
+      autocorrect: false,
+      enableIMEPersonalizedLearning: false,
+      maxLength: books ? 128 : null,
+      decoration: InputDecoration(
+        counterText: '',
+        prefixIcon: books
+            ? IconButton(
+                tooltip: s.search,
+                icon: const Icon(Icons.search_rounded),
+                onPressed: () => onSubmitted(controller.text),
+              )
+            : const Icon(Icons.search_rounded),
+        labelText: s.search,
+        suffixIcon: ValueListenableBuilder<TextEditingValue>(
+          valueListenable: controller,
+          builder: (context, value, _) => value.text.isEmpty
+              ? const SizedBox.shrink()
+              : IconButton(
+                  tooltip: s.clearSearch,
+                  icon: const Icon(Icons.clear_rounded),
+                  onPressed: () {
+                    controller.clear();
+                    onChanged('');
+                  },
+                ),
+        ),
+      ),
     );
   }
 }

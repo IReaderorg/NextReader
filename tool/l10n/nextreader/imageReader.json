@@ -11,6 +11,24 @@
     "fa": "بازگشت به متن",
     "ar": "العودة إلى النص"
   },
+  "imageReader.withText": {
+    "en": "Read with text and images",
+    "es": "Leer con texto e imágenes",
+    "fa": "خواندن با متن و تصویر",
+    "ar": "قراءة النص مع الصور"
+  },
+  "imageReader.imagesOnly": {
+    "en": "Show images only",
+    "es": "Mostrar solo las imágenes",
+    "fa": "نمایش فقط تصاویر",
+    "ar": "عرض الصور فقط"
+  },
+  "imageReader.textOmitted": {
+    "en": "Some text is missing from this chapter.",
+    "es": "Falta parte del texto de este capítulo.",
+    "fa": "بخشی از متن این فصل در دسترس نیست.",
+    "ar": "جزء من نص هذا الفصل غير متاح."
+  },
   "imageReader.mode": {
     "en": "Page layout",
     "es": "Diseño de página",
@@ -106,5 +124,71 @@
     "es": "Solo los sitios indicados pueden cargar imágenes en esta sesión. Pueden ver tu dirección de red y las páginas que solicitas. El progreso y los marcadores de las páginas ilustradas permanecen en este dispositivo, separados de la lectura de texto.",
     "fa": "فقط وب‌سایت‌های زیر می‌توانند در این نشست تصویر بارگیری کنند. آن‌ها نشانی شبکه و صفحه‌های درخواستی شما را می‌بینند. پیشرفت و نشانک‌های صفحه‌های مصور جدا از مطالعهٔ متن در این دستگاه می‌مانند.",
     "ar": "يمكن للمواقع أدناه فقط تحميل الصور أثناء هذه الجلسة. يمكنها معرفة عنوان شبكتك والصفحات التي تطلبها. يبقى تقدم القراءة المصورة والإشارات المرجعية على هذا الجهاز، بمعزل عن قراءة النص."
+  },
+  "imageReader.lookupTitle": {
+    "en": "Allow chapter and page lists?",
+    "es": "¿Permitir las listas de capítulos y páginas?",
+    "fa": "اجازهٔ دریافت فهرست فصل‌ها و صفحه‌ها را می‌دهید؟",
+    "ar": "هل تسمح بتحميل قوائم الفصول والصفحات؟"
+  },
+  "imageReader.lookupHint": {
+    "en": "During this session the reader will ask these sites for the chapter list and for the list of pages in each chapter you open. It starts with your saved chapter or the first chapter. These sites can see your IP address and what you select. Images require separate approval.",
+    "es": "Durante esta sesión el lector solicitará a estos sitios la lista de capítulos y la de páginas de cada capítulo que abras. Empezará por el capítulo guardado o por el primero. Estos sitios pueden ver tu dirección IP y lo que eliges. Las imágenes requieren un permiso aparte.",
+    "fa": "در این نشست، برنامه فهرست فصل‌ها و فهرست صفحه‌های هر فصلی را که باز کنید از این سایت‌ها دریافت می‌کند. ابتدا فصل ذخیره‌شده یا فصل اول باز می‌شود. این سایت‌ها می‌توانند نشانی IP و انتخاب‌های شما را ببینند. دریافت تصاویر به اجازهٔ جداگانه نیاز دارد.",
+    "ar": "سيطلب القارئ من هذه المواقع خلال هذه الجلسة قائمة الفصول وقائمة صفحات كل فصل تفتحه. سيبدأ بالفصل المحفوظ أو الفصل الأول. يمكن لهذه المواقع معرفة عنوان IP الخاص بك وما تختاره. يتطلب تحميل الصور موافقة منفصلة."
+  },
+  "imageReader.loadChapters": {
+    "en": "Allow and load chapters",
+    "es": "Permitir y cargar capítulos",
+    "fa": "اجازه و دریافت فصل‌ها",
+    "ar": "السماح وتحميل الفصول"
+  },
+  "imageReader.lookupRetry": {
+    "en": "Allow and retry",
+    "es": "Permitir y reintentar",
+    "fa": "اجازه و تلاش دوباره",
+    "ar": "السماح وإعادة المحاولة"
+  },
+  "imageReader.loadingChapters": {
+    "en": "Loading the chapter list…",
+    "es": "Cargando la lista de capítulos…",
+    "fa": "در حال دریافت فهرست فصل‌ها…",
+    "ar": "جارٍ تحميل قائمة الفصول…"
+  },
+  "imageReader.loadingPages": {
+    "en": "Loading the page list…",
+    "es": "Cargando la lista de páginas…",
+    "fa": "در حال دریافت فهرست صفحه‌ها…",
+    "ar": "جارٍ تحميل قائمة الصفحات…"
+  },
+  "imageReader.lookupExpired": {
+    "en": "Access to the chapter list has ended. Review these websites again to continue.",
+    "es": "Ha terminado el acceso a la lista de capítulos. Vuelve a revisar estos sitios para continuar.",
+    "fa": "دسترسی به فهرست فصل‌ها پایان یافته است. برای ادامه این سایت‌ها را دوباره بررسی کنید.",
+    "ar": "انتهت صلاحية الوصول إلى قائمة الفصول. راجع هذه المواقع مجددًا للمتابعة."
+  },
+  "imageReader.twoPages": {
+    "en": "Two pages in landscape",
+    "es": "Dos páginas en horizontal",
+    "fa": "دو صفحه در حالت افقی",
+    "ar": "صفحتان في الوضع الأفقي"
+  },
+  "imageReader.spread": {
+    "en": "Pages {0} and {1} of {2}",
+    "es": "Páginas {0} y {1} de {2}",
+    "fa": "صفحه‌های {0} و {1} از {2}",
+    "ar": "الصفحتان {0} و{1} من {2}"
+  },
+  "imageReader.previousSpread": {
+    "en": "Previous spread",
+    "es": "Doble página anterior",
+    "fa": "دو صفحهٔ قبلی",
+    "ar": "الصفحتان السابقتان"
+  },
+  "imageReader.nextSpread": {
+    "en": "Next spread",
+    "es": "Doble página siguiente",
+    "fa": "دو صفحهٔ بعدی",
+    "ar": "الصفحتان التاليتان"
   }
 }

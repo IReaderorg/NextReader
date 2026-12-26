@@ -1,4 +1,22 @@
 {
+  "sourceHealth.extractorOnly": {
+    "en": "Extractor only",
+    "es": "Solo extractor",
+    "fa": "فقط استخراج‌گر",
+    "ar": "أداة استخراج فقط"
+  },
+  "sourceHealth.withExtractor": {
+    "en": "Source and extractor",
+    "es": "Fuente y extractor",
+    "fa": "منبع و استخراج‌گر",
+    "ar": "مصدر وأداة استخراج"
+  },
+  "sourceHealth.metadataOnly": {
+    "en": "Metadata only",
+    "es": "Solo metadatos",
+    "fa": "فقط فراداده",
+    "ar": "بيانات وصفية فقط"
+  },
   "sourceHealth.title": {
     "en": "Source health",
     "es": "Estado de la fuente",
@@ -102,10 +120,10 @@
     "ar": "النتائج المصفاة"
   },
   "sourceHealth.playback": {
-    "en": "Playback",
-    "es": "Reproducción",
-    "fa": "پخش",
-    "ar": "التشغيل"
+    "en": "Open player",
+    "es": "Abrir reproductor",
+    "fa": "باز کردن پخش‌کننده",
+    "ar": "فتح المشغّل"
   },
   "sourceHealth.discovery": {
     "en": "Discovery",
@@ -130,5 +148,17 @@
     "es": "Solicitudes · {0}    Errores · {1}    Última respuesta · {2} ms",
     "fa": "درخواست‌ها · {0}    خطاها · {1}    آخرین پاسخ · {2} میلی‌ثانیه",
     "ar": "الطلبات · {0}    الإخفاقات · {1}    آخر استجابة · {2} مللي ثانية"
+  },
+  "sourceHealth.resolve": {
+    "en": "Media and page lookup",
+    "es": "Búsqueda de contenido y páginas",
+    "fa": "یافتن رسانه و صفحه‌ها",
+    "ar": "البحث عن الوسائط والصفحات"
+  },
+  "sourceHealth.stream": {
+    "en": "Stream access",
+    "es": "Acceso a la transmisión",
+    "fa": "دسترسی به پخش",
+    "ar": "الوصول إلى البث"
   }
 }

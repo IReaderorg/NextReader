@@ -1,4 +1,70 @@
 {
+  "sourceRecovery.setUnverified": {
+    "en": "Could not confirm all package changes. Reopen Sources and review the installed versions before trying again.",
+    "es": "No se pudieron confirmar todos los cambios. Vuelve a abrir Fuentes y revisa las versiones instaladas antes de intentarlo de nuevo.",
+    "fa": "همهٔ تغییرات بسته‌ها تأیید نشد. پیش از تلاش دوباره، بخش منابع را باز کنید و نسخه‌های نصب‌شده را بررسی کنید.",
+    "ar": "تعذّر تأكيد جميع تغييرات الحزم. أعد فتح المصادر وراجع الإصدارات المثبّتة قبل المحاولة مجددًا."
+  },
+  "sourceRecovery.installConflict": {
+    "en": "These packages have conflicting requirements. Check the required versions before installing them together.",
+    "es": "Los requisitos de estos paquetes son incompatibles. Revisa las versiones necesarias antes de instalarlos juntos.",
+    "fa": "نیازمندی‌های این بسته‌ها با هم سازگار نیستند. پیش از نصب هم‌زمان، نسخه‌های مورد نیاز را بررسی کنید.",
+    "ar": "متطلبات هذه الحزم متعارضة. تحقّق من الإصدارات المطلوبة قبل تثبيتها معًا."
+  },
+  "sourceRecovery.review": {
+    "en": "Review rollback",
+    "es": "Revisar reversión",
+    "fa": "بررسی بازگردانی",
+    "ar": "مراجعة التراجع"
+  },
+  "sourceRecovery.setTitle": {
+    "en": "Restore previous package versions",
+    "es": "Restaurar versiones anteriores de los paquetes",
+    "fa": "بازگردانی نسخه‌های قبلی بسته‌ها",
+    "ar": "استعادة إصدارات الحزم السابقة"
+  },
+  "sourceRecovery.setHint": {
+    "en": "Review each version and its permissions. These packages will change together using files on this device.",
+    "es": "Revisa cada versión y sus permisos. Los paquetes se cambiarán juntos con archivos de este dispositivo.",
+    "fa": "هر نسخه و مجوزهای آن را بررسی کنید. این بسته‌ها با استفاده از فایل‌های همین دستگاه با هم تغییر می‌کنند.",
+    "ar": "راجع كل إصدار وأذوناته. ستتغيّر هذه الحزم معًا باستخدام ملفات على هذا الجهاز."
+  },
+  "sourceRecovery.detachWarning": {
+    "en": "Packages marked for removal were added with this update. Removing them clears their cookies. Settings and saved books stay on this device.",
+    "es": "Los paquetes marcados para eliminar se añadieron con esta actualización. Al eliminarlos se borrarán sus cookies. Los ajustes y los libros guardados se conservarán en este dispositivo.",
+    "fa": "بسته‌های مشخص‌شده برای حذف، با این به‌روزرسانی اضافه شده‌اند. با حذف آن‌ها کوکی‌هایشان پاک می‌شود. تنظیمات و کتاب‌های ذخیره‌شده روی این دستگاه باقی می‌مانند.",
+    "ar": "أُضيفت الحزم المحددة للإزالة مع هذا التحديث. ستؤدي إزالتها إلى حذف ملفات تعريف الارتباط الخاصة بها. ستبقى الإعدادات والكتب المحفوظة على هذا الجهاز."
+  },
+  "sourceRecovery.current": {
+    "en": "Installed now",
+    "es": "Instalado actualmente",
+    "fa": "نسخهٔ نصب‌شده",
+    "ar": "المثبّت حاليًا"
+  },
+  "sourceRecovery.previous": {
+    "en": "After rollback",
+    "es": "Tras la reversión",
+    "fa": "پس از بازگردانی",
+    "ar": "بعد التراجع"
+  },
+  "sourceRecovery.detach": {
+    "en": "This package will be removed.",
+    "es": "Este paquete se eliminará.",
+    "fa": "این بسته حذف می‌شود.",
+    "ar": "ستُزال هذه الحزمة."
+  },
+  "sourceRecovery.setDone": {
+    "en": "Package rollback complete.",
+    "es": "Se completó la reversión de los paquetes.",
+    "fa": "بازگردانی بسته‌ها انجام شد.",
+    "ar": "اكتمل التراجع عن تحديث الحزم."
+  },
+  "sourceRecovery.dependencyConflict": {
+    "en": "Another installed package needs this source. Update or remove the dependent package first.",
+    "es": "Otro paquete instalado necesita esta fuente. Primero actualiza o elimina el paquete que depende de ella.",
+    "fa": "بستهٔ نصب‌شدهٔ دیگری به این منبع نیاز دارد. ابتدا بستهٔ وابسته را به‌روزرسانی یا حذف کنید.",
+    "ar": "تحتاج حزمة مثبّتة أخرى إلى هذا المصدر. حدّث الحزمة التي تعتمد عليه أو أزلها أولًا."
+  },
   "sourceRecovery.approve": {
     "en": "Approve & install",
     "es": "Aprobar e instalar",

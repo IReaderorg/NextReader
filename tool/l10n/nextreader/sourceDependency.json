@@ -1,0 +1,74 @@
+{
+  "sourceDependency.review": {
+    "en": "Approve each new or updated package and the sites it can access. The packages install together.",
+    "es": "Aprueba cada paquete nuevo o actualizado y los sitios a los que podrá acceder. Los paquetes se instalan juntos.",
+    "fa": "هر بستهٔ جدید یا به‌روزشده و دسترسی آن به سایت‌ها را تأیید کنید. بسته‌ها با هم نصب می‌شوند.",
+    "ar": "وافق على كل حزمة جديدة أو محدّثة والمواقع التي يمكنها الوصول إليها. تُثبَّت الحزم معًا."
+  },
+  "sourceDependency.individual": {
+    "en": "Review updates with required packages one at a time.",
+    "es": "Revisa una por una las actualizaciones que requieren otros paquetes.",
+    "fa": "به‌روزرسانی‌هایی را که به بسته‌های دیگر نیاز دارند یکی‌یکی بررسی کنید.",
+    "ar": "راجع كل تحديث يتطلب حزمًا أخرى على حدة."
+  },
+  "sourceDependency.reuse": {
+    "en": "Use the installed version with its existing permissions",
+    "es": "Usar la versión instalada con sus permisos actuales",
+    "fa": "استفاده از نسخهٔ نصب‌شده با مجوزهای فعلی آن",
+    "ar": "استخدام الإصدار المثبّت بأذوناته الحالية"
+  },
+  "sourceDependency.requiredBy": {
+    "en": "Required by",
+    "es": "Necesario para",
+    "fa": "مورد نیاز برای",
+    "ar": "مطلوبة من قِبل"
+  },
+  "sourceDependency.minimum": {
+    "en": "Requires version {0} or later",
+    "es": "Requiere la versión {0} o posterior",
+    "fa": "نیاز به نسخهٔ {0} یا جدیدتر",
+    "ar": "يتطلب الإصدار {0} أو أحدث"
+  },
+  "sourceDependency.range": {
+    "en": "Requires version {0} through {1}",
+    "es": "Requiere una versión entre {0} y {1}, ambas incluidas",
+    "fa": "نیاز به نسخهٔ {0} تا {1}",
+    "ar": "يتطلب إصدارًا من {0} إلى {1} شاملًا"
+  },
+  "sourceDependency.sites": {
+    "en": "Site access",
+    "es": "Acceso a sitios web",
+    "fa": "دسترسی به سایت‌ها",
+    "ar": "الوصول إلى المواقع"
+  },
+  "sourceDependency.covers": {
+    "en": "Cover image access",
+    "es": "Acceso a imágenes de portada",
+    "fa": "دسترسی به تصاویر جلد",
+    "ar": "الوصول إلى صور الأغلفة"
+  },
+  "sourceDependency.offline": {
+    "en": "No site access requested",
+    "es": "No se solicita acceso a sitios web",
+    "fa": "دسترسی به هیچ سایتی درخواست نشده است",
+    "ar": "لم يُطلب الوصول إلى أي موقع"
+  },
+  "sourceDependency.approve": {
+    "en": "Approve {0} and its permissions",
+    "es": "Aprobar {0} y sus permisos",
+    "fa": "تأیید {0} و مجوزهای آن",
+    "ar": "الموافقة على {0} وأذوناتها"
+  },
+  "sourceDependency.repository": {
+    "en": "A package with this ID is already installed from another location.",
+    "es": "Ya hay un paquete con este ID instalado desde otra ubicación.",
+    "fa": "بسته‌ای با این شناسه از محل دیگری نصب شده است.",
+    "ar": "هناك حزمة بهذا المعرّف مثبّتة من موقع آخر."
+  },
+  "sourceDependency.disabled": {
+    "en": "Enable {0} before installing these packages.",
+    "es": "Activa {0} antes de instalar estos paquetes.",
+    "fa": "پیش از نصب این بسته‌ها، {0} را فعال کنید.",
+    "ar": "فعّل {0} قبل تثبيت هذه الحزم."
+  }
+}

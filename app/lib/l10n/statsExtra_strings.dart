@@ -78,4 +78,6 @@ extension StatsExtraStrings on AppStrings {
   String get statsExtra => _text('statsExtra.extra', 'More milestones');
   String get statsRemove =>
       _text('statsExtra.remove', 'Remove this saved quote card?');
+  String statsQuoteTooLong(int limit) =>
+      _text('statsExtra.statsQuoteTooLong', 'Shorten this field to {0} characters or fewer.', ['$limit']);
 }

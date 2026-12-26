@@ -48,7 +48,7 @@ extension ShelfStrings on AppStrings {
       _text('shelf.filterHint', 'Try another search or change your filters.');
   String get shelfBrowseHint => _text(
     'shelf.browseHint',
-    'Browse sources to find a book, or import an EPUB or PDF from your device.',
+    'Browse sources, or import a book or comic from your device.',
   );
   String get shelfCloseSearch => _text('shelf.closeSearch', 'Close search');
   String get shelfBrowseSources =>

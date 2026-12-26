@@ -27,7 +27,11 @@ class NotebookBody extends StatefulWidget {
 
 class _NotebookBodyState extends State<NotebookBody> {
   int _generation = 0;
-  List<Note> _marks = const [];
+  int _chapter = 0;
+  ChapterHighlights _marks = ChapterHighlights();
+  bool _loading = false;
+  bool _editing = false;
+  TextRange? _spokenRange, _validSpeech;
   // The reader can toggle its bars without rebuilding the same prose.
   // ChapterBody still listens to typography, selection and accessibility.
   ChapterBody? _content;
@@ -53,9 +57,10 @@ class _NotebookBodyState extends State<NotebookBody> {
         widget.bookId != oldWidget.bookId ||
         widget.index != oldWidget.index ||
         widget.text != oldWidget.text ||
-        widget.original != oldWidget.original ||
-        widget.target != oldWidget.target) {
+        widget.original != oldWidget.original) {
       _reset();
+    } else if (widget.target != oldWidget.target) {
+      _target();
     }
   }
 
@@ -68,30 +73,38 @@ class _NotebookBodyState extends State<NotebookBody> {
   void _bindSpeech() {
     // The waiting frame already shows the chapter without narration. Keep
     // this stream stable across note updates and deliver stops after speech.
-    _spoken = widget.spoken?.skipWhile((range) => range == null);
+    _spoken = widget.spoken?.skipWhile((range) => range == null).distinct();
   }
 
   void _reset() {
     _generation++;
-    _marks = const [];
+    _chapter++;
+    _marks = ChapterHighlights();
     _content = null;
-    _focus = null;
+    _spokenRange = _validSpeech = null;
     _failed = false;
-    if (widget.text != widget.original) return;
-    _focus = widget.target?.resolve(
+    _target();
+    if (widget.text == widget.original) unawaited(_load());
+  }
+
+  void _target() {
+    final target = widget.target;
+    _focus = null;
+    if (target == null || widget.text != widget.original) return;
+    _focus = target.resolve(
       widget.text,
       bookId: widget.bookId,
       index: widget.index,
     );
-    if (widget.target != null && _focus == null) {
-      final current = _generation;
+    if (_focus == null) {
+      final current = _chapter;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && current == _generation) {
+        if (mounted && current == _chapter && widget.target == target &&
+            ModalRoute.isCurrentOf(context) == true) {
           notify(context, context.l10n.noteChanged);
         }
       });
     }
-    unawaited(_load(_generation));
   }
 
   void _refresh() {
@@ -99,49 +112,71 @@ class _NotebookBodyState extends State<NotebookBody> {
     if (event.bookId == widget.bookId &&
         event.index == widget.index &&
         widget.text == widget.original) {
-      unawaited(_load(++_generation));
+      _generation++;
+      unawaited(_load());
     }
   }
 
-  Future<void> _load(int revision) async {
+  Future<void> _load() async {
+    if (_loading) return;
+    _loading = true;
+    final revision = _generation;
+    bool current() => mounted && revision == _generation;
     try {
-      final notes = <Note>[];
-      while (notes.length < 1000) {
+      final marks = ChapterHighlights();
+      var offset = 0;
+      while (offset < 1000) {
         final page = await widget.notebook.notes(
           widget.bookId,
           index: widget.index,
-          offset: notes.length,
+          offset: offset,
           limit: 250,
         );
-        if (!mounted || revision != _generation) return;
-        notes.addAll(page);
+        if (!current()) return;
+        // Validate quotes in short slices. Don't retain a chapter's worth
+        // of full note bodies while scrolling or narrating.
+        final budget = Stopwatch()..start();
+        for (var start = 0; start < page.length; start += 32) {
+          marks.add(validHighlights(
+            widget.text,
+            page.skip(start).take(32),
+            bookId: widget.bookId,
+            index: widget.index,
+          ));
+          if (budget.elapsedMilliseconds >= 4) {
+            await WidgetsBinding.instance.endOfFrame;
+            if (!current()) return;
+            budget.reset();
+          }
+        }
+        offset += page.length;
         if (page.length < 250) break;
       }
-      final valid = validHighlights(
-        widget.text,
-        notes,
-        bookId: widget.bookId,
-        index: widget.index,
-      );
-      if (!mounted || revision != _generation) return;
-      if (!_failed && _marks.isEmpty && valid.isEmpty) return;
+      if (!current()) return;
+      if (!_failed && _marks.isEmpty && marks.isEmpty) return;
       setState(() {
-        _marks = valid;
+        _marks = marks;
         _content = null;
         _failed = false;
       });
     } catch (_) {
-      if (mounted && revision == _generation) setState(() => _failed = true);
+      if (current()) setState(() => _failed = true);
+    } finally {
+      _loading = false;
+      if (mounted && revision != _generation && widget.text == widget.original) {
+        unawaited(_load());
+      }
     }
   }
 
   Future<void> _annotate(TextRange range) async {
+    if (_editing || ModalRoute.isCurrentOf(context) != true) return;
     if (widget.text != widget.original) {
       notify(context, context.l10n.noteOriginal);
       return;
     }
-    if (!validRange(widget.text, range.start, range.end) ||
-        range.end - range.start > 8192) {
+    if (range.end - range.start > 8192 ||
+        !validRange(widget.text, range.start, range.end)) {
       notify(context, context.l10n.noteShorter);
       return;
     }
@@ -150,15 +185,20 @@ class _NotebookBodyState extends State<NotebookBody> {
       notify(context, context.l10n.notePassageLimit);
       return;
     }
-    await _edit(
-      context,
-      widget.notebook,
-      bookId: widget.bookId,
-      index: widget.index,
-      start: range.start,
-      end: range.end,
-      quote: quote,
-    );
+    _editing = true;
+    try {
+      await _edit(
+        context,
+        widget.notebook,
+        bookId: widget.bookId,
+        index: widget.index,
+        start: range.start,
+        end: range.end,
+        quote: quote,
+      );
+    } finally {
+      _editing = false;
+    }
   }
 
   @override
@@ -170,11 +210,14 @@ class _NotebookBodyState extends State<NotebookBody> {
       final range = snapshot.connectionState == ConnectionState.active
           ? snapshot.data
           : null;
-      final focus =
-          range != null && validRange(widget.text, range.start, range.end)
-          ? range
-          : _focus;
-      return _body(context, focus);
+      if (range != _spokenRange) {
+        _spokenRange = range;
+        _validSpeech = range != null &&
+                validRange(widget.text, range.start, range.end)
+            ? range
+            : null;
+      }
+      return _body(context, _validSpeech ?? _focus);
     },
   );
 
@@ -187,27 +230,25 @@ class _NotebookBodyState extends State<NotebookBody> {
       _photo = photo;
       _content = null;
     }
+    final chapter = _chapter;
     final content = _content ??= ChapterBody(
       text: widget.text,
-      spans: _marks.isEmpty && focus == null
+      spans: _marks.isEmpty
           ? null
-          : highlightedSpans(
-              widget.text,
-              _marks,
-              focus,
-              colors,
-              overPhoto: photo,
-            ),
+          : _marks.spans(widget.text, focus, colors, overPhoto: photo),
       focus: focus,
-      onAnnotate: _annotate,
+      focusStyle: focus == null ? null : ChapterHighlights.focusStyle(colors),
+      onAnnotate: (range) {
+        if (mounted && chapter == _chapter) unawaited(_annotate(range));
+      },
       onTranslate: (passage) {
-        final revision = _generation;
+        if (!mounted || chapter != _chapter) return;
         unawaited(
           showPassageTranslation(
             context,
             bookId: widget.bookId,
             passage: passage,
-            current: () => mounted && revision == _generation,
+            current: () => mounted && chapter == _chapter,
           ),
         );
       },
@@ -220,7 +261,7 @@ class _NotebookBodyState extends State<NotebookBody> {
         ReaderTouchSurface.action(
           child: TextButton.icon(
             icon: const Icon(Icons.refresh_rounded),
-            onPressed: () => _load(++_generation),
+            onPressed: _loading ? null : _load,
             label: Text(context.l10n.noteRetry),
           ),
         ),
@@ -237,7 +278,10 @@ Future<void> showPassageTranslation(
   required String passage,
   required bool Function() current,
 }) async {
-  if (passage.isEmpty || !current()) return;
+  if (!context.mounted || passage.isEmpty || !current() ||
+      ModalRoute.isCurrentOf(context) != true) {
+    return;
+  }
   final approved = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(

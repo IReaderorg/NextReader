@@ -1,0 +1,74 @@
+{
+  "providerOnline.before": {
+    "en": "Load the chapter list from the websites below to compare it with your missing chapters. You choose which chapters to download.",
+    "es": "Carga la lista de capítulos de los sitios siguientes para compararla con los capítulos que te faltan. Tú eliges cuáles descargar.",
+    "fa": "برای مقایسه با فصل‌های ناقص، فهرست فصل‌ها را از وب‌سایت‌های زیر بگیرید. انتخاب فصل‌های دانلودی با شماست.",
+    "ar": "حمّل قائمة الفصول من المواقع أدناه لمقارنتها بالفصول المفقودة. يمكنك اختيار الفصول التي تريد تنزيلها."
+  },
+  "providerOnline.load": {
+    "en": "Compare chapters",
+    "es": "Comparar capítulos",
+    "fa": "مقایسه فصل‌ها",
+    "ar": "مقارنة الفصول"
+  },
+  "providerOnline.guidance": {
+    "en": "Select up to 8 matching chapters. To change a match, enter its chapter number on the other website.",
+    "es": "Elige hasta 8 capítulos coincidentes. Para cambiar una coincidencia, escribe el número de capítulo del otro sitio web.",
+    "fa": "حداکثر ۸ فصل مطابق را انتخاب کنید. برای تغییر تطبیق، شمارهٔ فصل را در وب‌سایت دیگر وارد کنید.",
+    "ar": "اختر حتى 8 فصول متطابقة. لتغيير التطابق، أدخل رقم الفصل في الموقع الآخر."
+  },
+  "providerOnline.target": {
+    "en": "Chapter number in the other list (1–{0})",
+    "es": "Número de capítulo en la otra lista (1–{0})",
+    "fa": "شمارهٔ فصل در فهرست دیگر (۱ تا {0})",
+    "ar": "رقم الفصل في القائمة الأخرى (1–{0})"
+  },
+  "providerOnline.adjust": {
+    "en": "Change match",
+    "es": "Cambiar coincidencia",
+    "fa": "تغییر تطبیق",
+    "ar": "تغيير التطابق"
+  },
+  "providerOnline.download": {
+    "en": "Download selected ({0})",
+    "es": "Descargar selección ({0})",
+    "fa": "دانلود انتخاب‌شده‌ها ({0})",
+    "ar": "تنزيل المحدد ({0})"
+  },
+  "providerOnline.approve": {
+    "en": "Download the selected chapters from this edition? The reader will compare the list again before saving anything.",
+    "es": "¿Descargar los capítulos seleccionados de esta edición? El lector comparará la lista de nuevo antes de guardar nada.",
+    "fa": "فصل‌های انتخاب‌شده از این نسخه دانلود شوند؟ پیش از ذخیره، فهرست دوباره مقایسه خواهد شد.",
+    "ar": "هل تريد تنزيل الفصول المحددة من هذه الطبعة؟ سيقارن القارئ القائمة مرة أخرى قبل حفظ أي شيء."
+  },
+  "providerOnline.next": {
+    "en": "Compare the next page",
+    "es": "Comparar la página siguiente",
+    "fa": "مقایسه صفحه بعد",
+    "ar": "مقارنة الصفحة التالية"
+  },
+  "providerOnline.nextHint": {
+    "en": "Clear your selection or download these chapters before continuing.",
+    "es": "Borra la selección o descarga estos capítulos antes de continuar.",
+    "fa": "پیش از ادامه، انتخاب‌ها را پاک کنید یا این فصل‌ها را دانلود کنید.",
+    "ar": "ألغِ التحديد أو نزّل هذه الفصول قبل المتابعة."
+  },
+  "providerOnline.title": {
+    "en": "Recover from website",
+    "es": "Recuperar desde el sitio web",
+    "fa": "بازیابی از وب‌سایت",
+    "ar": "استعادة من الموقع"
+  },
+  "providerOnline.invalidTarget": {
+    "en": "Enter a chapter number from 1 to {0}.",
+    "es": "Escribe un número de capítulo entre 1 y {0}.",
+    "fa": "شمارهٔ فصل را از ۱ تا {0} وارد کنید.",
+    "ar": "أدخل رقم فصل بين 1 و{0}."
+  },
+  "providerOnline.adjustHint": {
+    "en": "Enter the chapter number as it appears in the other list. Leave this blank to return to automatic matching. The reader will reload the list.",
+    "es": "Escribe el número de capítulo en la otra lista. Deja el campo en blanco para volver a la coincidencia automática. Se volverá a cargar la lista.",
+    "fa": "شمارهٔ فصل را در فهرست دیگر وارد کنید. برای بازگشت به تطبیق خودکار، این قسمت را خالی بگذارید. فهرست دوباره بارگیری می‌شود.",
+    "ar": "أدخل رقم الفصل كما يظهر في القائمة الأخرى. اترك الحقل فارغًا للعودة إلى المطابقة التلقائية. سيُعاد تحميل القائمة."
+  }
+}

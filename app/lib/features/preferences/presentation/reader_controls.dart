@@ -276,10 +276,12 @@ class ReaderTypeControls extends StatefulWidget {
     required this.leading,
     required this.prose,
     required this.onChanged,
+    this.fontPicker,
     this.options,
     this.fonts,
     this.saveOptions,
   });
+  final Widget? fontPicker;
   final ReaderOptions? options;
   final ReaderFonts? fonts;
   final Future<void> Function(ReaderOptions)? saveOptions;
@@ -294,67 +296,28 @@ class ReaderTypeControls extends StatefulWidget {
 }
 
 class _ReaderTypeControlsState extends State<ReaderTypeControls> {
-  double? _size, _indent;
-  double? _height, _gap, _weight, _letterSpacing, _wpm;
-
-  Widget _adjustment(ReaderOptions options, bool weight, double size) {
-    final labels = context.l10n;
-    final name = weight ? labels.fontWeight : labels.paragraphSpacing;
-    final value = weight
-        ? _weight ?? options.weight.toDouble()
-        : _gap ?? options.spacing(size);
-    void preview(double? n) => setState(() {
-      if (weight) {
-        _weight = n;
-      } else {
-        _gap = n;
-      }
-    });
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          labels.readerOptionValue(name, labels.formatNumber(value.round())),
-        ),
-        Slider(
-          key: Key(weight ? 'reader-font-weight' : 'reader-paragraph-space'),
-          min: weight ? 1 : 0,
-          max: weight ? 900 : 24,
-          divisions: weight ? 899 : 24,
-          value: value,
-          semanticFormatterCallback: (n) => labels.readerOptionSemantics(
-            name,
-            labels.formatNumber(n.round()),
-          ),
-          onChanged: preview,
-          onChangeEnd: (n) {
-            preview(null);
-            savePreference(
-              context,
-              () => widget.saveOptions!(
-                options.copyWith(
-                  weight: weight ? n.round() : null,
-                  paragraphGap: weight ? null : n.round(),
-                ),
-              ),
-            );
-          },
-        ),
-      ],
-    );
-  }
+  final _size = ValueNotifier<double?>(null);
+  final _height = ValueNotifier<double?>(null);
+  final _weight = ValueNotifier<double?>(null);
+  final _tracking = ValueNotifier<double?>(null);
+  late final _sample = Listenable.merge([_size, _height, _weight, _tracking]);
 
   @override
-  Widget build(BuildContext context) {
+  void dispose() {
+    _size.dispose();
+    _height.dispose();
+    _weight.dispose();
+    _tracking.dispose();
+    super.dispose();
+  }
+
+  double get _fontSize => ReaderPreset.boundedSize(_size.value ?? widget.size);
+
+  Widget _sizing(BuildContext context, double? draft, Widget? picker) {
     final theme = Theme.of(context);
-    final size = ReaderPreset.boundedSize(_size ?? widget.size);
+    final size = _fontSize;
     final minLine = size > ReaderPreset.minLine ? size : ReaderPreset.minLine;
     final maxLine = size > ReaderPreset.maxLine ? size : ReaderPreset.maxLine;
-    final line = ReaderPreset.boundedLine(
-      _height ?? size * widget.leading,
-      size,
-    );
-    final height = line / size;
     final label = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -371,7 +334,7 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
                 IconButton.filled(
                   tooltip: label.readerDecreaseSize,
                   icon: const Icon(Icons.remove_rounded),
-                  onPressed: size <= ReaderPreset.minSize || _size != null
+                  onPressed: size <= ReaderPreset.minSize || draft != null
                       ? null
                       : () => savePreference(
                           context,
@@ -387,7 +350,7 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
                 IconButton.filled(
                   tooltip: label.readerIncreaseSize,
                   icon: const Icon(Icons.add_rounded),
-                  onPressed: size >= ReaderPreset.maxSize || _size != null
+                  onPressed: size >= ReaderPreset.maxSize || draft != null
                       ? null
                       : () => savePreference(
                           context,
@@ -400,22 +363,6 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
             ),
           ],
         ),
-        if (widget.fonts?.active == null)
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            title: Text(label.readerSerif),
-            subtitle: Text(widget.serif ? serifReaderFamily : sansReaderFamily),
-            value: widget.serif,
-            onChanged: (v) =>
-                savePreference(context, () => widget.onChanged(serif: v)),
-          ),
-        if (widget.fonts case final fonts?) ReaderFontChoice(fonts: fonts),
-        Text(
-          label.readerOptionValue(
-            label.fontSize,
-            label.formatNumber(size.round()),
-          ),
-        ),
         Slider(
           key: const Key('reader-font-size'),
           min: ReaderPreset.minSize,
@@ -426,120 +373,132 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
             label.fontSize,
             label.formatNumber(n.round()),
           ),
-          onChanged: (n) => setState(() => _size = n),
+          onChanged: (n) => _size.value = n,
           onChangeEnd: (n) {
-            setState(() => _size = null);
+            _size.value = null;
             savePreference(context, () => widget.onChanged(size: n));
           },
         ),
-        Text(
-          label.readerOptionValue(
-            label.lineHeight,
-            label.formatNumber(line.round()),
-          ),
-        ),
-        Slider(
-          key: const Key('reader-line-height'),
+        if (picker != null) picker,
+        ReaderOptionSlider(
+          sliderKey: const Key('reader-line-height'),
+          label: label.lineHeight,
           min: minLine,
           max: maxLine,
-          divisions: maxLine > minLine ? (maxLine - minLine).ceil() : null,
-          value: line,
-          semanticFormatterCallback: (n) => label.readerOptionSemantics(
-            label.lineHeight,
-            label.formatNumber(n.round()),
+          value: ReaderPreset.boundedLine(size * widget.leading, size),
+          preview: _height,
+          onCommit: (n) => savePreference(
+            context,
+            () => widget.onChanged(leading: n / size),
           ),
-          onChanged: (n) => setState(() => _height = n),
-          onChangeEnd: (n) {
-            setState(() => _height = null);
-            savePreference(context, () => widget.onChanged(leading: n / size));
-          },
+        ),
+      ],
+    );
+  }
+
+  Widget _preview(BuildContext context, Widget? child) {
+    final size = _fontSize;
+    final line = ReaderPreset.boundedLine(
+      _height.value ?? size * widget.leading,
+      size,
+    );
+    final weight = _weight.value;
+    final tracking = _tracking.value;
+    return Text(
+      context.l10n.readerPageExample,
+      maxLines: size > 48 ? 2 : null,
+      overflow: size > 48 ? TextOverflow.ellipsis : null,
+      style: _size.value == null && _height.value == null &&
+              weight == null && tracking == null
+          ? widget.prose
+          : widget.prose.copyWith(
+              fontSize: size,
+              height: line / size,
+              fontWeight: weight == null ? null : FontWeight(weight.round()),
+              letterSpacing: tracking == null ? null : tracking * 0.25,
+            ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final label = context.l10n;
+    void save(ReaderOptions options) =>
+        savePreference(context, () => widget.saveOptions!(options));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ValueListenableBuilder<double?>(
+          valueListenable: _size,
+          builder: _sizing,
+          child: widget.fontPicker ?? Column(
+            children: [
+              if (widget.fonts?.active == null)
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(label.readerSerif),
+                  subtitle: Text(widget.serif ? serifReaderFamily : sansReaderFamily),
+                  value: widget.serif,
+                  onChanged: (v) =>
+                      savePreference(context, () => widget.onChanged(serif: v)),
+                ),
+              if (widget.fonts case final fonts?) ReaderFontChoice(fonts: fonts),
+            ],
+          ),
         ),
         if (widget.options case final options?
             when widget.saveOptions != null) ...[
-          _adjustment(options, true, size),
-          _adjustment(options, false, size),
-          Text(
-            context.l10n.readerOptionValue(
-              context.l10n.paragraphIndent,
-              context.l10n.formatNumber(
-                _indent?.round() ?? options.paragraphIndent,
-              ),
+          ReaderOptionSlider(
+            sliderKey: const Key('reader-font-weight'),
+            label: label.fontWeight,
+            value: options.weight.toDouble(),
+            min: 1,
+            max: 900,
+            preview: _weight,
+            onCommit: (n) => save(widget.options!.copyWith(weight: n.round())),
+          ),
+          ValueListenableBuilder<double?>(
+            valueListenable: _size,
+            builder: (context, _, _) => ReaderOptionSlider(
+              sliderKey: const Key('reader-paragraph-space'),
+              label: label.paragraphSpacing,
+              value: options.spacing(_fontSize),
+              max: 24,
+              onCommit: (n) =>
+                  save(widget.options!.copyWith(paragraphGap: n.round())),
             ),
           ),
-          Slider(
-            key: const Key('reader-paragraph-indent'),
+          ReaderOptionSlider(
+            sliderKey: const Key('reader-paragraph-indent'),
+            label: label.paragraphIndent,
+            value: options.paragraphIndent.toDouble(),
             max: 100,
             divisions: 50,
-            value: _indent ?? options.paragraphIndent.toDouble(),
-            semanticFormatterCallback: (n) =>
-                context.l10n.readerOptionSemantics(
-                  context.l10n.paragraphIndent,
-                  context.l10n.formatNumber(n.round()),
-                ),
-            onChanged: (n) => setState(() => _indent = n),
-            onChangeEnd: (n) {
-              setState(() => _indent = null);
-              savePreference(
-                context,
-                () => widget.saveOptions!(
-                  options.copyWith(paragraphIndent: n.round()),
-                ),
-              );
-            },
+            onCommit: (n) =>
+                save(widget.options!.copyWith(paragraphIndent: n.round())),
           ),
-          Text(
-            label.readerOptionValue(
-              label.optionsLetterSpacing,
-              '${((_letterSpacing ?? options.letterSpacing) * 0.25).toStringAsFixed(2)} px',
-            ),
-          ),
-          Slider(
-            key: const Key('reader-letter-spacing'),
+          ReaderOptionSlider(
+            sliderKey: const Key('reader-letter-spacing'),
+            label: label.optionsLetterSpacing,
+            value: options.letterSpacing.toDouble(),
             min: -2,
             max: 8,
-            divisions: 10,
-            value: (_letterSpacing ?? options.letterSpacing).toDouble(),
-            semanticFormatterCallback: (n) => label.readerOptionSemantics(
-              label.optionsLetterSpacing,
-              '${(n * 0.25).toStringAsFixed(2)} px',
-            ),
-            onChanged: (n) => setState(() => _letterSpacing = n),
-            onChangeEnd: (n) {
-              setState(() => _letterSpacing = null);
-              savePreference(
-                context,
-                () => widget.saveOptions!(
-                  options.copyWith(letterSpacing: n.round()),
-                ),
-              );
-            },
+            preview: _tracking,
+            format: (n) => label.readerSpacingPixels((n * .25).toStringAsFixed(2)),
+            onCommit: (n) =>
+                save(widget.options!.copyWith(letterSpacing: n.round())),
           ),
-          Text(
-            label.readerOptionValue(
-              label.optionsReadingSpeed,
-              label.optionsWpmValue((_wpm ?? options.readingSpeedWpm).round()),
-            ),
-          ),
-          Slider(
-            key: const Key('reader-reading-speed'),
+          ReaderOptionSlider(
+            sliderKey: const Key('reader-reading-speed'),
+            label: label.optionsReadingSpeed,
+            value: options.readingSpeedWpm.toDouble(),
             min: 100,
             max: 600,
             divisions: 20,
-            value: (_wpm ?? options.readingSpeedWpm).toDouble(),
-            semanticFormatterCallback: (n) => label.readerOptionSemantics(
-              label.optionsReadingSpeed,
-              label.optionsWpmValue(n.round()),
-            ),
-            onChanged: (n) => setState(() => _wpm = n),
-            onChangeEnd: (n) {
-              setState(() => _wpm = null);
-              savePreference(
-                context,
-                () => widget.saveOptions!(
-                  options.copyWith(readingSpeedWpm: n.round()),
-                ),
-              );
-            },
+            format: label.optionsWpmValue,
+            onCommit: (n) =>
+                save(widget.options!.copyWith(readingSpeedWpm: n.round())),
           ),
           if (options.weight != 400 ||
               options.paragraphGap != null ||
@@ -558,27 +517,90 @@ class _ReaderTypeControlsState extends State<ReaderTypeControls> {
             ),
         ],
         const Divider(),
-        Text(
-          label.readerPageExample,
-          maxLines: size > 48 ? 2 : null,
-          overflow: size > 48 ? TextOverflow.ellipsis : null,
-          style:
-              _size == null &&
-                  _height == null &&
-                  _weight == null &&
-                  _letterSpacing == null
-              ? widget.prose
-              : widget.prose.copyWith(
-                  fontSize: size,
-                  height: height,
-                  fontWeight: _weight == null
-                      ? null
-                      : FontWeight(_weight!.round()),
-                  letterSpacing: _letterSpacing == null
-                      ? null
-                      : _letterSpacing! * 0.25,
-                ),
-        ),
+        ListenableBuilder(listenable: _sample, builder: _preview),
+      ],
+    );
+  }
+}
+
+/// Keep each drag local. Only controls that affect the live type sample
+/// forward a draft value, and the settings owner sees one commit on release.
+class ReaderOptionSlider extends StatefulWidget {
+  const ReaderOptionSlider({
+    super.key,
+    this.sliderKey,
+    required this.label,
+    required this.value,
+    required this.max,
+    required this.onCommit,
+    this.min = 0,
+    this.divisions,
+    this.icon,
+    this.format,
+    this.preview,
+  });
+
+  final Key? sliderKey;
+  final String label;
+  final double value, min, max;
+  final int? divisions;
+  final IconData? icon;
+  final String Function(int)? format;
+  final ValueNotifier<double?>? preview;
+  final ValueChanged<double> onCommit;
+
+  @override
+  State<ReaderOptionSlider> createState() => _ReaderOptionSliderState();
+}
+
+class _ReaderOptionSliderState extends State<ReaderOptionSlider> {
+  double? _draft;
+
+  void _update(double? value) {
+    if (_draft == value) return;
+    setState(() => _draft = value);
+    widget.preview?.value = value;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final labels = context.l10n;
+    final value = (_draft ?? widget.value).clamp(widget.min, widget.max).toDouble();
+    String display(double n) =>
+        widget.format?.call(n.round()) ?? labels.formatNumber(n.round());
+    final displayed = display(value);
+    final slider = Slider(
+      key: widget.sliderKey,
+      value: value,
+      min: widget.min,
+      max: widget.max,
+      divisions: widget.max > widget.min
+          ? widget.divisions ?? (widget.max - widget.min).ceil()
+          : null,
+      label: widget.icon == null ? null : displayed,
+      semanticFormatterCallback: (n) =>
+          labels.readerOptionSemantics(widget.label, display(n)),
+      onChanged: _update,
+      onChangeEnd: (n) {
+        _update(null);
+        widget.onCommit(n);
+      },
+    );
+    final icon = widget.icon;
+    if (icon != null) {
+      return Row(
+        children: [
+          Tooltip(message: widget.label, child: Icon(icon)),
+          Expanded(child: slider),
+          Text(displayed),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(labels.readerOptionValue(widget.label, displayed)),
+        slider,
       ],
     );
   }

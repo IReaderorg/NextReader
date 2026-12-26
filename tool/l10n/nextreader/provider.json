@@ -1,4 +1,34 @@
 {
+  "provider.targetsFailed": {
+    "en": "Refresh to open or switch editions. You can still edit or unlink them.",
+    "es": "Actualiza para abrir o cambiar de edición. Aún puedes editar o desvincular las ediciones.",
+    "fa": "برای باز کردن یا تغییر نسخه، فهرست را تازه‌سازی کنید. همچنان می‌توانید نسخه‌ها را ویرایش یا پیوندشان را حذف کنید.",
+    "ar": "حدّث القائمة لفتح الإصدارات أو التبديل بينها. لا يزال بإمكانك تعديلها أو إلغاء ربطها."
+  },
+  "provider.ambiguous": {
+    "en": "Several library books match. Edit this edition and review its other URLs.",
+    "es": "Varios libros de la biblioteca coinciden. Edita esta edición y revisa sus otras URL.",
+    "fa": "چند کتاب در کتابخانه مطابقت دارند. این نسخه را ویرایش و نشانی‌های دیگر آن را بررسی کنید.",
+    "ar": "تطابق هذا الإصدار عدة كتب في المكتبة. عدّل الإصدار وراجع روابطه الأخرى."
+  },
+  "provider.openOnline": {
+    "en": "Open online",
+    "es": "Abrir en línea",
+    "fa": "باز کردن آنلاین",
+    "ar": "فتح عبر الإنترنت"
+  },
+  "provider.switch": {
+    "en": "Switch provider",
+    "es": "Cambiar de proveedor",
+    "fa": "تغییر ارائه‌دهنده",
+    "ar": "تبديل المزوّد"
+  },
+  "provider.openConsent": {
+    "en": "Load this edition from the source?\n\n{0}\n\nThe source may contact these sites for book details and covers.\n{1}",
+    "es": "¿Cargar esta edición desde la fuente?\n\n{0}\n\nLa fuente puede contactar con estos sitios para obtener detalles y portadas del libro.\n{1}",
+    "fa": "این نسخه از منبع بارگیری شود؟\n\n{0}\n\nممکن است منبع برای دریافت مشخصات و جلد کتاب به این سایت‌ها متصل شود.\n{1}",
+    "ar": "هل تريد تحميل هذا الإصدار من المصدر؟\n\n{0}\n\nقد يتصل المصدر بهذه المواقع للحصول على تفاصيل الكتاب وأغلفته.\n{1}"
+  },
   "provider.links": {
     "en": "Provider links",
     "es": "Enlaces a proveedores",
@@ -352,5 +382,17 @@
     "es": "Restaura antes los capítulos del archivo original. Copiar de otra edición marca este libro como edición mixta. Toca un capítulo para cambiar u omitir una coincidencia.",
     "fa": "ابتدا فصل‌های بایگانی اصلی را برگردانید. کپی از نسخه‌ای دیگر این کتاب را به نسخه‌ای ترکیبی تبدیل می‌کند. برای تغییر یا رد تطبیق روی فصل بزنید.",
     "ar": "استعد فصول الأرشيف الأصلي أولاً. يؤدي النسخ من نسخة أخرى إلى تصنيف الكتاب كنسخة مختلطة. اضغط على الفصل لتغيير المطابقة أو تخطيها."
+  },
+  "provider.suggestions": {
+    "en": "Suggestions from this source",
+    "es": "Sugerencias de esta fuente",
+    "fa": "پیشنهادهای این منبع",
+    "ar": "اقتراحات من هذا المصدر"
+  },
+  "provider.suggestionsHint": {
+    "en": "Choose values to add to your draft. You can review them before saving.",
+    "es": "Elige los valores que quieras añadir al borrador. Podrás revisarlos antes de guardar.",
+    "fa": "مقادیر دلخواه را به پیش‌نویس اضافه کنید. پیش از ذخیره می‌توانید آن‌ها را بررسی کنید.",
+    "ar": "اختر القيم لإضافتها إلى المسودة. يمكنك مراجعتها قبل الحفظ."
   }
 }

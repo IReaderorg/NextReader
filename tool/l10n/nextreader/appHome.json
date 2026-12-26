@@ -67,10 +67,10 @@
     "ar": "الملخص"
   },
   "appHome.importFailed": {
-    "en": "Couldn’t import this file. Choose a readable EPUB, UTF-8 text file, or a text-based PDF up to 32 MiB.",
-    "es": "No se pudo importar el archivo. Elige un EPUB legible, un archivo de texto UTF-8 o un PDF con texto de hasta 32 MiB.",
-    "fa": "درون‌ریزی فایل ممکن نشد. یک EPUB خوانا، فایل متنی UTF-8 یا PDF متنی با حداکثر اندازهٔ ۳۲ مگابایت انتخاب کنید.",
-    "ar": "تعذّر استيراد الملف. اختر ملف EPUB قابلًا للقراءة، أو ملفًا نصيًا بترميز UTF-8، أو ملف PDF نصيًا بحجم لا يتجاوز 32 ميبيبايت."
+    "en": "Couldn’t import this book. Choose an EPUB, CBZ, UTF-8 text file or text-based PDF.",
+    "es": "No se pudo importar el libro. Elige un EPUB, CBZ, texto UTF-8 o PDF con texto.",
+    "fa": "ورود کتاب ممکن نشد. یک فایل EPUB، ‏CBZ، متن UTF-8 یا PDF متنی انتخاب کنید.",
+    "ar": "تعذّر استيراد الكتاب. اختر ملف EPUB أو CBZ أو نص UTF-8 أو PDF نصيًا."
   },
   "appHome.ctrl": {
     "en": "Ctrl+{0}",
@@ -155,5 +155,119 @@
     "es": "Libro",
     "fa": "کتاب",
     "ar": "كتاب"
+  },
+  "appHome.comicImport": {
+    "en": "Import CBZ",
+    "es": "Importar CBZ",
+    "fa": "ورود CBZ",
+    "ar": "استيراد CBZ"
+  },
+  "appHome.comicHint": {
+    "en": "Choose a comic with JPEG, PNG or WebP pages.",
+    "es": "Elige un cómic con páginas JPEG, PNG o WebP.",
+    "fa": "کمیکی با صفحه‌های JPEG، ‏PNG یا WebP انتخاب کنید.",
+    "ar": "اختر قصة مصورة بصفحات JPEG أو PNG أو WebP."
+  },
+  "appHome.comicInvalid": {
+    "en": "This CBZ is damaged or contains unsafe entries. Choose another copy.",
+    "es": "El CBZ está dañado o contiene elementos no seguros. Elige otra copia.",
+    "fa": "این فایل CBZ خراب است یا فایل‌های ناامن دارد. نسخهٔ دیگری را انتخاب کنید.",
+    "ar": "ملف CBZ تالف أو يحتوي على ملفات غير آمنة. اختر نسخة أخرى."
+  },
+  "appHome.comicLimit": {
+    "en": "This comic exceeds the page or image limits. Try a smaller volume or lower-resolution pages.",
+    "es": "El cómic supera el límite de páginas o imágenes. Prueba un tomo más pequeño o de menor resolución.",
+    "fa": "تعداد یا اندازهٔ تصویرها زیاد است. جلدی کوچک‌تر یا صفحه‌هایی با وضوح کمتر انتخاب کنید.",
+    "ar": "تتجاوز القصة حدود الصفحات أو الصور. جرّب مجلدًا أصغر أو صفحات بدقة أقل."
+  },
+  "appHome.comicFormat": {
+    "en": "Choose an unencrypted CBZ with still JPEG, PNG or WebP images.",
+    "es": "Elige un CBZ sin cifrar con imágenes fijas JPEG, PNG o WebP.",
+    "fa": "یک CBZ رمزنگاری‌نشده با تصویرهای ثابت JPEG، ‏PNG یا WebP انتخاب کنید.",
+    "ar": "اختر ملف CBZ غير مشفّر يحتوي على صور ثابتة بصيغة JPEG أو PNG أو WebP."
+  },
+  "appHome.bookLimit": {
+    "en": "Choose an EPUB or CBZ up to 128 MiB, or a PDF or text file up to 32 MiB.",
+    "es": "Elige un EPUB o CBZ de hasta 128 MiB, o un PDF o archivo de texto de hasta 32 MiB.",
+    "fa": "فایل EPUB یا CBZ تا ۱۲۸ مگابایت یا فایل PDF یا متن تا ۳۲ مگابایت انتخاب کنید.",
+    "ar": "اختر ملف EPUB أو CBZ حتى 128 MiB، أو ملف PDF أو نص حتى 32 MiB."
+  },
+  "appHome.appHomeImportBooks": {
+    "en": "Import books",
+    "es": "Importar libros",
+    "fa": "وارد کردن کتاب‌ها",
+    "ar": "استيراد الكتب"
+  },
+  "appHome.appHomeImportCountLimit": {
+    "en": "Select up to 50 files at a time.",
+    "es": "Selecciona hasta 50 archivos a la vez.",
+    "fa": "هر بار حداکثر ۵۰ پرونده انتخاب کنید.",
+    "ar": "اختر ما يصل إلى 50 ملفًا في كل مرة."
+  },
+  "appHome.appHomeImportProgress": {
+    "en": "Importing file {0} of {1}",
+    "es": "Importando el archivo {0} de {1}",
+    "fa": "در حال وارد کردن پروندهٔ {0} از {1}",
+    "ar": "جارٍ استيراد الملف {0} من {1}"
+  },
+  "appHome.appHomeImportStopped": {
+    "en": "Import stopped",
+    "es": "Importación detenida",
+    "fa": "ورود کتاب‌ها متوقف شد",
+    "ar": "توقّف الاستيراد"
+  },
+  "appHome.appHomeImportDone": {
+    "en": "Import summary",
+    "es": "Resumen de la importación",
+    "fa": "خلاصهٔ ورود کتاب‌ها",
+    "ar": "ملخّص الاستيراد"
+  },
+  "appHome.appHomeImportStop": {
+    "en": "Stop after this file",
+    "es": "Detener tras este archivo",
+    "fa": "توقف پس از این پرونده",
+    "ar": "التوقّف بعد هذا الملف"
+  },
+  "appHome.appHomeImportStopping": {
+    "en": "Finishing the current file…",
+    "es": "Completando el archivo actual…",
+    "fa": "در حال تکمیل پروندهٔ فعلی…",
+    "ar": "جارٍ إكمال الملف الحالي…"
+  },
+  "appHome.appHomeImportFile": {
+    "en": "File {0}",
+    "es": "Archivo {0}",
+    "fa": "پروندهٔ {0}",
+    "ar": "الملف {0}"
+  },
+  "appHome.appHomeImportSummary": {
+    "en": "In library: {0}   Failed: {1}   Skipped: {2}",
+    "es": "En la biblioteca: {0}   Fallidos: {1}   Omitidos: {2}",
+    "fa": "در کتابخانه: {0}   ناموفق: {1}   ردشده: {2}",
+    "ar": "في المكتبة: {0}   تعذّر استيرادها: {1}   تم تخطّيها: {2}"
+  },
+  "appHome.appHomeImportFailedFile": {
+    "en": "Couldn’t open this file. Check its format and access, then try again.",
+    "es": "No se pudo abrir el archivo. Revisa el formato y los permisos e inténtalo de nuevo.",
+    "fa": "پرونده باز نشد. قالب و مجوز دسترسی را بررسی و دوباره تلاش کنید.",
+    "ar": "تعذّر فتح هذا الملف. راجع صيغته وإذن الوصول إليه ثم أعد المحاولة."
+  },
+  "appHome.appHomeImportConfirm": {
+    "en": "The reader was locked while the file picker was open. Add the selected files to your library now?",
+    "es": "El lector se bloqueó al elegir los archivos. ¿Quieres añadirlos ahora a la biblioteca?",
+    "fa": "هنگام انتخاب پرونده‌ها برنامه قفل شد. اکنون آن‌ها را به کتابخانه اضافه می‌کنید؟",
+    "ar": "تم قفل القارئ أثناء اختيار الملفات. هل تريد إضافتها إلى المكتبة الآن؟"
+  },
+  "appHome.appHomeCommand": {
+    "en": "⌘{0}",
+    "es": "⌘{0}",
+    "fa": "⌘{0}",
+    "ar": "⌘{0}"
+  },
+  "appHome.appHomeFind": {
+    "en": "Search Library, Updates or History",
+    "es": "Buscar en Biblioteca, Actualizaciones o Historial",
+    "fa": "جست‌وجو در کتابخانه، به‌روزرسانی‌ها یا سابقه",
+    "ar": "البحث في المكتبة أو التحديثات أو السجل"
   }
 }

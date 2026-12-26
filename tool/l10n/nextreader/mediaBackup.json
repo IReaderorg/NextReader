@@ -1,0 +1,32 @@
+{
+  "mediaBackup.titles": {
+    "en": "Saved media titles to add · {0}. Opening them may require a separate installation and permission.",
+    "es": "Títulos multimedia guardados que se añadirán · {0}. Para abrirlos puede ser necesario instalar un complemento y conceder permiso.",
+    "fa": "عنوان‌های رسانه‌ای ذخیره‌شده برای افزودن · {0}. ممکن است باز کردن آن‌ها به نصب جداگانه و مجوز نیاز داشته باشد.",
+    "ar": "عناوين وسائط محفوظة ستُضاف · {0}. قد يتطلب فتحها تثبيتًا منفصلًا ومنح إذن."
+  },
+  "mediaBackup.local": {
+    "en": "Local titles or editions to keep · {0}",
+    "es": "Títulos o ediciones locales que se conservarán · {0}",
+    "fa": "عنوان‌ها یا نسخه‌های محلی که حفظ می‌شوند · {0}",
+    "ar": "العناوين أو الإصدارات المحلية التي ستبقى · {0}"
+  },
+  "mediaBackup.resumes": {
+    "en": "Illustrated reading positions to restore · {0}",
+    "es": "Posiciones de lectura ilustrada que se restaurarán · {0}",
+    "fa": "موقعیت‌های خواندن آثار مصور برای بازیابی · {0}",
+    "ar": "مواضع القراءة المصورة التي ستُستعاد · {0}"
+  },
+  "mediaBackup.marks": {
+    "en": "Missing illustrated bookmarks to add · {0}",
+    "es": "Marcadores de obras ilustradas que se añadirán · {0}",
+    "fa": "نشانک‌های آثار مصور برای افزودن · {0}",
+    "ar": "إشارات مرجعية مصورة مفقودة ستُضاف · {0}"
+  },
+  "mediaBackup.included": {
+    "en": "Saved media titles and illustrated reading positions are included. Video files and sign-in details stay on this device.",
+    "es": "Se incluyen los títulos multimedia guardados y las posiciones de lectura ilustrada. Los archivos de vídeo y los datos de acceso permanecen en este dispositivo.",
+    "fa": "عنوان‌های رسانه‌ای ذخیره‌شده و موقعیت‌های خواندن آثار مصور نیز گنجانده می‌شوند. فایل‌های ویدئو و اطلاعات ورود روی این دستگاه می‌مانند.",
+    "ar": "تُضمَّن عناوين الوسائط المحفوظة ومواضع القراءة المصورة. تبقى ملفات الفيديو وبيانات تسجيل الدخول على هذا الجهاز."
+  }
+}

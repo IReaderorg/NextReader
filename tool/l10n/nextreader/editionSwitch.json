@@ -1,0 +1,14 @@
+{
+  "editionSwitch.consent": {
+    "en": "Ask {0} for this edition’s chapter list? You’ll review the matches before changing providers. This source can contact the following sites.",
+    "es": "¿Quieres pedir a {0} la lista de capítulos de esta edición? Podrás revisar las coincidencias antes de cambiar de proveedor. Esta fuente puede contactar con los siguientes sitios.",
+    "fa": "فهرست فصل‌های این نسخه از {0} دریافت شود؟ پیش از تغییر ارائه‌دهنده، تطبیق فصل‌ها را بررسی می‌کنید. این منبع می‌تواند به سایت‌های زیر متصل شود.",
+    "ar": "هل تريد طلب قائمة فصول هذه الطبعة من {0}؟ ستراجع التطابقات قبل تغيير المزوّد. يمكن لهذا المصدر الاتصال بالمواقع التالية."
+  },
+  "editionSwitch.review": {
+    "en": "Review chapters",
+    "es": "Revisar capítulos",
+    "fa": "بررسی فصل‌ها",
+    "ar": "مراجعة الفصول"
+  }
+}

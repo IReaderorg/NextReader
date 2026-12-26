@@ -123,9 +123,15 @@ void notify(
     ..showSnackBar(SnackBar(content: Text(message), behavior: behavior));
 }
 
-Future<T?> sheet<T>(BuildContext context, Widget child) =>
+Future<T?> sheet<T>(
+  BuildContext context,
+  Widget child, {
+  bool enableDrag = true,
+}) =>
     showModalBottomSheet<T>(
       context: context,
+      enableDrag: enableDrag,
+      showDragHandle: enableDrag ? null : false,
       isScrollControlled: true,
       useSafeArea: true,
       constraints: const BoxConstraints(maxWidth: 620),

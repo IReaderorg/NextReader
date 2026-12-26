@@ -100,63 +100,128 @@ List<Note> validHighlights(
       note,
 ];
 
-/// Split only at start/end events. When highlights overlap, the latest edit
-/// wins. Search focus temporarily takes priority and leaves the text intact.
+typedef _Mark = ({int id, int start, int end, int color, double updatedAt});
+
+/// Keep only the geometry and ordering needed to paint this chapter. The
+/// (potentially large) note and quote strings belong to the editor.
+class ChapterHighlights {
+  final _marks = <_Mark>[];
+  List<TextSpan>? _base;
+  ColorScheme? _scheme;
+  String? _text;
+  bool _photo = false;
+
+  bool get isEmpty => _marks.isEmpty;
+
+  void add(Iterable<Note> notes) {
+    for (final note in notes) {
+      _marks.add((
+        id: note.id,
+        start: note.start,
+        end: note.end,
+        color: note.color,
+        updatedAt: note.updatedAt,
+      ));
+    }
+    _base = null;
+  }
+
+  /// The latest edit wins an overlap. Compute that order once for a given
+  /// palette. Narration only changes the spans touching its current range.
+  List<TextSpan> spans(
+    String text,
+    TextRange? focus,
+    ColorScheme colors, {
+    bool overPhoto = false,
+  }) {
+    if (_scheme != colors || _photo != overPhoto || !identical(_text, text)) {
+      _scheme = colors;
+      _photo = overPhoto;
+      _text = text;
+      _base = null;
+    }
+    final base = _base ??= _layout(text, colors, overPhoto);
+    if (focus == null) return base;
+    final style = focusStyle(colors);
+    final result = <TextSpan>[];
+    var start = 0;
+    for (final span in base) {
+      final piece = span.text!;
+      final end = start + piece.length;
+      if (end <= focus.start || start >= focus.end) {
+        result.add(span);
+      } else {
+        final from = (focus.start - start).clamp(0, piece.length);
+        final to = (focus.end - start).clamp(0, piece.length);
+        if (from > 0) {
+          result.add(TextSpan(text: piece.substring(0, from), style: span.style));
+        }
+        result.add(TextSpan(text: piece.substring(from, to), style: style));
+        if (to < piece.length) {
+          result.add(TextSpan(text: piece.substring(to), style: span.style));
+        }
+      }
+      start = end;
+    }
+    return result;
+  }
+
+  static TextStyle focusStyle(ColorScheme colors) =>
+      TextStyle(color: colors.onPrimary, backgroundColor: colors.primary);
+
+  List<TextSpan> _layout(String text, ColorScheme colors, bool overPhoto) {
+    final changes = SplayTreeMap<int, List<_Mark>>();
+    for (final mark in _marks) {
+      (changes[mark.start] ??= []).add(mark);
+      (changes[mark.end] ??= []).add(mark);
+    }
+    changes[text.length] ??= [];
+    final active = SplayTreeSet<_Mark>((a, b) {
+      final order = a.updatedAt.compareTo(b.updatedAt);
+      return order == 0 ? a.id.compareTo(b.id) : order;
+    });
+    final paints = <int, TextStyle>{};
+    final result = <TextSpan>[];
+    var start = 0;
+    for (final entry in changes.entries) {
+      final end = entry.key;
+      if (end > start) {
+        TextStyle? style;
+        if (active.isNotEmpty) {
+          final color = active.last.color;
+          style = paints.putIfAbsent(color, () {
+            final tint = HighlightColor.values[color].color.withValues(
+              alpha: colors.brightness == Brightness.dark ? .35 : .4,
+            );
+            return overPhoto
+                ? ReaderPaper.photoHighlight(tint, colors)
+                : TextStyle(backgroundColor: tint);
+          });
+        }
+        result.add(TextSpan(text: text.substring(start, end), style: style));
+      }
+      for (final mark in entry.value) {
+        if (mark.start == end) {
+          active.add(mark);
+        } else {
+          active.remove(mark);
+        }
+      }
+      start = end;
+    }
+    return result;
+  }
+}
+
 List<TextSpan> highlightedSpans(
   String text,
   List<Note> marks,
   TextRange? focus,
   ColorScheme colors, {
   bool overPhoto = false,
-}) {
-  final changes = SplayTreeMap<int, List<Note>>();
-  void at(int offset, Note? note) {
-    final events = changes.putIfAbsent(offset, () => []);
-    if (note != null) events.add(note);
-  }
-
-  for (final note in marks) {
-    at(note.start, note);
-    at(note.end, note);
-  }
-  if (focus != null) {
-    at(focus.start, null);
-    at(focus.end, null);
-  }
-  at(text.length, null);
-  final active = SplayTreeSet<Note>((a, b) {
-    final order = a.updatedAt.compareTo(b.updatedAt);
-    return order == 0 ? a.id.compareTo(b.id) : order;
-  });
-  final result = <TextSpan>[];
-  var start = 0;
-  for (final entry in changes.entries) {
-    final end = entry.key;
-    if (end > start) {
-      TextStyle? style;
-      if (focus != null && start >= focus.start && end <= focus.end) {
-        style = TextStyle(
-          color: colors.onPrimary,
-          backgroundColor: colors.primary,
-        );
-      } else if (active.isNotEmpty) {
-        final tint = HighlightColor.values[active.last.color].color.withValues(
-          alpha: colors.brightness == Brightness.dark ? .35 : .4,
-        );
-        style = overPhoto
-            ? ReaderPaper.photoHighlight(tint, colors)
-            : TextStyle(backgroundColor: tint);
-      }
-      result.add(TextSpan(text: text.substring(start, end), style: style));
-    }
-    for (final note in entry.value) {
-      if (note.start == end) {
-        active.add(note);
-      } else {
-        active.remove(note);
-      }
-    }
-    start = end;
-  }
-  return result;
-}
+}) => (ChapterHighlights()..add(marks)).spans(
+  text,
+  focus,
+  colors,
+  overPhoto: overPhoto,
+);

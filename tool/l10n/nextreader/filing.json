@@ -88,5 +88,17 @@
     "es": "La biblioteca cambió. Revisa las categorías de nuevo. Si un libro se sustituyó o eliminó, es posible que no se pueda recuperar la clasificación.",
     "fa": "کتابخانه تغییر کرده است. دسته‌ها را دوباره بررسی کنید. کتاب حذف‌شده یا جایگزین‌شده ممکن است مانع بازیابی شود.",
     "ar": "تغيرت المكتبة. راجع الفئات مجددًا. قد يمنع استبدال كتاب أو حذفه الاستعادة."
+  },
+  "filing.filingBatchChoose": {
+    "en": "Choose a category for the imported books ({0})",
+    "es": "Elige una categoría para los libros importados ({0})",
+    "fa": "یک دسته برای کتاب‌های واردشده انتخاب کنید ({0})",
+    "ar": "اختر تصنيفًا للكتب المستوردة ({0})"
+  },
+  "filing.filingBatchSaved": {
+    "en": "Some imported books could not be filed. Choose their categories from the library.",
+    "es": "No se pudieron clasificar algunos libros importados. Elige sus categorías desde la biblioteca.",
+    "fa": "برخی کتاب‌های واردشده دسته‌بندی نشدند. دستهٔ آن‌ها را در کتابخانه انتخاب کنید.",
+    "ar": "تعذّر تصنيف بعض الكتب المستوردة. اختر تصنيفاتها من المكتبة."
   }
 }

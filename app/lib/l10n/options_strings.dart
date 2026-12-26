@@ -261,7 +261,7 @@ extension OptionsStrings on AppStrings {
       _text('options.libraryTitle', 'Organize your Library');
   String get optionsLibrarySummary => _text(
     'options.librarySummary',
-    'Keep local EPUB, TXT and PDF files alongside novels linked to online sources.',
+    'Keep local books and comics alongside titles linked to online sources.',
   );
   String get optionsDisplayTip => _text(
     'options.displayTip',

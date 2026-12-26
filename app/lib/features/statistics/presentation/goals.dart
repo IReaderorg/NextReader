@@ -11,20 +11,20 @@ extension _PeriodLabel on GoalPeriod {
 class _Goals extends StatelessWidget {
   const _Goals({required this.value, required this.onEdit});
   final ReadingStatistics value;
-  final VoidCallback onEdit;
+  final ValueChanged<GoalPeriod?> onEdit;
   @override
   Widget build(BuildContext context) => _Section(
     title: context.l10n.readingGoals,
     action: IconButton(
       tooltip: context.l10n.insightEditGoals,
-      onPressed: onEdit,
+      onPressed: () => onEdit(null),
       icon: const Icon(Icons.edit_outlined),
     ),
     child: Column(
       children: [
         for (final period in GoalPeriod.values) ...[
           if (period != GoalPeriod.daily) const SizedBox(height: Space.sm),
-          _GoalRow(period: period, value: value, onEdit: onEdit),
+          _GoalRow(period: period, value: value, onEdit: () => onEdit(period)),
         ],
       ],
     ),
@@ -104,35 +104,64 @@ class _GoalRow extends StatelessWidget {
 }
 
 class _GoalEditor extends StatefulWidget {
-  const _GoalEditor({required this.goals, required this.save});
+  const _GoalEditor({
+    required this.goals,
+    required this.save,
+    required this.focus,
+    required this.current,
+  });
   final ReadingGoals goals;
   final SaveReadingGoals save;
+  final GoalPeriod? focus;
+  final bool Function() current;
   @override
   State<_GoalEditor> createState() => _GoalEditorState();
 }
 
 class _GoalEditorState extends State<_GoalEditor> {
+  late final _initial = {
+    for (final period in GoalPeriod.values)
+      period: period.minutes(widget.goals) == 0
+          ? ''
+          : period.minutes(widget.goals).toString(),
+  };
   late final _fields = {
     for (final period in GoalPeriod.values)
-      period: TextEditingController(
-        text: period.minutes(widget.goals) == 0
-            ? ''
-            : period.minutes(widget.goals).toString(),
-      ),
+      period: TextEditingController(text: _initial[period]),
   };
+  final _focus = {for (final period in GoalPeriod.values) period: FocusNode()};
+  bool _dirty = false;
   bool _saving = false;
+  bool _saved = false;
   bool _failed = false;
   GoalPeriod? _invalid;
   @override
   void dispose() {
+    for (final node in _focus.values) {
+      node.dispose();
+    }
     for (final controller in _fields.values) {
       controller.dispose();
     }
     super.dispose();
   }
 
+  void _changed(GoalPeriod period) {
+    final dirty = _fields.entries.any((e) => e.value.text != _initial[e.key]);
+    if (_dirty == dirty && !_failed && _invalid != period) return;
+    setState(() {
+      _dirty = dirty;
+      _failed = false;
+      if (_invalid == period) _invalid = null;
+    });
+  }
+
   Future<void> _save() async {
     if (_saving) return;
+    if (!widget.current()) {
+      setState(() => _failed = true);
+      return;
+    }
     setState(() {
       _saving = true;
       _failed = false;
@@ -144,14 +173,18 @@ class _GoalEditorState extends State<_GoalEditor> {
         weekly: _fields[GoalPeriod.weekly]!.text,
         monthly: _fields[GoalPeriod.monthly]!.text,
       );
-      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
-        Navigator.pop(context, true);
-      }
+      if (mounted) setState(() => _saved = true);
     } on GoalPeriod catch (period) {
       if (mounted) {
         setState(() {
           _saving = false;
           _invalid = period;
+        });
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !_saving && _invalid == period &&
+              ModalRoute.isCurrentOf(context) == true) {
+            _focus[period]!.requestFocus();
+          }
         });
       }
     } catch (_) {
@@ -167,14 +200,30 @@ class _GoalEditorState extends State<_GoalEditor> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return PopScope(
-      canPop: !_saving,
+    return StatisticsDraftGuard<bool>(
+      dirty: _dirty,
+      busy: _saving,
+      savedResult: _saved ? true : null,
       child: SingleChildScrollView(
         padding: Space.sheet,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(context.l10n.readingGoals, style: theme.textTheme.titleLarge),
+            Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(context.l10n.readingGoals, style: theme.textTheme.titleLarge),
+                  ),
+                ),
+                IconButton(
+                  tooltip: context.l10n.close,
+                  onPressed: _saving ? null : () => Navigator.maybePop(context),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
             const SizedBox(height: Space.sm),
             Text(context.l10n.insightGoalHint),
             for (final period in GoalPeriod.values) ...[
@@ -182,6 +231,10 @@ class _GoalEditorState extends State<_GoalEditor> {
               TextField(
                 key: Key('goal-${period.name}'),
                 controller: _fields[period],
+                focusNode: _focus[period],
+                autofocus: widget.focus == period,
+                onChanged: (_) => _changed(period),
+                onSubmitted: period == GoalPeriod.monthly ? (_) => _save() : null,
                 enabled: !_saving,
                 keyboardType: TextInputType.number,
                 textInputAction: period == GoalPeriod.monthly
@@ -209,6 +262,7 @@ class _GoalEditorState extends State<_GoalEditor> {
                 ),
               ),
             const SizedBox(height: Space.lg),
+            if (_saving) const LoadingBar(),
             FilledButton(
               onPressed: _saving ? null : _save,
               child: Text(context.l10n.save),
