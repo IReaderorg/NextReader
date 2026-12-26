@@ -2141,6 +2141,7 @@
   "leaderboardExtra.badges": "الشارات المملوكة",
   "leaderboardExtra.rarity": "أعلى ندرة للشارات",
   "leaderboardExtra.unranked": "ترتيبك غير متاح.",
+  "libraryCare.libraryCareRestoreMissing": "اختر نسخة احتياطية أخرى تحتوي على فصول محفوظة بلا اتصال من الطبعات نفسها. راجع التطابقات قبل الاسترداد. يمكن ملء الفصول الفارغة فقط. يبقى المحتوى الحالي وتقدّم القراءة كما هما.",
   "libraryCare.libraryCarePeerRevealSelected": "عرض كل الكتب المحددة",
   "libraryCare.libraryCarePeerSameChapter": "الفصل نفسه",
   "libraryCare.libraryCarePeerChapterChange": "تغيّر الفصل",

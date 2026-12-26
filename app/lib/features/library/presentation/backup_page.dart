@@ -253,10 +253,13 @@ class _BackupPageState extends State<_BackupView> {
   Future<void> _restore({
     LegacyTextRecovery? text,
     IllustratedChapterRecovery? illustrated,
+    BackupReport? afterRestore,
   }) async {
     final recovery = illustrated ?? text;
     if (recovery != null && !identical(recovery, widget.library)) return;
-    final reading = recovery is SelectedLegacyTextRecovery
+    if (afterRestore != null &&
+        (recovery == null || _receipt?.restored != afterRestore)) return;
+    final reading = afterRestore != null || recovery is SelectedLegacyTextRecovery
         ? ReadingScope.maybeOf(context)
         : null;
     final review = _begin(reading: reading);
@@ -265,8 +268,15 @@ class _BackupPageState extends State<_BackupView> {
     final onChanged = widget.onChanged;
     final recovering = recovery != null;
     var empty = false;
+    var offered = false;
     BackupReport? report;
     LegacyRecovery? result;
+
+    bool private() => reading?.incognito == true ||
+        review.security?.session.adultLocked == true;
+    void guardReceipt() {
+      if (private()) review.cancel();
+    }
 
     Future<bool> decide(Future<bool> Function() prompt) async {
       await review.waitForPicker();
@@ -287,11 +297,13 @@ class _BackupPageState extends State<_BackupView> {
     }
 
     try {
-      if (illustrated != null &&
-          (reading?.incognito == true ||
-              review.security?.session.adultLocked == true)) {
+      if ((afterRestore != null || illustrated != null) && private()) {
         notify(context, context.l10n.libraryCareArchivePrivate);
         return;
+      }
+      if (afterRestore != null) {
+        reading?.addListener(guardReceipt);
+        review.security?.addListener(guardReceipt);
       }
       if (recovery == null) {
         report = await library.restore(
@@ -302,7 +314,6 @@ class _BackupPageState extends State<_BackupView> {
       } else {
         // One archive can offer one decision. Cancellation or failure after
         // opening the selector must never turn into approval for every book.
-        var offered = false;
         bool offer(LegacyRecovery preview) {
           if (offered) return false;
           offered = true;
@@ -414,7 +425,17 @@ class _BackupPageState extends State<_BackupView> {
           result = await recovery.recoverLegacyText(approveLegacy);
         }
       }
-      if (empty || result?.chapters == 0) {
+      if (afterRestore != null && !offered && result == null) {
+        // A dismissed file picker can return to the original counts. Never
+        // retain an archive, a matching plan or a previous approval.
+        await review.waitForPicker();
+        if (mounted && review.active && !private() &&
+            identical(library, widget.library) &&
+            identical(reading, ReadingScope.maybeOf(context)) &&
+            identical(review.security, SecurityScope.maybeOf(context))) {
+          _completed(restored: afterRestore);
+        }
+      } else if (empty || result?.chapters == 0) {
         await review.waitForPicker();
         if (mounted && review.active) {
           _failed(_BackupProblem.noMatch, illustrated: illustrated != null);
@@ -436,6 +457,10 @@ class _BackupPageState extends State<_BackupView> {
       _failed(problem, illustrated: illustrated != null);
       return;
     } finally {
+      if (afterRestore != null) {
+        reading?.removeListener(guardReceipt);
+        review.security?.removeListener(guardReceipt);
+      }
       _finish(review);
     }
 
@@ -616,7 +641,7 @@ class _BackupPageState extends State<_BackupView> {
     }
   }
 
-  Widget _result(AppStrings s) {
+  Widget _result(AppStrings s, List<Widget> recoveryActions) {
     final receipt = _receipt!;
     final restored = receipt.restored;
     final recovered = receipt.recovered;
@@ -642,6 +667,11 @@ class _BackupPageState extends State<_BackupView> {
             if (restored != null && restored.unavailable > 0) ...[
               const SizedBox(height: Space.sm),
               Text(s.backupUnavailable(restored.unavailable)),
+              if (recoveryActions.isNotEmpty) ...[
+                const SizedBox(height: Space.md),
+                Text(s.libraryCareRestoreMissing),
+                ...recoveryActions,
+              ],
             ],
             if (sections != null) ...[
               const SizedBox(height: Space.sm),
@@ -754,6 +784,25 @@ class _BackupPageState extends State<_BackupView> {
         storage != null &&
         storage.canChooseFolder &&
         widget.library is BackupArchive;
+    final restored = _receipt?.restored;
+    final followUp = restored != null && restored.unavailable > 0 &&
+        _security?.session.adultLocked != true ? restored : null;
+    final recoveryActions = <Widget>[
+      if (widget.library case final LegacyTextRecovery library)
+        ActionTile(
+          icon: Icons.text_snippet_outlined,
+          title: strings.backupRecoverText,
+          subtitle: strings.backupRecoverHint,
+          onTap: busy ? null : () => _restore(text: library, afterRestore: followUp),
+        ),
+      if (widget.library case final IllustratedChapterRecovery library)
+        ActionTile(
+          icon: Icons.collections_outlined,
+          title: strings.backupIllustrated,
+          subtitle: strings.backupIllustratedHint,
+          onTap: busy ? null : () => _restore(illustrated: library, afterRestore: followUp),
+        ),
+    ];
     return Scaffold(
       appBar: AppBar(title: Text(strings.backupAndRestore)),
       body: SafeArea(
@@ -766,7 +815,8 @@ class _BackupPageState extends State<_BackupView> {
                   controller: _scroll,
                   padding: Space.sheet,
                   children: [
-                    if (_receipt != null) _result(strings),
+                    if (_receipt != null)
+                      _result(strings, followUp == null ? const [] : recoveryActions),
                     if (_problem case final problem?)
                       _feedback(
                         strings,
@@ -813,20 +863,7 @@ class _BackupPageState extends State<_BackupView> {
                       subtitle: strings.backupSelect,
                       onTap: busy ? null : _restore,
                     ),
-                    if (widget.library case final LegacyTextRecovery library)
-                      ActionTile(
-                        icon: Icons.text_snippet_outlined,
-                        title: strings.backupRecoverText,
-                        subtitle: strings.backupRecoverHint,
-                        onTap: busy ? null : () => _restore(text: library),
-                      ),
-                    if (widget.library case final IllustratedChapterRecovery library)
-                      ActionTile(
-                        icon: Icons.collections_outlined,
-                        title: strings.backupIllustrated,
-                        subtitle: strings.backupIllustratedHint,
-                        onTap: busy ? null : () => _restore(illustrated: library),
-                      ),
+                    if (followUp == null) ...recoveryActions,
                     const SizedBox(height: Space.lg),
                     SectionHeader(
                       strings.backupFoldersFormats,

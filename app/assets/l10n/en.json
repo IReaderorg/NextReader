@@ -2110,6 +2110,7 @@
   "leaderboardExtra.badges": "Badges owned",
   "leaderboardExtra.rarity": "Highest badge rarity",
   "leaderboardExtra.unranked": "Your rank is unavailable.",
+  "libraryCare.libraryCareRestoreMissing": "Choose another backup with offline chapters from the same editions. Review the matches before recovering. Only empty chapters can be filled. Existing content and reading progress stay intact.",
   "libraryCare.libraryCarePeerRevealSelected": "Show all selected books",
   "libraryCare.libraryCarePeerSameChapter": "Same chapter",
   "libraryCare.libraryCarePeerChapterChange": "Chapter change",

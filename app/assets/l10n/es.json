@@ -2110,6 +2110,7 @@
   "leaderboardExtra.badges": "Insignias obtenidas",
   "leaderboardExtra.rarity": "Mayor rareza de insignia",
   "leaderboardExtra.unranked": "Tu puesto no está disponible.",
+  "libraryCare.libraryCareRestoreMissing": "Elige otra copia de seguridad con capítulos sin conexión de las mismas ediciones. Revisa las coincidencias antes de recuperar. Solo se pueden completar capítulos vacíos. Se conservan el contenido existente y el progreso de lectura.",
   "libraryCare.libraryCarePeerRevealSelected": "Mostrar todos los libros seleccionados",
   "libraryCare.libraryCarePeerSameChapter": "Mismo capítulo",
   "libraryCare.libraryCarePeerChapterChange": "Cambio de capítulo",

@@ -1,6 +1,11 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCareRestoreMissing => _text(
+    'libraryCare.libraryCareRestoreMissing',
+    'Choose another backup with offline chapters from the same editions. Review the matches before recovering. Only empty chapters can be filled. Existing content and reading progress stay intact.',
+  );
+
   String get libraryCarePeerRevealSelected => _text(
     'libraryCare.libraryCarePeerRevealSelected',
     'Show all selected books',

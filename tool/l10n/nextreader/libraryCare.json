@@ -1,4 +1,10 @@
 {
+  "libraryCare.libraryCareRestoreMissing": {
+    "en": "Choose another backup with offline chapters from the same editions. Review the matches before recovering. Only empty chapters can be filled. Existing content and reading progress stay intact.",
+    "es": "Elige otra copia de seguridad con capítulos sin conexión de las mismas ediciones. Revisa las coincidencias antes de recuperar. Solo se pueden completar capítulos vacíos. Se conservan el contenido existente y el progreso de lectura.",
+    "fa": "نسخهٔ پشتیبان دیگری را انتخاب کنید که فصل‌های آفلاین همان ویرایش‌ها را دارد. پیش از بازیابی، موارد منطبق را مرور کنید. فقط فصل‌های خالی بازیابی می‌شوند. محتوای موجود و پیشرفت مطالعه حفظ می‌شوند.",
+    "ar": "اختر نسخة احتياطية أخرى تحتوي على فصول محفوظة بلا اتصال من الطبعات نفسها. راجع التطابقات قبل الاسترداد. يمكن ملء الفصول الفارغة فقط. يبقى المحتوى الحالي وتقدّم القراءة كما هما."
+  },
   "libraryCare.libraryCarePeerRevealSelected": {
     "en": "Show all selected books",
     "es": "Mostrar todos los libros seleccionados",
