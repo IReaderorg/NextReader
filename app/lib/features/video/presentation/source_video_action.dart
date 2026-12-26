@@ -173,6 +173,13 @@ class _VideoChoices extends StatefulWidget {
 
 class _VideoChoicesState extends State<_VideoChoices> {
   late List<PlaybackEpisode> _episodes = widget.selection.episodes;
+  final _search = TextEditingController();
+  final _resolved = <String, List<PlaybackEdition>>{};
+  late List<int> _seasons;
+  late bool _guide;
+  int? _season;
+  List<int>? _matches;
+  bool get _searchable => _episodes.length >= 6;
   bool _busy = false;
   PlaybackIssue? _issue;
   StreamSubscription<List<PlaybackEdition>>? _pending;
@@ -184,7 +191,71 @@ class _VideoChoicesState extends State<_VideoChoices> {
   @override
   void initState() {
     super.initState();
+    _updatePicker();
     _scheduleBoundary();
+  }
+
+  void _updatePicker() {
+    _guide = _episodes.any((item) => item.broadcast != null);
+    _seasons = {
+      for (final item in _episodes)
+        if (item.season case final season?) season,
+    }.toList(growable: false);
+    if (_seasons.length < 2 || !_seasons.contains(_season)) _season = null;
+    if (!_searchable) _search.clear();
+    if (_resolved.isNotEmpty) {
+      // The host changes the selection ID when the programme phase or
+      // descriptor changes. Only keep options for still-offered servers.
+      final active = {
+        for (final row in _episodes)
+          for (final choice in row.choices)
+            if (choice.deferred) choice.id,
+      };
+      _resolved.removeWhere((id, _) => !active.contains(id));
+    }
+  }
+
+  void _filter() {
+    final query = _search.text.trim().toLowerCase();
+    if (_season == null && query.isEmpty) {
+      _matches = null;
+      return;
+    }
+    final s = context.l10n;
+    final matches = <int>[];
+    for (var index = 0; index < _episodes.length; index++) {
+      final row = _episodes[index];
+      if (_season != null && row.season != _season) continue;
+      final number = row.episode ?? (row.broadcast == null ? index + 1 : null);
+      if (query.isEmpty ||
+          row.title.toLowerCase().contains(query) ||
+          (row.broadcast?.channel.toLowerCase().contains(query) ?? false) ||
+          (number != null &&
+              (query == number.toString() || query == s.formatNumber(number)))) {
+        matches.add(index);
+      }
+    }
+    // Keep source indices, never snapshots of the progressively loaded choices.
+    _matches = matches;
+  }
+
+  PlaybackEpisode _episodeAt(int index) {
+    final row = _episodes[index];
+    if (_resolved.isEmpty ||
+        !row.choices.any((choice) => _resolved.containsKey(choice.id))) {
+      return row;
+    }
+    return (
+      key: row.key,
+      title: row.title,
+      season: row.season,
+      episode: row.episode,
+      broadcast: row.broadcast,
+      choices: [
+        for (final item in row.choices)
+          if (_resolved[item.id] case final options?) ...options else item,
+      ],
+    );
   }
 
   /// Guide data is an offline projection. Wake once at the next programme
@@ -209,9 +280,7 @@ class _VideoChoicesState extends State<_VideoChoices> {
       () {
         if (!mounted) return;
         _scheduleChanged = true;
-        if (!_busy && _canOpen && _authorized && _resolving == null) {
-          unawaited(_refresh());
-        }
+        _refreshIfDue();
       },
     );
   }
@@ -226,6 +295,7 @@ class _VideoChoicesState extends State<_VideoChoices> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (_matches != null) _filter();
     if (SecurityScope.maybeOf(context)?.sealed == true) {
       _cancelResolution();
     }
@@ -233,6 +303,7 @@ class _VideoChoicesState extends State<_VideoChoices> {
 
   @override
   void dispose() {
+    _search.dispose();
     _schedule?.cancel();
     _cancelResolution();
     super.dispose();
@@ -240,7 +311,6 @@ class _VideoChoicesState extends State<_VideoChoices> {
 
   void _expand(
     VideoOptionSource backend,
-    PlaybackEpisode episode,
     PlaybackEdition choice,
   ) {
     _cancelResolution();
@@ -251,7 +321,11 @@ class _VideoChoicesState extends State<_VideoChoices> {
       _resolving = choice.id;
       _issue = null;
     });
-    final results = <String, PlaybackEdition>{};
+    final results = <String, PlaybackEdition>{
+      for (final item in _resolved[choice.id] ?? const <PlaybackEdition>[])
+        if (!item.deferred) item.id: item,
+    };
+    var received = false;
     _pending = backend.videoOptions(
       target.source, target.book.url, choice,
       approve: (source, origins) => _approveLookup(context, source, origins, current),
@@ -261,30 +335,16 @@ class _VideoChoicesState extends State<_VideoChoices> {
           if (mounted && rev == _revision) setState(_cancelResolution);
           return;
         }
+        if (batch.isEmpty) return;
+        received = true;
         for (final option in batch) {
           results[option.id] = option;
         }
-        if (results.isEmpty) return;
         setState(() {
-          _episodes = [
-            for (final row in _episodes)
-              if (row.key != episode.key)
-                row
-              else
-                (
-                  key: episode.key,
-                  title: episode.title,
-                  season: episode.season,
-                  broadcast: episode.broadcast,
-                  episode: episode.episode,
-                  choices: [
-                    for (final item in episode.choices)
-                      if (item.id == choice.id)
-                        ...results.values
-                      else
-                        item,
-                  ],
-                ),
+          _resolved[choice.id] = [
+            ...results.values,
+            // A failed or interrupted later batch can be retried in place.
+            if (!results.containsKey(choice.id)) choice,
           ];
         });
       },
@@ -292,14 +352,19 @@ class _VideoChoicesState extends State<_VideoChoices> {
         if (mounted && rev == _revision) {
           _failed(error);
           setState(_cancelResolution);
+          _refreshIfDue();
         }
       },
       onDone: () {
         if (mounted && rev == _revision) {
           setState(() {
+            if (received) {
+              _resolved[choice.id] = results.values.toList(growable: false);
+            }
             _resolving = null;
             _pending = null;
           });
+          _refreshIfDue();
         }
       },
       cancelOnError: true,
@@ -339,6 +404,12 @@ class _VideoChoicesState extends State<_VideoChoices> {
     });
   }
 
+  void _refreshIfDue() {
+    if (_scheduleChanged && !_busy && _resolving == null && _canOpen && _authorized) {
+      unawaited(_refresh());
+    }
+  }
+
   Future<void> _refresh() async {
     if (_busy) return;
     _cancelResolution();
@@ -354,9 +425,15 @@ class _VideoChoicesState extends State<_VideoChoices> {
         selection.book.url,
       );
       if (!mounted) return;
+      if (!_authorized) {
+        setState(() => _issue = PlaybackIssue.permission);
+        return;
+      }
       setState(() {
-        _issue = _authorized ? null : PlaybackIssue.permission;
+        _issue = null;
         _episodes = episodes;
+        _updatePicker();
+        _filter();
       });
       _scheduleBoundary();
     } catch (error) {
@@ -368,10 +445,14 @@ class _VideoChoicesState extends State<_VideoChoices> {
 
   Future<void> _play(PlaybackEpisode episode, PlaybackEdition choice) async {
     if (_busy || !_canOpen) return;
+    if (!_authorized) {
+      setState(() => _issue = PlaybackIssue.permission);
+      return;
+    }
     final selection = widget.selection;
     final backend = selection.backend;
-    if (choice.deferred && backend is VideoOptionSource && _authorized) {
-      _expand(backend, episode, choice);
+    if (choice.deferred && backend is VideoOptionSource) {
+      _expand(backend, choice);
       return;
     }
     if (_resolving != null) setState(_cancelResolution);
@@ -398,7 +479,10 @@ class _VideoChoicesState extends State<_VideoChoices> {
       s.videoConsent(choice.host),
       action: s.play,
     );
-    if (!approved || !_canOpen || _busy) return;
+    if (!approved || !_canOpen || _busy) {
+      if (mounted) _refreshIfDue();
+      return;
+    }
     if (!_authorized) {
       setState(() => _issue = PlaybackIssue.permission);
       return;
@@ -470,7 +554,7 @@ class _VideoChoicesState extends State<_VideoChoices> {
       }
       if (mounted) {
         setState(() => _busy = false);
-        if (_scheduleChanged && _canOpen && _authorized) unawaited(_refresh());
+        _refreshIfDue();
       }
     }
   }
@@ -483,6 +567,92 @@ class _VideoChoicesState extends State<_VideoChoices> {
         (null, final int episode) => s.videoEpisode(s.formatNumber(episode)),
         _ => null,
       };
+
+  Widget _pickerHeader(BuildContext context) {
+    final s = context.l10n;
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Space.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            _guide
+                ? s.videoGuide
+                : _episodes.length == 1
+                ? s.videoQuality
+                : s.videoEpisodes,
+            style: theme.textTheme.titleLarge,
+          ),
+          if (_searchable) ...[
+            const SizedBox(height: Space.sm),
+            TextField(
+              controller: _search,
+              maxLength: 100,
+              textInputAction: TextInputAction.search,
+              onChanged: (_) => setState(_filter),
+              onTapOutside: (_) => FocusScope.of(context).unfocus(),
+              decoration: InputDecoration(
+                isDense: true,
+                counterText: '',
+                hintText: _guide ? s.videoFindProgramme : s.videoFindEpisode,
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: _search.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: s.clearSearch,
+                        icon: const Icon(Icons.close_rounded),
+                        onPressed: () {
+                          _search.clear();
+                          setState(_filter);
+                        },
+                      ),
+              ),
+            ),
+          ],
+          if (_seasons.length > 1)
+            SizedBox(
+              height: kMinInteractiveDimension +
+                  MediaQuery.textScalerOf(context).scale(14),
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                itemCount: _seasons.length + 1,
+                itemBuilder: (context, index) {
+                  final number = index == 0 ? null : _seasons[index - 1];
+                  return Padding(
+                    padding: const EdgeInsetsDirectional.only(end: Space.sm),
+                    child: ChoiceChip(
+                      label: Text(number == null
+                          ? s.videoAllSeasons
+                          : s.videoSeason(s.formatNumber(number))),
+                      selected: _season == number,
+                      onSelected: (selected) => setState(() {
+                        _season = selected ? number : null;
+                        _filter();
+                      }),
+                    ),
+                  );
+                },
+              ),
+            ),
+          if (_matches?.isEmpty == true) ...[
+            const SizedBox(height: Space.xl),
+            Text(s.noMatchesFound, textAlign: TextAlign.center),
+            Center(
+              child: TextButton(
+                onPressed: () => setState(() {
+                  _search.clear();
+                  _season = null;
+                  _filter();
+                }),
+                child: Text(s.clearFilters),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 
   Widget _edition(PlaybackEpisode row, PlaybackEdition item) {
     final s = context.l10n;
@@ -585,24 +755,15 @@ class _VideoChoicesState extends State<_VideoChoices> {
                   Expanded(
                     child: ListView.builder(
                       padding: const EdgeInsets.all(Space.lg),
-                      itemCount: _episodes.length + 1,
+                      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                      itemCount: (_matches?.length ?? _episodes.length) + 1,
                       itemBuilder: (context, index) {
-                        if (index == 0) {
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: Space.lg),
-                            child: Text(
-                              _episodes.any((item) => item.broadcast != null)
-                                  ? s.videoGuide
-                                  : _episodes.length == 1
-                                  ? s.videoQuality
-                                  : s.videoEpisodes,
-                              style: theme.textTheme.titleLarge,
-                            ),
-                          );
-                        }
-                        final row = _episodes[index - 1];
+                        if (index == 0) return _pickerHeader(context);
+                        final original = _matches?[index - 1] ?? index - 1;
+                        final row = _episodeAt(original);
                         final number = _number(s, row);
                         return Padding(
+                          key: ValueKey(row.key),
                           padding: const EdgeInsets.only(bottom: Space.sm),
                           child: SettingsGroup(
                             children: [
@@ -623,7 +784,7 @@ class _VideoChoicesState extends State<_VideoChoices> {
                                   shape: const Border(),
                                   title: Text(
                                     row.title.isEmpty
-                                        ? number ?? s.videoEpisode(s.formatNumber(index))
+                                        ? number ?? s.videoEpisode(s.formatNumber(original + 1))
                                         : row.title,
                                   ),
                                   subtitle: number != null && row.title.isNotEmpty

@@ -1,13 +1,26 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/controls.dart';
+import '../../../design/input_prompt.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
 import '../../downloads/domain/linked_library.dart';
+import '../../downloads/domain/source_library.dart';
+import '../../downloads/download_services.dart' show DownloadScope;
 import '../../migration/domain/migration.dart' show MigrationRow;
+import '../../migration/presentation/migration_dialog.dart' show showMigration;
 import '../../security/security_controller.dart';
 import '../../sources/domain/registry.dart';
+import '../../sources/domain/source.dart'
+    show Source, SourceIssue, SourceFailure, sourceUrl;
+import '../../sources/domain/use_cases.dart' show BookMatch;
+import '../../sources/presentation/details_page.dart' show DetailsPage;
+import '../../sources/presentation/shared.dart' show SourceIssueLabel, sourceAccess;
 import '../domain/library.dart';
 import '../domain/provider_links.dart';
 import '../domain/shelf/shelf_queries.dart';
@@ -17,7 +30,10 @@ import 'chapter_actions/chapter_view.dart' show ChapterSearch;
 import 'open_library_book.dart';
 
 part 'provider_links_editor.dart';
+part 'provider_identity.dart';
 part 'provider_recovery_page.dart';
+part 'provider_online_page.dart';
+part 'provider_navigation.dart';
 
 String _issue(AppStrings s, Object? error) =>
     switch (ProviderLinkFailure.reason(error)) {
@@ -79,7 +95,7 @@ class ProviderLinksPage extends StatefulWidget {
   State<ProviderLinksPage> createState() => _ProviderLinksPageState();
 }
 
-enum _Action { edit, prefer, recover, remove }
+enum _Action { open, switchProvider, edit, prefer, recover, remove }
 
 const _recoverableKinds = {
   'novel', 'book', 'text', 'manga', 'manhwa', 'manhua', 'comic', 'webtoon',
@@ -89,6 +105,9 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
   ProviderState? _state;
   LinkedBook? _active;
   Map<int, Book> _books = const {};
+  List<ProviderEdition> _ordered = const [];
+  Map<String, ProviderTarget> _links = const {};
+  bool _targetsFailed = false;
   ProviderLinkIssue? _error;
   bool _busy = false;
   bool _sourcesFailed = false;
@@ -126,10 +145,35 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
       if (!mounted) return;
       final active = await widget.library.linkedBook(widget.book.id);
       if (!mounted) return;
+      var ordered = state.editions;
+      Map<String, ProviderTarget> links = const {};
+      var targetsFailed = false;
+      final Object resolver = widget.repository;
+      if (resolver is ProviderTargetRepository && state.editions.isNotEmpty) {
+        try {
+          final targets = await resolver.targets(state);
+          if (!mounted) return;
+          final editions = {for (final row in state.editions) row.key: row};
+          final byKey = {for (final row in targets) row.key: row};
+          if (targets.length != state.editions.length || byKey.length != targets.length ||
+              !editions.keys.every(byKey.containsKey)) {
+            throw const ProviderLinkFailure(ProviderLinkIssue.stale);
+          }
+          // Keep the original edition instances for the review transaction.
+          ordered = [for (final row in targets) editions[row.key]!];
+          links = byKey;
+        } catch (_) {
+          // Editing and unlinking must remain possible for unresolved links.
+          targetsFailed = true;
+        }
+      }
+      if (!mounted) return;
       final ids = <int>{
         widget.book.id,
         for (final item in state.editions)
           if (item.localBookId case final id?) id,
+        for (final target in links.values)
+          if (target.localBookId case final id?) id,
       };
       final books = await _targets(ids.toList());
       if (!mounted) return;
@@ -147,6 +191,9 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
       setState(() {
         _state = state;
         _active = active;
+        _links = links;
+        _ordered = ordered;
+        _targetsFailed = targetsFailed;
         _books = {for (final book in books) book.id: book};
       });
     } catch (error) {
@@ -157,17 +204,85 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
   }
 
   bool _canRecover(ProviderEdition item) {
-    if (widget.repository is! ProviderRecoveryRepository ||
+    final target = _links[item.key];
+    if (_targetsFailed || target?.ambiguous == true || target?.active == true ||
+        widget.repository is! ProviderRecoveryRepository ||
         (!widget.canMigrate && _active == null) ||
         !_recoverableKinds.contains(item.kind)) {
       return false;
     }
-    final id = item.localBookId;
+    final id = target?.localBookId ?? item.localBookId;
     if (id != null) return id != widget.book.id && _books.containsKey(id);
     final active = _active;
     if (active == null || item.sourceId != active.sourceId) return true;
     final url = active.details.book.url.toString();
     return url != item.bookUrl && !item.aliases.contains(url);
+  }
+
+  Future<void> _recover(ProviderEdition item) async {
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    bool current() => mounted && security?.sealed != true && security?.coverSession == session &&
+        ModalRoute.of(context)?.isCurrent == true;
+    if (!current()) return;
+    final id = item.sourceId;
+    final target = _links[item.key];
+    final state = _state;
+    if (target != null && state != null) {
+      await _requireTarget(widget, state, item, target, current);
+      if (!mounted || !current()) return;
+    }
+    var local = (target?.localBookId ?? item.localBookId) != null;
+    if (target == null && !local && id != null) {
+      // The same reviewed edition can already be present under an old URL.
+      for (final address in [if (item.bookUrl != null) item.bookUrl!, ...item.aliases]) {
+        final uri = Uri.tryParse(address);
+        if (uri == null || uri.scheme != 'https' || !uri.hasAuthority) continue;
+        final existing = await widget.library.linkedCatalog(id, uri);
+        if (!current()) return;
+        if (existing != null) {
+          local = true;
+          break;
+        }
+      }
+    }
+    if (!mounted || !current()) return;
+    final repository = widget.repository;
+    if (local) {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => _ProviderRecoveryPage(
+            owner: widget,
+            edition: item,
+            repository: repository as ProviderRecoveryRepository,
+          ),
+        ),
+      );
+      return;
+    }
+    final entry = id == null ? null : widget.registry.find(id);
+    final uri = Uri.tryParse(item.bookUrl ?? '');
+    if (repository is! ProviderOnlineRepository || _active == null ||
+        entry == null || !entry.enabled || entry.source.adult ||
+        entry.source.sha256.isEmpty || uri == null || uri.scheme != 'https' ||
+        !uri.hasAuthority || !entry.source.effectiveOrigins.contains(uri.origin)) {
+      notify(context, context.l10n.providerRecoverUnavailable);
+      return;
+    }
+    if (widget.settings.incognito) {
+      notify(context, context.l10n.sourceAccessPrivate);
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _ProviderOnlinePage(
+          owner: widget,
+          edition: item,
+          source: entry.source,
+          repository: repository,
+        ),
+      ),
+    );
   }
 
   Future<void> _change(_Action action, [ProviderEdition? item]) async {
@@ -176,17 +291,22 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
     ProviderState? saved;
     setState(() => _busy = true);
     try {
-      if (action == _Action.recover && item != null) {
-        if (!_canRecover(item)) return;
-        await Navigator.of(context).push<void>(
-          MaterialPageRoute(
-            builder: (_) => _ProviderRecoveryPage(
-              owner: widget,
-              edition: item,
-              repository: widget.repository as ProviderRecoveryRepository,
-            ),
-          ),
+      if (action == _Action.open || action == _Action.switchProvider) {
+        final target = _links[item?.key];
+        if (item == null || target == null || target.ambiguous) return;
+        await _visitProvider(
+          context,
+          owner: widget,
+          state: state,
+          item: item,
+          target: target,
+          book: _books[widget.book.id] ?? widget.book,
+          link: _active,
+          switchProvider: action == _Action.switchProvider,
         );
+      } else if (action == _Action.recover && item != null) {
+        if (!_canRecover(item)) return;
+        await _recover(item);
       } else if (action == _Action.edit) {
         saved = await Navigator.of(context).push<ProviderState>(
           MaterialPageRoute(
@@ -210,13 +330,17 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
         );
       }
     } catch (error) {
-      if (mounted) notify(context, _issue(context.l10n, error));
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        final s = context.l10n;
+        notify(context, error is SourceFailure ? error.issue.label(s) : _issue(s, error));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
     if (!mounted) return;
     if (saved != null) notify(context, context.l10n.providerSaved);
-    if (saved != null || action == _Action.edit || action == _Action.recover) {
+    if (saved != null || action == _Action.edit || action == _Action.recover ||
+        action == _Action.open || action == _Action.switchProvider) {
       await _load(saved: saved);
     }
   }
@@ -325,7 +449,10 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
                 ? const Center(child: CircularProgressIndicator())
                 : StreamBuilder<void>(
                     stream: widget.registry.changes,
-                    builder: (_, _) => _content(context, state),
+                    builder: (_, _) => ListenableBuilder(
+                      listenable: widget.settings,
+                      builder: (_, _) => _content(context, state),
+                    ),
                   ),
           ),
         ),
@@ -339,9 +466,11 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
     final book = _books[widget.book.id] ?? widget.book;
     final activeId = _active?.sourceId;
     final active = activeId == null ? null : widget.registry.find(activeId);
+    final online = !_sourcesFailed && !widget.settings.incognito &&
+        _providerService(context, widget) != null;
     return ListView.builder(
       padding: Space.sheet,
-      itemCount: state.editions.length + 1,
+      itemCount: _ordered.length + 1,
       itemBuilder: (context, index) {
         if (index == 0) {
           return Column(
@@ -351,6 +480,7 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
               const SizedBox(height: Space.sm),
               Text(s.providerLinksHint),
               if (_sourcesFailed) Text(s.sourceHubLoadFailed),
+              if (_targetsFailed) Text(s.providerTargetsFailed),
               if (activeId != null)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
@@ -389,9 +519,18 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
             ],
           );
         }
-        final item = state.editions[index - 1];
-        final local = item.localBookId;
+        final item = _ordered[index - 1];
+        final target = _links[item.key];
+        final local = target?.localBookId ?? item.localBookId;
         final source = widget.registry.find(item.sourceId ?? '');
+        final remote = online && _providerMatch(item, source) != null;
+        final open = target != null && !target.ambiguous && !target.active &&
+            local != widget.book.id &&
+            (local == null ? remote : _books.containsKey(local));
+        // A reviewed domain move can resolve to the current saved book by
+        // alias while offering a different canonical address for migration.
+        final move = target != null && !target.ambiguous && target.canSwitch &&
+            widget.canMigrate && remote;
         return ListTile(
           key: ValueKey(item.key),
           contentPadding: EdgeInsets.zero,
@@ -404,19 +543,46 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
             color: item.preferred ? theme.colorScheme.primary : null,
           ),
           title: Text(item.title),
-          subtitle: Text([
-            _summary(s, item),
-            if (local != null)
-              [s.providerLocalBook, _books[local]?.title ?? s.shelfBookMissing(local)]
-                  .join(' · ')
-            else if (source != null)
-              [source.source.name, if (!source.enabled) s.disabled].join(' · ')
-            else
-              s.providerMissing,
-            if (item.externalIds.isNotEmpty)
-              item.externalIds.map((id) => _identifier(s, id)).join('  ·  '),
-          ].join('\n')),
-          onTap: _busy ? null : () => _change(_Action.edit, item),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text([
+                _summary(s, item),
+                if (target?.ambiguous == true)
+                  s.providerAmbiguous
+                else if (target != null && target.active && !target.canSwitch)
+                  s.providerCurrent
+                else if (local != null)
+                  [s.providerLocalBook, _books[local]?.title ?? s.shelfBookMissing(local)]
+                      .join(' · ')
+                else if (source != null)
+                  [source.source.name, if (!source.enabled) s.disabled].join(' · ')
+                else
+                  s.providerMissing,
+                if (item.externalIds.isNotEmpty)
+                  item.externalIds.map((id) => _identifier(s, id)).join('  ·  '),
+              ].join('\n')),
+              if (open || move)
+                Wrap(
+                  spacing: Space.sm,
+                  children: [
+                    if (open)
+                      TextButton.icon(
+                        onPressed: _busy ? null : () => _change(_Action.open, item),
+                        icon: Icon(local == null ? Icons.public_rounded : Icons.menu_book_rounded),
+                        label: Text(local == null ? s.providerOpenOnline : s.open),
+                      ),
+                    if (move)
+                      TextButton.icon(
+                        onPressed: _busy ? null : () => _change(_Action.switchProvider, item),
+                        icon: const Icon(Icons.swap_horiz_rounded),
+                        label: Text(s.providerSwitch),
+                      ),
+                  ],
+                ),
+            ],
+          ),
+          onTap: _busy || open || move ? null : () => _change(_Action.edit, item),
           trailing: PopupMenuButton<_Action>(
             enabled: !_busy,
             onSelected: (action) => _change(action, item),

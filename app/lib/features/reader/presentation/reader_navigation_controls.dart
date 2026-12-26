@@ -56,11 +56,11 @@ class ReaderNavigationControls extends StatelessWidget {
                       : null,
                   selected: mode == options.mode,
                   onSelected: (selected) {
-                    if (!selected) return;
+                    if (!selected || mode == settings.readerOptions.mode) return;
                     savePreference(
                       context,
                       () => settings.saveReaderOptions(
-                        options.copyWith(mode: mode),
+                        settings.readerOptions.copyWith(mode: mode),
                       ),
                     );
                   },
@@ -68,12 +68,98 @@ class ReaderNavigationControls extends StatelessWidget {
             ],
           ),
           const SizedBox(height: Space.lg),
-          if (showBackdrop) ReaderAppearanceControls(settings: settings),
         ],
       ),
+      if (showBackdrop) ReaderAppearanceControls(settings: settings),
       _LayoutOptions(settings: settings),
+      if (showBackdrop) ...displayOptions(context, settings),
+      if (options.mode != ReadingMode.paged) ...[
+        ReaderScrollbarControls(settings: settings),
+        _ScrollOptions(settings: settings),
+      ],
+      _NavigationOptions(settings: settings),
       _ReadingBreakSettings(settings: settings, compact: !showBackdrop),
     ];
+  }
+
+  /// In the quick sheet these share the General tab's Display section.
+  static List<Widget> displayOptions(
+    BuildContext context,
+    ReadingPreferences settings,
+  ) {
+    final strings = context.l10n;
+    final options = settings.readerOptions;
+    final ink = settings.palette == Palette.ink;
+    final constrained = ink || MediaQuery.disableAnimationsOf(context);
+    return [
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+        _ReaderSwitch(
+          settings, strings.immersiveMode, options.immersiveMode,
+          (current, value) => current.copyWith(immersiveMode: value),
+        ),
+      _ReaderSwitch(
+        settings, strings.bionicReading, options.bionic,
+        (current, value) => current.copyWith(bionic: value),
+      ),
+      _ReaderSwitch(
+        settings, strings.selectableMode, options.selectable,
+        (current, value) => current.copyWith(
+          selectable: value,
+          paragraphTranslation: value ? null : false,
+        ),
+      ),
+      _ReaderSwitch(
+        settings, strings.paragraphTranslationMenu, options.paragraphTranslation,
+        (current, value) => current.copyWith(
+          paragraphTranslation: value,
+          selectable: value ? true : null,
+        ),
+        subtitle: strings.readerParagraphHint,
+      ),
+      _ReaderSwitch(
+        settings, strings.showReadingTime, options.showReadingTime,
+        (current, value) => current.copyWith(showReadingTime: value),
+      ),
+      _ReaderSwitch(
+        settings, strings.reducedAnimations, constrained || options.reducedMotion,
+        constrained ? null : (current, value) => current.copyWith(reducedMotion: value),
+        subtitle: ink
+            ? strings.readerMotionInk
+            : constrained
+            ? strings.readerMotionDevice
+            : strings.disableAnimationsForBetterPerformance,
+      ),
+    ];
+  }
+}
+
+/// Read the latest options when the user changes a switch, including when
+/// another setting finished saving while this row was on screen.
+class _ReaderSwitch extends StatelessWidget {
+  const _ReaderSwitch(
+    this.settings, this.title, this.value, this.change, {this.subtitle}
+  );
+  final ReadingPreferences settings;
+  final String title;
+  final String? subtitle;
+  final bool value;
+  final ReaderOptions Function(ReaderOptions, bool)? change;
+
+  @override
+  Widget build(BuildContext context) {
+    final update = change;
+    return SwitchListTile.adaptive(
+      contentPadding: EdgeInsets.zero,
+      title: Text(title),
+      subtitle: subtitle == null ? null : Text(subtitle!),
+      value: value,
+      onChanged: update == null
+          ? null
+          : (next) => savePreference(
+              context,
+              () => settings.saveReaderOptions(update(settings.readerOptions, next)),
+            ),
+    );
   }
 }
 
@@ -234,59 +320,37 @@ class _ReadingBreakSettings extends StatelessWidget {
   }
 }
 
-class _LayoutOptions extends StatefulWidget {
+class _LayoutOptions extends StatelessWidget {
   const _LayoutOptions({required this.settings});
   final ReadingPreferences settings;
-  @override
-  State<_LayoutOptions> createState() => _LayoutOptionsState();
-}
-
-class _LayoutOptionsState extends State<_LayoutOptions> {
-  double? _scrollSpeed, _scrollInterval;
-
-  void _save(ReaderOptions next) {
-    savePreference(context, () => widget.settings.saveReaderOptions(next));
-  }
-
-  Widget _toggle(
-    String title,
-    bool value,
-    ReaderOptions? next, {
-    String? subtitle,
-  }) => SwitchListTile.adaptive(
-    contentPadding: EdgeInsets.zero,
-    title: Text(title),
-    subtitle: subtitle == null ? null : Text(subtitle),
-    value: value,
-    onChanged: next == null ? null : (_) => _save(next),
-  );
-
-  Widget _margin(
-    String label,
-    IconData icon,
-    double current,
-    ReaderOptions Function(int) update,
-  ) => _MarginControl(
-    key: ValueKey(icon),
-    label: label,
-    icon: icon,
-    value: current,
-    onCommit: (n) => _save(update(n)),
-  );
 
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
-    final options = widget.settings.readerOptions;
+    final options = settings.readerOptions;
     final heading = Theme.of(context).textTheme.titleMedium;
-    final paged = options.mode == ReadingMode.paged;
-    final ink = widget.settings.palette == Palette.ink;
-    final constrained = ink || MediaQuery.disableAnimationsOf(context);
-    final reduced = constrained || options.reducedMotion;
+
+    void save(ReaderOptions next) =>
+        savePreference(context, () => settings.saveReaderOptions(next));
+
+    Widget margin(
+      String label,
+      IconData icon,
+      double current,
+      ReaderOptions Function(int) update,
+    ) => ReaderOptionSlider(
+      key: ValueKey(icon),
+      label: label,
+      icon: icon,
+      value: current,
+      max: 64,
+      onCommit: (n) => save(update(n.round())),
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ReaderAlignmentControl(options: options, onChanged: _save),
+        ReaderAlignmentControl(options: options, onChanged: save),
         const SizedBox(height: Space.lg),
         Wrap(
           alignment: WrapAlignment.spaceBetween,
@@ -298,207 +362,167 @@ class _LayoutOptionsState extends State<_LayoutOptions> {
                 options.separateMargins)
               TextButton(
                 onPressed: () =>
-                    _save(options.copyWith(automaticMargins: true)),
+                    save(settings.readerOptions.copyWith(automaticMargins: true)),
                 child: Text(strings.reset),
               ),
           ],
         ),
-        _toggle(
+        _ReaderSwitch(
+          settings,
           strings.readerSeparateMargins,
           options.separateMargins,
-          options.separateMargins
-              ? options.copyWith(linkMargins: true)
-              : options.copyWith(
-                  margin: widget.settings.sideMargin.round(),
-                  verticalMargin: widget.settings.verticalMargin.round(),
-                  rightMargin: widget.settings.sideMargin.round(),
-                  bottomMargin: widget.settings.verticalMargin.round(),
-                ),
+          (current, separate) => separate
+              ? current.copyWith(
+                  margin: settings.sideMargin.round(),
+                  verticalMargin: settings.verticalMargin.round(),
+                  rightMargin: settings.sideMargin.round(),
+                  bottomMargin: settings.verticalMargin.round(),
+                )
+              : current.copyWith(linkMargins: true),
         ),
-        _margin(
+        margin(
           options.separateMargins
               ? strings.readerLeftMargin
               : strings.readerHorizontalMargin,
           options.separateMargins
               ? Icons.border_left_rounded
               : Icons.swap_horiz_rounded,
-          widget.settings.sideMargin,
-          (n) => widget.settings.readerOptions.copyWith(margin: n),
+          settings.sideMargin,
+          (n) => settings.readerOptions.copyWith(margin: n),
         ),
         if (options.separateMargins)
-          _margin(
+          margin(
             strings.readerRightMargin,
             Icons.border_right_rounded,
-            options.rightMargin?.toDouble() ?? widget.settings.sideMargin,
-            (n) => widget.settings.readerOptions.copyWith(rightMargin: n),
+            options.rightMargin?.toDouble() ?? settings.sideMargin,
+            (n) => settings.readerOptions.copyWith(rightMargin: n),
           ),
-        _margin(
+        margin(
           options.separateMargins
               ? strings.readerTopMargin
               : strings.readerVerticalMargin,
           options.separateMargins
               ? Icons.border_top_rounded
               : Icons.swap_vert_rounded,
-          widget.settings.verticalMargin,
-          (n) => widget.settings.readerOptions.copyWith(verticalMargin: n),
+          settings.verticalMargin,
+          (n) => settings.readerOptions.copyWith(verticalMargin: n),
         ),
         if (options.separateMargins)
-          _margin(
+          margin(
             strings.readerBottomMargin,
             Icons.border_bottom_rounded,
-            options.bottomMargin?.toDouble() ?? widget.settings.verticalMargin,
-            (n) => widget.settings.readerOptions.copyWith(bottomMargin: n),
+            options.bottomMargin?.toDouble() ?? settings.verticalMargin,
+            (n) => settings.readerOptions.copyWith(bottomMargin: n),
           ),
         const SizedBox(height: Space.lg),
         Text(strings.readerContentPadding, style: heading),
-        _margin(
+        margin(
           strings.readerContentTop,
           Icons.vertical_align_top_rounded,
           options.contentTop.toDouble(),
-          (n) => widget.settings.readerOptions.copyWith(contentTop: n),
+          (n) => settings.readerOptions.copyWith(contentTop: n),
         ),
-        _margin(
+        margin(
           strings.readerContentBottom,
           Icons.vertical_align_bottom_rounded,
           options.contentBottom.toDouble(),
-          (n) => widget.settings.readerOptions.copyWith(contentBottom: n),
+          (n) => settings.readerOptions.copyWith(contentBottom: n),
         ),
         const SizedBox(height: Space.lg),
-        Text(strings.displaySettings, style: heading),
-        if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
-          _toggle(
-            strings.immersiveMode,
-            options.immersiveMode,
-            options.copyWith(immersiveMode: !options.immersiveMode),
-          ),
-        _toggle(
-          strings.bionicReading,
-          options.bionic,
-          options.copyWith(bionic: !options.bionic),
-        ),
-        _toggle(
-          strings.selectableMode,
-          options.selectable,
-          options.copyWith(
-            selectable: !options.selectable,
-            paragraphTranslation: options.selectable ? false : null,
-          ),
-        ),
-        _toggle(
-          strings.paragraphTranslationMenu,
-          options.paragraphTranslation,
-          options.copyWith(
-            paragraphTranslation: !options.paragraphTranslation,
-            selectable: !options.paragraphTranslation ? true : null,
-          ),
-          subtitle: strings.readerParagraphHint,
-        ),
-        _toggle(
-          strings.showReadingTime,
-          options.showReadingTime,
-          options.copyWith(showReadingTime: !options.showReadingTime),
-        ),
-        _toggle(
-          strings.reducedAnimations,
-          reduced,
-          constrained
-              ? null
-              : options.copyWith(reducedMotion: !options.reducedMotion),
-          subtitle: ink
-              ? strings.readerMotionInk
-              : constrained
-              ? strings.readerMotionDevice
-              : strings.disableAnimationsForBetterPerformance,
-        ),
-        if (!paged) ...[
-          ReaderScrollbarControls(settings: widget.settings),
-          const SizedBox(height: Space.lg),
-          Text(strings.autoScroll, style: heading),
-          Text(
-            strings.readerOptionValue(
-              strings.optionsAutoScrollSpeed,
-              strings.formatNumber(
-                (_scrollSpeed ?? options.scrollSpeed).round(),
-              ),
-            ),
-          ),
-          Slider(
-            key: const Key('reader-autoscroll-speed'),
-            min: 1,
-            max: ReaderOptions.maxScrollOffset.toDouble(),
-            divisions: ReaderOptions.maxScrollOffset - 1,
-            value: (_scrollSpeed ?? options.scrollSpeed).toDouble(),
-            semanticFormatterCallback: (n) => strings.readerOptionSemantics(
-              strings.optionsAutoScrollSpeed,
-              strings.formatNumber(n.round()),
-            ),
-            onChanged: (n) => setState(() => _scrollSpeed = n),
-            onChangeEnd: (n) {
-              setState(() => _scrollSpeed = null);
-              _save(options.copyWith(scrollSpeed: n.round()));
-            },
-          ),
-          Text(
-            strings.readerOffsetHint,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          Text(
-            strings.readerOptionValue(
-              strings.optionsAutoScrollInterval,
-              strings.optionsMsValue(
-                (_scrollInterval ?? options.autoScrollIntervalMs).round(),
-              ),
-            ),
-          ),
-          Slider(
-            key: const Key('reader-autoscroll-interval'),
-            min: 8,
-            max: 40,
-            divisions: 8,
-            value: (_scrollInterval ?? options.autoScrollIntervalMs).toDouble(),
-            semanticFormatterCallback: (n) => strings.readerOptionSemantics(
-              strings.optionsAutoScrollInterval,
-              strings.optionsMsValue(n.round()),
-            ),
-            onChanged: (n) => setState(() => _scrollInterval = n),
-            onChangeEnd: (n) {
-              setState(() => _scrollInterval = null);
-              _save(options.copyWith(autoScrollIntervalMs: n.round()));
-            },
-          ),
-        ],
+      ],
+    );
+  }
+}
+
+class _ScrollOptions extends StatelessWidget {
+  const _ScrollOptions({required this.settings});
+  final ReadingPreferences settings;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.l10n;
+    final options = settings.readerOptions;
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         const SizedBox(height: Space.lg),
-        Text(strings.navigationControls, style: heading),
-        _toggle(
-          strings.pageTransitions,
-          !constrained && options.animate,
-          reduced ? null : options.copyWith(transitions: !options.transitions),
+        Text(strings.autoScroll, style: theme.textTheme.titleMedium),
+        ReaderOptionSlider(
+          sliderKey: const Key('reader-autoscroll-speed'),
+          label: strings.optionsAutoScrollSpeed,
+          min: 1,
+          max: ReaderOptions.maxScrollOffset.toDouble(),
+          value: options.scrollSpeed.toDouble(),
+          onCommit: (n) => savePreference(
+            context,
+            () => settings.saveReaderOptions(
+              settings.readerOptions.copyWith(scrollSpeed: n.round()),
+            ),
+          ),
+        ),
+        Text(strings.readerOffsetHint, style: theme.textTheme.bodySmall),
+        ReaderOptionSlider(
+          sliderKey: const Key('reader-autoscroll-interval'),
+          label: strings.optionsAutoScrollInterval,
+          min: 8,
+          max: 40,
+          divisions: 8,
+          value: options.autoScrollIntervalMs.toDouble(),
+          format: strings.optionsMsValue,
+          onCommit: (n) => savePreference(
+            context,
+            () => settings.saveReaderOptions(
+              settings.readerOptions.copyWith(autoScrollIntervalMs: n.round()),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _NavigationOptions extends StatelessWidget {
+  const _NavigationOptions({required this.settings});
+  final ReadingPreferences settings;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = context.l10n;
+    final options = settings.readerOptions;
+    final constrained =
+        settings.palette == Palette.ink || MediaQuery.disableAnimationsOf(context);
+    final reduced = constrained || options.reducedMotion;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: Space.lg),
+        Text(strings.navigationControls, style: Theme.of(context).textTheme.titleMedium),
+        _ReaderSwitch(
+          settings, strings.pageTransitions, !constrained && options.animate,
+          reduced ? null : (current, value) => current.copyWith(transitions: value),
           subtitle: reduced ? strings.readerMotionTransitions : null,
         ),
-        if (paged) ...[
-          _toggle(
-            strings.tapZones,
-            options.tapZones,
-            options.copyWith(tapZones: !options.tapZones),
+        if (options.mode == ReadingMode.paged) ...[
+          _ReaderSwitch(
+            settings, strings.tapZones, options.tapZones,
+            (current, value) => current.copyWith(tapZones: value),
           ),
           if (options.tapZones)
-            _toggle(
-              strings.invertTapping,
-              options.invertTaps,
-              options.copyWith(invertTaps: !options.invertTaps),
+            _ReaderSwitch(
+              settings, strings.invertTapping, options.invertTaps,
+              (current, value) => current.copyWith(invertTaps: value),
             ),
         ],
         if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
-          _toggle(
-            strings.volumeKeyNavigation,
-            options.volumeKeys,
-            options.copyWith(volumeKeys: !options.volumeKeys),
+          _ReaderSwitch(
+            settings, strings.volumeKeyNavigation, options.volumeKeys,
+            (current, value) => current.copyWith(volumeKeys: value),
           ),
           if (options.volumeKeys)
-            _toggle(
-              strings.invertVolumeKeys,
-              options.invertVolume,
-              options.copyWith(invertVolume: !options.invertVolume),
+            _ReaderSwitch(
+              settings, strings.invertVolumeKeys, options.invertVolume,
+              (current, value) => current.copyWith(invertVolume: value),
             ),
         ],
       ],
@@ -507,38 +531,27 @@ class _LayoutOptionsState extends State<_LayoutOptions> {
 }
 
 /// Reader and listening share drag behavior, thumb dimensions and visibility.
-class ReaderScrollbarControls extends StatefulWidget {
+class ReaderScrollbarControls extends StatelessWidget {
   const ReaderScrollbarControls({super.key, required this.settings});
   final ReadingPreferences settings;
 
   @override
-  State<ReaderScrollbarControls> createState() =>
-      _ReaderScrollbarControlsState();
-}
-
-class _ReaderScrollbarControlsState extends State<ReaderScrollbarControls> {
-  double? _scrollbarWidth, _scrollbarPadding;
-
-  void _save(ReaderOptions next) {
-    savePreference(context, () => widget.settings.saveReaderOptions(next));
-  }
-
-  @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
-    final options = widget.settings.readerOptions;
-    final heading = Theme.of(context).textTheme.titleMedium;
+    final options = settings.readerOptions;
+    final heading = Theme.of(context).textTheme.titleSmall;
+    void save(ReaderOptions next) =>
+        savePreference(context, () => settings.saveReaderOptions(next));
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SwitchListTile.adaptive(
-          contentPadding: EdgeInsets.zero,
-          title: Text(strings.showScrollbar),
-          value: options.showScrollbar,
-          onChanged: (value) => _save(options.copyWith(showScrollbar: value)),
+        _ReaderSwitch(
+          settings, strings.showScrollbar, options.showScrollbar,
+          (current, value) => current.copyWith(showScrollbar: value),
         ),
         if (options.showScrollbar) ...[
-          Text(strings.scrollbarMode, style: heading),
+          Text(strings.readerScrollbarDrag, style: heading),
           Wrap(
             spacing: Space.sm,
             children: [
@@ -551,114 +564,34 @@ class _ReaderScrollbarControlsState extends State<ReaderScrollbarControls> {
                   }),
                   selected: options.dragMode == choice,
                   onSelected: (selected) {
-                    if (selected) _save(options.copyWith(dragMode: choice));
+                    if (selected && settings.readerOptions.dragMode != choice) {
+                      save(settings.readerOptions.copyWith(dragMode: choice));
+                    }
                   },
                 ),
             ],
           ),
           const SizedBox(height: Space.sm),
-          Text(
-            strings.readerOptionValue(
-              strings.optionsScrollbarWidth,
-              strings.formatNumber(
-                (_scrollbarWidth ?? options.scrollbarWidth).round(),
-              ),
-            ),
-          ),
-          Slider(
-            key: const Key('reader-scrollbar-width'),
+          ReaderOptionSlider(
+            sliderKey: const Key('reader-scrollbar-width'),
+            label: strings.optionsScrollbarWidth,
             min: 2,
             max: 12,
-            divisions: 10,
-            value: (_scrollbarWidth ?? options.scrollbarWidth).toDouble(),
-            semanticFormatterCallback: (n) => strings.readerOptionSemantics(
-              strings.optionsScrollbarWidth,
-              strings.formatNumber(n.round()),
-            ),
-            onChanged: (n) => setState(() => _scrollbarWidth = n),
-            onChangeEnd: (n) {
-              setState(() => _scrollbarWidth = null);
-              _save(options.copyWith(scrollbarWidth: n.round()));
-            },
-          ),
-          Text(
-            strings.readerOptionValue(
-              strings.optionsScrollbarPadding,
-              strings.formatNumber(
-                (_scrollbarPadding ?? options.scrollbarPadding).round(),
-              ),
+            value: options.scrollbarWidth.toDouble(),
+            onCommit: (n) => save(
+              settings.readerOptions.copyWith(scrollbarWidth: n.round()),
             ),
           ),
-          Slider(
-            key: const Key('reader-scrollbar-padding'),
-            min: 0,
+          ReaderOptionSlider(
+            sliderKey: const Key('reader-scrollbar-padding'),
+            label: strings.optionsScrollbarPadding,
             max: 16,
-            divisions: 16,
-            value: (_scrollbarPadding ?? options.scrollbarPadding).toDouble(),
-            semanticFormatterCallback: (n) => strings.readerOptionSemantics(
-              strings.optionsScrollbarPadding,
-              strings.formatNumber(n.round()),
+            value: options.scrollbarPadding.toDouble(),
+            onCommit: (n) => save(
+              settings.readerOptions.copyWith(scrollbarPadding: n.round()),
             ),
-            onChanged: (n) => setState(() => _scrollbarPadding = n),
-            onChangeEnd: (n) {
-              setState(() => _scrollbarPadding = null);
-              _save(options.copyWith(scrollbarPadding: n.round()));
-            },
           ),
         ],
-      ],
-    );
-  }
-}
-
-/// A rebuild caused by another control must not cancel an in-progress drag.
-class _MarginControl extends StatefulWidget {
-  const _MarginControl({
-    required super.key,
-    required this.label,
-    required this.icon,
-    required this.value,
-    required this.onCommit,
-  });
-
-  final String label;
-  final IconData icon;
-  final double value;
-  final ValueChanged<int> onCommit;
-
-  @override
-  State<_MarginControl> createState() => _MarginControlState();
-}
-
-class _MarginControlState extends State<_MarginControl> {
-  double? _draft;
-
-  @override
-  Widget build(BuildContext context) {
-    final labels = context.l10n;
-    final value = _draft ?? widget.value;
-    final displayed = labels.formatNumber(value.round());
-    return Row(
-      children: [
-        Tooltip(message: widget.label, child: Icon(widget.icon)),
-        Expanded(
-          child: Slider(
-            value: value.clamp(0.0, 64.0),
-            max: 64,
-            divisions: 64,
-            label: displayed,
-            semanticFormatterCallback: (n) => labels.readerOptionSemantics(
-              widget.label,
-              labels.formatNumber(n.round()),
-            ),
-            onChanged: (n) => setState(() => _draft = n),
-            onChangeEnd: (n) {
-              setState(() => _draft = null);
-              widget.onCommit(n.round());
-            },
-          ),
-        ),
-        Text(displayed),
       ],
     );
   }

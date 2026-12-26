@@ -6,6 +6,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.UUID
 import java.util.concurrent.Executor
 import java.util.concurrent.RejectedExecutionException
 
@@ -23,6 +24,8 @@ internal class ReaderPhotoPicker(
 
     private class Snapshot(val file: File, val key: Any, var size: Long? = null)
     private var snapshot: Snapshot? = null
+    private var retiring = false
+    private var releaseReply: (() -> Unit)? = null
     private var chooser: ((Boolean) -> Unit)? = launch
     private var reply: ((Any?, String?) -> Unit)? = null
     private var reading: Read? = null
@@ -30,20 +33,79 @@ internal class ReaderPhotoPicker(
 
     private var artwork = false
 
+    // The title is metadata only. The staged file always has a random name.
+    class BookChoice(val format: String?, val multiple: Boolean = false) {
+        var name: String? = null
+    }
+    var book: BookChoice? = null
+        private set
+
+    // The channel retains the selected documents only through this callback.
+    // A token never grants the caller access to another picker's selection.
+    private class Books(val count: Int, val open: (Int) -> Unit) {
+        val token = UUID.randomUUID().toString()
+        var interrupted = false
+    }
+    private var books: Books? = null
+    val selectingBooks get() = book?.multiple == true
+
+    fun pickBook(format: String?, result: (Any?, String?) -> Unit) =
+        choose(true, false, result, BookChoice(format))
+
+    fun pickBooks(launch: () -> Unit, result: (Any?, String?) -> Unit) =
+        choose(true, false, result, BookChoice(null, multiple = true), start = launch)
+
+    fun selectedBooks(count: Int, open: (Int) -> Unit) {
+        if (!selectingBooks) return
+        if (count <= 0) return cancel()
+        if (count > BOOK_LIMIT) return cancel("countLimit")
+        val selected = Books(count, open)
+        books = selected
+        finish(mapOf("token" to selected.token, "count" to count), null)
+    }
+
+    fun stageBook(token: String?, index: Int?, result: (Any?, String?) -> Unit) {
+        val selected = books
+        if (selected == null || token != selected.token || index == null || index !in 0 until selected.count) {
+            return result(null, "book.invalid")
+        }
+        if (selected.interrupted) return result(null, null)
+        choose(true, false, result, BookChoice(null), selected) { selected.open(index) }
+    }
+
+    fun endBooks(token: String?, result: (Any?, String?) -> Unit) {
+        val selected = books
+        if (selected == null || token != selected.token) return result(null, "book.invalid")
+        books = null
+        pause()
+        release(snapshot?.file?.path) { result(null, null) }
+    }
+
     fun pick(backup: Boolean = false, result: (Any?, String?) -> Unit) =
         choose(backup, false, result)
 
     fun pickArtwork(result: (Any?, String?) -> Unit) = choose(false, true, result)
 
-    private fun choose(backup: Boolean, artwork: Boolean, result: (Any?, String?) -> Unit) {
-        val scope = if (backup) "restore" else if (artwork) "art" else "paper"
+    private fun choose(
+        backup: Boolean, artwork: Boolean, result: (Any?, String?) -> Unit,
+        choice: BookChoice? = null, session: Books? = null, start: (() -> Unit)? = null,
+    ) {
+        val scope = when {
+            choice != null -> "book"
+            backup -> "restore"
+            artwork -> "art"
+            else -> "paper"
+        }
         val launch = chooser ?: return result(null, "$scope.unavailable")
-        if (reply != null || reading != null || snapshot != null) return result(null, "$scope.busy")
+        if (reply != null || reading != null || snapshot != null || retiring || books !== session) {
+            return result(null, "$scope.busy")
+        }
+        book = choice
         this.backup = backup
         this.artwork = artwork
         reply = { value, issue -> result(value, issue?.let { "$scope.$it" }) }
         try {
-            launch(backup)
+            if (start == null) launch(backup) else start()
         } catch (_: Exception) {
             cancel("unavailable")
         }
@@ -51,8 +113,15 @@ internal class ReaderPhotoPicker(
 
     private fun finish(value: Any?, issue: String?) {
         val result = reply ?: return
+        val choice = book
         reply = null
-        result(value, issue)
+        book = null
+        if (choice != null && !choice.multiple) {
+            val selected = if (value is String && choice.name != null) {
+                mapOf("path" to value, "name" to choice.name)
+            } else null
+            result(selected, issue)
+        } else result(value, issue)
     }
 
     fun cancel(issue: String? = null) {
@@ -60,9 +129,11 @@ internal class ReaderPhotoPicker(
     }
 
     fun read(cancelProvider: () -> Unit, createSnapshot: (() -> File)? = null, open: () -> InputStream) {
-        if (reply == null || reading != null) return
+        if (reply == null || reading != null || selectingBooks) return
         val task = Read(cancelProvider)
         val archive = backup
+        val choice = book
+        val batchRead = books != null
         val imageLimit = (if (artwork) 10 else 4) * 1024 * 1024
         reading = task
         try {
@@ -77,8 +148,12 @@ internal class ReaderPhotoPicker(
                             check(entry.size == 0L)
                             val owned = Snapshot(file, entry.key)
                             copy = owned
+                            val limitMiB = when (choice?.name?.substringAfterLast('.')?.lowercase()) {
+                                "pdf", "txt", "md" -> 32
+                                else -> 128
+                            }
                             val failure = file.outputStream().use {
-                                bounded(task, input, it, 128 * 1024 * 1024)
+                                bounded(task, input, it, limitMiB * 1024 * 1024)
                             }
                             if (failure == null && !task.cancelled) {
                                 val written = files.inspect(file)
@@ -92,15 +167,21 @@ internal class ReaderPhotoPicker(
                             (if (failure == null) bytes.toByteArray() else null) to failure
                         }
                     }
-                } catch (_: Exception) {
-                    null to "storage"
+                } catch (failure: Exception) {
+                    val invalid = batchRead && failure is IllegalArgumentException
+                    null to (if (invalid) "invalid" else "storage")
                 } finally {
                     task.stream = null
+                }
+                // Retire partial files before Dart can ask for the next book.
+                if (task.cancelled || issue != null) {
+                    copy?.let(::discardFile)
+                    copy = null
                 }
                 main.execute {
                     reading = null
                     if (task.cancelled || issue != null) {
-                        copy?.let(::discard)
+                        copy?.let { discard(it) }
                         if (!task.cancelled) finish(null, issue)
                     } else {
                         snapshot = copy
@@ -116,25 +197,43 @@ internal class ReaderPhotoPicker(
 
     // Only the operation that received this path may retire it. A replacement
     // at the same name is never part of the review.
-    fun release(path: String?) {
-        val owned = snapshot ?: return
-        if (owned.file.path != path) return
+    fun release(path: String?, done: (() -> Unit)? = null) {
+        val owned = snapshot
+        if (owned == null || owned.file.path != path) {
+            done?.invoke()
+            return
+        }
         snapshot = null
-        discard(owned)
+        discard(owned, done)
     }
 
-    private fun discard(owned: Snapshot) {
+    private fun discardFile(owned: Snapshot) {
+        runCatching {
+            val actual = files.inspect(owned.file)
+            if (actual.key == owned.key && (owned.size == null || actual.size == owned.size)) {
+                owned.file.delete()
+            }
+        }
+    }
+
+    private fun discard(owned: Snapshot, done: (() -> Unit)? = null) {
+        val waitForCleanup = books != null || done != null
+        retiring = waitForCleanup
+        releaseReply = done
+        val finish = Runnable {
+            retiring = false
+            val reply = releaseReply
+            releaseReply = null
+            reply?.invoke()
+        }
         try {
             worker.execute {
-                runCatching {
-                    val actual = files.inspect(owned.file)
-                    if (actual.key == owned.key && (owned.size == null || actual.size == owned.size)) {
-                        owned.file.delete()
-                    }
-                }
+                discardFile(owned)
+                if (waitForCleanup) main.execute(finish)
             }
         } catch (_: RejectedExecutionException) {
             // The process may be shutting down. Never do disk I/O on main.
+            finish.run()
         }
     }
 
@@ -155,6 +254,10 @@ internal class ReaderPhotoPicker(
     // Opening the chooser pauses the activity. Only interrupt a read that
     // has already started, and never close a provider on the main thread.
     fun pause() {
+        // A launched chooser has no session yet. After selection, stop
+        // between books as well as during a read. Leave any file already
+        // handed to the importer intact until releaseBook or endBooks.
+        books?.interrupted = true
         val task = reading ?: return
         if (task.cancelled) return
         task.cancelled = true
@@ -171,12 +274,18 @@ internal class ReaderPhotoPicker(
 
     fun close() {
         chooser = null
+        books = null
+        val pending = releaseReply
+        releaseReply = null
+        pending?.invoke()
         release(snapshot?.file?.path)
         pause()
         cancel()
     }
 
     companion object {
+        const val BOOK_LIMIT = 50
+
         // The engine distinguishes portable backups by extension. Never
         // put the external display name into a local path.
         fun reviewSuffix(name: String) = if (name.endsWith(".nrb", true)) ".nrb" else ".backup"

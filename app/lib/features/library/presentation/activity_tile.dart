@@ -1,0 +1,125 @@
+part of 'activity_page.dart';
+
+/// Large type and narrow screens keep the full title width by placing the
+/// same controls below the metadata. Their order stays consistent for RTL.
+class _ActivityTile extends StatelessWidget {
+  const _ActivityTile({
+    required this.book,
+    required this.event,
+    required this.library,
+    required this.stamp,
+    required this.history,
+    required this.selected,
+    required this.bookmarked,
+    required this.actions,
+    required this.focusNode,
+    required this.onTap,
+    required this.onDetails,
+    required this.onLongPress,
+  });
+
+  final Book book;
+  final ChapterActivity event;
+  final LibraryRepository library;
+  final String stamp;
+  final bool history, selected, bookmarked;
+  final List<Widget> actions;
+  final FocusNode? focusNode;
+  final VoidCallback? onTap, onDetails, onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final type = Theme.of(context).textTheme;
+    final muted = !history && event.wasRead && !selected;
+    final emphasis = selected ? colors.onSecondaryContainer : colors.primary;
+    final scaled = MediaQuery.textScalerOf(context).scale(16);
+    final controls = Wrap(
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: actions,
+    );
+    final info = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          book.title,
+          style: type.titleMedium?.copyWith(
+            color: selected
+                ? colors.onSecondaryContainer
+                : muted ? colors.onSurfaceVariant : colors.onSurface,
+            fontWeight: history ? FontWeight.w600 : FontWeight.w500,
+          ),
+          maxLines: scaled > 20 ? 2 : 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        Text(
+          event.title,
+          maxLines: history && scaled <= 20 ? 1 : 2,
+          overflow: TextOverflow.ellipsis,
+          style: type.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
+        ),
+        const SizedBox(height: Space.xs),
+        Row(
+          children: [
+            if (bookmarked) ...[
+              Icon(Icons.bookmark_rounded, size: 16, color: emphasis,
+                  semanticLabel: context.l10n.bookmarked),
+              const SizedBox(width: Space.xs),
+            ],
+            if (history) ...[
+              Icon(Icons.schedule_rounded, size: 14, color: emphasis),
+              const SizedBox(width: Space.xs),
+            ],
+            Flexible(
+              child: Text(
+                stamp,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: type.bodySmall?.copyWith(
+                  color: history && event.available ? emphasis : colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+    return Ink(
+      color: selected ? colors.secondaryContainer : Colors.transparent,
+      child: InkWell(
+        focusNode: focusNode,
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(
+            Space.lg, Space.sm, Space.sm, Space.sm,
+          ),
+          child: LayoutBuilder(builder: (context, constraints) {
+            final stacked = constraints.maxWidth <
+                46 + Space.md + actions.length * Space.target + scaled * 10;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    if (constraints.maxWidth >= 164) ...[
+                      InkWell(
+                        onTap: onDetails,
+                        child: BookCover(book: book, library: library, width: 46),
+                      ),
+                      const SizedBox(width: Space.md),
+                    ],
+                    Expanded(child: info),
+                    if (!stacked) controls,
+                  ],
+                ),
+                if (stacked) controls,
+              ],
+            );
+          }),
+        ),
+      ),
+    );
+  }
+}

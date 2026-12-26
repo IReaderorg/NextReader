@@ -7,7 +7,15 @@ import 'adaptive_decoder.dart';
 
 /// The decoder has access to a user-selected Blob or an expiring loopback
 /// stream. All UI copy comes from AppStrings and all colors from the app.
-String playerDocument(BuildContext context, String? address, {String? format, bool seekable = true}) {
+String playerDocument(
+  BuildContext context,
+  String? address, {
+  String? format,
+  bool seekable = true,
+  bool live = false,
+  int resumeMs = 0,
+  bool progress = false,
+}) {
   final s = context.l10n;
   final scheme = Theme.of(context).colorScheme;
   final direction = Directionality.of(context) == TextDirection.rtl
@@ -19,6 +27,8 @@ String playerDocument(BuildContext context, String? address, {String? format, bo
       '#${(value.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
   String escape(String text) => const HtmlEscape().convert(text);
   final local = address == null;
+  final initial = !local && seekable && !live && resumeMs > 0 &&
+      resumeMs <= 0xffffffff ? resumeMs : 0;
   final origin = local ? '' : 'http://127.0.0.1:*';
   final connect = local ? "'none'" : origin;
   final stream = local ? '' : escape(address);
@@ -65,7 +75,7 @@ button,select {
   border-radius:28px;touch-action:manipulation;cursor:pointer;
   font:inherit;font-size:.9rem;font-weight:550;
 }
-button:focus-visible,select:focus-visible,video:focus-visible {
+button:focus-visible,select:focus-visible,video:focus-visible,input:focus-visible {
   outline:3px solid var(--primary);outline-offset:2px
 }
 button:hover,select:hover {background:var(--tonal);color:var(--on-tonal)}
@@ -84,31 +94,49 @@ svg {fill:currentColor;flex-shrink:0;width:24px;height:24px}
 figure svg {width:44px;height:44px}
 h1 {font-size:1.55rem;font-weight:550;line-height:1.18;margin:0;text-wrap:balance}
 p {color:var(--detail);font-size:.94rem;margin:12px auto 24px;text-wrap:pretty}
-#stage {display:flex;flex:1;min-height:90px;position:relative;background:black}
+#stage {display:flex;flex:1;min-height:72px;position:relative;background:black}
 video {width:100%;height:100%;position:absolute;inset:0;object-fit:contain}
 video::cue {font-family:system-ui,sans-serif;background:rgba(0,0,0,.76);color:white}
-#tools {background:var(--bg);flex:none;max-height:42vh;overflow:auto}
-nav {max-width:1024px;margin:auto;padding:8px 12px;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+#tools {background:var(--bg);flex:none;max-height:max(112px,42vh);overflow:auto}
+nav {max-width:1024px;margin:auto;padding:0 12px 8px;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+#timeline {flex:1 0 100%;display:flex;align-items:center;gap:12px;min-width:0;min-height:48px}
+#time,#end {font-size:.8rem;font-variant-numeric:tabular-nums;color:var(--detail)}
+#time,#end,#live {flex:none}
+#live {color:var(--primary);font-weight:550;margin-inline:auto}
+input[type=range] {margin:0;min-width:48px;height:48px;accent-color:var(--primary);cursor:pointer}
+#position {flex:1;width:0}
+#transport,#controls {display:flex;align-items:center;justify-content:center;gap:6px;max-width:100%;flex-wrap:wrap}
+#transport button {background:transparent}
+#transport button:hover {background:var(--tonal)}
+#transport #toggle {background:var(--primary);color:var(--on-primary);border-radius:18px}
+#volume {width:84px}
+#controls button[aria-pressed=true] {background:var(--tonal);color:var(--on-tonal)}
+#controls select {max-width:min(36vw,14rem);text-overflow:ellipsis}
+#controls #speed {max-width:min(40vw,9rem)}
+#controls select:disabled {opacity:.5;cursor:default}
 #files {display:flex;align-items:center;gap:6px;max-width:100%;flex:1 1 270px;min-width:0}
 #queue {flex:1;min-width:0;text-overflow:ellipsis}
 #fileName {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}
-#speed {max-width:9rem}
-#controls select {max-width:min(36vw,14rem);text-overflow:ellipsis}
-#controls {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px}
 #notice {padding:12px 16px;max-height:30vh;overflow:auto;background:var(--alert);color:var(--on-alert);text-align:center}
 #notice button {margin-inline-start:8px}
-@media (max-width:510px) {
+@media (max-width:650px) {
   #files {flex-basis:100%}
-  #tools nav {padding:6px 10px;gap:4px}
+  #tools nav {padding:0 6px 6px;gap:4px}
+  #timeline {gap:6px}
+  #volume {display:none}
+  #transport,#controls {gap:2px}
+  #transport {flex:1 0 100%}
+  #controls select {padding:0 10px}
 }
 @media (max-height:390px) {
   #choose figure {display:none}
-  nav {padding:4px 8px;gap:4px}
+  nav {padding:0 8px 4px;gap:4px}
   #files {flex-basis:180px}
 }
 </style>
 </head>
-<body data-stream="$stream" data-format="${escape(format ?? '')}" data-seekable="$seekable">
+<body data-stream="$stream" data-format="${escape(format ?? '')}" data-seekable="$seekable"
+  data-live="$live" data-resume="$initial" data-progress="${!local && progress}">
 <div id="choose" ${local ? '' : 'hidden'}>
   <section>
     <figure aria-hidden="true">
@@ -124,7 +152,7 @@ nav {max-width:1024px;margin:auto;padding:8px 12px;display:flex;align-items:cent
   </section>
 </div>
 <main id="stage" ${local ? 'hidden' : ''}>
-  <video id="video" aria-label="$title" controls playsinline preload="metadata"
+  <video id="video" aria-label="$title" controls tabindex="0" playsinline preload="metadata"
     controlslist="nodownload noremoteplayback" disablepictureinpicture></video>
 </main>
 <div id="notice" role="alert" hidden>
@@ -134,6 +162,52 @@ nav {max-width:1024px;margin:auto;padding:8px 12px;display:flex;align-items:cent
 </div>
 <footer id="tools" ${local ? 'hidden' : ''}>
 <nav aria-label="$title">
+  <div id="timeline" dir="ltr">
+    <span id="time" aria-hidden="true">00:00</span>
+    <input id="position" type="range" min="0" max="0" value="0" disabled
+      aria-label="${escape(s.playerPosition)}">
+    <span id="end" aria-hidden="true">00:00</span>
+    <span id="live" hidden dir="auto">${escape(s.videoLive)}</span>
+  </div>
+  <div id="transport" dir="ltr">
+    <button id="mute" class="icon" aria-label="${escape(s.playerMute)}"
+      data-on="${escape(s.playerMute)}" data-off="${escape(s.playerUnmute)}">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9z"/>
+        <path id="sound" d="M14 8a4.5 4.5 0 0 1 0 8v-2a2.5 2.5 0 0 0 0-4zm0-4a8.5 8.5 0 0 1 0 16v-2a6.5 6.5 0 0 0 0-12z"/>
+        <path id="silent" d="m15 9 2 2 2-2 1.5 1.5-2 2 2 2L19 16l-2-2-2 2-1.5-1.5 2-2-2-2z"/>
+      </svg>
+    </button>
+    <input id="volume" type="range" min="0" max="100" step="1" value="100" aria-label="${escape(s.playerVolume)}">
+    <button id="back" class="icon" aria-label="$backward" title="$backward">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3 6 7l5 4V8h2a6 6 0 1 1-6 6H5a8 8 0 1 0 8-8h-2z"/><text x="9" y="17" font-size="7" font-weight="bold">10</text></svg>
+    </button>
+    <button id="toggle" class="icon" aria-label="${escape(s.play)}"
+      data-play="${escape(s.play)}" data-pause="${escape(s.pause)}" data-replay="${escape(s.videoReplay)}">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path id="playIcon" d="M7 4v16l13-8z"/></svg>
+    </button>
+    <button id="forward" class="icon" aria-label="$forward" title="$forward">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 3 5 4-5 4V8h-2a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8h2z"/><text x="7" y="17" font-size="7" font-weight="bold">10</text></svg>
+    </button>
+    <button id="fullscreen" class="icon" hidden aria-label="${escape(s.playerFullscreen)}" title="${escape(s.playerFullscreen)}">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v2H6v4H4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm16 0v6h-6v-2h4v-4z"/></svg>
+    </button>
+    <button id="collapse" class="icon" hidden aria-label="${escape(s.videoCollapse)}" title="${escape(s.videoCollapse)}">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h2v6H4V8h4zm6 0h2v4h4v2h-6zM4 14h6v6H8v-4H4zm10 0h6v2h-4v4h-2z"/></svg>
+    </button>
+  </div>
+  <div id="controls">
+    <select id="speed" title="$speed" aria-label="$speed"></select>
+    <select id="variant" hidden aria-label="${escape(s.videoQuality)}" title="${escape(s.videoQuality)}">
+      <option value="">${escape(s.videoAutomatic)}</option>
+    </select>
+    <select id="language" hidden aria-label="${escape(s.videoAudioTrack)}" title="${escape(s.videoAudioTrack)}"></select>
+    <button id="captions" class="icon" hidden aria-label="${escape(s.videoCaptions)}" title="${escape(s.videoCaptions)}">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M2 4h20v16H2zm2 2v12h16V6zm2 3h5v2H8v2h3v2H6zm7 0h5v2h-3v2h3v2h-5z"/></svg>
+    </button>
+    <button id="options" class="icon" hidden aria-label="${escape(s.videoRemoteControls)}" title="${escape(s.videoRemoteControls)}">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h9V4h2v2h7v2h-7v2h-2V8H3zm0 10h4v-2h2v2h12v2H9v2H7v-2H3z"/></svg>
+    </button>
+  </div>
   <div id="files" ${local ? '' : 'hidden'}>
     <button id="browse" class="icon" title="$choose" aria-label="$choose">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2zM4 8h16v10H4V8z" fill-rule="evenodd"/></svg>
@@ -145,19 +219,6 @@ nav {max-width:1024px;margin:auto;padding:8px 12px;display:flex;align-items:cent
     <select id="queue" title="$queue" aria-label="$queue"></select>
     <button id="next" class="icon" aria-label="$next" title="$next">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 5 11 7-11 7zm12 0h2v14h-2z"/></svg>
-    </button>
-  </div>
-  <div id="controls" dir="ltr">
-    <select id="variant" hidden aria-label="${escape(s.videoQuality)}" title="${escape(s.videoQuality)}">
-      <option value="">${escape(s.videoAutomatic)}</option>
-    </select>
-    <select id="language" hidden aria-label="${escape(s.videoAudioTrack)}" title="${escape(s.videoAudioTrack)}"></select>
-    <button id="back" class="icon" aria-label="$backward" title="$backward">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3 6 7l5 4V8h2a6 6 0 1 1-6 6H5a8 8 0 1 0 8-8h-2z"/><text x="9" y="17" font-size="7" font-weight="bold">10</text></svg>
-    </button>
-    <select id="speed" title="$speed" aria-label="$speed"></select>
-    <button id="forward" class="icon" aria-label="$forward" title="$forward">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 3 5 4-5 4V8h-2a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8h2z"/><text x="7" y="17" font-size="7" font-weight="bold">10</text></svg>
     </button>
   </div>
 </nav>
@@ -178,6 +239,10 @@ const _mediaScript = r'''
   const input = byId('input');
   const queue = byId('queue');
   const speed = byId('speed');
+  const scrub = byId('position');
+  const toggle = byId('toggle');
+  const mute = byId('mute');
+  const volume = byId('volume');
   const remote = document.body.dataset.stream;
   const embedded = window.parent !== window;
   const address = /^http:\/\/127\.0\.0\.1:\d{1,5}\/[0-9a-f]{64}$/;
@@ -185,12 +250,19 @@ const _mediaScript = r'''
   let resume = null, rate = 1, generation = 0;
   let adaptive = null, playback = null, pending = null, deadline;
   let preferred = {audio:'', quality:''};
-  let track = null, rows = [], visible = true, translated = false;
-  let bilingual = false, delay = 0, repaint = 0;
+  let onStage = true, interactive = true, busy = false, advancing = false;
+  let intendedPlay = false;
+  let scrubbing = false, lastPosition = 0, lastVolume = 1;
+  let restoreTrack = null, trackTimer;
+  let track = null, rows = [], incoming = null, visible = true, translated = false;
+  let bilingual = false, delay = 0, refreshAt = Infinity, windowStart = -Infinity;
+  const activeCues = new Set();
 
   function notify(name, value) {
     if (embedded) {
       window.parent.postMessage('nextreader.' + name + (value == null ? '' : ':' + value), '*');
+    } else if (window.flutter_inappwebview && name === 'action') {
+      window.flutter_inappwebview.callHandler('nextReaderVideoAction', value);
     } else if (window.flutter_inappwebview && name === 'item') {
       window.flutter_inappwebview.callHandler('nextReaderVideoItem');
     } else if (window.flutter_inappwebview && name === 'text') {
@@ -199,19 +271,215 @@ const _mediaScript = r'''
       window.flutter_inappwebview.callHandler('nextReaderVideoStatus', value);
     } else if (window.flutter_inappwebview && name === 'seek') {
       window.flutter_inappwebview.callHandler('nextReaderVideoSeek', value);
+    } else if (window.flutter_inappwebview && name === 'progress') {
+      window.flutter_inappwebview.callHandler('nextReaderVideoProgress', value);
     }
   }
 
-  function publishPosition() {
-    if (!rows.length) return;
+  // Keep the high-frequency media clock inside the decoder. Only send a
+  // coarse position or an explicit user/lifecycle event to Flutter.
+  let canReport = document.body.dataset.progress === 'true' && address.test(remote);
+  let playingGeneration = -1, nextReport = 0, seekTimer = null, lastReport = '';
+  let soughtAfterPlaying = false;
+  function cancelSeekReport() {
+    clearTimeout(seekTimer);
+    seekTimer = null;
+  }
+  function progress(request = 0) {
+    cancelSeekReport();
+    const duration = Math.round(video.duration * 1000);
+    const position = Math.round(video.currentTime * 1000);
+    if (canReport && playingGeneration === generation && playback?.seekable && !playback.live &&
+        !pending && !resume && !video.error && !video.seeking && video.currentSrc === current &&
+        duration > 0 && duration <= 0xffffffff && position >= 0 && position <= duration &&
+        (position > 0 || soughtAfterPlaying || video.ended)) {
+      const sample = [playback.sequence, position, duration, video.ended ? 1 : 0];
+      const stamp = sample.join(':');
+      nextReport = performance.now() + 15000;
+      if (stamp !== lastReport) {
+        lastReport = stamp;
+        notify('progress', JSON.stringify([...sample, request]));
+        return;
+      }
+    }
+    if (request) notify('progress', JSON.stringify([0, 0, 0, 0, request]));
+  }
+  function rememberPlaying() {
+    if (!canReport || pending || resume || video.currentSrc !== current ||
+        !playback?.seekable || playback.live || video.error || video.paused) return;
+    if (playingGeneration !== generation) {
+      playingGeneration = generation;
+      nextReport = performance.now() + 15000;
+    }
+  }
+  if (address.test(remote)) {
+    video.addEventListener('playing', rememberPlaying);
+    video.addEventListener('timeupdate', () => {
+      if (canReport && playingGeneration === generation && !video.paused && !video.seeking &&
+          seekTimer === null && performance.now() >= nextReport) progress();
+    });
+    video.addEventListener('seeking', cancelSeekReport);
+    video.addEventListener('seeked', () => {
+      if (!canReport || playingGeneration !== generation || pending || resume) return;
+      soughtAfterPlaying = true;
+      cancelSeekReport();
+      seekTimer = setTimeout(() => progress(), 400);
+    });
+    video.addEventListener('pause', () => progress());
+    video.addEventListener('ended', () => progress());
+  }
+
+  function label(button, text) {
+    if (button.title === text) return;
+    button.title = text;
+    button.setAttribute('aria-label', text);
+  }
+  function transport() {
+    const paused = video.paused || video.ended;
+    label(toggle, video.ended ? toggle.dataset.replay :
+      paused ? toggle.dataset.play : toggle.dataset.pause);
+    byId('playIcon').setAttribute('d', paused ? 'M7 4v16l13-8z' : 'M6 4h4v16H6zm8 0h4v16h-4z');
+    const silent = video.muted || video.volume === 0;
+    label(mute, silent ? mute.dataset.off : mute.dataset.on);
+    byId('sound').style.display = silent ? 'none' : '';
+    byId('silent').style.display = silent ? '' : 'none';
+    volume.value = silent ? 0 : Math.round(video.volume * 100);
+    if (video.volume > 0) lastVolume = video.volume;
+  }
+  const two = new Intl.NumberFormat(document.documentElement.lang, {
+    minimumIntegerDigits: 2, useGrouping: false,
+  });
+  function clock(value) {
+    const seconds = Math.max(0, Math.floor(value));
+    const hours = Math.floor(seconds / 3600);
+    return (hours > 0 ? two.format(hours) + ':' : '') +
+      two.format(Math.floor(seconds / 60) % 60) + ':' + two.format(seconds % 60);
+  }
+  function bounds() {
+    if (playback?.seekable === false || pending || resume || restoreTrack ||
+        video.error || video.readyState < 1) return null;
+    if (Number.isFinite(video.duration) && video.duration > 0) return [0, video.duration];
+    if (playback?.live && video.seekable.length) {
+      const last = video.seekable.length - 1;
+      return [video.seekable.start(last), video.seekable.end(last)];
+    }
+    return null;
+  }
+  let clockStamp = '';
+  function timeline() {
+    if (scrubbing) return;
+    const range = bounds();
+    const at = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+    if (video.currentSrc === current && !video.error && !pending && !resume &&
+        !video.seeking && !restoreTrack && !adaptive?.restoring()) lastPosition = at;
+    const stamp = [Math.floor(at), range?.[0], range?.[1], !!playback?.live].join('/');
+    if (clockStamp === stamp) return;
+    clockStamp = stamp;
+    const enabled = !!range && range[1] > range[0];
+    byId('back').disabled = byId('forward').disabled = scrub.disabled = !enabled;
+    byId('live').hidden = !playback?.live;
+    byId('end').hidden = !!playback?.live || !enabled;
+    scrub.hidden = !enabled;
+    byId('time').textContent = clock(at);
+    if (enabled) {
+      scrub.min = String(range[0]);
+      scrub.max = String(range[1]);
+      scrub.value = String(at);
+      byId('end').textContent = clock(range[1]);
+      scrub.setAttribute('aria-valuetext', clock(at));
+    }
+  }
+  function goTo(seconds) {
+    const range = bounds();
+    if (!range || !Number.isFinite(seconds)) return;
+    const next = Math.max(range[0], Math.min(range[1], seconds));
+    video.currentTime = next;
+    lastPosition = next;
+    clockStamp = '';
+    timeline();
+  }
+  function togglePlay() {
+    if (!current || !onStage || !interactive || document.hidden) return;
+    if (video.paused || video.ended) {
+      if (!video.error) play();
+    } else command({action:'pause'});
+  }
+  scrub.oninput = () => {
+    scrubbing = true;
+    const preview = clock(Number(scrub.value));
+    byId('time').textContent = preview;
+    scrub.setAttribute('aria-valuetext', preview);
+  };
+  scrub.onchange = () => {
+    scrubbing = false;
+    goTo(Number(scrub.value));
+  };
+  scrub.onblur = scrub.onpointercancel = () => {
+    scrubbing = false;
+    clockStamp = '';
+    timeline();
+  };
+  toggle.onclick = togglePlay;
+  video.onclick = () => { if (!video.controls) togglePlay(); };
+  mute.onclick = () => {
+    if (video.volume === 0) {
+      video.volume = lastVolume;
+      video.muted = false;
+    } else video.muted = !video.muted;
+  };
+  volume.oninput = () => {
+    video.volume = Number(volume.value) / 100;
+    video.muted = video.volume === 0;
+  };
+  const fullscreen = byId('fullscreen');
+  fullscreen.hidden = !(document.fullscreenEnabled && video.requestFullscreen) &&
+    !video.webkitEnterFullscreen;
+  fullscreen.onclick = async () => {
+    if (playback?.seekable === false) return;
+    // Native controls stay available in native fullscreen and as a fallback
+    // before this document is initialized. Inline there is one control set.
+    video.controls = true;
+    try {
+      if (document.fullscreenEnabled && video.requestFullscreen) await video.requestFullscreen();
+      else video.webkitEnterFullscreen();
+    } catch (_) { video.controls = false; }
+  };
+  document.addEventListener('fullscreenchange', () => {
+    video.controls = document.fullscreenElement === video;
+  });
+  video.addEventListener('webkitendfullscreen', () => { video.controls = false; });
+  byId('collapse').onclick = () => notify('action', 'back');
+  byId('options').onclick = () => notify('action', 'options');
+  byId('captions').onclick = () => notify('action', 'captions');
+  for (const event of ['play','pause','ended','volumechange']) {
+    video.addEventListener(event, transport);
+  }
+  video.addEventListener('playing', () => {
+    if (!onStage || document.hidden) command({action:'pause'});
+    else intendedPlay = true;
+  });
+  video.addEventListener('pause', () => {
+    if (!video.error && !pending && !resume && !restoreTrack) intendedPlay = false;
+  });
+  for (const event of ['timeupdate','durationchange','canplay','seeked','emptied']) {
+    video.addEventListener(event, timeline);
+  }
+  video.controls = false;
+  transport();
+  timeline();
+
+  function afterTime(time) {
     let lo = 0, hi = rows.length;
-    const time = Math.max(0, video.currentTime * 1000 - delay);
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
       if (rows[mid].start <= time) lo = mid + 1;
       else hi = mid;
     }
-    notify('seek', Math.max(0, lo - 1));
+    return lo;
+  }
+  function publishPosition() {
+    if (!rows.length) return;
+    notify('seek', Math.max(0, afterTime(video.currentTime * 1000 - delay) - 1));
   }
 
   function caption(value) {
@@ -227,8 +495,9 @@ const _mediaScript = r'''
     const start = Math.max(0, row.start + delay) / 1000;
     const end = (row.end + delay) / 1000;
     if (end <= start) {
-      if (row.cue) track.removeCue(row.cue);
+      if (row.cue && row.cue.track === track) track.removeCue(row.cue);
       row.cue = null;
+      activeCues.delete(row);
       return;
     }
     const text = line(row);
@@ -236,6 +505,7 @@ const _mediaScript = r'''
       row.cue = new VTTCue(start, end, text);
       row.cue.id = String(row.index);
       track.addCue(row.cue);
+      activeCues.add(row);
     } else {
       if (row.cue.startTime !== start) row.cue.startTime = start;
       if (row.cue.endTime !== end) row.cue.endTime = end;
@@ -244,27 +514,55 @@ const _mediaScript = r'''
   }
 
   function redraw() {
-    if (!track) return;
-    track.mode = visible ? 'showing' : 'disabled';
-    const id = ++repaint;
-    let at = 0;
-    function frame() {
-      if (id !== repaint) return;
-      const end = Math.min(rows.length, at + 128);
-      for (; at < end; at++) apply(rows[at]);
-      if (at < rows.length) requestAnimationFrame(frame);
+    if (!track || !rows.length) return;
+    track.mode = visible ? 'showing' : 'hidden';
+    // Keep timed text in its compact representation. Only active and nearby
+    // lines need native cue objects. Prefix end times retain overlapping lines
+    // that started before the current scene, including after a backward seek.
+    const time = video.currentTime * 1000 - delay;
+    const next = afterTime(time);
+    let first = next;
+    while (first && rows[first - 1].through > time) first--;
+    const end = Math.min(rows.length, next + 96);
+    windowStart = time;
+    refreshAt = end < rows.length ? rows[end - 24].start : Infinity;
+    for (const row of activeCues) {
+      if (row.index >= first && row.index < end && row.end > time) continue;
+      if (row.cue && row.cue.track === track) track.removeCue(row.cue);
+      row.cue = null;
+      activeCues.delete(row);
     }
-    frame();
+    for (let i = first; i < end; i++) {
+      if (rows[i].end > time) apply(rows[i]);
+    }
+  }
+
+  video.addEventListener('timeupdate', () => {
+    if (!rows.length || video.seeking || resume || pending) return;
+    const time = video.currentTime * 1000 - delay;
+    if (time < windowStart || time >= refreshAt) redraw();
+  });
+
+  function ensureTrack() {
+    if (track && Array.from(video.textTracks).includes(track)) return;
+    for (const row of activeCues) row.cue = null;
+    activeCues.clear();
+    track = video.addTextTrack('subtitles', document.title);
+    track.oncuechange = () => {
+      const cue = track.activeCues && track.activeCues[0];
+      if (cue && cue.id !== '') notify('seek', Number(cue.id));
+    };
   }
 
   function clearTrack() {
-    ++repaint;
+    incoming = null;
     if (track) {
       track.mode = 'disabled';
-      for (const row of rows) {
+      for (const row of activeCues) {
         if (row.cue && row.cue.track === track) track.removeCue(row.cue);
       }
     }
+    activeCues.clear();
     rows = [];
     translated = bilingual = false;
     visible = true;
@@ -299,7 +597,6 @@ const _mediaScript = r'''
     if (!selected) { publish('invalid'); return; }
     const previous = selected.mode;
     selected.mode = 'hidden';
-    let ok = false;
     try {
       for (let i=0; i<10 && (!selected.cues || !selected.cues.length); i++) {
         await new Promise(resolve => setTimeout(resolve, 75));
@@ -322,40 +619,78 @@ const _mediaScript = r'''
         publish(payload);
         await new Promise(resolve => setTimeout(resolve, 0));
       }
-      ok = true;
       publish('end');
     } catch (_) {
       publish('invalid');
     } finally {
-      if (!ok) selected.mode = previous;
+      if (generation === rev && pendingTrack === id) selected.mode = previous;
     }
   }
 
   function command(message) {
     const value = message.value;
     switch (message.action) {
+      case 'view':
+        interactive = value.active === true;
+        onStage = value.onStage === true;
+        busy = value.busy === true;
+        document.body.inert = !interactive;
+        if (value.theater && byId('collapse').hidden) byId('tools').scrollTop = 0;
+        byId('collapse').hidden = !value.theater;
+        byId('options').hidden = !value.theater || !value.options;
+        byId('captions').hidden = !value.theater;
+        byId('captions').setAttribute('aria-pressed', String(value.captions === true));
+        byId('options').disabled = byId('captions').disabled = busy;
+        updateSelectors();
+        if (!onStage) command({action:'pause'});
+        if (advancing && interactive && onStage && !document.hidden) {
+          advancing = false;
+          if (video.ended && index + 1 < files.length) select(index + 1);
+        }
+        canReport = value.progress === true && address.test(remote);
+        if (!canReport) {
+          cancelSeekReport();
+          playingGeneration = -1;
+          lastReport = '';
+        } else rememberPlaying();
+        break;
       case 'play':
-        if (playback && !pending) play();
+        if (playback && !pending && onStage) play();
         break;
       case 'pause':
+        intendedPlay = false;
+        advancing = false;
         video.pause();
+        if (canReport) progress();
         if (resume) resume.play = false;
         if (adaptive) adaptive.pause();
         if (pending) pending.restore.play = false;
+        if (restoreTrack) restoreTrack.play = false;
+        break;
+      case 'flush':
+        if (Number.isInteger(value) && value > 0 && value <= 0xffffffff) progress(value);
         break;
       case 'seek':
-        if (playback?.seekable !== false && Number.isFinite(video.duration) && Number.isFinite(value)) {
-          video.currentTime = Math.max(0, Math.min(video.duration, value / 1000));
-        }
+        if (Number.isFinite(value)) goTo(value / 1000);
         break;
       case 'quality':
         if (playback && !pending && value && address.test(value.ticket) &&
-            Number.isInteger(value.sequence) && value.sequence > 0) {
-          const position = video.currentTime || 0;
-          pending = {sequence:value.sequence, restore:{...playback, position, play:!video.paused}};
+            Number.isInteger(value.sequence) && value.sequence > 0 && value.sequence <= 0xffffffff) {
+          const previous = snapshot();
+          clearTimeout(trackTimer);
+          restoreTrack = null;
+          pending = {sequence:value.sequence, restore:previous};
           deadline = setTimeout(() => status(false), 20000);
-          openStream(value, value.seekable === false ? 0 : position, !video.paused);
+          openStream(value, value.seekable === false ? 0 : previous.position, previous.play,
+            value.keepTrack ? previous.preference : null);
         }
+        break;
+      case 'cancelQuality':
+        if (pending && pending.sequence === value) status(false);
+        else if (accepted && playback?.sequence === value) rollback(accepted);
+        break;
+      case 'commitQuality':
+        if (playback?.sequence === value) accepted = null;
         break;
       case 'embedded':
         embeddedRequest(value);
@@ -364,32 +699,35 @@ const _mediaScript = r'''
         clearTrack();
         break;
       case 'append': {
-        if (rows.length === 0) {
+        // Stage chunks off the active text track, then swap once. Choosing
+        // long subtitles should not blank the previous scene between calls.
+        if (value.first) incoming = [];
+        if (!incoming) return;
+        for (const [start, end, text] of value.rows) {
+          const through = Math.max(incoming.length ? incoming[incoming.length-1].through : 0, end);
+          incoming.push({start, end, through, index: incoming.length, text: caption(text), cue: null, translation: ''});
+        }
+        if (value.last) {
+          const complete = incoming;
+          clearTrack();
+          rows = complete;
           for (const native of textTracks()) native.mode = 'disabled';
+          ensureTrack();
+          redraw();
+          publishPosition();
         }
-        if (!track) {
-          track = video.addTextTrack('subtitles', document.title);
-          track.oncuechange = () => {
-            const cue = track.activeCues && track.activeCues[0];
-            if (cue && cue.id !== '') notify('seek', Number(cue.id));
-          };
-        }
-        track.mode = visible ? 'showing' : 'disabled';
-        const before = rows.length;
-        for (const [start, end, text] of value) {
-          const row = {start, end, index: rows.length, text: caption(text), cue: null, translation: ''};
-          rows.push(row);
-          apply(row);
-        }
-        if (before === 0 || rows[before].start <= video.currentTime * 1000) publishPosition();
         break;
       }
+      case 'clearTranslations':
+        for (const row of rows) row.translation = '';
+        if (translated) redraw();
+        break;
       case 'translated':
         value[1].forEach((text, i) => {
           const row = rows[value[0] + i];
           if (!row) return;
           row.translation = caption(text);
-          if (translated) apply(row);
+          if (translated && row.cue) apply(row);
         });
         break;
       case 'display': {
@@ -399,8 +737,14 @@ const _mediaScript = r'''
         bilingual = value.bilingual;
         delay = value.delay;
         visible = value.visible;
-        if (track) track.mode = visible ? 'showing' : 'disabled';
-        if (changed) redraw();
+        if (!visible) {
+          for (const native of textTracks()) native.mode = 'disabled';
+        }
+        if (track) track.mode = visible ? 'showing' : 'hidden';
+        if (changed) {
+          redraw();
+          publishPosition();
+        }
         break;
       }
     }
@@ -422,8 +766,31 @@ const _mediaScript = r'''
   }
 
   function play() {
-    const pending = video.play();
-    if (pending) pending.catch(() => {});
+    if (!onStage || document.hidden) return;
+    const request = video.play();
+    if (request) request.catch(() => {});
+  }
+
+  function snapshot() {
+    const position = adaptive?.position() ?? resume?.position ??
+      (video.error || !Number.isFinite(video.currentTime) ? lastPosition : video.currentTime);
+    const intended = !video.paused || !!resume?.play || !!adaptive?.willPlay() ||
+      (!!video.error && intendedPlay);
+    return {source:playback, preference:preferred, position, play:intended && onStage};
+  }
+
+  function updateSelectors() {
+    const changing = !!pending || !!restoreTrack;
+    byId('variant').disabled = byId('language').disabled = busy || changing;
+    toggle.disabled = changing;
+    fullscreen.disabled = changing || playback?.seekable === false;
+    byId('stage').setAttribute('aria-busy', String(changing));
+  }
+
+  let accepted = null;
+  function rollback(previous) {
+    accepted = null;
+    openStream(previous.source, previous.position, previous.play, previous.preference);
   }
 
   function status(ok) {
@@ -432,23 +799,48 @@ const _mediaScript = r'''
     const restore = pending.restore;
     pending = null;
     clearTimeout(deadline);
+    if (ok) {
+      accepted = restore;
+      rememberPlaying();
+    } else rollback(restore);
+    updateSelectors();
+    timeline();
     notify('status', ok ? seq : -seq);
-    if (!ok) {
-      openStream(restore, restore.position, restore.play);
+  }
+
+  function ready() {
+    if (resume || video.currentSrc !== current || video.error || video.seeking ||
+        video.readyState < 2 || adaptive?.restoring()) return;
+    if (pending) status(true);
+    if (restoreTrack) {
+      clearTimeout(trackTimer);
+      restoreTrack = null;
+      updateSelectors();
+      timeline();
     }
   }
 
   function failure() {
+    playingGeneration = -1;
+    cancelSeekReport();
     if (pending) status(false);
-    else {
+    else if (restoreTrack) {
+      const previous = restoreTrack;
+      clearTimeout(trackTimer);
+      restoreTrack = null;
+      rollback(previous);
+      notify('action', 'trackFailed');
+    } else {
       alertUser(false);
       if (playback) notify('status', 0);
     }
   }
 
-  function openStream(source, position, shouldPlay) {
+  function openStream(source, position, shouldPlay, preference) {
     if (!source || !address.test(source.ticket)) return;
-    if (source.ticket !== playback?.ticket) {
+    if (preference) {
+      preferred = preference;
+    } else if (source.ticket !== playback?.ticket) {
       preferred = {audio:'', quality:''};
     }
     playback = source;
@@ -456,12 +848,18 @@ const _mediaScript = r'''
     const nativeHls = source.format === 'hls' &&
       video.canPlayType('application/vnd.apple.mpegurl') !== '';
     const useFragments = suffix && !nativeHls && typeof MediaSource !== 'undefined';
-    byId('back').disabled = byId('forward').disabled = source.seekable === false;
-    load(source.ticket + '/video' + suffix, position, shouldPlay, useFragments);
+    updateSelectors();
+    load(source.ticket + '/video' + suffix, position, shouldPlay && onStage, useFragments);
   }
 
   function load(url, position, shouldPlay, fragments) {
     const rev = ++generation;
+    cancelSeekReport();
+    soughtAfterPlaying = false;
+    scrubbing = advancing = false;
+    clockStamp = '';
+    lastPosition = position;
+    intendedPlay = shouldPlay;
     byId('notice').hidden = true;
     byId('variant').hidden = byId('language').hidden = true;
     video.pause();
@@ -472,31 +870,44 @@ const _mediaScript = r'''
     if (fragments) {
       try {
         adaptive = adaptiveDecoder(video, playback.ticket,
-          () => { if (rev === generation) failure(); }, position, shouldPlay, preferred);
+          () => { if (rev === generation) failure(); }, position, shouldPlay, preferred,
+          () => { if (rev === generation) { ready(); timeline(); } });
       } catch (_) {
         failure();
         return;
       }
     }
     current = adaptive ? adaptive.address : url;
-    resume = {position, play: shouldPlay, generation};
+    resume = {position, play: shouldPlay && onStage && !document.hidden, generation};
     video.src = current;
     video.load();
-    if (!adaptive && position === 0 && shouldPlay) {
+    timeline();
+    if (!adaptive && position === 0 && resume.play) {
       resume.play = false;
       play();
     }
   }
 
   function changeTrack() {
-    if (!adaptive || !playback) return;
-    preferred = {audio:byId('language').value, quality:byId('variant').value};
-    openStream(playback, video.currentTime || 0, !video.paused);
+    if (!adaptive || !playback || pending || restoreTrack || busy || !interactive) return;
+    const selection = {audio:byId('language').value, quality:byId('variant').value};
+    if (adaptive.choose(selection)) {
+      preferred = selection;
+      return;
+    }
+    // Alternate audio or a new codec may require a new decoder. Retain the
+    // original track and play intent until the first usable frame arrives.
+    restoreTrack = snapshot();
+    trackTimer = setTimeout(() => { if (restoreTrack) failure(); }, 20000);
+    openStream(playback, restoreTrack.position, restoreTrack.play, selection);
   }
   byId('variant').onchange = changeTrack;
   byId('language').onchange = () => {
     if (adaptive) changeTrack();
     else if (video.audioTracks) {
+      const selected = video.audioTracks[byId('language').selectedIndex];
+      if (!selected) return;
+      preferred = {...preferred, nativeAudio:{language:selected.language, label:selected.label}};
       for (let i=0; i<video.audioTracks.length; i++) {
         video.audioTracks[i].enabled = i === byId('language').selectedIndex;
       }
@@ -506,6 +917,14 @@ const _mediaScript = r'''
   function nativeTracks() {
     if (adaptive || !video.audioTracks) return;
     const selector = byId('language');
+    const selected = preferred.nativeAudio;
+    if (selected && (selected.language || selected.label)) {
+      const matches = Array.from(video.audioTracks).filter(item =>
+        item.language === selected.language && item.label === selected.label);
+      if (matches.length === 1) {
+        for (const row of Array.from(video.audioTracks)) row.enabled = row === matches[0];
+      }
+    }
     selector.options.length = 0;
     for (let i=0; i<video.audioTracks.length; i++) {
       const row = video.audioTracks[i];
@@ -519,24 +938,39 @@ const _mediaScript = r'''
     nativeTracks();
     video.playbackRate = rate;
     if (!adaptive) {
-      if (playback?.seekable !== false && resume.position > 0) {
-        video.currentTime = Number.isFinite(video.duration)
-          ? Math.min(resume.position, video.duration) : resume.position;
+      if (playback?.seekable !== false && Number.isFinite(resume.position) && resume.position > 0) {
+        if (Number.isFinite(video.duration) && video.duration > 0) {
+          video.currentTime = Math.min(resume.position, Math.max(0, video.duration - .2));
+        } else if (playback?.live && video.seekable.length) {
+          const last = video.seekable.length - 1;
+          video.currentTime = Math.max(video.seekable.start(last),
+            Math.min(video.seekable.end(last), resume.position));
+        }
       }
       if (resume.play) play();
     }
     resume = null;
-    if (track) track.mode = visible ? 'showing' : 'disabled';
+    if (track && rows.length) {
+      for (const native of textTracks()) native.mode = 'disabled';
+      ensureTrack();
+      redraw();
+      publishPosition();
+    }
+    timeline();
+    ready();
   });
-  video.addEventListener('canplay', () => {
-    if (video.currentSrc === current && video.readyState >= 3) status(true);
-  });
+  for (const event of ['canplay','loadeddata','seeked','playing']) video.addEventListener(event, ready);
   video.addEventListener('error', () => {
     if (current && video.error && video.currentSrc === current) failure();
   });
-  video.addEventListener('seeked', publishPosition);
+  video.addEventListener('seeked', () => {
+    redraw();
+    publishPosition();
+  });
   video.addEventListener('ended', () => {
-    if (index + 1 < files.length) select(index + 1);
+    if (index + 1 >= files.length || !onStage || document.hidden) return;
+    if (interactive) select(index + 1);
+    else advancing = true;
   });
   video.addEventListener('ratechange', () => {
     if (resume || !Number.isFinite(video.playbackRate)) return;
@@ -550,6 +984,7 @@ const _mediaScript = r'''
   function select(number) {
     if (!files[number]) return;
     const previous = objectURL;
+    preferred = {audio:'', quality:''};
     index = number;
     queue.value = String(index);
     byId('prev').disabled = index === 0;
@@ -563,9 +998,7 @@ const _mediaScript = r'''
   }
 
   function seek(seconds) {
-    if (playback?.seekable !== false && Number.isFinite(video.duration)) {
-      video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + seconds));
-    }
+    goTo(video.currentTime + seconds);
   }
 
   for (const value of [.5, .75, 1, 1.25, 1.5, 1.75, 2]) {
@@ -579,8 +1012,8 @@ const _mediaScript = r'''
   byId('back').onclick = () => seek(-10);
   byId('forward').onclick = () => seek(10);
   byId('retry').onclick = () => playback
-    ? openStream(playback, video.currentTime || 0, true)
-    : load(current, video.currentTime || 0, true);
+    ? openStream(playback, snapshot().position, true)
+    : load(current, lastPosition, true);
   byId('prev').onclick = () => select(index - 1);
   byId('next').onclick = () => select(index + 1);
   queue.onchange = () => select(Number(queue.value));
@@ -603,11 +1036,19 @@ const _mediaScript = r'''
     select(0);
   };
   window.addEventListener('keydown', event => {
-    if (!current || event.altKey || event.ctrlKey || event.metaKey ||
-        event.target.closest('button,select,input,video')) return;
+    if (!current || !interactive || !onStage || event.altKey || event.ctrlKey ||
+        event.metaKey || video.controls || event.defaultPrevented) return;
+    if (event.key === 'Escape' && !event.repeat && !event.target.closest('select')) {
+      event.preventDefault();
+      notify('action', 'back');
+      return;
+    }
+    if (event.target.closest('button,select,input')) return;
     if (event.key === 'ArrowLeft') seek(-10);
     else if (event.key === 'ArrowRight') seek(10);
-    else if (event.key === ' ' || event.key === 'k') video.paused ? play() : video.pause();
+    else if (event.key === ' ' || event.key === 'k' || event.key === 'Enter') {
+      if (!event.repeat) togglePlay();
+    }
     else return;
     event.preventDefault();
   });
@@ -615,8 +1056,11 @@ const _mediaScript = r'''
     if (document.hidden) command({action:'pause'});
   });
   window.addEventListener('pagehide', () => {
+    if (canReport) progress();
     current = '';
     clearTimeout(deadline);
+    clearTimeout(trackTimer);
+    accepted = pending = restoreTrack = null;
     if (adaptive) adaptive.close();
     video.pause();
     video.removeAttribute('src');
@@ -629,8 +1073,12 @@ const _mediaScript = r'''
   if (remote) {
     if (address.test(remote)) {
       video.crossOrigin = 'anonymous';
-      openStream({ticket: remote, format:document.body.dataset.format,
-        seekable: document.body.dataset.seekable === 'true'}, 0, true);
+      const data = document.body.dataset;
+      const initial = Number(data.resume);
+      openStream({ticket:remote, format:data.format, sequence:0, live:data.live === 'true',
+        seekable:data.seekable === 'true'},
+        Number.isInteger(initial) && initial > 0 && initial <= 0xffffffff ? initial / 1000 : 0,
+        true);
     } else {
       alertUser(false);
     }

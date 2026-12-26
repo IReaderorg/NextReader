@@ -200,10 +200,10 @@ class _AddSourcePageState extends State<AddSourcePage> {
   }
 
   Future<void> _installEntry(WasmRepoEntry entry) async {
-    if (_busy || !_registry.allows(entry.adult)) return;
+    if (_busy || !_registry.allows(entry.requiresAdultAccess)) return;
     if (entry.abi != supportedWasmAbi && entry.release == null) {
       setState(
-        () => _error = (s) => _registry.allows(entry.adult)
+        () => _error = (s) => _registry.allows(entry.requiresAdultAccess)
             ? s.sourceInstallAbi(entry.name, entry.abi, supportedWasmAbi)
             : s.sourceInstallLocked,
       );
@@ -219,7 +219,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
     );
     if (!approved || !mounted || index != _index || !entry.installable) return;
     await _install(
-      adult: entry.adult,
+      adult: entry.requiresAdultAccess,
       apply: () async {
         await _backend.installFromRepo(
           entry,
@@ -338,7 +338,9 @@ class _AddSourcePageState extends State<AddSourcePage> {
     final index = _index;
     final visible = index == null
         ? const <WasmRepoEntry>[]
-        : _registry.visibleEntries(index.sources);
+        : index.sources
+            .where((entry) => _registry.allows(entry.requiresAdultAccess))
+            .toList(growable: false);
     final hiddenAdult = index == null
         ? 0
         : index.sources.length - visible.length;

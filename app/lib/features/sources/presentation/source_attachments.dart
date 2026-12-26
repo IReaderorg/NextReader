@@ -10,6 +10,8 @@ import '../../../settings.dart' show ReadingPreferences;
 import '../../downloads/domain/linked_library.dart';
 import '../../downloads/domain/source_library.dart';
 import '../../downloads/download_services.dart';
+import '../../library/presentation/book_lookup.dart';
+import '../../library/presentation/open_library_book.dart';
 import '../../security/security_controller.dart';
 import '../domain/registry.dart';
 import '../domain/source.dart';
@@ -201,7 +203,7 @@ class _SourceAttachmentActionState extends State<SourceAttachmentAction> {
       if (!owner.mounted || !selection.current) return;
       if (widget._owner != null) Navigator.pop(context);
       if (!owner.mounted) return;
-      unawaited(sheet<void>(owner, _AttachmentSheet(selection, catalog)));
+      unawaited(_showFiles(owner, selection, catalog));
     }
     if (widget._owner != null) {
       return ActionTile(icon: Icons.file_download_outlined, title: title, onTap: open);
@@ -220,8 +222,113 @@ class _SourceAttachmentActionState extends State<SourceAttachmentAction> {
   }
 }
 
+/// The page reader can offer one reviewed chapter without listing the work
+/// again or obtaining a second set of transient asset handles.
+Future<void> saveIllustratedChapter(
+  BuildContext context, {
+  required Source source,
+  required Uri book,
+  required int? bookId,
+  required SourceAttachment item,
+  required bool Function() current,
+}) async {
+  final library = context.getInheritedWidgetOfExactType<DownloadScope>()?.downloads;
+  final security = SecurityScope.maybeOf(context);
+  final reading = ReadingScope.maybeOf(context);
+  if (library == null || security == null || reading == null ||
+      security.sealed || reading.incognito || !current()) return;
+  final Object backend = library.registry.repository;
+  final entry = library.registry.find(source.id);
+  if (backend is! SourceAttachments || entry == null ||
+      !entry.enabled || source.adult || !identical(entry.source, source)) {
+    notify(context, context.l10n.attachmentExpired);
+    return;
+  }
+  final access = (library: library, security: security, reading: reading, session: security.coverSession);
+  try {
+    final link = bookId == null ? null : await library.library.linkedCatalog(source.id, book);
+    if (!context.mounted || !current()) return;
+    final selection = _Selection(access, entry, backend, book, bookId, link?.revision);
+    if (!selection.current || (bookId != null && link?.book.id != bookId)) {
+      notify(context, context.l10n.attachmentExpired);
+      return;
+    }
+    await _showFiles(context, selection, (items: [item], truncated: false));
+  } catch (_) {
+    if (context.mounted && current()) notify(context, context.l10n.attachmentImportFailed);
+  }
+}
+
+// Book actions live in a transient menu. Navigate from its owning page
+// after the file sheet closes, resolving the saved ID from the live shelf.
+Future<void> _showFiles(
+  BuildContext owner,
+  _Selection selection,
+  SourceAttachmentCatalog catalog,
+) async {
+  final route = ModalRoute.of(owner);
+  final access = selection.access;
+  final library = access.library.library;
+  bool current() =>
+      owner.mounted &&
+      route?.isCurrent == true &&
+      selection.current &&
+      identical(
+        owner.getInheritedWidgetOfExactType<DownloadScope>()?.downloads,
+        access.library,
+      );
+  Future<void> open(int id) async {
+    if (!current()) return;
+    await openBookById(
+      owner,
+      library: library,
+      id: id,
+      current: current,
+      open: (book, active) => openLibraryBook(
+        owner,
+        book: book,
+        library: library,
+        settings: access.reading,
+        stillCurrent: active,
+      ),
+    );
+  }
+
+  // A platform dismissal can detach the sheet while storage completes an
+  // already approved write. Report it only to the same visible session.
+  void settledAfterDismissal(int? id) {
+    if (!current()) return;
+    final s = owner.l10n;
+    if (id == null) {
+      notify(owner, s.attachmentImportFailed);
+      return;
+    }
+    ScaffoldMessenger.of(owner)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          persist: false,
+          content: Text(s.attachmentLibraryReady),
+          action: SnackBarAction(
+            label: s.open,
+            onPressed: () => unawaited(open(id)),
+          ),
+        ),
+      );
+  }
+
+  final id = await sheet<int>(
+    owner,
+    _AttachmentSheet(selection, catalog, settledAfterDismissal),
+  );
+  if (id != null && owner.mounted) await open(id);
+}
+
 String _kind(AppStrings s, SourceAttachment item) => switch (item.kind) {
   'chapter' => s.attachmentChapter,
+  'images' => s.attachmentImageChapter,
+  'illustrated' => s.attachmentMixedChapter,
+  'document' when item.libraryFormat != null => s.attachmentPublication,
   'document' => s.attachmentDocument,
   'metadata' => s.attachmentMetadata,
   'subtitle' => s.attachmentSubtitle,
@@ -230,9 +337,10 @@ String _kind(AppStrings s, SourceAttachment item) => switch (item.kind) {
 };
 
 class _AttachmentSheet extends StatefulWidget {
-  const _AttachmentSheet(this.selection, this.catalog);
+  const _AttachmentSheet(this.selection, this.catalog, this.onLateResult);
   final _Selection selection;
   final SourceAttachmentCatalog catalog;
+  final ValueChanged<int?> onLateResult;
 
   @override
   State<_AttachmentSheet> createState() => _AttachmentSheetState();
@@ -243,9 +351,12 @@ class _AttachmentSheetState extends State<_AttachmentSheet> {
   late final _access = _selection.access;
   late final StreamSubscription<void> _changes;
   late final Map<String, InstalledSource?> _extractors;
-  AttachmentRequest<bool>? _request;
+  Future<void> Function()? _cancelSave;
   SourceAttachment? _selected;
   SourceIssue? _issue;
+  int? _savedBook;
+  bool _savingToLibrary = false;
+  bool _committing = false;
   int _generation = 0;
   bool _closed = false;
 
@@ -255,21 +366,26 @@ class _AttachmentSheetState extends State<_AttachmentSheet> {
     _access.security.addListener(_guard);
     _access.reading.addListener(_guard);
     _changes = _access.library.registry.changes.listen((_) => _guard());
+    if (_singleChapter) _selected = widget.catalog.items.single;
     _extractors = {
       for (final item in widget.catalog.items)
-        if (item.extractor case final id?) id: _access.library.registry.find(id),
+        for (final id in item.extractors)
+          id: _access.library.registry.find(id),
     };
   }
 
-  bool _extractorActive(String? id) {
-    if (id == null) return true;
-    final entry = _extractors[id];
-    return entry != null && entry.enabled && !entry.source.adult &&
-        identical(_access.library.registry.find(id), entry);
-  }
+  bool get _singleChapter => widget.catalog.items.length == 1 &&
+      widget.catalog.items.single.libraryFormat == 'images';
+
+  bool _extractorsActive(SourceAttachment? item) =>
+      item == null || item.extractors.every((id) {
+        final entry = _extractors[id];
+        return entry != null && entry.enabled && !entry.source.adult &&
+            identical(_access.library.registry.find(id), entry);
+      });
 
   void _guard() {
-    if (!_selection.current || !_extractorActive(_selected?.extractor)) _dismiss();
+    if (!_selection.current || !_extractorsActive(_selected)) _dismiss();
   }
 
   void _dismiss() {
@@ -285,9 +401,11 @@ class _AttachmentSheetState extends State<_AttachmentSheet> {
 
   void _cancel() {
     _generation++;
-    final pending = _request;
-    _request = null;
-    if (pending != null) unawaited(pending.cancel().catchError((Object _) {}));
+    final cancel = _cancelSave;
+    _cancelSave = null;
+    if (cancel != null && !_committing) {
+      unawaited(cancel().catchError((Object _) {}));
+    }
   }
 
   @override
@@ -299,48 +417,95 @@ class _AttachmentSheetState extends State<_AttachmentSheet> {
     super.dispose();
   }
 
-  Future<void> _export(SourceAttachment item) async {
-    if (_request != null || _selected != item || !_selection.current) return;
-    if (!_extractorActive(item.extractor)) {
+  Future<void> _save(SourceAttachment item, {required bool toLibrary}) async {
+    if (_closed || _savedBook != null || _cancelSave != null || _selected != item ||
+        !_selection.current || (toLibrary ? item.libraryFormat == null : !item.canExport)) {
+      return;
+    }
+    if (!_extractorsActive(item)) {
       setState(() => _issue = SourceIssue.staleModule);
       return;
     }
     final route = ModalRoute.of(context);
     final generation = ++_generation;
-    bool active() =>
+    final lateResult = widget.onLateResult;
+    bool present() =>
         mounted && !_closed && generation == _generation && _selection.current &&
-        route?.isCurrent == true && _selected == item && _extractorActive(item.extractor);
+        route?.isActive == true && _selected == item && _extractorsActive(item);
+    bool active() => present() && route?.isCurrent == true;
     Future<bool> approved() async {
       if (!active() || !await _selection.matchesLink()) return false;
       return active() && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     }
-    if (!active()) return;
-    try {
-      final request = _selection.backend.exportAttachment(
-        _selection.source,
-        _selection.book,
-        item,
-        approved: approved,
-      );
+
+    Future<T> start<T>(AttachmentRequest<T> request) {
       setState(() {
         _issue = null;
-        _request = request;
+        _cancelSave = request.cancel;
       });
-      final saved = await request.result;
-      if (!mounted || !active() || !saved) return;
-      notify(context, context.l10n.attachmentSaved);
-      Navigator.pop(context);
+      return request.result;
+    }
+
+    if (!active()) return;
+    _savingToLibrary = toLibrary;
+    try {
+      if (toLibrary) {
+        final id = await start(_selection.backend.importAttachment(
+          _selection.source,
+          _selection.book,
+          item,
+          approved: approved,
+          onCommitting: () {
+            if (!active() || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+              throw const SourceFailure(SourceIssue.cancelled);
+            }
+            setState(() => _committing = true);
+          },
+        ));
+        if (id < 1 || id > 0xffffffff || id == _selection.bookId) {
+          throw const SourceFailure(SourceIssue.catalogLibrary);
+        }
+        if (!_selection.current || !_extractorsActive(item)) return;
+        _access.library.forget(id);
+        if (!present()) {
+          if (_committing) lateResult(id);
+          return;
+        }
+        setState(() => _savedBook = id);
+      } else {
+        final saved = await start(_selection.backend.exportAttachment(
+          _selection.source,
+          _selection.book,
+          item,
+          approved: approved,
+        ));
+        if (!mounted || !active() || !saved) return;
+        notify(context, context.l10n.attachmentSaved);
+        Navigator.pop(context);
+      }
     } catch (error) {
-      if (active()) setState(() => _issue = SourceFailure.reason(error));
+      if (present()) {
+        setState(() => _issue = SourceFailure.reason(error));
+      } else if (_committing && _selection.current && _extractorsActive(item)) {
+        lateResult(null);
+      }
     } finally {
-      if (mounted && generation == _generation) setState(() => _request = null);
+      if (mounted && generation == _generation) {
+        setState(() {
+          _cancelSave = null;
+          _committing = false;
+        });
+      }
     }
   }
 
   String _failure(AppStrings s, SourceIssue issue) => switch (issue) {
     SourceIssue.staleModule || SourceIssue.expired || SourceIssue.changed ||
     SourceIssue.cancelled || SourceIssue.noLink => s.attachmentExpired,
+    SourceIssue.unavailable || SourceIssue.catalogLibrary when _savingToLibrary =>
+      s.attachmentImportFailed,
     SourceIssue.unavailable => s.attachmentFailed,
+    SourceIssue.fileLimit when _savingToLibrary => s.attachmentImportLimit,
     SourceIssue.fileLimit => s.attachmentLimit,
     _ => issue.label(s),
   };
@@ -354,7 +519,51 @@ class _AttachmentSheetState extends State<_AttachmentSheet> {
       return const SizedBox.shrink();
     }
     final item = _selected;
-    return item == null ? _list(context) : _review(context, item);
+    if (item == null) return _list(context);
+    if (_savedBook case final id?) return _ready(context, item, id);
+    return PopScope<int>(
+      canPop: !_committing,
+      child: _review(context, item),
+    );
+  }
+
+  Widget _ready(BuildContext context, SourceAttachment item, int id) {
+    final s = context.l10n;
+    final theme = Theme.of(context);
+    return ListView(
+      padding: Space.sheet,
+      shrinkWrap: true,
+      children: [
+        Semantics(
+          liveRegion: true,
+          child: Text(s.attachmentLibraryReady, style: theme.textTheme.titleLarge),
+        ),
+        const SizedBox(height: Space.sm),
+        Text(item.title, style: theme.textTheme.titleMedium),
+        const SizedBox(height: Space.lg),
+        Wrap(
+          alignment: WrapAlignment.end,
+          spacing: Space.sm,
+          runSpacing: Space.sm,
+          children: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(s.done),
+            ),
+            FilledButton.icon(
+              onPressed: () {
+                if (!_closed && _selection.current &&
+                    ModalRoute.of(context)?.isCurrent == true) {
+                  Navigator.pop(context, id);
+                }
+              },
+              icon: const Icon(Icons.menu_book_rounded),
+              label: Text(s.open),
+            ),
+          ],
+        ),
+      ],
+    );
   }
 
   Widget _list(BuildContext context) {
@@ -390,7 +599,9 @@ class _AttachmentSheetState extends State<_AttachmentSheet> {
           title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis),
           subtitle: Text([
             _kind(s, item),
-            item.extension.toUpperCase(),
+            if (item.libraryFormat case final format?) format.toUpperCase(),
+            if (item.canExport && item.extension != item.libraryFormat)
+              item.extension.toUpperCase(),
             if (item.language case final language?) language,
           ].join(' · ')),
           trailing: const Icon(Icons.chevron_right_rounded),
@@ -406,13 +617,18 @@ class _AttachmentSheetState extends State<_AttachmentSheet> {
   Widget _review(BuildContext context, SourceAttachment item) {
     final s = context.l10n;
     final theme = Theme.of(context);
-    final busy = _request != null;
+    final busy = _cancelSave != null;
+    final canImport = item.libraryFormat != null;
     final label = theme.textTheme.titleSmall;
+    void exportFile() => unawaited(_save(item, toLibrary: false));
     return ListView(
       padding: Space.sheet,
       shrinkWrap: true,
       children: [
-        Text(s.attachmentReview, style: theme.textTheme.titleLarge),
+        Text(
+          canImport ? s.attachmentReviewFile : s.attachmentReview,
+          style: theme.textTheme.titleLarge,
+        ),
         const SizedBox(height: Space.md),
         Text(item.title, style: theme.textTheme.titleMedium),
         Text([
@@ -421,15 +637,31 @@ class _AttachmentSheetState extends State<_AttachmentSheet> {
           if (item.language case final language?) language,
         ].join(' · ')),
         Text(item.size == 0 ? s.attachmentUnknownSize : s.attachmentSize(item.size)),
-        const SizedBox(height: Space.md),
-        Text(s.attachmentFilename, style: label),
-        Text(item.filename, textDirection: TextDirection.ltr),
-        if (item.kind == 'document') Text(s.attachmentDocumentHint),
-        if (item.kind == 'metadata') Text(s.attachmentMetadataHint),
-        if (item.extractor case final extractor?) ...[
+        if (item.libraryFormat case final format?) ...[
           const SizedBox(height: Space.md),
-          Text(s.attachmentExtractor, style: label),
-          Text(extractor, textDirection: TextDirection.ltr),
+          Text(format == 'images' ? s.attachmentSaveToLibrary
+              : s.attachmentLibraryFormat(format.toUpperCase()), style: label),
+          Text(s.attachmentIndependent),
+          Text(switch (format) {
+            'images' => s.attachmentPageHint,
+            'pdf' => s.attachmentPdfHint,
+            'epub' || 'cbz' => s.attachmentIllustratedHint,
+            _ => s.attachmentTextHint,
+          }),
+        ],
+        if (item.canExport) ...[
+          const SizedBox(height: Space.md),
+          Text(s.attachmentFilename, style: label),
+          Text(item.filename, textDirection: TextDirection.ltr),
+          if (item.kind == 'document') Text(s.attachmentDocumentHint),
+          if (item.kind == 'metadata') Text(s.attachmentMetadataHint),
+          Text(s.attachmentExportLimit),
+        ],
+        if (item.extractors.isNotEmpty) ...[
+          const SizedBox(height: Space.md),
+          Text(s.attachmentExtractors, style: label),
+          for (final id in item.extractors)
+            Text(id, textDirection: TextDirection.ltr),
         ],
         const Divider(),
         Text(item.origins.isEmpty ? s.attachmentLocal : s.attachmentOrigins, style: label),
@@ -440,31 +672,59 @@ class _AttachmentSheetState extends State<_AttachmentSheet> {
           ),
         if (_issue case final issue?) ...[
           const SizedBox(height: Space.md),
-          Text(_failure(s, issue), style: TextStyle(color: theme.colorScheme.error)),
+          Semantics(
+            liveRegion: true,
+            child: Text(_failure(s, issue), style: TextStyle(color: theme.colorScheme.error)),
+          ),
         ],
         const SizedBox(height: Space.lg),
-        if (busy) const LinearProgressIndicator(),
+        if (busy) ...[
+          if (_committing)
+            Semantics(liveRegion: true, child: Text(s.attachmentSaving)),
+          const LinearProgressIndicator(),
+          const SizedBox(height: Space.md),
+        ],
         Wrap(
           alignment: WrapAlignment.end,
           spacing: Space.sm,
           runSpacing: Space.sm,
           children: [
             TextButton(
-              onPressed: () => setState(() {
-                if (busy) {
-                  _cancel();
-                } else {
-                  _selected = null;
+              onPressed: _committing ? null : () {
+                if (_committing) return;
+                if (_singleChapter && _cancelSave == null) {
+                  Navigator.pop(context);
+                  return;
                 }
-                _issue = null;
-              }),
+                setState(() {
+                  if (_cancelSave != null) {
+                    _cancel();
+                  } else {
+                    _selected = null;
+                  }
+                  _issue = null;
+                });
+              },
               child: Text(s.cancel),
             ),
-            FilledButton.icon(
-              onPressed: busy ? null : () => _export(item),
-              icon: const Icon(Icons.file_download_outlined),
-              label: Text(s.exportAction),
-            ),
+            if (item.canExport && canImport)
+              OutlinedButton.icon(
+                onPressed: busy ? null : exportFile,
+                icon: const Icon(Icons.file_download_outlined),
+                label: Text(s.exportAction),
+              )
+            else if (item.canExport)
+              FilledButton.icon(
+                onPressed: busy ? null : exportFile,
+                icon: const Icon(Icons.file_download_outlined),
+                label: Text(s.exportAction),
+              ),
+            if (canImport)
+              FilledButton.icon(
+                onPressed: busy ? null : () => _save(item, toLibrary: true),
+                icon: const Icon(Icons.library_add_rounded),
+                label: Text(s.attachmentSaveToLibrary),
+              ),
           ],
         ),
       ],

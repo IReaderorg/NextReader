@@ -1,12 +1,225 @@
+import 'dart:async';
+import 'dart:collection';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart';
 import '../../../design/theme.dart';
 import '../../../settings.dart';
 import '../../security/presentation/covered_art.dart';
+import '../../security/security_controller.dart';
 import '../domain/library.dart';
+
+/// Share local artwork reads between visible copies (resume, row, detail
+/// and backdrop). Remote source artwork keeps its own permission-aware loader.
+/// The byte window belongs to a single mounted route, never to the process.
+class BookCoverWindow extends StatefulWidget {
+  const BookCoverWindow({
+    super.key,
+    required this.child,
+    required this.revision,
+    required this.settings,
+  });
+
+  final Widget child;
+  final Object revision;
+  final ReadingPreferences settings;
+
+  @override
+  State<BookCoverWindow> createState() => _BookCoverWindowState();
+}
+
+final class _CoverRead {
+  _CoverRead(this.key, this.load);
+  final Object key;
+  final Future<Uint8List?> Function() load;
+  final viewers = <BuildContext>{};
+  final result = Completer<Uint8List?>();
+
+  bool get needed => viewers.any((view) => view.mounted);
+}
+
+class _BookCoverWindowState extends State<BookCoverWindow>
+    with WidgetsBindingObserver {
+  static const _budget = 2 * 1024 * 1024;
+  final _pending = <Object, _CoverRead>{};
+  final _waiting = Queue<_CoverRead>();
+  final _recent = <Object, Uint8List>{};
+  int _bytes = 0;
+  int _reading = 0;
+  int _generation = 0;
+  late bool _incognito;
+  ({
+    SecurityController? owner,
+    int? session,
+    int? artwork,
+    bool hidden,
+    bool sealed,
+  })? _session;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _incognito = widget.settings.incognito;
+    widget.settings.addListener(_privacy);
+  }
+
+  void _privacy() {
+    if (_incognito == widget.settings.incognito) return;
+    _incognito = widget.settings.incognito;
+    setState(_invalidate);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final security = SecurityScope.maybeOf(context);
+    final next = (
+      owner: security,
+      session: security?.coverSession,
+      artwork: security?.artRevision,
+      hidden: security?.hideArtwork == true,
+      sealed: security?.sealed == true,
+    );
+    if (_session != next) _invalidate();
+    _session = next;
+  }
+
+  @override
+  void didUpdateWidget(BookCoverWindow old) {
+    super.didUpdateWidget(old);
+    if (old.settings != widget.settings) {
+      old.settings.removeListener(_privacy);
+      _incognito = widget.settings.incognito;
+      widget.settings.addListener(_privacy);
+      _invalidate();
+    } else if (old.revision != widget.revision) {
+      _invalidate();
+    }
+  }
+
+  void _invalidate() {
+    _generation++;
+    for (final item in _waiting) {
+      item.result.complete();
+    }
+    _waiting.clear();
+    _pending.clear();
+    _releaseBytes();
+  }
+
+  @override
+  void didHaveMemoryPressure() => _releaseBytes();
+
+  void _releaseBytes() {
+    // Keep serving mounted tiles, but release all retained byte buffers.
+    _recent.clear();
+    _bytes = 0;
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.settings.removeListener(_privacy);
+    _invalidate();
+    super.dispose();
+  }
+
+  Future<Uint8List?> read(
+    BuildContext viewer,
+    Object key,
+    Future<Uint8List?> Function() load,
+  ) {
+    if (_session?.sealed == true) return SynchronousFuture<Uint8List?>(null);
+    final bytes = _recent.remove(key);
+    if (bytes != null) {
+      _recent[key] = bytes;
+      return SynchronousFuture<Uint8List?>(bytes);
+    }
+    final existing = _pending[key];
+    if (existing != null) {
+      existing.viewers.add(viewer);
+      return existing.result.future;
+    }
+    final request = _CoverRead(key, load)..viewers.add(viewer);
+    _pending[key] = request;
+    _waiting.add(request);
+    _drain();
+    return request.result.future;
+  }
+
+  void _discard(_CoverRead item) {
+    if (identical(_pending[item.key], item)) _pending.remove(item.key);
+    item.result.complete();
+  }
+
+  void _drain() {
+    // Keep room for opening books and loading the next shelf page. Drop
+    // transient rows from a fling before they reach the native bridge.
+    if (_waiting.length > 32) {
+      _waiting.removeWhere((request) {
+        if (request.needed) return false;
+        _discard(request);
+        return true;
+      });
+    }
+    final limit = widget.settings.maxPerformanceMode ? 2 : 3;
+    while (_reading < limit && _waiting.isNotEmpty) {
+      final item = _waiting.removeFirst();
+      if (!item.needed) {
+        _discard(item);
+        continue;
+      }
+      _reading++;
+      unawaited(_fetch(item));
+    }
+  }
+
+  Future<void> _fetch(_CoverRead request) async {
+    final key = request.key;
+    try {
+      final value = await request.load();
+      if (value != null &&
+          mounted &&
+          !widget.settings.incognito &&
+          _session?.hidden != true &&
+          request.needed &&
+          identical(_pending[key], request) &&
+          value.buffer.lengthInBytes <= _budget) {
+        while (_recent.length >= 32 ||
+            _bytes + value.buffer.lengthInBytes > _budget) {
+          _bytes -= _recent.remove(_recent.keys.first)!.buffer.lengthInBytes;
+        }
+        _bytes += value.buffer.lengthInBytes;
+        _recent[key] = value;
+      }
+      request.result.complete(value);
+    } catch (error, stack) {
+      request.result.completeError(error, stack);
+    } finally {
+      _reading--;
+      if (identical(_pending[key], request)) _pending.remove(key);
+      if (mounted) _drain();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _LocalCovers(this, _generation, child: widget.child);
+}
+
+class _LocalCovers extends InheritedWidget {
+  const _LocalCovers(this.window, this.generation, {required super.child});
+  final _BookCoverWindowState window;
+  final int generation;
+
+  @override
+  bool updateShouldNotify(_LocalCovers old) =>
+      window != old.window || generation != old.generation;
+}
 
 /// Shared by library, resume, history, and book details.
 class BookCover extends StatelessWidget {
@@ -36,18 +249,24 @@ class BookCover extends StatelessWidget {
     if (width == null && !book.hasCover) {
       return MissingBookCover(seed: book.id, label: missingLabel);
     }
+    final covers = context.dependOnInheritedWidgetOfExactType<_LocalCovers>();
+    final identity = (
+      library,
+      book.id,
+      book.hasCover,
+      book.fetchedAt,
+      book.lastUpdated,
+      covers?.generation,
+    );
+    Future<Uint8List?> read() => library.cover(book.id);
     return BookArtwork(
-      identity: (
-        library,
-        book.id,
-        book.hasCover,
-        book.fetchedAt,
-        book.lastUpdated,
-      ),
+      identity: identity,
       seed: book.id,
       width: width,
       missingLabel: missingLabel,
-      load: book.hasCover ? () => library.cover(book.id) : null,
+      load: book.hasCover
+          ? () => covers?.window.read(context, identity, read) ?? read()
+          : null,
     );
   }
 }
@@ -77,7 +296,7 @@ class BookArtwork extends StatefulWidget {
 
 class _BookArtworkState extends State<BookArtwork> {
   Future<Uint8List?>? _bytes;
-  bool _waiting = false;
+  ValueNotifier<bool>? _scrolling;
 
   @override
   void didUpdateWidget(BookArtwork old) {
@@ -85,16 +304,27 @@ class _BookArtworkState extends State<BookArtwork> {
     if (old.identity != widget.identity) _bytes = null;
   }
 
-  // Image.memory defers decoding during a fling. Avoid starting the earlier
-  // library read for tiles that scroll out of the cache before it slows.
-  void _retry(Duration _) {
-    if (!mounted || !_waiting) return;
-    if (Scrollable.recommendDeferredLoadingForContext(context)) {
-      WidgetsBinding.instance.scheduleFrameCallback(_retry);
-      return;
-    }
-    // Let layout discard a departing tile or supply its new book first.
-    setState(() => _waiting = false);
+  void _listen(ValueNotifier<bool>? scrolling) {
+    if (identical(scrolling, _scrolling)) return;
+    _scrolling?.removeListener(_settled);
+    _scrolling = scrolling;
+    _scrolling?.addListener(_settled);
+  }
+
+  // A fast fling may visit hundreds of covers. Each surviving tile listens
+  // for idle once, without requesting additional frames while it is moving.
+  void _settled() {
+    if (_scrolling?.value != false) return;
+    _listen(null);
+    WidgetsBinding.instance.scheduleFrameCallback((_) {
+      if (mounted && _bytes == null) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _listen(null);
+    super.dispose();
   }
 
   @override
@@ -108,20 +338,22 @@ class _BookArtworkState extends State<BookArtwork> {
     if (_bytes == null && load != null) {
       if (w == null) {
         if (!TickerMode.valuesOf(context).enabled) {
-          _waiting = false;
+          _listen(null);
           return fallback;
         }
         if (Scrollable.recommendDeferredLoadingForContext(context) &&
             !MediaQuery.accessibleNavigationOf(context)) {
-          if (!_waiting) {
-            _waiting = true;
-            WidgetsBinding.instance.scheduleFrameCallback(_retry);
+          final scrolling = Scrollable.maybeOf(context)?.position.isScrollingNotifier;
+          if (scrolling?.value == true) {
+            _listen(scrolling);
+            return fallback;
           }
-          return fallback;
         }
       }
-      _waiting = false;
+      _listen(null);
       _bytes = load();
+    } else {
+      _listen(null);
     }
     if (w == null) {
       // Only a stored image needs the tile's width for its decode budget.

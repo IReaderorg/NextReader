@@ -3,25 +3,56 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/controls.dart';
 import '../../../design/motion.dart';
 import '../../../l10n/app_strings.dart';
+import '../../security/security_controller.dart';
 import '../domain/reader_font.dart';
 import '../domain/reader_fonts.dart';
 
 class ReaderFontChoice extends StatelessWidget {
-  const ReaderFontChoice({super.key, required this.fonts, this.onImported});
+  const ReaderFontChoice({
+    super.key,
+    required this.fonts,
+    this.onImported,
+    this.enabled = true,
+  });
   final VoidCallback? onImported;
   final ReaderFonts fonts;
+  final bool enabled;
 
   String _limits(BuildContext context) =>
       context.l10n.readerFontFormats(ReaderFont.maxBytes >> 20);
 
+  static bool Function() _owner(BuildContext context, ReaderFonts fonts) {
+    final controller = context
+        .getInheritedWidgetOfExactType<SecurityScope>()
+        ?.notifier;
+    final session = controller?.ready == true &&
+            controller?.profile.protected == true
+        ? controller?.coverSession
+        : null;
+    final route = ModalRoute.of(context);
+    return () {
+      if (!context.mounted || route?.isCurrent == false) return false;
+      final target = context.widget;
+      final current = context
+          .getInheritedWidgetOfExactType<SecurityScope>()
+          ?.notifier;
+      return (target is! ReaderFontChoice || identical(target.fonts, fonts)) &&
+          identical(current, controller) &&
+          current?.sealed != true &&
+          (session == null || current?.coverSession == session);
+    };
+  }
+
   Future<void> _pick(BuildContext context) async {
+    final current = _owner(context, fonts);
+    if (!enabled || fonts.busy || !current()) return;
     try {
-      if (await fonts.choose() && context.mounted) {
+      if (await fonts.choose() && context.mounted && current()) {
         onImported?.call();
         notify(context, context.l10n.fontImportedSuccessfully);
       }
     } on ReaderFontFailure {
-      if (context.mounted) {
+      if (context.mounted && current()) {
         notify(context, context.l10n.failedToLoadFont(_limits(context)));
       }
     }
@@ -34,9 +65,13 @@ class ReaderFontChoice extends StatelessWidget {
     ReaderFont font, {
     String? replacement,
     bool fromLibrary = false,
+    bool Function()? current,
   }) async {
+    final owner = _owner(context, fonts);
+    bool available() => owner() && current?.call() != false;
     final previous = fonts.selected;
-    if (fonts.busy || (!fromLibrary && !identical(previous, font))) {
+    if (!available() || fonts.busy ||
+        (!fromLibrary && !identical(previous, font))) {
       return false;
     }
     final confirm = await showDialog<bool>(
@@ -69,18 +104,19 @@ class ReaderFontChoice extends StatelessWidget {
     );
     if (confirm != true ||
         !context.mounted ||
+        !available() ||
         fonts.busy ||
         !identical(fonts.selected, previous)) {
       return false;
     }
     try {
       await fonts.forget(font);
-      if (context.mounted) {
+      if (context.mounted && available()) {
         notify(context, context.l10n.fontDeletedSuccessfully);
       }
       return true;
     } on ReaderFontFailure {
-      if (context.mounted) {
+      if (context.mounted && available()) {
         notify(context, context.l10n.readerFontDeleteFailed);
       }
       return false;
@@ -92,6 +128,7 @@ class ReaderFontChoice extends StatelessWidget {
     final strings = context.l10n;
     final face = fonts.selected;
     final broken = face != null && fonts.active == null && !fonts.busy;
+    final canPick = enabled && !fonts.busy;
     return ListTile(
       key: const Key('reader-font-import'),
       contentPadding: EdgeInsets.zero,
@@ -103,8 +140,8 @@ class ReaderFontChoice extends StatelessWidget {
             ? _limits(context)
             : face.name,
       ),
-      enabled: !fonts.busy,
-      onTap: fonts.busy ? null : () => _pick(context),
+      enabled: canPick,
+      onTap: canPick ? () => _pick(context) : null,
       trailing: fonts.busy
           ? const SizedBox.square(dimension: 24, child: LoadingSpinner())
           : face == null || face.saved
@@ -114,7 +151,9 @@ class ReaderFontChoice extends StatelessWidget {
             )
           : IconButton(
               tooltip: strings.deleteFont,
-              onPressed: () => confirmRemoval(context, fonts, face),
+              onPressed: canPick
+                  ? () => confirmRemoval(context, fonts, face)
+                  : null,
               icon: const Icon(Icons.delete_outline_rounded),
             ),
     );

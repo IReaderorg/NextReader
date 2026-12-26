@@ -34,6 +34,12 @@ open class MainActivity : FlutterFragmentActivity() {
     private val photoDocument = registerForActivityResult(ActivityResultContracts.OpenDocument()) {
         photos?.selected(it)
     }
+    private var bookPickerOwner: ReaderPhotoChannel? = null
+    private val bookDocuments = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
+        val owner = bookPickerOwner
+        bookPickerOwner = null
+        if (owner === photos) owner?.selectedBooks(it)
+    }
     private var initialDeepLinkUri: String? = null
     private val readerKeys = ReaderKeys { display?.invokeMethod("volumeKey", it) }
     private var readerResumed = false
@@ -104,7 +110,20 @@ open class MainActivity : FlutterFragmentActivity() {
         folders?.close()
         folders = BackupFolders(this, flutterEngine.dartExecutor.binaryMessenger)
         photos?.close()
-        photos = ReaderPhotoChannel(applicationContext, flutterEngine.dartExecutor.binaryMessenger) { backup ->
+        photos = ReaderPhotoChannel(
+            applicationContext, flutterEngine.dartExecutor.binaryMessenger,
+            launchBooks = {
+                check(readerResumed && hasWindowFocus() && !isFinishing && !isDestroyed)
+                check(bookPickerOwner == null)
+                bookPickerOwner = checkNotNull(photos)
+                try {
+                    bookDocuments.launch(arrayOf("*/*"))
+                } catch (failure: Exception) {
+                    bookPickerOwner = null
+                    throw failure
+                }
+            },
+        ) { backup ->
             check(readerResumed && hasWindowFocus())
             photoDocument.launch(if (backup) arrayOf("*/*") else arrayOf("image/png", "image/jpeg"))
         }
@@ -272,6 +291,7 @@ open class MainActivity : FlutterFragmentActivity() {
         readerBrightness.update(null)
         photos?.close()
         photos = null
+        bookPickerOwner = null
         readerKeys.enabled = false
         folders?.close()
         folders = null

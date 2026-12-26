@@ -3,70 +3,91 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../domain/library.dart';
+import 'backup_review_dialog.dart';
 
-Future<Set<BackupSection>?> chooseBackupSections(BuildContext context) {
-  final chosen = <BackupSection>{};
+Future<Set<BackupSection>?> chooseBackupSections(
+  BuildContext context, {
+  Set<BackupSection> initial = const {},
+  ValueChanged<ModalRoute<dynamic>>? onRoute,
+}) {
+  final chosen = {...initial};
+  const options = BackupSection.values;
   return showDialog<Set<BackupSection>>(
     context: context,
-    builder: (context) => StatefulBuilder(
-      builder: (context, update) {
-        final s = context.l10n;
-        return AlertDialog(
-          title: Text(s.backupCustomize),
-          scrollable: true,
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(s.backupRequiredData),
-              const SizedBox(height: Space.md),
-              Text(
-                s.backupOptionalData,
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-              for (final section in BackupSection.values)
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  value: chosen.contains(section),
-                  onChanged: (value) => update(() {
-                    if (value == true) {
-                      chosen.add(section);
+    builder: (context) {
+      onRoute?.call(ModalRoute.of(context)!);
+      final s = context.l10n;
+      final summary = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(s.backupRequiredData),
+          const SizedBox(height: Space.sm),
+          Text(s.mediaBackupIncluded),
+          const SizedBox(height: Space.sm),
+          Text(s.backupCustomWarning),
+          const Divider(height: Space.section),
+          Text(
+            s.backupOptionalData,
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+        ],
+      );
+      return StatefulBuilder(
+        builder: (context, update) => BackupReviewDialog(
+          title: s.backupCustomize,
+          action: s.backupSaveAs,
+          onAccept: () => Navigator.pop(
+            context,
+            Set<BackupSection>.unmodifiable(chosen),
+          ),
+          itemCount: 2 + options.length,
+          itemBuilder: (context, index) {
+            if (index == 0) return summary;
+            if (index == 1) {
+              final all = chosen.length == options.length;
+              return Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  onPressed: () => update(() {
+                    if (all) {
+                      chosen.clear();
                     } else {
-                      chosen.remove(section);
+                      chosen.addAll(options);
                     }
                   }),
-                  title: Text(switch (section) {
-                    BackupSection.covers => s.cloudCovers,
-                    BackupSection.categories => s.backupOptionCategories,
-                    BackupSection.annotations => s.backupOptionAnnotations,
-                    BackupSection.translations => s.backupOptionTranslations,
-                    BackupSection.reviews => s.backupOptionReviews,
-                    BackupSection.quotes => s.backupOptionQuotes,
-                    BackupSection.readingRules => s.backupOptionRules,
-                    BackupSection.statistics => s.backupOptionStatistics,
-                    BackupSection.downloads => s.backupOptionDownloads,
-                    BackupSection.cloud => s.backupOptionCloud,
-                  }),
+                  child: Text(all ? s.deselectAll : s.selectAll),
                 ),
-              Text(s.backupCustomWarning),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(s.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(
-                context,
-                Set<BackupSection>.unmodifiable(chosen),
-              ),
-              child: Text(s.backupSaveAs),
-            ),
-          ],
-        );
-      },
-    ),
+              );
+            }
+            final section = options[index - 2];
+            return CheckboxListTile(
+              key: ValueKey(section),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: chosen.contains(section),
+              onChanged: (value) => update(() {
+                if (value == true) {
+                  chosen.add(section);
+                } else {
+                  chosen.remove(section);
+                }
+              }),
+              title: Text(switch (section) {
+                BackupSection.covers => s.cloudCovers,
+                BackupSection.categories => s.backupOptionCategories,
+                BackupSection.annotations => s.backupOptionAnnotations,
+                BackupSection.translations => s.backupOptionTranslations,
+                BackupSection.reviews => s.backupOptionReviews,
+                BackupSection.quotes => s.backupOptionQuotes,
+                BackupSection.readingRules => s.backupOptionRules,
+                BackupSection.statistics => s.backupOptionStatistics,
+                BackupSection.downloads => s.backupOptionDownloads,
+                BackupSection.cloud => s.backupOptionCloud,
+              }),
+            );
+          },
+        ),
+      );
+    },
   );
 }

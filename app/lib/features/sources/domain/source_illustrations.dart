@@ -1,14 +1,73 @@
 import 'dart:typed_data';
 
 import 'source.dart';
+import 'source_attachments.dart' show SourceAttachment;
 
 typedef IllustratedChapter = ({String key, String title, String? direction});
-typedef IllustratedPage = ({String id, String key, int width, int height, String? alt});
+typedef IllustratedPage = ({
+  String id,
+  String key,
+  int width,
+  int height,
+  String? alt,
+  List<String> beforeText,
+  List<String> afterText,
+});
 typedef IllustratedPlan = ({
   IllustratedChapter chapter,
   List<IllustratedPage> pages,
+  bool textOmitted,
   List<String> origins,
+  SourceAttachment? download,
 });
+
+typedef IllustratedIndex = ({
+  List<IllustratedChapter> chapters,
+  List<String> origins,
+  String? token,
+});
+
+typedef IllustratedRequest<T> = ({
+  Future<T> result,
+  Future<void> Function() cancel,
+});
+
+/// A session grants anonymous header and selected page-list lookups only.
+/// Image requests and saving remain separate reader decisions.
+abstract interface class IllustratedLookup {
+  Future<IllustratedIndex> illustratedIndex(Source source, Uri book);
+  IllustratedRequest<IllustratedIndex> resolveIllustratedIndex(
+    Source source,
+    Uri book,
+    IllustratedIndex review, {
+    required bool Function() approved,
+  });
+  IllustratedRequest<IllustratedPlan> resolveIllustratedPlan(
+    Source source,
+    Uri book,
+    IllustratedIndex index,
+    String chapter, {
+    required bool Function() approved,
+  });
+  Future<void> closeIllustratedIndex(
+    Source source,
+    Uri book,
+    IllustratedIndex index,
+  );
+}
+
+/// Optional viewport cancellation. An older backend may finish its current
+/// read, but the viewer always discards images that have left the viewport.
+abstract interface class IllustratedPageLookup {
+  IllustratedRequest<Uint8List> requestIllustratedImage(
+    Source source,
+    Uri book,
+    String chapter,
+    String page, {
+    required List<String> approvedOrigins,
+    required bool Function() approved,
+  });
+}
 
 /// Metadata is available locally. Only an explicitly approved page request
 /// may use the network, and page IDs remain opaque outside the engine.

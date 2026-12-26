@@ -14,9 +14,11 @@ class PlatformVideoSurface extends StatefulWidget {
     required this.onReady,
     required this.onItem,
     required this.onSeek,
+    required this.onProgress,
     required this.onText,
     required this.onStatus,
     required this.onUnavailable,
+    this.onAction,
   });
 
   final String document;
@@ -24,9 +26,11 @@ class PlatformVideoSurface extends StatefulWidget {
   final ValueChanged<Future<void> Function(String)> onReady;
   final VoidCallback onItem;
   final ValueChanged<int> onSeek;
+  final ValueChanged<String> onProgress;
   final ValueChanged<String> onText;
   final ValueChanged<int> onStatus;
   final VoidCallback onUnavailable;
+  final ValueChanged<String>? onAction;
 
   @override
   State<PlatformVideoSurface> createState() => _PlatformVideoSurfaceState();
@@ -105,6 +109,15 @@ class _PlatformVideoSurfaceState extends State<PlatformVideoSurface> {
         onWebViewCreated: (controller) {
           _controller = controller;
           controller.addJavaScriptHandler(
+            handlerName: 'nextReaderVideoAction',
+            callback: (JavaScriptHandlerFunctionData event) {
+              if (event.args case [String action] when mounted && action.length <= 16) {
+                widget.onAction?.call(action);
+              }
+              return null;
+            },
+          );
+          controller.addJavaScriptHandler(
             handlerName: 'nextReaderVideoText',
             callback: (JavaScriptHandlerFunctionData event) {
               final chunk = event.args.firstOrNull;
@@ -117,6 +130,15 @@ class _PlatformVideoSurfaceState extends State<PlatformVideoSurface> {
             callback: (JavaScriptHandlerFunctionData event) {
               final sequence = event.args.firstOrNull;
               if (mounted && sequence is int) widget.onStatus(sequence);
+              return null;
+            },
+          );
+          controller.addJavaScriptHandler(
+            handlerName: 'nextReaderVideoProgress',
+            callback: (JavaScriptHandlerFunctionData event) {
+              if (event.args case [String message] when mounted && message.length <= 47) {
+                widget.onProgress(message);
+              }
               return null;
             },
           );

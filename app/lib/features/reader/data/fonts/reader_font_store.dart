@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show FontLoader;
@@ -21,7 +22,8 @@ Future<void> _registerSystemFont(ReaderFont font, Uint8List bytes) async {
 
 /// Native and web use the same Rust library. Only picking a source and
 /// registering the verified face with the renderer depend on Flutter.
-final class ReaderFontStore implements ReaderFontRepository, FontCatalog {
+final class ReaderFontStore
+    implements ReaderFontRepository, CancellableFontCatalog {
   ReaderFontStore({
     String? database,
     this._pick = pickFontStream,
@@ -198,6 +200,49 @@ final class ReaderFontStore implements ReaderFontRepository, FontCatalog {
       ),
     ),
   );
+
+  static final _random = Random.secure();
+
+  @override
+  FontDownloadRequest downloadRequest(String family, String variant) {
+    String? database;
+    late final String id;
+    var requested = false;
+    var settled = false;
+    final result = _run<ReaderFont?>(ReaderFontOperation.save, () async {
+      try {
+        final db = await _database.path;
+        if (requested) return null;
+        id = List.generate(
+          4,
+          (_) => _random.nextInt(0x7fffffff).toRadixString(16).padLeft(8, '0'),
+        ).join();
+        database = db;
+        final info = await api.readerFontDownloadRequest(
+          db: db,
+          family: family,
+          variant: variant,
+          operationId: id,
+        );
+        return info == null ? null : _saved(info);
+      } finally {
+        settled = true;
+      }
+    });
+
+    Future<void> cancel() async {
+      if (requested || settled) return;
+      requested = true;
+      final db = database;
+      if (db == null) return;
+      await _run(
+        ReaderFontOperation.cancel,
+        () => api.readerFontDownloadCancel(db: db, operationId: id),
+      );
+    }
+
+    return (result: result, cancel: cancel);
+  }
 
   @override
   Future<void> favorite(String family, bool value) => _run(

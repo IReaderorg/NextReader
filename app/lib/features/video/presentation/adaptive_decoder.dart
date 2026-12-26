@@ -2,7 +2,7 @@
 // drives the browser media buffers and decoder controls. It never parses a
 // remote playlist, receives an upstream URL, or accesses an account.
 const adaptiveDecoder = r'''
-function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred) {
+function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, onReady) {
   const ms = new MediaSource();
   const address = URL.createObjectURL(ms);
   const scope = new AbortController();
@@ -103,6 +103,27 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred) {
     }
     return segments[left];
   }
+  function choose(preference) {
+    if (stop.aborted || target != null || refreshing || !plan) return false;
+    const sound = lanes.find(l => l.track.kind === 'audio');
+    if (sound && preference.audio !== sound.track.id) return false;
+    const lane = lanes.find(l => l.track.kind === 'video');
+    if (!lane) return false;
+    if (preference.quality && lane.track.id !== preference.quality) {
+      const desired = plan.tracks.find(row => row.kind === 'video' &&
+        row.id === preference.quality && row.mime === lane.track.mime);
+      if (!desired || lane.done) return false;
+      const through = covers(lane.buffer.buffered, video.currentTime);
+      const next = nextPiece(desired.segments, through);
+      // Reuse an aligned buffered lane. Leave already decoded pictures on
+      // screen and apply the new selection at the next fragment boundary.
+      if (!next || Math.abs(start(next) - through) >= .05) return false;
+    }
+    spoken = preference.audio;
+    selected = preference.quality;
+    schedule(0);
+    return true;
+  }
   async function append(sb, payload) {
     try {
       await change(sb, () => sb.appendBuffer(payload));
@@ -121,6 +142,8 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred) {
     target = null;
     if (Math.abs(video.currentTime - position) > .15) video.currentTime = position;
     if (autoplay && !document.hidden) video.play().catch(() => {});
+    autoplay = false;
+    onReady();
   }
   async function fill(lane, version) {
     const sb = lane.buffer;
@@ -289,6 +312,7 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred) {
       if (videoTracks.length && !next.tracks.some(t => t.kind === 'video')) throw Error();
       const videos = next.tracks.filter(t => t.kind === 'video');
       const sound = next.tracks.filter(t => t.kind === 'audio');
+      if (!videos.some(t => t.id === selected)) selected = '';
       options(quality, videos, true);
       options(audio, sound, false);
       quality.value = selected;
@@ -324,6 +348,7 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred) {
     if (initial) {
       ms.duration = plan.live ? Infinity : last;
       if (plan.live && (!target || !plan.seekable)) target = liveEdge;
+      else if (!plan.live && !Number.isFinite(target)) target = first;
       else target = Math.max(first, Math.min(target, Math.max(first, last - .2)));
     }
     if (plan.live) {
@@ -346,6 +371,10 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred) {
   document.addEventListener('visibilitychange', visibility);
   return {
     address,
+    choose,
+    position() { return target; },
+    restoring() { return target != null; },
+    willPlay() { return target != null && autoplay; },
     pause() { autoplay = false; },
     close() {
       stopped = true;

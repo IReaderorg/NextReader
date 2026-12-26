@@ -17,6 +17,28 @@ typedef RepositoryReview = ({
   String? sequence,
 });
 
+/// One host-selected dependency. The opaque token belongs to this review
+/// only. Reusing an installed package never grants it additional access.
+typedef RepositoryMember = ({
+  String token,
+  String id,
+  String name,
+  String lang,
+  String channel,
+  String sha256,
+  String action,
+  int version,
+  int abi,
+  int minVersion,
+  int? maxVersion,
+  int? installedVersion,
+  int? size,
+  bool nsfw,
+  List<String> origins,
+  List<String> coverOrigins,
+  List<String> requiredBy,
+});
+
 /// The opaque receipt binds installation and optional screenshots to one
 /// reviewed release. Manifest URLs are never used as download instructions.
 typedef RepositoryRelease = ({

@@ -5,6 +5,7 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../domain/library.dart';
 import '../domain/opds.dart';
+import 'epub_transfer_sheet.dart';
 
 Future<Book?> showOpdsCatalog(BuildContext context, OpdsCatalog catalog) =>
     Navigator.of(context)
@@ -123,11 +124,12 @@ class _BrowserState extends State<_Browser> {
     try {
       final book = await widget.catalog.importOpds(entry);
       if (mounted) Navigator.of(context).pop(book);
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       setState(() => _importing = false);
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(context.l10n.opdsImportFailed)));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(importFailureMessage(context.l10n, error, online: true))),
+      );
     }
   }
 

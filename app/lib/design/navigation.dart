@@ -9,6 +9,69 @@ import 'package:nextreader/l10n/app_strings.dart';
 import 'theme.dart';
 import 'chapter_body.dart' show ReadingScope;
 
+/// Switch tabs immediately. Move the incoming surface only, keeping one
+/// active focus tree, one Back handler and one set of list subscriptions.
+class ReaderTabTransition extends StatefulWidget {
+  const ReaderTabTransition({
+    super.key,
+    required this.selected,
+    required this.child,
+  });
+
+  final ReaderTab selected;
+  final Widget child;
+
+  @override
+  State<ReaderTabTransition> createState() => _ReaderTabTransitionState();
+}
+
+class _ReaderTabTransitionState extends State<ReaderTabTransition>
+    with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 155),
+    value: 1,
+  );
+  Animation<Offset> _offset = const AlwaysStoppedAnimation(Offset.zero);
+  bool _animated = true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _animated = !MediaQuery.disableAnimationsOf(context) && TickerMode.of(context);
+    if (!_animated && _controller.isAnimating) _controller.value = 1;
+  }
+
+  @override
+  void didUpdateWidget(ReaderTabTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.selected == oldWidget.selected || !_animated) return;
+    final forward = widget.selected.index > oldWidget.selected.index;
+    _offset = _controller.drive(
+      Tween<Offset>(
+        begin: Offset(forward ? .022 : -.022, 0),
+        end: Offset.zero,
+      ).chain(CurveTween(curve: Curves.easeOutCubic)),
+    );
+    _controller.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ClipRect(
+    child: SlideTransition(
+      position: _offset,
+      textDirection: Directionality.of(context),
+      child: RepaintBoundary(child: widget.child),
+    ),
+  );
+}
+
 enum ReaderTab {
   library(Icons.book_rounded),
   updates(Icons.new_releases_rounded),
@@ -287,6 +350,7 @@ class HomeToolbar extends StatelessWidget {
     this.onClose,
     this.leading,
     this.controller,
+    this.searchFocus,
     this.onSubmit,
     this.onClear,
     this.hint,
@@ -296,6 +360,7 @@ class HomeToolbar extends StatelessWidget {
   final List<Widget> actions;
   final Widget? leading;
   final TextEditingController? controller;
+  final FocusNode? searchFocus;
   final ValueChanged<String>? onSearch, onSubmit;
   final VoidCallback? onClose, onClear;
   @override
@@ -373,6 +438,7 @@ class HomeToolbar extends StatelessWidget {
     return TextField(
       autofocus: true,
       controller: controller,
+      focusNode: searchFocus,
       onChanged: onSearch,
       onSubmitted: onSubmit,
       maxLength: onSubmit == null ? null : maxSearchLength,

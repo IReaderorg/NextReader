@@ -52,7 +52,7 @@ class PlayerActions extends StatelessWidget {
         SettingsGroup(
           children: [
             if (edition != null && multiple)
-              tile(PlayerAction.quality, Icons.high_quality_outlined, s.videoQuality,
+              tile(PlayerAction.quality, Icons.high_quality_outlined, s.playerSwitch,
                   subtitle: EditionInfo(edition)),
             if (hasPreview)
               tile(PlayerAction.storyboard, Icons.movie_filter_outlined, s.videoStoryboard),
@@ -119,7 +119,7 @@ class PlayerEditionPicker extends StatelessWidget {
           return Padding(
             padding: const EdgeInsets.only(bottom: Space.lg),
             child: Text(
-              backup ? s.videoFallback : s.videoQuality,
+              backup ? s.videoFallback : s.playerSwitch,
               style: Theme.of(context).textTheme.titleLarge,
             ),
           );
@@ -133,13 +133,17 @@ class PlayerEditionPicker extends StatelessWidget {
         }
         final slot = index - (remove ? 2 : 1);
         final item = candidates[slot];
-        final current = item.id == selectedId;
-        final active = backup ? item.id == backupId : current;
-        final enabled = !current && (!backup || !item.live);
+        // A server is a group of choices. It may have the active stream's
+        // ID and still contain other qualities and languages.
+        final current = !item.deferred && item.id == selectedId;
+        final active = backup ? !item.deferred && item.id == backupId : current;
+        final enabled = !current && (!backup || (!item.live && !active));
         return ListTile(
           selected: active,
           enabled: enabled,
-          leading: Icon(item.audioOnly ? Icons.headphones_rounded : Icons.high_quality_outlined),
+          leading: Icon(item.deferred
+              ? Icons.dns_outlined
+              : item.audioOnly ? Icons.headphones_rounded : Icons.high_quality_outlined),
           title: Text(item.label.isEmpty ? item.host : item.label),
           subtitle: EditionInfo(item),
           trailing: active
@@ -173,6 +177,7 @@ class EditionInfo extends StatelessWidget {
       item.codec,
       if (item.format case final format?) format.toUpperCase(),
       if (item.resolution case final pixels?) '${pixels}p',
+      if (!item.deferred && !item.seekable && !item.live) context.l10n.videoNoSeek,
       if (!item.deferred) item.host,
     ].whereType<String>().where((entry) => entry.isNotEmpty).toSet();
     if (metadata.isEmpty) return const SizedBox.shrink();
@@ -230,11 +235,10 @@ class _PlayerServerPickerState extends State<PlayerServerPicker> {
         },
         onDone: () {
           if (!mounted || _sealed) return;
-          if (_items.isEmpty) {
-            Navigator.maybePop(context);
-          } else {
-            setState(() => _done = true);
-          }
+          setState(() {
+            _failed = _items.isEmpty;
+            _done = true;
+          });
         },
         cancelOnError: true,
       );
@@ -263,9 +267,15 @@ class _PlayerServerPickerState extends State<PlayerServerPicker> {
     children: [
       if (!_done && !_sealed) const LinearProgressIndicator(),
       if (_failed || _sealed)
-        Padding(
-          padding: Space.sheet,
-          child: Text(_sealed ? context.l10n.videoLocked : context.l10n.videoUnavailable),
+        ListTile(
+          title: Text(_sealed
+              ? context.l10n.videoLocked
+              : _items.isEmpty ? context.l10n.videoUnavailable : context.l10n.videoPartial),
+          trailing: IconButton(
+            tooltip: context.l10n.close,
+            icon: const Icon(Icons.close_rounded),
+            onPressed: () => Navigator.pop(context),
+          ),
         ),
       if (!_sealed && _items.isNotEmpty)
         Flexible(

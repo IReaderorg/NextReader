@@ -12,7 +12,8 @@ import '../../migration/domain/migration.dart' show MigrationRow;
 import '../domain/provider_links.dart';
 
 final class EngineProviderLinks
-    implements ProviderLinksRepository, ProviderRecoveryRepository, ProviderOnlineRepository {
+    implements ProviderLinksRepository, ProviderTargetRepository, ProviderIdentityRepository,
+        ProviderRecoveryRepository, ProviderOnlineRepository {
   EngineProviderLinks(String? database) : _database = EngineDatabase(database);
   final EngineDatabase _database;
 
@@ -38,6 +39,31 @@ final class EngineProviderLinks
         ProviderLinkFailure(issue, error, operation),
         stack,
       );
+    }
+  }
+
+  @override
+  Future<ProviderIdentity?> sourceIdentity(Source source, Uri book) async {
+    if (!source.mayHaveContent) return null;
+    try {
+      final profile = await wasmSourcesDirectory();
+      final row = await api.wasmSourceIdentity(
+        dir: profile,
+        selection: wasmSelection(source),
+        bookUrl: book.toString(),
+      );
+      if (row == null) return null;
+      return (
+        kind: row.kind,
+        titles: List<String>.unmodifiable(row.titles),
+        language: row.language,
+        alias: row.alias,
+        externalIds: List<ProviderIdentifier>.unmodifiable(
+          row.externalIds.map((id) => (scheme: id.scheme, value: id.value)),
+        ),
+      );
+    } catch (error, stack) {
+      Error.throwWithStackTrace(sourceAdapterFailure(SourceOperation.catalog, error), stack);
     }
   }
 
@@ -98,6 +124,24 @@ final class EngineProviderLinks
     'providerLinks',
     (db) async => _state(await api.providerLinks(db: db, bookId: bookId)),
   );
+
+  @override
+  Future<List<ProviderTarget>> targets(ProviderState state) =>
+      _run('providerTargets', (db) async {
+        final rows = await api.providerTargets(
+          db: db, bookId: state.bookId, workKey: state.workKey, revision: state.revision,
+        );
+        return List<ProviderTarget>.unmodifiable([
+          for (final row in rows)
+            (
+              key: row.key,
+              localBookId: row.localBookId,
+              active: row.active,
+              ambiguous: row.ambiguous,
+              canSwitch: row.canSwitch,
+            ),
+        ]);
+      });
 
   @override
   Future<ProviderReview> preview(ProviderState draft) =>

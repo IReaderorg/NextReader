@@ -175,7 +175,12 @@ class _BrowsePageState extends State<BrowsePage> {
         setState(() => _expired = true);
       }
     });
-    _load(initial: true);
+    if (widget.sources.any((source) => source.extractorOnly)) {
+      _feed.close();
+      _expired = true;
+    } else {
+      _load(initial: true);
+    }
   }
 
   bool _allowed(Source source) {
@@ -274,10 +279,26 @@ class _BrowsePageState extends State<BrowsePage> {
         return;
       }
       _saved.remove(key);
-      final details = await visit.details;
+      final media = !match.source.adult && match.source.mayHaveContent;
+      final BookDetails details;
+      try {
+        details = await visit.details;
+      } catch (error) {
+        if (!media || !const {
+          SourceIssue.noMatch,
+          SourceIssue.unsupportedFormat,
+          SourceIssue.illustratedChapter,
+        }.contains(SourceFailure.reason(error))) {
+          rethrow;
+        }
+        await _details(match, visit: visit);
+        return;
+      }
       if (!mounted || !_allowed(match.source) || _expired) return;
       if (details.chapters.isEmpty) {
-        throw const SourceFailure(SourceIssue.noMatch);
+        if (!media) throw const SourceFailure(SourceIssue.noMatch);
+        await _details(match, visit: visit);
+        return;
       }
       await widget.onSave(visit.source, details, const []);
       _saved.add(key);
@@ -603,6 +624,41 @@ class _BrowsePageState extends State<BrowsePage> {
     ),
   );
 
+  Future<void> _details(BookMatch match, {CatalogVisit? visit}) async {
+    if (!mounted || _expired || !_allowed(match.source) ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    final key = (match.source.id, match.book.url);
+    if (visit == null && _saving.contains(key)) return;
+    final fromSearch = _feed.query.isNotEmpty;
+    bool? saved;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => DetailsPage(
+          fromSearch: fromSearch,
+          match: match,
+          initialVisit: visit,
+          onSave: widget.onSave,
+          onMembership: (value) => saved = value,
+        ),
+      ),
+    );
+    // Reuse the identity already checked on the detail route. Scrolling
+    // through a catalog must never request one lookup per book.
+    if (!mounted || _expired || saved == null ||
+        (visit == null && _saving.contains(key))) {
+      return;
+    }
+    setState(() {
+      if (saved == true) {
+        _saved.add(key);
+      } else {
+        _saved.remove(key);
+      }
+    });
+  }
+
   Widget _tile(BookMatch match, ShelfLayout layout) {
     final book = match.book;
     final key = (match.source.id, book.url);
@@ -636,32 +692,7 @@ class _BrowsePageState extends State<BrowsePage> {
               semanticLabel: context.l10n.inLibrary,
             )
           : null,
-      onTap: () async {
-        final fromSearch = _feed.query.isNotEmpty;
-        bool? saved;
-        await Navigator.of(context).push<void>(
-          MaterialPageRoute(
-            builder: (_) => DetailsPage(
-              fromSearch: fromSearch,
-              match: match,
-              onSave: widget.onSave,
-              onMembership: (value) => saved = value,
-            ),
-          ),
-        );
-        // Reuse the identity already checked on the detail route. Scrolling
-        // through a catalog must never request one lookup per book.
-        if (!mounted || _expired || saved == null || _saving.contains(key)) {
-          return;
-        }
-        setState(() {
-          if (saved == true) {
-            _saved.add(key);
-          } else {
-            _saved.remove(key);
-          }
-        });
-      },
+      onTap: () => _details(match),
       onLongPress: () => _add(match),
     );
   }

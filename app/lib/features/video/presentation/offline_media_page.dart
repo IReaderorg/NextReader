@@ -1,15 +1,22 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/controls.dart';
+import '../../../design/motion.dart';
+import '../../../design/navigation.dart' show HomeToolbar;
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../security/security_controller.dart';
 import '../../sources/domain/source_video.dart';
 import '../domain/offline_media.dart';
 import '../video_services.dart';
+import 'video_timeline.dart' show playbackTime;
+
+enum _MediaFilter { all, video, audio, unfinished }
+enum _MediaAction { play, pause, resume, subtitle, remove }
 
 /// Browsing the saved library never opens the provider. Only a selected
 /// edition with a live, reviewed lease can start or resume a transfer.
@@ -20,18 +27,32 @@ class OfflineMediaPage extends StatefulWidget {
     this.current,
     this.title,
     this.host,
+    this.subtitleDownloads = const {},
+    this.hasTimeline = false,
   });
 
   final PlaybackLease? current;
   final String? title, host;
+  final Map<int, String> subtitleDownloads;
+  final bool hasTimeline;
   final Future<void> Function(MediaFile, PlaybackLease) open;
 
   @override
   State<OfflineMediaPage> createState() => _OfflineMediaPageState();
 }
 
-class _OfflineMediaPageState extends State<OfflineMediaPage> {
+class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBindingObserver {
   Timer? _timer;
+  ModalRoute<dynamic>? _review;
+  final _search = TextEditingController();
+  final _scroll = ScrollController(keepScrollOffset: false);
+  String _query = '';
+  _MediaFilter _filter = _MediaFilter.all;
+  bool _searching = false;
+  SecurityController? _security;
+  int? _session;
+  bool _onStage = false;
+  bool _foreground = true;
   bool _blocked = true;
   bool _working = false;
   bool _listing = false;
@@ -39,60 +60,155 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> {
   List<MediaFile>? _items;
   MediaFile? _matching;
   FileIssue? _issue;
+  final _positions = <String, ({int resume, int duration})>{};
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final state = WidgetsBinding.instance.lifecycleState;
+    _foreground = state == null || state == AppLifecycleState.resumed;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final active = state == AppLifecycleState.resumed;
+    if (_foreground == active) return;
+    _foreground = active;
+    _visibilityChanged();
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final disabled = SecurityScope.maybeOf(context)?.sealed == true ||
+    final security = SecurityScope.maybeOf(context);
+    final disabled = security?.sealed == true ||
         ReadingScope.maybeOf(context)?.incognito != false;
-    if (_blocked == disabled) return;
-    _blocked = disabled;
+    final visible = ModalRoute.isCurrentOf(context) != false;
+    final changed = _onStage != visible;
+    _onStage = visible;
+    if (_blocked != disabled || !identical(security, _security) ||
+        security?.coverSession != _session) {
+      _security = security;
+      _session = security?.coverSession;
+      _blocked = disabled;
+      _reset();
+    } else if (changed) {
+      _visibilityChanged();
+    }
+  }
+
+  @override
+  void didUpdateWidget(OfflineMediaPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.current, oldWidget.current) ||
+        widget.host != oldWidget.host || widget.title != oldWidget.title) {
+      _reset();
+    }
+  }
+
+  void _reset() {
     _revision++;
     _timer?.cancel();
+    _search.clear();
+    _query = '';
+    _searching = false;
+    _filter = _MediaFilter.all;
+    _positions.clear();
     _items = null;
     _matching = null;
     _working = _listing = false;
     _issue = null;
-    if (!disabled) unawaited(_refresh());
+    final review = _review;
+    _review = null;
+    if (review != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (review.isActive) review.navigator?.removeRoute(review);
+      });
+    }
+    if (_visible) unawaited(_refresh());
+  }
+
+  void _visibilityChanged() {
+    _timer?.cancel();
+    if (_working || _review != null) return;
+    _revision++;
+    _listing = false;
+    if (_visible) unawaited(_refresh());
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _search.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
-  bool _active(int revision) => mounted && !_blocked && _revision == revision;
+  bool get _visible => mounted && !_blocked && _foreground && _onStage;
 
-  Future<void> _refresh() async {
-    if (_listing || _blocked || _working) return;
+  bool _active(int revision) => mounted && !_blocked && _revision == revision &&
+      _session == _security?.coverSession && _security?.sealed != true;
+
+  bool _current(int revision) =>
+      _active(revision) && _foreground && ModalRoute.isCurrentOf(context) != false;
+
+  Future<void> _refresh({bool tick = false}) async {
+    if (_listing || !_visible || _working) return;
     _timer?.cancel();
     final revision = _revision;
     _listing = true;
     try {
       final current = widget.current;
-      final rows = await mediaDownloads.list();
-      if (!_active(revision)) return;
-      MediaFile? found;
-      FileIssue? issue;
-      if (current != null) {
+      final includePositions = !tick && _security?.sealed == false;
+      final rows = await mediaDownloads.list(includePositions: includePositions);
+      if (!_active(revision) || !_visible) return;
+      var id = _matching?.id;
+      FileIssue? issue = tick ? _issue : null;
+      if (current != null && !tick) {
         try {
-          found = await mediaDownloads.matching(current);
+          id = (await mediaDownloads.matching(current))?.id;
         } on OfflineMediaError catch (error) {
+          id = null;
           issue = error.issue;
         }
       }
-      if (!_active(revision)) return;
-      setState(() {
-        _items = rows;
-        _matching = found;
-        _issue = issue;
-      });
-      if (rows.any((row) => row.state == FileState.downloading)) {
-        _timer = Timer(const Duration(seconds: 1), _refresh);
+      if (!_active(revision) || !_visible) return;
+      final matched = id == null ? null : rows.where((row) => row.id == id).firstOrNull;
+      // History belongs to the local list. The matching operation returns
+      // only an edition identity and never overrides a saved position.
+      final ready = {for (final row in rows) if (row.state == FileState.ready) row.id};
+      final completed = tick && ready.any((id) => !_positions.containsKey(id));
+      if (includePositions) {
+        _positions.clear();
+        for (final row in rows) {
+          if (row.state == FileState.ready) {
+            _positions[row.id] = (resume: row.resumeMs, duration: row.durationMs);
+          }
+        }
+      } else {
+        _positions.removeWhere((key, _) => !ready.contains(key));
+      }
+      // Pin the reviewed edition. A stalled transfer need not rebuild the
+      // search bar and visible cards each second.
+      final next = matched == null
+          ? rows
+          : [matched, for (final row in rows) if (row.id != matched.id) row];
+      if (!tick || !listEquals(next, _items) || _matching?.id != id || _issue != issue) {
+        setState(() {
+          _items = next;
+          _matching = matched;
+          _issue = issue;
+        });
+      }
+      if (completed && _security?.sealed == false) {
+        _timer = Timer(Duration.zero, _refresh);
+      } else if (_items!.any((row) => row.state == FileState.downloading)) {
+        _timer = Timer(const Duration(seconds: 1), () => _refresh(tick: true));
       }
     } catch (error) {
-      if (_active(revision)) {
+      if (_active(revision) && _visible) {
         setState(() => _issue =
             error is OfflineMediaError ? error.issue : FileIssue.storage);
       }
@@ -101,8 +217,8 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> {
     }
   }
 
-  Future<void> _act(Future<void> Function(int) action) async {
-    if (_working || _blocked) return;
+  Future<void> _act(Future<void> Function(int) action, {bool refresh = true}) async {
+    if (_working || !_current(_revision)) return;
     _timer?.cancel();
     final revision = ++_revision;
     setState(() {
@@ -112,39 +228,158 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> {
     try {
       await action(revision);
     } catch (error) {
-      if (_active(revision)) {
+      if (_current(revision)) {
         final issue = error is OfflineMediaError ? error.issue : FileIssue.storage;
         notify(context, _error(context.l10n, issue));
       }
     } finally {
       if (_active(revision)) {
+        _review = null;
         setState(() => _working = false);
-        unawaited(_refresh());
+        if (refresh) unawaited(_refresh());
       }
     }
   }
 
-  Future<void> _save() => _act((revision) async {
+  bool get _eligible => widget.current?.closing == false && widget.host != null &&
+      widget.title != null && _issue == null && _items != null;
+
+  bool _resumable(MediaFile file) => _eligible && file.id == _matching?.id &&
+      file.issue != FileIssue.changed &&
+      (file.state == FileState.paused || file.state == FileState.failed);
+
+  bool _captionEligible(MediaFile item) => _eligible &&
+      (item.state == FileState.downloading || item.state == FileState.ready) &&
+      _matching?.id == item.id && widget.subtitleDownloads.isNotEmpty;
+
+  Future<void> _save([MediaFile? resume]) => _act((revision) async {
     final s = context.l10n;
+    final lease = widget.current;
+    final title = widget.title;
+    final host = widget.host;
+    final timeline = widget.hasTimeline;
+    if (!_eligible || lease == null || title == null || host == null ||
+        (resume == null ? _matching != null : !_resumable(resume))) return;
+    bool unchanged() => _current(revision) && identical(widget.current, lease) &&
+        !lease.closing && widget.host == host && widget.title == title &&
+        widget.hasTimeline == timeline && _matching?.id == resume?.id;
     final approved = await confirmReaderAction(
       context,
-      s.videoSaveOffline,
-      s.videoOfflineConsent(widget.host!),
-      action: _matching == null ? s.download : s.resume,
+      resume == null ? s.videoSaveOffline : s.resume,
+      timeline
+          ? s.offlineCaptionTimelineConsent(host)
+          : s.videoOfflineConsent(host),
+      action: resume == null ? s.download : s.resume,
+      onRoute: (route) => _review = route,
     );
-    if (!approved || !_active(revision)) return;
+    if (!approved || !unchanged()) return;
     await mediaDownloads.save(
-      current: widget.current!,
-      title: widget.title!,
-      resumeId: _matching?.id,
-      approved: () => approved && mounted && !_blocked,
+      current: lease,
+      title: title,
+      resumeId: resume?.id,
+      approved: unchanged,
     );
   });
 
+  Future<void> _saveSubtitle(MediaFile item) => _act((revision) async {
+    final lease = widget.current;
+    final host = widget.host;
+    if (lease == null || host == null || !_captionEligible(item)) {
+      return;
+    }
+    final options = widget.subtitleDownloads.entries.toList(growable: false);
+    if (options.isEmpty) return;
+    final previous = item.subtitle;
+    final selection = options.length == 1
+        ? options.single
+        : await sheet<MapEntry<int, String>>(
+            context,
+            Builder(builder: (context) {
+              _review = ModalRoute.of(context);
+              final s = context.l10n;
+              return ListView.builder(
+                padding: Space.sheet,
+                shrinkWrap: true,
+                itemCount: options.length + 1,
+                itemBuilder: (context, index) {
+                  if (index == 0) {
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: Space.md),
+                      child: Text(
+                        previous == null ? s.offlineCaptionDownload : s.offlineCaptionReplace,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                    );
+                  }
+                  final option = options[index - 1];
+                  return ListTile(
+                    leading: const Icon(Icons.subtitles_outlined),
+                    title: MetadataLabel(option.value, maxLines: 2),
+                    subtitle: Text(s.offlineCaptionTrack(s.formatNumber(option.key + 1))),
+                    onTap: () => Navigator.pop(context, option),
+                  );
+                },
+              );
+            }),
+          );
+    if (selection == null || !mounted || !_active(revision)) return;
+    bool unchanged() => _current(revision) && !lease.closing &&
+        identical(widget.current, lease) && widget.host == host &&
+        _matching?.id == item.id &&
+        widget.subtitleDownloads[selection.key] == selection.value;
+    if (!unchanged()) return;
+    final s = context.l10n;
+    final approved = await confirmReaderAction(
+      context,
+      previous == null ? s.offlineCaptionDownload : s.offlineCaptionReplace,
+      previous == null
+          ? s.offlineCaptionConsent(selection.value, host, item.title)
+          : s.offlineCaptionReplaceConsent(previous, selection.value, host, item.title),
+      action: previous == null ? s.download : s.offlineCaptionReplace,
+      onRoute: (route) => _review = route,
+    );
+    if (!approved || !unchanged()) return;
+    try {
+      final saved = await mediaDownloads.saveSubtitle(
+        current: lease,
+        id: item.id,
+        index: selection.key,
+        language: selection.value,
+        approved: unchanged,
+      );
+      if (mounted && unchanged() && saved.subtitle == selection.value) {
+        notify(context, context.l10n.offlineCaptionSaved(selection.value));
+      }
+    } on OfflineMediaError catch (error) {
+      if (error.issue == FileIssue.permission || error.issue == FileIssue.expired ||
+          error.issue == FileIssue.changed) {
+        rethrow;
+      }
+      if (mounted && unchanged()) notify(context, context.l10n.offlineCaptionFailed);
+    }
+  });
+
+  Future<void> _clearPositions() => _act((revision) async {
+    final s = context.l10n;
+    final approved = await confirmReaderAction(
+      context, s.videoHistoryClear, s.videoHistoryExplain, action: s.remove,
+      onRoute: (route) => _review = route,
+    );
+    if (!approved || !_current(revision)) return;
+    try {
+      await videoHistory.clear(approved: () => _current(revision));
+      if (_active(revision)) _positions.clear();
+      if (_current(revision)) notify(context, s.videoHistoryCleared);
+    } on PlaybackFailure {
+      if (_current(revision)) notify(context, s.videoHistoryIssue);
+    }
+  });
+
   Future<void> _play(MediaFile item) => _act((revision) async {
+    if (item.state != FileState.ready) return;
     final lease = await mediaDownloads.play(item.id);
     try {
-      if (_active(revision)) await widget.open(item, lease);
+      if (_current(revision) && !lease.closing) await widget.open(item, lease);
     } finally {
       await lease.close();
     }
@@ -153,9 +388,14 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> {
   Future<void> _remove(MediaFile item) => _act((revision) async {
     final s = context.l10n;
     final approved = await confirmReaderAction(
-      context, s.remove, s.videoOfflineRemove(item.title), action: s.remove,
+      context, s.remove, s.videoOfflineRemove([
+        item.title, if (item.quality.isNotEmpty) item.quality, item.format,
+      ].join(' · ')), action: s.remove,
+      onRoute: (route) => _review = route,
     );
-    if (approved && _active(revision)) await mediaDownloads.remove(item.id);
+    if (!approved || !_current(revision)) return;
+    await mediaDownloads.remove(item.id);
+    if (_active(revision)) _positions.remove(item.id);
   });
 
   String _error(AppStrings s, FileIssue issue) => switch (issue) {
@@ -163,58 +403,331 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> {
     FileIssue.permission => s.videoPermission,
     FileIssue.changed => s.videoOfflineChanged,
     FileIssue.network => s.videoUnavailable,
+    FileIssue.unavailable => s.videoNotPlayable,
     FileIssue.unsupported => s.videoOfflineUnsupported,
     FileIssue.limit => s.videoOfflineLimit,
-    FileIssue.busy => s.videoBusy,
+    FileIssue.busy => s.offlineMediaBusy,
     FileIssue.storage => s.videoOfflineFailed,
   };
 
+  _MediaAction? _primary(MediaFile item) => switch (item.state) {
+    FileState.ready => _MediaAction.play,
+    FileState.downloading => _MediaAction.pause,
+    FileState.failed || FileState.paused =>
+        _resumable(item) ? _MediaAction.resume : null,
+  };
+
+  Future<void> _perform(MediaFile item, _MediaAction action) => switch (action) {
+    _MediaAction.play => _play(item),
+    _MediaAction.pause => _act((_) => mediaDownloads.pause(item.id)),
+    _MediaAction.resume => _save(item),
+    _MediaAction.subtitle => _saveSubtitle(item),
+    _MediaAction.remove => _remove(item),
+  };
+
+  String _status(AppStrings s, MediaFile item) => switch (item.state) {
+    FileState.downloading => s.videoOfflineLoading,
+    FileState.ready => s.completed,
+    FileState.paused => s.videoOfflinePaused,
+    FileState.failed => s.offlineMediaFailed,
+  };
+
+  String _playLabel(AppStrings s, MediaFile item) {
+    final at = _positions[item.id]?.resume ?? 0;
+    return at > 0 ? s.offlineMediaResumeAt(playbackTime(s, at)) : s.play;
+  }
+
+  (IconData, String) _control(AppStrings s, MediaFile item, _MediaAction action) =>
+      switch (action) {
+        _MediaAction.play => (Icons.play_arrow_rounded, _playLabel(s, item)),
+        _MediaAction.pause => (Icons.pause_rounded, s.pause),
+        _MediaAction.resume => (Icons.download_rounded, s.resume),
+        _MediaAction.subtitle => (
+          Icons.subtitles_outlined,
+          item.subtitle == null ? s.offlineCaptionDownload : s.offlineCaptionReplace,
+        ),
+        _MediaAction.remove => (Icons.delete_outline_rounded, s.remove),
+      };
+
+  String _size(AppStrings s, MediaFile item) {
+    if (item.state == FileState.ready || item.total <= 0) {
+      return s.pluginSize(s.formatNumber(item.received));
+    }
+    return s.pluginSize(s.statsProgress(item.received, item.total));
+  }
+
+  Widget _progress(AppStrings s, MediaFile item) {
+    final at = _positions[item.id];
+    final ready = item.state == FileState.ready;
+    final current = ready ? at?.resume ?? 0 : item.received;
+    final total = ready ? at?.duration ?? 0 : item.total;
+    if (ready && (current <= 0 || total <= 0)) return const SizedBox.shrink();
+    if (total <= 0) {
+      return item.state == FileState.downloading ? const LoadingBar() : const SizedBox.shrink();
+    }
+    return LinearProgressIndicator(
+      borderRadius: Space.pill,
+      value: (current / total).clamp(0, 1).toDouble(),
+      semanticsLabel: ready ? s.playerPosition : _status(s, item),
+      semanticsValue: ready
+          ? playbackTime(s, current)
+          : s.readerProgressPercent((current * 100 ~/ total).clamp(0, 100)),
+    );
+  }
+
+  Widget _metadata(AppStrings s, MediaFile item, {bool details = false}) {
+    final ready = item.state == FileState.ready;
+    final position = _positions[item.id];
+    final type = item.audioOnly ? s.offlineMediaAudio : s.offlineMediaVideo;
+    final issue = item.issue;
+    final unfinished = item.state == FileState.paused || item.state == FileState.failed;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (details) ...[
+          Text(type),
+          if (item.quality.isNotEmpty) MetadataLabel(item.quality, maxLines: 5),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.insert_drive_file_outlined),
+            title: Text(s.offlineMediaFormat),
+            subtitle: MetadataLabel(item.format, maxLines: 2),
+          ),
+        ] else
+          MetadataLabel([
+            type, if (item.quality.isNotEmpty) item.quality, item.format,
+          ].join(' · '), maxLines: 2),
+        Text([
+          _status(s, item),
+          if (!ready && item.total > 0)
+            s.readerProgressPercent((item.received * 100 ~/ item.total).clamp(0, 100)),
+          if (ready && (position?.duration ?? 0) > 0)
+            playbackTime(s, position!.duration),
+        ].join(' · ')),
+        if (details) Text(_size(s, item)),
+        if (ready && (position?.resume ?? 0) > 0) Text(_playLabel(s, item)),
+        if (item.hasTimeline) Text(s.offlineCaptionTimeline),
+        if (item.subtitle case final language?) Text(s.videoSubtitleList(language)),
+        if (issue != null)
+          Text(
+            _error(s, issue),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        if (unfinished && !_resumable(item) && issue != FileIssue.changed)
+          Text(s.videoOfflineResume),
+        if (details || !ready || (position?.resume ?? 0) > 0) ...[
+          const SizedBox(height: Space.sm),
+          _progress(s, item),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _inspect(MediaFile item) async {
+    _MediaAction? selected;
+    int? issued;
+    await _act((revision) async {
+      issued = revision;
+      selected = await sheet<_MediaAction>(
+        context,
+        Builder(
+          builder: (context) {
+            _review = ModalRoute.of(context);
+            final s = context.l10n;
+            final primary = _primary(item);
+            return ListView(
+              padding: Space.sheet,
+              shrinkWrap: true,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: MetadataLabel(
+                          item.title,
+                          maxLines: 8,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                      ),
+                    ),
+                    const CloseButton(),
+                  ],
+                ),
+                const SizedBox(height: Space.md),
+                _metadata(s, item, details: true),
+                const SizedBox(height: Space.lg),
+                SettingsGroup(
+                  children: [
+                    for (final action in [
+                      ?primary,
+                      if (_captionEligible(item)) _MediaAction.subtitle,
+                      _MediaAction.remove,
+                    ])
+                      ActionTile(
+                        icon: _control(s, item, action).$1,
+                        title: _control(s, item, action).$2,
+                        onTap: () => Navigator.pop(context, action),
+                      ),
+                  ],
+                ),
+              ],
+            );
+          },
+        ),
+      );
+    }, refresh: false);
+    final revision = issued;
+    if (revision == null || !_current(revision)) return;
+    if (selected case final action?) {
+      await _perform(item, action);
+    } else {
+      await _refresh();
+    }
+  }
+
   Widget _item(MediaFile item) {
     final s = context.l10n;
-    final live = item.state == FileState.downloading;
-    final ready = item.state == FileState.ready;
-    final progress = item.total > 0
-        ? (item.received / item.total).clamp(0.0, 1.0)
-        : null;
-    String mib(int n) => s.formatNumber((n / (1024 * 1024)).ceil());
-    return Column(
-      children: [
-        ListTile(
-          leading: Icon(item.audioOnly ? Icons.headphones_rounded : Icons.movie_outlined),
-          title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: Text([
-            if (item.quality.isNotEmpty) item.quality,
-            if (ready) s.completed else if (live) s.videoOfflineLoading else s.videoOfflinePaused,
-            if (progress != null) s.videoOfflineProgress(mib(item.received), mib(item.total)),
-            if (item.issue case final issue?) _error(s, issue),
-            if (!live && !ready && item.id != _matching?.id) s.videoOfflineResume,
-          ].join(' · ')),
-          onTap: ready && !_working ? () => _play(item) : null,
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (live)
-                IconButton(
-                  tooltip: s.pause,
-                  icon: const Icon(Icons.pause_rounded),
-                  onPressed: _working ? null : () =>
-                      _act((_) => mediaDownloads.pause(item.id)),
-                )
-              else if (ready)
-                IconButton(
-                  tooltip: s.play,
-                  icon: const Icon(Icons.play_arrow_rounded),
-                  onPressed: _working ? null : () => _play(item),
-                ),
-              IconButton(
-                tooltip: s.remove,
-                icon: const Icon(Icons.delete_outline_rounded),
-                onPressed: _working || live ? null : () => _remove(item),
-              ),
-            ],
+    final primary = _primary(item);
+    final button = primary == null ? null : _control(s, item, primary);
+    final caption = _captionEligible(item) ? _control(s, item, _MediaAction.subtitle) : null;
+    return Card.filled(
+      key: ValueKey(item.id),
+      margin: const EdgeInsets.only(bottom: Space.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ListTile(
+            contentPadding: const EdgeInsetsDirectional.fromSTEB(Space.md, Space.sm, Space.xs, Space.sm),
+            leading: button == null || primary == null
+                ? Icon(item.audioOnly ? Icons.headphones_rounded : Icons.movie_outlined)
+                : IconButton.filledTonal(
+                    tooltip: button.$2,
+                    icon: Icon(button.$1),
+                    onPressed: _working ? null : () => _perform(item, primary),
+                  ),
+            title: MetadataLabel(item.title, maxLines: 2),
+            subtitle: _metadata(s, item),
+            onTap: _working ? null : item.state == FileState.ready
+                ? () => _play(item)
+                : () => _inspect(item),
+            trailing: IconButton(
+              tooltip: s.moreOptions,
+              icon: const Icon(Icons.more_vert),
+              onPressed: _working ? null : () => _inspect(item),
+            ),
           ),
-        ),
-        if (live) LinearProgressIndicator(value: progress),
+          if (caption != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.sm),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  icon: Icon(caption.$1),
+                  label: Text(caption.$2),
+                  onPressed: _working ? null : () => _saveSubtitle(item),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _filterBy(_MediaFilter filter, String query) {
+    final text = query.trim().toLowerCase();
+    if (_filter == filter && _query == text) return;
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    setState(() {
+      _query = text;
+      _filter = filter;
+    });
+  }
+
+  void _clearSearch() {
+    _search.clear();
+    _filterBy(_filter, '');
+  }
+
+  void _closeSearch() {
+    _clearSearch();
+    setState(() => _searching = false);
+  }
+
+  bool _matches(MediaFile item) {
+    final included = switch (_filter) {
+      _MediaFilter.all => true,
+      _MediaFilter.video => !item.audioOnly,
+      _MediaFilter.audio => item.audioOnly,
+      _MediaFilter.unfinished => item.state != FileState.ready,
+    };
+    return included && (_query.isEmpty ||
+        item.title.toLowerCase().contains(_query) ||
+        item.quality.toLowerCase().contains(_query) ||
+        item.format.toLowerCase().contains(_query) ||
+        item.subtitle?.toLowerCase().contains(_query) == true);
+  }
+
+  Widget _header(AppStrings s, List<MediaFile>? rows, bool noResults) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_working || rows == null && _issue == null) const LoadingBar(),
+        if (_issue case final issue?)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(_error(s, issue)),
+            trailing: TextButton(onPressed: _working ? null : _refresh, child: Text(s.retry)),
+          ),
+        if (_eligible && _matching == null) ...[
+          MetadataLabel(widget.title!, maxLines: 3, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: Space.sm),
+          FilledButton.icon(
+            onPressed: _working ? null : _save,
+            icon: const Icon(Icons.download_rounded),
+            label: Text(s.videoSaveOffline),
+          ),
+          const SizedBox(height: Space.md),
+        ] else if (rows?.isEmpty == true && _issue == null)
+          EmptyPanel(
+            title: s.videoOffline,
+            message: s.videoOfflineEmpty,
+            icon: Icons.video_library_outlined,
+          ),
+        if ((rows?.length ?? 0) > 1 || _filter != _MediaFilter.all)
+          Padding(
+            padding: const EdgeInsets.only(bottom: Space.md),
+            child: Wrap(
+              spacing: Space.sm,
+              runSpacing: Space.xs,
+              children: [
+                for (final option in _MediaFilter.values)
+                  ChoiceChip(
+                    label: Text(switch (option) {
+                      _MediaFilter.all => s.all,
+                      _MediaFilter.video => s.offlineMediaVideo,
+                      _MediaFilter.audio => s.offlineMediaAudio,
+                      _MediaFilter.unfinished => s.offlineMediaUnfinished,
+                    }),
+                    selected: _filter == option,
+                    onSelected: (_) => _filterBy(option, _query),
+                  ),
+              ],
+            ),
+          ),
+        if (rows?.isNotEmpty == true && noResults)
+          EmptyPanel(
+            title: s.offlineMediaNoMatch,
+            message: s.offlineMediaSearch,
+            icon: Icons.search_off_rounded,
+            action: TextButton(
+              onPressed: () {
+                _search.clear();
+                _filterBy(_MediaFilter.all, '');
+              },
+              child: Text(s.clearSearch),
+            ),
+          ),
       ],
     );
   }
@@ -223,59 +736,75 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> {
   Widget build(BuildContext context) {
     final s = context.l10n;
     final items = _items;
-    final current = _matching;
-    final canSave = widget.current != null && _issue == null && items != null &&
-        (current == null || current.state == FileState.paused ||
-            current.state == FileState.failed && current.issue != FileIssue.changed);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(s.videoOffline),
-        actions: [
-          if (!_blocked)
-            IconButton(
-              tooltip: s.refresh,
-              onPressed: _working ? null : _refresh,
-              icon: const Icon(Icons.refresh_rounded),
-            ),
-        ],
-      ),
-      body: SafeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: _blocked
-                ? Padding(padding: const EdgeInsets.all(Space.xl), child: Text(s.videoOfflineBlocked))
-                : ListView.builder(
-                    padding: const EdgeInsets.all(Space.lg),
-                    itemCount: 1 + (items?.length ?? 0),
-                    itemBuilder: (context, index) {
-                      if (index > 0) return _item(items![index - 1]);
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (_working || items == null && _issue == null)
-                            const LinearProgressIndicator(),
-                          if (_issue case final issue?)
-                            ListTile(
-                              title: Text(_error(s, issue)),
-                              trailing: TextButton(onPressed: _refresh, child: Text(s.retry)),
+    // The local store caps the shelf at 128 entries. Filtering already
+    // displayed metadata must never ask a provider or open a player ticket.
+    final rows = items?.where(_matches).toList(growable: false) ?? const <MediaFile>[];
+    return PopScope<void>(
+      canPop: !_searching,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && _searching) _closeSearch();
+      },
+      child: Scaffold(
+        body: SafeArea(
+          child: Column(
+            children: [
+              HomeToolbar(
+                s.videoOffline,
+                leading: Navigator.canPop(context) ? const BackButton() : null,
+                controller: _search,
+                onClose: _searching ? _closeSearch : null,
+                onSearch: (text) => _filterBy(_filter, text),
+                onClear: _clearSearch,
+                hint: s.offlineMediaSearch,
+                actions: [
+                  if (!_blocked && items?.isNotEmpty == true)
+                    IconButton(
+                      tooltip: s.offlineMediaSearch,
+                      onPressed: () => setState(() => _searching = true),
+                      icon: const Icon(Icons.search_rounded),
+                    ),
+                  if (!_blocked && widget.current == null)
+                    IconButton(
+                      tooltip: s.videoHistoryClear,
+                      icon: const Icon(Icons.manage_history_rounded),
+                      onPressed: _working ? null : _clearPositions,
+                    ),
+                  if (!_blocked)
+                    IconButton(
+                      tooltip: s.refresh,
+                      onPressed: _working ? null : _refresh,
+                      icon: const Icon(Icons.refresh_rounded),
+                    ),
+                ],
+              ),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 720),
+                    child: _blocked
+                        ? EmptyPanel(
+                            title: s.videoOffline,
+                            message: s.videoOfflineBlocked,
+                            icon: Icons.lock_outline,
+                          )
+                        : RefreshIndicator(
+                            onRefresh: _refresh,
+                            child: ListView.builder(
+                              controller: _scroll,
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                              padding: const EdgeInsets.all(Space.lg),
+                              itemCount: 1 + rows.length,
+                              itemBuilder: (_, index) => index == 0
+                                  ? _header(s, items, rows.isEmpty)
+                                  : _item(rows[index - 1]),
                             ),
-                          if (canSave)
-                            FilledButton.icon(
-                              onPressed: _working ? null : _save,
-                              icon: const Icon(Icons.download_rounded),
-                              label: Text(current == null ? s.videoSaveOffline : s.resume),
-                            )
-                          else if (items?.isEmpty == true && _issue == null)
-                            Padding(
-                              padding: const EdgeInsets.all(Space.xl),
-                              child: Text(s.videoOfflineEmpty, textAlign: TextAlign.center),
-                            ),
-                        ],
-                      );
-                    },
+                          ),
                   ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

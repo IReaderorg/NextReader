@@ -22,6 +22,7 @@ typedef PlaybackEdition = ({
   bool castAllowed,
   bool downloadAllowed,
   List<String> subtitles,
+  Map<int, String> subtitleDownloads,
 });
 
 typedef BroadcastProgramme = ({
@@ -63,8 +64,23 @@ class PlaybackLease {
   final Future<void> Function() _release;
   Future<void>? _closing;
 
+  /// Drain the decoder's final checkpoint before the launching page revokes
+  /// its ticket. All callers share one close, including route teardown.
+  Future<void> Function()? beforeClose;
   bool get closing => _closing != null;
-  Future<void> close() => _closing ??= _release();
+  Future<void> close() => _closing ??= _close();
+
+  Future<void> _close() async {
+    final finish = beforeClose;
+    beforeClose = null;
+    try {
+      if (finish != null) await finish().timeout(const Duration(milliseconds: 900));
+    } catch (_) {
+      // A stalled decoder or disk must never prevent revocation.
+    } finally {
+      await _release();
+    }
+  }
 }
 
 /// Each batch can be displayed immediately. Dropping the subscription prevents

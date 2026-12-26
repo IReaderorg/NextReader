@@ -7,6 +7,14 @@ import '../l10n/app_strings.dart';
 import 'motion.dart';
 import 'theme.dart';
 
+String homeShortcut(BuildContext context, String key) {
+  final labels = context.l10n;
+  return switch (Theme.of(context).platform) {
+    TargetPlatform.macOS || TargetPlatform.iOS => labels.appHomeCommand(key),
+    _ => labels.appHomeCtrl(key),
+  };
+}
+
 final class CommandAction {
   const CommandAction({
     required this.title,
@@ -67,9 +75,11 @@ Future<void> showKeyboardShortcutsDialog(BuildContext context) =>
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _ShortcutRow(labels.appHomeCtrl('K'), labels.shortcutPalette),
-                _ShortcutRow(labels.appHomeCtrl('/'), labels.shortcutKeyboard),
-                _ShortcutRow(labels.appHomeCtrl('1..5'), labels.shortcutTabs),
+                _ShortcutRow(homeShortcut(context, 'K'), labels.shortcutPalette),
+                _ShortcutRow(homeShortcut(context, '/'), labels.shortcutKeyboard),
+                _ShortcutRow(homeShortcut(context, '1..5'), labels.shortcutTabs),
+                _ShortcutRow(homeShortcut(context, 'F'), labels.appHomeFind),
+                _ShortcutRow(homeShortcut(context, 'O'), labels.appHomeImportBooks),
                 _ShortcutRow(
                   labels.shortcutSelectionKeys,
                   labels.shortcutSelection,

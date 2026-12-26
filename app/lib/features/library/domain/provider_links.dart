@@ -2,6 +2,18 @@ import '../../sources/domain/source.dart' show Source;
 import '../../migration/domain/migration.dart' show MigrationRow;
 
 typedef ProviderIdentifier = ({String scheme, String value});
+typedef ProviderIdentity = ({
+  String kind,
+  List<String> titles,
+  String? language,
+  String? alias,
+  List<ProviderIdentifier> externalIds,
+});
+
+abstract interface class ProviderIdentityRepository {
+  Future<ProviderIdentity?> sourceIdentity(Source source, Uri book);
+}
+
 typedef ProviderMatch = ({int bookId, String key, String kind, String title});
 
 enum ProviderLinkIssue { invalid, limit, stale, damaged, unavailable }
@@ -113,6 +125,18 @@ typedef ProviderReview = ({
   List<ProviderMatch> matches,
   Future<ProviderState> Function() apply,
 });
+
+typedef ProviderTarget = ({
+  String key,
+  int? localBookId,
+  bool active,
+  bool ambiguous,
+  bool canSwitch,
+});
+
+abstract interface class ProviderTargetRepository {
+  Future<List<ProviderTarget>> targets(ProviderState state);
+}
 
 abstract interface class ProviderLinksRepository {
   Future<ProviderState> load(int bookId);

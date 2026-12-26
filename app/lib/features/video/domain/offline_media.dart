@@ -1,8 +1,16 @@
 import '../../sources/domain/source_video.dart';
+import 'subtitles.dart' show SubtitleCue;
+
+typedef PersonalCaptions = ({
+  List<SubtitleCue> cues,
+  int delayMs,
+  List<String> translated,
+  String? target,
+});
 
 enum FileState { downloading, paused, ready, failed }
 
-enum FileIssue { permission, expired, changed, unsupported, limit, network, busy, storage }
+enum FileIssue { permission, expired, changed, unsupported, limit, network, busy, unavailable, storage }
 
 class OfflineMediaError implements Exception {
   const OfflineMediaError(this.issue, this.cause);
@@ -20,15 +28,41 @@ typedef MediaFile = ({
   int received,
   int total,
   FileIssue? issue,
+  String? subtitle,
+  bool hasTimeline,
+  int resumeMs,
+  int durationMs,
 });
 
 abstract interface class MediaDownloads {
-  Future<List<MediaFile>> list();
+  Future<List<MediaFile>> list({bool includePositions = false});
   Future<MediaFile?> matching(PlaybackLease current);
   Future<MediaFile> save({
     required PlaybackLease current,
     required String title,
     required String? resumeId,
+    required bool Function() approved,
+  });
+  Future<MediaFile> saveSubtitle({
+    required PlaybackLease current,
+    required String id,
+    required int index,
+    required String language,
+    required bool Function() approved,
+  });
+  Future<String?> personalRevision(
+    PlaybackLease current, {
+    required bool Function() allowed,
+  });
+  Future<PersonalCaptions> loadPersonal(
+    PlaybackLease current,
+    String revision, {
+    required bool Function() allowed,
+  });
+  Future<String?> savePersonal(
+    PlaybackLease current, {
+    required String? revision,
+    required PersonalCaptions? captions,
     required bool Function() approved,
   });
   Future<void> pause(String id);

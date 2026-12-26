@@ -26,7 +26,7 @@ bool _managed(SourceRequestAccess row) =>
     row.account?.connected == true || row.account?.canRenew == true;
 
 bool _granted(SourceRequestAccess row) =>
-    row.writes || row.cookies || row.hasToken || row.events || _managed(row);
+    row.writes || row.cookies || row.hasToken || row.events || row.sockets || _managed(row);
 
 /// Both the installed source report and declared account settings review the
 /// live permission record. A declaration alone can never grant access.
@@ -230,6 +230,7 @@ class _SourceAccessSectionState extends State<SourceAccessSection> {
                           !row.canWrite &&
                           !row.canUseCookies &&
                           !row.canReadEvents &&
+                          !row.canReadSockets &&
                           (row.account == null || widget.backend is! SourceAccounts) &&
                           !row.hasToken)
                         ListTile(
@@ -293,6 +294,7 @@ class _AccessReviewState extends State<_AccessReview> {
   late final int _session;
   late final StreamSubscription<void> _changes;
   late bool _events = widget.row.events;
+  late bool _sockets = widget.row.sockets;
   late bool _writes = widget.row.writes;
   late bool _cookies = widget.row.cookies;
   late bool _token = widget.row.hasToken;
@@ -373,7 +375,7 @@ class _AccessReviewState extends State<_AccessReview> {
     setState(() {
       _issue = null;
       _revokeAll = revoke ||
-          (!_managed(widget.row) && !_writes && !_cookies && !_token && !_events);
+          (!_managed(widget.row) && !_writes && !_cookies && !_token && !_events && !_sockets);
       _reviewing = true;
     });
   }
@@ -391,6 +393,7 @@ class _AccessReviewState extends State<_AccessReview> {
       return;
     }
     final events = !_revokeAll && _events;
+    final sockets = !_revokeAll && _sockets;
     final writes = !_revokeAll && _writes;
     final cookies = !_revokeAll && _cookies;
     setState(() => _busy = true);
@@ -399,6 +402,7 @@ class _AccessReviewState extends State<_AccessReview> {
         widget.entry.source,
         reviewed: widget.row,
         events: events,
+        sockets: sockets,
         writes: writes,
         cookies: cookies,
         bearer: manual ? _bearer!.text : '',
@@ -415,6 +419,7 @@ class _AccessReviewState extends State<_AccessReview> {
       final updated = rows.where((row) => row.origin == widget.row.origin).singleOrNull;
       if (updated == null ||
           updated.events != events ||
+          updated.sockets != sockets ||
           updated.writes != writes ||
           updated.cookies != cookies ||
           updated.hasToken != token ||
@@ -446,7 +451,7 @@ class _AccessReviewState extends State<_AccessReview> {
   void _account() {
     if (_busy || !_approved()) return;
     final row = widget.row;
-    if (_events != row.events || _writes != row.writes || _cookies != row.cookies ||
+    if (_sockets != row.sockets || _events != row.events || _writes != row.writes || _cookies != row.cookies ||
         _token != row.hasToken || _bearer?.text.isNotEmpty == true ||
         _replacement?.text.isNotEmpty == true) {
       notify(context, context.l10n.sourceAccountUnsaved);
@@ -488,7 +493,7 @@ class _AccessReviewState extends State<_AccessReview> {
     final row = widget.row;
     final source = widget.entry.source;
     final managed = _managed(row);
-    final change = _events != row.events ||
+    final change = _sockets != row.sockets || _events != row.events ||
         _writes != row.writes ||
         _cookies != row.cookies ||
         _token != row.hasToken ||
@@ -536,6 +541,8 @@ class _AccessReviewState extends State<_AccessReview> {
                 ],
                 if (row.canReadEvents)
                   status(s.sourceAccessEvents, !_revokeAll && _events),
+                if (row.canReadSockets)
+                  status(s.sourceAccessSockets, !_revokeAll && _sockets),
                 if (row.canUseCookies)
                   status(s.sourceAccessCookies, !_revokeAll && _cookies),
                 if (managed) ...[
@@ -582,6 +589,14 @@ class _AccessReviewState extends State<_AccessReview> {
                     subtitle: Text(s.sourceAccessWritesHint),
                     value: _writes,
                     onChanged: (value) => setState(() => _writes = value),
+                  ),
+                if (row.canReadSockets)
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(s.sourceAccessSockets),
+                    subtitle: Text(s.sourceAccessSocketsHint),
+                    value: _sockets,
+                    onChanged: (value) => setState(() => _sockets = value),
                   ),
                 if (row.canReadEvents)
                   SwitchListTile(

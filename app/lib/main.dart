@@ -23,7 +23,11 @@ Future<void> main([List<String> arguments = const []]) async {
   WidgetsFlutterBinding.ensureInitialized();
   if (arguments.isNotEmpty) deepLinkChannel.captureWindowLaunch(arguments);
   configureServerPreferences();
-  final preferences = await SharedPreferences.getInstance();
+  // Start independent local reads together. The privacy gate alone decides
+  // when to show content, after checking capture protection and lock state.
+  final readPreferences = SharedPreferences.getInstance();
+  final security = createSecurity()..prepare();
+  final preferences = await readPreferences;
   final services = AppServices.create(
     preferences: preferences,
     plugins: PluginController(EnginePluginStore()),
@@ -37,7 +41,7 @@ Future<void> main([List<String> arguments = const []]) async {
     NextReader(
       library: createLibrary(),
       backdrop: EngineReaderBackdropStore(),
-      security: createSecurity(),
+      security: security,
       preferences: preferences,
       storage: createStorage(preferences),
       services: services,

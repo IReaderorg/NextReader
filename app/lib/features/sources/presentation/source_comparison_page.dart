@@ -267,7 +267,7 @@ class _SourceComparisonPageState extends State<SourceComparisonPage> {
     final unavailable = _result?.unavailable ?? const <Source>[];
     final (title, message) = switch (_phase) {
       _Phase.empty => (
-        _downloads.registry.entries.isEmpty
+        _downloads.registry.entries.every((item) => item.source.extractorOnly)
             ? labels.comparisonEmpty
             : labels.noSources,
         labels.comparisonInstall,

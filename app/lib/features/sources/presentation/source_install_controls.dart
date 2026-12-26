@@ -1,12 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/controls.dart';
 
+import '../../../design/chapter_body.dart' show ReadingScope;
+import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../security/security_controller.dart';
 import '../domain/registry.dart';
 import '../domain/repositories/releases.dart';
 import '../domain/source.dart';
 import 'repositories/release_review.dart';
-import 'shared.dart' show SourceIssueLabel;
+import 'shared.dart' show SourceIssueLabel, sourceRoleLabel;
 
 /// Only known engine codes may affect installation feedback. Provider errors can
 /// contain paths, credentials or URLs, so never retain them in widget state.
@@ -20,6 +23,11 @@ enum SourceInstallIssue {
   incompatible,
   permission,
   network,
+  timeout,
+  limit,
+  cancelled,
+  selectionRequired,
+  dependencyConflict,
   rateLimited,
   invalidResponse,
   releaseExpired,
@@ -35,10 +43,15 @@ enum SourceInstallIssue {
   static SourceInstallIssue from(Object error, {bool localFile = false}) {
     return switch (SourceFailure.reason(error)) {
       SourceIssue.idMismatch || SourceIssue.metadataMismatch => mismatch,
-      SourceIssue.changed || SourceIssue.staleModule => changed,
+      SourceIssue.changed || SourceIssue.disabled || SourceIssue.staleModule => changed,
       SourceIssue.incompatible => incompatible,
       SourceIssue.permissionDenied => permission,
       SourceIssue.network => network,
+      SourceIssue.timeout => timeout,
+      SourceIssue.limit => limit,
+      SourceIssue.cancelled => cancelled,
+      SourceIssue.selectionRequired => selectionRequired,
+      SourceIssue.dependencyConflict => dependencyConflict,
       SourceIssue.rateLimited => rateLimited,
       SourceIssue.invalidResponse => invalidResponse,
       SourceIssue.releaseExpired => releaseExpired,
@@ -65,6 +78,11 @@ enum SourceInstallIssue {
     incompatible => SourceIssue.incompatible.label(s),
     permission => SourceIssue.permissionDenied.label(s),
     network => SourceIssue.network.label(s),
+    timeout => SourceIssue.timeout.label(s),
+    limit => SourceIssue.limit.label(s),
+    cancelled => SourceIssue.cancelled.label(s),
+    selectionRequired => SourceIssue.selectionRequired.label(s),
+    dependencyConflict => s.sourceRecoveryInstallConflict,
     rateLimited => SourceIssue.rateLimited.label(s),
     invalidResponse => SourceIssue.invalidResponse.label(s),
     releaseExpired => s.repoReleaseExpired,
@@ -85,17 +103,22 @@ Future<bool> confirmSourceRollback(
   InstalledSource previous,
 ) {
   final s = context.l10n;
-  final source = previous.source;
-  final repo = previous.repository;
   return confirmReaderAction(
     context,
     s.sourceRollback,
-    [
-      s.sourceRollbackReview,
-      '',
+    [s.sourceRollbackReview, '', _rollbackDetails(s, previous, current.enabled)].join('\n'),
+    action: s.restore,
+  );
+}
+
+String _rollbackDetails(AppStrings s, InstalledSource item, bool enabled) {
+  final source = item.source;
+  final repo = item.repository;
+  return [
       s.sourceInstallSummary(source.name, source.language, source.version),
+      if (sourceRoleLabel(s, source) case final role?) role,
       s.sourceReportId(source.id),
-      s.sourceReportStatus(current.enabled ? s.enabled : s.disabled),
+      s.sourceReportStatus(enabled ? s.enabled : s.disabled),
       [s.rating, source.adult ? s.sourceHubAdult : s.general].join(' · '),
       s.sourceReportRepository(
         repo == null
@@ -108,9 +131,102 @@ Future<bool> confirmSourceRollback(
         s.sourceReportApproved(origin),
       for (final origin in source.coverOrigins) s.sourceReportCover(origin),
       s.sourceReportFingerprint(source.sha256),
-    ].join('\n'),
-    action: s.restore,
-  );
+  ].join('\n');
+}
+
+Future<bool> confirmSourceRollbackSet(
+  BuildContext context,
+  SourceRegistry registry,
+  SourceRecoverySet review, {
+  required bool Function() current,
+}) async {
+  final members = review.members;
+  final detaching = members.any((member) => member.previous == null);
+  return await sheet<bool>(
+    context,
+    StreamBuilder<void>(
+      stream: registry.changes,
+      builder: (dialog, _) {
+        final s = dialog.l10n;
+        final theme = Theme.of(dialog);
+        // Rebuild on lock and privacy changes even when this particular
+        // source is unrestricted. A companion package can be restricted.
+        SecurityScope.maybeOf(dialog);
+        ReadingScope.maybeOf(dialog);
+        if (!current()) {
+          return ListTile(
+            title: Text(s.sourceRecoveryUnavailable),
+            trailing: TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: Text(s.close),
+            ),
+          );
+        }
+        return ListView.builder(
+          padding: Space.sheet,
+          itemCount: members.length + 2,
+          itemBuilder: (_, index) {
+            if (index == 0) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(s.sourceRecoverySetTitle, style: theme.textTheme.titleLarge),
+                  const SizedBox(height: Space.sm),
+                  Text(s.sourceRecoverySetHint),
+                  if (detaching) ...[
+                    const SizedBox(height: Space.sm),
+                    Text(
+                      s.sourceRecoveryDetachWarning,
+                      style: TextStyle(color: theme.colorScheme.error),
+                    ),
+                  ],
+                ],
+              );
+            }
+            if (index > members.length) {
+              return Padding(
+                padding: const EdgeInsets.only(top: Space.lg),
+                child: OverflowBar(
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(dialog, false),
+                      child: Text(s.cancel),
+                    ),
+                    FilledButton(
+                      onPressed: () {
+                        if (ModalRoute.of(dialog)?.isCurrent == true) {
+                          Navigator.pop(dialog, current());
+                        }
+                      },
+                      child: Text(s.restore),
+                    ),
+                  ],
+                ),
+              );
+            }
+            final member = members[index - 1];
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Divider(height: Space.section),
+                Text(s.sourceRecoveryCurrent, style: theme.textTheme.titleSmall),
+                Text(_rollbackDetails(s, member.current, member.current.enabled)),
+                const SizedBox(height: Space.sm),
+                if (member.previous case final previous?) ...[
+                  Text(s.sourceRecoveryPrevious, style: theme.textTheme.titleSmall),
+                  Text(_rollbackDetails(s, previous, previous.enabled)),
+                ] else
+                  Text(
+                    s.sourceRecoveryDetach,
+                    style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.error),
+                  ),
+              ],
+            );
+          },
+        );
+      },
+    ),
+  ) ?? false;
 }
 
 String _approvalDetails(AppStrings s, WasmRepoEntry entry) => [
@@ -146,7 +262,8 @@ Future<bool> confirmSourceInstall(
       settings: settings,
     );
   }
-  if (!canInstall) return Future.value(false);
+  // Only a reviewed repository receipt can authorize more than one package.
+  if (!canInstall || entry.dependencyPlan.isNotEmpty) return Future.value(false);
   return confirmReaderAction(
     context,
     title ?? s.sourceInstallConfirm(entry.name),

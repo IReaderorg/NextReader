@@ -12,6 +12,7 @@ import '../../../l10n/app_strings.dart';
 import '../../../settings.dart';
 import '../../library/presentation/book_cover.dart';
 import '../../library/presentation/default_category.dart';
+import '../../library/presentation/epub_transfer_sheet.dart';
 import '../../security/security_controller.dart';
 import '../../sources/domain/wasm_backend.dart';
 import '../../sources/presentation/advanced_network_page.dart';
@@ -239,8 +240,8 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
       if (!mounted) return;
       notify(context, context.l10n.appHomeImported(book.title, book.count));
       await _scan();
-    } catch (_) {
-      if (mounted) notify(context, context.l10n.appHomeImportFailed);
+    } catch (error) {
+      if (mounted) notify(context, importFailureMessage(context.l10n, error));
     } finally {
       if (mounted) setState(() => _step = null);
     }
@@ -746,6 +747,12 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
                 icon: Icons.menu_book_outlined,
                 title: strings.maintenanceEpub,
                 onTap: _locked ? null : () => _import(store, 'epub'),
+              ),
+              ActionTile(
+                icon: Icons.collections_bookmark_outlined,
+                title: strings.appHomeComicImport,
+                subtitle: strings.appHomeComicHint,
+                onTap: _locked ? null : () => _import(store, 'cbz'),
               ),
               ActionTile(
                 icon: Icons.picture_as_pdf_outlined,

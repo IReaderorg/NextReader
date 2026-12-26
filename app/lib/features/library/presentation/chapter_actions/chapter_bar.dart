@@ -74,6 +74,26 @@ class ChapterActionBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
+    var read = false, unread = false;
+    var bookmarked = false, unmarked = false;
+    var offline = false, downloadable = false, removable = false;
+    for (final index in selected) {
+      final row = rows[index];
+      read |= row.wasRead;
+      unread |= !row.wasRead;
+      bookmarked |= row.bookmarked;
+      unmarked |= !row.bookmarked;
+      if (row.available) {
+        offline = true;
+        if (!removable) removable = mapped.contains(index);
+      } else if (!downloadable) {
+        downloadable = mapped.contains(index);
+      }
+      if (read && unread && bookmarked && unmarked &&
+          (mapped.isEmpty || downloadable && removable) && offline) {
+        break;
+      }
+    }
     Widget action(ChapterAction item, IconData icon, String tooltip) =>
         IconButton(
           tooltip: tooltip,
@@ -98,31 +118,31 @@ class ChapterActionBar extends StatelessWidget {
               child: Wrap(
                 alignment: WrapAlignment.spaceEvenly,
             children: [
-              if (selected.any((i) => mapped.contains(i) && !rows[i].available))
+              if (downloadable)
                 action(
                   ChapterAction.download,
                   Icons.download_outlined,
                   strings.download,
                 ),
-              if (selected.any((i) => !rows[i].bookmarked))
+              if (unmarked)
                 action(
                   ChapterAction.bookmark,
                   Icons.bookmark_add_outlined,
                   strings.bookmark,
                 ),
-              if (selected.any((i) => rows[i].bookmarked))
+              if (bookmarked)
                 action(
                   ChapterAction.unbookmark,
                   Icons.bookmark_remove_outlined,
                   strings.readerRemoveBookmark,
                 ),
-              if (selected.any((i) => !rows[i].wasRead))
+              if (unread)
                 action(
                   ChapterAction.read,
                   Icons.done_rounded,
                   strings.markAsRead,
                 ),
-              if (selected.any((i) => rows[i].wasRead))
+              if (read)
                 action(
                   ChapterAction.unread,
                   Icons.remove_done_rounded,
@@ -133,13 +153,13 @@ class ChapterActionBar extends StatelessWidget {
                 Icons.playlist_add_check_rounded,
                 strings.markPreviousAsRead,
               ),
-              if (selected.any((i) => rows[i].available))
+              if (offline)
                 action(
                   ChapterAction.translate,
                   Icons.translate_rounded,
                   strings.translate,
                 ),
-              if (selected.any((i) => mapped.contains(i) && rows[i].available))
+              if (removable)
                 action(
                   ChapterAction.remove,
                   Icons.delete_outline_rounded,

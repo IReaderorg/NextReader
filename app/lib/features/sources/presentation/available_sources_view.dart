@@ -142,7 +142,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
         _reviewed = true;
       });
       widget.onCountChanged?.call(
-        collected.where((item) => _registry.allows(item.entry.adult)).length,
+        collected.where((item) => _registry.allows(item.entry.requiresAdultAccess)).length,
       );
     } finally {
       if (mounted && generation == _generation) setState(() => _loading = false);
@@ -197,6 +197,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
   Future<void> _install(AvailableSourceItem item, {bool canInstall = true}) async {
     final entry = item.entry;
     if (_busyId != null || _loading || !_directory.active(item.repository)) return;
+    if (!_registry.allows(entry.requiresAdultAccess)) return;
     if (entry.abi != supportedWasmAbi && entry.release == null) {
       notify(
         context,
@@ -213,6 +214,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
         generation == _generation &&
         security?.sealed != true &&
         security?.coverSession == session &&
+        _registry.allows(entry.requiresAdultAccess) &&
         identical(before, _registry.find(entry.id));
     final approved = await confirmSourceInstall(
       context,
@@ -228,6 +230,9 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
 
   Future<void> _updateAll(List<AvailableSourceItem> updates) async {
     if (updates.isEmpty || _busyId != null) return;
+    // Applying one set can change the installed members of another set.
+    // Each set needs a fresh review against the resulting registry.
+    if (updates.any((item) => item.entry.dependencyPlan.isNotEmpty)) return;
     final generation = _generation;
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
@@ -273,7 +278,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
         final entry = item.entry;
         // A privacy lock or repository refresh can occur while approval is
         // open, or while another package in this batch is being installed.
-        if (!_registry.allows(entry.adult)) {
+        if (!_registry.allows(entry.requiresAdultAccess)) {
           issue ??= SourceInstallIssue.locked;
           continue;
         }
@@ -318,7 +323,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
       notify(context, s.sourceInstallUpdated(updated, items.length));
     } else {
       final entry = items.single.entry;
-      final success = _registry.allows(entry.adult)
+      final success = _registry.allows(entry.requiresAdultAccess)
           ? s.sourceInstallSuccess(entry.name)
           : s.sourceReportInstalled;
       notify(context, issue?.label(s) ?? success);
@@ -357,7 +362,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                     item.entry.name.toLowerCase().contains(query) ||
                     item.entry.language.toLowerCase().contains(query) ||
                     item.entry.id.toLowerCase().contains(query)) &&
-                _registry.allows(item.entry.adult))
+                _registry.allows(item.entry.requiresAdultAccess))
               item,
         ];
         final updates = [
@@ -369,6 +374,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
             ))
               item,
         ];
+        final separate = updates.any((item) => item.entry.dependencyPlan.isNotEmpty);
         final byLanguage = <String, List<AvailableSourceItem>>{};
         for (final item in filtered) {
           byLanguage
@@ -391,6 +397,10 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
           final isInstalled = current != null &&
               current.repository == item.repository.url &&
               !hasUpdate;
+          final role = current != null && isInstalled &&
+                  entry.sha256.isNotEmpty && current.source.sha256 == entry.sha256
+              ? sourceRoleLabel(s, current.source)
+              : null;
           final otherRepository = current != null &&
               current.repository != item.repository.url;
           final reviewOnly = entry.release != null &&
@@ -441,6 +451,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(item.repository.name, style: theme.textTheme.labelSmall),
+                  if (role != null) Text(role, style: theme.textTheme.labelSmall),
                   if (entry.release case final release?)
                     Text(releaseSummary(s, release), style: theme.textTheme.labelSmall),
                   Text(
@@ -608,7 +619,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                       ),
                     ),
                   ),
-                  if (updates.length > 1)
+                  if (updates.length > 1 && !separate)
                     TextButton(
                       onPressed: _busyId == null
                           ? () => _updateAll(updates)
@@ -618,6 +629,8 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                 ],
               ),
             ),
+            if (updates.length > 1 && separate)
+              Text(s.sourceDependencyIndividual, style: theme.textTheme.bodySmall),
             ...updates,
             const SizedBox(height: Space.sm),
           ],

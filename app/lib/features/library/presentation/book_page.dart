@@ -53,6 +53,7 @@ typedef _BookData = ({
   List<int> prepared,
   int readCount,
   int availableCount,
+  int firstReadable,
   bool canDownload,
   Set<int> mapped,
   LinkedBook? link,
@@ -67,10 +68,12 @@ int _startChapter(Book book, _BookData data) {
   if (resume >= 0 && resume < data.rows.length && readable(resume)) {
     return resume;
   }
-  for (var index = 0; index < data.rows.length; index++) {
-    if (readable(index)) return index;
-  }
-  return -1;
+  return data.firstReadable;
+}
+
+Future<List<int>> _prepare(ChapterView view, List<ChapterInfo> rows) async {
+  if (view.directOrder || rows.length < 500) return view.prepare(rows);
+  return compute(view.prepare, rows, debugLabel: 'Filter chapters');
 }
 
 class BookPage extends StatefulWidget {
@@ -125,7 +128,7 @@ class _BookPageState extends State<BookPage> {
       if (!mounted || request != _refreshRequest) return current;
       if (updated != null) book = updated;
       if (_selection.active) {
-        _selection.restrict(_query.results(current.rows, current.prepared));
+        _selection.restrict(_query.value.results(current.rows, current.prepared));
       }
       return current;
     } finally {
@@ -141,9 +144,7 @@ class _BookPageState extends State<BookPage> {
       widget.library.collections(),
       widget.library.bookCollections(book.id),
     ).wait;
-    final prepared = rows.length < 500
-        ? _view.prepare(rows)
-        : await compute(_view.prepare, rows, debugLabel: 'Filter chapters');
+    final prepared = await _prepare(_view, rows);
     final categories = [
       for (final collection in allCollections)
         if (memberIds.contains(collection.id)) collection.name,
@@ -151,10 +152,25 @@ class _BookPageState extends State<BookPage> {
     final mapped =
         link?.byIndex.keys.where((i) => i >= 0 && i < rows.length).toSet() ??
         <int>{};
+    var read = 0, available = 0, firstReadable = -1;
+    var canDownload = false;
+    for (var i = 0; i < rows.length; i++) {
+      final row = rows[i];
+      if (row.wasRead) read++;
+      if (row.available) {
+        available++;
+      } else if (mapped.contains(i)) {
+        canDownload = true;
+      } else {
+        continue;
+      }
+      if (firstReadable < 0) firstReadable = i;
+    }
     return (
-      readCount: rows.where((chapter) => chapter.wasRead).length,
-      availableCount: rows.where((chapter) => chapter.available).length,
-      canDownload: mapped.any((i) => !rows[i].available),
+      readCount: read,
+      availableCount: available,
+      firstReadable: firstReadable,
+      canDownload: canDownload,
       rows: rows,
       link: link,
       origin: origin,
@@ -188,6 +204,8 @@ class _BookPageState extends State<BookPage> {
 
   @override
   void dispose() {
+    _searchDelay?.cancel();
+    _query.dispose();
     _search.dispose();
     _searchFocus.dispose();
     _scroll.dispose();
@@ -214,7 +232,8 @@ class _BookPageState extends State<BookPage> {
 
   int? _anchor;
   bool _searching = false;
-  ChapterSearch _query = ChapterSearch('');
+  final _query = ValueNotifier(ChapterSearch(''));
+  Timer? _searchDelay;
   // FutureBuilder keeps the previous rows while loading. They must not be
   // actionable until both the summary and the filtered chapter list agree.
   bool _applying = false;
@@ -296,13 +315,38 @@ class _BookPageState extends State<BookPage> {
     if (busy) return;
     setState(() => _applying = true);
     try {
+      // Reorder the same immutable chapter snapshot. A concurrent library
+      // refresh still wins and must have its own rows prepared.
+      final source = data;
+      final current = await source;
+      final prepared = view.order == _view.order &&
+              view.descending == _view.descending &&
+              mapEquals(view.filters, _view.filters)
+          ? current.prepared
+          : await _prepare(view, current.rows);
+      if (!mounted) return;
       await widget.settings.saveChapterView(book.id, view.encode());
       if (mounted) {
         setState(() {
           _view = view;
           _anchor = null;
           _selection.indices.clear();
-          data = _load()..ignore();
+          if (identical(source, data)) {
+            data = Future.value((
+              rows: current.rows,
+              prepared: prepared,
+              readCount: current.readCount,
+              availableCount: current.availableCount,
+              firstReadable: current.firstReadable,
+              canDownload: current.canDownload,
+              mapped: current.mapped,
+              link: current.link,
+              origin: current.origin,
+              categories: current.categories,
+            ));
+          } else {
+            data = _load()..ignore();
+          }
         });
       }
     } catch (_) {
@@ -430,16 +474,8 @@ class _BookPageState extends State<BookPage> {
     }
   }
 
-  void _jumpToFirstUnread(List<ChapterInfo> rows, List<int> visible) {
+  void _jumpToFirstUnread(int target) {
     FocusScope.of(context).unfocus();
-    final target = visible.firstWhere(
-      (i) => i >= 0 && i < rows.length && !rows[i].wasRead,
-      orElse: () => -1,
-    );
-    if (target < 0) {
-      notify(context, context.l10n.noMatchesFound);
-      return;
-    }
     if (_scroll.hasClients) _scroll.jumpTo(0);
     setState(() => _anchor = target);
   }
@@ -455,14 +491,30 @@ class _BookPageState extends State<BookPage> {
   }
 
   void _toggleSearch() {
+    _searchDelay?.cancel();
     setState(() {
       _anchor = null;
       _searching = !_searching;
       if (!_searching) {
         _search.clear();
-        _query = ChapterSearch('');
+        _query.value = ChapterSearch('');
       }
     });
+  }
+
+  void _searchChapters(String value, int count) {
+    _searchDelay?.cancel();
+    void apply() {
+      if (!mounted || !_searching || _selection.active) return;
+      if (_anchor != null) setState(() => _anchor = null);
+      if (_query.value.term != value.trim()) _query.value = ChapterSearch(value);
+    }
+
+    if (ChapterSearch.defer(count, value)) {
+      _searchDelay = Timer(ChapterSearch.delay, apply);
+    } else {
+      apply();
+    }
   }
 
   Future<void> _organizeBook() async {
@@ -936,11 +988,15 @@ class _BookPageState extends State<BookPage> {
   }
 
   @override
-  Widget build(BuildContext context) => _BookAccent(
-    library: widget.library,
-    book: book,
+  Widget build(BuildContext context) => BookCoverWindow(
+    revision: (widget.library, book.id, _refreshRequest),
     settings: widget.settings,
-    child: Builder(builder: _buildBook),
+    child: _BookAccent(
+      library: widget.library,
+      book: book,
+      settings: widget.settings,
+      child: Builder(builder: _buildBook),
+    ),
   );
 
   Widget _buildBook(BuildContext context) => FutureBuilder<_BookData>(
@@ -949,7 +1005,7 @@ class _BookPageState extends State<BookPage> {
       final current = snapshot.data;
       final visible = current == null
           ? const <int>[]
-          : _query.results(current.rows, current.prepared);
+          : _query.value.results(current.rows, current.prepared);
       final selected = _selection.indices;
       final selecting = current != null && selected.isNotEmpty;
       void clear() => setState(selected.clear);
@@ -1015,7 +1071,7 @@ class _BookPageState extends State<BookPage> {
                             )
                           : current == null
                           ? const Center(child: LoadingSpinner())
-                          : _content(context, current, visible, start, wide),
+                          : _content(context, current, start, wide),
                     ),
                   ),
                 ),
@@ -1131,12 +1187,30 @@ class _BookPageState extends State<BookPage> {
   Widget _content(
     BuildContext context,
     _BookData current,
+    int start,
+    bool wide,
+  ) => ValueListenableBuilder<ChapterSearch>(
+    valueListenable: _query,
+    child: _header(context, current, start, wide),
+    builder: (context, query, details) => _chapterLayout(
+      context,
+      current,
+      query.results(current.rows, current.prepared),
+      details!,
+      start,
+      wide,
+    ),
+  );
+
+  Widget _chapterLayout(
+    BuildContext context,
+    _BookData current,
     List<int> visible,
+    Widget details,
     int start,
     bool wide,
   ) {
     final selecting = _selection.active;
-    final details = _header(context, current, start, wide);
     final tools = _tools(context, current, visible);
     if (!wide) {
       return _chapters(
@@ -1218,6 +1292,7 @@ class _BookPageState extends State<BookPage> {
   }) {
     final parts = current.rows;
     final selecting = _selection.active;
+    final query = _query.value;
     final anchor = _anchor == null ? null : visible.indexOf(_anchor!);
     return ChapterList(
       controller: _scroll,
@@ -1239,8 +1314,8 @@ class _BookPageState extends State<BookPage> {
           selecting: selecting,
           selected: _selection.indices.contains(index),
           numbersOnly: _view.numbersOnly,
-          highlight: _query.pattern,
-          matchNumber: _query.number == index + 1,
+          highlight: query.pattern,
+          matchNumber: query.number == index + 1,
           showUpload: _view.order == ChapterOrder.uploaded,
           extend: busy || !selecting
               ? null
@@ -1410,6 +1485,7 @@ class _BookPageState extends State<BookPage> {
   Widget _tools(BuildContext context, _BookData current, List<int> visible) {
     final parts = current.rows;
     final selecting = _selection.active;
+    final firstUnread = _query.value.firstUnread(parts, current.prepared);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1423,7 +1499,11 @@ class _BookPageState extends State<BookPage> {
           totalCount: parts.length,
           onSubmit: (value) {
             if (busy || selecting || value.trim().isEmpty) return;
-            final query = ChapterSearch(value);
+            _searchDelay?.cancel();
+            if (_query.value.term != value.trim()) {
+              _query.value = ChapterSearch(value);
+            }
+            final query = _query.value;
             final matches = query.results(parts, current.prepared);
             if (matches.isEmpty) return;
             _searchFocus.unfocus();
@@ -1436,19 +1516,16 @@ class _BookPageState extends State<BookPage> {
             if (_scroll.hasClients) _scroll.jumpTo(0);
             setState(() => _anchor = index);
           },
-          onQuery: (value) => setState(() {
-            _anchor = null;
-            _query = ChapterSearch(value);
-          }),
+          onQuery: (value) => _searchChapters(value, parts.length),
           onView: _setView,
           onDownload: current.canDownload ? () => _chooseDownloads(current) : null,
           onLocate:
               book.started && book.chapter >= 0 && book.chapter < parts.length
               ? () => _locate(visible)
               : null,
-          onFirstUnread: visible.any((i) => !parts[i].wasRead)
-              ? () => _jumpToFirstUnread(parts, visible)
-              : null,
+          onFirstUnread: firstUnread < 0
+              ? null
+              : () => _jumpToFirstUnread(firstUnread),
         ),
         if (visible.isEmpty)
           Padding(
@@ -1487,6 +1564,8 @@ class _BookAccent extends StatefulWidget {
 class _BookAccentState extends State<_BookAccent> {
   int _revision = 0;
   Color? _seed;
+  ThemeData? _baseTheme;
+  ThemeData? _accentTheme;
   (LibraryRepository, int, double, double)? _source;
 
   @override
@@ -1533,6 +1612,8 @@ class _BookAccentState extends State<_BookAccent> {
     if (source == _source) return false;
     _source = source;
     _seed = null;
+    _accentTheme = null;
+    _baseTheme = null;
     final request = ++_revision;
     if (source != null) {
       final accents = library as CoverAccentReader;
@@ -1562,6 +1643,9 @@ class _BookAccentState extends State<_BookAccent> {
     final theme = Theme.of(context);
     final seed = _seed;
     if (seed == null) return Theme(data: theme, child: widget.child);
+    if (identical(theme, _baseTheme) && _accentTheme != null) {
+      return Theme(data: _accentTheme!, child: widget.child);
+    }
     final accents = ColorScheme.fromSeed(
       seedColor: seed,
       brightness: theme.brightness,
@@ -1576,9 +1660,8 @@ class _BookAccentState extends State<_BookAccent> {
       secondaryContainer: accents.secondaryContainer,
       onSecondaryContainer: accents.onSecondaryContainer,
     );
-    return Theme(
-      data: theme.copyWith(colorScheme: colors),
-      child: widget.child,
-    );
+    _baseTheme = theme;
+    _accentTheme = theme.copyWith(colorScheme: colors);
+    return Theme(data: _accentTheme!, child: widget.child);
   }
 }

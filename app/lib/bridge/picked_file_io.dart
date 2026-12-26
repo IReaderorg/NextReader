@@ -15,6 +15,9 @@ Future<PlatformFile?> pickInputFile(List<String>? extensions) =>
       allowedExtensions: extensions,
     );
 
+Future<List<PlatformFile>> pickInputFiles(List<String> extensions) =>
+    FilePicker.pickFiles(type: FileType.custom, allowedExtensions: extensions);
+
 /// Give [local] a stable copy for review, or the original import path.
 Future<T> withPickedFile<T>(
   PlatformFile file, {

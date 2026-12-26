@@ -120,6 +120,28 @@ WasmRepoIndex _reviewedIndex(Uri url, wire.RepositoryReview review) {
           sha256: row.sha256,
           iconUrl: row.iconUrl,
           description: row.description,
+          dependencyPlan: List<RepositoryMember>.unmodifiable([
+            for (final member in row.dependencyPlan)
+              (
+                token: member.token,
+                id: member.id,
+                name: member.name,
+                lang: member.lang,
+                channel: member.channel,
+                sha256: member.sha256,
+                action: member.action,
+                version: member.version,
+                abi: member.abi,
+                minVersion: member.minVersion,
+                maxVersion: member.maxVersion,
+                installedVersion: member.installedVersion,
+                size: member.size,
+                nsfw: member.nsfw,
+                origins: List<String>.unmodifiable(member.origins),
+                coverOrigins: List<String>.unmodifiable(member.coverOrigins),
+                requiredBy: List<String>.unmodifiable(member.requiredBy),
+              ),
+          ]),
           release: (
             repository: url,
             receipt: row.release,

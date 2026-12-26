@@ -13,13 +13,14 @@ extension SourceIssueLabel on SourceIssue {
   bool get canRetry => switch (this) {
     SourceIssue.unavailable ||
     SourceIssue.network ||
+    SourceIssue.timeout ||
     SourceIssue.contentUnavailable ||
     SourceIssue.busy ||
-    SourceIssue.cancelled ||
     SourceIssue.verification ||
     SourceIssue.readChapter ||
     SourceIssue.catalogLibrary ||
     SourceIssue.settingsRead ||
+    SourceIssue.repoBusy ||
     SourceIssue.repoFetch ||
     SourceIssue.repoRead => true,
     _ => false,
@@ -29,6 +30,9 @@ extension SourceIssueLabel on SourceIssue {
     SourceIssue.unavailable => s.safeSourceFailed,
     SourceIssue.invalidSource => s.safeInvalidSource,
     SourceIssue.network => s.downloadNetwork,
+    SourceIssue.timeout => s.sourceTimeout,
+    SourceIssue.limit => s.sourceLimit,
+    SourceIssue.selectionRequired => s.sourceInstallVariant,
     SourceIssue.idMismatch => s.sourceInstallMismatch,
     SourceIssue.metadataMismatch => s.sourceInstallMismatch,
     SourceIssue.changed => s.downloadChanged,
@@ -48,7 +52,7 @@ extension SourceIssueLabel on SourceIssue {
     SourceIssue.fileLimit => s.safeSourceFileLimit,
     SourceIssue.verification => s.safeVerifyFailed,
     SourceIssue.nativeVerification => s.safeVerifyNative,
-    SourceIssue.cancelled => s.safeVerifyCancelled,
+    SourceIssue.cancelled => s.cancelled,
     SourceIssue.preview => s.safeSourcePreview,
     SourceIssue.visibility => s.sourceHubChangeFailed,
     SourceIssue.noLink => s.safeSourceNoLink,
@@ -101,12 +105,18 @@ extension SourceIssueLabel on SourceIssue {
     SourceIssue.rollbackUnavailable => s.sourceRollbackUnavailable,
     SourceIssue.rollbackInvalid => s.sourceRollbackInvalid,
     SourceIssue.rollbackUnverified => s.sourceRecoveryUnverified,
+    SourceIssue.dependencyConflict => s.sourceRecoveryDependencyConflict,
     SourceIssue.accessInvalid => s.sourceAccessInvalid,
   };
 }
 
-String sourceMessage(AppStrings labels, Object? error) =>
-    SourceFailure.reason(error).label(labels);
+String sourceMessage(AppStrings labels, Object? error) {
+  if (error is SourceFailure && error.issue == SourceIssue.cancelled &&
+      error.operation == SourceOperation.verify) {
+    return labels.safeVerifyCancelled;
+  }
+  return SourceFailure.reason(error).label(labels);
+}
 
 String sourceSubtitle(Source source) => [
   source.base.host,
@@ -114,6 +124,14 @@ String sourceSubtitle(Source source) => [
   'v${source.versionLabel}',
   if (source.adult) '18+',
 ].join(' · ');
+
+/// Only negotiated roles are labeled. Legacy installations stay unchanged.
+String? sourceRoleLabel(AppStrings s, Source source) {
+  if (source.extractorOnly) return s.sourceRoleExtractorOnly;
+  if (source.metadataOnly) return s.sourceRoleMetadataOnly;
+  if (source.extractor) return s.sourceRoleWithExtractor;
+  return null;
+}
 
 /// A page may outlive the authorization that populated it. Check again when
 /// privacy changes, including while a second route covers this one.

@@ -10,6 +10,7 @@ import '../../../bridge/platform_paths.dart';
 import '../../../bridge/picked_file.dart' show DocumentSaver;
 import '../../../bridge/wire.dart' as wire;
 import '../domain/registry.dart';
+import '../domain/saved_media.dart';
 import '../domain/repositories/releases.dart';
 import '../domain/source.dart';
 import '../domain/source_diagnostics.dart';
@@ -27,6 +28,8 @@ import 'source_selection.dart';
 import 'source_errors.dart';
 
 part 'repository_releases.dart';
+part 'source_requests.dart';
+part 'saved_media.dart';
 part 'source_attachments.dart';
 part 'source_accounts.dart';
 
@@ -43,21 +46,25 @@ typedef PrepareVerification = Future<SubmitVerification> Function(
 /// External Rust WASM source backend. Native platforms reach the Rust engine
 /// through FFI; the web build reaches the same engine through nextreader-server.
 final class NativeWasmBackend
-    with _RepositoryReleases, _AttachmentOperations, _DeviceAccounts
+    with _RepositoryReleases, _SourceRequests, _AttachmentOperations, _DeviceAccounts, _SavedMedia
     implements
         WasmSourceBackend,
+        LegacySourceHints,
         VariantInstaller,
         SourceRequestControls,
         SourcePreferenceStore,
         SourceRollback,
+        SourceRollbackSet,
         SourceDiagnosticsReader,
         SourceHealthReader,
         SourceDiscovery,
+        IllustratedLookup,
+        IllustratedPageLookup,
         IllustratedSource,
         IllustratedProgressStore,
         VideoSource,
         VideoOptionSource,
-        FilteredCatalog,
+        CatalogFilterFields,
         QuietChapterCatalog,
         SourceArtwork {
   NativeWasmBackend({
@@ -147,6 +154,7 @@ final class NativeWasmBackend
       if (!source.effectiveOrigins.contains(row.origin) ||
           !origins.add(row.origin) ||
           (row.events && !row.canReadEvents) ||
+          (row.sockets && !row.canReadSockets) ||
           (row.writes && !row.canWrite) ||
           (row.cookies && !row.canUseCookies) ||
           ((row.hasToken || row.account != null) && !row.canUseToken)) {
@@ -155,7 +163,8 @@ final class NativeWasmBackend
           operation: SourceOperation.access,
         );
       }
-      if (!row.canWrite && !row.canUseCookies && !row.canUseToken && !row.canReadEvents) continue;
+      if (!row.canWrite && !row.canUseCookies && !row.canUseToken &&
+          !row.canReadEvents && !row.canReadSockets) continue;
       result.add((
         origin: row.origin,
         canWrite: row.canWrite,
@@ -163,6 +172,8 @@ final class NativeWasmBackend
         canUseToken: row.canUseToken,
         account: _accountInfo(row.account),
         canReadEvents: row.canReadEvents,
+        canReadSockets: row.canReadSockets,
+        sockets: row.sockets,
         events: row.events,
         writes: row.writes,
         cookies: row.cookies,
@@ -196,6 +207,7 @@ final class NativeWasmBackend
     Source source, {
     required SourceRequestAccess reviewed,
     required bool events,
+    required bool sockets,
     required bool writes,
     required bool cookies,
     required String bearer,
@@ -208,6 +220,7 @@ final class NativeWasmBackend
         (reviewed.account?.connected == true || reviewed.account?.canRenew == true);
     if (!consent ||
         (events && !reviewed.canReadEvents) ||
+        (sockets && !reviewed.canReadSockets) ||
         (writes && !reviewed.canWrite) ||
         (cookies && !reviewed.canUseCookies) ||
         ((bearer.isNotEmpty || refreshBearer.isNotEmpty) &&
@@ -242,6 +255,7 @@ final class NativeWasmBackend
             origin: reviewed.origin,
             keepAccount: keepAccount,
             events: events,
+            sockets: sockets,
             writes: writes,
             cookies: cookies,
             bearer: bearer,
@@ -428,9 +442,40 @@ final class NativeWasmBackend
     return directory ?? await wasmSourcesDirectory();
   }
 
-  Source _mapSource(wire.WasmInstalledSource row) {
+  @override
+  Future<({Source source, Uri url})?> legacyMatch(
+    int bookId,
+    List<Source> sources,
+  ) async {
+    final session = _accessGeneration;
+    try {
+      final match = await api.wasmLegacyMatch(
+        dir: await _dir(),
+        db: await EngineDatabase().path,
+        bookId: bookId,
+      );
+      if (match == null || session != _accessGeneration) return null;
+      final selected = match.selection;
+      for (final source in sources) {
+        if (source.id == selected.sourceId &&
+            !source.adult &&
+            source.sha256 == selected.expectedSha256 &&
+            listEquals(source.effectiveOrigins, selected.expectedOrigins) &&
+            listEquals(source.coverOrigins, selected.expectedCoverOrigins)) {
+          final url = Uri.parse(match.bookUrl);
+          if (url.origin == source.base.origin) return (source: source, url: url);
+        }
+      }
+      return null;
+    } catch (error, stack) {
+      _fail(SourceOperation.catalog, error, stack);
+    }
+  }
+
+  Source _mapSource(wire.WasmInstalledSource row, [wire.WasmSourceProfile? profile]) {
     final origins = List<String>.unmodifiable(row.approvedOrigins);
     final base = Uri.parse(origins.first);
+    final feeds = profile?.listings;
     return Source(
       id: row.id,
       name: row.name,
@@ -442,12 +487,24 @@ final class NativeWasmBackend
       origins: origins,
       coverOrigins: List<String>.unmodifiable(row.coverOrigins),
       description: row.description,
+      orders: feeds == null
+          ? SourceOrder.values
+          : List<SourceOrder>.unmodifiable(
+              feeds.map((row) => SourceOrder.listing(row.id, row.label)),
+            ),
+      canBrowse: feeds == null || feeds.isNotEmpty,
+      extractor: profile?.extractor ?? false,
+      extractorOnly: profile?.extractorOnly ?? false,
+      metadataOnly: profile?.metadataOnly ?? false,
+      supportsContent: profile?.content,
+      supportsPlayback: profile?.playback,
+      supportsDiscovery: profile?.discovery,
     );
   }
 
-  InstalledSource _mapInstalled(wire.WasmInstalledSource row) =>
+  InstalledSource _mapInstalled(wire.WasmInstalledSource row, [wire.WasmSourceProfile? profile]) =>
       InstalledSource(
-        _mapSource(row),
+        _mapSource(row, profile),
         row.repositoryUrl == null ? null : Uri.tryParse(row.repositoryUrl!),
         row.enabled,
       );
@@ -459,10 +516,62 @@ final class NativeWasmBackend
   @override
   Future<List<InstalledSource>> load() async {
     try {
-      final rows = await api.wasmListSources(dir: await _dir());
-      return [for (final row in rows) _mapInstalled(row)];
+      final rows = await api.wasmListSourceProfiles(dir: await _dir());
+      return [for (final row in rows) _mapInstalled(row.source, row)];
     } catch (error, stack) {
       _fail(SourceOperation.load, error, stack);
+    }
+  }
+
+  @override
+  Future<SourceRecoverySet?> recoverySet(Source current) async {
+    try {
+      final dir = await _dir();
+      final selection = wasmSelection(current);
+      final reviewed = await api.wasmSourceRecoverySet(
+        dir: dir,
+        selection: selection,
+      );
+      if (reviewed.isEmpty) return null;
+      if (reviewed.length < 2 || reviewed.length > 32) {
+        throw const SourceFailure(
+          SourceIssue.rollbackInvalid,
+          operation: SourceOperation.rollback,
+        );
+      }
+      return (
+        members: List<SourceRecoveryMember>.unmodifiable([
+          for (final row in reviewed)
+            (
+              current: _mapInstalled(row.current),
+              previous: row.previous == null ? null : _mapInstalled(row.previous!),
+            ),
+        ]),
+        restore: ({required bool consent}) async {
+          if (!consent) {
+            throw const SourceFailure(
+              SourceIssue.cancelled,
+              operation: SourceOperation.rollback,
+            );
+          }
+          try {
+            // Return the unchanged host receipt, including detached members.
+            await api.wasmSourceRollbackSet(
+              dir: dir,
+              selection: selection,
+              reviewed: reviewed,
+              consent: consent,
+            );
+            for (final row in reviewed) {
+              onSessionChanged?.call(row.current.id);
+            }
+          } catch (error, stack) {
+            _fail(SourceOperation.rollback, error, stack);
+          }
+        },
+      );
+    } catch (error, stack) {
+      _fail(SourceOperation.rollback, error, stack);
     }
   }
 
@@ -694,6 +803,20 @@ final class NativeWasmBackend
         if (session != _accessGeneration) {
           throw const SourceFailure(SourceIssue.locked);
         }
+        if (entry.dependencyPlan.isNotEmpty) {
+          final root = await api.wasmRepositoryInstallSet(
+            dir: dir,
+            url: release.repository.toString(),
+            release: release.receipt,
+            members: [for (final item in entry.dependencyPlan) item.token],
+            approved: true,
+          );
+          for (final item in entry.dependencyPlan) {
+            if (item.action != 'reuse') onSessionChanged?.call(item.id);
+          }
+          onSessionChanged?.call(root.id);
+          return _mapSource(root);
+        }
         return _mapSource(await api.wasmRepositoryInstall(
           dir: dir,
           url: release.repository.toString(),
@@ -777,6 +900,10 @@ final class NativeWasmBackend
 
   @override
   Future<DiscoverySchema> discoverySchema(Source source) async {
+    if (!source.mayHaveDiscovery) {
+      const empty = <DiscoveryOption>[];
+      return (sections: empty, facets: empty, sorts: empty, variants: empty, editions: empty);
+    }
     try {
       final schema = await api.wasmDiscoverySchema(
         dir: await _dir(),
@@ -831,7 +958,7 @@ final class NativeWasmBackend
     String? started;
     bool cancelled() => stopped || !approved();
     Future<DiscoveryPage> run() => _withChallenge(
-      SourceOperation.browse,
+      SourceOperation.discovery,
       source.id,
       () async {
         final directory = await _dir();
@@ -854,20 +981,7 @@ final class NativeWasmBackend
             preferredEdition: filters.preferredEdition,
             cursor: request.cursor,
           ),
-        ).onError<Object>((error, stack) {
-          final issue = switch (error.toString()) {
-            'source.invalid' => SourceIssue.catalogInvalid,
-            'source.limit' => SourceIssue.catalogLimit,
-            'source.cancelled' => SourceIssue.cancelled,
-            'source.timeout' => SourceIssue.network,
-            _ => null,
-          };
-          if (issue == null) Error.throwWithStackTrace(error, stack);
-          Error.throwWithStackTrace(
-            SourceFailure(issue, operation: SourceOperation.browse, cause: error),
-            stack,
-          );
-        });
+        );
         if (cancelled()) throw const SourceFailure(SourceIssue.cancelled);
         return (
           items: List<DiscoveryItem>.unmodifiable(
@@ -901,7 +1015,7 @@ final class NativeWasmBackend
           operationId: id,
         );
       } catch (error, stack) {
-        _fail(SourceOperation.browse, error, stack);
+        _fail(SourceOperation.discovery, error, stack);
       }
     }
 
@@ -922,11 +1036,12 @@ final class NativeWasmBackend
       final db = await EngineDatabase().path;
       final selection = wasmSelection(source);
       final url = book.toString();
-      final state = await api.wasmIllustratedProgress(
+      final owner = await api.wasmIllustratedOwner(
         db: db, dir: dir, selection: selection, bookUrl: url, bookId: bookId,
       );
-      if (state == null) return null;
-      if (bookId != null && bookId != state.bookId) {
+      if (owner == null) return null;
+      final state = owner.progress;
+      if (bookId != null && (owner.media || bookId != state.bookId)) {
         throw const SourceFailure(SourceIssue.staleModule);
       }
       IllustratedPosition position(wire.IllustratedPosition row) => (
@@ -941,7 +1056,8 @@ final class NativeWasmBackend
         bookmarks: state.bookmarks.map(position).toList(growable: false),
         save: (revision, change, chapter, pageId, offset) async {
           try {
-            return await api.wasmIllustratedSave(
+            final persist = owner.media ? api.wasmSavedMediaPosition : api.wasmIllustratedSave;
+            return await persist(
               db: db,
               dir: dir,
               selection: selection,
@@ -965,11 +1081,156 @@ final class NativeWasmBackend
     }
   }
 
+  IllustratedIndex _index(wire.IllustratedIndex value) => (
+    chapters: List<IllustratedChapter>.unmodifiable(
+      value.chapters.map(_illustratedChapter),
+    ),
+    origins: List<String>.unmodifiable(value.origins),
+    token: value.token,
+  );
+
+  @override
+  Future<IllustratedIndex> illustratedIndex(Source source, Uri book) async {
+    if (!source.mayHaveContent) {
+      return (chapters: const <IllustratedChapter>[], origins: const <String>[], token: null);
+    }
+    try {
+      return _index(await api.wasmIllustratedIndex(
+        dir: await _dir(),
+        selection: wasmSelection(source),
+        bookUrl: book.toString(),
+      ));
+    } catch (error, stack) {
+      _fail(SourceOperation.catalog, error, stack);
+    }
+  }
+
+  @override
+  IllustratedRequest<IllustratedIndex> resolveIllustratedIndex(
+    Source source,
+    Uri book,
+    IllustratedIndex review, {
+    required bool Function() approved,
+  }) => _request(
+    source,
+    SourceOperation.catalog,
+    (dir, selection, operationId, current) async {
+      final token = review.token;
+      if (token == null || review.origins.isEmpty || review.chapters.isNotEmpty) {
+        throw const SourceFailure(SourceIssue.changed);
+      }
+      final session = _index(await api.wasmIllustratedResolveIndex(
+        dir: dir,
+        selection: selection,
+        bookUrl: book.toString(),
+        token: token,
+        approvedOrigins: review.origins,
+        operationId: operationId,
+        consent: true,
+      ));
+      if (session.token == null ||
+          session.token == token ||
+          session.chapters.isEmpty ||
+          !listEquals(session.origins, review.origins)) {
+        await closeIllustratedIndex(source, book, session);
+        throw const SourceFailure(SourceIssue.invalidResponse);
+      }
+      return session;
+    },
+    stop: api.wasmIllustratedCancelLookup,
+    approved: approved,
+    discard: (index) => closeIllustratedIndex(source, book, index),
+  );
+
+  @override
+  IllustratedRequest<IllustratedPlan> resolveIllustratedPlan(
+    Source source,
+    Uri book,
+    IllustratedIndex index,
+    String chapter, {
+    required bool Function() approved,
+  }) => _request(
+    source,
+    SourceOperation.read,
+    (dir, selection, operationId, current) async {
+      final token = index.token;
+      if (token == null ||
+          index.origins.isEmpty ||
+          !index.chapters.any((row) => row.key == chapter)) {
+        throw const SourceFailure(SourceIssue.changed);
+      }
+      final plan = await api.wasmIllustratedResolvePlan(
+        dir: dir,
+        selection: selection,
+        bookUrl: book.toString(),
+        token: token,
+        chapterKey: chapter,
+        approvedOrigins: index.origins,
+        operationId: operationId,
+        consent: true,
+      );
+      return _plan(plan, chapter);
+    },
+    stop: api.wasmIllustratedCancelLookup,
+    approved: approved,
+    discard: (plan) => closeIllustratedPlan(source, book, plan),
+  );
+
+  @override
+  Future<void> closeIllustratedIndex(
+    Source source,
+    Uri book,
+    IllustratedIndex index,
+  ) async {
+    final token = index.token;
+    if (token == null || index.chapters.isEmpty) return;
+    try {
+      await api.wasmIllustratedCloseIndex(
+        dir: await _dir(),
+        selection: wasmSelection(source),
+        bookUrl: book.toString(),
+        token: token,
+      );
+    } catch (error, stack) {
+      _fail(SourceOperation.catalog, error, stack);
+    }
+  }
+
+  IllustratedPlan _plan(wire.IllustratedPlan plan, String chapter) {
+    if (plan.chapter.key != chapter ||
+        plan.pages.isEmpty ||
+        plan.origins.isEmpty) {
+      throw const SourceFailure(
+        SourceIssue.invalidResponse,
+        operation: SourceOperation.read,
+      );
+    }
+    return (
+      chapter: _illustratedChapter(plan.chapter),
+      textOmitted: plan.textOmitted == true,
+      download: plan.download == null ? null : _attachmentItem(plan.download!),
+      origins: List<String>.unmodifiable(plan.origins),
+      pages: List<IllustratedPage>.unmodifiable([
+        for (final page in plan.pages)
+          (
+            id: page.id,
+            key: page.key,
+            width: page.width,
+            height: page.height,
+            alt: page.alt,
+            beforeText: List<String>.unmodifiable(page.beforeText ?? const <String>[]),
+            afterText: List<String>.unmodifiable(page.afterText ?? const <String>[]),
+          ),
+      ]),
+    );
+  }
+
   @override
   Future<List<IllustratedChapter>> illustratedChapters(
     Source source,
     Uri book,
   ) async {
+    if (!source.mayHaveContent) return const [];
     try {
       final rows = await api.wasmIllustratedCatalog(
         dir: await _dir(),
@@ -995,28 +1256,7 @@ final class NativeWasmBackend
         bookUrl: book.toString(),
         chapterKey: chapter,
       );
-      if (plan.chapter.key != chapter ||
-          plan.pages.isEmpty ||
-          plan.origins.isEmpty) {
-        throw const SourceFailure(
-          SourceIssue.invalidResponse,
-          operation: SourceOperation.read,
-        );
-      }
-      return (
-        chapter: _illustratedChapter(plan.chapter),
-        origins: List<String>.unmodifiable(plan.origins),
-        pages: List<IllustratedPage>.unmodifiable([
-          for (final page in plan.pages)
-            (
-              id: page.id,
-              key: page.key,
-              width: page.width,
-              height: page.height,
-              alt: page.alt,
-            ),
-        ]),
-      );
+      return _plan(plan, chapter);
     } catch (error, stack) {
       _fail(SourceOperation.read, error, stack);
     }
@@ -1030,28 +1270,37 @@ final class NativeWasmBackend
     String page, {
     required List<String> approvedOrigins,
     required bool Function() approved,
-  }) async {
-    try {
-      final directory = await _dir();
-      if (approvedOrigins.isEmpty || !approved()) {
-        throw const SourceFailure(
-          SourceIssue.cancelled,
-          operation: SourceOperation.read,
-        );
-      }
-      return await api.wasmIllustratedImage(
-        dir: directory,
-        selection: wasmSelection(source),
+  }) => requestIllustratedImage(
+    source, book, chapter, page,
+    approvedOrigins: approvedOrigins, approved: approved,
+  ).result;
+
+  @override
+  IllustratedRequest<Uint8List> requestIllustratedImage(
+    Source source,
+    Uri book,
+    String chapter,
+    String page, {
+    required List<String> approvedOrigins,
+    required bool Function() approved,
+  }) => _request(
+    source,
+    SourceOperation.read,
+    (directory, selection, operationId, _) => api.wasmIllustratedReadPage(
+      dir: directory,
+      selection: selection,
+      request: wire.IllustratedRead(
         bookUrl: book.toString(),
         chapterKey: chapter,
         pageId: page,
         approvedOrigins: approvedOrigins,
+        operationId: operationId,
         consent: true,
-      );
-    } catch (error, stack) {
-      _fail(SourceOperation.read, error, stack);
-    }
-  }
+      ),
+    ),
+    approved: () => approvedOrigins.isNotEmpty && approved(),
+    stop: api.wasmIllustratedCancelLookup,
+  );
 
   @override
   Future<void> closeIllustratedPlan(
@@ -1086,6 +1335,7 @@ final class NativeWasmBackend
 
   @override
   Future<List<PlaybackEpisode>> videos(Source source, Uri book) async {
+    if (!source.mayHavePlayback) return const [];
     try {
       final rows = await api.wasmSourceVideos(
         dir: await _dir(),
@@ -1152,6 +1402,10 @@ final class NativeWasmBackend
     castAllowed: choice.castAllowed,
     downloadAllowed: choice.downloadAllowed,
     subtitles: List<String>.unmodifiable(choice.subtitles),
+    subtitleDownloads: Map<int, String>.unmodifiable({
+      for (final index in choice.subtitleDownloads)
+        if (index >= 0 && index < choice.subtitles.length) index: choice.subtitles[index],
+    }),
   );
 
   @override
@@ -1287,10 +1541,28 @@ final class NativeWasmBackend
     }
   }
 
-  String _listingId(SourceOrder order) => switch (order) {
-    SourceOrder.popular => 'popular',
-    SourceOrder.latest => 'latest',
-  };
+  @override
+  Future<List<CatalogField>> filterFields(Source source) async {
+    try {
+      final fields = await api.wasmSourceFilterFields(
+        dir: await _dir(),
+        selection: wasmSelection(source),
+      );
+      return [
+        for (final field in fields)
+          if (const {'select', 'text', 'toggle'}.contains(field.kind))
+            (
+              id: field.id,
+              label: field.label,
+              kind: field.kind,
+              options: field.options,
+              defaultToggle: field.defaultToggle,
+            ),
+      ];
+    } catch (error, stack) {
+      _fail(SourceOperation.browse, error, stack);
+    }
+  }
 
   @override
   Future<List<SourceFilterChoice>> filterChoices(Source source) async {
@@ -1322,7 +1594,10 @@ final class NativeWasmBackend
       throw const SourceFailure(SourceIssue.cancelled);
     }
     final search = query.trim();
-    final listing = _listingId(order ?? SourceOrder.popular);
+    final listing = (order ?? source.orders.firstOrNull)?.id;
+    if (search.isEmpty && listing == null) {
+      throw const SourceFailure(SourceIssue.listUnavailable);
+    }
     final wire.WasmBookPage result;
     if (choices.isNotEmpty) {
       result = await api.wasmSourceFilteredBooks(
@@ -1340,7 +1615,7 @@ final class NativeWasmBackend
       result = await api.wasmSourceBookList(
         dir: dir,
         sourceId: source.id,
-        listingId: listing,
+        listingId: listing!,
         page: page,
       );
     } else {

@@ -85,10 +85,30 @@ class SourceRecovery extends StatelessWidget {
     }
   }
 
+  VoidCallback? _retry(BuildContext context) {
+    final request = retry;
+    if (request == null) return null;
+    final item = _current();
+    if (registry != null && source != null && item == null) return null;
+    return () {
+      if (!context.mounted || ModalRoute.of(context)?.isCurrent == false ||
+          SecurityScope.maybeOf(context)?.sealed == true) {
+        return;
+      }
+      if (item != null && !identical(_current(), item)) {
+        notify(context, context.l10n.sourceStaleModule);
+        return;
+      }
+      request();
+    };
+  }
+
   Widget? _action(BuildContext context) {
     final s = context.l10n;
-    if (issue == SourceIssue.expired && retry != null) {
-      return TextButton(onPressed: retry, child: Text(s.refresh));
+    if (issue == SourceIssue.expired) {
+      final refresh = _retry(context);
+      if (refresh == null) return null;
+      return TextButton(onPressed: refresh, child: Text(s.refresh));
     }
     final item = _current();
     final owner = registry;
@@ -128,6 +148,7 @@ class SourceRecovery extends StatelessWidget {
           },
         );
       case SourceIssue.incompatible:
+      case SourceIssue.staleModule:
       case SourceIssue.invalidResponse:
       case SourceIssue.catalogInvalid:
       case SourceIssue.content:
@@ -149,6 +170,18 @@ class SourceRecovery extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
+    // A stopped request is not a failed verification. Offer only an explicit
+    // restart of that request, never a replay of a multi-source search.
+    if (issue == SourceIssue.cancelled) {
+      final restart = _retry(context);
+      return restart == null
+          ? const SizedBox.shrink()
+          : TextButton.icon(
+              onPressed: restart,
+              icon: const Icon(Icons.refresh_rounded),
+              label: Text(s.tryAgain),
+            );
+    }
     final message = issue.label(s);
     final sourceName = name;
     return SourceMessage(
@@ -160,10 +193,10 @@ class SourceRecovery extends StatelessWidget {
         SourceIssue.verificationRequired ||
         SourceIssue.verification => Icons.verified_user_outlined,
         SourceIssue.network => Icons.cloud_off_outlined,
-        SourceIssue.rateLimited => Icons.schedule_rounded,
+        SourceIssue.rateLimited || SourceIssue.timeout => Icons.schedule_rounded,
         _ => Icons.info_outline_rounded,
       },
-      retry: issue.canRetry ? retry : null,
+      retry: issue.canRetry ? _retry(context) : null,
       action: _action(context),
     );
   }

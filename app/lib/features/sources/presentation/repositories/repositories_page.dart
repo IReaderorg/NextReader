@@ -263,7 +263,9 @@ class _RepositoriesPageState extends State<RepositoriesPage> {
       repoVersion: report.index.repoVersion,
       review: report.index.review,
       name: report.index.name,
-      sources: widget.registry.visibleEntries(report.index.sources),
+      sources: report.index.sources
+          .where((entry) => widget.registry.allows(entry.requiresAdultAccess))
+          .toList(growable: false),
     );
     final updates = const FindRepositoryUpdates()(
       report.pin.url,

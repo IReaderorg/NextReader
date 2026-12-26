@@ -8,6 +8,20 @@ export 'picked_file_upload.dart';
 @JS('URL.revokeObjectURL')
 external void _releaseObjectUrl(String url);
 
+Future<List<PlatformFile>> pickInputFiles(List<String> extensions) async {
+  final files = await FilePicker.pickFiles(
+    type: FileType.custom,
+    allowedExtensions: extensions,
+    // Keep handles to the picked blobs. Only open a stream for the active book.
+    // ignore: deprecated_member_use
+    webOptions: const FilePickerWebOptions(withReadStream: true),
+  );
+  for (final file in files) {
+    if (file.uri.scheme == 'blob') _releaseObjectUrl(file.uri.toString());
+  }
+  return files;
+}
+
 Future<PlatformFile?> pickInputFile(List<String>? extensions) async {
   final file = await FilePicker.pickFile(
     type: extensions == null ? FileType.any : FileType.custom,

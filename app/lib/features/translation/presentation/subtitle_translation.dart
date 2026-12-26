@@ -24,6 +24,7 @@ final class SubtitleTranslationSession {
     this._reading,
     this._changes,
     this.target,
+    this.revision,
   ) {
     _security.addListener(_privacyChanged);
     _reading.addListener(_privacyChanged);
@@ -35,6 +36,8 @@ final class SubtitleTranslationSession {
   final ReadingPreferences _reading;
   final Listenable _changes;
   final String target;
+  // The engine advances this revision for translation configuration edits.
+  final int revision;
   String? _token;
   bool _closed = false;
   VoidCallback? _cancelReview;
@@ -129,6 +132,7 @@ Future<SubtitleTranslationSession?> reviewSubtitleTranslation(
         reading,
         changes,
         server.target,
+        settings.rules.revision,
       );
       var accepted = false;
       try {

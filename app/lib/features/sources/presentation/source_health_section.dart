@@ -62,6 +62,8 @@ class _SourceHealthSectionState extends State<SourceHealthSection> {
     'source_filtered_books' => s.sourceHealthFiltered,
     'source_filters' => s.filters,
     'source_playback' => s.sourceHealthPlayback,
+    'source_resolve' => s.sourceHealthResolve,
+    'source_stream' => s.sourceHealthStream,
     'source_image' => s.sourceHealthImages,
     'source_discovery' => s.sourceHealthDiscovery,
     _ => s.unknown,

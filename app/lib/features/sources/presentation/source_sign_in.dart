@@ -278,7 +278,9 @@ class _AccountReviewState extends State<_AccountReview> with WidgetsBindingObser
     } catch (error) {
       if (!_valid || _prompt?.attempt != prompt.attempt) return;
       _issue = SourceFailure.reason(error);
-      if (_issue == SourceIssue.network || _issue == SourceIssue.rateLimited) {
+      if (_issue == SourceIssue.network ||
+          _issue == SourceIssue.timeout ||
+          _issue == SourceIssue.rateLimited) {
         _retryAt = _clock.elapsedMilliseconds + prompt.waitSeconds * 1000;
       } else {
         _clear();

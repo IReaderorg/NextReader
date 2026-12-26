@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
@@ -10,7 +11,7 @@ import '../domain/source.dart';
 import '../domain/source_diagnostics.dart';
 import '../domain/wasm_backend.dart';
 import '../source_services.dart';
-import 'shared.dart' show SourceIssueLabel, sourceAccess;
+import 'shared.dart' show SourceIssueLabel, sourceAccess, sourceRoleLabel;
 import 'source_access.dart';
 import 'source_badge.dart';
 import 'source_health_section.dart';
@@ -86,6 +87,8 @@ enum _Notice {
   unlisted,
   installed,
   restored,
+  restoredSet,
+  setUnverified,
   unavailable,
   unverified,
   recoveryFailed;
@@ -98,6 +101,8 @@ enum _Notice {
     unlisted => s.sourceReportUnlisted,
     installed => s.sourceReportInstalled,
     restored => s.sourceRollbackDone,
+    restoredSet => s.sourceRecoverySetDone,
+    setUnverified => s.sourceRecoverySetUnverified,
     unavailable => s.sourceRecoveryUnavailable,
     unverified => s.sourceRecoveryUnverified,
     recoveryFailed => s.sourceReportRecoveryFailed,
@@ -111,7 +116,7 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
   _Notice? _notice;
   SourceIssue? _sourceIssue;
   late InstalledSource _reviewed;
-  late Future<_Previous> _previous;
+  Future<_Previous>? _previous;
   bool _busy = false;
 
   String get _id => widget.item.source.id;
@@ -153,7 +158,11 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
 
   void _loadPrevious() {
     _reviewed = _item;
-    _previous = _readPrevious(_reviewed);
+    // Set recovery inspects multiple binaries. Defer that work until a
+    // reader requests a review, even for newly installed members.
+    _previous = widget.registry.repository is SourceRollbackSet
+        ? null
+        : _readPrevious(_reviewed);
   }
 
   Future<_Previous> _readPrevious(InstalledSource current) async {
@@ -165,20 +174,39 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
     }
   }
 
-  Future<void> _restore(SourceRollbackCandidate candidate) async {
+  Future<void> _restore([SourceRollbackCandidate? known]) async {
     final before = _reviewed;
+    final registry = widget.registry;
+    final snapshot = registry.entries;
+    final route = ModalRoute.of(context);
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
-    bool current() =>
+    final reading = ReadingScope.maybeOf(context);
+    final private = reading?.incognito;
+    var restricted = before.source.adult;
+    bool visible() =>
         mounted &&
-        _active &&
-        identical(security, SecurityScope.maybeOf(context)) &&
+        route?.isActive == true &&
+        identical(security, context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier) &&
+        identical(reading, context.getInheritedWidgetOfExactType<ReadingScope>()?.notifier) &&
+        reading?.incognito == private &&
         security?.sealed != true &&
-        security?.coverSession == session &&
-        identical(widget.registry.find(_id), before) &&
-        widget.registry.allows(candidate.previous.source.adult);
-    if (_busy || !current()) return;
-    final registry = widget.registry;
+        (!restricted || security?.session.adultLocked != true) &&
+        security?.coverSession == session;
+    var revoked = false;
+    bool permitted() {
+      if (!visible() || !identical(registry.entries, snapshot) ||
+          !identical(registry.find(_id), before)) {
+        revoked = true;
+      }
+      return !revoked;
+    }
+    bool current() => permitted() && route?.isCurrent == true;
+    if (_busy || !visible() || route?.isCurrent != true) return;
+    if (!permitted()) {
+      setState(() => _notice = _Notice.changed);
+      return;
+    }
     setState(() {
       _busy = true;
       _notice = null;
@@ -187,14 +215,67 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
     _Notice? notice;
     var report = _report;
     var submitted = false;
+    var closed = false;
+    var applyingSet = false;
     try {
+      final group = known == null ? await registry.recoverySet(before) : null;
+      if (group != null) restricted = group.members.any((row) => row.current.source.adult);
+      if (!mounted || !current()) {
+        notice = _Notice.changed;
+        return;
+      }
+      if (group != null) {
+        final approved = await confirmSourceRollbackSet(
+          context,
+          registry,
+          group,
+          current: permitted,
+        );
+        if (!approved || !mounted) return;
+        if (!current()) {
+          notice = _Notice.changed;
+          return;
+        }
+        submitted = true;
+        applyingSet = true;
+        await group.restore(consent: approved);
+        if (!mounted) return;
+        if (group.members.any((row) => row.current.source.id == _id && row.previous == null)) {
+          // A newly installed companion can itself be the entry point. Its
+          // review must not keep displaying a package that no longer exists.
+          closed = true;
+          if (visible() && route?.isCurrent == true) {
+            notify(context, context.l10n.sourceRecoverySetDone);
+            Navigator.pop(context);
+          } else if (route != null && route.isActive) {
+            route.navigator?.removeRoute(route);
+          }
+          return;
+        }
+        if (!visible()) return;
+        final installed = registry.entries;
+        report = await _read();
+        notice = visible() && identical(installed, registry.entries)
+            ? _Notice.restoredSet
+            : _Notice.changed;
+        return;
+      }
+      final candidate = known ?? await registry.previousVersion(before);
+      if (!mounted || !current()) {
+        notice = _Notice.changed;
+        return;
+      }
+      if (candidate == null) {
+        _sourceIssue = SourceIssue.rollbackUnavailable;
+        return;
+      }
       final approved = await confirmSourceRollback(
         context,
         before,
         candidate.previous,
       );
       if (!approved || !mounted) return;
-      if (!current()) {
+      if (!current() || !registry.allows(candidate.previous.source.adult)) {
         notice = _Notice.changed;
         return;
       }
@@ -211,13 +292,21 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
           ? _Notice.restored
           : _Notice.unverified;
     } on SourceFailure catch (failure) {
-      _sourceIssue = failure.issue;
-      if (mounted && submitted) report = await _read();
+      if (applyingSet && failure.issue == SourceIssue.rollbackUnverified) {
+        notice = _Notice.setUnverified;
+      } else {
+        _sourceIssue = failure.issue;
+      }
+      if (submitted && visible()) report = await _read();
     } catch (_) {
-      notice = _Notice.unverified;
-      if (mounted && submitted) report = await _read();
+      if (submitted) {
+        notice = applyingSet ? _Notice.setUnverified : _Notice.unverified;
+        if (visible()) report = await _read();
+      } else {
+        _sourceIssue = SourceIssue.rollbackInvalid;
+      }
     } finally {
-      if (mounted) {
+      if (mounted && !closed) {
         setState(() {
           _busy = false;
           _notice = notice;
@@ -299,7 +388,7 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
           identical(registry.find(_id), before) &&
           (entry.installable || entry.release != null) &&
           entry.adult == _item.source.adult &&
-          registry.allows(entry.adult);
+          registry.allows(entry.requiresAdultAccess);
       if (!available()) {
         notice = _Notice.unavailable;
         return;
@@ -379,6 +468,7 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
         notice == _Notice.copyFailed ||
         notice == _Notice.unlisted ||
         notice == _Notice.unavailable ||
+        notice == _Notice.setUnverified ||
         notice == _Notice.unverified ||
         notice == _Notice.recoveryFailed;
 
@@ -426,6 +516,13 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
                             fontWeight: FontWeight.w700,
                           ),
                         ),
+                        if (sourceRoleLabel(s, _item.source) case final role?)
+                          Text(
+                            role,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colors.onPrimaryContainer,
+                            ),
+                          ),
                         const SizedBox(height: Space.xs),
                         Wrap(
                           spacing: Space.sm,
@@ -577,7 +674,14 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
                   icon: const Icon(Icons.healing_rounded, size: 18),
                   label: Text(s.sourceReportRecover),
                 ),
-              if (widget.registry.repository is SourceRollback)
+              if (widget.registry.repository is SourceRollbackSet &&
+                  _reviewed.source.sha256.isNotEmpty)
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : () => _restore(),
+                  icon: const Icon(Icons.restore_rounded, size: 18),
+                  label: Text(s.sourceRecoveryReview),
+                )
+              else if (widget.registry.repository is SourceRollback)
                 FutureBuilder<_Previous>(
                   future: _previous,
                   builder: (context, snapshot) {
@@ -588,10 +692,11 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
                     final review = snapshot.data?.review;
                     if (review == null) {
                       final issue = snapshot.data?.issue;
-                      if (issue == SourceIssue.rollbackInvalid &&
-                          _sourceIssue == null) {
+                      if (issue != null && _sourceIssue == null &&
+                          (issue == SourceIssue.rollbackInvalid ||
+                              issue == SourceIssue.dependencyConflict)) {
                         return Text(
-                          s.sourceRollbackInvalid,
+                          issue.label(s),
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: colors.error,
                           ),

@@ -126,7 +126,6 @@ class ChapterTools extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
-    final hasQuery = search?.text.isNotEmpty ?? false;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final customView = view.filters.isNotEmpty ||
@@ -231,18 +230,21 @@ class ChapterTools extends StatelessWidget {
                 prefixIcon: const Icon(Icons.search_rounded),
                 hintText: strings.searchChapters,
                 hintMaxLines: 4,
-                suffixIcon: IconButton(
-                  tooltip: hasQuery ? strings.clearSearch : strings.close,
-                  icon: const Icon(Icons.close),
-                  onPressed: !active
-                      ? null
-                      : !hasQuery
-                      ? onSearch
-                      : () {
-                          search!.clear();
-                          onQuery('');
-                          searchFocus.requestFocus();
-                        },
+                suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: search!,
+                  builder: (_, value, _) => IconButton(
+                    tooltip: value.text.isEmpty ? strings.close : strings.clearSearch,
+                    icon: const Icon(Icons.close),
+                    onPressed: !active
+                        ? null
+                        : value.text.isEmpty
+                        ? onSearch
+                        : () {
+                            search!.clear();
+                            onQuery('');
+                            searchFocus.requestFocus();
+                          },
+                  ),
                 ),
               ),
             ),

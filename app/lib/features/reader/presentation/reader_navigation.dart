@@ -110,6 +110,7 @@ class ReaderTopBar extends StatelessWidget {
         .toDouble();
     final heading = Text(
       title,
+      textDirection: context.labelDirection(title),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: theme.textTheme.titleMedium?.copyWith(
@@ -248,19 +249,29 @@ class ReaderNavigationBar extends StatefulWidget {
 
 class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
   final _drag = ValueNotifier<double?>(null);
+  late final _headingIndex = ValueNotifier<int>(widget.index);
+  late Listenable _positionChanges = Listenable.merge([widget.progress, _drag]);
   bool _withinChapter = false;
 
   @override
   void didUpdateWidget(ReaderNavigationBar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.index != widget.index || oldWidget.count != widget.count) {
+    if (oldWidget.progress != widget.progress) {
+      _positionChanges = Listenable.merge([widget.progress, _drag]);
+    }
+    if (oldWidget.index != widget.index ||
+        oldWidget.count != widget.count ||
+        widget.seek == null ||
+        (oldWidget.jumpToChapter == null) != (widget.jumpToChapter == null)) {
       _drag.value = null;
+      _headingIndex.value = widget.index;
     }
   }
 
   @override
   void dispose() {
     _drag.dispose();
+    _headingIndex.dispose();
     super.dispose();
   }
 
@@ -288,9 +299,7 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
               trackHeight: 6,
             ),
             child: ListenableBuilder(
-              listenable: chapters
-                  ? _drag
-                  : Listenable.merge([widget.progress, _drag]),
+              listenable: chapters ? _drag : _positionChanges,
               builder: (_, _) => Slider(
                 key: Key(
                   chapters ? 'reader-chapter-slider' : 'reader-progress',
@@ -307,11 +316,17 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                         widget.count,
                       )
                     : labels.readerProgressPercent((candidate * 100).round()),
-                onChanged: widget.seek == null ? null : (n) => _drag.value = n,
+                onChanged: widget.seek == null
+                    ? null
+                    : (n) {
+                        _drag.value = n;
+                        if (chapters) _headingIndex.value = preview(n);
+                      },
                 onChangeEnd: widget.seek == null
                     ? null
                     : (n) {
                         _drag.value = null;
+                        _headingIndex.value = widget.index;
                         if (!chapters) {
                           widget.seek?.call(n);
                           return;
@@ -333,10 +348,10 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
       ],
     );
 
-    final heading = ValueListenableBuilder<double?>(
-      valueListenable: _drag,
-      builder: (context, drag, _) {
-        final target = drag != null && chapters ? preview(drag) : widget.index;
+    // Dragging within one chapter should only repaint the position control.
+    final heading = ValueListenableBuilder<int>(
+      valueListenable: _headingIndex,
+      builder: (context, target, _) {
         final name = widget.titleAt?.call(target) ?? widget.chapterTitle;
         final ratio = Text(
           labels.chapterRatio(target + 1, widget.count),
@@ -354,6 +369,7 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                   name.isNotEmpty
                       ? name
                       : labels.bookOrdinal(labels.formatNumber(target + 1)),
+                  textDirection: name.isEmpty ? null : context.labelDirection(name),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleSmall,
@@ -369,6 +385,7 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                         autoScroll?.stop();
                         setState(() {
                           _drag.value = null;
+                          _headingIndex.value = widget.index;
                           _withinChapter = !_withinChapter;
                         });
                       },

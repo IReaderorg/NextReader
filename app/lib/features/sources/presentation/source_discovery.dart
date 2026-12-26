@@ -89,7 +89,9 @@ class _SourceDiscoveryEntryState extends State<SourceDiscoveryEntry> {
     final registry = DownloadScope.of(context).registry;
     final Object backend = registry.repository;
     final source = widget.source;
-    if (backend is! SourceDiscovery || source.sha256.isEmpty) return null;
+    if (source.extractorOnly || backend is! SourceDiscovery || source.sha256.isEmpty) {
+      return null;
+    }
     await registry.load();
     if (!mounted || !identical(widget.source, source)) return null;
     final entry = registry.find(source.id);

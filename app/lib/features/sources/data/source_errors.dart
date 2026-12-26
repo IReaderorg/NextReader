@@ -12,7 +12,10 @@ SourceFailure sourceAdapterFailure(SourceOperation operation, Object error) {
       SourceIssue.staleModule,
     'source.invalid' when operation == SourceOperation.access =>
       SourceIssue.accessInvalid,
-    _ when error is TimeoutException => SourceIssue.network,
+    'source.selection_required' when operation == SourceOperation.inspect ||
+        operation == SourceOperation.install || operation == SourceOperation.installLocal =>
+      SourceIssue.selectionRequired,
+    _ when error is TimeoutException => SourceIssue.timeout,
     _ => _hostIssue(code) ?? _operationIssue(operation, code),
   };
   return SourceFailure(issue, operation: operation, cause: error);
@@ -29,23 +32,30 @@ SourceIssue? _hostIssue(String code) => switch (code) {
   'repository.incompatible' => SourceIssue.releaseIncompatible,
   'repository.integrity' => SourceIssue.releaseIntegrity,
   'repository.busy' => SourceIssue.repoBusy,
+  'source.cancelled' || 'source.canceled' || 'catalog.cancelled' ||
+  'media.cancelled' => SourceIssue.cancelled,
+  'source.timeout' || 'catalog.timeout' => SourceIssue.timeout,
+  'source.limit' || 'media.limit' => SourceIssue.limit,
+  'source.disabled' || 'source.not_found' => SourceIssue.disabled,
   'source.network' => SourceIssue.network,
   'source.authentication' => SourceIssue.authentication,
   'source.verification' => SourceIssue.verificationRequired,
   'source.rate_limited' => SourceIssue.rateLimited,
   'source.removed' => SourceIssue.removed,
-  'source.unavailable' => SourceIssue.contentUnavailable,
+  'source.unavailable' || 'catalog.unavailable' => SourceIssue.contentUnavailable,
   'source.subscription' => SourceIssue.subscription,
   'source.region' => SourceIssue.region,
-  'source.stale' => SourceIssue.staleModule,
-  'source.invalid_response' => SourceIssue.invalidResponse,
-  'source.expired' => SourceIssue.expired,
-  'source.unsupported' => SourceIssue.unsupportedFormat,
-  'source.permission' => SourceIssue.permissionDenied,
+  'source.stale' || 'source.outdated' ||
+  'source.selection_required' => SourceIssue.staleModule,
+  'source.invalid_response' || 'media.invalid' => SourceIssue.invalidResponse,
+  'source.expired' || 'media.expired' => SourceIssue.expired,
+  'source.unsupported' || 'media.unsupported' => SourceIssue.unsupportedFormat,
+  'source.permission' || 'media.permission' => SourceIssue.permissionDenied,
   'source.conflict' => SourceIssue.changed,
   'source.incompatible' || 'source.capabilities' => SourceIssue.incompatible,
   'source.rollback_unavailable' => SourceIssue.rollbackUnavailable,
   'source.rollback_invalid' => SourceIssue.rollbackInvalid,
+  'source.dependency_conflict' => SourceIssue.dependencyConflict,
   _ => null,
 };
 
@@ -58,8 +68,10 @@ SourceIssue _operationIssue(
       'source.metadata_mismatch' => SourceIssue.metadataMismatch,
       _ => SourceIssue.unavailable,
     },
-    SourceOperation.browse => switch (code) {
+    SourceOperation.discovery || SourceOperation.browse => switch (code) {
       'catalog.stale' => SourceIssue.changed,
+      'source.invalid' when operation == SourceOperation.discovery =>
+        SourceIssue.catalogInvalid,
       'source.invalid' => SourceIssue.listUnavailable,
       'catalog.limit' => SourceIssue.catalogLimit,
       _ => SourceIssue.unavailable,
@@ -68,12 +80,13 @@ SourceIssue _operationIssue(
       'page.permission' || 'page.unsupported' => SourceIssue.pageUnavailable,
       'catalog.limit' || 'page.limit' => SourceIssue.catalogLimit,
       'catalog.stale' || 'page.stale' || 'refresh.stale' => SourceIssue.changed,
+      'source.invalid' ||
       'catalog.invalid' ||
       'page.invalid' ||
       'refresh.invalid' => SourceIssue.catalogInvalid,
-      'refresh.storage' => SourceIssue.catalogLibrary,
+      'refresh.storage' || 'catalog.storage' => SourceIssue.catalogLibrary,
       'catalog.verification' => SourceIssue.catalogVerification,
-      'catalog.timeout' || 'page.network' => SourceIssue.network,
+      'page.network' => SourceIssue.network,
       _ => SourceIssue.unavailable,
     },
     SourceOperation.diagnostics when code == 'diagnostics.invalidSource' =>

@@ -6,13 +6,121 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/services.dart'
     show MethodChannel, MissingPluginException, PlatformException;
 
-import '../features/library/domain/library.dart' show RestoreIssue;
+import '../features/library/domain/library.dart'
+    show BatchBookImporter, Book, BookImportFailure, BookImportIssue, PickedBooks, RestoreIssue;
 import '../features/reader/domain/reader_backdrop.dart';
+import 'picked_file_upload.dart' show maxPickedDocumentBytes;
 import 'picked_file_io.dart'
     if (dart.library.js_interop) 'picked_file_web.dart';
 
+const _bookExtensions = ['txt', 'md', 'epub', 'pdf', 'cbz'];
 const _documents = MethodChannel('dev.nextreader.app/reader_photo');
 bool get _android => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+/// Keep the entire selection local to the picker. In particular, don't copy
+/// every file into the Android cache or read every browser Blob up front.
+Future<PickedBooks?> pickLibraryBooks({
+  required Future<Book> Function(String path) local,
+  required Future<Book> Function(String path, String name) staged,
+  required Future<Book> Function(String name, Uint8List data) bytes,
+  required Future<Book?> Function() single,
+}) async {
+  if (!_android) {
+    final files = await pickInputFiles(_bookExtensions);
+    if (files.isEmpty) return null;
+    if (files.length > BatchBookImporter.maxFiles) {
+      throw const BookImportFailure(BookImportIssue.countLimit, 'book.countLimit');
+    }
+    final pending = List<PlatformFile?>.of(files);
+    return (
+      count: files.length,
+      displayName: (index) => pending[index]?.name,
+      importAt: (index, current) async {
+        final file = pending[index];
+        if (file == null || !current()) return null;
+        if ((file.lengthSync() ?? 0) > maxPickedDocumentBytes) {
+          throw const BookImportFailure(BookImportIssue.fileLimit, 'book.limit');
+        }
+        return withPickedFile<Book?>(
+          file,
+          snapshot: false,
+          local: (path) async => current() ? await local(path) : null,
+          bytes: (name, data) async => current() ? await bytes(name, data) : null,
+        );
+      },
+      release: () async => pending.clear(),
+    );
+  }
+  final Map<String, Object>? batch;
+  try {
+    batch = await _documents.invokeMapMethod<String, Object>('pickBooks');
+  } on MissingPluginException {
+    // Older Android hosts still own the original, bounded single-file picker.
+    return (
+      count: 1,
+      displayName: (_) => null,
+      importAt: (_, current) async => current() ? await single() : null,
+      release: () async {},
+    );
+  } on PlatformException catch (error, stack) {
+    if (error.code != 'book.countLimit') rethrow;
+    Error.throwWithStackTrace(BookImportFailure(BookImportIssue.countLimit, error), stack);
+  }
+  if (batch == null) return null;
+  final token = batch['token'];
+  final count = batch['count'];
+  if (token is! String || token.isEmpty) throw const FormatException('book.invalid');
+  final names = <int, String>{};
+  var closed = false;
+  Future<void> release() async {
+    if (closed) return;
+    closed = true;
+    names.clear();
+    try {
+      await _documents.invokeMethod<void>('endBooks', token);
+    } on MissingPluginException {
+      // The activity also owns and releases its transient selection.
+    }
+  }
+
+  if (count is! int || count < 1 || count > BatchBookImporter.maxFiles) {
+    await release();
+    throw const FormatException('book.invalid');
+  }
+  return (
+    count: count,
+    displayName: (index) => names[index],
+    importAt: (index, current) async {
+      if (closed || !current()) return null;
+      final Map<String, String>? selection;
+      try {
+        selection = await _documents.invokeMapMethod<String, String>(
+          'stageBook', {'token': token, 'index': index},
+        );
+      } on PlatformException catch (error, stack) {
+        if (error.code != 'book.limit') rethrow;
+        Error.throwWithStackTrace(BookImportFailure(BookImportIssue.fileLimit, error), stack);
+      }
+      if (selection == null) return null;
+      final path = selection['path'];
+      if (path == null) throw const FormatException('book.invalid');
+      try {
+        final name = selection['name'];
+        if (name == null) throw const FormatException('book.invalid');
+        names[index] = name;
+        if (closed || !current()) return null;
+        return await staged(path, name);
+      } finally {
+        try {
+          await _documents.invokeMethod<void>('releaseBook', path);
+        } on MissingPluginException {
+          // Teardown owns the snapshot when the activity has gone away.
+        }
+      }
+    },
+    release: release,
+  );
+}
 
 /// Keep platform file handles here. Imports can use a path on desktop or
 /// bytes in the browser. A restore always snapshots the approved content.
@@ -20,8 +128,35 @@ Future<T?> pickLibraryDocument<T>({
   required bool backup,
   String? extension,
   required Future<T> Function(String path) local,
+  Future<T> Function(String path, String displayName)? stagedBook,
   required Future<T> Function(String name, Uint8List data) bytes,
 }) async {
+  if (_android && !backup && stagedBook != null) {
+    // Android's MIME map can omit CBZ. Let the system select a document,
+    // copy it on a bounded worker, and give Rust an app-private file handle.
+    final Map<String, String>? selected;
+    try {
+      selected = await _documents.invokeMapMethod<String, String>(
+        'pickBook', extension,
+      );
+    } on PlatformException catch (error, stack) {
+      if (error.code != 'book.limit') rethrow;
+      Error.throwWithStackTrace(BookImportFailure(BookImportIssue.fileLimit, error), stack);
+    }
+    final path = selected?['path'];
+    if (path == null) return null;
+    try {
+      final name = selected?['name'];
+      if (name == null) throw const FormatException('import.invalid');
+      return await stagedBook(path, name);
+    } finally {
+      try {
+        await _documents.invokeMethod<void>('releaseBook', path);
+      } on MissingPluginException {
+        // The activity releases any outstanding snapshot on teardown.
+      }
+    }
+  }
   if (backup && _android) {
     // The Android plugin would cache the full document before Dart can
     // enforce the size limit. Review one bounded, app-private copy instead.
@@ -47,7 +182,7 @@ Future<T?> pickLibraryDocument<T>({
     backup
         ? null
         : extension == null
-        ? const ['txt', 'md', 'epub', 'pdf']
+        ? _bookExtensions
         : [extension],
   );
   if (file == null) return null;

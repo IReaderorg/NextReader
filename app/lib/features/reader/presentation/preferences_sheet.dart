@@ -11,6 +11,7 @@ import '../domain/reader_font.dart';
 import 'reader_appearance_controls.dart';
 import 'reader_font_choice.dart';
 import 'font_browser.dart';
+import 'reader_navigation_controls.dart';
 
 /// Persistent reading choices. Chapter commands live in the reader action sheet.
 class PreferencesSheet extends StatefulWidget {
@@ -39,9 +40,116 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
   final _fontSearch = TextEditingController();
   String? _presetFamily;
   int _fontRequest = 0;
+  late bool _reduced;
+  late final List<ValueNotifier<Record>> _sections;
+
+  bool get _reduceMotion => widget.settings.readerOptions.reducedMotion ||
+      widget.settings.palette == Palette.ink;
+
+  // Keep the tab controller, open font browser and translation editor intact
+  // when a change only affects a different page.
+  Record _selection(int tab) {
+    final settings = widget.settings;
+    final options = settings.readerOptions;
+    final fonts = settings.fonts;
+    final type = (settings.serif, fonts?.busy, fonts?.selected, fonts?.active);
+    return switch (tab) {
+      0 => (
+        type,
+        settings.size,
+        settings.leading,
+        settings.appTypeface,
+        settings.palette,
+        options,
+      ),
+      1 => (
+        (
+          settings.autoSaveTranslations,
+          settings.applyGlossaryToTranslations,
+          widget.isTranslationVisible?.call() ?? settings.showTranslatedContent,
+          settings.bilingualMode,
+          settings.bilingualLayout,
+          settings.autoTranslateNext,
+          settings.queueNextTranslation,
+          settings.readTranslatedAloud,
+        ),
+        (
+          settings.palette,
+          options.immersiveMode,
+          options.bionic,
+          options.selectable,
+          options.paragraphTranslation,
+          options.showReadingTime,
+          options.reducedMotion,
+          settings.showPageNumber,
+          settings.showCurrentTime,
+          settings.keepScreenOn,
+          settings.preloadNextChapter,
+          settings.preloadOnWifi,
+        ),
+      ),
+      2 => (
+        settings.palette,
+        settings.pluginThemeKey,
+        options.paper,
+        options.ink,
+        options.textShadow,
+        options.brightness,
+        options.customBrightness,
+        settings.backdrop?.access,
+      ),
+      _ => (type, _fontRequest),
+    };
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _reduced = _reduceMotion;
+    _sections = List.generate(
+      _pages,
+      (tab) => ValueNotifier<Record>(_selection(tab)),
+    );
+    widget.settings.addListener(_changed);
+  }
+
+  @override
+  void didUpdateWidget(PreferencesSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.settings == widget.settings) return;
+    oldWidget.settings.removeListener(_changed);
+    widget.settings.addListener(_changed);
+    _presetFamily = null;
+    _fontRequest++;
+    _fontSearch.clear();
+    _reduced = _reduceMotion;
+    _changed();
+  }
+
+  void _changed() {
+    if (!mounted) return;
+    for (var tab = 0; tab < _pages; tab++) {
+      _sections[tab].value = _selection(tab);
+    }
+    final reduced = _reduceMotion;
+    if (_reduced != reduced) setState(() => _reduced = reduced);
+  }
+
+  void _openFonts(BuildContext context, String? family) {
+    if (family != null || _presetFamily != null) {
+      _presetFamily = family;
+      _fontRequest++;
+      _sections[3].value = _selection(3);
+    }
+    DefaultTabController.of(context).animateTo(3);
+  }
 
   @override
   void dispose() {
+    widget.settings.removeListener(_changed);
+    for (final section in _sections) {
+      section.dispose();
+    }
     _fontSearch.dispose();
     super.dispose();
   }
@@ -89,6 +197,15 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         : ReaderPreset.all;
     final selectedPreset = presets.where(settings.matchesPreset).firstOrNull;
     final family = selectedPreset?.fontName;
+    final fonts = settings.fonts;
+    final suggested = family != serifReaderFamily &&
+            family != sansReaderFamily &&
+            fonts?.catalog != null &&
+            fonts?.active == null
+        ? family
+        : null;
+    final active = fonts?.active?.name ??
+        (settings.serif ? serifReaderFamily : sansReaderFamily);
     return [
       Text(
         strings.readerPresets,
@@ -105,7 +222,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
           separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
           itemBuilder: (context, i) {
             final preset = presets[i];
-            final selected = settings.matchesPreset(preset);
+            final selected = identical(preset, selectedPreset);
             final (name, description) = switch (preset.id) {
               ReaderPresetId.standard => (
                 strings.readerPresetDefault,
@@ -220,32 +337,82 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         Text(strings.readerPresetFontKept, style: theme.textTheme.bodySmall),
         const SizedBox(height: Space.sm),
       ],
-      if (family != null &&
-          family != serifReaderFamily &&
-          family != sansReaderFamily &&
-          settings.fonts?.catalog != null &&
-          settings.fonts?.active == null)
-        ListTile(
-          key: const Key('reader-preset-font'),
+      ReaderTypeControls(
+        serif: settings.serif,
+        size: settings.size,
+        leading: settings.leading,
+        prose: settings.prose,
+        onChanged: settings.update,
+        options: settings.readerOptions,
+        saveOptions: settings.saveReaderOptions,
+        fontPicker: ListTile(
+          key: Key(suggested != null ? 'reader-preset-font' : 'reader-font-choice'),
           contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.font_download_outlined),
-          title: Text(strings.presetFont(family)),
-          subtitle: Text(strings.presetFontHint),
+          leading: Icon(suggested != null
+              ? Icons.font_download_outlined
+              : Icons.text_fields_rounded),
+          title: Text(suggested == null ? strings.font : strings.presetFont(suggested)),
+          subtitle: suggested != null
+              ? Text(strings.presetFontHint)
+              : Text(
+                  active,
+                  textDirection: context.labelDirection(active),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
           trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: () {
-            setState(() {
-              _presetFamily = family;
-              _fontRequest++;
-            });
-            DefaultTabController.of(context).animateTo(3);
-          },
+          onTap: () => _openFonts(context, suggested),
         ),
-      settings.typeControls,
+      ),
       if (widget.navigation != null) ...[
         const SizedBox(height: Space.sm),
         ...widget.navigation!(context, settings),
       ],
     ];
+  }
+
+  Widget _bilingualChoices(BuildContext context) {
+    final settings = widget.settings;
+    final strings = context.l10n;
+    final choices = {
+      BilingualLayout.interleaved: strings.optionsBilingualInterleaved,
+      BilingualLayout.sideBySide: strings.optionsBilingualSideBySide,
+    };
+    void choose(BilingualLayout layout) {
+      if (settings.bilingualLayout == layout) return;
+      savePreference(context, () => settings.update(bilingualLayout: layout));
+    }
+
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        const key = Key('reader-bilingual-layout');
+        final size = MediaQuery.textScalerOf(context).scale(14);
+        if (bounds.maxWidth < 22 * size ||
+            choices.values.any((label) => label.length > 16)) {
+          return Wrap(
+            key: key,
+            spacing: Space.sm,
+            children: [
+              for (final choice in choices.entries)
+                ChoiceChip(
+                  label: Text(choice.value),
+                  selected: settings.bilingualLayout == choice.key,
+                  onSelected: (_) => choose(choice.key),
+                ),
+            ],
+          );
+        }
+        return SegmentedButton<BilingualLayout>(
+          key: key,
+          segments: [
+            for (final choice in choices.entries)
+              ButtonSegment(value: choice.key, label: Text(choice.value)),
+          ],
+          selected: {settings.bilingualLayout},
+          onSelectionChanged: (selection) => choose(selection.first),
+        );
+      },
+    );
   }
 
   List<Widget> _generalTab(BuildContext context) {
@@ -305,30 +472,16 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         title: Text(strings.bilingualMode),
         subtitle: Text(strings.translationBilingualHint),
         value: settings.bilingualMode,
-        onChanged: (v) => settings.update(bilingualMode: v),
+        onChanged: (v) => savePreference(
+          context,
+          () => settings.update(bilingualMode: v),
+        ),
       ),
       if (settings.bilingualMode) ...[
         const SizedBox(height: Space.xs),
         Text(strings.optionsBilingualLayout, style: theme.textTheme.labelLarge),
         const SizedBox(height: Space.xs),
-        SegmentedButton<BilingualLayout>(
-          key: const Key('reader-bilingual-layout'),
-          segments: [
-            ButtonSegment(
-              value: BilingualLayout.interleaved,
-              label: Text(strings.optionsBilingualInterleaved),
-            ),
-            ButtonSegment(
-              value: BilingualLayout.sideBySide,
-              label: Text(strings.optionsBilingualSideBySide),
-            ),
-          ],
-          selected: {settings.bilingualLayout},
-          onSelectionChanged: (selection) => savePreference(
-            context,
-            () => settings.update(bilingualLayout: selection.first),
-          ),
-        ),
+        _bilingualChoices(context),
         const SizedBox(height: Space.sm),
       ],
       SwitchListTile.adaptive(
@@ -336,7 +489,10 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         title: Text(strings.translationAutoNext),
         subtitle: Text(strings.translationAutoNextHint),
         value: settings.autoTranslateNext,
-        onChanged: (v) => settings.update(autoTranslateNext: v),
+        onChanged: (v) => savePreference(
+          context,
+          () => settings.update(autoTranslateNext: v),
+        ),
       ),
       SwitchListTile.adaptive(
         key: const Key('reader-queue-following'),
@@ -398,6 +554,8 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         ),
       ),
       const SizedBox(height: Space.xs),
+      if (widget.navigation != null)
+        ...ReaderNavigationControls.displayOptions(context, settings),
       ...settings.displayControls(context, padding: EdgeInsets.zero),
     ];
   }
@@ -436,9 +594,10 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
     ];
     void search(String value) {
       final next = value.trim().toLowerCase();
-      if (builtins.any(
-        (f) => matches(f.family, next) != matches(f.family, query),
-      )) {
+      if (query.isEmpty != next.isEmpty ||
+          builtins.any(
+            (f) => matches(f.family, next) != matches(f.family, query),
+          )) {
         refresh(() {});
       }
     }
@@ -449,6 +608,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
     Future<void> select(String family, bool serif) async {
       if (fonts?.busy ?? false) return;
       final face = fonts?.selected;
+      if (face == null && settings.serif == serif) return;
       if (fonts != null && face != null && face.saved) {
         try {
           await fonts.remove();
@@ -465,7 +625,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         );
         if (!removed || fonts.selected != null) return;
       }
-      if (!context.mounted) return;
+      if (!context.mounted || !identical(widget.settings, settings)) return;
       await savePreference(context, () => settings.update(serif: serif));
     }
 
@@ -476,6 +636,13 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         decoration: InputDecoration(
           prefixIcon: const Icon(Icons.search_rounded),
           hintText: context.l10n.readerFontHint,
+          suffixIcon: query.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: context.l10n.clearSearch,
+                  onPressed: () => refresh(_fontSearch.clear),
+                  icon: const Icon(Icons.close_rounded),
+                ),
           isDense: true,
         ),
         onChanged: search,
@@ -501,6 +668,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         ],
       ),
       const SizedBox(height: Space.sm),
+      if (filteredBuiltins.isEmpty) Text(context.l10n.noMatchesFound),
       for (final font in filteredBuiltins)
         Padding(
           padding: const EdgeInsets.only(bottom: 6),
@@ -535,7 +703,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
             ),
           ),
         ),
-      if (fonts != null) ...[
+      if (fonts != null && fonts.catalog == null) ...[
         const Divider(height: 24),
         ReaderFontChoice(fonts: fonts),
       ],
@@ -570,41 +738,38 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.settings,
-    builder: (context, _) {
-      final reduced =
-          widget.settings.readerOptions.reducedMotion ||
-          widget.settings.palette == Palette.ink ||
-          MediaQuery.disableAnimationsOf(context);
-      return DefaultTabController(
-        length: _pages,
-        animationDuration: reduced
-            ? Duration.zero
-            : const Duration(milliseconds: 140),
-        child: Column(
-          children: [
-            Row(
+  Widget build(BuildContext context) {
+    final reduced = _reduced || MediaQuery.disableAnimationsOf(context);
+    return DefaultTabController(
+      length: _pages,
+      animationDuration: reduced
+          ? Duration.zero
+          : const Duration(milliseconds: 140),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(child: Builder(builder: _tabBar)),
+              const CloseButton(),
+            ],
+          ),
+          Expanded(
+            child: TabBarView(
+              physics: reduced ? const NeverScrollableScrollPhysics() : null,
               children: [
-                Expanded(child: Builder(builder: _tabBar)),
-                const CloseButton(),
-              ],
-            ),
-            Expanded(
-              child: TabBarView(
-                physics: reduced ? const NeverScrollableScrollPhysics() : null,
-                children: [
-                  for (var tab = 0; tab < _pages; tab++)
-                    StatefulBuilder(
+                for (var tab = 0; tab < _pages; tab++)
+                  ListenableBuilder(
+                    listenable: _sections[tab],
+                    builder: (context, _) => StatefulBuilder(
                       builder: (context, refresh) =>
                           _page(context, tab, refresh),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
-          ],
-        ),
-      );
-    },
-  );
+          ),
+        ],
+      ),
+    );
+  }
 }

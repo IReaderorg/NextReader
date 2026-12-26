@@ -5,7 +5,20 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../domain/library.dart';
 
-/// Shows a structured summary for a newly imported local book (EPUB, TXT,
+String importFailureMessage(AppStrings s, Object error, {bool online = false}) {
+  if (error is BookImportFailure) return importIssueMessage(s, error.issue);
+  return online ? s.opdsImportFailed : s.appHomeImportFailed;
+}
+
+String importIssueMessage(AppStrings s, BookImportIssue issue) => switch (issue) {
+  BookImportIssue.damagedComic => s.appHomeComicInvalid,
+  BookImportIssue.comicLimit => s.appHomeComicLimit,
+  BookImportIssue.unsupportedComic => s.appHomeComicFormat,
+  BookImportIssue.fileLimit => s.appHomeBookLimit,
+  BookImportIssue.countLimit => s.appHomeImportCountLimit,
+};
+
+/// Shows a structured summary for a newly imported local book (EPUB, CBZ, TXT,
 /// Markdown, or text-based PDF).
 Future<void> showImportSummaryDialog(
   BuildContext context, {

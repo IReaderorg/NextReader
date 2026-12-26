@@ -60,7 +60,9 @@ class NativeLibrary
         _NativeStorage
     implements
         LinkedLibrary,
+        BatchBookImporter,
         HistorySelectionRepository,
+        ActivityWindowRepository,
         CoverAccentReader,
         RefreshDownloads,
         BulkRefreshLibrary,
@@ -223,6 +225,66 @@ class NativeLibrary
     lastUpdated: value.shelf?.lastUpdated ?? 0,
   );
 
+  wire.ActivityQuery _activityQuery(
+    bool history,
+    int offset,
+    int limit,
+    ActivityFilter filter,
+  ) {
+    final trimmed = filter.search?.trim();
+    return wire.ActivityQuery(
+      history: history,
+      offset: offset,
+      limit: limit,
+      scope: switch (filter.kind) {
+        ActivityFilterKind.all => wire.ActivityScope.all,
+        ActivityFilterKind.uncategorized => wire.ActivityScope.uncategorized,
+        ActivityFilterKind.category => wire.ActivityScope.category,
+      },
+      categoryId: filter.categoryId,
+      search: (trimmed == null || trimmed.isEmpty) ? null : trimmed,
+      groupByNovel: filter.groupByNovel ? true : null,
+      since: filter.since,
+      until: filter.until,
+    );
+  }
+
+  ChapterActivity _event(wire.Activity row) => (
+    bookId: row.bookId,
+    index: row.index,
+    title: row.title,
+    time: row.time,
+    available: row.available,
+    wasRead: row.wasRead,
+  );
+
+  @override
+  Future<ActivityWindow> activityWindow({
+    required bool history,
+    required int offset,
+    required int limit,
+    required ActivityFilter filter,
+  }) async {
+    final page = await api.libraryActivityWindow(
+      db: await _db,
+      query: _activityQuery(history, offset, limit, filter),
+    );
+    return (
+      events: page.events.map(_event).toList(growable: false),
+      updates: [
+        for (final item in page.updates)
+          (
+            bookId: item.bookId,
+            index: item.index,
+            revision: item.revision,
+            bookmarked: item.bookmarked,
+          ),
+      ],
+      books: page.books.map(_book).toList(growable: false),
+      hasNextPage: page.hasNextPage,
+    );
+  }
+
   @override
   Future<List<ChapterActivity>> activity({
     required bool history,
@@ -231,7 +293,6 @@ class NativeLibrary
     ActivityFilter filter = const ActivityFilter.all(),
   }) async {
     final db = await _db;
-    final trimmed = filter.search?.trim();
     final rows = filter.isDefault
         ? await api.libraryActivity(
             db: db,
@@ -241,34 +302,42 @@ class NativeLibrary
           )
         : await api.libraryActivityQuery(
             db: db,
-            query: wire.ActivityQuery(
-              history: history,
-              offset: offset,
-              limit: limit,
-              scope: switch (filter.kind) {
-                ActivityFilterKind.all => wire.ActivityScope.all,
-                ActivityFilterKind.uncategorized =>
-                  wire.ActivityScope.uncategorized,
-                ActivityFilterKind.category => wire.ActivityScope.category,
-              },
-              categoryId: filter.categoryId,
-              search: (trimmed == null || trimmed.isEmpty) ? null : trimmed,
-              groupByNovel: filter.groupByNovel ? true : null,
-              since: filter.since,
-              until: filter.until,
-            ),
+            query: _activityQuery(history, offset, limit, filter),
           );
-    return [
-      for (final row in rows)
-        (
-          bookId: row.bookId,
-          index: row.index,
-          title: row.title,
-          time: row.time,
-          available: row.available,
-          wasRead: row.wasRead,
+    return rows.map(_event).toList(growable: false);
+  }
+
+  @override
+  Future<ActivityClearPreview> previewActivityClear({required bool history}) async {
+    try {
+      final result = await api.previewActivityClear(db: await _db, history: history);
+      if (result.history != history) throw ActivityClearIssue.stale;
+      return (history: history, count: result.count, revision: result.revision);
+    } catch (error, stack) {
+      if (error.toString() == 'activity.upgrade') {
+        Error.throwWithStackTrace(ActivityClearIssue.upgrade, stack);
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> clearActivityReviewed(ActivityClearPreview preview) async {
+    try {
+      await api.clearActivityReviewed(
+        db: await _db,
+        preview: wire.ActivityClearPreview(
+          history: preview.history,
+          count: preview.count,
+          revision: preview.revision,
         ),
-    ];
+      );
+    } catch (error, stack) {
+      if (error.toString() == 'activity.stale') {
+        Error.throwWithStackTrace(ActivityClearIssue.stale, stack);
+      }
+      rethrow;
+    }
   }
 
   @override
@@ -277,6 +346,35 @@ class NativeLibrary
   @override
   Future<void> removeHistoryEntry(int id, int index) async =>
       api.removeHistoryEntry(db: await _db, id: id, index: index);
+  @override
+  Future<void> changeReviewedUpdates(
+    List<ReviewedUpdate> entries, {
+    bool? read,
+    bool? bookmarked,
+  }) async {
+    try {
+      await api.changeReviewedUpdates(
+        db: await _db,
+        entries: [
+          for (final entry in entries)
+            wire.ReviewedUpdate(
+              bookId: entry.bookId,
+              index: entry.index,
+              revision: entry.revision,
+              bookmarked: entry.bookmarked,
+            ),
+        ],
+        read: read,
+        bookmarked: bookmarked,
+      );
+    } catch (error, stack) {
+      if (error.toString() == 'updates.stale') {
+        Error.throwWithStackTrace(UpdateSelectionIssue.stale, stack);
+      }
+      rethrow;
+    }
+  }
+
   @override
   Future<void> removeHistorySelected(
     List<ChapterActivity> entries, {
@@ -323,24 +421,54 @@ class NativeLibrary
     );
   }
 
+  Future<T> _importing<T>(Future<T> Function() request) async {
+    try {
+      return await request();
+    } catch (error, stack) {
+      final issue = switch (error.toString()) {
+        'import.cbzInvalid' => BookImportIssue.damagedComic,
+        'import.cbzLimit' => BookImportIssue.comicLimit,
+        'import.cbzUnsupported' => BookImportIssue.unsupportedComic,
+        'transfer.limit' => BookImportIssue.fileLimit,
+        _ => null,
+      };
+      if (issue == null) rethrow;
+      Error.throwWithStackTrace(BookImportFailure(issue, error), stack);
+    }
+  }
+
   @override
-  Future<Book> importOpds(OpdsEntry entry) async => _book(
+  Future<Book> importOpds(OpdsEntry entry) => _importing(() async => _book(
     await api.importOpds(
       db: await _db,
       url: entry.url,
       format: entry.format,
       title: entry.title,
     ),
+  ));
+
+  Future<Book> _importStaged(String path, String name) => _importing(() async =>
+      _book(await api.importNamedFile(db: await _db, path: path, name: name)));
+
+  Future<Book> _importBytes(String name, Uint8List data) => _importing(() async =>
+      _book(await api.importUpload(db: await _db, name: name, bytes: data)));
+
+  @override
+  Future<PickedBooks?> pickBooks() => pickLibraryBooks(
+    local: (path) => _importing(() => importPath(path)),
+    staged: _importStaged,
+    bytes: _importBytes,
+    single: () => importBook(),
   );
 
   @override
-  Future<Book?> importBook({String? extension}) => pickLibraryDocument<Book>(
+  Future<Book?> importBook({String? extension}) => _importing(() => pickLibraryDocument<Book>(
     backup: false,
     extension: extension,
     local: importPath,
-    bytes: (name, data) async =>
-        _book(await api.importUpload(db: await _db, name: name, bytes: data)),
-  );
+    stagedBook: _importStaged,
+    bytes: _importBytes,
+  ));
 
   Future<Book> importPath(String file) async =>
       _book(await api.importFile(db: await _db, path: file));

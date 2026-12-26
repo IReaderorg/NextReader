@@ -21,6 +21,8 @@ typedef SourceRequestAccess = ({
   bool canUseToken,
   SourceAccountInfo? account,
   bool canReadEvents,
+  bool canReadSockets,
+  bool sockets,
   bool events,
   bool writes,
   bool cookies,
@@ -34,6 +36,8 @@ bool sameSourceRequest(SourceRequestAccess a, SourceRequestAccess b) =>
     a.canUseCookies == b.canUseCookies &&
     a.canUseToken == b.canUseToken &&
     a.canReadEvents == b.canReadEvents &&
+    a.canReadSockets == b.canReadSockets &&
+    a.sockets == b.sockets &&
     a.account?.review == b.account?.review &&
     a.account?.connected == b.account?.connected &&
     a.account?.canRenew == b.account?.canRenew &&
@@ -48,6 +52,7 @@ abstract interface class SourceRequestControls implements SourceSessionControls 
     Source source, {
     required SourceRequestAccess reviewed,
     required bool events,
+    required bool sockets,
     required bool writes,
     required bool cookies,
     required String bearer,

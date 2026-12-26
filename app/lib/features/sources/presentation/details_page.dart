@@ -23,6 +23,7 @@ import '../domain/source.dart';
 import '../domain/use_cases.dart';
 import 'browse_page.dart';
 import 'catalog_cover.dart';
+import 'saved_media.dart';
 import 'shared.dart';
 import 'source_attachments.dart';
 import 'source_comparison_page.dart';
@@ -38,10 +39,12 @@ class DetailsPage extends StatefulWidget {
     this.onMembership,
     this.fromSearch = false,
     this.chapterUrl,
+    this.initialVisit,
   });
   final BookMatch match;
   final bool fromSearch;
   final Uri? chapterUrl;
+  final CatalogVisit? initialVisit;
   final SaveSelection onSave;
   final ValueChanged<bool>? onMembership;
   @override
@@ -67,6 +70,7 @@ class _DetailsPageState extends State<DetailsPage> {
   @override
   void initState() {
     super.initState();
+    if (widget.initialVisit case final visit?) _catalog = Future.value(visit);
     catalogSession.addListener(_permissionChanged);
   }
 
@@ -289,6 +293,24 @@ class _DetailsPageState extends State<DetailsPage> {
     _content,
   );
 
+  Future<void> _searchTitle(String title) => _afterBrowse(
+    showSourceSearch(
+      context,
+      registry: DownloadScope.of(context).registry,
+      onSave: widget.onSave,
+      initialQuery: title,
+    ),
+  );
+
+  Widget _saveMedia(_Snapshot view) => SavedMediaAction(
+    match: widget.match,
+    visit: view.visit,
+    fromSearch: widget.fromSearch,
+    busy: _busy,
+    onSearch: () => _searchTitle(widget.match.book.title),
+    onMembership: widget.onMembership,
+  );
+
   Widget _content(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(widget.match.source.name)),
     body: SourceBody(
@@ -304,10 +326,17 @@ class _DetailsPageState extends State<DetailsPage> {
           final error = snapshot.error ?? view?.failure;
           if (error != null) {
             return ListView(
+              padding: Space.sheet,
               children: [
+                Text(
+                  widget.match.book.title,
+                  style: Theme.of(context).textTheme.titleLarge,
+                  textDirection: context.labelDirection(widget.match.book.title),
+                ),
                 SourceVideoAction.forSource(match: widget.match),
                 SourceIllustratedAction.forSource(match: widget.match),
                 SourceAttachmentAction.forSource(match: widget.match),
+                if (view != null && view.link == null) _saveMedia(view),
                 SourceDiscoveryEntry(
                   source: widget.match.source,
                   book: widget.match.book,
@@ -383,14 +412,7 @@ class _DetailsPageState extends State<DetailsPage> {
                                 book.title,
                       onSearch: _busy || _selecting
                           ? null
-                          : () => _afterBrowse(
-                              showSourceSearch(
-                                context,
-                                registry: DownloadScope.of(context).registry,
-                                onSave: widget.onSave,
-                                initialQuery: book.title,
-                              ),
-                            ),
+                          : () => _searchTitle(book.title),
                       author: book.author,
                       source: widget.match.source.name,
                       publicationStatus: detail.publicationStatus,
@@ -434,7 +456,9 @@ class _DetailsPageState extends State<DetailsPage> {
                     Row(
                       children: [
                         Expanded(
-                          child: FilledButton.tonalIcon(
+                          child: chapters.isEmpty && link == null
+                              ? _saveMedia(view)
+                              : FilledButton.tonalIcon(
                             icon: Icon(
                               requireSearch
                                   ? Icons.search_rounded
@@ -449,19 +473,9 @@ class _DetailsPageState extends State<DetailsPage> {
                                   ? s.addToLibrary
                                   : s.catalogOpenLibrary,
                             ),
-                            onPressed:
-                                _busy || (chapters.isEmpty && link == null)
-                                ? null
+                            onPressed: _busy ? null
                                 : requireSearch
-                                ? () => _afterBrowse(
-                                    showSourceSearch(
-                                      context,
-                                      registry: DownloadScope.of(context)
-                                          .registry,
-                                      onSave: widget.onSave,
-                                      initialQuery: book.title,
-                                    ),
-                                  )
+                                ? () => _searchTitle(book.title)
                                 : () => _act(
                                     view,
                                     save: link == null ? const [] : null,
@@ -551,7 +565,7 @@ class _DetailsPageState extends State<DetailsPage> {
                           label: Text(s.catalogRelated),
                         ),
                       ),
-                    Wrap(
+                    if (chapters.isNotEmpty) Wrap(
                       alignment: WrapAlignment.spaceBetween,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
@@ -576,7 +590,7 @@ class _DetailsPageState extends State<DetailsPage> {
                         ),
                       ],
                     ),
-                    const Divider(),
+                    if (chapters.isNotEmpty) const Divider(),
                   ],
                 );
               }
@@ -598,7 +612,7 @@ class _DetailsPageState extends State<DetailsPage> {
             },
           ),
         ),
-        Padding(
+        if (chapters.isNotEmpty) Padding(
           padding: const EdgeInsets.fromLTRB(
             Space.page,
             Space.xs,

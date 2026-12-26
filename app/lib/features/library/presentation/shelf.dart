@@ -18,6 +18,7 @@ import '../../downloads/domain/downloads.dart';
 import '../../downloads/domain/source_library.dart';
 import '../../downloads/download_actions.dart';
 import '../../security/security_controller.dart';
+import '../../sources/presentation/saved_media.dart';
 import 'book_cover.dart';
 import 'book_viewport.dart';
 import 'chapter_actions/chapter_bar.dart';
@@ -32,6 +33,7 @@ import 'shelf_tile.dart';
 
 enum _Action {
   archive,
+  savedMedia,
   updateLibrary,
   updateVisible,
   updateCategory,
@@ -41,6 +43,96 @@ enum _Action {
   random,
   sync,
   refresh,
+}
+
+/// Owned by one home route. Keep only the last ordinary shelf, never a
+/// search, archive, selection or controller from a departed tab.
+final class ShelfReturnCache with WidgetsBindingObserver {
+  ShelfWindow? _window;
+  LibraryRepository? _library;
+  ReadingPreferences? _settings;
+  SecurityController? _security;
+  int? _session, _artRevision;
+  String? _view;
+  int _revision = 0;
+  int _epoch = 0;
+  Timer? _expiry;
+  bool _disposed = false;
+
+  void _remember(
+    LibraryShelf shelf,
+    ShelfPages pages,
+    SecurityController? security,
+  ) {
+    clear();
+    final snapshot = pages.snapshot;
+    if (_disposed ||
+        shelf.settings.incognito ||
+        security?.sealed == true ||
+        snapshot.ids.isEmpty ||
+        snapshot.ids.length > 32768 ||
+        snapshot.tabs.length > 256 ||
+        snapshot.items.length > ShelfPages.size) {
+      return;
+    }
+    _library = shelf.library;
+    _revision = shelf.revision;
+    _settings = shelf.settings;
+    _view = shelf.settings.shelfView;
+    _security = security;
+    _session = security?.coverSession;
+    _artRevision = security?.artRevision;
+    _window = pages.freeze();
+    security?.addListener(_invalidate);
+    shelf.settings.addListener(_invalidate);
+    WidgetsBinding.instance.addObserver(this);
+    _expiry = Timer(const Duration(seconds: 45), clear);
+  }
+
+  void _invalidate() {
+    if (_security?.sealed == true ||
+        _security?.coverSession != _session ||
+        _security?.artRevision != _artRevision ||
+        _settings?.incognito == true ||
+        _settings?.shelfView != _view) {
+      clear();
+    }
+  }
+
+  ShelfWindow? _preview(LibraryShelf shelf, SecurityController? security) {
+    if (_window == null ||
+        !identical(shelf.library, _library) ||
+        !identical(shelf.settings, _settings) ||
+        !identical(security, _security) ||
+        shelf.revision != _revision) {
+      return null;
+    }
+    _invalidate();
+    return _window;
+  }
+
+  @override
+  void didHaveMemoryPressure() => clear();
+
+  void clear() {
+    _epoch++;
+    if (_window == null) return;
+    _expiry?.cancel();
+    _expiry = null;
+    WidgetsBinding.instance.removeObserver(this);
+    _security?.removeListener(_invalidate);
+    _settings?.removeListener(_invalidate);
+    _window = null;
+    _library = null;
+    _security = null;
+    _settings = null;
+    _view = null;
+  }
+
+  void dispose() {
+    _disposed = true;
+    clear();
+  }
 }
 
 class LibraryShelf extends StatefulWidget {
@@ -58,7 +150,9 @@ class LibraryShelf extends StatefulWidget {
     this.onOpds,
     this.onChanged,
     this.onSelectionChanged,
+    this.returnCache,
   });
+  final ShelfReturnCache? returnCache;
   final LibraryRepository library;
   final int revision;
   final ReadingPreferences settings;
@@ -81,6 +175,7 @@ class LibraryShelfState extends State<LibraryShelf> {
 
   void _archive(bool open) {
     if (busy || selection.active) return;
+    _searchText.clear();
     setState(() {
       _query = null;
       _archiveOpen = open;
@@ -89,14 +184,22 @@ class LibraryShelfState extends State<LibraryShelf> {
   }
 
   bool get searching => _query != null;
+  bool get handlesBack => _archiveOpen || searching || selection.active || busy;
+  final _searchText = TextEditingController();
+  final _searchFocus = FocusNode();
+  final _searchPreview = ShelfReturnCache();
+  int _shownSearch = 0;
+  bool _searchRunning = false;
+  (int, bool)? _nextSearch;
   late String _savedView = widget.settings.shelfView;
   late ShelfView view = ShelfView.decode(_savedView);
   final selection = ShelfSelection();
   final _searchScroll = ScrollController(keepScrollOffset: false);
-  final _pageArrived = ValueNotifier(0);
   List<int> scope = const [];
   List<ShelfTab> _tabs = const [];
   ShelfPages? _pages;
+  SecurityController? _security;
+  int? _cacheEpoch;
   Timer? _debounce;
   int _request = 0;
   bool _failed = false;
@@ -112,6 +215,12 @@ class LibraryShelfState extends State<LibraryShelf> {
   void initState() {
     super.initState();
     _reload();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _security = SecurityScope.maybeOf(context);
   }
 
   @override
@@ -132,30 +241,96 @@ class LibraryShelfState extends State<LibraryShelf> {
   @override
   void dispose() {
     _debounce?.cancel();
+    final cache = widget.returnCache;
+    final pages = _pages;
+    if (cache != null &&
+        cache._epoch == _cacheEpoch &&
+        pages != null &&
+        !_archived &&
+        !searching &&
+        !busy &&
+        !selection.active &&
+        _savedView == widget.settings.shelfView) {
+      cache._remember(widget, pages, _security);
+    }
     _pages?.dispose();
-    _pageArrived.dispose();
     _searchScroll.dispose();
+    _searchPreview.dispose();
+    _searchText.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
+  void openSearch() {
+    if (busy || selection.active) return;
+    if (!searching) {
+      _search('');
+    } else {
+      _searchFocus.requestFocus();
+      _searchText.selection = TextSelection(baseOffset: 0, extentOffset: _searchText.text.length);
+    }
+  }
+
   void _search(String? query) {
+    if (query == _query) return;
+    final keepPreview = searching && query != null;
+    if ((query == null || query.isEmpty) && _searchText.text.isNotEmpty) {
+      _searchText.clear();
+    }
     setState(() {
       _query = query;
-      _reload(debounce: query != null && query.isNotEmpty);
+      _reload(debounce: query != null && query.isNotEmpty, keepPreview: keepPreview);
     });
   }
 
-  void _reload({bool debounce = false, bool retryStale = true}) {
+  void _reload({
+    bool debounce = false,
+    bool retryStale = true,
+    bool keepPreview = false,
+  }) {
     _debounce?.cancel();
+    _nextSearch = null;
+    final visible = _pages;
+    if (!keepPreview) {
+      _searchPreview.clear();
+    } else if (visible != null) {
+      // Reuse only the last visible read-only tiles while typing. The same
+      // privacy, size and memory-pressure rules apply as on tab return.
+      _searchPreview._remember(widget, visible, _security);
+    }
+    if (_request != 0) widget.returnCache?.clear();
     _pages?.dispose();
     _pages = null;
     _failed = false;
     final request = ++_request;
-    void run() => unawaited(_load(request, retryStale));
+    void run() {
+      if (!mounted || request != _request) return;
+      if (!searching) {
+        unawaited(_load(request, retryStale));
+      } else if (_searchRunning) {
+        _nextSearch = (request, retryStale);
+      } else {
+        unawaited(_loadSearch(request, retryStale));
+      }
+    }
     if (debounce) {
       _debounce = Timer(const Duration(milliseconds: 180), run);
     } else {
       scheduleMicrotask(run);
+    }
+  }
+
+  Future<void> _loadSearch(int request, bool retryStale) async {
+    _searchRunning = true;
+    try {
+      await _load(request, retryStale);
+    } finally {
+      _searchRunning = false;
+      final next = _nextSearch;
+      _nextSearch = null;
+      if (mounted && next != null && next.$1 == _request && searching) {
+        unawaited(_loadSearch(next.$1, next.$2));
+      }
     }
   }
 
@@ -189,6 +364,8 @@ class LibraryShelfState extends State<LibraryShelf> {
     if (!mounted || request != _request) return;
     final wasSelecting = selection.active;
     setState(() {
+      _searchPreview.clear();
+      if (searching) _shownSearch = request;
       if (!searching && !_archiveOpen) {
         _tabs = result.tabs;
         if (result.category != view.category) {
@@ -200,9 +377,10 @@ class LibraryShelfState extends State<LibraryShelf> {
       _pages = ShelfPages(
         result,
         load: library.shelfPage,
-        changed: () => _pageArrived.value++,
         failed: failed,
       );
+      widget.returnCache?.clear();
+      _cacheEpoch = widget.returnCache?._epoch;
     });
     if (wasSelecting && !selection.active) {
       widget.onSelectionChanged?.call(false);
@@ -502,6 +680,8 @@ class LibraryShelfState extends State<LibraryShelf> {
     switch (action) {
       case _Action.archive:
         _archive(!_archiveOpen);
+      case _Action.savedMedia:
+        unawaited(SavedMediaShelf.open(context));
       case _Action.updateVisible:
         if (!busy && scope.isNotEmpty) {
           widget.onRefreshBooks?.call(List.of(scope));
@@ -537,11 +717,18 @@ class LibraryShelfState extends State<LibraryShelf> {
   void _closeSearch() => _search(null);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => BookCoverWindow(
+    revision: (widget.library, widget.revision),
+    settings: widget.settings,
+    child: _shelf(context),
+  );
+
+  Widget _shelf(BuildContext context) {
     final theme = Theme.of(context);
     final strings = context.l10n;
+    final showMedia = SavedMediaShelf.available(context);
     return PopScope(
-      canPop: !_archiveOpen && !searching && !selection.active && !busy,
+      canPop: !handlesBack,
       onPopInvokedWithResult: (popped, _) {
         if (popped || busy) return;
         if (selection.active) {
@@ -577,7 +764,15 @@ class LibraryShelfState extends State<LibraryShelf> {
                     ? BackButton(onPressed: () => _archive(false))
                     : null,
                 hint: strings.shelfSearch,
+                controller: _searchText,
+                searchFocus: _searchFocus,
                 onSearch: _search,
+                onSubmit: (_) {
+                  if (_debounce?.isActive == true) {
+                    setState(() => _reload(keepPreview: true));
+                  }
+                },
+                onClear: (_query?.isNotEmpty ?? false) ? () => _search('') : null,
                 onClose: searching ? _closeSearch : null,
                 actions: [
                   if (widget.settings.incognito)
@@ -605,7 +800,7 @@ class LibraryShelfState extends State<LibraryShelf> {
                   IconButton(
                     tooltip: strings.shelfSearch,
                     icon: const Icon(Icons.search_rounded),
-                    onPressed: () => _search(''),
+                    onPressed: openSearch,
                   ),
                   PopupMenuButton<_Action>(
                     tooltip: strings.moreOptions,
@@ -627,6 +822,12 @@ class LibraryShelfState extends State<LibraryShelf> {
                         ),
                       );
                       return [
+                        if (showMedia)
+                          item(
+                            _Action.savedMedia,
+                            Icons.video_library_outlined,
+                            strings.savedMediaTitle,
+                          ),
                         if (widget.library is BookOrganizer)
                           item(
                             _Action.archive,
@@ -718,12 +919,13 @@ class LibraryShelfState extends State<LibraryShelf> {
                     !selection.active &&
                     !widget.settings.incognito &&
                     resumeBook != null;
-                final content = _content();
-                if (!showFab) return content;
                 return Stack(
                   children: [
-                    Positioned.fill(child: content),
-                    PositionedDirectional(
+                    Positioned.fill(child: _content()),
+                    if (searching && _pages == null && !_failed &&
+                        _searchPreview._preview(widget, _security) != null)
+                      const PositionedDirectional(start: 0, end: 0, top: 0, child: LoadingBar()),
+                    if (showFab) PositionedDirectional(
                       end: Space.lg,
                       bottom: MediaQuery.paddingOf(context).bottom + Space.lg,
                       child: FloatingActionButton.extended(
@@ -767,7 +969,12 @@ class LibraryShelfState extends State<LibraryShelf> {
 
   Widget _content() {
     final strings = context.l10n;
-    final pages = _pages;
+    final pages = _pages ??
+        (searching && !_failed ? _searchPreview._preview(widget, _security) : null) ??
+        (_request == 1 && !_failed && !searching && !_archived
+            ? widget.returnCache?._preview(widget, _security)
+            : null);
+    final tabs = pages?.snapshot.tabs ?? _tabs;
     final page = _failed
         ? EmptyPanel(
             title: strings.shelfUnavailable,
@@ -779,14 +986,23 @@ class LibraryShelfState extends State<LibraryShelf> {
           )
         : pages == null
         ? const Center(child: LoadingSpinner())
-        : _books(pages);
+        : IgnorePointer(
+            ignoring: _pages == null,
+            child: ExcludeFocus(
+              excluding: _pages == null,
+              child: ExcludeSemantics(
+                excluding: _pages == null,
+                child: _books(pages),
+              ),
+            ),
+          );
     if (_archiveOpen ||
         searching ||
-        !_tabs.any((tab) => tab.id == view.category)) {
+        !tabs.any((tab) => tab.id == view.category)) {
       return page;
     }
     return ShelfTabs(
-      tabs: _tabs,
+      tabs: tabs,
       view: view,
       selecting: selection.active,
       onChoose: _setCategory,
@@ -795,7 +1011,7 @@ class LibraryShelfState extends State<LibraryShelf> {
     );
   }
 
-  Widget _books(ShelfPages pages) {
+  Widget _books(ShelfWindow pages) {
     final list = _bookList(pages);
     final book = pages.snapshot.resume;
     if (book == null ||
@@ -833,7 +1049,7 @@ class LibraryShelfState extends State<LibraryShelf> {
     );
   }
 
-  Widget _bookList(ShelfPages pages) {
+  Widget _bookList(ShelfWindow pages) {
     final page = pages.snapshot.category;
     final strings = context.l10n;
     if (pages.snapshot.ids.isEmpty) {
@@ -896,7 +1112,7 @@ class LibraryShelfState extends State<LibraryShelf> {
       child: BookViewport(
         controller: searching ? _searchScroll : null,
         key: searching
-            ? ValueKey(_query)
+            ? ValueKey(_shownSearch)
             : PageStorageKey((
                 _archiveOpen ? 'archive' : 'library',
                 page,
@@ -925,29 +1141,25 @@ class LibraryShelfState extends State<LibraryShelf> {
             resume: () => widget.open(b, b.chapter),
             onLongPress: () => _toggle(b),
           );
-          if (i < pages.snapshot.items.length) {
-            return tile(pages.snapshot.items[i]);
-          }
-          // Retain one row only for this builder's lifetime. Selection, view
-          // or snapshot changes replace the builder and its callbacks.
-          Widget? ready;
-          return ValueListenableBuilder<int>(
+          final book = pages.at(i);
+          if (book != null) return tile(book);
+          final placeholder = SizedBox(
+            height: 96,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainerLow,
+                borderRadius: Space.book,
+              ),
+            ),
+          );
+          if (pages is! ShelfPages) return placeholder;
+          return ValueListenableBuilder<List<Book>?>(
             key: ValueKey(pages.snapshot.ids[i]),
-            valueListenable: _pageArrived,
-            builder: (_, _, _) {
-              if (ready != null) return ready!;
-              final book = pages.at(i);
-              if (book != null) return ready = tile(book);
-              return const SizedBox(
-                height: 96,
-                child: Center(
-                  child: SizedBox.square(
-                    dimension: 18,
-                    child: LoadingSpinner(strokeWidth: 2),
-                  ),
-                ),
-              );
-            },
+            valueListenable: pages.pendingPage(i),
+            child: placeholder,
+            builder: (_, ready, waiting) => ready == null
+                ? waiting!
+                : tile(ready[i % ShelfPages.size]),
           );
         },
       ),

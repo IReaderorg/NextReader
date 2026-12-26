@@ -6,6 +6,7 @@ import '../../../design/chapter_list.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../domain/library.dart';
+import 'chapter_actions/chapter_view.dart';
 
 /// Both reading modes use the original chapter ordinal, even in search results.
 class ChapterDrawer extends StatefulWidget {
@@ -52,13 +53,13 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
 
   void _filter() {
     _filterDelay?.cancel();
-    final term = _search.text.trim().toLowerCase();
-    _matches = term.isEmpty
+    final query = ChapterSearch(_search.text, titlesOnly: true);
+    _matches = query.term.isEmpty
         ? null
-        : [
-            for (final (i, chapter) in widget.chapters.indexed)
-              if (chapter.title.toLowerCase().contains(term)) i,
-          ];
+        : query.results(
+            widget.chapters,
+            const ChapterView().prepare(widget.chapters),
+          );
     _anchor = _matches == null;
   }
 
@@ -70,10 +71,10 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
 
   void _searchChanged(String value) {
     _filterDelay?.cancel();
-    if (value.isEmpty || widget.chapters.length < 300) {
-      _applyQuery();
+    if (ChapterSearch.defer(widget.chapters.length, value)) {
+      _filterDelay = Timer(ChapterSearch.delay, _applyQuery);
     } else {
-      _filterDelay = Timer(const Duration(milliseconds: 150), _applyQuery);
+      _applyQuery();
     }
   }
 
@@ -160,6 +161,35 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
         MediaQuery.highContrastOf(context) ||
         colors.surface == colors.surfaceContainerHighest;
     final accent = contrast ? colors.onSurface : colors.primary;
+    final ordinary = theme.textTheme.bodyLarge?.copyWith(
+      color: colors.onSurface,
+      height: 1.5,
+      fontWeight: FontWeight.normal,
+    );
+    final currentStyle = ordinary?.copyWith(
+      color: accent,
+      fontWeight: FontWeight.w600,
+    );
+    final readStyle = contrast
+        ? ordinary
+        : ordinary?.copyWith(color: colors.onSurfaceVariant);
+    final selectedFill = accent.withValues(alpha: .06);
+    final readFill = accent.withValues(alpha: .085);
+    final offline = SizedBox.square(
+      dimension: 24,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: accent.withValues(alpha: .22),
+        ),
+        child: Icon(
+          Icons.check_circle_rounded,
+          color: accent,
+          size: 16,
+          semanticLabel: s.offline,
+        ),
+      ),
+    );
     final count = _matches?.length ?? widget.chapters.length;
     int position(int i) => _reverse ? count - 1 - i : i;
     final current = _anchor
@@ -261,15 +291,12 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
                             widget.onSelect != null &&
                             (widget.canOpen?.call(i) ?? true);
                         final muted = chapter.wasRead || !enabled;
-                        final titleColor = active
-                            ? accent
-                            : muted && !contrast
-                            ? colors.onSurfaceVariant
-                            : colors.onSurface;
-                        return Material(
+                        return ColoredBox(
                           key: ValueKey(i),
-                          color: active || chapter.wasRead
-                              ? accent.withValues(alpha: active ? .06 : .085)
+                          color: active
+                              ? selectedFill
+                              : chapter.wasRead
+                              ? readFill
                               : Colors.transparent,
                           child: ListTile(
                             key: active ? _selected : null,
@@ -286,13 +313,11 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
                               chapter.title.isEmpty
                                   ? s.bookOrdinal(s.formatNumber(i + 1))
                                   : chapter.title,
-                              style: theme.textTheme.bodyLarge?.copyWith(
-                                color: titleColor,
-                                height: 1.5,
-                                fontWeight: active
-                                    ? FontWeight.w600
-                                    : FontWeight.normal,
-                              ),
+                              style: active
+                                  ? currentStyle
+                                  : muted
+                                  ? readStyle
+                                  : ordinary,
                             ),
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -305,18 +330,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
                                     semanticLabel: s.bookmarked,
                                   ),
                                 if (chapter.available)
-                                  CircleAvatar(
-                                    radius: 12,
-                                    backgroundColor: accent.withValues(
-                                      alpha: .22,
-                                    ),
-                                    child: Icon(
-                                      Icons.check_circle_rounded,
-                                      color: accent,
-                                      size: 16,
-                                      semanticLabel: s.offline,
-                                    ),
-                                  )
+                                  offline
                                 else
                                   Icon(
                                     Icons.cloud_outlined,

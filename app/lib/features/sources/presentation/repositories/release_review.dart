@@ -37,6 +37,59 @@ String _maintenance(AppStrings s, String maintenance) => switch (maintenance) {
 
 enum _Choice { approve, settings }
 
+// The engine owns resolution and checks its receipt again when committing.
+// Never offer approval if the visible installs no longer match that review.
+String? _dependencyIssue(
+  AppStrings s,
+  WasmRepoEntry entry,
+  Map<String, InstalledSource?> installed,
+) {
+  if (entry.dependencyPlan.isEmpty) return null;
+  final repository = entry.release!.repository;
+  final root = installed[entry.id];
+  if (root != null) {
+    if (root.repository != repository) return s.sourceDependencyRepository;
+    if (root.source.adult != entry.adult) return s.safeSourceRating;
+    if (root.source.version > entry.version) return s.safeSourceDowngrade;
+    if (root.source.sha256 == entry.sha256) return s.installed;
+  }
+  final ids = {entry.id};
+  final tokens = <String>{};
+  for (final member in entry.dependencyPlan) {
+    final old = installed[member.id];
+    final max = member.maxVersion;
+    if (member.token.isEmpty ||
+        !tokens.add(member.token) ||
+        member.id.isEmpty ||
+        !ids.add(member.id) ||
+        member.sha256.isEmpty ||
+        member.abi != supportedWasmAbi ||
+        member.version < member.minVersion ||
+        (max != null && member.version > max)) {
+      return s.repoReleaseIncompatible;
+    }
+    if (old != null) {
+      if (old.repository != repository) return s.sourceDependencyRepository;
+      if (old.source.adult != member.nsfw) return s.safeSourceRating;
+      if (!old.enabled) return s.sourceDependencyDisabled(member.name);
+      if (old.source.version > member.version) return s.safeSourceDowngrade;
+    }
+    if (old?.source.version != member.installedVersion) {
+      return s.repoReleaseExpired;
+    }
+    final matches = switch (member.action) {
+      'install' => old == null,
+      'update' => old != null && old.source.version < member.version,
+      'reuse' => old != null &&
+          old.source.version == member.version &&
+          old.source.sha256 == member.sha256,
+      _ => false,
+    };
+    if (!matches) return s.repoReleaseExpired;
+  }
+  return null;
+}
+
 Future<bool> reviewRepositoryRelease(
   BuildContext context,
   WasmRepoEntry entry, {
@@ -49,28 +102,31 @@ Future<bool> reviewRepositoryRelease(
 }) async {
   final security = SecurityScope.maybeOf(context);
   final session = security?.coverSession;
-  final previous = registry.find(entry.id);
+  final previous = {
+    entry.id: registry.find(entry.id),
+    for (final member in entry.dependencyPlan) member.id: registry.find(member.id),
+  };
+  final approvals = <String>{};
+  bool reviewed() => entry.dependencyPlan.every(
+    (member) => member.action == 'reuse' || approvals.contains(member.token),
+  );
   bool active() =>
       context.mounted &&
       security?.sealed != true &&
       security?.coverSession == session &&
-      registry.allows(entry.adult) &&
-      identical(previous, registry.find(entry.id));
+      registry.allows(entry.requiresAdultAccess) &&
+      previous.entries.every((e) => identical(e.value, registry.find(e.key)));
   if (!active()) return false;
   final release = entry.release!;
-  final result = await sheet<_Choice>(
-    context,
-    sourceAccess(registry, entry.adult, (dialog) {
+  Widget review(BuildContext dialog, StateSetter redraw) {
       final s = dialog.l10n;
       final theme = Theme.of(dialog);
       final label = theme.textTheme.titleSmall;
-      final allow = canInstall && entry.installable;
-      return SingleChildScrollView(
-        padding: Space.sheet,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
+      final issue = active()
+          ? _dependencyIssue(s, entry, previous)
+          : s.repoReleaseExpired;
+      final allow = canInstall && entry.installable && issue == null;
+      final children = <Widget>[
             Text(allow ? title : entry.name, style: theme.textTheme.titleLarge),
             const SizedBox(height: Space.md),
             Text(s.repoReleasePrimary, style: label),
@@ -88,7 +144,31 @@ Future<bool> reviewRepositoryRelease(
             Text([s.rating, entry.adult ? s.sourceHubAdult : s.general].join(' · ')),
             Text([s.repoReleaseMaintenance, _maintenance(s, release.maintenance)].join(' · ')),
             SelectableText(details),
-            if (release.dependencies.isNotEmpty) ...[
+            if (issue != null) ...[
+              const SizedBox(height: Space.md),
+              Text(issue, style: TextStyle(color: theme.colorScheme.error)),
+            ],
+            if (entry.dependencyPlan.isNotEmpty) ...[
+              const Divider(),
+              Text(s.repoReleaseDependencies, style: theme.textTheme.titleMedium),
+              if (allow && entry.dependencyPlan.any((m) => m.action != 'reuse'))
+                Text(s.sourceDependencyReview),
+              for (final member in entry.dependencyPlan)
+                _MemberReview(
+                  member: member,
+                  installed: issue == null ? previous[member.id] : null,
+                  approved: approvals.contains(member.token),
+                  onChanged: !allow || member.action == 'reuse'
+                      ? null
+                      : (approve) => redraw(() {
+                          if (approve) {
+                            approvals.add(member.token);
+                          } else {
+                            approvals.remove(member.token);
+                          }
+                        }),
+                ),
+            ] else if (release.dependencies.isNotEmpty) ...[
               const SizedBox(height: Space.md),
               Text(s.repoReleaseDependencies, style: label),
               SelectableText(release.dependencies.join('\n')),
@@ -129,19 +209,134 @@ Future<bool> reviewRepositoryRelease(
                 ),
                 if (allow)
                   FilledButton(
-                    onPressed: () => Navigator.pop(dialog, _Choice.approve),
+                    onPressed: reviewed()
+                        ? () => Navigator.pop(dialog, _Choice.approve)
+                        : null,
                     child: Text(s.sourceRecoveryApprove),
                   ),
               ],
             ),
-          ],
+      ];
+      if (entry.dependencyPlan.isNotEmpty) {
+        return ListView(padding: Space.sheet, children: children);
+      }
+      return SingleChildScrollView(
+        padding: Space.sheet,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: children,
         ),
+      );
+  }
+
+  final result = await sheet<_Choice>(
+    context,
+    sourceAccess(registry, entry.requiresAdultAccess, (_) {
+      if (entry.dependencyPlan.isEmpty || entry.requiresAdultAccess) {
+        return StatefulBuilder(builder: review);
+      }
+      return StreamBuilder<void>(
+        stream: registry.changes,
+        builder: (_, _) => StatefulBuilder(builder: review),
       );
     }),
   );
   if (!active()) return false;
   if (result == _Choice.settings) await settings?.call();
-  return result == _Choice.approve && canInstall && entry.installable;
+  return result == _Choice.approve && canInstall && entry.installable && reviewed();
+}
+
+class _MemberReview extends StatelessWidget {
+  const _MemberReview({
+    required this.member,
+    required this.installed,
+    required this.approved,
+    required this.onChanged,
+  });
+
+  final RepositoryMember member;
+  final InstalledSource? installed;
+  final bool approved;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final theme = Theme.of(context);
+    final label = theme.textTheme.titleSmall;
+    final action = switch (member.action) {
+      'install' => s.install,
+      'update' => s.update,
+      'reuse' when installed != null => s.sourceDependencyReuse,
+      _ => s.unknown,
+    };
+    final current = member.installedVersion;
+    final max = member.maxVersion;
+    final reuse = member.action == 'reuse' ? installed?.source : null;
+    final sites = reuse?.effectiveOrigins ?? member.origins;
+    final covers = reuse?.coverOrigins ?? member.coverOrigins;
+    return Card.outlined(
+      margin: const EdgeInsets.only(top: Space.md),
+      child: Padding(
+        padding: const EdgeInsets.all(Space.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(member.name, style: theme.textTheme.titleMedium),
+            SelectableText(s.sourceReportId(member.id)),
+            Text(action, style: label),
+            Text([
+              if (member.action == 'update' && current != null)
+                s.repositoryVersions(current, member.version)
+              else
+                s.sourceReportVersion(member.version),
+              releaseChannel(s, member.channel),
+              s.sourceRecoveryAbi(member.abi),
+              if (member.size case final bytes?) s.pluginSize(s.formatNumber(bytes)),
+            ].join(' · ')),
+            Text([
+              s.sourceReportLanguage(member.lang),
+              member.nsfw ? s.sourceHubAdult : s.general,
+            ].join(' · ')),
+            if (max == null)
+              Text(s.sourceDependencyMinimum(member.minVersion))
+            else
+              Text(s.sourceDependencyRange(member.minVersion, max)),
+            if (member.requiredBy.isNotEmpty) ...[
+              const SizedBox(height: Space.sm),
+              Text(s.sourceDependencyRequiredBy, style: label),
+              SelectableText(member.requiredBy.join('\n'), textDirection: TextDirection.ltr),
+            ],
+            const Divider(),
+            if (sites.isEmpty && covers.isEmpty)
+              Text(s.sourceDependencyOffline),
+            if (sites.isNotEmpty) ...[
+              Text(s.sourceDependencySites, style: label),
+              SelectableText(sites.join('\n'), textDirection: TextDirection.ltr),
+            ],
+            if (covers.isNotEmpty) ...[
+              Text(s.sourceDependencyCovers, style: label),
+              SelectableText(covers.join('\n'), textDirection: TextDirection.ltr),
+            ],
+            const SizedBox(height: Space.sm),
+            SelectableText(
+              s.sourceReportFingerprint(member.sha256),
+              style: theme.textTheme.bodySmall,
+            ),
+            if (onChanged case final change?)
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: approved,
+                title: Text(s.sourceDependencyApprove(member.id)),
+                onChanged: (value) => change(value == true),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _Screenshots extends StatefulWidget {

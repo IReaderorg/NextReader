@@ -4,6 +4,28 @@ import 'chapter_health.dart';
 import 'notebook.dart';
 import 'shelf/shelf_queries.dart';
 
+enum BookImportIssue { damagedComic, comicLimit, unsupportedComic, fileLimit, countLimit }
+
+/// A transient system picker selection. No paths, provider URIs or book bytes
+/// cross into the UI. Each call stages at most one book for the Rust importer.
+typedef PickedBooks = ({
+  int count,
+  String? Function(int index) displayName,
+  Future<Book?> Function(int index, bool Function() current) importAt,
+  Future<void> Function() release,
+});
+
+abstract interface class BatchBookImporter {
+  static const maxFiles = 50;
+  Future<PickedBooks?> pickBooks();
+}
+
+final class BookImportFailure implements Exception {
+  const BookImportFailure(this.issue, this.cause);
+  final BookImportIssue issue;
+  final Object cause;
+}
+
 typedef Chapter = ({String title, String text});
 
 /// Offsets are UTF-16 boundaries. Several pictures can share one boundary.
@@ -120,6 +142,10 @@ enum BackupNoticeKind {
   downloads,
   cloudStrategy,
   providerLinks,
+  savedMedia,
+  existingMedia,
+  illustratedResume,
+  illustratedBookmarks,
 }
 
 typedef BackupNotice = ({BackupNoticeKind kind, int count});
@@ -207,24 +233,21 @@ typedef ChapterActivity = ({
 enum ActivityFilterKind { all, uncategorized, category }
 
 class ActivityFilter {
-  const ActivityFilter.all()
+  const ActivityFilter.all({this.search})
     : kind = ActivityFilterKind.all,
       categoryId = null,
-      search = null,
       groupByNovel = false,
       since = null,
       until = null;
-  const ActivityFilter.uncategorized()
+  const ActivityFilter.uncategorized({this.search})
     : kind = ActivityFilterKind.uncategorized,
       categoryId = null,
-      search = null,
       groupByNovel = false,
       since = null,
       until = null;
-  const ActivityFilter.category(int id)
+  const ActivityFilter.category(int id, {this.search})
     : kind = ActivityFilterKind.category,
       categoryId = id,
-      search = null,
       groupByNovel = false,
       since = null,
       until = null;
@@ -270,6 +293,95 @@ abstract interface class HistorySelectionRepository {
     List<ChapterActivity> entries, {
     required bool byBook,
   });
+}
+
+enum UpdateSelectionIssue { stale }
+
+typedef ReviewedUpdate = ({
+  int bookId,
+  int index,
+  String revision,
+  bool bookmarked,
+});
+
+typedef ActivityWindow = ({
+  List<ReviewedUpdate> updates,
+  List<ChapterActivity> events,
+  List<Book> books,
+  bool hasNextPage,
+});
+
+typedef ActivityClearPreview = ({bool history, int count, String revision});
+
+enum ActivityClearIssue { stale, upgrade }
+
+/// Optional combined read for stores which own both the book and its events.
+abstract interface class ActivityWindowRepository {
+  Future<ActivityClearPreview> previewActivityClear({required bool history});
+  Future<void> clearActivityReviewed(ActivityClearPreview preview);
+
+  Future<void> changeReviewedUpdates(
+    List<ReviewedUpdate> entries, {
+    bool? read,
+    bool? bookmarked,
+  });
+
+  Future<ActivityWindow> activityWindow({
+    required bool history,
+    required int offset,
+    required int limit,
+    required ActivityFilter filter,
+  });
+}
+
+/// Legacy stores can supply events and book summaries separately. Never issue
+/// their second read after the user has left the page or changed the filter.
+extension LibraryActivityPages on LibraryRepository {
+  Future<ActivityWindow?> readActivityWindow({
+    required bool history,
+    required int offset,
+    required int limit,
+    required bool Function() current,
+    ActivityFilter filter = const ActivityFilter.all(),
+    List<Book> supplied = const [],
+    Map<int, Book> known = const {},
+  }) async {
+    final store = this;
+    if (store is ActivityWindowRepository) {
+      final result = await store.activityWindow(
+        history: history,
+        offset: offset,
+        limit: limit,
+        filter: filter,
+      );
+      return current() ? result : null;
+    }
+    final events = await activity(
+      history: history,
+      offset: offset,
+      limit: limit,
+      filter: filter,
+    );
+    if (!current()) return null;
+    final missing = {
+      for (final event in events)
+        if (!known.containsKey(event.bookId)) event.bookId,
+    };
+    final books = [
+      for (final book in supplied)
+        if (missing.remove(book.id)) book,
+    ];
+    if (missing.isNotEmpty) {
+      books.addAll(await shelfPage(missing.toList(growable: false)));
+    }
+    if (!current()) return null;
+    return (
+      events: events,
+      books: books,
+      updates: const <ReviewedUpdate>[],
+      hasNextPage: events.length == limit,
+    );
+  }
 }
 
 abstract interface class ActivityRepository {

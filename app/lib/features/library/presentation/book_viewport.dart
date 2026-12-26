@@ -43,33 +43,32 @@ class BookViewport extends StatelessWidget {
       final grid = effective == ShelfLayout.list
           ? null
           : _grid(box.maxWidth, scaler);
-      final split =
+      final canDefer =
           grid != null &&
           grid.crossAxisCount > 1 &&
           !MediaQuery.accessibleNavigationOf(context) &&
-          !MediaQuery.disableAnimationsOf(context);
+          !MediaQuery.disableAnimationsOf(context)
+          ? canDeferBuild
+          : null;
       final children = SliverChildBuilderDelegate((context, index) {
         final book = itemBuilder(context, index, effective);
-        final canDefer = canDeferBuild;
         if (grid == null ||
             canDefer == null ||
             index % grid.crossAxisCount == 0) {
           return book;
         }
         var offscreen = false;
-        if (split) {
-          final position = Scrollable.of(context).position;
-          if (position.isScrollingNotifier.value &&
-              position.hasViewportDimension) {
-            final height = grid.mainAxisExtent!;
-            final top =
-                _padding.top +
-                index ~/ grid.crossAxisCount * (height + grid.mainAxisSpacing) -
-                position.pixels;
-            offscreen =
-                top > position.viewportDimension + Space.shelfRow ||
-                top + height < -Space.shelfRow;
-          }
+        final position = Scrollable.of(context).position;
+        if (position.isScrollingNotifier.value &&
+            position.hasViewportDimension) {
+          final height = grid.mainAxisExtent!;
+          final top =
+              _padding.top +
+              index ~/ grid.crossAxisCount * (height + grid.mainAxisSpacing) -
+              position.pixels;
+          offscreen =
+              top > position.viewportDimension + Space.shelfRow ||
+              top + height < -Space.shelfRow;
         }
         return _GridBook(
           key: ValueKey(book.key ?? index),

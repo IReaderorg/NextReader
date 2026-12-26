@@ -2,11 +2,14 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/controls.dart';
+import '../../../design/motion.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../security/security_controller.dart';
 import '../../sources/domain/source_video.dart';
+import '../domain/playback_history.dart';
 import '../domain/subtitles.dart';
 import '../video_services.dart';
 import 'offline_media_page.dart';
@@ -22,6 +25,7 @@ export 'video_player_options.dart' show EditionInfo;
 class VideoPlayerPage extends StatefulWidget {
   const VideoPlayerPage.local({super.key})
     : title = null,
+      offlineSubtitle = null,
       edition = null,
       editions = const [],
       switchEdition = null,
@@ -31,6 +35,7 @@ class VideoPlayerPage extends StatefulWidget {
 
   const VideoPlayerPage.offline({
     super.key,
+    this.offlineSubtitle,
     required String title,
     required PlaybackLease lease,
   }) : title = title,
@@ -51,10 +56,12 @@ class VideoPlayerPage extends StatefulWidget {
     this.expandServer,
     required PlaybackLease lease,
   }) : title = title,
+       offlineSubtitle = null,
        edition = edition,
        lease = lease;
 
   final String? title;
+  final String? offlineSubtitle;
   final PlaybackEdition? edition;
   final List<PlaybackEdition> editions;
   final Future<PlaybackLease> Function(PlaybackEdition)? switchEdition;
@@ -72,6 +79,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
   late PlaybackLease? _lease = widget.lease;
   late PlaybackEdition? _edition = widget.edition;
   PlaybackTimeline _timeline = const (markers: [], transcript: [], previewIntervalMs: null);
+  bool _timelineKnown = false;
   bool _selected = false;
   bool _switching = false;
   bool _sealed = false;
@@ -83,18 +91,78 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
   bool _renewPending = false;
   Timer? _renewal;
   PlaybackEdition? _backup;
+  PlaybackProgress? _progress;
+  bool _incognito = true;
+  bool _opening = false;
+  bool _historyUnavailable = false;
+  bool _started = false;
+  bool _leaving = false;
+  int _resumeMs = 0;
+  int _historySession = 0;
+  bool _hasCues = false;
+  bool _showingCaptions = false;
+
+  bool get _offline => widget.lease != null && widget.edition == null;
+  bool get _privacyBlocked => _sealed || _offline && _incognito;
+
+  bool get _hasOptions => _edition != null || _hasCues ||
+      _timeline.markers.isNotEmpty || _timeline.transcript.isNotEmpty;
+  bool get _hasAlternatives => widget.editions.length > 1 ||
+      (widget.expandServer != null && widget.editions.any((item) => item.deferred));
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _captions.addListener(_captionState);
+  }
+
+  void _captionState() {
+    // The title bar needs two flags, not a rebuild on every translation
+    // batch, slider tick or line change.
+    final loaded = _captions.cues.isNotEmpty;
+    if (!mounted || _privacyBlocked ||
+        (_hasCues == loaded && _showingCaptions == _captions.visible)) return;
+    setState(() {
+      _hasCues = loaded;
+      _showingCaptions = _captions.visible;
+    });
+  }
+
+  void _playerAction(String action) {
+    if (!mounted || _leaving || _retired || _sealed || _unavailable ||
+        ModalRoute.isCurrentOf(context) == false) return;
+    switch (action) {
+      case 'back':
+        if (_theater) {
+          setState(() => _theater = false);
+        } else {
+          unawaited(Navigator.of(context).maybePop());
+        }
+      case 'captions' when _theater && _selected && _foreground:
+        unawaited(_subtitles());
+      case 'options' when _theater && _selected && _hasOptions && _foreground:
+        unawaited(_actions());
+      case 'trackFailed' when _foreground:
+        notify(context, context.l10n.videoUnavailable);
+    }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _sealed = SecurityScope.maybeOf(context)?.sealed == true;
-    if (_sealed && !_retired) {
+    _incognito = ReadingScope.maybeOf(context)?.incognito ?? true;
+    if (_incognito || _sealed) _forgetSession();
+    if (!_started) {
+      _started = true;
+      final lease = _lease;
+      if (lease != null && _canRemember) {
+        _opening = true;
+        unawaited(_openProgress(lease, initial: true));
+      }
+    }
+    if (_privacyBlocked && !_retired) {
       _renewal?.cancel();
       _backup = null;
       _captions.reset(clear: false);
@@ -106,10 +174,104 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
     }
   }
 
+  bool get _canRemember =>
+      mounted && !_sealed && !_retired && !_incognito && !_unavailable &&
+      _edition?.live != true && _edition?.seekable != false;
+
+  void _forgetSession() {
+    ++_historySession;
+    _progress?.cancel();
+    _progress = null;
+    _resumeMs = 0;
+    _opening = false;
+    _historyUnavailable = false;
+  }
+
+  Future<void> _openProgress(PlaybackLease lease, {bool initial = false}) async {
+    final session = ++_historySession;
+    bool active() => _canRemember && session == _historySession &&
+        identical(lease, _lease);
+    PlaybackProgress? progress;
+    try {
+      progress = await videoHistory.open(
+        lease,
+        allowed: active,
+        onSaveFailure: () {
+          if (mounted && active()) notify(context, context.l10n.videoHistoryIssue);
+        },
+      )
+          .timeout(const Duration(milliseconds: 1500));
+    } catch (_) {
+      // A late position must not seek over the user's choice or turn the
+      // beginning of a saved file into a fresh checkpoint.
+      if (_offline && initial && active() && !lease.closing) {
+        setState(() {
+          _forgetSession();
+          _historyUnavailable = true;
+        });
+        return;
+      }
+      if (active() && !lease.closing) notify(context, context.l10n.videoHistoryIssue);
+    }
+    if (!active() || lease.closing) {
+      progress?.cancel();
+      if (mounted && session == _historySession && _opening) {
+        setState(() => _opening = false);
+      }
+      return;
+    }
+    final sessionProgress = progress;
+    if (sessionProgress != null) {
+      lease.beforeClose = () async {
+        if (active() && _controls.ready && !_switching) {
+          await _controls.flushProgress();
+        }
+        await sessionProgress.drain();
+        sessionProgress.cancel();
+      };
+    }
+    setState(() {
+      _opening = false;
+      _progress = sessionProgress;
+      if (initial) _resumeMs = sessionProgress?.resumeMs ?? 0;
+    });
+  }
+
+  void _remember(int positionMs, int durationMs, bool ended) {
+    if (_canRemember) _progress?.sample(positionMs, durationMs, ended);
+  }
+
+  void _retryPosition() {
+    final lease = _lease;
+    if (!_historyUnavailable || !_canRemember || lease == null || lease.closing) return;
+    setState(() {
+      _historyUnavailable = false;
+      _opening = true;
+    });
+    unawaited(_openProgress(lease, initial: true));
+  }
+
+  Future<void> _leaveOffline() async {
+    if (_leaving) return;
+    setState(() => _leaving = true);
+    // Keep the decoder mounted until the lease's bounded final flush and
+    // history drain complete, even on routes without a transition animation.
+    unawaited(_controls.pause().catchError((Object _) {}));
+    try {
+      await _release();
+    } finally {
+      if (mounted && ModalRoute.isCurrentOf(context) == true) {
+        Navigator.pop(context);
+      } else if (mounted) {
+        setState(() => _retired = true);
+      }
+    }
+  }
+
   Future<void> _release() async {
     try {
       await _lease?.close();
-    } on PlaybackFailure {
+    } catch (_) {
       // The launching page also awaits this same close and reports failure.
     }
   }
@@ -126,38 +288,76 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
     if (lease == null) return;
     try {
       final result = await subtitleReader.timeline(lease.address);
-      if (mounted && !_sealed && identical(lease, _lease)) {
-        setState(() => _timeline = result);
+      if (mounted && !_privacyBlocked && !_retired &&
+          !lease.closing && identical(lease, _lease)) {
+        setState(() {
+          _timeline = result;
+          _timelineKnown = true;
+        });
       }
     } catch (_) {
       // Chapter markers are optional. Playback and picked tracks remain available.
     }
   }
 
+  // Sheets live on their own route and can outlast the player's contents
+  // during a privacy change. Never leave a saved transcript behind.
+  Future<T?> _panel<T>(Widget child) => sheet<T>(
+    context,
+    !_offline ? child : Builder(
+      builder: (context) {
+        final private = ReadingScope.maybeOf(context)?.incognito != false;
+        final locked = SecurityScope.maybeOf(context)?.sealed == true;
+        if (private || locked || _retired || _lease?.closing != false) {
+          return ListTile(
+            title: Text(context.l10n.videoOfflineBlocked),
+            trailing: const CloseButton(),
+          );
+        }
+        return child;
+      },
+    ),
+  );
+
   Future<void> _showTimeline() async {
-    final position = await sheet<int>(
-      context,
+    final lease = _lease;
+    final timeline = _timeline;
+    int? initial;
+    if (_captions.cues.isEmpty && timeline.transcript.isNotEmpty) {
+      try {
+        initial = await _controls.positionMs();
+      } catch (_) {
+        // A missing decoder sample still leaves the transcript readable.
+      }
+    }
+    if (!mounted || !_foreground || !identical(lease, _lease)) return;
+    final position = await _panel<int>(
       VideoTimelineSheet(
         captions: _captions,
-        timeline: _timeline,
+        timeline: timeline,
+        initialPositionMs: initial,
         seekable: _edition?.seekable ?? true,
       ),
     );
-    if (mounted && !_sealed && position != null) {
+    if (_foreground && identical(lease, _lease) &&
+        _edition?.seekable != false && position != null) {
       await _controls.seekTo(position);
     }
+    if (mounted && _renewPending) _resumeRenewal();
   }
 
   Future<void> _subtitles() async {
-    final embedded = await _controls.trackNames();
-    if (!mounted || _sealed || _retired || _switching) return;
-    await sheet<void>(
-      context,
+    if (!_foreground) return;
+    await _panel<void>(
       SubtitlePanel(
         controls: _captions,
         lease: _lease,
-        languages: _edition?.subtitles ?? const [],
-        embedded: embedded,
+        offline: _offline,
+        languages: _edition?.subtitles ?? [
+          if (widget.offlineSubtitle case final language?) language,
+        ],
+        embeddedNames: _controls.trackNames(),
+        showAlternatives: _edition != null && !_edition!.live && !_edition!.replay,
         transcript: _timeline.transcript,
       ),
     );
@@ -165,23 +365,40 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
   }
 
   Future<void> _downloads({bool save = false}) async {
-    if (_sealed || _retired || _switching) return;
+    if (_sealed || _retired || _switching || _offline) return;
     if (save && (_lease == null || _edition?.downloadAllowed != true ||
-        _edition?.adaptive == true)) return;
-    await _controls.pause();
-    if (!mounted || _sealed || _retired) return;
+        _edition?.adaptive == true || _edition?.live == true ||
+        _edition?.replay == true)) return;
+    try {
+      await _controls.pause();
+      if (_progress != null) {
+        // The saved edition may share this episode's checkpoint.
+        await _controls.flushProgress();
+        await _progress?.drain().timeout(const Duration(milliseconds: 1500));
+      }
+    } catch (_) {
+      if (mounted && !_sealed) notify(context, context.l10n.videoHistoryIssue);
+      return;
+    }
+    if (!mounted || _leaving || _sealed || _retired || _switching ||
+        ModalRoute.isCurrentOf(context) == false) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (context) => OfflineMediaPage(
           current: save ? _lease : null,
           title: widget.title,
           host: save ? _edition?.host : null,
+          hasTimeline: save && (!_timelineKnown ||
+              _timeline.transcript.isNotEmpty || _timeline.markers.isNotEmpty),
+          subtitleDownloads: save ? _edition?.subtitleDownloads ?? const {} : const {},
           open: (item, lease) async {
-            if (!context.mounted || _sealed) return;
+            if (!mounted || !context.mounted || _sealed || _incognito ||
+                _retired || lease.closing || ModalRoute.isCurrentOf(context) == false) return;
             await Navigator.of(context).push<void>(
               MaterialPageRoute(
                 builder: (_) => VideoPlayerPage.offline(
                   title: item.title,
+                  offlineSubtitle: item.subtitle,
                   lease: lease,
                 ),
               ),
@@ -190,24 +407,25 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
         ),
       ),
     );
+    if (mounted && _renewPending) _resumeRenewal();
   }
 
   bool get _active =>
-      mounted && !_sealed && !_retired && !_unavailable && _controls.ready;
-  bool get _foreground =>
-      _active && !_switching && !_sharing &&
+      mounted && !_leaving && !_sealed && !_retired && !_unavailable && _controls.ready;
+  bool get _onScreen =>
+      _active && _lease?.closing != true &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
       ModalRoute.of(context)?.isCurrent == true;
+  bool get _foreground => _onScreen && !_switching && !_sharing;
 
   Future<void> _actions() async {
-    if (!_active || _switching) return;
+    if (!_foreground) return;
     final edition = _edition;
-    final option = await sheet<PlayerAction>(
-      context,
+    final option = await _panel<PlayerAction>(
       PlayerActions(
         edition: edition,
         backup: _backup,
-        multiple: widget.editions.length > 1,
+        multiple: _hasAlternatives,
         renew: _renew,
         share: _lease != null && canShareVideo(context, edition),
         hasChapters: _timeline.markers.isNotEmpty,
@@ -215,7 +433,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
         hasTranscript: _timeline.transcript.isNotEmpty || _captions.cues.isNotEmpty,
       ),
     );
-    if (!_active || _switching || option == null) return;
+    if (!_foreground || option == null) {
+      if (mounted && _renewPending) _resumeRenewal();
+      return;
+    }
     switch (option) {
       case PlayerAction.quality:
         await _quality();
@@ -236,7 +457,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
               active: active,
             ),
           );
-          if (position != null && active() && _edition?.seekable == true) {
+          if (position != null && active() && _foreground && _edition?.seekable == true) {
             await _controls.seekTo(position);
           }
         }
@@ -272,7 +493,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
         await _controls.pause();
         return;
       }
-      if (resume && _active && identical(lease, _lease)) await _controls.play();
+      if (resume && _onScreen && identical(lease, _lease)) await _controls.play();
     } catch (_) {
       if (_active) notify(context, context.l10n.videoUnavailable);
     } finally {
@@ -281,17 +502,20 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
   }
 
   Future<void> _quality({bool backup = false}) async {
-    if (!_active || _switching || widget.switchEdition == null) return;
+    if (!_foreground || widget.switchEdition == null) return;
     final s = context.l10n;
     final candidates = widget.editions;
-    final selected = await sheet<int>(
-      context,
-      PlayerEditionPicker(
-        candidates: candidates, backup: backup,
-        selectedId: _edition?.id, backupId: _backup?.id,
-      ),
-    );
-    if (!_active || selected == null) return;
+    final selected = candidates.length == 1 && candidates.first.deferred &&
+            (!backup || _backup == null)
+        ? 0
+        : await sheet<int>(
+            context,
+            PlayerEditionPicker(
+              candidates: candidates, backup: backup,
+              selectedId: _edition?.id, backupId: _backup?.id,
+            ),
+          );
+    if (!_foreground || selected == null) return;
     if (selected < 0) {
       setState(() => _backup = null);
       return;
@@ -308,7 +532,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
           backup: backup,
         ),
       );
-      if (!_active || resolved == null) return;
+      if (!_foreground || resolved == null) return;
       choice = resolved;
     }
     if (!backup) {
@@ -318,12 +542,17 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
     setState(() => _switching = true);
     try {
       final resolved = await widget.previewEdition!(choice);
-      if (!_active || resolved.live || resolved.host.isEmpty) return;
+      if (!_onScreen || resolved.live || resolved.host.isEmpty ||
+          resolved.id == _edition?.id ||
+          (_edition?.seekable == true && !resolved.seekable)) {
+        if (_onScreen) notify(context, s.videoUnavailable);
+        return;
+      }
       final allowed = await confirmReaderAction(
         context, s.videoFallback, s.videoFallbackConsent(resolved.host),
         action: s.videoFallback,
       );
-      if (_active && allowed) setState(() => _backup = resolved);
+      if (_onScreen && allowed) setState(() => _backup = resolved);
     } catch (_) {
       if (_active) notify(context, s.videoUnavailable);
     } finally {
@@ -372,7 +601,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
     bool renewal = false,
     bool fallback = false,
   }) async {
-    if (!_active || _switching || _sharing || widget.switchEdition == null) return;
+    if (!_foreground || widget.switchEdition == null) return;
     final s = context.l10n;
     setState(() => _switching = true);
     PlaybackLease? pending;
@@ -381,12 +610,13 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
       final selected = await widget.previewEdition!(
         choice, refresh: reload || renewal || (fallback && choice.lookup != null),
       );
-      if (!_active) return;
+      if (!_onScreen) return;
       if (renewal || fallback) {
         if (ModalRoute.of(context)?.isCurrent != true ||
             WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
         if (selected.host != choice.host || selected.id != choice.id ||
-            selected.live || selected.replay != choice.replay) {
+            selected.live || selected.replay != choice.replay ||
+            (old?.seekable == true && !selected.seekable)) {
           throw const PlaybackFailure(PlaybackIssue.permission, null);
         }
         if (renewal) {
@@ -403,20 +633,35 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
         final allowed = await confirmReaderAction(
           context, s.videoChangeQuality, s.videoConsent(selected.host), action: s.play,
         );
-        if (!_active || !allowed) return;
+        if (!_onScreen || !allowed) return;
+      }
+      if (old?.seekable == true && old?.live != true &&
+          !selected.seekable && !selected.live) {
+        final restart = await confirmReaderAction(
+          context, s.playerSwitch, s.playerRestartWarning, action: s.play,
+        );
+        if (!_onScreen || !restart) return;
       }
       final next = await widget.switchEdition!(selected);
       pending = next;
-      if (!_active) return;
+      if (!_onScreen || next.closing) return;
+      if (_progress != null) {
+        await _controls.flushProgress();
+        await _progress?.drain();
+        if (!_onScreen || next.closing) return;
+      }
       final ready = await _controls.changeQuality(
-        next.address, selected.format, selected.seekable,
+        next.address, selected.format, selected.seekable, live: selected.live,
+        keepTrack: old?.id == selected.id && old?.host == selected.host,
       );
       if (!ready) throw const PlaybackFailure(PlaybackIssue.unsupported, null);
       if (!_active) return;
       final previous = _lease;
+      _forgetSession();
       _lease = next;
       _edition = selected;
       pending = null;
+      if (_canRemember) unawaited(_openProgress(next));
       if (selected.id != old?.id) {
         _renew = false;
         if (selected.id == _backup?.id) _backup = null;
@@ -424,12 +669,13 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
       _scheduleRenewal();
       _captions.qualityChanged();
       _timeline = const (markers: [], transcript: [], previewIntervalMs: null);
+      _timelineKnown = false;
       unawaited(_loadTimeline());
       if (fallback) notify(context, s.videoFallbackStarted);
       await previous?.close();
     } catch (error) {
       if (renewal) _renew = false;
-      if (mounted && !_sealed) {
+      if (mounted && !_sealed && !_leaving && !_retired) {
         notify(context, switch (error) {
           PlaybackFailure(issue: PlaybackIssue.expired) => s.videoExpired,
           PlaybackFailure(issue: PlaybackIssue.permission) => s.videoPermission,
@@ -439,6 +685,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
     } finally {
       if (mounted) setState(() => _switching = false);
       await pending?.close().catchError((Object _) {});
+      if (mounted && _renewPending) _resumeRenewal();
     }
   }
 
@@ -446,6 +693,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
   void dispose() {
     _renewal?.cancel();
     WidgetsBinding.instance.removeObserver(this);
+    _captions.removeListener(_captionState);
     _captions.dispose();
     unawaited(_release());
     super.dispose();
@@ -457,17 +705,26 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
     if (_sealed) return const Scaffold();
     final unavailable = _retired || _unavailable;
     final wide = _theater && !unavailable;
+    final drain = _offline && !unavailable && _selected && _progress != null;
     return PopScope(
-      canPop: !wide,
+      canPop: !wide && !drain,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped && wide && mounted) setState(() => _theater = false);
+        if (popped) {
+          _leaving = true;
+          unawaited(_controls.pause().catchError((Object _) {}));
+          unawaited(_release());
+        } else if (wide && mounted) {
+          setState(() => _theater = false);
+        } else if (mounted && drain) {
+          unawaited(_leaveOffline());
+        }
       },
       child: Scaffold(
         appBar: wide
             ? null
             : AppBar(
                 title: Text(
-                  widget.title ?? s.videoPlayer,
+                  _offline && unavailable ? s.videoOffline : widget.title ?? s.videoPlayer,
                   overflow: TextOverflow.ellipsis,
                 ),
                 actions: [
@@ -477,33 +734,22 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
                       icon: const Icon(Icons.video_library_outlined),
                       onPressed: _downloads,
                     ),
-                  if (_selected && !unavailable) ...[
-                    ListenableBuilder(
-                      listenable: _captions,
-                      builder: (context, _) => IconButton(
-                        tooltip: s.videoCaptions,
-                        isSelected: _captions.visible,
-                        onPressed: _switching ? null : _subtitles,
-                        icon: const Icon(Icons.closed_caption_outlined),
-                        selectedIcon: const Icon(Icons.closed_caption_rounded),
+                  if (_selected && !unavailable && !_leaving) ...[
+                    IconButton(
+                      tooltip: s.videoCaptions,
+                      isSelected: _showingCaptions,
+                      onPressed: _switching || _sharing ? null : _subtitles,
+                      icon: const Icon(Icons.closed_caption_outlined),
+                      selectedIcon: const Icon(Icons.closed_caption_rounded),
+                    ),
+                    if (_hasOptions)
+                      IconButton(
+                        tooltip: s.videoRemoteControls,
+                        onPressed: _switching || _sharing ? null : _actions,
+                        icon: const Icon(Icons.tune_rounded),
                       ),
-                    ),
-                    ListenableBuilder(
-                      listenable: _captions,
-                      builder: (context, _) {
-                        if (_edition == null && _timeline.markers.isEmpty &&
-                            _timeline.transcript.isEmpty && _captions.cues.isEmpty) {
-                          return const SizedBox.shrink();
-                        }
-                        return IconButton(
-                          tooltip: s.videoRemoteControls,
-                          onPressed: _switching || _sharing ? null : _actions,
-                          icon: const Icon(Icons.tune_rounded),
-                        );
-                      },
-                    ),
                   ],
-                  if (!unavailable)
+                  if (_selected && !unavailable && !_leaving)
                     IconButton(
                       tooltip: s.videoExpand,
                       onPressed: () => setState(() => _theater = true),
@@ -525,7 +771,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
                         const Icon(Icons.videocam_off_outlined, size: 44),
                         const SizedBox(height: Space.lg),
                         Text(
-                          _retired ? s.videoLocked : s.videoUnsupported,
+                          _offline && _incognito
+                              ? s.videoOfflineBlocked
+                              : _retired ? s.videoLocked : s.videoUnsupported,
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: Space.lg),
@@ -537,9 +785,41 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
                     ),
                   ),
                 )
+              else if (_opening)
+                const Center(child: LoadingSpinner())
+              else if (_historyUnavailable)
+                EmptyPanel(
+                  title: s.videoHistoryIssue,
+                  message: s.offlineMediaHistoryPrompt,
+                  icon: Icons.history_rounded,
+                  action: Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: Space.sm,
+                    children: [
+                      TextButton.icon(
+                        onPressed: () => setState(() => _historyUnavailable = false),
+                        icon: const Icon(Icons.play_arrow_rounded),
+                        label: Text(s.play),
+                      ),
+                      FilledButton.icon(
+                        onPressed: _retryPosition,
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: Text(s.retry),
+                      ),
+                    ],
+                  ),
+                )
               else
                 VideoSurface(
                   address: _lease?.address,
+                  theater: wide,
+                  hasOptions: _hasOptions,
+                  hasCaptions: _showingCaptions,
+                  busy: _sharing || _switching || _leaving,
+                  onAction: _playerAction,
+                  resumeMs: _resumeMs,
+                  live: _edition?.live ?? false,
+                  onProgress: _progress == null ? null : _remember,
                   format: _edition?.format,
                   seekable: _edition?.seekable ?? true,
                   controls: _controls,
@@ -552,20 +832,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
                     unawaited(_release());
                   },
                 ),
-              if (_switching)
+              if (_switching || _leaving)
                 const Align(
                   alignment: Alignment.topCenter,
-                  child: LinearProgressIndicator(),
-                ),
-              if (wide)
-                PositionedDirectional(
-                  top: Space.sm,
-                  end: Space.sm,
-                  child: IconButton.filledTonal(
-                    tooltip: s.videoCollapse,
-                    onPressed: () => setState(() => _theater = false),
-                    icon: const Icon(Icons.fullscreen_exit_rounded),
-                  ),
+                  child: LoadingBar(),
                 ),
             ],
           ),

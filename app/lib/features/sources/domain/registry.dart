@@ -14,6 +14,12 @@ abstract interface class SourceRepository {
   Future<void> save(List<InstalledSource> entries);
 }
 
+/// Local, digest-bound suggestions. Looking up an imported title never opens
+/// the source or authorizes a request.
+abstract interface class LegacySourceHints {
+  Future<({Source source, Uri url})?> legacyMatch(int bookId, List<Source> sources);
+}
+
 abstract interface class SourceVisibilityStore {
   Future<bool> loadShowAdult();
   Future<void> saveShowAdult(bool value);
@@ -32,6 +38,21 @@ typedef SourceRollbackCandidate = ({
 
 abstract interface class SourceRollback {
   Future<SourceRollbackCandidate?> rollbackCandidate(Source current);
+}
+
+typedef SourceRecoveryMember = ({
+  InstalledSource current,
+  InstalledSource? previous,
+});
+
+typedef SourceRecoverySet = ({
+  List<SourceRecoveryMember> members,
+  Future<void> Function({required bool consent}) restore,
+});
+
+/// A null plan means this installation uses the single-source flow.
+abstract interface class SourceRollbackSet {
+  Future<SourceRecoverySet?> recoverySet(Source current);
 }
 
 /// Share one snapshot between discovery, downloads, migration and management.
@@ -130,6 +151,113 @@ class SourceRegistry {
   bool _current(InstalledSource item) =>
       identical(find(item.source.id), item) && allows(item.source.adult);
 
+  static const _stale = SourceFailure(
+    SourceIssue.staleModule,
+    operation: SourceOperation.rollback,
+  );
+  static const _invalid = SourceFailure(
+    SourceIssue.rollbackInvalid,
+    operation: SourceOperation.rollback,
+  );
+  static const _unverified = SourceFailure(
+    SourceIssue.rollbackUnverified,
+    operation: SourceOperation.rollback,
+  );
+
+  static bool _sameInstallation(InstalledSource? live, InstalledSource expected,
+      {bool? enabled}) {
+    bool sameGrants(List<String> first, List<String> second) =>
+        first.length == second.length &&
+        first.indexed.every((entry) => second[entry.$1] == entry.$2);
+    final previous = expected.source;
+    return live != null &&
+        live.enabled == (enabled ?? expected.enabled) &&
+        live.source.id == previous.id &&
+        live.source.version == previous.version &&
+        live.source.sha256 == previous.sha256 &&
+        live.source.adult == previous.adult &&
+        sameGrants(live.source.effectiveOrigins, previous.effectiveOrigins) &&
+        sameGrants(live.source.coverOrigins, previous.coverOrigins) &&
+        live.repository == expected.repository;
+  }
+
+  Future<void> _reloadRecovery() async {
+    try {
+      await reload();
+    } catch (error, stack) {
+      Error.throwWithStackTrace(
+        SourceFailure(
+          SourceIssue.rollbackUnverified,
+          operation: SourceOperation.rollback,
+          cause: error,
+        ),
+        stack,
+      );
+    }
+  }
+
+  Future<SourceRecoverySet?> recoverySet(InstalledSource item) async {
+    final Object backend = repository;
+    if (backend is! SourceRollbackSet) return null;
+    if (!_current(item) || item.source.sha256.isEmpty) throw _stale;
+    final snapshot = _entries;
+    final review = await backend.recoverySet(item.source);
+    if (!identical(_entries, snapshot) || !_current(item)) throw _stale;
+    if (review == null) return null;
+    if (review.members.length < 2 || review.members.length > 32) throw _invalid;
+    final bound = <SourceRecoveryMember>[];
+    final seen = <String>{};
+    var selected = false, restoring = false;
+    for (final member in review.members) {
+      final current = member.current;
+      final id = current.source.id;
+      final previous = member.previous;
+      if (!seen.add(id.toLowerCase()) || current.source.sha256.isEmpty) throw _invalid;
+      if (!allows(current.source.adult) ||
+          (previous != null && !allows(previous.source.adult))) {
+        throw const SourceFailure(SourceIssue.locked, operation: SourceOperation.rollback);
+      }
+      final live = find(id);
+      if (live == null || !_sameInstallation(live, current)) throw _stale;
+      bound.add((current: live, previous: previous));
+      if (id == item.source.id) selected = true;
+      if (previous == null) continue;
+      if (previous.source.id != id || previous.source.adult != current.source.adult ||
+          previous.enabled != current.enabled || previous.repository != current.repository ||
+          previous.source.sha256.isEmpty || previous.source.sha256 == current.source.sha256) {
+        throw _invalid;
+      }
+      restoring = true;
+    }
+    if (!selected || !restoring) throw _invalid;
+    final members = List<SourceRecoveryMember>.unmodifiable(bound);
+    return (
+      members: members,
+      restore: ({required bool consent}) async {
+        if (_writing) throw const SourceFailure(SourceIssue.busy);
+        if (!consent || !identical(_entries, snapshot) || !_current(item)) throw _stale;
+        _writing = true;
+        try {
+          await review.restore(consent: consent);
+          await _reloadRecovery();
+          // A hidden entry cannot count as a successful removal.
+          for (final member in members) {
+            final id = member.current.source.id.toLowerCase();
+            final matches = _all.where((row) => row.source.id.toLowerCase() == id);
+            final previous = member.previous;
+            if (previous == null
+                ? matches.isNotEmpty
+                : !_sameInstallation(matches.singleOrNull, previous)) {
+              throw _unverified;
+            }
+          }
+        } finally {
+          _writing = false;
+        }
+      },
+    );
+  }
+
   Future<SourceRollbackCandidate?> previousVersion(InstalledSource item) async {
     final backend = repository;
     if (backend is! SourceRollback ||
@@ -175,36 +303,10 @@ class SourceRegistry {
     _writing = true;
     try {
       final restored = await review.restore(consent: consent);
-      try {
-        await reload();
-      } catch (error, stack) {
-        Error.throwWithStackTrace(
-          SourceFailure(
-            SourceIssue.rollbackUnverified,
-            operation: SourceOperation.rollback,
-            cause: error,
-          ),
-          stack,
-        );
-      }
-      bool sameGrants(List<String> first, List<String> second) =>
-          first.length == second.length &&
-          first.indexed.every((entry) => second[entry.$1] == entry.$2);
-      bool matches(InstalledSource? live) =>
-          live != null &&
-          live.enabled == item.enabled &&
-          live.source.id == previous.id &&
-          live.source.version == previous.version &&
-          live.source.sha256 == previous.sha256 &&
-          live.source.adult == previous.adult &&
-          sameGrants(live.source.effectiveOrigins, previous.effectiveOrigins) &&
-          sameGrants(live.source.coverOrigins, previous.coverOrigins) &&
-          live.repository == review.previous.repository;
-      if (!matches(restored) || !matches(find(previous.id))) {
-        throw const SourceFailure(
-          SourceIssue.rollbackUnverified,
-          operation: SourceOperation.rollback,
-        );
+      await _reloadRecovery();
+      if (!_sameInstallation(restored, review.previous, enabled: item.enabled) ||
+          !_sameInstallation(find(previous.id), review.previous, enabled: item.enabled)) {
+        throw _unverified;
       }
     } finally {
       _writing = false;

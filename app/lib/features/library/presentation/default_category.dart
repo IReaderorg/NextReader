@@ -19,29 +19,77 @@ String _label(AppStrings strings, Collection category) => switch (category.id) {
 
 /// Only a fresh addition made under Always ask can have a pending choice.
 /// Filing is independent of the import outcome.
-Future<void> askBookCategory(BuildContext context, Book book) async {
-  final store = AppServicesScope.maybeOf(context)?.categoryRules;
+Future<void> askBookCategory(BuildContext context, Book book) =>
+    askImportedCategories(context, [book]);
+
+/// One confirmed import batch, never an arbitrary set of existing books.
+/// A duplicate file may return the same book that was just added.
+Future<void> askImportedCategories(BuildContext context, List<Book> imported) async {
+  if (!context.mounted || imported.isEmpty || imported.length > 50) return;
+  final Object? store = AppServicesScope.maybeOf(context)?.categoryRules;
   if (store is! DefaultCategoryStore) return;
   final security = SecurityScope.maybeOf(context);
   final session = security?.coverSession;
+  final route = ModalRoute.of(context);
   bool current() =>
       context.mounted &&
-      identical(AppServicesScope.maybeOf(context)?.categoryRules, store) &&
+      identical(
+        context.getInheritedWidgetOfExactType<AppServicesScope>()?.services.categoryRules,
+        store,
+      ) &&
+      identical(
+        context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier,
+        security,
+      ) &&
       security?.sealed != true &&
       session == security?.coverSession;
-  if (!current()) return;
-  final choices = store as DefaultCategoryStore;
+  bool inFront() => current() && route?.isCurrent != false;
+  if (!inFront()) return;
+  final distinct = <int, Book>{};
+  for (final book in imported) {
+    distinct.putIfAbsent(book.id, () => book);
+  }
+  final pending = <Book>[];
+  var failed = false;
   try {
-    if (!await choices.pending(book.id) || !context.mounted || !current()) {
-      return;
+    // Avoid a bridge query per file when automatic filing was in use.
+    if (distinct.length > 1 && (await store.current()).id != -1) return;
+    for (final book in distinct.values) {
+      if (!inFront()) return;
+      try {
+        if (await store.pending(book.id)) pending.add(book);
+      } catch (_) {
+        failed = true;
+      }
     }
-    final result = await sheet<int>(
-      context,
-      _Picker(store: choices, title: book.title),
-    );
-    if (current()) await choices.finish(book.id, result == 0 ? null : result);
+    if (!context.mounted || !inFront()) return;
+    if (pending.isNotEmpty) {
+      final result = await sheet<int>(
+        context,
+        _Picker(
+          store: store,
+          title: pending.length == 1 ? pending.single.title : null,
+          count: pending.length,
+          current: current,
+        ),
+      );
+      // Dismissal and No category both leave books unfiled. The engine
+      // atomically consumes each prompt, rejecting already-resolved books.
+      for (final book in pending) {
+        if (!inFront()) return;
+        try {
+          await store.finish(book.id, result == 0 ? null : result);
+        } catch (_) {
+          failed = true;
+        }
+      }
+    }
   } catch (_) {
-    if (context.mounted && current()) notify(context, context.l10n.filingSaved);
+    failed = true;
+  }
+  if (failed && context.mounted && inFront()) {
+    final s = context.l10n;
+    notify(context, distinct.length == 1 ? s.filingSaved : s.filingBatchSaved);
   }
 }
 
@@ -137,10 +185,18 @@ class _DefaultCategoryTileState extends State<DefaultCategoryTile> {
 }
 
 class _Picker extends StatefulWidget {
-  const _Picker({required this.store, this.title, this.selected});
+  const _Picker({
+    required this.store,
+    this.title,
+    this.selected,
+    this.count = 0,
+    this.current,
+  });
   final DefaultCategoryStore store;
   final String? title;
   final int? selected;
+  final int count;
+  final bool Function()? current;
 
   @override
   State<_Picker> createState() => _PickerState();
@@ -158,14 +214,14 @@ class _PickerState extends State<_Picker> {
   }
 
   Future<void> _load() async {
-    if (_busy || !_more) return;
+    if (_busy || !_more || widget.current?.call() == false) return;
     setState(() {
       _busy = true;
       _failed = false;
     });
     try {
       final page = await widget.store.page(_items.length, _page);
-      if (!mounted) return;
+      if (!mounted || widget.current?.call() == false) return;
       _items.addAll(page);
       _more = page.length == _page;
     } catch (_) {
@@ -177,9 +233,26 @@ class _PickerState extends State<_Picker> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.current != null) {
+      // An open sheet may outlive its originating route or unlocked session.
+      SecurityScope.maybeOf(context);
+      AppServicesScope.maybeOf(context);
+      if (!widget.current!()) {
+        final route = ModalRoute.of(context);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (route != null && route.isActive) route.navigator?.removeRoute(route);
+        });
+        return const SizedBox.shrink();
+      }
+    }
     final s = context.l10n;
+    final heading = widget.count > 1
+        ? s.filingBatchChoose(s.formatNumber(widget.count))
+        : widget.title == null
+        ? s.filingDefaultChoice
+        : s.filingChoose(widget.title!);
     final options = [
-      if (widget.title == null) const Collection(-1, ''),
+      if (widget.count == 0) const Collection(-1, ''),
       const Collection(0, ''),
       ..._items,
     ];
@@ -191,11 +264,9 @@ class _PickerState extends State<_Picker> {
         if (index == 0) {
           return Padding(
             padding: const EdgeInsets.all(Space.md),
-            child: Text(
-              widget.title == null
-                  ? s.filingDefaultChoice
-                  : s.filingChoose(widget.title!),
-              style: Theme.of(context).textTheme.titleLarge,
+            child: Semantics(
+              header: true,
+              child: Text(heading, style: Theme.of(context).textTheme.titleLarge),
             ),
           );
         }
@@ -215,7 +286,12 @@ class _PickerState extends State<_Picker> {
             selected ? Icons.radio_button_checked : Icons.radio_button_off,
           ),
           title: MetadataLabel(_label(s, category), maxLines: 2),
-          onTap: () => Navigator.pop(context, category.id),
+          onTap: () {
+            if (widget.current?.call() != false &&
+                ModalRoute.isCurrentOf(context) == true) {
+              Navigator.pop(context, category.id);
+            }
+          },
         );
       },
     );

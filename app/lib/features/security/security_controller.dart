@@ -48,13 +48,38 @@ class SecurityController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<bool>? _opening;
+
+  /// Allow the initial vault read to overlap preferences and locale loading.
+  /// Do not publish readiness or start a second read if the gate mounts early.
+  void prepare() {
+    if (ready || _disposed || _loading) return;
+    _opening ??= _readProfile();
+  }
+
+  Future<bool> _readProfile() async {
+    try {
+      await session.open();
+      return true;
+    } catch (_) {
+      // A failure remains sealed until the user retries in the privacy gate.
+      return false;
+    }
+  }
+
   Future<void> load({bool acceptMissingProtection = false}) async {
     if (ready || _loading) return;
     _loading = true;
     failed = false;
     _emit();
     try {
-      await session.open();
+      final pending = _opening ?? _readProfile();
+      _opening = null;
+      if (!await pending) {
+        failed = true;
+        return;
+      }
+      if (_disposed) return;
       screenUnavailable = profile.secureScreen && !await protect(true);
       if (!screenUnavailable || acceptMissingProtection) ready = true;
     } catch (_) {

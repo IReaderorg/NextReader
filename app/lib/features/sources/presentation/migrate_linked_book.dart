@@ -279,7 +279,8 @@ class _MigrationPickerState extends State<_MigrationPicker> {
     }
     if (_long) return const SizedBox.shrink();
     final visible = {
-      for (final item in _registry.entries) item.source.id: item,
+      for (final item in _registry.entries)
+        if (!item.source.extractorOnly) item.source.id: item,
     };
     if (_sourceList) {
       final groups = _groups

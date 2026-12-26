@@ -78,6 +78,10 @@ enum SourceIssue {
   rollbackInvalid,
   rollbackUnverified,
   accessInvalid,
+  timeout,
+  limit,
+  selectionRequired,
+  dependencyConflict,
 }
 
 enum SourceOperation {
@@ -103,6 +107,7 @@ enum SourceOperation {
   visibility,
   rollback,
   access,
+  discovery,
 }
 
 final class SourceFailure implements Exception {
@@ -127,7 +132,23 @@ final class SourceFailure implements Exception {
 const int supportedWasmAbi = 1;
 const int maxWasmFileBytes = 8 * 1024 * 1024;
 
-enum SourceOrder { popular, latest }
+/// Each feed retains the identifier declared by its guest. The standard
+/// orders keep the existing localized labels and old-install defaults.
+final class SourceOrder {
+  const SourceOrder.listing(this.id, this.label);
+
+  static const popular = SourceOrder.listing('popular', 'Popular');
+  static const latest = SourceOrder.listing('latest', 'Latest');
+  static const values = [popular, latest];
+
+  final String id;
+  final String label;
+
+  @override
+  bool operator ==(Object other) => other is SourceOrder && other.id == id;
+  @override
+  int get hashCode => id.hashCode;
+}
 
 /// External Rust WebAssembly source installed by the user.
 /// NextReader ships with zero hardcoded sources or repositories.
@@ -144,9 +165,19 @@ class Source {
     this.coverOrigins = const [],
     this.description = '',
     this.orders = const [SourceOrder.popular, SourceOrder.latest],
-    this.canBrowse = true,
-    this.canSearch = true,
-  });
+    bool canBrowse = true,
+    bool canSearch = true,
+    this.extractor = false,
+    this.extractorOnly = false,
+    this.metadataOnly = false,
+    bool? supportsContent,
+    bool? supportsPlayback,
+    bool? supportsDiscovery,
+  }) : canBrowse = canBrowse && !extractorOnly,
+       canSearch = canSearch && !extractorOnly,
+       mayHaveContent = !extractorOnly && supportsContent != false,
+       mayHavePlayback = !extractorOnly && supportsPlayback != false,
+       mayHaveDiscovery = !extractorOnly && supportsDiscovery != false;
 
   final String id;
   final String name;
@@ -161,6 +192,15 @@ class Source {
   final List<SourceOrder> orders;
   final bool canBrowse;
   final bool canSearch;
+  final bool extractor;
+  final bool extractorOnly;
+  final bool metadataOnly;
+
+  // Unknown on older installs. Only skip a probe when a reviewed capability
+  // is absent. Every permitted action still passes through the engine.
+  final bool mayHaveContent;
+  final bool mayHavePlayback;
+  final bool mayHaveDiscovery;
 
   String get versionLabel => version.toString();
 
@@ -182,6 +222,7 @@ class WasmRepoEntry {
     required this.wasmUrl,
     required this.sha256,
     this.release,
+    this.dependencyPlan = const [],
     this.iconUrl,
     this.description = '',
   });
@@ -196,10 +237,14 @@ class WasmRepoEntry {
   final List<String> coverOrigins;
   final String wasmUrl;
   final RepositoryRelease? release;
+  final List<RepositoryMember> dependencyPlan;
+  bool get requiresAdultAccess =>
+      adult || dependencyPlan.any((member) => member.nsfw);
   bool get installable =>
       abi == supportedWasmAbi &&
       release?.compatible != false &&
-      release?.held != true;
+      release?.held != true &&
+      (dependencyPlan.isEmpty || release != null);
   final String sha256;
   final String? iconUrl;
   final String description;
@@ -322,6 +367,19 @@ abstract interface class QuietChapterCatalog {
 
 typedef SourceFilterChoice = ({String id, String label, List<String> options});
 typedef CatalogPage = ({List<RemoteBook> books, bool hasNext});
+
+typedef CatalogField = ({
+  String id,
+  String label,
+  String kind,
+  List<String> options,
+  bool? defaultToggle,
+});
+
+/// Field definitions are obtained offline. Values only travel with a submitted query.
+abstract interface class CatalogFilterFields implements FilteredCatalog {
+  Future<List<CatalogField>> filterFields(Source source);
+}
 
 /// Optional capability of an installed guest. Each choice belongs to the
 /// current source. Other catalog adapters can continue offering order alone.

@@ -8,6 +8,7 @@ class InstalledSourceTile extends StatelessWidget {
     super.key,
     required this.name,
     this.artwork,
+    this.role,
     required this.language,
     required this.version,
     required this.adult,
@@ -21,6 +22,7 @@ class InstalledSourceTile extends StatelessWidget {
   });
 
   final String name, language;
+  final String? role;
   final Widget? artwork;
   final int version;
   final bool adult, enabled, discover, isPinned;
@@ -81,6 +83,8 @@ class InstalledSourceTile extends StatelessWidget {
                 ),
               ),
             ),
+            if (role case final label?)
+              Text(label, style: theme.textTheme.labelSmall),
             if (!enabled)
               Text(
                 s.disabled,

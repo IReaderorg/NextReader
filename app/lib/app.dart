@@ -10,6 +10,7 @@ import 'platform/display.dart';
 import 'app_services.dart';
 import 'features/library/domain/opds.dart';
 import 'features/library/presentation/opds_catalog.dart';
+import 'features/library/presentation/book_import_dialog.dart';
 import 'features/library/presentation/default_category.dart';
 import 'features/community/presentation/community_hub_page.dart';
 import 'features/downloads/domain/linked_library.dart';
@@ -29,6 +30,7 @@ import 'features/speech/speech_services.dart'
 import 'features/speech/presentation/audio_studio_page.dart';
 import 'features/translation/translation.dart';
 import 'features/video/video_services.dart' show mediaDownloads;
+import 'features/video/presentation/video_player_page.dart' show VideoPlayerPage;
 import 'design/chapter_body.dart';
 import 'design/command_palette.dart';
 import 'design/controls.dart';
@@ -36,6 +38,7 @@ import 'design/motion.dart';
 import 'design/theme.dart';
 import 'design/navigation.dart';
 import 'features/library/presentation/activity_page.dart';
+import 'features/library/presentation/book_cover.dart' show BookCoverWindow;
 import 'features/more/presentation/more_page.dart';
 import 'features/storage/presentation/personal_schedule.dart';
 import 'features/more/presentation/info_pages.dart' show AppUpdateNotice;
@@ -123,20 +126,55 @@ class _NextReaderState extends State<NextReader> {
     supportedLocales: AppStrings.supportedLocales,
     localeListResolutionCallback: AppStrings.resolve,
   );
+  // Reader sliders, download preferences and shelf choices all share one
+  // notifier. Keep those changes below MaterialApp and its theme animation.
+  Record get _appearanceKey => (
+    settings.palette,
+    settings.languageTag,
+    settings.reduceMotion,
+    settings.pluginThemeKey,
+    settings.hapticsDisabled,
+    settings.trueBlackMode,
+    settings.materialYou,
+    settings.materialYou ? settings.systemAccents : null,
+    settings.appFontFamily(settings.appTypeface),
+    settings.customToolbarColor,
+    settings.customPrimaryColor,
+    settings.customSecondaryColor,
+  );
+
+  late final _appearance = ValueNotifier<Record>(_appearanceKey);
   late final _themeChanges = Listenable.merge([
-    settings,
+    _appearance,
     _systemLocale,
     services.plugins,
   ]);
+  bool _watchingAccents = false;
+
+  void _settingsChanged() {
+    _sourcePrivacyChanged();
+    if (_watchingAccents != settings.materialYou) {
+      _watchingAccents = settings.materialYou;
+      unawaited(DeviceDisplay.watchAccents(
+        _watchingAccents ? settings.setSystemAccents : null,
+      ));
+    }
+    _appearance.value = _appearanceKey;
+  }
 
   @override
   void initState() {
     super.initState();
-    settings.addListener(_sourcePrivacyChanged);
+    settings.addListener(_settingsChanged);
     widget.security?.addListener(_sourcePrivacyChanged);
-    _sourcePrivacyChanged();
-    unawaited(DeviceDisplay.watchAccents(settings.setSystemAccents));
-    unawaited(services.plugins?.restore());
+    _settingsChanged();
+    if (settings.pluginThemeKey != null) {
+      unawaited(services.plugins?.restore());
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(services.plugins?.restore());
+      });
+    }
   }
 
   bool _private = false;
@@ -206,6 +244,7 @@ class _NextReaderState extends State<NextReader> {
     final home = _home.currentState;
     final item = registry.find(sourceId);
     if (item == null ||
+        item.source.extractorOnly ||
         !registry.allows(item.source.adult) ||
         !item.enabled ||
         home == null) {
@@ -243,10 +282,11 @@ class _NextReaderState extends State<NextReader> {
 
   @override
   void dispose() {
-    settings.removeListener(_sourcePrivacyChanged);
+    settings.removeListener(_settingsChanged);
+    _appearance.dispose();
     widget.security?.removeListener(_sourcePrivacyChanged);
     _revokeAccess();
-    unawaited(DeviceDisplay.watchAccents(null));
+    if (_watchingAccents) unawaited(DeviceDisplay.watchAccents(null));
     if (widget.downloads == null) downloads.dispose();
     if (widget.services == null) services.dispose();
     activity?.dispose();
@@ -271,7 +311,8 @@ class _NextReaderState extends State<NextReader> {
               listenable: _themeChanges,
               builder: (context, _) {
                 final palette = settings.palette;
-                final reduced = settings.reduceMotion;
+                final reduced = settings.reduceMotion ||
+                    MediaQuery.disableAnimationsOf(context);
                 final selected = AppStrings.localeFor(settings.languageTag);
                 final locale = selected ?? _systemLocale.locale;
                 final brightness = MediaQuery.platformBrightnessOf(context);
@@ -364,13 +405,21 @@ class _Home extends StatefulWidget {
 
 class _HomeState extends State<_Home> {
   ReaderTab tab = ReaderTab.library;
+  final _sourcesHub = GlobalKey<_SourcesHubState>();
   final _shelf = GlobalKey<LibraryShelfState>();
+  int _bookRequest = 0;
+  final _shelfReturn = ShelfReturnCache();
+  final _updatesPage = GlobalKey<ActivityPageState>();
+  final _historyPage = GlobalKey<ActivityPageState>();
+  final _updatesScroll = ActivityScrollMemory();
+  final _historyScroll = ActivityScrollMemory();
   ({Object token, int? session})? _opening;
   int _shelfRevision = 0;
   StreamSubscription<AppDeepLink>? _deepLinkSub;
   int _linkRequest = 0;
   bool selecting = false;
   bool _activitySearching = false;
+  bool _activityBusy = false;
   DateTime? _lastBackAttempt;
 
   bool get _libraryAtRoot {
@@ -378,9 +427,7 @@ class _HomeState extends State<_Home> {
     return tab == ReaderTab.library &&
         !selecting &&
         !_activitySearching &&
-        shelf?.searching != true &&
-        shelf?.selection.active != true &&
-        shelf?.busy != true;
+        shelf?.handlesBack != true;
   }
 
   bool importing = false;
@@ -445,6 +492,7 @@ class _HomeState extends State<_Home> {
 
   @override
   void dispose() {
+    _shelfReturn.dispose();
     _updateProgress.dispose();
     unawaited(_deepLinkSub?.cancel());
     super.dispose();
@@ -536,8 +584,12 @@ class _HomeState extends State<_Home> {
   }
 
   void _select(ReaderTab item) {
-    if (item == tab) return;
+    if (item == tab || selecting || _activityBusy) return;
+    if (SecurityScope.maybeOf(context)?.sealed == true) return;
     setState(() {
+      _lastBackAttempt = null;
+      _linkRequest++;
+      _bookRequest++;
       _opening = null;
       selecting = false;
       _activitySearching = false;
@@ -549,7 +601,7 @@ class _HomeState extends State<_Home> {
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
     final route = ModalRoute.of(context);
-    if (selecting || security?.sealed == true || route?.isCurrent != true) {
+    if (selecting || _activityBusy || security?.sealed == true || route?.isCurrent != true) {
       return;
     }
     // A semantic action may target a tab that is not selected yet.
@@ -608,31 +660,41 @@ class _HomeState extends State<_Home> {
   Future<void> _resumeLast(bool Function() current) async {
     try {
       // The same engine ordering as History, independent of the visible page.
-      final events = await widget.library.activity(
+      final page = await widget.library.readActivityWindow(
         history: true,
         offset: 0,
         limit: 1,
+        current: current,
       );
-      if (!current() || events.isEmpty) return;
-      final event = events.first;
-      final books = await widget.library.shelfPage([event.bookId]);
-      if (!current() || books.isEmpty) return;
-      await _open(books.single, event.available ? event.index : null, current);
+      if (!current() || page == null) return;
+      if (page.events.isEmpty) {
+        if (mounted) notify(context, context.l10n.activityNoHistory);
+        return;
+      }
+      final event = page.events.first;
+      final book = page.books.where((b) => b.id == event.bookId).firstOrNull;
+      if (book == null) return;
+      await _open(book, event.available ? event.index : null, current);
     } catch (_) {
       if (mounted && current()) notify(context, context.l10n.shelfLoadFailed);
     }
   }
 
   void _afterClear() {
+    _bookRequest++;
     _linkRequest++;
     _opening = null;
     selecting = false;
     _activitySearching = false;
+    _activityBusy = false;
     _refresh();
   }
 
   void _refresh() {
     if (!mounted) return;
+    _shelfReturn.clear();
+    _historyScroll.clear();
+    _updatesScroll.clear();
     setState(() {
       _shelfRevision++;
     });
@@ -640,46 +702,90 @@ class _HomeState extends State<_Home> {
 
   Future<void> _import({OpdsCatalog? catalog}) async {
     if (importing) return;
+    final library = widget.library;
+    final security = SecurityScope.maybeOf(context);
+    if (security?.sealed == true) return;
+    var session = security?.coverSession;
+    bool sameLibrary() => mounted && identical(library, widget.library) &&
+        identical(security, context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier);
+    bool current() => sameLibrary() &&
+        security?.sealed != true && security?.coverSession == session;
     setState(() => importing = true);
+    var changed = false;
     try {
-      final book = catalog == null
-          ? await widget.library.importBook()
-          : await showOpdsCatalog(context, catalog);
-      if (book != null && mounted) {
-        await askBookCategory(context, book);
-        if (!mounted) return;
-        _refresh();
-        final s = context.l10n;
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              behavior: SnackBarBehavior.floating,
-              persist: false,
-              content: Text(s.appHomeImported(book.title, book.count)),
-              action: SnackBarAction(
-                label: s.appHomeSummary,
-                onPressed: () {
-                  if (mounted) {
-                    unawaited(
-                      showImportSummaryDialog(
-                        context,
-                        book: book,
-                        onOpen: () => _open(book),
-                      ),
-                    );
-                  }
-                },
-              ),
-            ),
-          );
+      final Book? book;
+      if (catalog != null) {
+        book = await showOpdsCatalog(context, catalog);
+      } else if (library case final BatchBookImporter picker) {
+        final selection = await picker.pickBooks();
+        if (selection == null) return;
+        try {
+          if (!mounted || !sameLibrary()) return;
+          // Opening the system picker itself can background the reader. A
+          // choice returned to a locked app needs confirmation after unlock.
+          if (security?.sealed == true) {
+            final s = context.l10n;
+            final proceed = await confirmReaderAction(
+              context,
+              s.appHomeImportBooks,
+              s.appHomeImportConfirm,
+              action: s.appHomeImportBooks,
+            );
+            if (!proceed || !mounted || !sameLibrary()) return;
+          }
+          session = security?.coverSession;
+          if (!current()) return;
+          if (selection.count > 1) {
+            final imported = await importPickedBooks(context, selection, current: current);
+            changed = imported.isNotEmpty;
+            if (changed && mounted && current()) {
+              await askImportedCategories(context, imported);
+            }
+            return;
+          }
+          book = await selection.importAt(0, current);
+        } finally {
+          await selection.release();
+        }
+      } else {
+        book = await library.importBook();
       }
-    } catch (_) {
-      if (mounted) {
-        notify(context, context.l10n.appHomeImportFailed);
+      if (book == null) return;
+      changed = true;
+      if (!mounted || !current()) return;
+      await askBookCategory(context, book);
+      if (!mounted || !current()) return;
+      final s = context.l10n;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            persist: false,
+            content: Text(s.appHomeImported(book.title, book.count)),
+            action: SnackBarAction(
+              label: s.appHomeSummary,
+              onPressed: () {
+                if (mounted && current()) {
+                  unawaited(showImportSummaryDialog(
+                    context,
+                    book: book,
+                    onOpen: () => _open(book),
+                  ));
+                }
+              },
+            ),
+          ),
+        );
+    } catch (error) {
+      if (mounted && sameLibrary() && security?.sealed != true) {
+        notify(context, importFailureMessage(context.l10n, error));
       }
     } finally {
-      if (mounted) setState(() => importing = false);
+      if (mounted) {
+        if (changed && sameLibrary()) _refresh();
+        setState(() => importing = false);
+      }
     }
   }
 
@@ -700,18 +806,31 @@ class _HomeState extends State<_Home> {
     int? chapter,
     bool Function()? stillCurrent,
   ]) async {
+    if (!mounted) return;
+    final owner = SecurityScope.maybeOf(context);
+    final session = owner?.coverSession;
+    final route = ModalRoute.of(context);
+    bool active() =>
+        mounted &&
+        owner?.sealed != true &&
+        session == owner?.coverSession &&
+        (stillCurrent?.call() ?? (route?.isCurrent == true && !selecting));
+    if (!active()) return;
+    final request = ++_bookRequest;
+    bool current() => request == _bookRequest && active();
     await openLibraryBook(
       context,
       book: book,
       library: widget.library,
       settings: widget.settings,
       chapter: chapter,
-      stillCurrent: stillCurrent,
+      stillCurrent: current,
     );
-    if (mounted && stillCurrent?.call() != false) _refresh();
+    if (current()) _refresh();
   }
 
   Future<void> _openFromShelf(Book book, int? lastChapter) async {
+    if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
     final request = ++_linkRequest;
     final shelf = _shelf.currentState;
     final route = ModalRoute.of(context);
@@ -784,11 +903,12 @@ class _HomeState extends State<_Home> {
       );
     }
     if (tab == ReaderTab.sources) {
-      return _SourcesHub(onSave: _save, onChanged: _refresh);
+      return _SourcesHub(key: _sourcesHub, onSave: _save, onChanged: _refresh);
     }
     if (tab == ReaderTab.library) {
       return LibraryShelf(
         key: _shelf,
+        returnCache: _shelfReturn,
         library: widget.library,
         revision: _shelfRevision,
         settings: widget.settings,
@@ -812,30 +932,56 @@ class _HomeState extends State<_Home> {
         onSources: () => _select(ReaderTab.sources),
       );
     }
-    return ActivityPage(
-      key: ValueKey(tab),
-      library: widget.library,
-      revision: _shelfRevision,
-      history: tab == ReaderTab.history,
-      open: _open,
-      onChanged: _refresh,
-      onRefresh: _checkSources,
-      onRefreshBooks: _checkSources,
-      onSelectionChanged: (value) {
-        if (mounted && selecting != value) {
-          setState(() => selecting = value);
-        }
-      },
-      onSearchingChanged: (value) {
-        if (mounted && _activitySearching != value) {
-          setState(() => _activitySearching = value);
-        }
-      },
+    return BookCoverWindow(
+      revision: (widget.library, _shelfRevision),
+      settings: widget.settings,
+      child: ActivityPage(
+        key: tab == ReaderTab.history ? _historyPage : _updatesPage,
+        library: widget.library,
+        revision: _shelfRevision,
+        history: tab == ReaderTab.history,
+        scrollMemory: tab == ReaderTab.history ? _historyScroll : _updatesScroll,
+        open: _open,
+        onChanged: _refresh,
+        onRefresh: _checkSources,
+        onRefreshBooks: _checkSources,
+        onSelectionChanged: (value) {
+          if (mounted && selecting != value) {
+            setState(() => selecting = value);
+          }
+        },
+        onBusyChanged: (value) => _activityBusy = value,
+        onSearchingChanged: (value) {
+          if (mounted && _activitySearching != value) {
+            setState(() => _activitySearching = value);
+          }
+        },
+      ),
     );
   }
 
+  bool get _shortcutAvailable =>
+      mounted && !selecting && !_activityBusy && !importing &&
+      _shelf.currentState?.busy != true &&
+      ModalRoute.of(context)?.isCurrent == true &&
+      SecurityScope.maybeOf(context)?.sealed != true;
+
+  void _focusSearch() {
+    if (!_shortcutAvailable) return;
+    switch (tab) {
+      case ReaderTab.library:
+        _shelf.currentState?.openSearch();
+      case ReaderTab.updates:
+        _updatesPage.currentState?.openSearch();
+      case ReaderTab.history:
+        _historyPage.currentState?.openSearch();
+      case ReaderTab.more || ReaderTab.sources:
+        break;
+    }
+  }
+
   Future<void> _openCommandPalette() async {
-    if (!mounted) return;
+    if (!_shortcutAvailable) return;
     final library = widget.library;
     final settings = widget.settings;
     final incognito = settings.incognito;
@@ -858,40 +1004,36 @@ class _HomeState extends State<_Home> {
     if (!current()) return;
     final s = context.l10n;
     final actions = <CommandAction>[
+      for (final item in ReaderTab.values)
+        CommandAction(
+          title: item.title(s),
+          icon: item.icon,
+          shortcut: homeShortcut(context, '${item.index + 1}'),
+          category: s.appHomeNavigate,
+          onSelected: () => _select(item),
+        ),
       CommandAction(
-        title: s.library,
-        icon: Icons.menu_book_rounded,
-        shortcut: s.appHomeCtrl('1'),
-        category: s.appHomeNavigate,
-        onSelected: () => _select(ReaderTab.library),
+        title: s.appHomeImportBooks,
+        icon: Icons.folder_open_rounded,
+        shortcut: homeShortcut(context, 'O'),
+        category: s.appHomeTools,
+        onSelected: _import,
       ),
+      if (!incognito)
+        CommandAction(
+          title: s.continueReading,
+          icon: Icons.auto_stories_outlined,
+          category: s.appHomeTools,
+          onSelected: () => _shortcut(ReaderTab.history),
+        ),
       CommandAction(
-        title: s.updates,
-        icon: Icons.notifications_outlined,
-        shortcut: s.appHomeCtrl('2'),
-        category: s.appHomeNavigate,
-        onSelected: () => _select(ReaderTab.updates),
-      ),
-      CommandAction(
-        title: s.history,
-        icon: Icons.history_rounded,
-        shortcut: s.appHomeCtrl('3'),
-        category: s.appHomeNavigate,
-        onSelected: () => _select(ReaderTab.history),
-      ),
-      CommandAction(
-        title: s.sources,
-        icon: Icons.explore_outlined,
-        shortcut: s.appHomeCtrl('4'),
-        category: s.appHomeNavigate,
-        onSelected: () => _select(ReaderTab.sources),
-      ),
-      CommandAction(
-        title: s.more,
-        icon: Icons.more_horiz_rounded,
-        shortcut: s.appHomeCtrl('5'),
-        category: s.appHomeNavigate,
-        onSelected: () => _select(ReaderTab.more),
+        title: s.videoPlayer,
+        subtitle: s.videoLocal,
+        icon: Icons.video_library_outlined,
+        category: s.appHomeTools,
+        onSelected: () => Navigator.of(context).push<void>(
+          MaterialPageRoute(builder: (_) => const VideoPlayerPage.local()),
+        ),
       ),
       CommandAction(
         title: s.settings,
@@ -953,7 +1095,7 @@ class _HomeState extends State<_Home> {
       CommandAction(
         title: s.appHomeShortcuts,
         icon: Icons.keyboard_rounded,
-        shortcut: s.appHomeCtrl('/'),
+        shortcut: homeShortcut(context, '/'),
         category: s.help,
         onSelected: () => showKeyboardShortcutsDialog(context),
       ),
@@ -985,9 +1127,7 @@ class _HomeState extends State<_Home> {
       final view = ShelfView();
       final snapshot = await library.queryShelf(
         archived ? view.archive : view,
-        search: s.appHomeBook.toLowerCase().contains(query.toLowerCase())
-            ? ''
-            : query,
+        search: s.appHomeBook.toLowerCase() == query.toLowerCase() ? '' : query,
         limit: size,
       );
       if (!current()) return const CommandPage([]);
@@ -1031,6 +1171,9 @@ class _HomeState extends State<_Home> {
 
   @override
   Widget build(BuildContext context) {
+    // Keep shelf, activity, and exit preferences live without rebuilding
+    // the application navigator when a non-theme preference changes.
+    ReadingScope.maybeOf(context);
     final size = MediaQuery.sizeOf(context);
     final wide =
         size.width >= Space.rail || (size.width >= 540 && size.height < 460);
@@ -1047,10 +1190,13 @@ class _HomeState extends State<_Home> {
     // there on Back, unless the privacy gate is covering this navigator.
     // When confirmExit is enabled, pressing Back twice within 2 s exits from
     // the root Library view.
+    // Capture who owns this Back attempt. The nested handler may clear
+    // search or selection before the shell's callback runs.
+    final activityHandlesBack = selecting || _activitySearching;
     var body = PopScope<Object?>(
       canPop: tab == ReaderTab.library
           ? !widget.settings.confirmExit
-          : selecting || _activitySearching,
+          : activityHandlesBack,
       onPopInvokedWithResult: (popped, _) {
         if (popped || !mounted) return;
         if (SecurityScope.maybeOf(context)?.sealed == true) return;
@@ -1068,27 +1214,44 @@ class _HomeState extends State<_Home> {
           }
           return;
         }
-        if (selecting || _activitySearching) return;
+        if (activityHandlesBack || _activityBusy) return;
+        if (tab == ReaderTab.sources && _sourcesHub.currentState?.closeSearch() == true) {
+          return;
+        }
         _select(ReaderTab.library);
       },
-      child: PersonalSyncSchedule(onChanged: _refresh, child: _body()),
+      child: PersonalSyncSchedule(
+        onChanged: _refresh,
+        child: ReaderTabTransition(selected: tab, child: _body()),
+      ),
     );
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyK, control: true):
-            _openCommandPalette,
-        const SingleActivator(LogicalKeyboardKey.slash, control: true): () =>
-            showKeyboardShortcutsDialog(context),
-        const SingleActivator(LogicalKeyboardKey.digit1, control: true): () =>
-            _select(ReaderTab.library),
-        const SingleActivator(LogicalKeyboardKey.digit2, control: true): () =>
-            _select(ReaderTab.updates),
-        const SingleActivator(LogicalKeyboardKey.digit3, control: true): () =>
-            _select(ReaderTab.history),
-        const SingleActivator(LogicalKeyboardKey.digit4, control: true): () =>
-            _select(ReaderTab.sources),
-        const SingleActivator(LogicalKeyboardKey.digit5, control: true): () =>
-            _select(ReaderTab.more),
+        for (final command in [false, true]) ...{
+          SingleActivator(LogicalKeyboardKey.keyK, control: !command, meta: command):
+              _openCommandPalette,
+          SingleActivator(LogicalKeyboardKey.keyO, control: !command, meta: command): () {
+            if (_shortcutAvailable) unawaited(_import());
+          },
+          if (tab == ReaderTab.library || tab == ReaderTab.updates || tab == ReaderTab.history)
+            SingleActivator(LogicalKeyboardKey.keyF, control: !command, meta: command):
+                _focusSearch,
+          SingleActivator(LogicalKeyboardKey.slash, control: !command, meta: command): () {
+            if (_shortcutAvailable) unawaited(showKeyboardShortcutsDialog(context));
+          },
+          for (final item in ReaderTab.values)
+            SingleActivator(
+              const [
+                LogicalKeyboardKey.digit1,
+                LogicalKeyboardKey.digit2,
+                LogicalKeyboardKey.digit3,
+                LogicalKeyboardKey.digit4,
+                LogicalKeyboardKey.digit5,
+              ][item.index],
+              control: !command,
+              meta: command,
+            ): () => _select(item),
+        },
       },
       child: Focus(
         autofocus: true,
@@ -1151,7 +1314,7 @@ class _HomeState extends State<_Home> {
 /// IReader-style segmented Installed / Available Sources hub with pill toggle,
 /// count badges, and top-right Search, Refresh, and More actions.
 class _SourcesHub extends StatefulWidget {
-  const _SourcesHub({required this.onSave, required this.onChanged});
+  const _SourcesHub({super.key, required this.onSave, required this.onChanged});
   final VoidCallback onChanged;
   final SaveSelection onSave;
 
@@ -1168,6 +1331,13 @@ class _SourcesHubState extends State<_SourcesHub> {
   bool _refreshing = false;
   int? _availableCount;
   bool? _countAdult;
+
+  bool closeSearch() {
+    if (!_searching) return false;
+    _search.clear();
+    setState(() => _searching = false);
+    return true;
+  }
 
   @override
   void initState() {
@@ -1333,7 +1503,7 @@ class _SourcesHubState extends State<_SourcesHub> {
     return StreamBuilder<void>(
       stream: _registry.changes,
       builder: (context, _) {
-        final installedCount = _registry.entries.length;
+        final installedCount = _registry.entries.where((e) => !e.source.extractorOnly).length;
         return Column(
           children: [
             if (_searching)
@@ -1350,10 +1520,7 @@ class _SourcesHubState extends State<_SourcesHub> {
                     suffixIcon: IconButton(
                       tooltip: strings.closeSearch,
                       icon: const Icon(Icons.close_rounded),
-                      onPressed: () {
-                        _search.clear();
-                        setState(() => _searching = false);
-                      },
+                      onPressed: closeSearch,
                     ),
                   ),
                   onChanged: (_) => setState(() {}),

@@ -40,13 +40,14 @@ class _BackupView extends StatefulWidget {
 /// The picker can temporarily cover the Android activity. Keep a pending
 /// selection through that pause unless the vault actually locks. Any later
 /// loss of the reviewed session requires a fresh, explicit decision.
-final class _RestoreReview {
-  _RestoreReview(this.page, this.security) {
+final class _BackupSession {
+  _BackupSession(this.page, this.security, this.reading) {
     security?.addListener(_check);
   }
 
   final ModalRoute<dynamic> page;
   final SecurityController? security;
+  final Listenable? reading;
   ModalRoute<dynamic>? _dialog;
   Completer<void>? _resume;
   bool _cancelled = false;
@@ -96,23 +97,108 @@ final class _RestoreReview {
   void detach() => security?.removeListener(_check);
 }
 
+enum _BackupProblem {
+  folder,
+  save,
+  unconfirmed,
+  schedule,
+  changed,
+  limit,
+  restore,
+  recover,
+  recoverChanged,
+  recoverLimit,
+  noMatch;
+
+  String message(AppStrings s) => switch (this) {
+    _BackupProblem.folder => s.backupFolderFailed,
+    _BackupProblem.save => s.backupSaveFailed,
+    _BackupProblem.unconfirmed => s.backupWriteUnconfirmed,
+    _BackupProblem.schedule => s.cloudScheduleError,
+    _BackupProblem.changed => s.backupPreviewChanged,
+    _BackupProblem.limit => s.backupPreviewLimit,
+    _BackupProblem.restore => s.backupRestoreFailed,
+    _BackupProblem.recover => s.backupRecoverFailed,
+    _BackupProblem.recoverChanged => s.backupRecoverChanged,
+    _BackupProblem.recoverLimit => s.backupRecoverLimit,
+    _BackupProblem.noMatch => s.backupRecoverEmpty,
+  };
+}
+
 class _BackupPageState extends State<_BackupView> {
-  bool busy = false;
-  _RestoreReview? _pending;
+  final _scroll = ScrollController();
+  _BackupSession? _pending;
+  bool get busy => _pending != null;
+  _BackupProblem? _problem;
+  Set<BackupSection>? _retrySections;
+  SecurityController? _security;
+  Listenable? _reading;
+
+  void _clearProblem() {
+    _problem = null;
+    _retrySections = null;
+    _reading = null;
+  }
+
+  void _failed(_BackupProblem problem, {Set<BackupSection>? sections}) {
+    // The operation's finally block rebuilds the page. Store neither a file
+    // path nor a preview token. A retry must always collect fresh approval.
+    _problem = problem;
+    _retrySections = sections;
+    _reading = _pending?.reading;
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  _BackupSession? _begin({bool reviewing = false, Listenable? reading}) {
+    final route = ModalRoute.of(context);
+    final owner = SecurityScope.maybeOf(context);
+    if (busy || route == null || !route.isCurrent || owner?.sealed == true) {
+      return null;
+    }
+    final session = _BackupSession(route, owner, reading)
+      ..reviewing = reviewing;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    setState(() {
+      _clearProblem();
+      _pending = session;
+    });
+    return session;
+  }
+
+  void _finish(_BackupSession session) {
+    session.detach();
+    if (mounted) setState(() => _pending = null);
+  }
 
   @override
   void didUpdateWidget(_BackupView old) {
     super.didUpdateWidget(old);
-    if (!identical(old.library, widget.library)) _pending?.cancel();
+    if (!identical(old.library, widget.library)) {
+      _pending?.cancel();
+      _clearProblem();
+    }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final owner = SecurityScope.maybeOf(context);
+    if (!identical(_security, owner) || owner?.sealed == true) {
+      _clearProblem();
+      _security = owner;
+    }
     final pending = _pending;
+    if (_retrySections != null || pending?.reading != null) {
+      final reading = ReadingScope.maybeOf(context);
+      if (!identical(reading, pending?.reading ?? _reading) ||
+          reading?.incognito == true) {
+        _clearProblem();
+        pending?.cancel();
+      }
+    }
     if (pending == null) return;
     if (!identical(ModalRoute.of(context), pending.page) ||
-        !identical(SecurityScope.maybeOf(context), pending.security) ||
+        !identical(owner, pending.security) ||
         !pending.reviewing && !pending.page.isCurrent) {
       pending.cancel();
     }
@@ -121,20 +207,14 @@ class _BackupPageState extends State<_BackupView> {
   @override
   void dispose() {
     _pending?.cancel();
+    _scroll.dispose();
     super.dispose();
   }
 
   Future<void> _restore({LegacyTextRecovery? recovery}) async {
-    final route = ModalRoute.of(context);
-    final owner = SecurityScope.maybeOf(context);
-    if (busy ||
-        route == null ||
-        !route.isCurrent ||
-        owner?.sealed == true ||
-        recovery != null && !identical(recovery, widget.library)) {
-      return;
-    }
-    final review = _RestoreReview(route, owner);
+    if (recovery != null && !identical(recovery, widget.library)) return;
+    final review = _begin();
+    if (review == null) return;
     final library = widget.library;
     final onChanged = widget.onChanged;
     final legacy = recovery != null;
@@ -155,10 +235,6 @@ class _BackupPageState extends State<_BackupView> {
       }
     }
 
-    setState(() {
-      busy = true;
-      _pending = review;
-    });
     try {
       if (recovery == null) {
         report = await library.restore(
@@ -184,23 +260,25 @@ class _BackupPageState extends State<_BackupView> {
           });
         });
       }
+      if (empty || result?.chapters == 0) {
+        await review.waitForPicker();
+        if (mounted && review.active) _failed(_BackupProblem.noMatch);
+      }
     } catch (error) {
+      await review.waitForPicker();
       if (!mounted || !review.active) return;
-      final strings = context.l10n;
-      notify(context, switch (error) {
-        BackupWriteUnconfirmed() => strings.backupWriteUnconfirmed,
-        BackupScheduleUnconfirmed() => strings.cloudScheduleError,
+      _failed(switch (error) {
+        BackupWriteUnconfirmed() => _BackupProblem.unconfirmed,
+        BackupScheduleUnconfirmed() => _BackupProblem.schedule,
         RestoreIssue.stale =>
-          legacy ? strings.backupRecoverChanged : strings.backupPreviewChanged,
+          legacy ? _BackupProblem.recoverChanged : _BackupProblem.changed,
         RestoreIssue.limit =>
-          legacy ? strings.backupRecoverLimit : strings.backupPreviewLimit,
-        _ => legacy ? strings.backupRecoverFailed : strings.backupRestoreFailed,
+          legacy ? _BackupProblem.recoverLimit : _BackupProblem.limit,
+        _ => legacy ? _BackupProblem.recover : _BackupProblem.restore,
       });
       return;
     } finally {
-      review.detach();
-      _pending = null;
-      if (mounted) setState(() => busy = false);
+      _finish(review);
     }
 
     final recovered = result != null && result.chapters > 0 && result.books > 0;
@@ -214,106 +292,123 @@ class _BackupPageState extends State<_BackupView> {
             ? backupRestoreMessage(context, report)
             : context.l10n.backupRecoverDone(result!.chapters, result.books),
       );
-    } else if (mounted && review.active && (empty || result?.chapters == 0)) {
-      notify(context, context.l10n.backupRecoverEmpty);
     }
   }
 
   Future<void> _folder(BackupDestination storage) async {
-    if (busy) return;
-    final strings = context.l10n;
-    final choose = await showModalBottomSheet<bool>(
-      context: context,
-      useSafeArea: true,
-      builder: (context) => SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ActionTile(
-              icon: Icons.folder_open_outlined,
-              title: strings.selectFolder,
-              onTap: () => Navigator.pop(context, true),
-            ),
-            ActionTile(
-              icon: Icons.lock_outline,
-              title: strings.useAppStorage,
-              onTap: () => Navigator.pop(context, false),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (!mounted || choose == null) return;
-    setState(() => busy = true);
+    if (!identical(StorageScope.of(context), storage)) return;
+    final session = _begin(reviewing: true);
+    if (session == null) return;
+    bool active() =>
+        mounted && session.active && identical(StorageScope.of(context), storage);
     try {
+      final choose = await showModalBottomSheet<bool>(
+        context: context,
+        useSafeArea: true,
+        builder: (context) {
+          final route = ModalRoute.of(context)!;
+          session.watch(route);
+          final strings = context.l10n;
+          return SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ActionTile(
+                  icon: Icons.folder_open_outlined,
+                  title: strings.selectFolder,
+                  onTap: () {
+                    if (route.isCurrent) Navigator.pop(context, true);
+                  },
+                ),
+                ActionTile(
+                  icon: Icons.lock_outline,
+                  title: strings.useAppStorage,
+                  onTap: () {
+                    if (route.isCurrent) Navigator.pop(context, false);
+                  },
+                ),
+              ],
+            ),
+          );
+        },
+      );
+      if (!active() || choose == null) return;
+      setState(() => session.reviewing = false);
       if (choose) {
         await storage.chooseFolder();
       } else {
         await storage.useAppStorage();
       }
     } catch (_) {
-      if (mounted) {
-        notify(context, context.l10n.backupFolderFailed);
-      }
+      await session.waitForPicker();
+      if (active()) _failed(_BackupProblem.folder);
     } finally {
-      if (mounted) setState(() => busy = false);
+      _finish(session);
     }
   }
 
-  Future<void> _customBackup(CustomBackupRepository archive) async {
-    final owner = SecurityScope.maybeOf(context);
+  Future<void> _customBackup(
+    CustomBackupRepository archive, {
+    Set<BackupSection> initial = const {},
+  }) async {
+    if (busy || !identical(widget.library, archive)) return;
     final reading = ReadingScope.maybeOf(context);
-    final route = ModalRoute.of(context);
-    if (busy || route == null || !route.isCurrent || owner?.sealed == true) {
-      return;
-    }
-    if (reading?.incognito == true) {
-      notify(context, context.l10n.backupPrivate);
-      return;
-    }
-    var revoked = false;
+    final session = _begin(reviewing: true, reading: reading);
+    if (session == null) return;
     void watch() {
-      if (owner?.sealed == true || reading?.incognito == true) revoked = true;
+      if (reading?.incognito == true) session.cancel();
     }
 
     bool active() =>
         mounted &&
-        !revoked &&
-        route.isCurrent &&
+        session.active &&
         identical(widget.library, archive) &&
-        identical(SecurityScope.maybeOf(context), owner) &&
-        identical(ReadingScope.maybeOf(context), reading);
-    owner?.addListener(watch);
+        identical(SecurityScope.maybeOf(context), session.security) &&
+        identical(ReadingScope.maybeOf(context), reading) &&
+        reading?.incognito != true;
+
+    Set<BackupSection>? selection;
     reading?.addListener(watch);
-    setState(() => busy = true);
     try {
-      final selection = await chooseBackupSections(context);
-      if (selection == null || !active()) return;
-      final saved = await archive.backupCustom(selection, active);
-      if (mounted && saved && active()) {
-        notify(context, context.l10n.backupSaved);
+      if (reading?.incognito == true) {
+        notify(context, context.l10n.backupPrivate);
+        return;
       }
+      selection = await chooseBackupSections(
+        context,
+        initial: initial,
+        onRoute: session.watch,
+      );
+      if (selection == null || !active()) return;
+      setState(() {
+        session.reviewing = false;
+        session.approved = true;
+      });
+      final saved = await archive.backupCustom(selection, active);
+      if (saved && active()) notify(context, context.l10n.backupSaved);
     } catch (error) {
-      if (mounted && active()) {
-        notify(
-          context,
-          error is BackupWriteUnconfirmed
-              ? context.l10n.backupWriteUnconfirmed
-              : context.l10n.backupSaveFailed,
-        );
+      if (!active()) return;
+      if (error is BackupWriteUnconfirmed) {
+        _failed(_BackupProblem.unconfirmed);
+      } else {
+        _failed(_BackupProblem.save, sections: selection);
       }
     } finally {
-      owner?.removeListener(watch);
       reading?.removeListener(watch);
-      if (mounted) setState(() => busy = false);
+      _finish(session);
     }
   }
 
   Future<void> _save({bool saveAs = false}) async {
-    if (busy) return;
+    final session = _begin();
+    if (session == null) return;
     final storage = StorageScope.of(context);
     final archive = widget.library;
-    setState(() => busy = true);
+    bool active() =>
+        mounted &&
+        session.active &&
+        identical(widget.library, archive) &&
+        identical(StorageScope.of(context), storage);
     try {
       bool saved;
       if (!saveAs &&
@@ -325,21 +420,72 @@ class _BackupPageState extends State<_BackupView> {
       } else {
         saved = await archive.backup();
       }
-      if (saved && mounted) notify(context, context.l10n.backupSaved);
+      await session.waitForPicker();
+      if (saved && active()) notify(context, context.l10n.backupSaved);
     } catch (error) {
-      if (mounted) {
-        final strings = context.l10n;
-        notify(context, switch (error) {
-          BackupWriteUnconfirmed() => strings.backupWriteUnconfirmed,
-          BackupScheduleUnconfirmed() => strings.cloudScheduleError,
-          RestoreIssue.stale => strings.backupPreviewChanged,
-          RestoreIssue.limit => strings.backupPreviewLimit,
-          _ => strings.backupSaveFailed,
-        });
-      }
+      await session.waitForPicker();
+      if (!active()) return;
+      _failed(switch (error) {
+        BackupWriteUnconfirmed() => _BackupProblem.unconfirmed,
+        BackupScheduleUnconfirmed() => _BackupProblem.schedule,
+        RestoreIssue.stale => _BackupProblem.changed,
+        RestoreIssue.limit => _BackupProblem.limit,
+        _ => _BackupProblem.save,
+      });
     } finally {
-      if (mounted) setState(() => busy = false);
+      _finish(session);
     }
+  }
+
+  Widget _feedback(AppStrings strings, _BackupProblem problem) {
+    final state = (problem, widget.library, _retrySections);
+    final VoidCallback? retry = switch (state) {
+      (_, final CustomBackupRepository library, final Set<BackupSection> initial) =>
+        () => _customBackup(library, initial: initial),
+      (
+        _BackupProblem.changed || _BackupProblem.limit || _BackupProblem.restore,
+        _,
+        _,
+      ) =>
+        _restore,
+      (
+        _BackupProblem.recover || _BackupProblem.recoverLimit ||
+          _BackupProblem.noMatch || _BackupProblem.recoverChanged,
+        final LegacyTextRecovery library,
+        _,
+      ) =>
+        () => _restore(recovery: library),
+      _ => null,
+    };
+    return Semantics(
+      liveRegion: true,
+      child: Card.outlined(
+        child: Padding(
+          padding: const EdgeInsets.all(Space.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(problem.message(strings)),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: Space.sm,
+                children: [
+                  TextButton(
+                    onPressed: () => setState(_clearProblem),
+                    child: Text(strings.close),
+                  ),
+                  if (retry != null)
+                    FilledButton.tonal(
+                      onPressed: retry,
+                      child: Text(strings.retry),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -356,102 +502,121 @@ class _BackupPageState extends State<_BackupView> {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 680),
-            child: SingleChildScrollView(
-              padding: Space.sheet,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (busy && _pending?.reviewing != true) const LoadingBar(),
-                  if (folders)
-                    ActionTile(
-                      icon: Icons.folder_outlined,
-                      title: strings.backupFolder,
-                      subtitle: storage.label ?? strings.backupAskFolder,
-                      onTap: busy ? null : () => _folder(storage),
-                    ),
-                  ActionTile(
-                    icon: Icons.backup_outlined,
-                    title: strings.createBackup,
-                    subtitle: strings.backupContents,
-                    onTap: busy ? null : _save,
-                  ),
-                  if (widget.library case final CustomBackupRepository custom)
-                    ActionTile(
-                      icon: Icons.tune_rounded,
-                      title: strings.backupCustomize,
-                      subtitle: strings.backupCustomizeHint,
-                      onTap: busy ? null : () => _customBackup(custom),
-                    ),
-                  if (folders && storage.label != null)
-                    ActionTile(
-                      icon: Icons.save_as_outlined,
-                      title: strings.backupSaveAs,
-                      onTap: busy ? null : () => _save(saveAs: true),
-                    ),
-                  ActionTile(
-                    icon: Icons.restore_rounded,
-                    title: strings.restoreBackup,
-                    subtitle: strings.backupSelect,
-                    onTap: busy ? null : _restore,
-                  ),
-                  if (widget.library case final LegacyTextRecovery library)
-                    ActionTile(
-                      icon: Icons.text_snippet_outlined,
-                      title: strings.backupRecoverText,
-                      subtitle: strings.backupRecoverHint,
-                      onTap: busy ? null : () => _restore(recovery: library),
-                    ),
-                  const SizedBox(height: Space.lg),
-                  SectionHeader(
-                    strings.backupFoldersFormats,
-                    icon: Icons.folder_special_outlined,
-                  ),
-                  SettingsGroup(
-                    children: [
-                      ListTile(
-                        leading: const Icon(Icons.inventory_2_outlined),
-                        title: Text(strings.backupLibraryStorage),
-                        subtitle: Text(strings.backupDatabase),
+            child: Stack(
+              children: [
+                ListView(
+                  controller: _scroll,
+                  padding: Space.sheet,
+                  children: [
+                    if (_problem case final problem?)
+                      _feedback(strings, problem),
+                    if (folders)
+                      ActionTile(
+                        icon: Icons.folder_outlined,
+                        title: strings.backupFolder,
+                        subtitle: storage.label ?? strings.backupAskFolder,
+                        onTap: busy ? null : () => _folder(storage),
                       ),
-                      if (!folders)
+                    ActionTile(
+                      icon: Icons.backup_outlined,
+                      title: strings.createBackup,
+                      subtitle: strings.backupContents,
+                      onTap: busy ? null : _save,
+                    ),
+                    if (widget.library is BackupArchive)
+                      Padding(
+                        padding: Space.gutter,
+                        child: Text(
+                          strings.mediaBackupIncluded,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                    if (widget.library case final CustomBackupRepository custom)
+                      ActionTile(
+                        icon: Icons.tune_rounded,
+                        title: strings.backupCustomize,
+                        subtitle: strings.backupCustomizeHint,
+                        onTap: busy ? null : () => _customBackup(custom),
+                      ),
+                    if (folders && storage.label != null)
+                      ActionTile(
+                        icon: Icons.save_as_outlined,
+                        title: strings.backupSaveAs,
+                        onTap: busy ? null : () => _save(saveAs: true),
+                      ),
+                    ActionTile(
+                      icon: Icons.restore_rounded,
+                      title: strings.restoreBackup,
+                      subtitle: strings.backupSelect,
+                      onTap: busy ? null : _restore,
+                    ),
+                    if (widget.library case final LegacyTextRecovery library)
+                      ActionTile(
+                        icon: Icons.text_snippet_outlined,
+                        title: strings.backupRecoverText,
+                        subtitle: strings.backupRecoverHint,
+                        onTap: busy ? null : () => _restore(recovery: library),
+                      ),
+                    const SizedBox(height: Space.lg),
+                    SectionHeader(
+                      strings.backupFoldersFormats,
+                      icon: Icons.folder_special_outlined,
+                    ),
+                    SettingsGroup(
+                      children: [
                         ListTile(
-                          leading: const Icon(Icons.folder_outlined),
-                          title: Text(strings.backupDestination),
-                          subtitle: Text(
-                            storage?.label ?? strings.backupFallback,
+                          leading: const Icon(Icons.inventory_2_outlined),
+                          title: Text(strings.backupLibraryStorage),
+                          subtitle: Text(strings.backupDatabase),
+                        ),
+                        if (!folders)
+                          ListTile(
+                            leading: const Icon(Icons.folder_outlined),
+                            title: Text(strings.backupDestination),
+                            subtitle: Text(
+                              storage?.label ?? strings.backupFallback,
+                            ),
+                          ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            Space.lg,
+                            Space.xs,
+                            Space.lg,
+                            Space.md,
+                          ),
+                          child: Wrap(
+                            spacing: Space.xs,
+                            runSpacing: Space.xs,
+                            children: [
+                              Chip(label: Text(strings.backupEpub)),
+                              Chip(label: Text(strings.appHomeComicImport)),
+                              Chip(label: Text(strings.backupMarkdown)),
+                              Chip(label: Text(strings.backupPdf)),
+                              Chip(label: Text(strings.backupNrb)),
+                              Chip(label: Text(strings.backupLegacy)),
+                            ],
                           ),
                         ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          Space.lg,
-                          Space.xs,
-                          Space.lg,
-                          Space.md,
-                        ),
-                        child: Wrap(
-                          spacing: Space.xs,
-                          runSpacing: Space.xs,
-                          children: [
-                            Chip(label: Text(strings.backupEpub)),
-                            Chip(label: Text(strings.backupMarkdown)),
-                            Chip(label: Text(strings.backupPdf)),
-                            Chip(label: Text(strings.backupNrb)),
-                            Chip(label: Text(strings.backupLegacy)),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: Space.md),
-                  Padding(
-                    padding: const EdgeInsets.all(Space.lg),
-                    child: Text(
-                      strings.backupPrivacy,
-                      style: Theme.of(context).textTheme.bodyMedium,
+                      ],
                     ),
+                    const SizedBox(height: Space.md),
+                    Padding(
+                      padding: const EdgeInsets.all(Space.lg),
+                      child: Text(
+                        strings.backupPrivacy,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ),
+                  ],
+                ),
+                if (busy && _pending?.reviewing != true)
+                  const Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: LoadingBar(),
                   ),
-                ],
-              ),
+              ],
             ),
           ),
         ),

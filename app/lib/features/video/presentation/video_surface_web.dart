@@ -30,9 +30,11 @@ class PlatformVideoSurface extends StatefulWidget {
     required this.onReady,
     required this.onItem,
     required this.onSeek,
+    required this.onProgress,
     required this.onText,
     required this.onStatus,
     required this.onUnavailable,
+    this.onAction,
   });
 
   final String document;
@@ -40,9 +42,11 @@ class PlatformVideoSurface extends StatefulWidget {
   final ValueChanged<Future<void> Function(String)> onReady;
   final VoidCallback onItem;
   final ValueChanged<int> onSeek;
+  final ValueChanged<String> onProgress;
   final ValueChanged<String> onText;
   final ValueChanged<int> onStatus;
   final VoidCallback onUnavailable;
+  final ValueChanged<String>? onAction;
 
   @override
   State<PlatformVideoSurface> createState() => _PlatformVideoSurfaceState();
@@ -64,6 +68,18 @@ class _PlatformVideoSurfaceState extends State<PlatformVideoSurface> {
     final data = event.data;
     if (data == null || !data.isA<JSString>()) return;
     final message = (data as JSString).toDart;
+    const action = 'nextreader.action:';
+    if (message.startsWith(action) && message.length <= action.length + 16) {
+      widget.onAction?.call(message.substring(action.length));
+      return;
+    }
+    const progress = 'nextreader.progress:';
+    if (message.startsWith(progress)) {
+      if (message.length <= progress.length + 47) {
+        widget.onProgress(message.substring(progress.length));
+      }
+      return;
+    }
     const text = 'nextreader.text:';
     if (message.startsWith(text)) {
       widget.onText(message.substring(text.length));
@@ -96,6 +112,28 @@ class _PlatformVideoSurfaceState extends State<PlatformVideoSurface> {
     _frame?.contentWindow?.postMessage(command, '*');
   }
 
+  bool _interactive = true;
+
+  void _updateFrame() {
+    // The browser routes pointer events directly to an iframe even when a
+    // Flutter modal sheet or its barrier is painted on top.
+    final events = _interactive ? 'auto' : 'none';
+    _frame?.setAttribute(
+      'style',
+      'display:block;width:100%;height:100%;border:0;pointer-events:$events',
+    );
+    _frame?.setAttribute('tabindex', _interactive ? '0' : '-1');
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final active = ModalRoute.isCurrentOf(context) ?? true;
+    if (active == _interactive) return;
+    _interactive = active;
+    _updateFrame();
+  }
+
   void _create(Object element) {
     final frame = _Frame._(element as JSObject);
     _frame = frame;
@@ -105,8 +143,8 @@ class _PlatformVideoSurfaceState extends State<PlatformVideoSurface> {
       ..setAttribute('allow', 'fullscreen')
       ..setAttribute('allowfullscreen', '')
       ..setAttribute('referrerpolicy', 'no-referrer')
-      ..setAttribute('style', 'display:block;width:100%;height:100%;border:0')
       ..srcdoc = widget.document;
+    _updateFrame();
   }
 
   @override

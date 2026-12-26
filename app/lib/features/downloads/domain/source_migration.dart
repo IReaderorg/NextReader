@@ -40,6 +40,20 @@ extension SourceMigration on SourceLibrary {
     ];
   }
 
+  Future<({Source source, Uri url})?> legacySuggestion(
+    int bookId,
+    List<Source> sources,
+  ) async {
+    final Object backend = registry.repository;
+    if (backend is! LegacySourceHints || sources.isEmpty) return null;
+    try {
+      return await backend.legacyMatch(bookId, sources);
+    } on SourceFailure {
+      // Manual search remains available on older hosts and after upgrades.
+      return null;
+    }
+  }
+
   InstalledSource _installation(Source source, Uri url) {
     final entry = _authorized(source.id, url);
     if (!identical(entry.source, source)) {
@@ -69,10 +83,16 @@ extension SourceMigration on SourceLibrary {
     return result;
   }
 
-  Future<MigrationReview> prepareMigration(int id, BookMatch match) async {
+  Future<MigrationReview> prepareMigration(
+    int id,
+    BookMatch match, {
+    bool Function()? active,
+  }) async {
     await registry.load();
+    if (active?.call() == false) throw const SourceFailure(SourceIssue.changed);
     final entry = _installation(match.source, match.book.url);
     final details = await catalog.details(match.source, match.book);
+    if (active?.call() == false) throw const SourceFailure(SourceIssue.changed);
     _recheck(entry, match.book.url);
     if (details.book.url != match.book.url ||
         details.chapters.any((c) => c.url.origin != match.source.base.origin)) {

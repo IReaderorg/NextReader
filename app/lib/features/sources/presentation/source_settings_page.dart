@@ -307,13 +307,14 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
                     size: 44,
                   ),
                   title: Text(source.name),
-                  subtitle: Text(
+                  subtitle: Text([
                     s.sourceInstallSummary(
                       source.id,
                       source.language,
                       source.version,
                     ),
-                  ),
+                    if (sourceRoleLabel(s, source) case final role?) role,
+                  ].join('\n')),
                 ),
                 ListTile(
                   leading: const Icon(Icons.verified_user_outlined),

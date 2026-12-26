@@ -1,6 +1,7 @@
-import 'package:nextreader/shared/domain/numbers.dart';
-
+import 'dart:collection';
 import 'dart:convert';
+
+import 'package:nextreader/shared/domain/numbers.dart';
 
 import '../../domain/library.dart';
 import '../../domain/shelf/shelf_selection.dart';
@@ -8,6 +9,42 @@ import '../../domain/shelf/shelf_selection.dart';
 enum ChapterFilter { unread, downloaded, bookmarked, read, duplicate, locked }
 
 enum ChapterOrder { source, number, fetched, uploaded, title, bookmarked, read }
+
+/// The normal view already has the desired order. Map positions directly
+/// instead of copying every chapter into an isolate to enumerate it.
+final class _SourceOrdinals extends ListBase<int> {
+  _SourceOrdinals(this._length, this.descending);
+
+  final int _length;
+  final bool descending;
+
+  @override
+  int get length => _length;
+
+  @override
+  int operator [](int index) {
+    RangeError.checkValidIndex(index, this);
+    return descending ? length - 1 - index : index;
+  }
+
+  @override
+  int indexOf(int element, [int start = 0]) {
+    if (element < 0 || element >= length) return -1;
+    final index = descending ? length - 1 - element : element;
+    return index < start ? -1 : index;
+  }
+
+  @override
+  bool contains(Object? element) =>
+      element is int && element >= 0 && element < length;
+
+  @override
+  set length(int value) => throw UnsupportedError('Read-only chapter order');
+
+  @override
+  void operator []=(int index, int value) =>
+      throw UnsupportedError('Read-only chapter order');
+}
 
 /// View state only. Persistent mutations always use the original ordinals.
 final class ChapterView {
@@ -93,9 +130,12 @@ final class ChapterView {
     return match == null ? null : double.tryParse(match.group(0)!);
   }
 
+  bool get directOrder => filters.isEmpty && order == ChapterOrder.source;
+
   /// Prepare filters before narrowing by search so duplicates are detected
   /// across the full book, even if only one copy matches another filter.
   List<int> prepare(List<ChapterInfo> rows) {
+    if (directOrder) return _SourceOrdinals(rows.length, descending);
     final titles =
         filters.containsKey(ChapterFilter.duplicate) ||
             order == ChapterOrder.title
@@ -194,12 +234,16 @@ final class ChapterView {
 /// Match literal text and the original, one-based chapter position. A leading
 /// # targets only that position even after filtering or reversing the list.
 final class ChapterSearch {
-  ChapterSearch(String query) : term = query.trim();
+  ChapterSearch(String query, {this.titlesOnly = false}) : term = query.trim();
+
+  static const delay = Duration(milliseconds: 150);
+  static bool defer(int count, String query) => count >= 300 && query.isNotEmpty;
 
   final String term;
-  late final int? number = positiveInteger(
-    term.startsWith('#') ? term.substring(1) : term,
-  );
+  final bool titlesOnly;
+  late final int? number = titlesOnly
+      ? null
+      : positiveInteger(term.startsWith('#') ? term.substring(1) : term);
   late final RegExp? pattern =
       term.isEmpty || (number != null && term.startsWith('#'))
       ? null
@@ -208,20 +252,33 @@ final class ChapterSearch {
   List<int>? _prepared;
   List<ChapterInfo>? _rows;
   List<int>? _matches;
+  int? _firstUnread;
 
   List<int> results(List<ChapterInfo> rows, List<int> prepared) {
-    if (term.isEmpty) return prepared;
     if (identical(_prepared, prepared) && identical(_rows, rows)) {
       return _matches!;
     }
     _prepared = prepared;
     _rows = rows;
+    _firstUnread = null;
+    if (term.isEmpty) return _matches = prepared;
     final matcher = pattern;
     final ordinal = number;
+    if (matcher == null && ordinal != null) {
+      return _matches = [if (prepared.contains(ordinal - 1)) ordinal - 1];
+    }
     return _matches = [
       for (final i in prepared)
         if (i + 1 == ordinal || (matcher?.hasMatch(rows[i].title) ?? false)) i,
     ];
+  }
+
+  int firstUnread(List<ChapterInfo> rows, List<int> prepared) {
+    final visible = results(rows, prepared);
+    return _firstUnread ??= visible.firstWhere(
+      (i) => !rows[i].wasRead,
+      orElse: () => -1,
+    );
   }
 }
 

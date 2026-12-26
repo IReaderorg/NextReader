@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-enum ReaderFontOperation { pick, save, register, read, selection, collect }
+enum ReaderFontOperation { pick, save, register, read, selection, collect, cancel }
 
 class ReaderFontFailure implements Exception {
   const ReaderFontFailure([
@@ -91,4 +91,15 @@ abstract interface class FontCatalog {
   Future<void> favorite(String family, bool value);
   Future<void> keep(ReaderFont font);
   Future<void> forget(ReaderFont font);
+}
+
+/// A cancellation request can race a completed save. Only a null result
+/// confirms the download stopped before the font was published.
+typedef FontDownloadRequest = ({
+  Future<ReaderFont?> result,
+  Future<void> Function() cancel,
+});
+
+abstract interface class CancellableFontCatalog implements FontCatalog {
+  FontDownloadRequest downloadRequest(String family, String variant);
 }

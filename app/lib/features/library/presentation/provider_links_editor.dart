@@ -129,6 +129,59 @@ class _EditionEditorState extends State<_EditionEditor> {
     });
   }
 
+  Widget _hintChoices(BuildContext context, ProviderIdentity details) {
+    final s = context.l10n;
+    final kinds = _kinds(s);
+    final language = details.language;
+    final alias = details.alias;
+    final choices = <Widget>[
+      if (_kind.text != details.kind)
+        _HintChoice(
+          label: s.providerKind,
+          value: kinds[details.kind] ?? details.kind,
+          apply: () => _edit(() {
+            _kind.text = details.kind;
+            _customKind = !kinds.containsKey(details.kind);
+          }),
+        ),
+      if (language != null && _language.text.toLowerCase() != language.toLowerCase())
+        _HintChoice(
+          label: s.language,
+          value: language,
+          apply: () => _edit(() => _language.text = language),
+        ),
+      for (final title in details.titles)
+        if (_title.text.trim() != title)
+          _HintChoice(
+            label: s.title,
+            value: title,
+            apply: () => _edit(() => _title.text = title),
+          ),
+      if (alias != null && _aliases.length < 8 && !_aliases.contains(alias))
+        _HintChoice(
+          label: s.providerAliases,
+          value: alias,
+          apply: () => _edit(() => _aliases.add(alias)),
+        ),
+      if (_ids.length < 8)
+        for (final item in details.externalIds)
+          if (!_ids.contains(item))
+            _HintChoice(
+              label: _schemes(s)[item.scheme] ?? item.scheme,
+              value: item.value,
+              apply: () => _edit(() => _ids.add(item)),
+            ),
+    ];
+    if (choices.isEmpty) return const SizedBox.shrink();
+    return ExpansionTile(
+      leading: const Icon(Icons.lightbulb_outline_rounded),
+      title: Text(s.providerSuggestions),
+      subtitle: Text(s.providerSuggestionsHint),
+      tilePadding: EdgeInsets.zero,
+      children: choices,
+    );
+  }
+
   Future<void> _alias([int? index]) async {
     var url = index == null ? '' : _aliases[index];
     final next = await showDialog<String>(
@@ -268,7 +321,9 @@ class _EditionEditorState extends State<_EditionEditor> {
     stream: _registry.changes,
     builder: (context, _) {
       final s = context.l10n;
-      final installed = _registry.entries.where((row) => row.enabled).toList();
+      final installed = _registry.entries
+          .where((row) => row.enabled && !row.source.extractorOnly)
+          .toList();
       final selected = installed.where((row) => row.source.id == _sourceId);
       return DropdownButtonFormField<String>(
         key: ValueKey((_sourceId, selected.isNotEmpty)),
@@ -383,11 +438,20 @@ class _EditionEditorState extends State<_EditionEditor> {
                         hint: s.providerAliasHint,
                         url: true,
                       ),
+                      if (widget.owner.repository case final ProviderIdentityRepository hints)
+                        _ProviderHints(
+                          repository: hints,
+                          registry: _registry,
+                          url: _url,
+                          sourceId: _sourceId,
+                          builder: _hintChoices,
+                        ),
                       _list(s.providerAliases, _aliases, _alias, _aliases.removeAt),
                     ],
                     _field(_title, s.title, 512),
                     const SizedBox(height: Space.md),
                     DropdownButtonFormField<String>(
+                      key: ValueKey(custom ? '' : _kind.text),
                       initialValue: custom ? '' : _kind.text,
                       isExpanded: true,
                       decoration: InputDecoration(labelText: s.providerKind),

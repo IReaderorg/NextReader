@@ -5,8 +5,9 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
-import '../../../design/chapter_body.dart' show ReadingScope;
+import '../../../design/chapter_body.dart' show ChapterBody, ReaderPaper, ReadingScope;
 import '../../../design/controls.dart';
+import '../../../design/reading_bottom_bar.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart' show ReadingPreferences;
@@ -20,13 +21,17 @@ import '../../sources/domain/source.dart';
 import '../../sources/domain/source_illustrations.dart';
 import '../../sources/domain/use_cases.dart';
 import '../../sources/presentation/shared.dart' show SourceIssueLabel;
+import '../../sources/presentation/source_attachments.dart' show saveIllustratedChapter;
 import '../display.dart';
 import '../domain/reader_options.dart';
 import 'chapter_illustrations.dart';
 import 'image_viewer.dart';
+import 'reader_navigation.dart' show ReaderTouchSurface;
 import 'volume_keys.dart';
 
 part 'illustrated_online_reader.dart';
+part 'illustrated_lookup_review.dart';
+part 'illustrated_story.dart';
 
 class SourceIllustratedAction extends StatefulWidget {
   SourceIllustratedAction({
@@ -61,7 +66,7 @@ class _IllustratedBook {
     required this.backend,
     required this.source,
     required this.book,
-    required this.chapters,
+    required this.index,
     required this.bookId,
   });
 
@@ -69,8 +74,13 @@ class _IllustratedBook {
   final IllustratedSource backend;
   final Source source;
   final RemoteBook book;
-  final List<IllustratedChapter> chapters;
+  final IllustratedIndex index;
   final int? bookId;
+
+  IllustratedLookup? get lookup {
+    final Object candidate = backend;
+    return candidate is IllustratedLookup ? candidate : null;
+  }
 
   bool get authorized {
     final entry = registry.find(source.id);
@@ -85,12 +95,27 @@ class _IllustratedBook {
       (Object _) {},
     ));
   }
+
+  void closeIndex(IllustratedIndex? resolved) {
+    final provider = lookup;
+    if (provider == null || resolved == null || resolved.token == null) return;
+    unawaited(Future<void>.sync(
+      () => provider.closeIllustratedIndex(source, book.url, resolved),
+    ).catchError((Object _) {}));
+  }
 }
+
+IllustratedIndex _snapshotIndex(IllustratedIndex index) => (
+  chapters: List<IllustratedChapter>.unmodifiable(index.chapters),
+  origins: List<String>.unmodifiable(index.origins),
+  token: index.token,
+);
 
 class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
   StreamSubscription<void>? _changes;
   late Future<_IllustratedBook?> _selection;
   int _revision = 0;
+  bool _opening = false;
 
   @override
   void initState() {
@@ -139,10 +164,21 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
     }
     // This is a local metadata query. No image origin is approved by a book
     // link, catalog record or source manifest.
-    final chapters = await backend.illustratedChapters(entry.source, book.url);
+    final Object candidate = backend;
+    final IllustratedIndex index = candidate is IllustratedLookup
+        ? _snapshotIndex(await candidate.illustratedIndex(entry.source, book.url))
+        : (
+            chapters: await backend.illustratedChapters(entry.source, book.url),
+            origins: const <String>[],
+            token: null,
+          );
+    final token = index.token;
+    final available = token == null
+        ? index.chapters.isNotEmpty
+        : token.isNotEmpty && index.origins.isNotEmpty && index.chapters.isEmpty;
     if (!mounted ||
         revision != _revision ||
-        chapters.isEmpty ||
+        !available ||
         !identical(registry.find(entry.source.id), entry)) {
       return null;
     }
@@ -151,7 +187,7 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
       backend: backend,
       source: entry.source,
       book: book,
-      chapters: chapters,
+      index: index,
       bookId: widget.bookId,
     );
   }
@@ -174,18 +210,23 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
         return const SizedBox.shrink();
       }
       final title = context.l10n.imageReaderOnline;
-      void open() {
+      Future<void> open() async {
         final owner = widget.bookContext ?? context;
-        if (!owner.mounted ||
+        if (_opening || !owner.mounted ||
             !selection.authorized ||
             SecurityScope.maybeOf(context)?.sealed == true) {
           return;
         }
-        if (widget.bookContext != null) Navigator.pop(context);
-        if (!owner.mounted) return;
-        Navigator.of(owner).push<void>(
-          MaterialPageRoute(builder: (_) => _IllustratedOnlineReader(selection)),
-        );
+        _opening = true;
+        try {
+          if (widget.bookContext != null) Navigator.pop(context);
+          if (!owner.mounted || !selection.authorized) return;
+          await Navigator.of(owner).push<void>(
+            MaterialPageRoute(builder: (_) => _IllustratedOnlineReader(selection)),
+          );
+        } finally {
+          _opening = false;
+        }
       }
 
       if (widget.bookContext != null) {

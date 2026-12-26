@@ -7,13 +7,15 @@ typedef SourceAttachment = ({
   String kind,
   String title,
   String extension,
+  String? libraryFormat,
   String? language,
   int size,
-  String? extractor,
+  List<String> extractors,
   List<String> origins,
 });
 
 extension SourceAttachmentFile on SourceAttachment {
+  bool get canExport => extension.isNotEmpty;
   String get filename => 'NextReader.$extension';
 }
 
@@ -32,6 +34,15 @@ abstract interface class SourceAttachments {
     Source source,
     Uri book, {
     required bool Function() active,
+  });
+
+  /// Only a one-use receipt crosses the bridge before the local commit.
+  AttachmentRequest<int> importAttachment(
+    Source source,
+    Uri book,
+    SourceAttachment item, {
+    required Future<bool> Function() approved,
+    required void Function() onCommitting,
   });
 
   /// Approval is specific to this item and its complete origin set. Recheck

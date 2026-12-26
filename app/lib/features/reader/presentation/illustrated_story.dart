@@ -1,0 +1,273 @@
+part of 'source_illustrated_action.dart';
+
+/// Each leaf keeps its illustration's identity for bookmarks and the gallery.
+/// Long runs of prose are lazy list rows, never one chapter-sized text layout.
+class _IllustratedStory extends StatefulWidget {
+  const _IllustratedStory({
+    super.key,
+    required this.plan,
+    required this.pictures,
+    required this.page,
+    required this.rtl,
+    required this.chrome,
+    required this.options,
+    required this.firstChapter,
+    required this.lastChapter,
+    required this.onPage,
+    required this.onGallery,
+    required this.onAction,
+    required this.onBoundary,
+    required this.onChapters,
+  });
+
+  final IllustratedPlan plan;
+  final ChapterIllustrations pictures;
+  final int page;
+  final bool rtl, chrome, firstChapter, lastChapter;
+  final ReaderOptions options;
+  final ValueChanged<int> onPage;
+  final VoidCallback onGallery, onChapters;
+  final ValueChanged<ReadingAction> onAction, onBoundary;
+
+  @override
+  State<_IllustratedStory> createState() => _IllustratedStoryState();
+}
+
+class _IllustratedStoryState extends State<_IllustratedStory> {
+  late final _pages = PageController(initialPage: widget.page, keepPage: false);
+  final _column = ScrollController();
+  final _drag = ValueNotifier<double?>(null);
+  final _ratios = <int, double>{};
+
+  void _learnAspect(int page, double ratio) {
+    if (!ratio.isFinite || ratio <= 0 || _ratios.containsKey(page)) return;
+    _ratios[page] = ratio;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.page == page && (ratio - 4 / 3).abs() > .001) {
+        setState(() {});
+      }
+    });
+  }
+
+  int get _last => widget.plan.pages.length - 1;
+  bool get _animate => widget.options.animate && !MediaQuery.disableAnimationsOf(context);
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    _column.dispose();
+    _drag.dispose();
+    super.dispose();
+  }
+
+  void seek(int index) {
+    if (_pages.hasClients && index >= 0 && index <= _last) {
+      _pages.jumpToPage(index);
+    }
+  }
+
+  void step(bool forward, {bool scroll = false}) {
+    if (!_pages.hasClients) return;
+    const duration = Duration(milliseconds: 220);
+    // Volume keys and Page Up/Down read a screen at a time before turning
+    // the page. Horizontal arrows and the bottom bar turn a whole leaf.
+    if (scroll && _column.positions.length == 1) {
+      final current = _column.position;
+      if (current.hasContentDimensions) {
+        final delta = current.viewportDimension * (forward ? .85 : -.85);
+        final offset = (current.pixels + delta).clamp(0.0, current.maxScrollExtent);
+        if ((offset - current.pixels).abs() >= .5) {
+          if (_animate) {
+            unawaited(current.animateTo(offset, duration: duration, curve: Curves.easeOutCubic));
+          } else {
+            current.jumpTo(offset);
+          }
+          return;
+        }
+      }
+    }
+    final next = widget.page + (forward ? 1 : -1);
+    if (next < 0 || next > _last) {
+      widget.onBoundary(forward ? ReadingAction.forward : ReadingAction.backward);
+    } else if (_animate) {
+      unawaited(_pages.animateToPage(next, duration: duration, curve: Curves.easeOutCubic));
+    } else {
+      seek(next);
+    }
+  }
+
+  Widget _page(BuildContext context, int index) {
+    final page = widget.plan.pages[index];
+    final active = index == widget.page;
+    final image = page.beforeText.length;
+    final settings = ReadingScope.maybeOf(context);
+    final side = settings?.sideMargin ?? Space.page;
+    final top = settings?.verticalMargin ?? Space.lg;
+    final right = widget.options.rightMargin?.toDouble() ?? side;
+    final gap = ChapterBody.spacingOf(context);
+    // Image visibility uses the nearest scrollable. A neighbouring page's
+    // vertical list must not request images during a horizontal drag.
+    return TickerMode(
+      enabled: active,
+      child: ListView.builder(
+        key: PageStorageKey<int>(index),
+        primary: false,
+        controller: active ? _column : null,
+        addAutomaticKeepAlives: false,
+        padding: EdgeInsets.only(
+          top: top,
+          bottom: widget.options.bottomMargin?.toDouble() ?? top,
+        ),
+        itemCount: image + 1 + page.afterText.length,
+        itemBuilder: (context, row) {
+          if (row == image) {
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: Space.md),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: Space.rail,
+                    minHeight: Space.target,
+                    maxHeight: 2048,
+                  ),
+                  child: AspectRatio(
+                    aspectRatio: page.width > 0 && page.height > 0
+                        ? page.width / page.height
+                        : 1 / (_ratios[index] ?? 4 / 3),
+                    child: ReaderTouchSurface.action(
+                      child: Semantics(
+                        button: true,
+                        label: context.l10n.imageReaderImagesOnly,
+                        child: InkWell(
+                          onTap: active ? widget.onGallery : null,
+                          child: widget.pictures.page(
+                            index,
+                            onAspect: active && (page.width <= 0 || page.height <= 0) &&
+                                    !_ratios.containsKey(index)
+                                ? _learnAspect
+                                : null,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }
+          final text = row < image ? page.beforeText[row] : page.afterText[row - image - 1];
+          return Padding(
+            padding: EdgeInsets.fromLTRB(side, row == 0 || row == image + 1 ? 0 : gap, right, 0),
+            child: ChapterBody(text: text),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _slider(BuildContext context, double? drag, Widget? _) {
+    final s = context.l10n;
+    final value = drag ?? (_last == 0 ? 0.0 : widget.page / _last);
+    int number(double at) => (at * _last).round() + 1;
+    final shown = number(value);
+    final ratio = s.chapterRatio(shown, _last + 1);
+    final count = Text(
+      ratio,
+      semanticsLabel: s.imageReaderPage(shown, _last + 1),
+      style: Theme.of(context).textTheme.labelLarge,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+    if (_last == 0) return Center(child: count);
+    return Row(
+      children: [
+        Expanded(
+          child: Slider(
+            key: const Key('reader-image-pages'),
+            value: value,
+            divisions: _last < 40 ? _last : null,
+            label: ratio,
+            semanticFormatterCallback: (v) => s.imageReaderPage(number(v), _last + 1),
+            onChanged: (v) => _drag.value = v,
+            onChangeEnd: (v) {
+              _drag.value = null;
+              seek(number(v) - 1);
+            },
+          ),
+        ),
+        if (MediaQuery.sizeOf(context).width >= 300)
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 72),
+            child: count,
+          ),
+      ],
+    );
+  }
+
+  Widget _controls(BuildContext context) {
+    final s = context.l10n;
+    final first = widget.page == 0;
+    final last = widget.page == _last;
+    return ReadingBottomBar(
+      child: Directionality(
+        textDirection: widget.rtl ? TextDirection.rtl : TextDirection.ltr,
+        child: Row(
+          children: [
+            IconButton(
+              key: const Key('reader-chapters'),
+              tooltip: s.chapters,
+              onPressed: widget.onChapters,
+              icon: const Icon(Icons.format_list_bulleted_rounded),
+            ),
+            IconButton(
+              tooltip: first ? s.previousChapter : s.imageReaderPrevious,
+              onPressed: first && widget.firstChapter ? null : () => step(false),
+              icon: const Icon(Icons.arrow_back_rounded),
+            ),
+            Expanded(
+              child: ValueListenableBuilder<double?>(
+                valueListenable: _drag,
+                builder: _slider,
+              ),
+            ),
+            IconButton(
+              tooltip: !last ? s.nextPage : widget.lastChapter ? s.bookFinish : s.nextChapter,
+              onPressed: () => step(true),
+              icon: Icon(last && widget.lastChapter
+                  ? Icons.done_rounded
+                  : Icons.arrow_forward_rounded),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = ReadingScope.maybeOf(context);
+    final body = SafeArea(
+      bottom: !widget.chrome,
+      child: ReaderTouchSurface(
+        options: widget.options.copyWith(
+          mode: ReadingMode.paged,
+          invertTaps: widget.rtl != widget.options.invertTaps,
+        ),
+        onAction: widget.onAction,
+        child: PageView.builder(
+          controller: _pages,
+          reverse: widget.rtl != (Directionality.of(context) == TextDirection.rtl),
+          itemCount: _last + 1,
+          onPageChanged: widget.onPage,
+          itemBuilder: _page,
+        ),
+      ),
+    );
+    return Column(
+      children: [
+        Expanded(child: settings == null ? body : ReaderPaper(settings: settings, child: body)),
+        if (widget.chrome) _controls(context),
+      ],
+    );
+  }
+}

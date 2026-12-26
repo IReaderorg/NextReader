@@ -36,7 +36,7 @@ class BookTile extends StatelessWidget {
     final listAction = selected
         ? Icon(Icons.check_circle_rounded, color: colors.primary)
         : trailing;
-    final caption = BookCaption(
+    late final caption = BookCaption(
       title: title,
       author: author,
       overlay: layout == ShelfLayout.compact,

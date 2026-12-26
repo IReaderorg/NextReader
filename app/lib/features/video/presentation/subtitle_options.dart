@@ -1,0 +1,405 @@
+part of 'subtitle_controls.dart';
+
+// Keep the lookup on the sheet. A list tile can be recycled while the user
+// scrolls, or replaced when the decoder reports a change to the active track.
+class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserver {
+  final _scroll = ScrollController();
+  List<String>? _embedded;
+  List<SubtitleCue>? _previous;
+  bool _choosing = false;
+  SubtitleOptions? _choices;
+  Future<void> Function()? _cancel;
+  SecurityController? _security;
+  int? _session;
+  int _generation = 0;
+  bool _loading = false;
+  bool _failed = false;
+  bool _foreground = true;
+  bool _retired = false;
+  bool Function()? _normalMode;
+  ModalRoute<dynamic>? _review;
+  _PersonalAction? _pending;
+  FileIssue? _issue;
+  String? _saved;
+  bool _known = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.controls.addListener(_selectionChanged);
+    _previous = widget.controls.cues;
+    _readEmbeddedNames();
+    final state = WidgetsBinding.instance.lifecycleState;
+    _foreground = state == null || state == AppLifecycleState.resumed;
+  }
+
+  void _readEmbeddedNames() {
+    final request = widget.embeddedNames;
+    if (request == null) return;
+    unawaited(request.then((names) {
+      if (mounted && identical(request, widget.embeddedNames) && _security?.sealed != true) {
+        setState(() => _embedded = names);
+      }
+    }));
+  }
+
+  void _selectionChanged() {
+    final controls = widget.controls;
+    final finished = _choosing && !controls._working;
+    _choosing = controls._working;
+    if (!finished) return;
+    final changed = !identical(_previous, controls.cues);
+    _previous = controls.cues;
+    if (!changed && controls._problem == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _scroll.hasClients) _scroll.jumpTo(0);
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final security = SecurityScope.maybeOf(context);
+    final reading = ReadingScope.maybeOf(context);
+    _normalMode = () => reading?.incognito == false;
+    if (security?.sealed == true || widget.offline && reading?.incognito != false) {
+      _retired = true;
+    }
+    if (!identical(_security, security) || _session != security?.coverSession || _retired) {
+      _clear();
+      _security = security;
+      _session = security?.coverSession;
+    }
+    _discover();
+  }
+
+  @override
+  void didUpdateWidget(SubtitlePanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.controls, widget.controls)) {
+      oldWidget.controls.removeListener(_selectionChanged);
+      widget.controls.addListener(_selectionChanged);
+      _previous = widget.controls.cues;
+    }
+    if (!identical(widget.embeddedNames, oldWidget.embeddedNames)) {
+      _embedded = null;
+      _readEmbeddedNames();
+    }
+    if (!identical(widget.controls, oldWidget.controls) ||
+        !identical(widget.lease, oldWidget.lease) || widget.offline != oldWidget.offline ||
+        widget.showAlternatives != oldWidget.showAlternatives) {
+      _clear();
+      _discover();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final resumed = state == AppLifecycleState.resumed;
+    if (resumed == _foreground) return;
+    setState(() {
+      _foreground = resumed;
+      if (resumed) {
+        _discover();
+      } else {
+        _clear();
+      }
+    });
+  }
+
+  void _clear() {
+    _generation++;
+    final cancel = _cancel;
+    _cancel = null;
+    if (cancel != null) unawaited(cancel());
+    _loading = _failed = false;
+    _choices = null;
+    _pending = null;
+    _known = false;
+    _issue = null;
+    _saved = null;
+    final review = _review;
+    _review = null;
+    if (review != null) _dismissReview(review);
+  }
+
+  void _dismissReview(ModalRoute<dynamic> review) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (review.isActive) review.navigator?.removeRoute(review);
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.controls.removeListener(_selectionChanged);
+    _scroll.dispose();
+    _clear();
+    super.dispose();
+  }
+
+  bool _current(int generation) =>
+      mounted && !_retired && _foreground && generation == _generation &&
+      _security?.sealed != true && _security?.coverSession == _session &&
+      widget.lease?.closing == false;
+
+  void _discover() {
+    if (_personalAllowed && !_known && _issue == null && _pending == null) {
+      // Fetch an opaque revision only. Reading the file is a separate action.
+      unawaited(_personal(_PersonalAction.status, initial: true));
+    }
+    if (widget.offline || _loading || _failed || _choices != null ||
+        !widget.showAlternatives || !_current(_generation)) return;
+    _loading = true;
+    unawaited(_readOptions(_generation, widget.lease!.address));
+  }
+
+  bool get _personalAllowed => _current(_generation) && widget.offline &&
+      _security?.sealed == false && _normalMode?.call() == true;
+
+  Future<void> _personal(_PersonalAction action, {bool initial = false}) async {
+    final controls = widget.controls;
+    final status = action == _PersonalAction.status;
+    if (!_personalAllowed || _pending != null ||
+        !status && (!_known || controls._working || !controls._view.ready)) return;
+    final lease = widget.lease!;
+    final generation = _generation;
+    final revision = _saved;
+    final route = status ? null : ModalRoute.of(context);
+    final track = controls._loadId;
+    final configuration = controls._configuration;
+    final delay = controls.delay;
+    final target = controls._hasTranslation ? controls._target : null;
+    final saving = action == _PersonalAction.save;
+    final removing = action == _PersonalAction.delete;
+    bool active() => _current(generation) && _personalAllowed &&
+        identical(widget.lease, lease) && identical(widget.controls, controls) &&
+        !controls._disposed && (status || route?.isCurrent == true);
+    bool approved() => active() && _pending == action && _saved == revision && controls._loadId == track &&
+        !controls._working && controls._view.ready &&
+        (!saving || controls._canSave(revision) && controls.delay == delay &&
+            controls._configuration == configuration &&
+            (target == null || controls._hasTranslation && controls._target == target));
+    if (!active() || saving && !controls._canSave(revision) ||
+        !saving && !status && revision == null) return;
+    void start() {
+      _pending = action;
+      _issue = null;
+    }
+    if (initial) {
+      start();
+    } else {
+      setState(start);
+    }
+    try {
+      if (status) {
+        final saved = await mediaDownloads.personalRevision(lease, allowed: active);
+        if (active()) {
+          _saved = saved;
+          _known = true;
+        }
+        return;
+      }
+      final s = context.l10n;
+      if (action == _PersonalAction.restore) {
+        final saved = await mediaDownloads.loadPersonal(lease, revision!, allowed: approved);
+        if (!approved()) return;
+        await controls._load(
+          personal: (captions: saved, revision: revision),
+          alternativeName: s.personalCaptionsTitle,
+          allowed: active,
+        );
+        return;
+      }
+      final includeTranslation = await _confirmPersonal(
+        context,
+        removing: removing,
+        replacing: revision != null,
+        target: saving ? target : null,
+        onRoute: (route) {
+          if (generation == _generation && mounted && _personalAllowed) {
+            _review = route;
+          } else {
+            _dismissReview(route);
+          }
+        },
+      );
+      if (includeTranslation == null || !approved()) return;
+      final captions = saving
+          ? await controls._personalCopy(approved, includeTranslation)
+          : null;
+      if (!approved() || saving && captions == null) return;
+      final saved = await mediaDownloads.savePersonal(
+        lease,
+        revision: revision,
+        captions: captions,
+        approved: approved,
+      );
+      if (!mounted || !active()) return;
+      if (saving && saved == null || removing && saved != null) {
+        _saved = null;
+        _known = false;
+        _issue = FileIssue.changed;
+        return;
+      }
+      _saved = saved;
+      if (controls._loadId == track && revision != null && controls._restored == revision) {
+        if (removing) {
+          controls.reset();
+        } else {
+          controls._restored = saved;
+        }
+      }
+      notify(context, removing ? s.personalCaptionsRemoved : s.personalCaptionsSaved);
+    } catch (error) {
+      if (active()) {
+        _issue = error is OfflineMediaError ? error.issue : FileIssue.storage;
+        if (_issue == FileIssue.changed || _issue == FileIssue.unsupported) {
+          _known = false;
+          _saved = null;
+        }
+      }
+    } finally {
+      if (mounted && _generation == generation) {
+        _review = null;
+        setState(() => _pending = null);
+      }
+    }
+  }
+
+  Future<void> _readOptions(int generation, String ticket) async {
+    try {
+      final request = subtitleReader.alternatives(ticket);
+      _cancel = request.cancel;
+      final choices = await request.result;
+      if (_current(generation)) setState(() => _choices = choices);
+    } catch (_) {
+      if (_current(generation)) setState(() => _failed = true);
+    } finally {
+      if (_current(generation)) {
+        _cancel = null;
+        _loading = false;
+      }
+    }
+  }
+
+  Future<void> _choose(SubtitleOptions choices) async {
+    final generation = _generation;
+    final route = ModalRoute.of(context);
+    bool active() => _current(generation) && route?.isCurrent == true;
+    if (!active() || widget.controls._working) return;
+    final s = context.l10n;
+    final ticket = widget.lease!.address;
+    final choice = await sheet<SubtitleOption>(
+      context,
+      ListView.builder(
+        padding: Space.sheet,
+        shrinkWrap: true,
+        itemCount: choices.tracks.length + 1,
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return ListTile(
+              title: Text(s.videoOtherCaptions,
+                  style: Theme.of(context).textTheme.titleLarge),
+              subtitle: choices.truncated ? Text(s.attachmentTruncated) : null,
+            );
+          }
+          final item = choices.tracks[index - 1];
+          final detail = [
+            if (item.language case final language?) language,
+            if (item.extractor case final extractor?) extractor,
+          ].join(' · ');
+          return ListTile(
+            leading: const Icon(Icons.subtitles_outlined),
+            title: Text(item.title),
+            subtitle: detail.isEmpty ? null : Text(detail),
+            onTap: () => Navigator.pop(context, item),
+          );
+        },
+      ),
+    );
+    if (!mounted || choice == null || !active()) return;
+    if (choice.origins.isNotEmpty) {
+      final allowed = await confirmReaderAction(
+        context,
+        s.videoOtherCaptions,
+        s.videoCaptionConsent(choice.title, choice.origins.join('\n')),
+        action: s.approve,
+      );
+      if (!allowed || !active()) return;
+    }
+    await widget.controls._load(
+      index: -1,
+      alternativeName: choice.title,
+      alternative: () async {
+        if (!active()) return null;
+        final request = subtitleReader.loadAlternative(ticket, choice, approved: active);
+        _cancel = request.cancel;
+        try {
+          final cues = await request.result;
+          return active() ? cues : null;
+        } catch (_) {
+          if (!active()) return null;
+          rethrow;
+        } finally {
+          if (generation == _generation) _cancel = null;
+        }
+      },
+    );
+  }
+
+  Widget? _options(BuildContext context) {
+    final s = context.l10n;
+    if (_loading) return const LinearProgressIndicator();
+    if (_failed) {
+      return ListTile(
+        leading: const Icon(Icons.subtitles_off_outlined),
+        title: Text(s.videoLoadTrackFailure),
+        trailing: TextButton(
+          onPressed: () => setState(() {
+            _failed = false;
+            _discover();
+          }),
+          child: Text(s.retry),
+        ),
+      );
+    }
+    final choices = _choices;
+    if (choices == null || choices.tracks.isEmpty) return null;
+    return ListTile(
+      leading: const Icon(Icons.playlist_add_rounded),
+      title: Text(s.videoOtherCaptions),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: widget.controls._working ? null : () => _choose(choices),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_retired || widget.lease?.closing == true) {
+      return Padding(
+        padding: Space.sheet,
+        child: Text(context.l10n.videoLocked),
+      );
+    }
+    return ListenableBuilder(
+      listenable: widget.controls,
+      builder: (context, _) => widget._build(
+        context,
+        _options(context),
+        _personalAllowed ? _PersonalSection(
+          controls: widget.controls,
+          revision: _saved,
+          pending: _pending,
+          known: _known,
+          issue: _issue,
+          onAction: _personal,
+        ) : null,
+        _pending != null && _pending != _PersonalAction.status,
+        _embedded ?? widget.embedded,
+        _scroll,
+      ),
+    );
+  }
+}

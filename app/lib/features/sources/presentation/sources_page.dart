@@ -72,11 +72,11 @@ class _SourcesPageState extends State<SourcesPage> {
 
   bool _writingPins = false;
 
-  Future<void> _togglePin(String sourceId) async {
-    if (_writingPins || _registry.find(sourceId)?.enabled != true) return;
+  Future<void> _togglePin(InstalledSource item) async {
+    if (_writingPins || !item.enabled || item.source.extractorOnly || !_current(item)) return;
     _writingPins = true;
     try {
-      final next = await _pinsStore.togglePin(sourceId);
+      final next = await _pinsStore.togglePin(item.source.id);
       if (mounted) setState(() => _pinned = next);
     } catch (_) {
       if (mounted) notify(context, context.l10n.sourceHubChangeFailed);
@@ -96,7 +96,8 @@ class _SourcesPageState extends State<SourcesPage> {
 
   void _open(Source source) {
     final item = _registry.find(source.id);
-    if (item == null || !item.enabled || !identical(item.source, source)) {
+    if (item == null || !item.enabled || source.extractorOnly ||
+        !identical(item.source, source)) {
       notify(context, context.l10n.sourceRecoveryUnavailable);
       return;
     }
@@ -112,12 +113,14 @@ class _SourcesPageState extends State<SourcesPage> {
   Future<void> _apply(Future<void> change, {bool removing = false}) async {
     try {
       await change;
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       final s = context.l10n;
       notify(
         context,
-        removing ? s.sourceHubRemoveFailed : s.sourceHubChangeFailed,
+        SourceFailure.reason(error) == SourceIssue.dependencyConflict
+            ? s.sourceRecoveryDependencyConflict
+            : removing ? s.sourceHubRemoveFailed : s.sourceHubChangeFailed,
       );
     }
   }
@@ -142,13 +145,14 @@ class _SourcesPageState extends State<SourcesPage> {
               ListTile(
                 leading: SourceBadge.current(_registry, source),
                 title: Text(source.name),
-                subtitle: Text(
+                subtitle: Text([
                   dialog.l10n.sourceInstallSummary(
                     source.base.host,
                     source.language,
                     source.version,
                   ),
-                ),
+                  if (sourceRoleLabel(dialog.l10n, source) case final role?) role,
+                ].join('\n')),
               ),
               if (source.sha256.isNotEmpty)
                 ListTile(
@@ -164,7 +168,7 @@ class _SourcesPageState extends State<SourcesPage> {
                     ),
                   ),
                 ),
-              if (item.enabled)
+              if (item.enabled && !source.extractorOnly)
                 ActionTile(
                   icon: Icons.explore_outlined,
                   title: dialog.l10n.browse,
@@ -276,7 +280,11 @@ class _SourcesPageState extends State<SourcesPage> {
     final theme = Theme.of(context);
     final discover = widget.discover;
     final query = widget.searchQuery.trim().toLowerCase();
-    final allEntries = _registry.entries;
+    // Keep saved pins intact across an upgrade or rollback. The same
+    // catalog filter applies to last used, pinned and language sections.
+    final allEntries = discover
+        ? _registry.entries.where((item) => !item.source.extractorOnly)
+        : _registry.entries;
     final entries = [
       for (final item in allEntries)
         if (query.isEmpty ||
@@ -338,13 +346,14 @@ class _SourcesPageState extends State<SourcesPage> {
       return InstalledSourceTile(
         name: source.name,
         artwork: SourceBadge.installed(_registry, item),
+        role: sourceRoleLabel(s, source),
         language: source.language,
         version: source.version,
         adult: source.adult,
         enabled: item.enabled,
         discover: browse,
         isPinned: _pinned.contains(source.id),
-        togglePin: () => _togglePin(source.id),
+        togglePin: () => _togglePin(item),
         setEnabled: (value) => _apply(_registry.enable(source.id, value)),
         onTap: () => browse ? _open(source) : _manage(item),
         onLongPress: () => _manage(item),

@@ -98,31 +98,58 @@ class VideoControls {
   }
 
   int _sequence = 0;
+  int _playingSequence = 0;
   Completer<bool>? _pending;
+  Future<void> Function()? _flush;
+
+  /// Collect the last decoder sample before the platform view is detached.
+  Future<void> flushProgress() async {
+    await _flush?.call();
+  }
 
   void _acknowledge(int code) {
     final pending = _pending;
     if (code.abs() == _sequence && pending != null && !pending.isCompleted) {
+      if (code > 0) _playingSequence = code;
       pending.complete(code > 0);
     }
   }
 
   /// Keep the previous lease alive until the new decoder can play a frame.
-  Future<bool> changeQuality(String address, String? format, bool seekable) async {
+  Future<bool> changeQuality(
+    String address,
+    String? format,
+    bool seekable, {
+    bool live = false,
+    bool keepTrack = false,
+  }) async {
     if (!ready || _pending != null) return false;
     final result = Completer<bool>();
     _pending = result;
+    final sequence = ++_sequence;
     try {
       await _command('quality', {
-        'sequence': ++_sequence,
+        'sequence': sequence,
         'ticket': address,
         'format': format,
         'seekable': seekable,
+        'live': live,
+        'keepTrack': keepTrack,
       });
-      return await result.future.timeout(
+      final changed = await result.future.timeout(
         const Duration(seconds: 23),
-        onTimeout: () => false,
+        onTimeout: () async {
+          // A throttled platform view can wake after the Dart deadline.
+          // Never leave it playing a lease the caller is about to revoke.
+          if (!result.isCompleted) result.complete(false);
+          await _command('cancelQuality', sequence).catchError((Object _) {});
+          return false;
+        },
       );
+      if (changed) {
+        unawaited(_command('commitQuality', sequence).catchError((Object _) {}));
+      }
+      return changed;
     } finally {
       _pending = null;
     }
@@ -133,10 +160,19 @@ class VideoControls {
   Future<void> seekTo(int milliseconds) => _command('seek', milliseconds);
 
   Future<void> resetCaptions() => _command('reset');
+  Future<void> clearTranslations() => _command('clearTranslations');
 
-  Future<void> append(List<SubtitleCue> cues) => _command('append', [
-    for (final cue in cues) [cue.startMs, cue.endMs, cue.text],
-  ]);
+  Future<void> append(
+    List<SubtitleCue> cues, {
+    bool first = true,
+    bool last = true,
+  }) => _command('append', {
+    'first': first,
+    'last': last,
+    'rows': [
+      for (final cue in cues) [cue.startMs, cue.endMs, cue.text],
+    ],
+  });
 
   Future<void> translated(int start, List<String> texts) =>
       _command('translated', [start, texts]);
@@ -160,6 +196,14 @@ class VideoSurface extends StatefulWidget {
     required this.address,
     this.format,
     this.seekable = true,
+    this.live = false,
+    this.resumeMs = 0,
+    this.onProgress,
+    this.theater = false,
+    this.hasOptions = false,
+    this.hasCaptions = false,
+    this.busy = false,
+    this.onAction,
     required this.controls,
     required this.onItem,
     required this.onSeek,
@@ -170,6 +214,14 @@ class VideoSurface extends StatefulWidget {
   final String? address;
   final String? format;
   final bool seekable;
+  final bool live;
+  final int resumeMs;
+  final void Function(int positionMs, int durationMs, bool ended)? onProgress;
+  final bool theater;
+  final bool hasOptions;
+  final bool hasCaptions;
+  final bool busy;
+  final ValueChanged<String>? onAction;
   final VideoControls controls;
   final VoidCallback onItem;
   final ValueChanged<int> onSeek;
@@ -183,32 +235,134 @@ class VideoSurface extends StatefulWidget {
 class _VideoSurfaceState extends State<VideoSurface>
     with WidgetsBindingObserver {
   String? _document;
+  static final _ticket = RegExp(r'^http://127\.0\.0\.1:[1-9]\d{0,4}/[0-9a-f]{64}$');
+  int _request = 0;
+  Completer<void>? _sample;
+  bool _onStage = true;
+  bool _interactive = true;
+  bool _background = false;
+
+  bool get _canResume => widget.seekable && !widget.live &&
+      _ticket.hasMatch(widget.address ?? '');
+  bool get _trackable => widget.onProgress != null && _canResume;
+
+  // Both platforms pass the same short tuple. Only accept timing for the
+  // acknowledged stream. Late frames from a replacement are discarded.
+  void _progress(String message) {
+    if (!mounted || message.length > 47) return;
+    try {
+      if (jsonDecode(message) case [
+        int stream, int position, int duration, int end, int request,
+      ] when stream >= 0 && stream <= 0xffffffff &&
+          position >= 0 && position <= duration && duration >= 0 &&
+          duration <= 0xffffffff && (end == 0 || end == 1) &&
+          request >= 0 && request <= 0xffffffff) {
+        final controls = widget.controls;
+        if (request != 0) {
+          final sample = _sample;
+          if (request != _request || sample == null || sample.isCompleted) return;
+          sample.complete();
+        }
+        // A zero duration acknowledges an explicit flush with no new sample.
+        if (duration == 0 || controls._pending != null ||
+            stream != controls._playingSequence || !_trackable) return;
+        widget.onProgress!(position, duration, end == 1);
+      }
+    } on FormatException {
+      // Discard malformed platform messages.
+    }
+  }
+
+  Future<void> _flushProgress() async {
+    final controls = widget.controls;
+    if (!mounted || !_trackable || !controls.ready || controls._pending != null) return;
+    final pending = _sample;
+    if (pending != null) {
+      await pending.future;
+      return;
+    }
+    final sample = Completer<void>();
+    _sample = sample;
+    try {
+      await Future.wait<void>([
+        controls._command('flush', ++_request),
+        sample.future,
+      ]).timeout(const Duration(milliseconds: 350));
+    } catch (_) {
+      // A detached decoder must never block closing the player.
+    } finally {
+      if (!sample.isCompleted) sample.complete();
+      _sample = null;
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final state = WidgetsBinding.instance.lifecycleState;
+    _background = state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
+  }
+
+  void _syncView() {
+    if (!widget.controls.ready) return;
+    unawaited(widget.controls._command('view', {
+      'theater': widget.theater,
+      'options': widget.hasOptions,
+      'captions': widget.hasCaptions,
+      'busy': widget.busy,
+      'active': _interactive,
+      'onStage': _onStage && !_background,
+      'progress': _trackable,
+    }).catchError((Object _) {}));
+  }
+
+  @override
+  void didUpdateWidget(VideoSurface oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.theater != oldWidget.theater || widget.hasOptions != oldWidget.hasOptions ||
+        widget.hasCaptions != oldWidget.hasCaptions || widget.busy != oldWidget.busy ||
+        widget.onProgress != oldWidget.onProgress || widget.seekable != oldWidget.seekable ||
+        widget.live != oldWidget.live) {
+      _syncView();
+    }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // Let playback continue behind a transcript, but never behind another
+    // opaque route. A covered view must not receive player shortcuts.
+    final onStage = TickerMode.of(context);
+    final interactive = ModalRoute.isCurrentOf(context) ?? true;
+    if (_onStage != onStage || _interactive != interactive) {
+      _onStage = onStage;
+      _interactive = interactive;
+      _syncView();
+    }
     // Preserve the decoder, selected local files, seek position and tracks
     // when the app bar, keyboard, viewport or screen orientation changes.
     _document ??= playerDocument(
       context, widget.address, format: widget.format, seekable: widget.seekable,
+      live: widget.live, resumeMs: _canResume ? widget.resumeMs : 0,
+      progress: widget.onProgress != null,
     );
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused) {
-      unawaited(widget.controls.pause().catchError((Object _) {}));
+    if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused ||
+        state == AppLifecycleState.resumed) {
+      _background = state != AppLifecycleState.resumed;
+      _syncView();
     }
   }
 
   @override
   void dispose() {
+    final pending = _sample;
+    if (pending != null && !pending.isCompleted) pending.complete();
+    widget.controls._flush = null;
     widget.controls._acknowledge(-widget.controls._sequence);
     widget.controls.cancelText();
     widget.controls._send = null;
@@ -223,10 +377,19 @@ class _VideoSurfaceState extends State<VideoSurface>
     onReady: (send) {
       if (!mounted) return;
       widget.controls._send = send;
+      widget.controls._playingSequence = 0;
+      widget.controls._flush = _flushProgress;
+      _syncView();
       if (widget.address != null) widget.onItem();
+    },
+    onAction: (action) {
+      if (mounted && !_background && _onStage && _interactive) {
+        widget.onAction?.call(action);
+      }
     },
     onItem: widget.onItem,
     onSeek: widget.onSeek,
+    onProgress: _progress,
     onText: widget.controls._readChunk,
     onStatus: (code) {
       if (code == 0) {
