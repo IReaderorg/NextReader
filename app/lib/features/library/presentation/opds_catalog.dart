@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:nextreader/design/motion.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -30,6 +31,7 @@ class _Browser extends StatefulWidget {
 class _BrowserState extends State<_Browser> {
   final _address = TextEditingController();
   final _query = TextEditingController();
+  final _searchFocus = FocusNode();
   final _scroll = ScrollController(keepScrollOffset: false);
   final _history = <({
     String url,
@@ -169,12 +171,14 @@ class _BrowserState extends State<_Browser> {
     if (transfer != null && !_stopping) unawaited(_cancel(transfer.cancel));
     _address.dispose();
     _query.dispose();
+    _searchFocus.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
   void _filter() {
     _view++;
+    _failed = null;
     final entries = _page?.entries ?? const <OpdsEntry>[];
     final term = _query.text.trim().toLowerCase();
     final format = _format;
@@ -235,6 +239,8 @@ class _BrowserState extends State<_Browser> {
     if (_importing || _review != null) return;
     if (_loading) {
       setState(_stopBrowse);
+    } else if (_failed != null && _page != null) {
+      setState(() => _failed = null);
     } else if (_searching) {
       _toggleSearch();
     } else if (_history.isNotEmpty) {
@@ -305,9 +311,13 @@ class _BrowserState extends State<_Browser> {
     FocusScope.of(context).unfocus();
     final url = address.trim();
     final samePage = url == _current;
-    final offset = _offset;
+    final startOffset = _offset;
+    final position = _position;
     final request = ++_request;
-    setState(() => _loading = true);
+    setState(() {
+      _failed = null;
+      _loading = true;
+    });
     try {
       final catalog = widget.catalog;
       final transfer = _browse = catalog is CancellableOpdsCatalog
@@ -315,6 +325,8 @@ class _BrowserState extends State<_Browser> {
           : null;
       final page = await (transfer?.result ?? catalog.browseOpds(url));
       if (!_active(request) || page == null) return;
+      // The current results remain scrollable during a slow page request.
+      final offset = position == _position ? startOffset : _offset;
       final previous = _page;
       if (previous != null && !samePage) {
         if (_history.length == 12) _history.removeAt(0);
@@ -334,7 +346,6 @@ class _BrowserState extends State<_Browser> {
     } catch (_) {
       if (!_active(request)) return;
       setState(() => _failed = url);
-      if (_scroll.hasClients) _scroll.jumpTo(0);
     } finally {
       if (mounted && request == _request) {
         _browse = null;
@@ -363,7 +374,6 @@ class _BrowserState extends State<_Browser> {
       _query.text = query ?? '';
       _unfilteredOffset = _format == format ? unfilteredOffset : 0;
       _filter();
-      _failed = null;
     });
     _restoreOffset(_format == format ? offset : 0);
   }
@@ -393,7 +403,10 @@ class _BrowserState extends State<_Browser> {
       context: context,
       builder: (_) => _OpdsReview(entry: entry),
     );
-    setState(() => _review = review);
+    setState(() {
+      _failed = null;
+      _review = review;
+    });
     final approved = await Navigator.of(context, rootNavigator: true)
         .push(review)
         .whenComplete(() {
@@ -453,8 +466,30 @@ class _BrowserState extends State<_Browser> {
   Widget build(BuildContext context) => Visibility(
     visible: !_sealed,
     maintainState: true,
-    child: _catalog(context),
+    child: CallbackShortcuts(
+      bindings: {
+        if (!_busy && _page?.entries.isNotEmpty == true) ...{
+          const SingleActivator(LogicalKeyboardKey.keyF, control: true): _find,
+          const SingleActivator(LogicalKeyboardKey.keyF, meta: true): _find,
+        },
+        if (!_importing && _review == null && _completed == null)
+          const SingleActivator(LogicalKeyboardKey.escape, includeRepeats: false): () {
+            if (_active(_request)) unawaited(Navigator.of(context).maybePop());
+          },
+      },
+      child: Focus(autofocus: true, skipTraversal: true, child: _catalog(context)),
+    ),
   );
+
+  void _find() {
+    if (_busy || !_active(_request)) return;
+    if (!_searching) {
+      _toggleSearch();
+      return;
+    }
+    _searchFocus.requestFocus();
+    _query.selection = TextSelection(baseOffset: 0, extentOffset: _query.text.length);
+  }
 
   Widget _catalog(BuildContext context) {
     final s = context.l10n;
@@ -471,7 +506,7 @@ class _BrowserState extends State<_Browser> {
       }
     }
     return PopScope<Book>(
-      canPop: !_busy && !_searching && _history.isEmpty,
+      canPop: !_busy && !_searching && _history.isEmpty && (_failed == null || page == null),
       onPopInvokedWithResult: (popped, _) {
         if (!popped) _back();
       },
@@ -481,6 +516,7 @@ class _BrowserState extends State<_Browser> {
           title: _searching
               ? TextField(
                   controller: _query,
+                  focusNode: _searchFocus,
                   enabled: !_busy,
                   autofocus: _query.text.isEmpty,
                   autocorrect: false,
@@ -581,9 +617,46 @@ class _BrowserState extends State<_Browser> {
           ],
         ),
         body: SafeArea(
-          child: Column(
+          child: LayoutBuilder(
+            builder: (context, bounds) => Column(
             children: [
               if (_loading || _importing) const LoadingBar(),
+              if (_failed case final failed?)
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: bounds.maxHeight * .4),
+                  child: SingleChildScrollView(
+                    primary: false,
+                    padding: Space.gutter,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Semantics(
+                            liveRegion: true,
+                            child: Text(s.opdsFailed),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: s.retry,
+                          icon: const Icon(Icons.refresh_rounded),
+                          onPressed: _busy ? null : () {
+                            if (_active(request) && view == _view && failed == _failed) {
+                              unawaited(_open(failed));
+                            }
+                          },
+                        ),
+                        IconButton(
+                          tooltip: s.close,
+                          icon: const Icon(Icons.close_rounded),
+                          onPressed: _busy ? null : () {
+                            if (_active(request) && failed == _failed) {
+                              setState(() => _failed = null);
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               if (_importing && _incoming != null)
                 Padding(
                   padding: Space.gutter,
@@ -643,6 +716,9 @@ class _BrowserState extends State<_Browser> {
                               autocorrect: false,
                               enableSuggestions: false,
                               enableIMEPersonalizedLearning: false,
+                              onChanged: (_) {
+                                if (_failed != null) setState(() => _failed = null);
+                              },
                               onSubmitted: _open,
                               decoration: InputDecoration(
                                 labelText: s.opdsAddress,
@@ -668,17 +744,7 @@ class _BrowserState extends State<_Browser> {
                                       : () => _savedCatalogs(request),
                                 ),
                               ),
-                            if (_failed case final failed?) ...[
-                              Text(s.opdsFailed),
-                              TextButton(
-                                onPressed: _busy ? null : () {
-                                  if (_active(request) && failed == _failed) {
-                                    unawaited(_open(failed));
-                                  }
-                                },
-                                child: Text(s.retry),
-                              ),
-                            ] else if (page != null && page.entries.isEmpty)
+                            if (page != null && page.entries.isEmpty)
                               Text(s.opdsEmpty)
                             else if ((_searching || _format != null) && visible.isEmpty)
                               Semantics(liveRegion: true, child: Text(s.noResultsFound)),
@@ -701,6 +767,7 @@ class _BrowserState extends State<_Browser> {
                     final entry = visible[index - 1];
                     final browse = entry.format == 'browse';
                     return ListTile(
+                      key: ValueKey((view, index)),
                       enabled: !_busy && !(browse && entry.url.trim() == _current),
                       leading: Icon(
                         browse ? Icons.folder_outlined : Icons.book_outlined,
@@ -731,6 +798,7 @@ class _BrowserState extends State<_Browser> {
                 ),
               ),
             ],
+            ),
           ),
         ),
       ),
