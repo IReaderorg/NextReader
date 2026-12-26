@@ -1,6 +1,21 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCareEditReviewed => _text(
+    'libraryCare.libraryCareEditReviewed',
+    'Adjust selection',
+  );
+
+  String get libraryCareArchiveAdjustHint => _text(
+    'libraryCare.libraryCareArchiveAdjustHint',
+    'Uncheck books to skip them. You can select them again here before reviewing. Return to the results to add other books.',
+  );
+
+  String get libraryCareArchiveExcluded => _text(
+    'libraryCare.libraryCareArchiveExcluded',
+    'Only the books listed here are included. Missing chapters in other matching books will be skipped.',
+  );
+
   String libraryCareChangePosition(int current, int total) => _text(
     'libraryCare.libraryCareChangePosition',
     'Block {0} of {1}',
