@@ -242,6 +242,24 @@ extension BookFlowStrings on AppStrings {
     'Search issues by title or #chapter',
   );
 
+  String bookFlowReviewRepairs(int count) => _text(
+    'bookFlow.reviewRepairs',
+    'Review selected ({0})',
+    [formatNumber(count)],
+  );
+
+  String bookFlowHiddenRepairs(int count) => _text(
+    'bookFlow.hiddenRepairs',
+    'Selected outside these results: {0}',
+    [formatNumber(count)],
+  );
+
+  String bookFlowRepairCap(int count) => _text(
+    'bookFlow.repairCap',
+    'Choose up to {0} chapters to re-download at a time.',
+    [formatNumber(count)],
+  );
+
   String bookFlowHealthScope(int visible, int repairable) => _text(
     'bookFlow.healthScope',
     'Issues shown · {0}   Eligible for re-download · {1}',

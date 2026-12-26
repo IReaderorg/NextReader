@@ -263,6 +263,24 @@
     "fa": "تلاش دوباره برای موارد انتخاب‌شده ({0})",
     "ar": "إعادة المحاولة للمحدّد ({0})"
   },
+  "bookFlow.reviewRepairs": {
+    "en": "Review selected ({0})",
+    "es": "Revisar selección ({0})",
+    "fa": "مرور انتخاب‌ها ({0})",
+    "ar": "مراجعة المحدّد ({0})"
+  },
+  "bookFlow.hiddenRepairs": {
+    "en": "Selected outside these results: {0}",
+    "es": "Seleccionados fuera de estos resultados: {0}",
+    "fa": "انتخاب‌شده خارج از این نتایج: {0}",
+    "ar": "المحدّد خارج هذه النتائج: {0}"
+  },
+  "bookFlow.repairCap": {
+    "en": "Choose up to {0} chapters to re-download at a time.",
+    "es": "Elige hasta {0} capítulos para volver a descargarlos de una vez.",
+    "fa": "برای دانلود دوباره، هر بار حداکثر {0} فصل انتخاب کنید.",
+    "ar": "اختر ما يصل إلى {0} فصل لإعادة تنزيلها دفعة واحدة."
+  },
   "bookFlow.healthSearch": {
     "en": "Search issues by title or #chapter",
     "es": "Buscar problemas por título o número de capítulo (#12)",
