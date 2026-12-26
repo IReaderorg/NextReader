@@ -1,4 +1,22 @@
 {
+  "libraryCare.libraryCareDriveModifiedDay": {
+    "en": "Filter by date modified",
+    "es": "Filtrar por fecha de modificación",
+    "fa": "فیلتر بر اساس تاریخ تغییر",
+    "ar": "تصفية حسب تاريخ التعديل"
+  },
+  "libraryCare.libraryCareDriveClearDay": {
+    "en": "Clear date filter",
+    "es": "Quitar filtro de fecha",
+    "fa": "پاک کردن فیلتر تاریخ",
+    "ar": "إزالة فلتر التاريخ"
+  },
+  "libraryCare.libraryCareDriveSelectionHidden": {
+    "en": "The selected backup is outside these results.",
+    "es": "La copia de seguridad seleccionada no aparece en estos resultados.",
+    "fa": "نسخهٔ پشتیبان انتخاب‌شده در این نتایج نیست.",
+    "ar": "النسخة الاحتياطية المحددة خارج هذه النتائج."
+  },
   "libraryCare.libraryCarePeerIncoming": {
     "en": "From the other device",
     "es": "Del otro dispositivo",

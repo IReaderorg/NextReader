@@ -1,6 +1,21 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCareDriveModifiedDay => _text(
+    'libraryCare.libraryCareDriveModifiedDay',
+    'Filter by date modified',
+  );
+
+  String get libraryCareDriveClearDay => _text(
+    'libraryCare.libraryCareDriveClearDay',
+    'Clear date filter',
+  );
+
+  String get libraryCareDriveSelectionHidden => _text(
+    'libraryCare.libraryCareDriveSelectionHidden',
+    'The selected backup is outside these results.',
+  );
+
   String get libraryCarePeerIncoming => _text(
     'libraryCare.libraryCarePeerIncoming',
     'From the other device',

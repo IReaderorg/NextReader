@@ -16,11 +16,15 @@ int? _driveBytes(_DriveCopy copy) {
   return bytes != null && bytes >= 0 ? bytes : null;
 }
 
+DateTime? _driveDate(_DriveCopy copy) {
+  final stamp = _driveModified(copy);
+  return stamp == null ? null : DateTime.fromMillisecondsSinceEpoch(stamp);
+}
+
 Iterable<String> _driveMetadata(BuildContext context, _DriveCopy copy) sync* {
   final s = context.l10n;
-  final stamp = _driveModified(copy);
-  if (stamp != null) {
-    final date = DateTime.fromMillisecondsSinceEpoch(stamp);
+  final date = _driveDate(copy);
+  if (date != null) {
     final labels = MaterialLocalizations.of(context);
     final time = labels.formatTimeOfDay(
       TimeOfDay.fromDateTime(date),
@@ -72,6 +76,10 @@ class _RemoteBackupPickerState extends State<_RemoteBackupPicker> {
   late List<_DriveOrder> _orders;
   late List<int> _ordered;
   late List<int> _matches;
+  late List<DateTime?> _fileDays;
+  late List<DateTime> _days;
+  DateTime? _day;
+  bool _choosingDay = false;
 
   @override
   void initState() {
@@ -86,9 +94,18 @@ class _RemoteBackupPickerState extends State<_RemoteBackupPicker> {
   }
 
   void _indexFiles() {
+    // Use the same local calendar day as the copy label and confirmation.
+    // A refresh may leave no matches. Keep the chosen day until cleared.
+    _choosingDay = false;
+    _fileDays = [
+      for (final copy in widget.files)
+        if (_driveDate(copy) case final date?) DateUtils.dateOnly(date) else null,
+    ];
+    _days = _fileDays.whereType<DateTime>().toSet().toList()
+      ..sort((a, b) => b.compareTo(a));
     _orders = [
       _DriveOrder.provider,
-      if (widget.files.any((file) => _driveModified(file) != null))
+      if (_days.isNotEmpty)
         ...[_DriveOrder.newest, _DriveOrder.oldest],
       if (widget.files.any((file) => _driveBytes(file) != null))
         ...[_DriveOrder.largest, _DriveOrder.smallest],
@@ -121,10 +138,64 @@ class _RemoteBackupPickerState extends State<_RemoteBackupPicker> {
   void _filter() {
     final query = _search.text.trim();
     final name = query.toLowerCase();
-    _matches = query.isEmpty ? _ordered : _ordered.where((index) {
+    _matches = query.isEmpty && _day == null ? _ordered : _ordered.where((index) {
+      if (_day != null && _fileDays[index] != _day) return false;
+      if (query.isEmpty) return true;
       final file = widget.files[index].file;
       return file.name.toLowerCase().contains(name) || file.id.contains(query);
     }).toList(growable: false);
+  }
+
+  Widget _dayFilter(AppStrings s) {
+    final labels = MaterialLocalizations.of(context);
+    final days = _days;
+    final day = _day;
+    void choose(DateTime? value) {
+      if (widget.busy || !identical(days, _days)) return;
+      setState(() {
+        _day = value;
+        _choosingDay = false;
+        _filter();
+      });
+    }
+
+    return Column(
+      children: [
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.date_range_outlined),
+          title: Text(s.libraryCareDriveModifiedDay),
+          subtitle: Text(day == null ? s.all : labels.formatShortDate(day)),
+          trailing: day == null
+              ? Icon(_choosingDay ? Icons.expand_less : Icons.expand_more)
+              : IconButton(
+                  tooltip: s.libraryCareDriveClearDay,
+                  onPressed: widget.busy ? null : () => choose(null),
+                  icon: const Icon(Icons.clear_rounded),
+                ),
+          enabled: !widget.busy,
+          onTap: days.isEmpty ? null : () {
+            if (widget.busy || !identical(days, _days)) return;
+            FocusScope.of(context).unfocus();
+            setState(() => _choosingDay = !_choosingDay);
+          },
+        ),
+        if (_choosingDay)
+          _Rows(
+            count: days.length,
+            row: (index) {
+              final date = days[index];
+              return ListTile(
+                title: Text(labels.formatShortDate(date)),
+                selected: date == day,
+                trailing: date == day ? const Icon(Icons.check_rounded) : null,
+                enabled: !widget.busy,
+                onTap: () => choose(date),
+              );
+            },
+          ),
+      ],
+    );
   }
 
   @override
@@ -162,6 +233,8 @@ class _RemoteBackupPickerState extends State<_RemoteBackupPicker> {
     final row = widget.row;
     final matches = _matches;
     final count = matches.length;
+    final selected = widget.selected;
+    final filtered = _day != null || _search.text.trim().isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -175,7 +248,7 @@ class _RemoteBackupPickerState extends State<_RemoteBackupPicker> {
                 _previous(s, entry.key, entry.value),
             ],
           ),
-        if (widget.files.length > 1 || _search.text.isNotEmpty) ...[
+        if (files.length > 1 || _search.text.isNotEmpty || _day != null) ...[
           const SizedBox(height: Space.md),
           TextField(
             controller: _search,
@@ -200,6 +273,9 @@ class _RemoteBackupPickerState extends State<_RemoteBackupPicker> {
                     ),
             ),
           ),
+          if (_day != null || _days.length > 1 ||
+              (_days.isNotEmpty && _fileDays.contains(null)))
+            _dayFilter(s),
           const SizedBox(height: Space.sm),
           Row(
             children: [
@@ -234,12 +310,17 @@ class _RemoteBackupPickerState extends State<_RemoteBackupPicker> {
                 ),
             ],
           ),
-          if (_order != _DriveOrder.provider || _search.text.trim().isNotEmpty)
+          if (selected != null && filtered && !matches.any((i) => files[i] == selected))
+            Semantics(
+              liveRegion: true,
+              child: Text(s.libraryCareDriveSelectionHidden),
+            ),
+          if (_order != _DriveOrder.provider || filtered)
             Text(s.libraryCareDriveNumbers, style: Theme.of(context).textTheme.bodySmall),
         ],
         if (count > 0)
           KeyedSubtree(
-            key: ValueKey((_order, _search.text)),
+            key: ValueKey((_order, _search.text, _day)),
             child: _Rows(
               count: count,
               row: (index) => row(matches[index]),
