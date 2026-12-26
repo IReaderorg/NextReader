@@ -9,8 +9,8 @@ int _portraitTurn(Size viewport, int preference) =>
         ? preference : 0;
 
 extension _PageGeometry on ImageChapterViewerState {
-  double? _pageRatio(int page) {
-    if (_unknownSize(page)) return _learned[page];
+  double? _pageRatio(int page, {bool? trimmed}) {
+    if (_unknownSize(page, trimmed: trimmed)) return _learned[page];
     final item = widget.pictures.images.items[page];
     return item.height / item.width;
   }
@@ -38,12 +38,11 @@ extension _PageGeometry on ImageChapterViewerState {
     if (!_splitPage(page, size)) return Matrix4.identity();
     final art = _artBounds(page);
     if (art.isEmpty) return Matrix4.identity();
-    final rightFirst = _rtl != widget.options.splitWideReversed;
     final scale = math.min(2 * size.width / art.width, size.height / art.height);
     return _fitTransform(
       _PageFit.contain,
       manualScale: scale.clamp(1.0, 2.0),
-      focal: Offset(rightFirst != second ? .75 : .25, .5),
+      focal: Offset(_rightFirst != second ? .75 : .25, .5),
     );
   }
 

@@ -350,7 +350,11 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   bool _manualZoom = false;
   bool _fitPending = false;
   bool _enteredBackwards = false;
-  bool _secondHalf = false;
+  // The chosen side belongs to the artwork. Its ordinal changes when the
+  // reader reverses the order or changes between LTR and RTL.
+  bool? _rightHalf;
+  bool get _rightFirst => _rtl != widget.options.splitWideReversed;
+  bool get _secondHalf => _rightHalf == null ? _enteredBackwards : _rightHalf != _rightFirst;
   PointerDownEvent? _halfSwipe;
   bool get _split => this._splitPage(_location.value.page, widget.size);
   bool get _halfStops => _split && !_fitPending;
@@ -375,7 +379,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   bool _needsLayout = false, _layoutQueued = false;
   bool _scrolledToEnd = false;
   final _visible = ValueNotifier<({int first, int last})>((first: 0, last: 0));
-  ({int page, double fraction})? _stripPlace;
+  ({int page, double fraction, bool? rightFirst})? _stripPlace;
   final _location = ValueNotifier<_Location>((page: 0, start: true, end: true));
   final _drag = ValueNotifier<double?>(null);
   final _zoom = TransformationController();
@@ -432,8 +436,8 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   bool get _animate =>
       widget.options.animate && !MediaQuery.disableAnimationsOf(context);
 
-  bool _unknownSize(int page) {
-    if (widget.trimBorders) return true;
+  bool _unknownSize(int page, {bool? trimmed}) {
+    if (trimmed ?? widget.trimBorders) return true;
     final item = widget.pictures.images.items[page];
     return item.width <= 0 || item.height <= 0;
   }
@@ -514,7 +518,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
                 oldWidget.mode != widget.mode);
     final reframeSplit = orderChanged && widget.mode != 'webtoon' &&
         widget.size.width < widget.size.height;
-    if (changed || switched || trimChanged || orderChanged) _secondHalf = false;
+    if (changed) _rightHalf = null;
     if (changed || switched || trimChanged || orderChanged || oldWidget.size != widget.size) {
       _halfSwipe = null;
     }
@@ -524,13 +528,17 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
         : null;
     final fitChanged = controlled && _fit != _bookFit;
     if (fitChanged) _fit = _bookFit;
+    final handoffPage = switched && !changed && _strip == null
+        ? _focusedPanel(oldWidget.size, oldWidget.mode == 'rtl')
+        : null;
     // On a live spread, capture the old panel's focal point before applying
     // new pairing rules. A strip or fresh controller has no spread to retain.
     if (pairing != null && (changed || switched || trimChanged || _strip != null)) {
       _setPairing(pairing);
     }
     if (changed || switched || trimChanged) {
-      _reconfigure(changed: changed, switched: switched, trimChanged: trimChanged);
+      _reconfigure(changed: changed, switched: switched, trimChanged: trimChanged,
+          focusedPage: handoffPage);
       return;
     }
     final before = oldWidget.size;
@@ -568,12 +576,26 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     storage?.writeState(context, _widePages, identifier: _wideChoice);
   }
 
+  // Keep the selected page whenever any of it is visible. A pan completely
+  // across the gutter is the exception when the spread is about to disappear.
+  int _focusedPanel(Size before, bool wasRtl) {
+    final page = _location.value.page;
+    if (!_zoomed || !_pairedAt(before) || before.isEmpty) return page;
+    final spread = _spread(page, true);
+    final visible = _exposedPair(
+      _first(spread, true), _last(spread, true),
+      viewport: before, rtl: wasRtl,
+    );
+    return visible == null ? page : page.clamp(visible.first, visible.last);
+  }
+
   // Map the visible point through the selected panel's actual drawing, not
   // through the padding around it. Pairing never changes a bookmark's page.
   void _reframe(Size before, bool wasRtl, {(bool, bool, bool)? pairing, int? previousTurn}) {
     _zoomMotion.stop();
-    final page = _location.value.page;
     final paired = _pairedAt(before);
+    final page = paired && (!_paired || pairing != null)
+        ? _focusedPanel(before, wasRtl) : _location.value.page;
     final oldSpread = _spread(page, paired);
     final oldFirst = _first(oldSpread, paired);
     final oldLast = _last(oldSpread, paired);
@@ -604,7 +626,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     }
     if (pairing != null) _setPairing(pairing);
     if (paired != _paired || pairing != null) {
-      _reconfigure();
+      _reconfigure(focusedPage: page);
     } else {
       _pagedWindow();
     }
@@ -639,20 +661,47 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     );
   }
 
-  void _reconfigure({bool changed = false, bool switched = false, bool trimChanged = false}) {
+  void _reconfigure({
+    bool changed = false,
+    bool switched = false,
+    bool trimChanged = false,
+    int? focusedPage,
+  }) {
     final handoff = switched && !changed;
     final scale = handoff && !trimChanged && widget.onLayoutChanged != null &&
             _manualZoom && _zoomed && !widget.size.isEmpty
         ? _zoom.value.getMaxScaleOnAxis().clamp(1.0, 4.0)
         : null;
-    var page = _location.value.page;
-    if ((scale != null || trimChanged && !changed && _zoomed) && _strip != null) {
+    var page = focusedPage ?? _location.value.page;
+    if (page != _location.value.page) {
+      _rightHalf = null;
+      _stripPlace = null;
+    }
+    if (!changed && _zoomed && _strip != null) {
       // Panning a zoomed strip can hide the scroll controller's anchor.
       final visible = _visible.value;
       page = page.clamp(visible.first, visible.last);
+      if (page != _location.value.page) _rightHalf = null;
       if (trimChanged && !switched && page != _location.value.page) {
         _fraction = page / _count;
       }
+    }
+    final previous = _strip;
+    if (handoff && previous != null) {
+      final controller = _scroll as _StripScroll;
+      final offset = controller.anchor ??
+          (controller.hasClients ? controller.offset : controller.initialScrollOffset);
+      final top = offset + _zoom.toScene(Offset.zero).dy;
+      final first = _stripFirst(previous, page,
+          trimmed: trimChanged ? !widget.trimBorders : widget.trimBorders);
+      final seam = previous.offsets[page] + previous.height(page) / 2;
+      if (first != null && (_rightHalf == null || _zoomed)) {
+        _rightHalf = first != (top >= seam);
+      }
+      final pannedHalf = first != null && (top >= seam) != (offset >= seam);
+      _stripPlace = page == _location.value.page && !pannedHalf
+          ? (page: page, fraction: _fraction, rightFirst: first)
+          : null;
     }
     _turnTarget = null;
     _fitPending = false;
@@ -669,8 +718,6 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       _layout = null;
       _missingSizes = false;
       _stripPlace = null;
-    } else if (switched && _strip != null) {
-      _stripPlace = (page: _location.value.page, fraction: _fraction);
     }
     _needsLayout = false;
     _drag.value = null;
@@ -704,7 +751,9 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       // The final panels may share one clamped scroll position. Bring the
       // requested panel into the zoomed viewport without moving the list.
       final offset = _scroll.initialScrollOffset;
-      final top = (strip.offsets[page] - offset)
+      final first = _stripFirst(strip, page);
+      final lower = first != null && _rightHalf != null && _rightHalf != first;
+      final top = (strip.offsets[page] + (lower ? strip.height(page) / 2 : 0) - offset)
           .clamp(0.0, size.height - size.height / scale);
       _zoom.value = Matrix4.diagonal3Values(scale, scale, 1)
         ..setTranslationRaw((1 - scale) * size.width / 2, -top * scale, 0);
@@ -726,6 +775,29 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     );
   }
 
+  // A clockwise quarter turn puts the left side at the top. Only use
+  // accepted image dimensions, never the estimate for an undecoded crop.
+  bool? _stripFirst(_Strip strip, int page, {bool? trimmed}) {
+    if (!strip.transformsWide) return null;
+    final ratio = this._pageRatio(page, trimmed: trimmed);
+    if (!strip.ready(page, ratio)) return null;
+    return strip.rightFirst ?? strip.turn < 0;
+  }
+
+  double? _halfProgress(_Strip strip, int page) {
+    final right = _rightHalf;
+    if (right == null) return null;
+    final first = _stripFirst(strip, page);
+    if (first == null) return null;
+    final place = _stripPlace;
+    if (place != null && place.page == page && place.rightFirst == first) {
+      return place.fraction;
+    }
+    final part = first == right ? 0.0 : .5;
+    if (_count > 1) return (page + part) / _count;
+    return strip.extent > 0 ? (part * strip.height(page) / strip.extent).clamp(0.0, 1.0) : 0.0;
+  }
+
   void _configure(double saved, {int? page}) {
     _fraction = saved.clamp(0.0, 1.0);
     _scrolledToEnd = false;
@@ -736,7 +808,10 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       _strip = strip;
       if (page != null) {
         final savedPlace = _stripPlace;
-        _fraction = savedPlace?.page == page ? savedPlace!.fraction : page / _count;
+        final prior = savedPlace != null && savedPlace.page == page &&
+                savedPlace.rightFirst == _stripFirst(strip, page)
+            ? savedPlace.fraction : page / _count;
+        _fraction = _halfProgress(strip, page) ?? prior;
       }
       final offset = strip.resume(_fraction);
       _location.value = strip.location(offset, target: _fraction);
@@ -773,8 +848,16 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     if (strip == null) {
       final active = _scroll;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || active != _scroll || _pointers.isNotEmpty || _fitPending ||
+        if (!mounted || active != _scroll || _fitPending ||
             _spread(page) != _spread(_location.value.page)) return;
+        if (_pointers.isNotEmpty) {
+          if (!_manualZoom && _split) {
+            _fitPending = true;
+            _controlsOnly = true;
+            _halfSwipe = null;
+          }
+          return;
+        }
         if (_manualZoom) {
           _zoomChanged();
         } else {
@@ -812,6 +895,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   }
 
   void _reflow({Size? before}) {
+    _travel = null;
     final old = _strip!;
     final padding = widget.options.stripSidePadding;
     final next = !_needsLayout && (old.rightFirst == null) == (_stripOrder == null) &&
@@ -871,6 +955,15 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       // without manufacturing a progress write for the resize.
       offset = math.min(next.extent, next.remapPoint(old, previous));
     }
+    // A late crop can make a panel splittable for the first time. Keep
+    // the mode handoff pinned only until the reader scrolls or seeks.
+    if (!_zoomed && _rightHalf != null) {
+      final progress = _halfProgress(next, _location.value.page);
+      if (progress != null) {
+        _fraction = progress;
+        offset = next.resume(progress);
+      }
+    }
     controller.anchor = offset;
     _location.value = next.location(offset, target: _fraction);
     _strip = next;
@@ -926,6 +1019,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   void _scrolled() {
     final strip = _strip;
     if (strip == null || strip.extent <= .5 || !_scroll.hasClients) return;
+    _rightHalf = null;
     final pixels = _scroll.offset.clamp(0.0, strip.extent);
     final current = strip.location(pixels);
     _scrolledToEnd = current.end;
@@ -1042,7 +1136,10 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   }
 
   void _recordPage(int page) {
-    if (_location.value.page != page) _cancelDoubleTap();
+    if (_location.value.page != page) {
+      _rightHalf = null;
+      _cancelDoubleTap();
+    }
     if (_stripPlace?.page != page) _stripPlace = null;
     _location.value = _pagedLocation(page);
     if (_count > 1) _record(page / (_count - 1));
@@ -1064,7 +1161,8 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     // A manual crop belongs to the old artwork. Remember the entry edge
     // instead, including when dimensions arrive after the turn settles.
     _enteredBackwards = !jump && page < _location.value.page;
-    _secondHalf = _splitMode && _enteredBackwards;
+    _rightHalf = null;
+    if (jump) _stripPlace = null;
     _halfSwipe = null;
     _manualZoom = false;
     _recordPage(page);
@@ -1079,6 +1177,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     _manualZoom = false;
     final page = _location.value.page;
     if (_split) {
+      _rightHalf ??= _rightFirst != _enteredBackwards;
       _zoom.value = this._halfTransform(_secondHalf);
       return;
     }
@@ -1278,7 +1377,13 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       }
     } else {
       _pointers.remove(id);
-      if (_pointers.isEmpty) _queueLayout();
+      if (_pointers.isEmpty) {
+        if (_fitPending && _strip == null && _scroll.hasClients &&
+            !_scroll.position.isScrollingNotifier.value) {
+          _applyFit();
+        }
+        _queueLayout();
+      }
     }
     if (_locked != locked || _halfStops && down && _pointers.length == 2) {
       _travel = null;
@@ -1331,6 +1436,8 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   }
 
   void _beginSeek() {
+    _rightHalf = null;
+    _stripPlace = null;
     _controlsOnly = true;
     _halfSwipe = null;
     _travel = null;
@@ -1407,7 +1514,10 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     if (_split) {
       if (_fitPending) return;
       if (forward != _secondHalf) {
-        setState(() => _secondHalf = forward);
+        setState(() {
+          _rightHalf = _rightFirst != forward;
+          _stripPlace = null;
+        });
         _applyFit();
         return;
       }
@@ -1431,6 +1541,13 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     final current = _location.value;
     if (forward ? current.end : current.start) {
       if (_turnTarget != null) return;
+      if (strip != null && _needsLayout) {
+        // The estimated final panel can grow when the crop or split lands.
+        // Let it settle before accepting a new chapter gesture.
+        _resetZoom();
+        _queueLayout();
+        return;
+      }
       if (!_split) _resetZoom();
       if (forward && _paired) _record(1);
       widget.onBoundary(
@@ -1514,8 +1631,10 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
           : _beganAtStart && metrics.extentBefore < .5;
       if (distance.abs() >= 72 && stillAtEdge) {
         final active = _scroll;
+        final strip = _strip;
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted || active != _scroll || _locked || _controlsOnly || _pointers.isNotEmpty ||
+          if (!mounted || active != _scroll || strip != _strip ||
+              _locked || _controlsOnly || _pointers.isNotEmpty ||
               _turnTarget != null || _zoomMotion.isAnimating || _fitPending ||
               !active.hasClients || active.position.isScrollingNotifier.value ||
               ModalRoute.isCurrentOf(context) != true) return;
@@ -1689,14 +1808,15 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     return _exposedPair(_first(spread), _last(spread));
   }
 
-  _ToolPages? _exposedPair(int first, int last) {
+  _ToolPages? _exposedPair(int first, int last, {Size? viewport, bool? rtl}) {
     if (first != last && _zoomed) {
+      final size = viewport ?? widget.size;
       final view = Rect.fromPoints(
         _zoom.toScene(Offset.zero),
-        _zoom.toScene(widget.size.bottomRight(Offset.zero)),
+        _zoom.toScene(size.bottomRight(Offset.zero)),
       );
       bool visible(int page) =>
-          this._panelArt(page, widget.size, first, last, _rtl).overlaps(view);
+          this._panelArt(page, size, first, last, rtl ?? _rtl).overlaps(view);
       final a = visible(first);
       final b = visible(last);
       if (!a && !b) return null;
