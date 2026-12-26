@@ -33,6 +33,7 @@ class ReaderNavigationControls extends StatelessWidget {
       return [
         s.showScrollbar,
         if (item.settings.readerOptions.showScrollbar) ...[
+          s.readingFlowScrollbarSide,
           s.readerScrollbarDrag,
           s.optionsScrollbarWidth,
           s.optionsScrollbarPadding,
@@ -665,6 +666,32 @@ class ReaderScrollbarControls extends StatelessWidget {
           (current, value) => current.copyWith(showScrollbar: value),
         ),
         if (options.showScrollbar) ...[
+          Semantics(
+            header: true,
+            child: Text(strings.readingFlowScrollbarSide, style: heading),
+          ),
+          Wrap(
+            spacing: Space.sm,
+            runSpacing: Space.xs,
+            children: [
+              for (final side in ReaderScrollbarSide.values)
+                ChoiceChip(
+                  label: Text(switch (side) {
+                    ReaderScrollbarSide.automatic => strings.readingFlowScrollbarAuto,
+                    ReaderScrollbarSide.left => strings.readingFlowScrollbarLeft,
+                    ReaderScrollbarSide.right => strings.readingFlowScrollbarRight,
+                  }),
+                  selected: options.scrollbarSide == side,
+                  onSelected: (selected) {
+                    final current = settings.readerOptions;
+                    if (selected && current.showScrollbar && current.scrollbarSide != side) {
+                      save(current.copyWith(scrollbarSide: side));
+                    }
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: Space.sm),
           Text(strings.readerScrollbarDrag, style: heading),
           Wrap(
             spacing: Space.sm,

@@ -56,6 +56,13 @@ class _ReaderScrollbarState extends State<ReaderScrollbar> {
       child: widget.child,
     );
     final mode = widget.options.dragMode;
+    // Resolve the physical edge once for both the painted thumb and the
+    // drag strip. Keep the content's own reading direction unchanged.
+    final left = switch (widget.options.scrollbarSide) {
+      ReaderScrollbarSide.automatic => Directionality.of(context) == TextDirection.rtl,
+      ReaderScrollbarSide.left => true,
+      ReaderScrollbarSide.right => false,
+    };
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: (event) {
         if (event.depth == 0) _report(event.metrics, moved: false);
@@ -72,6 +79,7 @@ class _ReaderScrollbarState extends State<ReaderScrollbar> {
             if (widget.options.showScrollbar)
               RawScrollbar(
                 controller: widget.controller,
+                scrollbarOrientation: left ? ScrollbarOrientation.left : ScrollbarOrientation.right,
                 interactive: false,
                 thumbVisibility: true,
                 thickness: widget.options.scrollbarWidth.toDouble(),
@@ -85,8 +93,9 @@ class _ReaderScrollbarState extends State<ReaderScrollbar> {
             else
               child,
             if (widget.options.showScrollbar && mode != DragMode.disabled)
-              PositionedDirectional(
-                end: 0,
+              Positioned(
+                left: left ? 0 : null,
+                right: left ? null : 0,
                 top: 0,
                 bottom: 0,
                 // Keep the full-height strip narrow for text selection. The

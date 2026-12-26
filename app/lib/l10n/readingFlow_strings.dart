@@ -266,6 +266,14 @@ extension ReadingFlowStrings on AppStrings {
       _text('readingFlow.firstHalf', 'First half');
   String get readingFlowSecondHalf =>
       _text('readingFlow.secondHalf', 'Second half');
+  String get readingFlowScrollbarSide =>
+      _text('readingFlow.scrollbarSide', 'Scrollbar side');
+  String get readingFlowScrollbarAuto =>
+      _text('readingFlow.scrollbarAuto', 'Automatic');
+  String get readingFlowScrollbarLeft =>
+      _text('readingFlow.scrollbarLeft', 'Left');
+  String get readingFlowScrollbarRight =>
+      _text('readingFlow.scrollbarRight', 'Right');
   String get readingFlowRotateNormal =>
       _text('readingFlow.rotateNormal', 'Normal');
   String get readingFlowRotateClockwise =>

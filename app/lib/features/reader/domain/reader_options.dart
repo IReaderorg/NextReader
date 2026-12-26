@@ -6,6 +6,8 @@ enum ProseAlignment { left, center, right, justify }
 
 enum DragMode { full, thumb, disabled }
 
+enum ReaderScrollbarSide { automatic, left, right }
+
 enum ReadingAction { forward, backward, controls }
 
 final class ReaderOptions {
@@ -50,6 +52,7 @@ final class ReaderOptions {
     this.readingBreakPluginKey,
     this.reducedMotion = false,
     this.dragMode = DragMode.full,
+    this.scrollbarSide = ReaderScrollbarSide.automatic,
     this.scrollSpeed = 1,
     this.autoScrollIntervalMs = 16,
     this.weight = 400,
@@ -95,6 +98,7 @@ final class ReaderOptions {
   final bool immersiveMode;
   final int paragraphIndent;
   final DragMode dragMode;
+  final ReaderScrollbarSide scrollbarSide;
   bool get animate => transitions && !reducedMotion;
   final int scrollSpeed,
       autoScrollIntervalMs,
@@ -170,6 +174,7 @@ final class ReaderOptions {
     String? readingBreakPluginKey,
     bool? reducedMotion,
     DragMode? dragMode,
+    ReaderScrollbarSide? scrollbarSide,
     int? scrollSpeed,
     int? autoScrollIntervalMs,
     int? weight,
@@ -251,6 +256,7 @@ final class ReaderOptions {
         : null,
     reducedMotion: reducedMotion ?? this.reducedMotion,
     dragMode: dragMode ?? this.dragMode,
+    scrollbarSide: scrollbarSide ?? this.scrollbarSide,
     scrollSpeed: (scrollSpeed ?? this.scrollSpeed).clamp(1, maxScrollOffset),
     autoScrollIntervalMs: (autoScrollIntervalMs ?? this.autoScrollIntervalMs)
         .clamp(8, 40),
@@ -332,6 +338,8 @@ final class ReaderOptions {
       'readingBreakPluginKey': readingBreakPluginKey,
     'reducedMotion': reducedMotion,
     'dragMode': dragMode.name,
+    if (scrollbarSide != ReaderScrollbarSide.automatic)
+      'scrollbarSide': scrollbarSide.name,
     'scrollSpeed': scrollSpeed,
     'autoScrollIntervalMs': autoScrollIntervalMs,
   });
@@ -409,6 +417,10 @@ final class ReaderOptions {
         readingBreakInterval: _breakInterval(data['readingBreakInterval']),
         readingBreakPluginKey: _timerKey(data['readingBreakPluginKey']),
         reducedMotion: data['reducedMotion'] == true,
+        scrollbarSide: ReaderScrollbarSide.values.firstWhere(
+          (side) => side.name == data['scrollbarSide'],
+          orElse: () => ReaderScrollbarSide.automatic,
+        ),
         dragMode: DragMode.values.firstWhere(
           (mode) => mode.name == data['dragMode'],
           orElse: () => DragMode.full,

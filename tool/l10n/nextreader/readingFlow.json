@@ -503,6 +503,30 @@
     "fa": "نیمهٔ دوم",
     "ar": "النصف الثاني"
   },
+  "readingFlow.scrollbarSide": {
+    "en": "Scrollbar side",
+    "es": "Lado de la barra de desplazamiento",
+    "fa": "سمت نوار پیمایش",
+    "ar": "جهة شريط التمرير"
+  },
+  "readingFlow.scrollbarAuto": {
+    "en": "Automatic",
+    "es": "Automático",
+    "fa": "خودکار",
+    "ar": "تلقائي"
+  },
+  "readingFlow.scrollbarLeft": {
+    "en": "Left",
+    "es": "Izquierda",
+    "fa": "چپ",
+    "ar": "اليسار"
+  },
+  "readingFlow.scrollbarRight": {
+    "en": "Right",
+    "es": "Derecha",
+    "fa": "راست",
+    "ar": "اليمين"
+  },
   "readingFlow.rotateNormal": {
     "en": "Normal",
     "es": "Normal",
