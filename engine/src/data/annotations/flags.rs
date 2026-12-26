@@ -432,7 +432,7 @@ fn catalog_pages(
     if book_id == 0
         || start == 0
         || start >= MAX_CATALOG
-        || start % PAGE != 0
+        || !start.is_multiple_of(PAGE)
         || !(1..=MAX_PAGES).contains(&stamps.len())
         || stamps
             .iter()

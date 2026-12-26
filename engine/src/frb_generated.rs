@@ -9256,11 +9256,8 @@ fn wire__crate__api__offline_media_save_caption_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_dir = <String>::sse_decode(&mut deserializer);
             let api_id = <String>::sse_decode(&mut deserializer);
-            let api_ticket = <String>::sse_decode(&mut deserializer);
-            let api_index = <u32>::sse_decode(&mut deserializer);
-            let api_language = <String>::sse_decode(&mut deserializer);
-            let api_revision = <String>::sse_decode(&mut deserializer);
-            let api_replace = <Option<u32>>::sse_decode(&mut deserializer);
+            let api_request =
+                <crate::domain::offline_media::OfflineCaptionSave>::sse_decode(&mut deserializer);
             let api_approved = <bool>::sse_decode(&mut deserializer);
             let api_incognito = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
@@ -9269,11 +9266,7 @@ fn wire__crate__api__offline_media_save_caption_impl(
                     let output_ok = crate::api::offline_media_save_caption(
                         api_dir,
                         api_id,
-                        api_ticket,
-                        api_index,
-                        api_language,
-                        api_revision,
-                        api_replace,
+                        api_request,
                         api_approved,
                         api_incognito,
                     )?;
@@ -19536,10 +19529,9 @@ fn wire__crate__api__wasm_attachment_finish_import_impl(
             let api_dir = <String>::sse_decode(&mut deserializer);
             let api_selection =
                 <crate::data::wasm_sources::WasmSourceSelection>::sse_decode(&mut deserializer);
-            let api_book_url = <String>::sse_decode(&mut deserializer);
-            let api_id = <String>::sse_decode(&mut deserializer);
-            let api_approved_origins = <Vec<String>>::sse_decode(&mut deserializer);
-            let api_operation_id = <String>::sse_decode(&mut deserializer);
+            let api_request = <crate::domain::attachments::AttachmentImportRequest>::sse_decode(
+                &mut deserializer,
+            );
             let api_receipt = <String>::sse_decode(&mut deserializer);
             let api_consent = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
@@ -19549,10 +19541,7 @@ fn wire__crate__api__wasm_attachment_finish_import_impl(
                         api_db,
                         api_dir,
                         api_selection,
-                        api_book_url,
-                        api_id,
-                        api_approved_origins,
-                        api_operation_id,
+                        api_request,
                         api_receipt,
                         api_consent,
                     )?;
@@ -19588,10 +19577,9 @@ fn wire__crate__api__wasm_attachment_prepare_import_impl(
             let api_dir = <String>::sse_decode(&mut deserializer);
             let api_selection =
                 <crate::data::wasm_sources::WasmSourceSelection>::sse_decode(&mut deserializer);
-            let api_book_url = <String>::sse_decode(&mut deserializer);
-            let api_id = <String>::sse_decode(&mut deserializer);
-            let api_approved_origins = <Vec<String>>::sse_decode(&mut deserializer);
-            let api_operation_id = <String>::sse_decode(&mut deserializer);
+            let api_request = <crate::domain::attachments::AttachmentImportRequest>::sse_decode(
+                &mut deserializer,
+            );
             let api_consent = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
@@ -19600,10 +19588,7 @@ fn wire__crate__api__wasm_attachment_prepare_import_impl(
                         api_db,
                         api_dir,
                         api_selection,
-                        api_book_url,
-                        api_id,
-                        api_approved_origins,
-                        api_operation_id,
+                        api_request,
                         api_consent,
                     )?;
                     std::result::Result::Ok(output_ok)
@@ -23416,11 +23401,8 @@ fn wire__crate__api__wasm_video_resolve_impl(
             let api_dir = <String>::sse_decode(&mut deserializer);
             let api_selection =
                 <crate::data::wasm_sources::WasmSourceSelection>::sse_decode(&mut deserializer);
-            let api_book_url = <String>::sse_decode(&mut deserializer);
-            let api_choice_id = <String>::sse_decode(&mut deserializer);
-            let api_page = <u32>::sse_decode(&mut deserializer);
-            let api_token = <String>::sse_decode(&mut deserializer);
-            let api_operation_id = <String>::sse_decode(&mut deserializer);
+            let api_request =
+                <crate::domain::video::VideoResolutionRequest>::sse_decode(&mut deserializer);
             let api_consent = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
@@ -23428,11 +23410,7 @@ fn wire__crate__api__wasm_video_resolve_impl(
                     let output_ok = crate::api::wasm_video_resolve(
                         api_dir,
                         api_selection,
-                        api_book_url,
-                        api_choice_id,
-                        api_page,
-                        api_token,
-                        api_operation_id,
+                        api_request,
                         api_consent,
                     )?;
                     std::result::Result::Ok(output_ok)
@@ -23938,6 +23916,22 @@ impl SseDecode for crate::domain::attachments::AttachmentCatalog {
         return crate::domain::attachments::AttachmentCatalog {
             items: var_items,
             truncated: var_truncated,
+        };
+    }
+}
+
+impl SseDecode for crate::domain::attachments::AttachmentImportRequest {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_bookUrl = <String>::sse_decode(deserializer);
+        let mut var_id = <String>::sse_decode(deserializer);
+        let mut var_approvedOrigins = <Vec<String>>::sse_decode(deserializer);
+        let mut var_operationId = <String>::sse_decode(deserializer);
+        return crate::domain::attachments::AttachmentImportRequest {
+            book_url: var_bookUrl,
+            id: var_id,
+            approved_origins: var_approvedOrigins,
+            operation_id: var_operationId,
         };
     }
 }
@@ -28576,6 +28570,24 @@ impl SseDecode for crate::domain::offline_media::OfflineCaptionList {
         return crate::domain::offline_media::OfflineCaptionList {
             languages: var_languages,
             revision: var_revision,
+        };
+    }
+}
+
+impl SseDecode for crate::domain::offline_media::OfflineCaptionSave {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_ticket = <String>::sse_decode(deserializer);
+        let mut var_index = <u32>::sse_decode(deserializer);
+        let mut var_language = <String>::sse_decode(deserializer);
+        let mut var_revision = <String>::sse_decode(deserializer);
+        let mut var_replace = <Option<u32>>::sse_decode(deserializer);
+        return crate::domain::offline_media::OfflineCaptionSave {
+            ticket: var_ticket,
+            index: var_index,
+            language: var_language,
+            revision: var_revision,
+            replace: var_replace,
         };
     }
 }
@@ -33421,6 +33433,24 @@ impl SseDecode for crate::domain::video::VideoQualityPage {
     }
 }
 
+impl SseDecode for crate::domain::video::VideoResolutionRequest {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_bookUrl = <String>::sse_decode(deserializer);
+        let mut var_choiceId = <String>::sse_decode(deserializer);
+        let mut var_page = <u32>::sse_decode(deserializer);
+        let mut var_token = <String>::sse_decode(deserializer);
+        let mut var_operationId = <String>::sse_decode(deserializer);
+        return crate::domain::video::VideoResolutionRequest {
+            book_url: var_bookUrl,
+            choice_id: var_choiceId,
+            page: var_page,
+            token: var_token,
+            operation_id: var_operationId,
+        };
+    }
+}
+
 impl SseDecode for crate::domain::video::VideoResolutionReview {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -35053,6 +35083,29 @@ impl flutter_rust_bridge::IntoIntoDart<crate::domain::attachments::AttachmentCat
     for crate::domain::attachments::AttachmentCatalog
 {
     fn into_into_dart(self) -> crate::domain::attachments::AttachmentCatalog {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::attachments::AttachmentImportRequest {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.book_url.into_into_dart().into_dart(),
+            self.id.into_into_dart().into_dart(),
+            self.approved_origins.into_into_dart().into_dart(),
+            self.operation_id.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::attachments::AttachmentImportRequest
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::attachments::AttachmentImportRequest>
+    for crate::domain::attachments::AttachmentImportRequest
+{
+    fn into_into_dart(self) -> crate::domain::attachments::AttachmentImportRequest {
         self
     }
 }
@@ -38551,6 +38604,30 @@ impl flutter_rust_bridge::IntoIntoDart<crate::domain::offline_media::OfflineCapt
     for crate::domain::offline_media::OfflineCaptionList
 {
     fn into_into_dart(self) -> crate::domain::offline_media::OfflineCaptionList {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::offline_media::OfflineCaptionSave {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.ticket.into_into_dart().into_dart(),
+            self.index.into_into_dart().into_dart(),
+            self.language.into_into_dart().into_dart(),
+            self.revision.into_into_dart().into_dart(),
+            self.replace.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::offline_media::OfflineCaptionSave
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::offline_media::OfflineCaptionSave>
+    for crate::domain::offline_media::OfflineCaptionSave
+{
+    fn into_into_dart(self) -> crate::domain::offline_media::OfflineCaptionSave {
         self
     }
 }
@@ -43172,6 +43249,30 @@ impl flutter_rust_bridge::IntoIntoDart<crate::domain::video::VideoQualityPage>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::video::VideoResolutionRequest {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.book_url.into_into_dart().into_dart(),
+            self.choice_id.into_into_dart().into_dart(),
+            self.page.into_into_dart().into_dart(),
+            self.token.into_into_dart().into_dart(),
+            self.operation_id.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::video::VideoResolutionRequest
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::video::VideoResolutionRequest>
+    for crate::domain::video::VideoResolutionRequest
+{
+    fn into_into_dart(self) -> crate::domain::video::VideoResolutionRequest {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::domain::video::VideoResolutionReview {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -44032,6 +44133,16 @@ impl SseEncode for crate::domain::attachments::AttachmentCatalog {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<crate::domain::attachments::AttachmentItem>>::sse_encode(self.items, serializer);
         <bool>::sse_encode(self.truncated, serializer);
+    }
+}
+
+impl SseEncode for crate::domain::attachments::AttachmentImportRequest {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.book_url, serializer);
+        <String>::sse_encode(self.id, serializer);
+        <Vec<String>>::sse_encode(self.approved_origins, serializer);
+        <String>::sse_encode(self.operation_id, serializer);
     }
 }
 
@@ -47267,6 +47378,17 @@ impl SseEncode for crate::domain::offline_media::OfflineCaptionList {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<String>>::sse_encode(self.languages, serializer);
         <String>::sse_encode(self.revision, serializer);
+    }
+}
+
+impl SseEncode for crate::domain::offline_media::OfflineCaptionSave {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.ticket, serializer);
+        <u32>::sse_encode(self.index, serializer);
+        <String>::sse_encode(self.language, serializer);
+        <String>::sse_encode(self.revision, serializer);
+        <Option<u32>>::sse_encode(self.replace, serializer);
     }
 }
 
@@ -50659,6 +50781,17 @@ impl SseEncode for crate::domain::video::VideoQualityPage {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<crate::domain::video::VideoQuality>>::sse_encode(self.choices, serializer);
         <bool>::sse_encode(self.has_next_page, serializer);
+    }
+}
+
+impl SseEncode for crate::domain::video::VideoResolutionRequest {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.book_url, serializer);
+        <String>::sse_encode(self.choice_id, serializer);
+        <u32>::sse_encode(self.page, serializer);
+        <String>::sse_encode(self.token, serializer);
+        <String>::sse_encode(self.operation_id, serializer);
     }
 }
 

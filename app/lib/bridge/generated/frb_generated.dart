@@ -1497,11 +1497,7 @@ abstract class RustLibApi extends BaseApi {
   Future<OfflineCaptionList> crateApiOfflineMediaSaveCaption({
     required String dir,
     required String id,
-    required String ticket,
-    required int index,
-    required String language,
-    required String revision,
-    int? replace,
+    required OfflineCaptionSave request,
     required bool approved,
     required bool incognito,
   });
@@ -3121,10 +3117,7 @@ abstract class RustLibApi extends BaseApi {
     required String db,
     required String dir,
     required WasmSourceSelection selection,
-    required String bookUrl,
-    required String id,
-    required List<String> approvedOrigins,
-    required String operationId,
+    required AttachmentImportRequest request,
     required String receipt,
     required bool consent,
   });
@@ -3133,10 +3126,7 @@ abstract class RustLibApi extends BaseApi {
     required String db,
     required String dir,
     required WasmSourceSelection selection,
-    required String bookUrl,
-    required String id,
-    required List<String> approvedOrigins,
-    required String operationId,
+    required AttachmentImportRequest request,
     required bool consent,
   });
 
@@ -3767,11 +3757,7 @@ abstract class RustLibApi extends BaseApi {
   Future<VideoQualityPage> crateApiWasmVideoResolve({
     required String dir,
     required WasmSourceSelection selection,
-    required String bookUrl,
-    required String choiceId,
-    required int page,
-    required String token,
-    required String operationId,
+    required VideoResolutionRequest request,
     required bool consent,
   });
 
@@ -12840,11 +12826,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Future<OfflineCaptionList> crateApiOfflineMediaSaveCaption({
     required String dir,
     required String id,
-    required String ticket,
-    required int index,
-    required String language,
-    required String revision,
-    int? replace,
+    required OfflineCaptionSave request,
     required bool approved,
     required bool incognito,
   }) {
@@ -12854,11 +12836,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(dir, serializer);
           sse_encode_String(id, serializer);
-          sse_encode_String(ticket, serializer);
-          sse_encode_u_32(index, serializer);
-          sse_encode_String(language, serializer);
-          sse_encode_String(revision, serializer);
-          sse_encode_opt_box_autoadd_u_32(replace, serializer);
+          sse_encode_box_autoadd_offline_caption_save(request, serializer);
           sse_encode_bool(approved, serializer);
           sse_encode_bool(incognito, serializer);
           pdeCallFfi(
@@ -12873,17 +12851,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiOfflineMediaSaveCaptionConstMeta,
-        argValues: [
-          dir,
-          id,
-          ticket,
-          index,
-          language,
-          revision,
-          replace,
-          approved,
-          incognito,
-        ],
+        argValues: [dir, id, request, approved, incognito],
         apiImpl: this,
       ),
     );
@@ -12892,17 +12860,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiOfflineMediaSaveCaptionConstMeta =>
       const TaskConstMeta(
         debugName: "offline_media_save_caption",
-        argNames: [
-          "dir",
-          "id",
-          "ticket",
-          "index",
-          "language",
-          "revision",
-          "replace",
-          "approved",
-          "incognito",
-        ],
+        argNames: ["dir", "id", "request", "approved", "incognito"],
       );
 
   @override
@@ -22901,10 +22859,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String db,
     required String dir,
     required WasmSourceSelection selection,
-    required String bookUrl,
-    required String id,
-    required List<String> approvedOrigins,
-    required String operationId,
+    required AttachmentImportRequest request,
     required String receipt,
     required bool consent,
   }) {
@@ -22915,10 +22870,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(db, serializer);
           sse_encode_String(dir, serializer);
           sse_encode_box_autoadd_wasm_source_selection(selection, serializer);
-          sse_encode_String(bookUrl, serializer);
-          sse_encode_String(id, serializer);
-          sse_encode_list_String(approvedOrigins, serializer);
-          sse_encode_String(operationId, serializer);
+          sse_encode_box_autoadd_attachment_import_request(request, serializer);
           sse_encode_String(receipt, serializer);
           sse_encode_bool(consent, serializer);
           pdeCallFfi(
@@ -22933,17 +22885,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiWasmAttachmentFinishImportConstMeta,
-        argValues: [
-          db,
-          dir,
-          selection,
-          bookUrl,
-          id,
-          approvedOrigins,
-          operationId,
-          receipt,
-          consent,
-        ],
+        argValues: [db, dir, selection, request, receipt, consent],
         apiImpl: this,
       ),
     );
@@ -22952,17 +22894,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiWasmAttachmentFinishImportConstMeta =>
       const TaskConstMeta(
         debugName: "wasm_attachment_finish_import",
-        argNames: [
-          "db",
-          "dir",
-          "selection",
-          "bookUrl",
-          "id",
-          "approvedOrigins",
-          "operationId",
-          "receipt",
-          "consent",
-        ],
+        argNames: ["db", "dir", "selection", "request", "receipt", "consent"],
       );
 
   @override
@@ -22970,10 +22902,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String db,
     required String dir,
     required WasmSourceSelection selection,
-    required String bookUrl,
-    required String id,
-    required List<String> approvedOrigins,
-    required String operationId,
+    required AttachmentImportRequest request,
     required bool consent,
   }) {
     return handler.executeNormal(
@@ -22983,10 +22912,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(db, serializer);
           sse_encode_String(dir, serializer);
           sse_encode_box_autoadd_wasm_source_selection(selection, serializer);
-          sse_encode_String(bookUrl, serializer);
-          sse_encode_String(id, serializer);
-          sse_encode_list_String(approvedOrigins, serializer);
-          sse_encode_String(operationId, serializer);
+          sse_encode_box_autoadd_attachment_import_request(request, serializer);
           sse_encode_bool(consent, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
@@ -23000,16 +22926,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiWasmAttachmentPrepareImportConstMeta,
-        argValues: [
-          db,
-          dir,
-          selection,
-          bookUrl,
-          id,
-          approvedOrigins,
-          operationId,
-          consent,
-        ],
+        argValues: [db, dir, selection, request, consent],
         apiImpl: this,
       ),
     );
@@ -23018,16 +22935,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiWasmAttachmentPrepareImportConstMeta =>
       const TaskConstMeta(
         debugName: "wasm_attachment_prepare_import",
-        argNames: [
-          "db",
-          "dir",
-          "selection",
-          "bookUrl",
-          "id",
-          "approvedOrigins",
-          "operationId",
-          "consent",
-        ],
+        argNames: ["db", "dir", "selection", "request", "consent"],
       );
 
   @override
@@ -26746,11 +26654,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Future<VideoQualityPage> crateApiWasmVideoResolve({
     required String dir,
     required WasmSourceSelection selection,
-    required String bookUrl,
-    required String choiceId,
-    required int page,
-    required String token,
-    required String operationId,
+    required VideoResolutionRequest request,
     required bool consent,
   }) {
     return handler.executeNormal(
@@ -26759,11 +26663,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(dir, serializer);
           sse_encode_box_autoadd_wasm_source_selection(selection, serializer);
-          sse_encode_String(bookUrl, serializer);
-          sse_encode_String(choiceId, serializer);
-          sse_encode_u_32(page, serializer);
-          sse_encode_String(token, serializer);
-          sse_encode_String(operationId, serializer);
+          sse_encode_box_autoadd_video_resolution_request(request, serializer);
           sse_encode_bool(consent, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
@@ -26777,16 +26677,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiWasmVideoResolveConstMeta,
-        argValues: [
-          dir,
-          selection,
-          bookUrl,
-          choiceId,
-          page,
-          token,
-          operationId,
-          consent,
-        ],
+        argValues: [dir, selection, request, consent],
         apiImpl: this,
       ),
     );
@@ -26794,16 +26685,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiWasmVideoResolveConstMeta => const TaskConstMeta(
     debugName: "wasm_video_resolve",
-    argNames: [
-      "dir",
-      "selection",
-      "bookUrl",
-      "choiceId",
-      "page",
-      "token",
-      "operationId",
-      "consent",
-    ],
+    argNames: ["dir", "selection", "request", "consent"],
   );
 
   @override
@@ -27239,6 +27121,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  AttachmentImportRequest dco_decode_attachment_import_request(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return AttachmentImportRequest(
+      bookUrl: dco_decode_String(arr[0]),
+      id: dco_decode_String(arr[1]),
+      approvedOrigins: dco_decode_list_String(arr[2]),
+      operationId: dco_decode_String(arr[3]),
+    );
+  }
+
+  @protected
   AttachmentItem dco_decode_attachment_item(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -27380,6 +27276,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   AnnotationDraft dco_decode_box_autoadd_annotation_draft(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_annotation_draft(raw);
+  }
+
+  @protected
+  AttachmentImportRequest dco_decode_box_autoadd_attachment_import_request(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_attachment_import_request(raw);
   }
 
   @protected
@@ -27771,6 +27675,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  OfflineCaptionSave dco_decode_box_autoadd_offline_caption_save(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_offline_caption_save(raw);
+  }
+
+  @protected
   OfflineEdition dco_decode_box_autoadd_offline_edition(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_offline_edition(raw);
@@ -28118,6 +28028,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   VideoPosition dco_decode_box_autoadd_video_position(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_video_position(raw);
+  }
+
+  @protected
+  VideoResolutionRequest dco_decode_box_autoadd_video_resolution_request(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_video_resolution_request(raw);
   }
 
   @protected
@@ -31096,6 +31014,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return OfflineCaptionList(
       languages: dco_decode_list_String(arr[0]),
       revision: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
+  OfflineCaptionSave dco_decode_offline_caption_save(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return OfflineCaptionSave(
+      ticket: dco_decode_String(arr[0]),
+      index: dco_decode_u_32(arr[1]),
+      language: dco_decode_String(arr[2]),
+      revision: dco_decode_String(arr[3]),
+      replace: dco_decode_opt_box_autoadd_u_32(arr[4]),
     );
   }
 
@@ -34473,6 +34406,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  VideoResolutionRequest dco_decode_video_resolution_request(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return VideoResolutionRequest(
+      bookUrl: dco_decode_String(arr[0]),
+      choiceId: dco_decode_String(arr[1]),
+      page: dco_decode_u_32(arr[2]),
+      token: dco_decode_String(arr[3]),
+      operationId: dco_decode_String(arr[4]),
+    );
+  }
+
+  @protected
   VideoResolutionReview dco_decode_video_resolution_review(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -35128,6 +35076,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  AttachmentImportRequest sse_decode_attachment_import_request(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_bookUrl = sse_decode_String(deserializer);
+    var var_id = sse_decode_String(deserializer);
+    var var_approvedOrigins = sse_decode_list_String(deserializer);
+    var var_operationId = sse_decode_String(deserializer);
+    return AttachmentImportRequest(
+      bookUrl: var_bookUrl,
+      id: var_id,
+      approvedOrigins: var_approvedOrigins,
+      operationId: var_operationId,
+    );
+  }
+
+  @protected
   AttachmentItem sse_decode_attachment_item(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_id = sse_decode_String(deserializer);
@@ -35301,6 +35266,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_annotation_draft(deserializer));
+  }
+
+  @protected
+  AttachmentImportRequest sse_decode_box_autoadd_attachment_import_request(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_attachment_import_request(deserializer));
   }
 
   @protected
@@ -35784,6 +35757,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  OfflineCaptionSave sse_decode_box_autoadd_offline_caption_save(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_offline_caption_save(deserializer));
+  }
+
+  @protected
   OfflineEdition sse_decode_box_autoadd_offline_edition(
     SseDeserializer deserializer,
   ) {
@@ -36215,6 +36196,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_video_position(deserializer));
+  }
+
+  @protected
+  VideoResolutionRequest sse_decode_box_autoadd_video_resolution_request(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_video_resolution_request(deserializer));
   }
 
   @protected
@@ -40495,6 +40484,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_languages = sse_decode_list_String(deserializer);
     var var_revision = sse_decode_String(deserializer);
     return OfflineCaptionList(languages: var_languages, revision: var_revision);
+  }
+
+  @protected
+  OfflineCaptionSave sse_decode_offline_caption_save(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_ticket = sse_decode_String(deserializer);
+    var var_index = sse_decode_u_32(deserializer);
+    var var_language = sse_decode_String(deserializer);
+    var var_revision = sse_decode_String(deserializer);
+    var var_replace = sse_decode_opt_box_autoadd_u_32(deserializer);
+    return OfflineCaptionSave(
+      ticket: var_ticket,
+      index: var_index,
+      language: var_language,
+      revision: var_revision,
+      replace: var_replace,
+    );
   }
 
   @protected
@@ -44927,6 +44935,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  VideoResolutionRequest sse_decode_video_resolution_request(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_bookUrl = sse_decode_String(deserializer);
+    var var_choiceId = sse_decode_String(deserializer);
+    var var_page = sse_decode_u_32(deserializer);
+    var var_token = sse_decode_String(deserializer);
+    var var_operationId = sse_decode_String(deserializer);
+    return VideoResolutionRequest(
+      bookUrl: var_bookUrl,
+      choiceId: var_choiceId,
+      page: var_page,
+      token: var_token,
+      operationId: var_operationId,
+    );
+  }
+
+  @protected
   VideoResolutionReview sse_decode_video_resolution_review(
     SseDeserializer deserializer,
   ) {
@@ -45584,6 +45611,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_attachment_import_request(
+    AttachmentImportRequest self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.bookUrl, serializer);
+    sse_encode_String(self.id, serializer);
+    sse_encode_list_String(self.approvedOrigins, serializer);
+    sse_encode_String(self.operationId, serializer);
+  }
+
+  @protected
   void sse_encode_attachment_item(
     AttachmentItem self,
     SseSerializer serializer,
@@ -45717,6 +45756,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_annotation_draft(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_attachment_import_request(
+    AttachmentImportRequest self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_attachment_import_request(self, serializer);
   }
 
   @protected
@@ -46257,6 +46305,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_offline_caption_save(
+    OfflineCaptionSave self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_offline_caption_save(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_offline_edition(
     OfflineEdition self,
     SseSerializer serializer,
@@ -46752,6 +46809,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_video_position(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_video_resolution_request(
+    VideoResolutionRequest self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_video_resolution_request(self, serializer);
   }
 
   @protected
@@ -50146,6 +50212,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_String(self.languages, serializer);
     sse_encode_String(self.revision, serializer);
+  }
+
+  @protected
+  void sse_encode_offline_caption_save(
+    OfflineCaptionSave self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.ticket, serializer);
+    sse_encode_u_32(self.index, serializer);
+    sse_encode_String(self.language, serializer);
+    sse_encode_String(self.revision, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.replace, serializer);
   }
 
   @protected
@@ -53569,6 +53648,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_video_quality(self.choices, serializer);
     sse_encode_bool(self.hasNextPage, serializer);
+  }
+
+  @protected
+  void sse_encode_video_resolution_request(
+    VideoResolutionRequest self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.bookUrl, serializer);
+    sse_encode_String(self.choiceId, serializer);
+    sse_encode_u_32(self.page, serializer);
+    sse_encode_String(self.token, serializer);
+    sse_encode_String(self.operationId, serializer);
   }
 
   @protected

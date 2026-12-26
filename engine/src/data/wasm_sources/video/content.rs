@@ -229,16 +229,21 @@ fn restrict(quality: &mut VideoQuality, original: &VideoQuality) -> Result<(), S
     broadcast::valid(quality)
 }
 
+struct OriginalTrack<'a> {
+    rights: &'a VideoQuality,
+    segment: &'a Segment,
+    guide: Option<&'a Guide>,
+}
+
 fn extracted(
     owner: &Grant,
     extractor: Extraction,
-    entry: &VideoQuality,
-    original: &Segment,
-    reviewed: Option<&Guide>,
+    original: OriginalTrack<'_>,
     selected: &str,
     mut previews: Option<(u32, &mut VideoQualityPage)>,
     lookup: &super::Lookup,
 ) -> Result<Picked, String> {
+    let entry = original.rights;
     let mut cursor = None;
     let mut seen = HashSet::new();
     let mut keys = HashSet::new();
@@ -264,7 +269,7 @@ fn extracted(
         if addressed {
             for part in &response.work.parts {
                 let guide = Guide::read(&response.work, part)?;
-                if !broadcast::same(reviewed, guide.as_ref()) {
+                if !broadcast::same(original.guide, guide.as_ref()) {
                     continue;
                 }
                 for segment in &part.segments {
@@ -307,15 +312,20 @@ fn extracted(
                             if out.choices.len() >= 128 {
                                 return Err(LIMIT.into());
                             }
-                            let captions = subtitles(segment, &url, Some(original));
+                            let captions = subtitles(segment, &url, Some(original.segment));
                             let mut value =
                                 describe(id.clone(), &captions, track, Some(&url), guide.as_ref())?;
                             restrict(&mut value, entry)?;
                             out.choices.push(value);
                         }
                         if first.is_none() {
-                            let mut value =
-                                playable(id, segment, track, guide.as_ref(), Some(original))?;
+                            let mut value = playable(
+                                id,
+                                segment,
+                                track,
+                                guide.as_ref(),
+                                Some(original.segment),
+                            )?;
                             restrict(&mut value.quality, entry)?;
                             broadcast::apply(&mut value.choice, &value.quality)?;
                             first = Some(value);
@@ -346,9 +356,7 @@ fn extracted(
     Err(STALE.into())
 }
 
-pub(super) fn resolve(
-    query: Query<'_>,
-) -> Result<(Vec<VideoEpisode>, Option<(Picked, Episode)>), String> {
+pub(super) fn resolve(query: Query<'_>) -> Result<super::Projection<(Picked, Episode)>, String> {
     let Query {
         dir,
         grant,
@@ -494,9 +502,11 @@ pub(super) fn resolve(
                                 picked = Some(extracted(
                                     grant,
                                     extractor,
-                                    &rights,
-                                    segment,
-                                    guide.as_ref(),
+                                    OriginalTrack {
+                                        rights: &rights,
+                                        segment,
+                                        guide: guide.as_ref(),
+                                    },
                                     target,
                                     previews.take(),
                                     lookup,

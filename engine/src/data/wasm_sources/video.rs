@@ -309,6 +309,9 @@ fn position_key(
     ))
 }
 
+/// The visible catalog and, only for a matching selection, its private playback data.
+type Projection<T> = (Vec<VideoEpisode>, Option<T>);
+
 fn resolve(
     dir: &str,
     selected: &WasmSourceSelection,
@@ -316,7 +319,7 @@ fn resolve(
     choice_id: Option<&str>,
     previews: Option<(u32, &mut VideoQualityPage)>,
     lookup: &mut Lookup,
-) -> Result<(Vec<VideoEpisode>, Option<VideoAsset>), String> {
+) -> Result<Projection<VideoAsset>, String> {
     let snapshot =
         book::inspect(dir, selected, book::Area::Video).map_err(|error| match error.as_str() {
             "source.invalid_response" => INVALID.to_owned(),
@@ -494,7 +497,7 @@ fn project(
     response: Response,
     revision: &str,
     selected: Option<&str>,
-) -> Result<(Vec<VideoEpisode>, Option<(VideoChoice, String, String)>), String> {
+) -> Result<Projection<(VideoChoice, String, String)>, String> {
     let mut result = Vec::new();
     let mut picked = None;
     for item in response.items {

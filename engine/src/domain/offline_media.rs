@@ -29,6 +29,17 @@ pub struct OfflineCaptionList {
     pub revision: String,
 }
 
+/// A specific playback track and the local caption revision reviewed for this save.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OfflineCaptionSave {
+    pub ticket: String,
+    pub index: u32,
+    pub language: String,
+    pub revision: String,
+    pub replace: Option<u32>,
+}
+
 /// Plain text and timing explicitly saved beside a local media download.
 /// The original file, provider credentials and transient links are excluded.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]

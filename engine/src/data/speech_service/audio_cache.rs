@@ -374,14 +374,14 @@ fn chapter_plan(
     let (text, plan) = planned_text(passage, platform)?;
     let voice = voice_key(&super::validate(server)?)?;
     let mut keys = BTreeMap::new();
-    for pair in plan.chunks_exact(2) {
+    for &pair in plan.as_chunks::<2>().0 {
         let phrase =
             String::from_utf16(&text[pair[0] as usize..pair[1] as usize]).map_err(|_| REJECTED)?;
         validate_passage(&phrase)?;
         let clip = keys
             .entry(clip_key(&voice, &phrase))
             .or_insert(PlannedClip {
-                first: [pair[0], pair[1]],
+                first: pair,
                 uses: 0,
             });
         clip.uses += 1;

@@ -443,9 +443,9 @@ fn inverted_gray(doc: &Document, dict: &Dictionary, components: u8) -> Result<bo
     if values.len() != 2 * usize::from(components) {
         return Err(INVALID.into());
     }
-    for pair in values.chunks_exact(2) {
-        let low = number(doc.dereference(&pair[0]).map_err(|_| INVALID)?.1)?;
-        let high = number(doc.dereference(&pair[1]).map_err(|_| INVALID)?.1)?;
+    for [low, high] in values.as_chunks::<2>().0 {
+        let low = number(doc.dereference(low).map_err(|_| INVALID)?.1)?;
+        let high = number(doc.dereference(high).map_err(|_| INVALID)?.1)?;
         if components == 1 && low == 1.0 && high == 0.0 {
             return Ok(true);
         }

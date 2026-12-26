@@ -578,5 +578,5 @@ pub fn play(dir: &str, id: &str) -> Result<String, String> {
     };
     // Detect a missing or truncated copy before issuing a playback ticket.
     saved.open(None)?;
-    register(Asset::Local(saved))
+    register(Asset::Local(Box::new(saved)))
 }

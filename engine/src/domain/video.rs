@@ -97,6 +97,17 @@ pub struct VideoResolutionReview {
     pub token: String,
 }
 
+/// The reviewed edition and page to resolve. No network permission is implicit in this request.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VideoResolutionRequest {
+    pub book_url: String,
+    pub choice_id: String,
+    pub page: u32,
+    pub token: String,
+    pub operation_id: String,
+}
+
 /// A local projection or a pending decision. Never serializes media URLs.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]

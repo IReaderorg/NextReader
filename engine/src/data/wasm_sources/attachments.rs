@@ -413,15 +413,17 @@ pub fn fetch(
     operation_id: &str,
     consent: bool,
 ) -> Result<Vec<u8>, String> {
+    if !consent {
+        return Err(DENIED.into());
+    }
     let job = Job::start(dir, selection, operation_id)?;
     selected(
         dir,
         selection,
         book_url,
         id,
-        approved_origins,
+        &approved_origins,
         &job,
-        consent,
         |source, item, asset, grant, job| {
             let result = files::export(source, item, asset, grant, job, book_url)?;
             if result.is_empty() || result.len() > MAX_FILE {
@@ -442,15 +444,11 @@ fn selected<T>(
     selection: &WasmSourceSelection,
     book_url: &str,
     id: &str,
-    approved_origins: Vec<String>,
+    approved_origins: &[String],
     job: &Job,
-    consent: bool,
     apply: impl FnOnce(&Source, &AttachmentItem, Asset<'_>, &Grant, &Job) -> Result<T, String>,
 ) -> Result<T, String> {
-    if !consent
-        || approved_origins.len() > MAX_ORIGINS
-        || approved_origins.iter().any(|s| s.len() > 4096)
-    {
+    if approved_origins.len() > MAX_ORIGINS || approved_origins.iter().any(|s| s.len() > 4096) {
         return Err(DENIED.into());
     }
     if id.len() != 64 || !id.bytes().all(|c| c.is_ascii_hexdigit()) {

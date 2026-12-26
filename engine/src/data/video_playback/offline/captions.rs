@@ -196,21 +196,17 @@ pub fn save_subtitle(
 pub fn save_caption(
     dir: &str,
     id: &str,
-    ticket: &str,
-    index: usize,
-    reviewed_language: &str,
-    revision: &str,
-    replace: Option<usize>,
+    request: crate::domain::offline_media::OfflineCaptionSave,
     approved: bool,
     incognito: bool,
 ) -> Result<OfflineCaptionList, String> {
     save(
         dir,
         id,
-        ticket,
-        index,
-        reviewed_language,
-        Some((revision, replace)),
+        &request.ticket,
+        request.index as usize,
+        &request.language,
+        Some((&request.revision, request.replace.map(|i| i as usize))),
         approved && !incognito,
     )
     .map(|(_, list)| list)

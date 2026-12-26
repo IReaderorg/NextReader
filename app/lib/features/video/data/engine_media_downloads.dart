@@ -260,11 +260,13 @@ class EngineMediaDownloads implements EpisodeDownloads, CaptionDownloads {
       await api.offlineMediaSaveCaption(
         dir: dir,
         id: id,
-        ticket: current.address,
-        index: index,
-        language: language,
-        revision: revision,
-        replace: replace,
+        request: wire.OfflineCaptionSave(
+          ticket: current.address,
+          index: index,
+          language: language,
+          revision: revision,
+          replace: replace,
+        ),
         approved: true,
         incognito: false,
       ),

@@ -1228,14 +1228,15 @@ use crate::data::wasm_sources::{
 };
 
 use crate::data::plugins;
-use crate::domain::attachments::AttachmentCatalog;
+use crate::domain::attachments::{AttachmentCatalog, AttachmentImportRequest};
 use crate::domain::discovery::{DiscoveryPage, DiscoveryRequest, DiscoverySchema};
 use crate::domain::illustrated::{
     IllustratedChapter, IllustratedEdit, IllustratedIndex, IllustratedOwner, IllustratedPlan,
     IllustratedProgress, IllustratedRead, ImageBookLayout, ImageBookLayoutState,
 };
 use crate::domain::offline_media::{
-    OfflineCaptionList, OfflineEpisode, OfflineMedia, OfflineMediaStatus, PersonalCaptions,
+    OfflineCaptionList, OfflineCaptionSave, OfflineEpisode, OfflineMedia, OfflineMediaStatus,
+    PersonalCaptions,
 };
 use crate::domain::plugins::{PluginItem, PluginLibrary, PluginOffer};
 use crate::domain::repositories::{RepositoryPolicy, RepositoryReview};
@@ -1245,7 +1246,7 @@ use crate::domain::source_preferences::SourcePreferences;
 use crate::domain::update_policy::BookUpdatePolicy;
 use crate::domain::video::{
     VideoCatalog, VideoCue, VideoEpisode, VideoPosition, VideoQuality, VideoQualityPage,
-    VideoResolutionReview, VideoTimeline,
+    VideoResolutionRequest, VideoResolutionReview, VideoTimeline,
 };
 
 pub fn plugin_list(dir: String) -> Result<PluginLibrary, String> {
@@ -1828,25 +1829,11 @@ pub fn offline_media_captions(
 pub fn offline_media_save_caption(
     dir: String,
     id: String,
-    ticket: String,
-    index: u32,
-    language: String,
-    revision: String,
-    replace: Option<u32>,
+    request: OfflineCaptionSave,
     approved: bool,
     incognito: bool,
 ) -> Result<OfflineCaptionList, String> {
-    crate::data::video_playback::offline::save_caption(
-        &dir,
-        &id,
-        &ticket,
-        index as usize,
-        &language,
-        &revision,
-        replace.map(|i| i as usize),
-        approved,
-        incognito,
-    )
+    crate::data::video_playback::offline::save_caption(&dir, &id, request, approved, incognito)
 }
 
 pub fn offline_media_remove_caption(
@@ -2158,46 +2145,21 @@ pub fn wasm_attachment_prepare_import(
     db: String,
     dir: String,
     selection: WasmSourceSelection,
-    book_url: String,
-    id: String,
-    approved_origins: Vec<String>,
-    operation_id: String,
+    request: AttachmentImportRequest,
     consent: bool,
 ) -> Result<String, String> {
-    wasm_sources::attachments::prepare_import(
-        &db,
-        &dir,
-        &selection,
-        &book_url,
-        &id,
-        approved_origins,
-        &operation_id,
-        consent,
-    )
+    wasm_sources::attachments::prepare_import(&db, &dir, &selection, &request, consent)
 }
 
 pub fn wasm_attachment_finish_import(
     db: String,
     dir: String,
     selection: WasmSourceSelection,
-    book_url: String,
-    id: String,
-    approved_origins: Vec<String>,
-    operation_id: String,
+    request: AttachmentImportRequest,
     receipt: String,
     consent: bool,
 ) -> Result<u32, String> {
-    wasm_sources::attachments::finish_import(
-        &db,
-        &dir,
-        &selection,
-        &book_url,
-        &id,
-        approved_origins,
-        &operation_id,
-        &receipt,
-        consent,
-    )
+    wasm_sources::attachments::finish_import(&db, &dir, &selection, &request, &receipt, consent)
 }
 
 pub fn wasm_attachment_cancel(
@@ -2248,23 +2210,10 @@ pub fn wasm_video_resolution_plan(
 pub fn wasm_video_resolve(
     dir: String,
     selection: WasmSourceSelection,
-    book_url: String,
-    choice_id: String,
-    page: u32,
-    token: String,
-    operation_id: String,
+    request: VideoResolutionRequest,
     consent: bool,
 ) -> Result<VideoQualityPage, String> {
-    wasm_sources::video::resolver::fetch(
-        &dir,
-        &selection,
-        &book_url,
-        &choice_id,
-        page,
-        &token,
-        &operation_id,
-        consent,
-    )
+    wasm_sources::video::resolver::fetch(&dir, &selection, request, consent)
 }
 
 pub fn wasm_video_resolve_cancel(

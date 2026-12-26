@@ -174,7 +174,7 @@ pub fn query(
     let continuation = {
         let _guard = source_guard();
         session.verify(&installer, false).map_err(failure)?;
-        Continuation::begin(dir, selection, &mut query, &revision)?
+        Continuation::begin(dir, selection, &mut query, revision)?
     };
     let command = Request::query(schema, query, &context.policy)?;
     let quick = command.is_suggestion();

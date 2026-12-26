@@ -10,7 +10,7 @@ use crate::{
         cbz, epub, local, pdf,
         wasm_sources::{illustrated, source_guard},
     },
-    domain::{Chapter, Manuscript},
+    domain::{Chapter, Manuscript, attachments::AttachmentImportRequest},
 };
 use std::sync::{
     Arc, Condvar, Mutex,
@@ -210,12 +210,15 @@ pub fn prepare_import(
     db: &str,
     dir: &str,
     selection: &WasmSourceSelection,
-    book_url: &str,
-    id: &str,
-    approved_origins: Vec<String>,
-    operation_id: &str,
+    request: &AttachmentImportRequest,
     consent: bool,
 ) -> Result<String, String> {
+    let AttachmentImportRequest {
+        book_url,
+        id,
+        approved_origins,
+        operation_id,
+    } = request;
     if !consent {
         return Err(DENIED.into());
     }
@@ -237,7 +240,7 @@ pub fn prepare_import(
             book_url,
             chapter,
             page,
-            &approved_origins,
+            approved_origins,
             consent,
         )?;
         let book = plan.prepare(dir, selection, &job)?;
@@ -250,7 +253,6 @@ pub fn prepare_import(
         id,
         approved_origins,
         &job,
-        consent,
         |source, item, asset, grant, job| {
             let format = item.library_format.clone().ok_or(DENIED)?;
             let title = item.title.clone();
@@ -283,13 +285,16 @@ pub fn finish_import(
     db: &str,
     dir: &str,
     selection: &WasmSourceSelection,
-    book_url: &str,
-    id: &str,
-    approved_origins: Vec<String>,
-    operation_id: &str,
+    request: &AttachmentImportRequest,
     receipt: &str,
     consent: bool,
 ) -> Result<u32, String> {
+    let AttachmentImportRequest {
+        book_url,
+        id,
+        approved_origins,
+        operation_id,
+    } = request;
     if !consent || receipt.len() != 64 {
         return Err(DENIED.into());
     }
@@ -334,7 +339,7 @@ pub fn finish_import(
             book_url,
             chapter,
             page,
-            &approved_origins,
+            approved_origins,
             consent,
         )?;
         return plan.commit(db, pending.book, &job);
@@ -348,7 +353,6 @@ pub fn finish_import(
         id,
         approved_origins,
         &job,
-        consent,
         |source, item, _, grant, job| {
             if item.library_format.is_none() || pending.stale() {
                 return Err(STALE.into());

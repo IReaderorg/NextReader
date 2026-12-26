@@ -1688,11 +1688,13 @@ final class NativeWasmBackend
               : await api.wasmVideoResolve(
                   dir: dir,
                   selection: selected,
-                  bookUrl: book.toString(),
-                  choiceId: server.id,
-                  page: index,
-                  token: review.token,
-                  operationId: id,
+                  request: wire.VideoResolutionRequest(
+                    bookUrl: book.toString(),
+                    choiceId: server.id,
+                    page: index,
+                    token: review.token,
+                    operationId: id,
+                  ),
                   consent: true,
                 );
           pending = null;
@@ -1747,11 +1749,13 @@ final class NativeWasmBackend
         final result = await api.wasmVideoResolve(
           dir: dir,
           selection: selected,
-          bookUrl: book.toString(),
-          choiceId: choice.id,
-          page: lookup.page,
-          token: lookup.token,
-          operationId: 'renew.$_discoverySession.${++_discoverySequence}',
+          request: wire.VideoResolutionRequest(
+            bookUrl: book.toString(),
+            choiceId: choice.id,
+            page: lookup.page,
+            token: lookup.token,
+            operationId: 'renew.$_discoverySession.${++_discoverySequence}',
+          ),
           consent: true,
         );
         final option = result.choices.singleWhere(

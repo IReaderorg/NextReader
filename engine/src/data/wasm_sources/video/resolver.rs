@@ -4,7 +4,9 @@ use super::super::{health, jobs};
 use super::{
     DENIED, EXPIRED, Grant, INVALID, LIMIT, STALE, WasmSourceSelection, resolve, sha256_hex,
 };
-use crate::domain::video::{VideoCatalog, VideoEpisode, VideoQualityPage, VideoResolutionReview};
+use crate::domain::video::{
+    VideoCatalog, VideoEpisode, VideoQualityPage, VideoResolutionRequest, VideoResolutionReview,
+};
 use nextreader_source_host::content::Response;
 use nextreader_source_host::content::{Request, Work};
 use std::{
@@ -419,23 +421,29 @@ pub fn review(
 pub fn fetch(
     dir: &str,
     selection: &WasmSourceSelection,
-    book: &str,
-    id: &str,
-    page: u32,
-    token: &str,
-    operation: &str,
+    request: VideoResolutionRequest,
     consent: bool,
 ) -> Result<VideoQualityPage, String> {
+    let VideoResolutionRequest {
+        book_url,
+        choice_id,
+        page,
+        token,
+        operation_id,
+    } = request;
     if !consent || token.len() != 64 {
         return Err(DENIED.into());
     }
-    if !matches!(id.len(), 64 | 128) || !id.bytes().all(|b| b.is_ascii_hexdigit()) || page >= 8 {
+    if !matches!(choice_id.len(), 64 | 128)
+        || !choice_id.bytes().all(|b| b.is_ascii_hexdigit())
+        || page >= 8
+    {
         return Err(INVALID.into());
     }
-    let job = jobs::Job::start(dir, selection, operation)?;
+    let job = jobs::Job::start(dir, selection, &operation_id)?;
     let started = Instant::now();
     let mut lookup = Lookup::Approved {
-        token: token.to_owned(),
+        token,
         page,
         started,
         cancelled: Arc::clone(&job.0),
@@ -444,8 +452,8 @@ pub fn fetch(
     let output = resolve(
         dir,
         selection,
-        book,
-        Some(id),
+        &book_url,
+        Some(&choice_id),
         Some((page, &mut result)),
         &mut lookup,
     )

@@ -29,7 +29,7 @@ static PLAYERS: LazyLock<Mutex<HashMap<String, Weak<Player>>>> =
 
 enum Asset {
     Remote(Arc<VideoAsset>),
-    Local(offline::Saved),
+    Local(Box<offline::Saved>),
 }
 
 struct Player {

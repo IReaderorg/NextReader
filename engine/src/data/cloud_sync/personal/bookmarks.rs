@@ -62,13 +62,11 @@ impl Baseline {
         // On that first upgrade, preserve both sides of any disagreement.
         let unknown = data.is_none() && local.status.last_synced_ms > 0;
         let bytes = data.unwrap_or_default();
-        if bytes.len() > MAX_MARKS * 32 || bytes.len() % 32 != 0 {
+        let (keys, remainder) = bytes.as_chunks::<32>();
+        if keys.len() > MAX_MARKS || !remainder.is_empty() {
             return Err(STORAGE.into());
         }
-        let marks = bytes
-            .chunks_exact(32)
-            .map(|chunk| <Key>::try_from(chunk).map_err(|_| STORAGE))
-            .collect::<Result<BTreeSet<_>, _>>()?;
+        let marks = keys.iter().copied().collect();
         Ok(Self {
             scope,
             marks,

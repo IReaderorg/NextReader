@@ -2,6 +2,16 @@
 //! stay in the source host. A selection does not authorize a download.
 use serde::{Deserialize, Serialize};
 
+/// One reviewed publication, shared by preparation and commit. Consent is checked separately at each step.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AttachmentImportRequest {
+    pub book_url: String,
+    pub id: String,
+    pub approved_origins: Vec<String>,
+    pub operation_id: String,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AttachmentCatalog {
