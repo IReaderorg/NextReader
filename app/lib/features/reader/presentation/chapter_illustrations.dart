@@ -43,12 +43,13 @@ extension IllustratedContent on ChapterIllustrations {
     bool trim = false,
     Alignment alignment = Alignment.center,
     ValueListenable<({int first, int last})>? visibleWindow,
+    int Function()? priorityPage,
     Listenable? transform,
     ColorFilter? filter,
     int Function()? quarterTurn,
     void Function(int page, double heightOverWidth)? onAspect,
   }) => _Illustration(
-    this, ordinal, zoomable, strip, onAspect, alignment, visibleWindow, transform,
+    this, ordinal, zoomable, strip, onAspect, alignment, visibleWindow, priorityPage, transform,
     filter, trim && reader is ChapterImagePreviewReader, quarterTurn, splitRightFirst,
   );
 
@@ -102,7 +103,8 @@ final class ChapterImageRequests {
   final void Function(int chapter, int page, String revision, bool ready)? onPageStatus;
 
   final _waiting = <_IllustrationState>{};
-  int _active = 0;
+  final _active = <(int, int, int, String, bool)>{};
+  bool _scheduled = false;
   bool _lowMemory = false;
   bool get lowMemory => _lowMemory;
   bool _trimUnsupported = false;
@@ -116,19 +118,45 @@ final class ChapterImageRequests {
 
   void _enqueue(_IllustrationState slot) {
     _waiting.add(slot);
-    _pump();
+    _schedule();
+  }
+
+  int get _limit => _lowMemory ? 1 : 2;
+
+  void _schedule() {
+    if (_scheduled || _active.length >= _limit || _waiting.isEmpty) return;
+    // Collect sibling post-frame callbacks and settled online timers before
+    // giving a lane to whichever edge of the viewport was built first.
+    _scheduled = true;
+    Timer.run(_pump);
+  }
+
+  _IllustrationState? _next() {
+    _IllustrationState? first;
+    for (final slot in _waiting) {
+      if (!slot._eligible) return slot; // Discard before touching its widget.
+      if (_active.contains(slot._readKey)) continue;
+      first ??= slot;
+      if (_waiting.length == 1 || slot._priority) return slot;
+    }
+    return first;
   }
 
   void _pump() {
-    while (_active < (_lowMemory ? 1 : 2) && _waiting.isNotEmpty) {
-      final next = _waiting.first;
+    _scheduled = false;
+    while (_active.length < _limit && _waiting.isNotEmpty) {
+      final next = _next();
+      if (next == null) return;
       _waiting.remove(next);
       if (!next._eligible) continue;
-      _active++;
+      // An immediate reversal can remount the same page while cancellation
+      // is pending. Never send two concurrent reads for the same variant.
+      final key = next._readKey;
+      _active.add(key);
       unawaited(
         next._read().whenComplete(() {
-          _active--;
-          _pump();
+          _active.remove(key);
+          _schedule();
         }),
       );
     }
@@ -137,7 +165,7 @@ final class ChapterImageRequests {
 
 class _Illustration extends StatefulWidget {
   _Illustration(this.section, this.ordinal, this.zoomable, this.strip, this.onAspect,
-      this.alignment, this.visibleWindow, this.transform, this.filter, this.trim,
+      this.alignment, this.visibleWindow, this.priorityPage, this.transform, this.filter, this.trim,
       this.quarterTurn, this.splitRightFirst)
     : super(key: ValueKey((section, ordinal, trim)));
 
@@ -149,6 +177,7 @@ class _Illustration extends StatefulWidget {
   final bool trim;
   final Alignment alignment;
   final ValueListenable<({int first, int last})>? visibleWindow;
+  final int Function()? priorityPage;
   final Listenable? transform;
   final ColorFilter? filter;
   final int Function()? quarterTurn;
@@ -210,6 +239,15 @@ class _IllustrationState extends State<_Illustration>
   Timer? _settle;
   Future<void> Function()? _cancelPending;
 
+  (int, int, int, String, bool) get _readKey {
+    final part = widget.section;
+    return (part.bookId, part.index, widget.item.sequence, part.images.revision,
+        widget.trim && !part.requests.trimUnsupported);
+  }
+
+  bool get _priority =>
+      widget.priorityPage == null || widget.priorityPage!() == widget.ordinal;
+
   bool get _inWindow {
     final window = widget.visibleWindow?.value;
     return window == null || widget.ordinal >= window.first && widget.ordinal <= window.last;
@@ -218,6 +256,8 @@ class _IllustrationState extends State<_Illustration>
   bool get _active => _route?.isCurrent != false &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
   bool get _eligible => mounted && _visible && _enabled && _inWindow && _active;
+  bool get _keepLocalRead => _reading && widget.section.reader != null &&
+      _enabled && _active && !widget.section.requests.lowMemory;
 
   @override
   void initState() {
@@ -265,7 +305,7 @@ class _IllustrationState extends State<_Illustration>
       WidgetsBinding.instance.ensureVisualUpdate();
     } else if (state == AppLifecycleState.inactive) {
       _suspend();
-    } else if (_visible) {
+    } else if (_visible || _reading) {
       _hide();
     }
   }
@@ -371,9 +411,9 @@ class _IllustrationState extends State<_Illustration>
   }
 
   void _check() {
-    // The viewer publishes its window synchronously. Release the old read
-    // lane immediately, even if several page turns land in one frame.
-    if (_visible && !_inWindow && _image == null) _suspend();
+    // Drop queued and cancellable work immediately. A local read cannot be
+    // stopped; let a reversal reuse it only while this same slot stays live.
+    if (_visible && !_inWindow && _image == null && !_keepLocalRead) _suspend();
     if (_queued) return;
     _queued = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -400,8 +440,8 @@ class _IllustrationState extends State<_Illustration>
               widget.section.requests._waiting.contains(this))) return;
       _visible = visible;
       if (!visible) {
-        _hide();
-      } else if (!_failed) {
+        if (!_keepLocalRead) _hide();
+      } else if (!_failed && !_reading) {
         final requests = widget.section.requests;
         if (widget.section.reader == null && requests.readOnline != null) {
           // A fast fling should not occupy a worker lane with a timer or

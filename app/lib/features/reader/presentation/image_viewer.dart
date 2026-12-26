@@ -1506,6 +1506,19 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     return false;
   }
 
+  // Read at dispatch time, after PageView has reported the nearest spread.
+  // The slider preview and a pending turn are not displayed page locations.
+  int _priorityPage() {
+    final window = _visible.value;
+    final page = _location.value.page.clamp(window.first, window.last);
+    if (_strip == null && _zoomed && window.first != window.last &&
+        _spread(window.first) == _spread(window.last)) {
+      final exposed = _exposedPair(window.first, window.last);
+      if (exposed != null) return page.clamp(exposed.first, exposed.last);
+    }
+    return page;
+  }
+
   Widget _pagedContent(BuildContext context, int spread) {
     final first = _first(spread);
     final last = _last(spread);
@@ -1523,6 +1536,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
         zoomable: true,
         transform: _zoom,
         visibleWindow: _visible,
+        priorityPage: _priorityPage,
         onAspect: _aspectListener(first),
       );
     }
@@ -1541,6 +1555,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
             zoomable: true,
             transform: _zoom,
             visibleWindow: _visible,
+            priorityPage: _priorityPage,
             alignment: (page == first) != _rtl ? Alignment.centerRight : Alignment.centerLeft,
             onAspect: _aspectListener(page),
           ),
@@ -1601,6 +1616,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
               quarterTurn: transform && strip.turn != 0 ? () => strip.turn : null,
               transform: _zoom,
               visibleWindow: _visible,
+              priorityPage: _priorityPage,
               onAspect: _aspectListener(page),
             );
           },
@@ -1649,8 +1665,10 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     if (position == null || (position - spread).abs() * widget.size.width >= .5) {
       return null;
     }
-    final first = _first(spread);
-    final last = _last(spread);
+    return _exposedPair(_first(spread), _last(spread));
+  }
+
+  _ToolPages? _exposedPair(int first, int last) {
     if (first != last && _zoomed) {
       final view = Rect.fromPoints(
         _zoom.toScene(Offset.zero),
