@@ -1,8 +1,8 @@
 //! Tracker limits only narrow existing encrypted, per-title grants. No
 //! account, title, credential or book ID is kept in the preferences log.
-use super::{Rejected, Stale, Storage, TrackIssue, Tracker, storage};
+use super::{Operation, Rejected, Stale, Storage, TrackIssue, Tracker, storage};
 use crate::{
-    data::sqlite::SqliteLibrary,
+    data::{credentials, sqlite::SqliteLibrary},
     domain::tracking::{TrackingLinkedBook, TrackingSyncEvent, TrackingSyncPolicy},
 };
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -191,6 +191,25 @@ pub(super) fn allowed(db: &str, wifi_connected: bool) -> bool {
     reserve(db, wifi_connected).unwrap_or(false)
 }
 
+fn permits_automatic(policy: &TrackingSyncPolicy, wifi_connected: bool) -> bool {
+    policy.enabled && (!policy.wifi || wifi_connected)
+}
+
+// The provider lookup can outlive consent. Recheck the account and policy
+// together, without consuming another interval or holding SQLite across HTTP.
+pub(super) fn can_push_automatic(
+    db: &str,
+    operation: &Operation<'_>,
+    wifi_connected: bool,
+) -> Result<bool, TrackIssue> {
+    let mut library = SqliteLibrary::open(db).map_err(|_| Storage)?;
+    let tx = library.connection().transaction().map_err(|_| Storage)?;
+    credentials::require_unlocked(&tx).map_err(|_| Storage)?;
+    operation.check(&tx)?;
+    let policy = read(&tx).map_err(|_| Storage)?;
+    Ok(permits_automatic(&policy, wifi_connected))
+}
+
 // Keep the gate separate from visible history. Clearing old entries or a
 // burst of manual refreshes cannot accidentally permit a new automatic send.
 fn reserve(db: &str, wifi_connected: bool) -> Result<bool, String> {
@@ -200,7 +219,7 @@ fn reserve(db: &str, wifi_connected: bool) -> Result<bool, String> {
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|_| Storage.public())?;
     let policy = read(&tx)?;
-    if !policy.enabled || (policy.wifi && !wifi_connected) {
+    if !permits_automatic(&policy, wifi_connected) {
         return Ok(false);
     }
     let stamp = now();

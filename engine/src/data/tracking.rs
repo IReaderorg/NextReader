@@ -214,7 +214,14 @@ fn remember(revision: &str, issue: TrackIssue) {
 }
 
 /// True only when the remote progress was advanced and saved locally.
-fn advance(db: &str, tracker: Tracker, revision: &str, book: u32, chapter: i32) -> Result<bool> {
+fn advance(
+    db: &str,
+    tracker: Tracker,
+    revision: &str,
+    book: u32,
+    chapter: i32,
+    wifi_connected: bool,
+) -> Result<bool> {
     let (operation, row) = Operation::begin(db, tracker, Some(revision))?;
     let mut state = row.snapshot?.ok_or(Stale)?;
     let Some(link) = state.link(book).filter(|link| link.should_check(chapter)) else {
@@ -230,7 +237,9 @@ fn advance(db: &str, tracker: Tracker, revision: &str, book: u32, chapter: i32) 
         }
         return Ok(false);
     };
-    operation.current()?;
+    if !sync::can_push_automatic(db, &operation, wifi_connected)? {
+        return Ok(false);
+    }
     client.push(&link.title.id, reading, remote.as_ref())?;
     reading.score = previous.and_then(|value| value.score);
     state.binding(book)?.reading = Some(reading);
@@ -273,15 +282,21 @@ pub fn record_network(
     if candidates.is_empty() || !sync::allowed(db, wifi_connected) {
         return Ok(());
     }
-    let run =
-        |tracker: Tracker, revision: &str| match advance(db, tracker, revision, book_id, chapter) {
-            Ok(false) => {}
-            Ok(true) => sync::log(db, true, true),
-            Err(issue) => {
-                sync::log(db, true, false);
-                remember(revision, issue);
-            }
-        };
+    let run = |tracker: Tracker, revision: &str| match advance(
+        db,
+        tracker,
+        revision,
+        book_id,
+        chapter,
+        wifi_connected,
+    ) {
+        Ok(false) => {}
+        Ok(true) => sync::log(db, true, true),
+        Err(issue) => {
+            sync::log(db, true, false);
+            remember(revision, issue);
+        }
+    };
     if let Some((first, key)) = candidates.pop() {
         std::thread::scope(|scope| {
             for (tracker, revision) in &candidates {

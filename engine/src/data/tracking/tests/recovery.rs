@@ -132,6 +132,77 @@ fn automatic_failures_stay_local_to_the_account_and_do_not_block_reading() {
 }
 
 #[test]
+fn withdrawing_automatic_consent_during_lookup_blocks_only_the_automatic_push() {
+    let current =
+        r#"{"id":21,"my_list_status":{"status":"reading","num_chapters_read":2,"score":6}}"#;
+    for (enabled, wifi) in [(false, false), (true, true)] {
+        let (_dir, db) = library();
+        assert!(import(&db, MyAnimeList, legacy(MyAnimeList)).expect("import"));
+        let old = sync_policy(&db, "load", false, 0, false).expect("policy");
+        let other = db.clone();
+        let mut first = true;
+        let (_, requests) = provider_with(
+            MAL,
+            vec![
+                json(current),
+                json(current),
+                json(r#"{"status":"reading","num_chapters_read":4}"#),
+            ],
+            move || {
+                if first {
+                    first = false;
+                    sync_reviewed(&other, "save", &old, enabled, 0, wifi).expect("limit changed");
+                }
+            },
+            || {
+                record_network(&db, BOOK, 3, 10, false, false).expect("automatic");
+                let account = info(&db, MyAnimeList);
+                assert_eq!(account.issue, None);
+                let link = account.link.expect("linked");
+                assert!(link.automatic);
+                assert_eq!(link.last.expect("unchanged").chapter, 2);
+                let policy = sync_policy(&db, "load", false, 0, false).expect("policy");
+                assert_eq!((policy.enabled, policy.wifi), (enabled, wifi));
+                assert!(policy.history.is_empty());
+                send(&db, MyAnimeList, 4, ReadingStatus::Reading, None).expect("manual");
+            },
+        );
+        assert!(requests[0].line.starts_with("GET /v2/manga/21?"));
+        assert!(requests[1].line.starts_with("GET /v2/manga/21?"));
+        assert!(
+            requests[2]
+                .line
+                .starts_with("PATCH /v2/manga/21/my_list_status ")
+        );
+        assert_eq!(form(&requests[2])["num_chapters_read"], "4");
+    }
+}
+
+#[test]
+fn rechecking_automatic_consent_does_not_reserve_the_interval_again() {
+    let (_dir, db) = library();
+    assert!(import(&db, MyAnimeList, legacy(MyAnimeList)).expect("import"));
+    sync_policy(&db, "save", true, 15, true).expect("wifi only");
+    let current =
+        r#"{"id":21,"my_list_status":{"status":"reading","num_chapters_read":2,"score":6}}"#;
+    let (_, requests) = provider(
+        MAL,
+        vec![
+            json(current),
+            json(r#"{"status":"reading","num_chapters_read":3}"#),
+        ],
+        || {
+            record_network(&db, BOOK, 3, 10, false, true).expect("eligible");
+            record_network(&db, BOOK, 4, 10, false, true).expect("within interval");
+        },
+    );
+    assert_eq!(form(&requests[1])["num_chapters_read"], "3");
+    let policy = sync_policy(&db, "load", false, 0, false).expect("history");
+    assert_eq!(policy.history.len(), 1);
+    assert!(policy.history[0].automatic && policy.history[0].success);
+}
+
+#[test]
 fn errors_are_stable_and_never_echo_provider_content_or_follow_redirects() {
     let (_dir, db) = library();
     for (status, code) in [
