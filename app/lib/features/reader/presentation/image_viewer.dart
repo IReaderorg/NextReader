@@ -1220,13 +1220,18 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
 
   void _tap(TapUpDetails details) {
     _readingFocus.requestFocus();
-    if (_zoomed && (!_halfStops || _manualZoom) || _strip != null || widget.size.width <= 0) {
+    final size = widget.size;
+    if (_zoomed && (!_halfStops || _manualZoom) || size.isEmpty) {
       widget.onAction(ReadingAction.controls);
       return;
     }
-    final x = details.localPosition.dx / widget.size.width;
-    final options = widget.options.copyWith(mode: ReadingMode.paged);
-    widget.onAction(options.tap(_rtl ? 1 - x : x));
+    final strip = _strip != null;
+    widget.onAction(widget.options.imageTap(
+      x: (details.localPosition.dx / size.width).clamp(0.0, 1.0),
+      y: (details.localPosition.dy / size.height).clamp(0.0, 1.0),
+      strip: strip,
+      rtl: strip ? _stripRtl : _rtl,
+    ));
   }
 
   /// Restore a semantic page location, including the offset inside a tall

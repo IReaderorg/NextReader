@@ -167,6 +167,60 @@
     "fa": "ترجمهٔ بند",
     "ar": "ترجمة الفقرة"
   },
+  "readingFlow.pageTaps": {
+    "en": "Page tap zones",
+    "es": "Zonas táctiles en modo de páginas",
+    "fa": "ناحیه‌های لمس در حالت صفحه‌ای",
+    "ar": "مناطق النقر في وضع الصفحات"
+  },
+  "readingFlow.stripTaps": {
+    "en": "Strip tap zones",
+    "es": "Zonas táctiles en modo de tira",
+    "fa": "ناحیه‌های لمس در حالت نواری",
+    "ar": "مناطق النقر في وضع الشريط"
+  },
+  "readingFlow.tapDefault": {
+    "en": "Default",
+    "es": "Predeterminado",
+    "fa": "پیش‌فرض",
+    "ar": "افتراضي"
+  },
+  "readingFlow.tapText": {
+    "en": "Follow text settings",
+    "es": "Usar los ajustes de lectura de texto",
+    "fa": "پیروی از تنظیمات خواندن متن",
+    "ar": "اتباع إعدادات قراءة النص"
+  },
+  "readingFlow.tapHorizontal": {
+    "en": "Left and right",
+    "es": "Izquierda y derecha",
+    "fa": "چپ و راست",
+    "ar": "اليسار واليمين"
+  },
+  "readingFlow.tapVertical": {
+    "en": "Top and bottom",
+    "es": "Arriba y abajo",
+    "fa": "بالا و پایین",
+    "ar": "الأعلى والأسفل"
+  },
+  "readingFlow.tapControlsOnly": {
+    "en": "Tap anywhere to show or hide controls.",
+    "es": "Toca en cualquier lugar para mostrar u ocultar los controles.",
+    "fa": "برای نمایش یا پنهان کردن کنترل‌ها، هر جای صفحه ضربه بزنید.",
+    "ar": "انقر في أي مكان لإظهار عناصر التحكم أو إخفائها."
+  },
+  "readingFlow.tapSidesRtl": {
+    "en": "Left and right swap in right-to-left reading.",
+    "es": "Al leer de derecha a izquierda, se intercambian las acciones de ambos lados.",
+    "fa": "در حالت مطالعهٔ راست‌به‌چپ، عملکرد سمت چپ و راست جابه‌جا می‌شود.",
+    "ar": "تتبادل الجهتان اليسرى واليمنى وظيفتيهما عند القراءة من اليمين إلى اليسار."
+  },
+  "readingFlow.verticalTapGuide": {
+    "en": "Top · {0}\nCenter · Show or hide controls\nBottom · {1}",
+    "es": "Arriba · {0}\nCentro · Mostrar u ocultar controles\nAbajo · {1}",
+    "fa": "بالا · {0}\nوسط · نمایش یا پنهان کردن کنترل‌ها\nپایین · {1}",
+    "ar": "الأعلى · {0}\nالوسط · إظهار عناصر التحكم أو إخفاؤها\nالأسفل · {1}"
+  },
   "readingFlow.tapGuide": {
     "en": "Left edge · {0}\nCenter · Show or hide controls\nRight edge · {1}",
     "es": "Borde izquierdo · {0}\nCentro · Mostrar u ocultar controles\nBorde derecho · {1}",

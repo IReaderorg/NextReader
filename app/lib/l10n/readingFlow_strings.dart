@@ -72,6 +72,31 @@ extension ReadingFlowStrings on AppStrings {
       _text('readingFlow.original', 'Original');
   String get readingFlowTranslateParagraph =>
       _text('readingFlow.translateParagraph', 'Translate paragraph');
+  String get readingFlowPageTaps =>
+      _text('readingFlow.pageTaps', 'Page tap zones');
+  String get readingFlowStripTaps =>
+      _text('readingFlow.stripTaps', 'Strip tap zones');
+  String get readingFlowTapDefault =>
+      _text('readingFlow.tapDefault', 'Default');
+  String get readingFlowTapText =>
+      _text('readingFlow.tapText', 'Follow text settings');
+  String get readingFlowTapHorizontal =>
+      _text('readingFlow.tapHorizontal', 'Left and right');
+  String get readingFlowTapVertical =>
+      _text('readingFlow.tapVertical', 'Top and bottom');
+  String get readingFlowTapControlsOnly => _text(
+    'readingFlow.tapControlsOnly',
+    'Tap anywhere to show or hide controls.',
+  );
+  String get readingFlowTapSidesRtl => _text(
+    'readingFlow.tapSidesRtl',
+    'Left and right swap in right-to-left reading.',
+  );
+  String readingFlowVerticalTapGuide(String top, String bottom) => _text(
+    'readingFlow.verticalTapGuide',
+    'Top · {0}\nCenter · Show or hide controls\nBottom · {1}',
+    [top, bottom],
+  );
   String readingFlowTapGuide(String left, String right) => _text(
     'readingFlow.tapGuide',
     'Left edge · {0}\nCenter · Show or hide controls\nRight edge · {1}',

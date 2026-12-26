@@ -10,6 +10,10 @@ typedef _ImageDisplay = ({
   bool splitWideReversed,
   bool splitWideStrip,
   bool splitWideStripReversed,
+  ImageTapZones pageTapZones,
+  ImageTapZones stripTapZones,
+  bool invertPageTaps,
+  bool invertStripTaps,
   bool doubleTap,
   int padding,
 });
@@ -54,6 +58,10 @@ class ImageDisplaySession {
     splitWideReversed: options.splitWideReversed,
     splitWideStrip: options.splitWideStrip,
     splitWideStripReversed: options.splitWideStripReversed,
+    pageTapZones: options.pageTapZones,
+    stripTapZones: options.stripTapZones,
+    invertPageTaps: options.invertPageTaps,
+    invertStripTaps: options.invertStripTaps,
     doubleTap: options.stripDoubleTapZoom,
     padding: options.stripSidePadding,
   );
@@ -68,6 +76,10 @@ class ImageDisplaySession {
     splitWideReversed: choice.splitWideReversed,
     splitWideStrip: choice.splitWideStrip,
     splitWideStripReversed: choice.splitWideStripReversed,
+    pageTapZones: choice.pageTapZones,
+    stripTapZones: choice.stripTapZones,
+    invertPageTaps: choice.invertPageTaps,
+    invertStripTaps: choice.invertStripTaps,
     stripDoubleTapZoom: choice.doubleTap,
     stripSidePadding: choice.padding,
   );
@@ -99,6 +111,7 @@ class ImageDisplaySession {
       final choice = await _showImageDisplay(
         context,
         initial,
+        options: options(settings),
         private: private,
         canTrim: canTrim,
       );
@@ -121,6 +134,7 @@ class ImageDisplaySession {
 Future<_ImageDisplay?> _showImageDisplay(
   BuildContext context,
   _ImageDisplay initial, {
+  required ReaderOptions options,
   required bool private,
   required bool canTrim,
 }) {
@@ -134,6 +148,10 @@ Future<_ImageDisplay?> _showImageDisplay(
   );
   var splitStrip = initial.splitWideStrip;
   var reverseStrip = initial.splitWideStripReversed;
+  var pageTapZones = initial.pageTapZones;
+  var stripTapZones = initial.stripTapZones;
+  var invertPageTaps = initial.invertPageTaps;
+  var invertStripTaps = initial.invertStripTaps;
   var doubleTap = initial.doubleTap;
   var padding = initial.padding.clamp(0, 25);
   return sheet<_ImageDisplay>(
@@ -146,6 +164,102 @@ Future<_ImageDisplay?> _showImageDisplay(
           if (ModalRoute.isCurrentOf(context) == true) {
             Navigator.pop(context, result);
           }
+        }
+
+        final preview = options.copyWith(
+          pageTapZones: pageTapZones,
+          stripTapZones: stripTapZones,
+          invertPageTaps: invertPageTaps,
+          invertStripTaps: invertStripTaps,
+        );
+        Widget taps({required bool strip}) {
+          final zones = strip ? stripTapZones : pageTapZones;
+          final vertical = zones == ImageTapZones.vertical;
+          final explicit = vertical || zones == ImageTapZones.horizontal;
+          final title = strip ? s.readingFlowStripTaps : s.readingFlowPageTaps;
+          // A book or an online chapter can override the default direction.
+          // Give a labeled LTR example for pages and explain the RTL swap.
+          ReadingAction edge(double at) => preview.imageTap(
+            x: vertical ? .5 : at,
+            y: vertical ? at : .5,
+            strip: strip,
+            rtl: strip && Directionality.of(context) == TextDirection.rtl,
+          );
+          String movement(ReadingAction action) => switch (action) {
+            ReadingAction.forward => strip ? s.imageReaderScreenDown : s.nextPage,
+            ReadingAction.backward => strip ? s.imageReaderScreenUp : s.imageReaderPrevious,
+            ReadingAction.controls => s.navigationControls,
+          };
+          final start = edge(0), end = edge(1);
+          final controlsOnly = start == ReadingAction.controls && end == start;
+          final showDirection = !strip && !controlsOnly && !vertical;
+          final hint = theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              DropdownButtonFormField<ImageTapZones>(
+                key: ValueKey(('image-tap-zones', strip)),
+                initialValue: zones,
+                decoration: InputDecoration(labelText: title),
+                isExpanded: true,
+                itemHeight: null,
+                items: [
+                  for (final choice in ImageTapZones.values)
+                    DropdownMenuItem(
+                      value: choice,
+                      child: Text(switch (choice) {
+                        ImageTapZones.inherit => strip ? s.readingFlowTapDefault : s.readingFlowTapText,
+                        ImageTapZones.horizontal => s.readingFlowTapHorizontal,
+                        ImageTapZones.vertical => s.readingFlowTapVertical,
+                        ImageTapZones.disabled => s.disabled,
+                      }),
+                    ),
+                ],
+                onChanged: (choice) {
+                  if (choice == null || choice == zones) return;
+                  update(() {
+                    if (strip) {
+                      stripTapZones = choice;
+                    } else {
+                      pageTapZones = choice;
+                    }
+                  });
+                },
+              ),
+              if (explicit)
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(s.invertTapping),
+                  value: strip ? invertStripTaps : invertPageTaps,
+                  onChanged: (value) => update(() {
+                    if (strip) {
+                      invertStripTaps = value;
+                    } else {
+                      invertPageTaps = value;
+                    }
+                  }),
+                )
+              else
+                const SizedBox(height: Space.xs),
+              if (showDirection)
+                Text(s.imageReaderLtr, style: theme.textTheme.labelMedium),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  controlsOnly
+                      ? s.readingFlowTapControlsOnly
+                      : vertical
+                      ? s.readingFlowVerticalTapGuide(movement(start), movement(end))
+                      : s.readingFlowTapGuide(movement(start), movement(end)),
+                  style: hint,
+                ),
+              ),
+              if (showDirection)
+                Text(s.readingFlowTapSidesRtl, style: hint),
+            ],
+          );
         }
 
         return SingleChildScrollView(
@@ -216,7 +330,11 @@ Future<_ImageDisplay?> _showImageDisplay(
                     ),
                 ],
               ),
+              const SizedBox(height: Space.md),
+              taps(strip: false),
               const Divider(),
+              const SizedBox(height: Space.sm),
+              taps(strip: true),
               if (canTrim)
                 SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
@@ -269,6 +387,10 @@ Future<_ImageDisplay?> _showImageDisplay(
                       splitWideReversed: wide.$2 ?? initial.splitWideReversed,
                       splitWideStrip: splitStrip,
                       splitWideStripReversed: reverseStrip,
+                      pageTapZones: pageTapZones,
+                      stripTapZones: stripTapZones,
+                      invertPageTaps: invertPageTaps,
+                      invertStripTaps: invertStripTaps,
                       doubleTap: doubleTap,
                       padding: padding,
                     )),

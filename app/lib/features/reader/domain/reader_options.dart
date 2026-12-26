@@ -8,6 +8,8 @@ enum DragMode { full, thumb, disabled }
 
 enum ReaderScrollbarSide { automatic, left, right }
 
+enum ImageTapZones { inherit, horizontal, vertical, disabled }
+
 enum ReadingAction { forward, backward, controls }
 
 final class ReaderOptions {
@@ -20,6 +22,10 @@ final class ReaderOptions {
     this.contentBottom = 0,
     this.rightMargin,
     this.bottomMargin,
+    this.pageTapZones = ImageTapZones.inherit,
+    this.stripTapZones = ImageTapZones.inherit,
+    this.invertPageTaps = false,
+    this.invertStripTaps = false,
     this.tapZones = true,
     this.invertTaps = false,
     this.volumeKeys = false,
@@ -120,6 +126,8 @@ final class ReaderOptions {
   static const maxScrollOffset = 20;
   final int? margin, verticalMargin, rightMargin, bottomMargin;
   bool get separateMargins => rightMargin != null || bottomMargin != null;
+  final ImageTapZones pageTapZones, stripTapZones;
+  final bool invertPageTaps, invertStripTaps;
   final bool tapZones, invertTaps, volumeKeys, invertVolume, transitions;
   // Percent of the Android window range. Zero is a valid override.
   static const minBrightness = 0;
@@ -145,6 +153,10 @@ final class ReaderOptions {
     int? bottomMargin,
     bool linkMargins = false,
     bool automaticMargins = false,
+    ImageTapZones? pageTapZones,
+    ImageTapZones? stripTapZones,
+    bool? invertPageTaps,
+    bool? invertStripTaps,
     bool? tapZones,
     bool? invertTaps,
     bool? volumeKeys,
@@ -220,6 +232,10 @@ final class ReaderOptions {
     bottomMargin: automaticMargins || linkMargins
         ? null
         : bottomMargin ?? this.bottomMargin,
+    pageTapZones: pageTapZones ?? this.pageTapZones,
+    stripTapZones: stripTapZones ?? this.stripTapZones,
+    invertPageTaps: invertPageTaps ?? this.invertPageTaps,
+    invertStripTaps: invertStripTaps ?? this.invertStripTaps,
     tapZones: tapZones ?? this.tapZones,
     invertTaps: invertTaps ?? this.invertTaps,
     volumeKeys: volumeKeys ?? this.volumeKeys,
@@ -280,13 +296,37 @@ final class ReaderOptions {
             .ceil(),
   );
 
-  ReadingAction tap(double x) {
-    if (mode != ReadingMode.paged || !tapZones || (x >= .3 && x <= .7)) {
+  static ReadingAction _tapAt(double position, bool invert) {
+    if (!position.isFinite || position < 0 || position > 1 ||
+        (position >= .3 && position <= .7)) {
       return ReadingAction.controls;
     }
-    return (x > .7) != invertTaps
+    return (position > .7) != invert
         ? ReadingAction.forward
         : ReadingAction.backward;
+  }
+
+  ReadingAction tap(double x) => mode == ReadingMode.paged && tapZones
+      ? _tapAt(x, invertTaps)
+      : ReadingAction.controls;
+
+  ReadingAction imageTap({
+    required double x,
+    required double y,
+    required bool strip,
+    required bool rtl,
+  }) {
+    final zones = strip ? stripTapZones : pageTapZones;
+    final invert = strip ? invertStripTaps : invertPageTaps;
+    final across = rtl ? 1 - x : x;
+    return switch (zones) {
+      ImageTapZones.inherit => !strip && tapZones
+          ? _tapAt(across, invertTaps)
+          : ReadingAction.controls,
+      ImageTapZones.horizontal => _tapAt(across, invert),
+      ImageTapZones.vertical => _tapAt(y, invert),
+      ImageTapZones.disabled => ReadingAction.controls,
+    };
   }
 
   ReadingAction? volume({required bool up}) {
@@ -311,6 +351,10 @@ final class ReaderOptions {
     if (contentBottom != 0) 'contentBottom': contentBottom,
     if (rightMargin != null) 'rightMargin': rightMargin,
     if (bottomMargin != null) 'bottomMargin': bottomMargin,
+    if (pageTapZones != ImageTapZones.inherit) 'pageTapZones': pageTapZones.name,
+    if (stripTapZones != ImageTapZones.inherit) 'stripTapZones': stripTapZones.name,
+    if (invertPageTaps) 'invertPageTaps': true,
+    if (invertStripTaps) 'invertStripTaps': true,
     'tapZones': tapZones,
     'invertTaps': invertTaps,
     'volumeKeys': volumeKeys,
@@ -354,7 +398,7 @@ final class ReaderOptions {
   });
 
   factory ReaderOptions.restore(Object? value) {
-    if (value is! String || value.length > 1536) return const ReaderOptions();
+    if (value is! String || value.length > 2048) return const ReaderOptions();
     try {
       final data = jsonDecode(value) as Map<String, Object?>;
       int? margin(String key) {
@@ -369,6 +413,11 @@ final class ReaderOptions {
         final value = data[key];
         return value is int && value >= min && value <= max ? value : null;
       }
+
+      ImageTapZones zones(String key) => ImageTapZones.values.firstWhere(
+        (choice) => choice.name == data[key],
+        orElse: () => ImageTapZones.inherit,
+      );
 
       final speed = data['scrollSpeed'];
       final brightness = bounded('brightness', minBrightness, maxBrightness);
@@ -408,6 +457,10 @@ final class ReaderOptions {
         contentBottom: bounded('contentBottom', 0, 64) ?? 0,
         rightMargin: bounded('rightMargin', 0, 64),
         bottomMargin: bounded('bottomMargin', 0, 64),
+        pageTapZones: zones('pageTapZones'),
+        stripTapZones: zones('stripTapZones'),
+        invertPageTaps: data['invertPageTaps'] == true,
+        invertStripTaps: data['invertStripTaps'] == true,
         tapZones: data['tapZones'] as bool,
         invertTaps: data['invertTaps'] as bool,
         volumeKeys: data['volumeKeys'] as bool,
