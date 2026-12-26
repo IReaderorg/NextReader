@@ -35,7 +35,7 @@ class ReadingBadge {
   final int target;
   final bool unlocked;
 
-  /// Available for the original fourteen Reading Buddy achievements.
+  /// An older snapshot can carry its award inline instead of on the profile.
   final int? xpReward;
   final int? buddyOrder;
 
@@ -193,6 +193,11 @@ class ReadingInsights {
   final ReadingLevelProgress? readingLevel;
   final int? currentlyReading;
 
+  /// Indices into the stable badge list, in Reading Buddy display order.
+  /// Each index has one XP value at the same offset in badge_xp.
+  final Uint32List? badgeOrder;
+  final Uint32List? badgeXp;
+
   const ReadingInsights({
     required this.level,
     required this.rank,
@@ -213,6 +218,8 @@ class ReadingInsights {
     this.favoriteGenreCounts,
     this.readingLevel,
     this.currentlyReading,
+    this.badgeOrder,
+    this.badgeXp,
   });
 
   @override
@@ -235,7 +242,9 @@ class ReadingInsights {
       favoriteGenres.hashCode ^
       favoriteGenreCounts.hashCode ^
       readingLevel.hashCode ^
-      currentlyReading.hashCode;
+      currentlyReading.hashCode ^
+      badgeOrder.hashCode ^
+      badgeXp.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -260,7 +269,9 @@ class ReadingInsights {
           favoriteGenres == other.favoriteGenres &&
           favoriteGenreCounts == other.favoriteGenreCounts &&
           readingLevel == other.readingLevel &&
-          currentlyReading == other.currentlyReading;
+          currentlyReading == other.currentlyReading &&
+          badgeOrder == other.badgeOrder &&
+          badgeXp == other.badgeXp;
 }
 
 /// Offline projection of sessions and current achievements. The reading

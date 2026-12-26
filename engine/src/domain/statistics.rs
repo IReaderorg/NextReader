@@ -132,7 +132,7 @@ pub struct ReadingBadge {
     pub current: u32,
     pub target: u32,
     pub unlocked: bool,
-    /// Available for the original fourteen Reading Buddy achievements.
+    /// An older snapshot can carry its award inline instead of on the profile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub xp_reward: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -186,6 +186,12 @@ pub struct ReadingInsights {
     pub reading_level: Option<ReadingLevelProgress>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub currently_reading: Option<u32>,
+    /// Indices into the stable badge list, in Reading Buddy display order.
+    /// Each index has one XP value at the same offset in badge_xp.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub badge_order: Option<Vec<u32>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub badge_xp: Option<Vec<u32>>,
 }
 
 /// Repository output, grouped in ascending day order.
@@ -349,7 +355,10 @@ pub(crate) fn from_snapshot(
         goals: snapshot.goals,
         days: if with_insights {
             (start..=today)
-                .map(|day| ReadingDay { day, ..Default::default() })
+                .map(|day| ReadingDay {
+                    day,
+                    ..Default::default()
+                })
                 .collect()
         } else {
             Vec::new()

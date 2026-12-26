@@ -28,7 +28,7 @@
 // Section: imports
 
 use flutter_rust_bridge::for_generated::byteorder::{NativeEndian, ReadBytesExt, WriteBytesExt};
-use flutter_rust_bridge::for_generated::{transform_result_dco, Lifetimeable, Lockable};
+use flutter_rust_bridge::for_generated::{Lifetimeable, Lockable, transform_result_dco};
 use flutter_rust_bridge::{Handler, IntoIntoDart};
 
 // Section: boilerplate
@@ -29796,6 +29796,17 @@ impl SseDecode for Option<Vec<crate::domain::reading_rules::PreparedHighlight>> 
     }
 }
 
+impl SseDecode for Option<Vec<u32>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<Vec<u32>>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<Vec<u8>> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -31152,6 +31163,8 @@ impl SseDecode for crate::domain::statistics::ReadingInsights {
         let mut var_readingLevel =
             <Option<crate::domain::statistics::ReadingLevelProgress>>::sse_decode(deserializer);
         let mut var_currentlyReading = <Option<u32>>::sse_decode(deserializer);
+        let mut var_badgeOrder = <Option<Vec<u32>>>::sse_decode(deserializer);
+        let mut var_badgeXp = <Option<Vec<u32>>>::sse_decode(deserializer);
         return crate::domain::statistics::ReadingInsights {
             level: var_level,
             rank: var_rank,
@@ -31172,6 +31185,8 @@ impl SseDecode for crate::domain::statistics::ReadingInsights {
             favorite_genre_counts: var_favoriteGenreCounts,
             reading_level: var_readingLevel,
             currently_reading: var_currentlyReading,
+            badge_order: var_badgeOrder,
+            badge_xp: var_badgeXp,
         };
     }
 }
@@ -40355,6 +40370,8 @@ impl flutter_rust_bridge::IntoDart for crate::domain::statistics::ReadingInsight
             self.favorite_genre_counts.into_into_dart().into_dart(),
             self.reading_level.into_into_dart().into_dart(),
             self.currently_reading.into_into_dart().into_dart(),
+            self.badge_order.into_into_dart().into_dart(),
+            self.badge_xp.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -48190,6 +48207,16 @@ impl SseEncode for Option<Vec<crate::domain::reading_rules::PreparedHighlight>> 
     }
 }
 
+impl SseEncode for Option<Vec<u32>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <Vec<u32>>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<Vec<u8>> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -49077,6 +49104,8 @@ impl SseEncode for crate::domain::statistics::ReadingInsights {
             serializer,
         );
         <Option<u32>>::sse_encode(self.currently_reading, serializer);
+        <Option<Vec<u32>>>::sse_encode(self.badge_order, serializer);
+        <Option<Vec<u32>>>::sse_encode(self.badge_xp, serializer);
     }
 }
 
@@ -50981,7 +51010,7 @@ mod io {
     use flutter_rust_bridge::for_generated::byteorder::{
         NativeEndian, ReadBytesExt, WriteBytesExt,
     };
-    use flutter_rust_bridge::for_generated::{transform_result_dco, Lifetimeable, Lockable};
+    use flutter_rust_bridge::for_generated::{Lifetimeable, Lockable, transform_result_dco};
     use flutter_rust_bridge::{Handler, IntoIntoDart};
 
     // Section: boilerplate

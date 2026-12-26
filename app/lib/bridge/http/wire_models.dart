@@ -4545,6 +4545,8 @@ class ReadingInsights {
   final List<GenreCount>? favoriteGenreCounts;
   final ReadingLevelProgress? readingLevel;
   final int? currentlyReading;
+  final Uint32List? badgeOrder;
+  final Uint32List? badgeXp;
 
   const ReadingInsights({
     required this.level,
@@ -4566,6 +4568,8 @@ class ReadingInsights {
     this.favoriteGenreCounts,
     this.readingLevel,
     this.currentlyReading,
+    this.badgeOrder,
+    this.badgeXp,
   });
 
   factory ReadingInsights.fromJson(Map<String, dynamic> json) =>
@@ -4603,6 +4607,16 @@ class ReadingInsights {
                 json['readingLevel'] as Map<String, dynamic>,
               ),
         currentlyReading: (json['currentlyReading'] as num?)?.toInt(),
+        badgeOrder: json['badgeOrder'] == null
+            ? null
+            : Uint32List.fromList([
+                for (final e in json['badgeOrder'] as List) (e as num).toInt(),
+              ]),
+        badgeXp: json['badgeXp'] == null
+            ? null
+            : Uint32List.fromList([
+                for (final e in json['badgeXp'] as List) (e as num).toInt(),
+              ]),
       );
 
   Map<String, dynamic> toJson() => {
@@ -4625,6 +4639,8 @@ class ReadingInsights {
     'favoriteGenreCounts': favoriteGenreCounts?.map((e) => e.toJson()).toList(),
     'readingLevel': readingLevel?.toJson(),
     'currentlyReading': currentlyReading,
+    'badgeOrder': badgeOrder?.toList(),
+    'badgeXp': badgeXp?.toList(),
   };
 }
 

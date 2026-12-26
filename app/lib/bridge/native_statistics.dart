@@ -126,12 +126,34 @@ mixin _NativeStatistics
     if (row == null) return null;
     final progress = row.readingLevel;
     final genres = row.favoriteGenreCounts;
-    // Keep older snapshots and the bonus badges in their original order.
-    final ordered = row.badges.where((b) => b.buddyOrder != null).toList()
-      ..sort((a, b) => a.buddyOrder!.compareTo(b.buddyOrder!));
-    final badges = ordered.followedBy(
-      row.badges.where((b) => b.buddyOrder == null),
-    );
+    final order = row.badgeOrder;
+    final points = row.badgeXp;
+    final awards = <int, int?>{};
+    if (order != null || points != null) {
+      if (order == null || points == null || order.length != points.length ||
+          order.length > row.badges.length) {
+        throw const FormatException('statistics.invalid');
+      }
+      for (var i = 0; i < order.length; i++) {
+        final index = order[i];
+        if (index < 0 || index >= row.badges.length || awards.containsKey(index)) {
+          throw const FormatException('statistics.invalid');
+        }
+        awards[index] = points[i];
+      }
+    } else {
+      // Older snapshots include the order and points on individual badges.
+      final inline = row.badges.indexed.where((e) => e.$2.buddyOrder != null).toList()
+        ..sort((a, b) => a.$2.buddyOrder!.compareTo(b.$2.buddyOrder!));
+      for (final (index, badge) in inline) {
+        awards[index] = badge.xpReward;
+      }
+    }
+    final badges = [
+      for (final entry in awards.entries) (row.badges[entry.key], entry.value),
+      for (final (index, badge) in row.badges.indexed)
+        if (!awards.containsKey(index)) (badge, badge.xpReward),
+    ];
     return (
       level: row.level,
       rank: ReadingRank.values.byName(row.rank.name),
@@ -166,14 +188,17 @@ mixin _NativeStatistics
       unlockedBadges: row.unlockedBadges,
       badges: List<ReadingBadge>.unmodifiable(
         badges.map(
-          (badge) => (
+          (pair) {
+            final (badge, reward) = pair;
+            return (
             id: badge.id,
             unit: BadgeUnit.values.byName(badge.unit.name),
             current: badge.current,
             target: badge.target,
             unlocked: badge.unlocked,
-            xpReward: badge.xpReward,
-          ),
+            xpReward: reward,
+          );
+          },
         ),
       ),
     );

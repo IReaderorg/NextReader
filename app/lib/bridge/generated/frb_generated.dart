@@ -31805,6 +31805,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Uint32List? dco_decode_opt_list_prim_u_32_strict(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_list_prim_u_32_strict(raw);
+  }
+
+  @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_list_prim_u_8_strict(raw);
@@ -32831,8 +32837,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ReadingInsights dco_decode_reading_insights(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 19)
-      throw Exception('unexpected arr length: expect 19 but see ${arr.length}');
+    if (arr.length != 21)
+      throw Exception('unexpected arr length: expect 21 but see ${arr.length}');
     return ReadingInsights(
       level: dco_decode_u_32(arr[0]),
       rank: dco_decode_reading_rank(arr[1]),
@@ -32853,6 +32859,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       favoriteGenreCounts: dco_decode_opt_list_genre_count(arr[16]),
       readingLevel: dco_decode_opt_box_autoadd_reading_level_progress(arr[17]),
       currentlyReading: dco_decode_opt_box_autoadd_u_32(arr[18]),
+      badgeOrder: dco_decode_opt_list_prim_u_32_strict(arr[19]),
+      badgeXp: dco_decode_opt_list_prim_u_32_strict(arr[20]),
     );
   }
 
@@ -41697,6 +41705,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Uint32List? sse_decode_opt_list_prim_u_32_strict(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_list_prim_u_32_strict(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -42940,6 +42961,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       deserializer,
     );
     var var_currentlyReading = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_badgeOrder = sse_decode_opt_list_prim_u_32_strict(deserializer);
+    var var_badgeXp = sse_decode_opt_list_prim_u_32_strict(deserializer);
     return ReadingInsights(
       level: var_level,
       rank: var_rank,
@@ -42960,6 +42983,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       favoriteGenreCounts: var_favoriteGenreCounts,
       readingLevel: var_readingLevel,
       currentlyReading: var_currentlyReading,
+      badgeOrder: var_badgeOrder,
+      badgeXp: var_badgeXp,
     );
   }
 
@@ -51296,6 +51321,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_list_prim_u_32_strict(
+    Uint32List? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_list_prim_u_32_strict(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_list_prim_u_8_strict(
     Uint8List? self,
     SseSerializer serializer,
@@ -52190,6 +52228,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       serializer,
     );
     sse_encode_opt_box_autoadd_u_32(self.currentlyReading, serializer);
+    sse_encode_opt_list_prim_u_32_strict(self.badgeOrder, serializer);
+    sse_encode_opt_list_prim_u_32_strict(self.badgeXp, serializer);
   }
 
   @protected

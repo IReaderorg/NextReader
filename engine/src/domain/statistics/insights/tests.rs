@@ -6,6 +6,23 @@ fn summarize(stats: &ReadingStatistics) -> ReadingInsights {
 }
 
 #[test]
+fn compact_awards_keep_the_original_badges_order_and_points() {
+    let report = summarize(&ReadingStatistics::default());
+    let bytes = serde_json::to_vec(&report).expect("profile");
+    assert!(bytes.len() < 2048);
+    let restored: ReadingInsights = serde_json::from_slice(&bytes).expect("round trip");
+    assert_eq!(report, restored);
+    let order = restored.badge_order.expect("order");
+    let points = restored.badge_xp.expect("points");
+    assert_eq!((order.len(), points.len()), (14, 14));
+    assert_eq!(restored.badges.len(), 19);
+    for ((index, reward), (id, xp)) in order.into_iter().zip(points).zip(BUDDY_REWARDS) {
+        assert_eq!(restored.badges[index as usize].id, id);
+        assert_eq!(reward, xp);
+    }
+}
+
+#[test]
 fn the_previous_reading_hub_fixture_keeps_its_awards_and_level() {
     let stats = ReadingStatistics {
         total_seconds: 4200,
