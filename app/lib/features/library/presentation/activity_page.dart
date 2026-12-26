@@ -11,7 +11,7 @@ import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
 import '../../../settings.dart';
 import '../../downloads/domain/downloads.dart';
-import '../../security/security_controller.dart' show SecurityScope;
+import '../../security/security_controller.dart' show SecurityController, SecurityScope;
 import '../../downloads/domain/source_library.dart';
 import '../../downloads/download_services.dart';
 import '../../downloads/download_actions.dart';
@@ -35,12 +35,70 @@ enum _HistoryMenuAction { select, groupByNovel, refresh, clearAll }
 
 enum _HistoryRemoveChoice { chapter, book }
 
-/// Memory only. Store a scroll offset, never search text, titles or chapter data.
+/// One transient return position. Only explicitly submitted queries can
+/// accompany it. No titles, chapter data or text controllers are retained.
 /// The next visit always fetches a current window before restoring that offset.
 class ActivityScrollMemory {
-  ({double pixels, int count, int revision, int? session, bool grouped})? _saved;
+  ({
+    double pixels,
+    int count,
+    int revision,
+    int? session,
+    bool history,
+    ActivityFilter filter,
+    _HistoryDateFilter dateFilter,
+    DateTimeRange? range,
+  })? _saved;
 
-  void clear() => _saved = null;
+  WeakReference<ReadingPreferences>? _preferences;
+  WeakReference<SecurityController>? _security;
+  WeakReference<LibraryRepository>? _library;
+  Timer? _expiry;
+
+  bool _sameOwners(
+    ReadingPreferences? preferences,
+    SecurityController? security,
+    LibraryRepository library,
+  ) => identical(_preferences?.target, preferences) &&
+      (_security == null ? security == null : security != null &&
+          identical(_security?.target, security)) &&
+      identical(_library?.target, library);
+
+  void _watch(
+    ReadingPreferences preferences,
+    SecurityController? security,
+    LibraryRepository library,
+  ) {
+    _preferences = WeakReference(preferences);
+    _security = security == null ? null : WeakReference(security);
+    _library = WeakReference(library);
+    preferences.addListener(_invalidate);
+    security?.addListener(_invalidate);
+    // The owning route need not dispose this memory. Offscreen searches
+    // expire and detach their privacy listeners independently.
+    _expiry = Timer(const Duration(minutes: 2), clear);
+  }
+
+  void _invalidate() {
+    final security = _security?.target;
+    if (_preferences?.target?.incognito != false ||
+        (_security != null && security == null) ||
+        security?.sealed == true ||
+        security?.coverSession != _saved?.session) {
+      clear();
+    }
+  }
+
+  void clear() {
+    _expiry?.cancel();
+    _expiry = null;
+    _preferences?.target?.removeListener(_invalidate);
+    _security?.target?.removeListener(_invalidate);
+    _preferences = null;
+    _security = null;
+    _library = null;
+    _saved = null;
+  }
 }
 
 /// Use the saved offset only for the first list. Empty results can detach
@@ -102,18 +160,59 @@ class ActivityPageState extends State<ActivityPage> {
   bool _appendScheduled = false;
   final _showTop = ValueNotifier(false);
   bool _canRemember = false;
+  bool _sealed = false;
+  SecurityController? _security;
   int? _session;
-  ({double pixels, int count, int revision, int? session})? _beforeSearch;
+  ({
+    double pixels,
+    int count,
+    int revision,
+    int? session,
+    ActivityFilter filter,
+  })? _beforeSearch;
 
   int _startScroll() {
-    final saved = widget.scrollMemory?._saved;
+    final memory = widget.scrollMemory;
+    final saved = memory?._saved;
     final restore = _canRemember &&
         saved != null &&
+        (saved.filter.search == null ||
+            memory?._sameOwners(_prefs, _security, widget.library) == true) &&
         saved.session == _session &&
-        saved.grouped == _groupByNovel &&
+        saved.history == widget.history &&
+        saved.filter.groupByNovel == _groupByNovel &&
         saved.revision == widget.revision;
-    _scroll = _ActivityScrollController(restore ? saved.pixels : 0);
-    return restore ? saved.count : pageSize;
+    if (restore) {
+      if (widget.history) {
+        _dateFilter = saved.dateFilter;
+        _dateRange = saved.range;
+      } else {
+        _filter = switch (saved.filter.kind) {
+          ActivityFilterKind.all => const ActivityFilter.all(),
+          ActivityFilterKind.uncategorized => const ActivityFilter.uncategorized(),
+          ActivityFilterKind.category => ActivityFilter.category(saved.filter.categoryId!),
+        };
+      }
+      if (saved.filter.search case final query?) {
+        _searchController.text = _appliedSearch = query;
+        _searching = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _searching) widget.onSearchingChanged?.call(true);
+        });
+      }
+      if (_searching) {
+        _appliedSearch = '';
+        _searchController.clear();
+        _searching = false;
+      }
+      if (saved.filter == _activeFilter()) {
+        _scroll = _ActivityScrollController(saved.pixels);
+        return saved.count;
+      }
+    }
+    widget.scrollMemory?.clear();
+    _scroll = _ActivityScrollController(0);
+    return pageSize;
   }
 
   void _backToTop() {
@@ -139,17 +238,28 @@ class ActivityPageState extends State<ActivityPage> {
         _showTop.value = scroll.offset > scroll.position.viewportDimension * 2;
       });
     }
+    if (notification is ScrollEndNotification && _searching && !_replacing &&
+        !_selecting && !failed && _searchDebounce?.isActive != true &&
+        widget.scrollMemory?._saved?.filter.search == _appliedSearch) {
+      _rememberSubmitted(
+        metrics.pixels.clamp(0.0, metrics.maxScrollExtent).toDouble(),
+      );
+    }
     if (notification is ScrollEndNotification &&
-        _canRemember && !_historyFiltered && !_searching && !_replacing &&
-        _filter.isDefault && !_selecting) {
+        _canRemember && !_searching && _appliedSearch.isEmpty && !_replacing &&
+        !_selecting && !failed) {
       // Bound the returning read to two pages, including on legacy servers.
       if (_offset <= pageSize * 2 && metrics.pixels > 0) {
+        widget.scrollMemory?.clear();
         widget.scrollMemory?._saved = (
           pixels: metrics.pixels.clamp(0.0, metrics.maxScrollExtent).toDouble(),
           count: _offset > pageSize ? pageSize * 2 : pageSize,
           revision: widget.revision,
           session: _session,
-          grouped: _groupByNovel,
+          history: widget.history,
+          filter: _activeFilter(),
+          dateFilter: _dateFilter,
+          range: _dateRange,
         );
       } else {
         widget.scrollMemory?.clear();
@@ -285,12 +395,6 @@ class ActivityPageState extends State<ActivityPage> {
       (_appliedSearch.trim().isNotEmpty ||
           _dateFilter != _HistoryDateFilter.allTime);
   @override
-  void initState() {
-    super.initState();
-    if (!widget.history) unawaited(_loadCategories());
-  }
-
-  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final downloads = context
@@ -300,11 +404,45 @@ class ActivityPageState extends State<ActivityPage> {
     _downloads = downloads;
     final prefs = ReadingScope.maybeOf(context);
     final security = SecurityScope.maybeOf(context);
+    final wasSealed = _sealed;
+    _sealed = security?.sealed == true;
+    final sessionChanged = _scroll != null &&
+        (_session != security?.coverSession ||
+            !identical(_security, security) || !identical(_prefs, prefs));
+    _security = security;
     _session = security?.coverSession;
     _canRemember = prefs?.incognito != true && security?.sealed != true;
-    if (!_canRemember || _beforeSearch?.session != _session) {
+    if (!_canRemember || sessionChanged) {
       _beforeSearch = null;
-      if (!_canRemember) widget.scrollMemory?.clear();
+      widget.scrollMemory?.clear();
+    }
+    if (sessionChanged || _sealed && !wasSealed) {
+      _categoriesGeneration++;
+      _categories = const [];
+      _filter = const ActivityFilter.all();
+      _dateFilter = _HistoryDateFilter.allTime;
+      _dateRange = null;
+      _searchDebounce?.cancel();
+      _searchController.clear();
+      _appliedSearch = '';
+      _invalidSearch = false;
+      if (_searching) {
+        _searching = false;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !_searching) widget.onSearchingChanged?.call(false);
+        });
+      }
+      generation++;
+      _clearPage();
+      loading = _replacing = failed = false;
+      more = true;
+      if (_selecting) {
+        _selected.clear();
+        _pickingHistory = false;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !_selecting) widget.onSelectionChanged?.call(false);
+        });
+      }
     }
     if (_prefs != prefs) {
       _prefs = prefs;
@@ -312,8 +450,14 @@ class ActivityPageState extends State<ActivityPage> {
         _groupByNovel = prefs?.groupHistoryByNovel ?? false;
       }
     }
+    if (_sealed) return;
+    if (!widget.history && (_scroll == null || sessionChanged || wasSealed)) {
+      unawaited(_loadCategories());
+    }
     if (_scroll == null) {
       unawaited(_load(reset: true, count: _startScroll()));
+    } else if (sessionChanged || wasSealed) {
+      unawaited(_load(reset: true));
     }
   }
 
@@ -349,11 +493,26 @@ class ActivityPageState extends State<ActivityPage> {
       if (wasSelecting) widget.onSelectionChanged?.call(false);
       if (wasSearching) widget.onSearchingChanged?.call(false);
     }
+    if (old.revision != widget.revision) {
+      _beforeSearch = null;
+      widget.scrollMemory?.clear();
+    }
     if (replaced ||
         old.books != widget.books ||
         old.revision != widget.revision) {
       if (!widget.history) unawaited(_loadCategories());
-      _load(reset: true);
+      final sameList = !replaced && old.revision == widget.revision &&
+          _canRemember && !_replacing && !_selecting && !_invalidSearch;
+      final scroll = _scroll;
+      if (sameList && scroll != null && scroll.hasClients &&
+          scroll.offset > 0 && _offset <= pageSize * 2) {
+        unawaited(_restoreSearchPosition(
+          scroll.offset,
+          _offset > pageSize ? pageSize * 2 : pageSize,
+        ));
+      } else {
+        _load(reset: true);
+      }
     }
   }
 
@@ -507,7 +666,7 @@ class ActivityPageState extends State<ActivityPage> {
   }
 
   Future<void> _loadCategories({bool reloadOnReset = true}) async {
-    if (widget.history) return;
+    if (widget.history || _sealed) return;
     final ticket = ++_categoriesGeneration;
     try {
       final loaded = await widget.library.collections();
@@ -518,6 +677,8 @@ class ActivityPageState extends State<ActivityPage> {
       setState(() {
         _categories = loaded;
         if (missingSelected) {
+          _beforeSearch = null;
+          widget.scrollMemory?.clear();
           _filter = const ActivityFilter.all();
           _clearPage();
         }
@@ -770,6 +931,7 @@ class ActivityPageState extends State<ActivityPage> {
 
   void _selectFilter(ActivityFilter next) {
     if (_busy || next == _filter) return;
+    widget.scrollMemory?.clear();
     _beforeSearch = null;
     _changeSelection(() {
       _selected.clear();
@@ -799,6 +961,7 @@ class ActivityPageState extends State<ActivityPage> {
   }
 
   void _onSearchChanged(String value) {
+    if (value.trim() != _appliedSearch) widget.scrollMemory?.clear();
     final pending = _searchDebounce?.isActive == true;
     _searchDebounce?.cancel();
     if (value.trim() == _appliedSearch) {
@@ -817,6 +980,35 @@ class ActivityPageState extends State<ActivityPage> {
     unawaited(_load(reset: true));
   }
 
+  void _rememberSubmitted(double pixels) {
+    final memory = widget.scrollMemory;
+    final prefs = _prefs;
+    if (memory == null || prefs == null || prefs.incognito || !_canRemember ||
+        _security?.sealed == true || _security?.coverSession != _session ||
+        _invalidSearch || _appliedSearch.isEmpty || !_searching) return;
+    memory.clear();
+    memory._saved = (
+      pixels: _offset <= pageSize * 2 ? pixels : 0.0,
+      count: _offset > pageSize && _offset <= pageSize * 2 ? pageSize * 2 : pageSize,
+      revision: widget.revision,
+      session: _session,
+      history: widget.history,
+      filter: _activeFilter(),
+      dateFilter: _dateFilter,
+      range: _dateRange,
+    );
+    memory._watch(prefs, _security, widget.library);
+  }
+
+  void _submitSearch(String value) {
+    final same = value.trim() == _appliedSearch;
+    _applySearchNow(value);
+    final scroll = _scroll;
+    _rememberSubmitted(same && scroll != null && scroll.hasClients
+        ? scroll.offset.clamp(0.0, scroll.position.maxScrollExtent).toDouble()
+        : 0.0);
+  }
+
   void _applySearchNow(String value) {
     _searchDebounce?.cancel();
     final normalized = value.trim();
@@ -833,6 +1025,7 @@ class ActivityPageState extends State<ActivityPage> {
         count: _offset > pageSize ? pageSize * 2 : pageSize,
         revision: widget.revision,
         session: _session,
+        filter: _activeFilter(),
       );
     }
     _appliedSearch = normalized;
@@ -843,6 +1036,7 @@ class ActivityPageState extends State<ActivityPage> {
     final saved = _beforeSearch;
     if (normalized.isEmpty) _beforeSearch = null;
     if (normalized.isEmpty && saved != null && _canRemember &&
+        saved.filter == _activeFilter() &&
         saved.revision == widget.revision && saved.session == _session) {
       unawaited(_restoreSearchPosition(saved.pixels, saved.count));
     } else {
@@ -852,6 +1046,8 @@ class ActivityPageState extends State<ActivityPage> {
 
   Future<void> _restoreSearchPosition(double pixels, int count) async {
     final session = _session;
+    final filter = _activeFilter();
+    final revision = widget.revision;
     final load = _load(reset: true, count: count);
     final ticket = generation;
     await load;
@@ -859,12 +1055,15 @@ class ActivityPageState extends State<ActivityPage> {
     await WidgetsBinding.instance.endOfFrame;
     final scroll = _scroll;
     if (!mounted || !_canRemember || session != _session ||
+        filter != _activeFilter() || revision != widget.revision ||
+        _searchDebounce?.isActive == true ||
         ticket != generation || scroll == null || !scroll.hasClients ||
         scroll.position.isScrollingNotifier.value) return;
     scroll.jumpTo(pixels.clamp(0.0, scroll.position.maxScrollExtent).toDouble());
   }
 
   void _clearSearchText() {
+    widget.scrollMemory?.clear();
     _searchDebounce?.cancel();
     _searchController.clear();
     _applySearchNow('');
@@ -899,6 +1098,7 @@ class ActivityPageState extends State<ActivityPage> {
       }
     }
     if (next == _dateFilter && range == _dateRange) return;
+    widget.scrollMemory?.clear();
     _beforeSearch = null;
     _dateRange = range;
     _dateFilter = next;
@@ -906,6 +1106,7 @@ class ActivityPageState extends State<ActivityPage> {
   }
 
   void _resetHistoryFilters() {
+    widget.scrollMemory?.clear();
     _beforeSearch = null;
     _searchDebounce?.cancel();
     _searchController.clear();
@@ -928,6 +1129,7 @@ class ActivityPageState extends State<ActivityPage> {
 
   Future<void> _toggleGroupByNovel() async {
     if (!widget.history || _busy) return;
+    widget.scrollMemory?.clear();
     final next = !_groupByNovel;
     _beforeSearch = null;
     _groupByNovel = next;
@@ -993,6 +1195,7 @@ class ActivityPageState extends State<ActivityPage> {
   }
 
   Future<void> _load({bool reset = false, int count = pageSize}) async {
+    if (_sealed) return;
     if (!reset && (loading || !more)) return;
     final ticket = reset ? ++generation : generation;
     if (_invalidSearch) {
@@ -1067,7 +1270,14 @@ class ActivityPageState extends State<ActivityPage> {
     }
   }
 
-  Future<void> _deleteSelectedHistory(List<ChapterActivity> events) async {
+  Future<void> _deleteSelectedHistory() async {
+    if (_selected.isEmpty || _selected.length > 5000) return;
+    final events = <ChapterActivity>[];
+    for (final key in _selected) {
+      final event = _byKey[key];
+      if (event == null || !_books.containsKey(event.bookId)) return;
+      events.add(event);
+    }
     final library = widget.library;
     if (_busy || library is! HistorySelectionRepository || events.isEmpty) {
       return;
@@ -1426,11 +1636,11 @@ class ActivityPageState extends State<ActivityPage> {
     final books = _books;
     final selectedEvents = <ChapterActivity>[];
     final selectedCounts = <int, int>{};
-    for (final key in _selected) {
-      final event = _byKey[key];
-      if (event == null || !books.containsKey(event.bookId)) continue;
-      selectedEvents.add(event);
-      if (!history) {
+    if (!history) {
+      for (final key in _selected) {
+        final event = _byKey[key];
+        if (event == null || !books.containsKey(event.bookId)) continue;
+        selectedEvents.add(event);
         final day = _dayKey(_date(event));
         selectedCounts[day] = (selectedCounts[day] ?? 0) + 1;
       }
@@ -1473,7 +1683,7 @@ class ActivityPageState extends State<ActivityPage> {
                 controller: _searchController,
                 searchFocus: _searchFocus,
                 onSearch: _onSearchChanged,
-                onSubmit: _applySearchNow,
+                onSubmit: _submitSearch,
                 onClose: _closeSearch,
                 onClear: input.text.isEmpty ? null : _clearSearchText,
               ),
@@ -1997,14 +2207,13 @@ class ActivityPageState extends State<ActivityPage> {
                 onPressed:
                     _busy ||
                         loading ||
-                        selectedEvents.isEmpty ||
-                        selectedEvents.length != _selected.length ||
-                        selectedEvents.length > 5000
+                        _selected.isEmpty ||
+                        _selected.length > 5000
                     ? null
-                    : () => _deleteSelectedHistory(selectedEvents),
+                    : _deleteSelectedHistory,
                 icon: const Icon(Icons.delete_outline_rounded),
                 label: Text(
-                  selectedEvents.length > 5000
+                  _selected.length > 5000
                       ? s.activityTooMany
                       : s.activityDeleteSelected,
                 ),

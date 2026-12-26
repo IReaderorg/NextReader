@@ -37,15 +37,15 @@ class BookTile extends StatelessWidget {
         badges != null &&
         (MediaQuery.textScalerOf(context).scale(14) > 20 ||
             MediaQuery.sizeOf(context).width < 360);
-    final listAction = selected
-        ? Icon(Icons.check_circle_rounded, color: colors.primary)
-        : trailing;
     late final caption = BookCaption(
       title: title,
       author: author,
       overlay: layout == ShelfLayout.compact,
     );
     Widget listContent() {
+      final listAction = selected
+          ? Icon(Icons.check_circle_rounded, color: colors.primary)
+          : trailing;
       final row = Row(
         children: [
           SizedBox(
@@ -176,6 +176,21 @@ class BookCaption extends StatelessWidget {
   });
   final String title, author;
   final bool overlay;
+
+  // This leaf has no child widgets or callbacks to compare. Theme and
+  // accessibility changes still invalidate it through inherited dependencies.
+  @override
+  bool operator ==(Object other) =>
+      other is BookCaption &&
+      other.runtimeType == runtimeType &&
+      other.key == key &&
+      other.overlay == overlay &&
+      identical(other.title, title) &&
+      identical(other.author, author);
+
+  @override
+  int get hashCode => Object.hash(key, overlay, title, author);
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);

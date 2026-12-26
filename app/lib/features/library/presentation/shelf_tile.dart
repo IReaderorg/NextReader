@@ -124,6 +124,20 @@ class _BookBadges extends StatelessWidget {
   final ShelfView options;
   final Book book;
   final bool inline;
+
+  // Selection changes rebuild the frame, but not the counts or their labels.
+  // Compare only immutable inputs, never a subtree or an action callback.
+  @override
+  bool operator ==(Object other) =>
+      other is _BookBadges &&
+      identical(other.book, book) &&
+      identical(other.options, options) &&
+      other.inline == inline;
+
+  @override
+  int get hashCode =>
+      Object.hash(identityHashCode(book), identityHashCode(options), inline);
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);

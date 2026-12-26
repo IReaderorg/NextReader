@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show SynchronousFuture;
+import 'package:flutter/rendering.dart' show MatrixUtils, RenderAbstractViewport;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart';
@@ -46,12 +47,29 @@ final class _CoverRead {
   final result = Completer<Uint8List?>();
 
   // A list can reuse a mounted element for a different book during a fling.
-  bool get needed => viewers.any((view) {
+  bool _matches(BuildContext view) {
     if (!view.mounted) return false;
     final tile = view.widget;
     return tile is BookCover && tile.library == key.library &&
         tile.book.id == key.id && tile.book.hasCover &&
         tile.book.fetchedAt == key.fetchedAt && tile.book.lastUpdated == key.updated;
+  }
+
+  bool get needed => viewers.any(_matches);
+
+  // Only inspect geometry after layout, when choosing among queued reads.
+  // A shared read gets priority if any copy intersects its nearest viewport.
+  bool get visible => viewers.any((view) {
+    if (!_matches(view)) return false;
+    final render = view.findRenderObject();
+    if (render == null || !render.attached) return false;
+    final viewport = RenderAbstractViewport.maybeOf(render);
+    if (viewport == null) return true;
+    final bounds = MatrixUtils.transformRect(
+      render.getTransformTo(viewport),
+      render.paintBounds,
+    );
+    return bounds.overlaps(viewport.paintBounds);
   });
 }
 
@@ -64,6 +82,8 @@ class _BookCoverWindowState extends State<BookCoverWindow>
   ReadingPreferences get settings => widget.settings;
   int _bytes = 0;
   int _reading = 0;
+  bool _scheduled = false;
+  Duration? _orderedAt;
   int _generation = 0;
   int _pressure = 0;
   late bool _incognito;
@@ -161,7 +181,9 @@ class _BookCoverWindowState extends State<BookCoverWindow>
     BuildContext viewer,
     _CoverKey key,
   ) {
-    if (_session?.sealed == true) return SynchronousFuture<Uint8List?>(null);
+    if (!mounted || key.generation != _generation || _session?.sealed == true) {
+      return SynchronousFuture<Uint8List?>(null);
+    }
     final bytes = _recent.remove(key);
     if (bytes != null) {
       _recent[key] = bytes;
@@ -169,13 +191,24 @@ class _BookCoverWindowState extends State<BookCoverWindow>
     }
     final existing = _pending[key];
     if (existing != null) {
+      existing.viewers.removeWhere((view) => !existing._matches(view));
       existing.viewers.add(viewer);
+      _orderedAt = null;
       return existing.result.future;
     }
     final request = _CoverRead(key)..viewers.add(viewer);
     _pending[key] = request;
     _waiting.add(request);
-    _drain();
+    _orderedAt = null;
+    // Coalesce the tiles built in this frame. A microtask runs after the
+    // synchronous build/layout pass without requesting another frame.
+    if (!_scheduled) {
+      _scheduled = true;
+      scheduleMicrotask(() {
+        _scheduled = false;
+        if (mounted) _drain();
+      });
+    }
     return request.result.future;
   }
 
@@ -187,14 +220,27 @@ class _BookCoverWindowState extends State<BookCoverWindow>
   void _drain() {
     // Keep room for opening books and loading the next shelf page. Drop
     // transient rows from a fling before they reach the native bridge.
-    if (_waiting.length > 32 && _waiting.length % 16 == 0) {
-      _waiting.removeWhere((request) {
-        if (request.needed) return false;
-        _discard(request);
-        return true;
-      });
-    }
     final limit = widget.settings.maxPerformanceMode ? 2 : 3;
+    final frame = WidgetsBinding.instance.currentSystemFrameTimeStamp;
+    if (_waiting.length > 1 && _orderedAt != frame &&
+        (_reading < limit || _waiting.length > 32)) {
+      // Stable partition once per layout, even when many reads finish
+      // together. Retain mounted prefetch rows behind visible copies.
+      _orderedAt = frame;
+      final deferred = <_CoverRead>[];
+      final count = _waiting.length;
+      for (var i = 0; i < count; i++) {
+        final item = _waiting.removeFirst();
+        if (!item.needed) {
+          _discard(item);
+        } else if (item.visible) {
+          _waiting.addLast(item);
+        } else {
+          deferred.add(item);
+        }
+      }
+      _waiting.addAll(deferred);
+    }
     while (_reading < limit && _waiting.isNotEmpty) {
       final item = _waiting.removeFirst();
       if (!item.needed) {
@@ -209,15 +255,18 @@ class _BookCoverWindowState extends State<BookCoverWindow>
   Future<void> _fetch(_CoverRead request) async {
     final key = request.key;
     final pressure = _pressure;
+    bool current() => mounted && key.generation == _generation &&
+        identical(_pending[key], request) && request.needed;
     try {
       final value = await key.library.cover(key.id);
+      if (!current()) {
+        request.result.complete();
+        return;
+      }
       if (value != null &&
-          mounted &&
           pressure == _pressure &&
           !widget.settings.incognito &&
           _session?.hidden != true &&
-          request.needed &&
-          identical(_pending[key], request) &&
           value.buffer.lengthInBytes <= _budget) {
         while (_recent.length >= 32 ||
             _bytes + value.buffer.lengthInBytes > _budget) {
@@ -228,7 +277,11 @@ class _BookCoverWindowState extends State<BookCoverWindow>
       }
       request.result.complete(value);
     } catch (error, stack) {
-      request.result.completeError(error, stack);
+      if (current()) {
+        request.result.completeError(error, stack);
+      } else {
+        request.result.complete();
+      }
     } finally {
       _reading--;
       if (identical(_pending[key], request)) _pending.remove(key);

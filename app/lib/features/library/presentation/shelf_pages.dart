@@ -95,9 +95,20 @@ final class ShelfPages extends ShelfWindow {
     while (!_disposed && _pending.isNotEmpty && _running.length < 2) {
       final start = _pending.last;
       _pending.remove(start);
+      if (_discardDetached(start)) continue;
       _running.add(start);
       unawaited(_load(start));
     }
+  }
+
+  // Layout has finished before the first drain. A page whose placeholders
+  // have all detached no longer needs a read or a slot in the return window.
+  bool _discardDetached(int start) {
+    final arrival = _waiting[start];
+    if (arrival == null || arrival.visible) return false;
+    _waiting.remove(start);
+    arrival.dispose();
+    return true;
   }
 
   Future<void> _load(int start) async {
@@ -108,7 +119,7 @@ final class ShelfPages extends ShelfWindow {
     );
     try {
       final result = await load(requested);
-      if (_disposed) return;
+      if (_disposed || _discardDetached(start)) return;
       if (result.length != requested.length) throw const StaleShelf();
       for (var i = 0; i < result.length; i++) {
         if (result[i].id != requested[i]) throw const StaleShelf();
@@ -117,9 +128,9 @@ final class ShelfPages extends ShelfWindow {
       _recent = start;
       if (_pages.length > _retain) _pages.remove(_pages.keys.first);
       _waiting.remove(start)?.value = result;
-      changed();
+      changed?.call();
     } catch (error) {
-      if (!_disposed) failed(error);
+      if (!_disposed && !_discardDetached(start)) failed(error);
     } finally {
       _running.remove(start);
       _drain();

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
@@ -194,6 +195,7 @@ class LibraryShelfState extends State<LibraryShelf> {
   late String _savedView = widget.settings.shelfView;
   late ShelfView view = ShelfView.decode(_savedView);
   final selection = ShelfSelection();
+  final _selectionEdits = ValueNotifier(0);
   final _searchScroll = ScrollController(keepScrollOffset: false);
   List<int> scope = const [];
   List<ShelfTab> _tabs = const [];
@@ -237,10 +239,10 @@ class LibraryShelfState extends State<LibraryShelf> {
         });
       }
     }
-    final changed = _savedView != widget.settings.shelfView;
-    if (changed) {
+    var changed = false;
+    if (_savedView != widget.settings.shelfView) {
       _savedView = widget.settings.shelfView;
-      view = ShelfView.decode(_savedView);
+      changed = _adoptView(ShelfView.decode(_savedView));
     }
     if (changed ||
         !identical(widget.library, oldWidget.library) ||
@@ -265,6 +267,7 @@ class LibraryShelfState extends State<LibraryShelf> {
       cache._remember(widget, pages, _security);
     }
     _pages?.dispose();
+    _selectionEdits.dispose();
     _searchScroll.dispose();
     _searchPreview.dispose();
     _searchText.dispose();
@@ -285,6 +288,14 @@ class LibraryShelfState extends State<LibraryShelf> {
   void _search(String? query) {
     if (query == _query) return;
     final keepPreview = searching && query != null;
+    // The field already renders the edit. While the same read-only preview
+    // is waiting, another nonempty query only needs to replace the request.
+    if (_pages == null && !_failed && _query?.isNotEmpty == true &&
+        query != null && query.isNotEmpty) {
+      _query = query;
+      _reload(debounce: true, keepPreview: true);
+      return;
+    }
     if ((query == null || query.isEmpty) && _searchText.text.isNotEmpty) {
       _searchText.clear();
     }
@@ -430,16 +441,33 @@ class LibraryShelfState extends State<LibraryShelf> {
     }
   }
 
+  // Only ordering, membership and the set of category tabs affect the query.
+  // Layout, count visibility and badges can reuse the current ID snapshot.
+  bool _adoptView(ShelfView next) {
+    final old = view;
+    view = next;
+    return old.order != next.order ||
+        old.ascending != next.ascending ||
+        old.category != next.category ||
+        !mapEquals(old.filters, next.filters) ||
+        old.show(ShelfDisplay.all) != next.show(ShelfDisplay.all) ||
+        old.show(ShelfDisplay.smartCategories) != next.show(ShelfDisplay.smartCategories) ||
+        old.show(ShelfDisplay.hideCategorized) != next.show(ShelfDisplay.hideCategorized);
+  }
+
   Future<void> showFilters() async {
     if (selection.active || busy || _archiveOpen) return;
+    final settings = widget.settings;
     final result = await sheet<ShelfView>(
       context,
-      LibraryOptionsSheet(view: view, settings: widget.settings),
+      LibraryOptionsSheet(view: view, settings: settings),
     );
-    if (result != null && mounted) {
+    if (result != null && mounted && identical(settings, widget.settings) &&
+        _savedView != settings.shelfView) {
       setState(() {
-        view = result;
-        _reload();
+        // Settings can notify the parent before the sheet finishes closing.
+        _savedView = settings.shelfView;
+        if (_adoptView(result)) _reload();
       });
     }
   }
@@ -462,6 +490,12 @@ class LibraryShelfState extends State<LibraryShelf> {
     if (busy || !identical(origin, _pages)) return;
     if (widget.library is! ShelfMutations) {
       _categories(bookId: book.id);
+      return;
+    }
+    if (selection.active && _downloadIssue == null &&
+        (selection.count > 1 || !selection.contains(book.id))) {
+      selection.toggle(book.id);
+      _selectionEdits.value++;
       return;
     }
     if (!selection.active) triggerHaptic(context);
@@ -768,15 +802,18 @@ class LibraryShelfState extends State<LibraryShelf> {
           if (selection.active)
             SizedBox(
               height: kToolbarHeight,
-              child: chapterSelectionBar(
-                context,
-                count: selection.count,
-                busy: busy,
-                loading: _pages == null,
-                close: () => _changeSelection(selection.clear),
-                selectAll: () => selectVisible(selection.all),
-                invert: () => selectVisible(selection.invert),
-                between: () => selectVisible(selection.between),
+              child: ListenableBuilder(
+                listenable: _selectionEdits,
+                builder: (context, _) => chapterSelectionBar(
+                  context,
+                  count: selection.count,
+                  busy: busy,
+                  loading: _pages == null,
+                  close: () => _changeSelection(selection.clear),
+                  selectAll: () => selectVisible(selection.all),
+                  invert: () => selectVisible(selection.invert),
+                  between: () => selectVisible(selection.between),
+                ),
               ),
             ),
           Offstage(
@@ -1027,6 +1064,7 @@ class LibraryShelfState extends State<LibraryShelf> {
           );
     if (_archiveOpen ||
         searching ||
+        !view.show(ShelfDisplay.tabs) ||
         !tabs.any((tab) => tab.id == view.category)) {
       return page;
     }
@@ -1047,8 +1085,7 @@ class LibraryShelfState extends State<LibraryShelf> {
         _archived ||
         searching ||
         !view.show(ShelfDisplay.resume) ||
-        widget.settings.incognito ||
-        selection.active) {
+        widget.settings.incognito) {
       return list;
     }
     return LayoutBuilder(
@@ -1056,7 +1093,7 @@ class LibraryShelfState extends State<LibraryShelf> {
         if (box.maxHeight < 250) return list;
         return Column(
           children: [
-            ListTile(
+            if (!selection.active) ListTile(
               leading: BookCover(
                 book: book,
                 library: widget.library,
@@ -1153,7 +1190,7 @@ class LibraryShelfState extends State<LibraryShelf> {
         itemCount: pages.snapshot.ids.length,
         canDeferBuild: (i) => pages.at(i)?.hasCover == false,
         itemBuilder: (context, i, layout) {
-          Widget tile(Book b) => ShelfTile(
+          Widget buildTile(Book b) => ShelfTile(
             key: ValueKey(b.id),
             book: b,
             library: widget.library,
@@ -1176,6 +1213,18 @@ class LibraryShelfState extends State<LibraryShelf> {
             },
             onLongPress: () => _toggle(b, pages),
           );
+          Widget tile(Book b) {
+            if (!selection.active) return buildTile(b);
+            final initial = selection.contains(b.id);
+            return ListenableBuilder(
+              key: ValueKey(b.id),
+              listenable: _selectionEdits,
+              child: buildTile(b),
+              builder: (_, child) => initial == selection.contains(b.id)
+                  ? child!
+                  : buildTile(b),
+            );
+          }
           final book = pages.at(i);
           if (book != null) return tile(book);
           final placeholder = SizedBox(
