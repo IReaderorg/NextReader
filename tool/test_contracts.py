@@ -341,8 +341,11 @@ pub(super) fn restore(state: &State, file: File, old: bool, mode: RestoreMode) -
             ('if params.contains_key("episode")', 'if params.contains_key("other")', "offline_media_start_episode"),
             ("api::plugin_catalog_for_profile(", "api::unrelated(", "plugin_catalog"),
             ("api::plugin_catalog_for_profile(", "api::plugin_catalog(", "plugin_catalog"),
-            ("api::wasm_fetch_repository_index_for_preview(dir(),", "api::wasm_fetch_repository_index_for_preview(other(),",
+            ("encode(api::wasm_fetch_repository_index_for_preview(\n                dir(),",
+             "encode(api::wasm_fetch_repository_index_for_preview(\n                other(),",
              "wasm_fetch_repository_index"),
+            ("api::wasm_fetch_repository_index_for_preview(dir(),", "api::wasm_fetch_repository_index_for_preview(other(),",
+             "wasm_fetch_repository_index_for_preview"),
         ):
             with self.subTest(operation=operation):
                 self.assertIn(operation, implemented)

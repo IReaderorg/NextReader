@@ -299,8 +299,8 @@ def _overload(name, body):
 
 
 def _profile_adapter(api, name, body):
-    actual = _PROFILE[name]
-    if name == "plugin_catalog":
+    actual = _PROFILE.get(name, name)
+    if actual == "plugin_catalog_for_profile":
         call = 'dir(),string(params,"url")?,bool_of(params,"consent")?'
         engine = "plugin_consent(consent)?;plugins::catalog_for_profile(&dir,&url)"
     else:
@@ -413,7 +413,7 @@ def routes(files, findings, api=None):
         elif name in bindings.ROUTE_ALIASES or name in {"downloads_add", "downloads_exclude"}:
             if not _overload(name, body):
                 continue
-        elif name in _PROFILE and _function(native, _PROFILE[name]):
+        elif name in _PROFILE.values() or (name in _PROFILE and _function(native, _PROFILE[name])):
             if not _profile_adapter(native, name, body):
                 continue
         elif name not in linked or "api::" + name + "(" not in compact(body):
