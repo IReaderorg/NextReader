@@ -9,6 +9,8 @@ class NotebookBody extends StatefulWidget {
     required this.text,
     required this.original,
     this.target,
+    this.findMatch,
+    this.findInset = 0,
     this.readFromHere,
     this.spoken,
     this.onQuote,
@@ -20,6 +22,9 @@ class NotebookBody extends StatefulWidget {
   final String text;
   final String original;
   final NotebookTarget? target;
+  /// Temporary UTF-16 match in the displayed edition, never an annotation.
+  final TextRange? findMatch;
+  final double findInset;
   /// Explicit return from listening, in UTF-16 offsets of [text].
   /// The reader clears this when live speech or notebook navigation resumes.
   final TextRange? readFromHere;
@@ -39,6 +44,10 @@ class _NotebookBodyState extends State<NotebookBody> {
   bool _editing = false;
   TextRange? _spokenRange, _validSpeech;
   TextRange? _returnRange;
+  TextRange? _match;
+  Record? _revealLayout;
+  Timer? _resize;
+  bool _rearming = false;
   bool _followFocus = true;
   // The reader can toggle its bars without rebuilding the same prose.
   // ChapterBody still listens to typography, selection and accessibility.
@@ -71,11 +80,13 @@ class _NotebookBodyState extends State<NotebookBody> {
     } else {
       if (widget.target != oldWidget.target) _target();
       if (widget.readFromHere != oldWidget.readFromHere) _updateReturn();
+      if (widget.findMatch != oldWidget.findMatch) _updateMatch();
     }
   }
 
   @override
   void dispose() {
+    _resize?.cancel();
     _changes.removeListener(_refresh);
     super.dispose();
   }
@@ -94,10 +105,97 @@ class _NotebookBodyState extends State<NotebookBody> {
     _spokenRange = _validSpeech = null;
     _followFocus = true;
     _returnRange = null;
+    _match = null;
+    _resetReveal();
     _failed = false;
     _target();
     _updateReturn();
+    _updateMatch();
     if (widget.text == widget.original) unawaited(_load());
+  }
+
+  void _updateMatch() {
+    final range = widget.findMatch;
+    final next = range != null && validRange(widget.text, range.start, range.end)
+        ? range
+        : null;
+    if (_match == next) return;
+    _resetReveal();
+    _match = next;
+    // Keep an underlying note or narration highlighted when search closes.
+    // Only a new destination should move the reader again.
+    _followFocus = next != null;
+    if (next != null && _content?.focus == next && _content?.followFocus == true) {
+      // A new search can land on the same range as a previously followed
+      // note after the reader has manually moved elsewhere.
+      _rearm(() => _match == next);
+    }
+    _content = null;
+  }
+
+  void _rearm(bool Function() current) {
+    _rearming = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_rearming) return;
+      setState(() {
+        _rearming = false;
+        if (!current() || ModalRoute.isCurrentOf(context) == false) {
+          _followFocus = false;
+        }
+      });
+    });
+  }
+
+  void _resetReveal() {
+    _resize?.cancel();
+    _resize = null;
+    _rearming = false;
+    _revealLayout = null;
+  }
+
+  void _trackLayout(
+    BuildContext context,
+    TextRange? focus,
+    bool Function() current,
+  ) {
+    if (focus == null || !_followFocus || (_match == null && focus != _focus)) {
+      _resetReveal();
+      return;
+    }
+    final settings = ReadingScope.maybeOf(context);
+    final options = settings?.readerOptions;
+    if (options?.mode == ReadingMode.paged) {
+      _resize?.cancel();
+      _revealLayout = null;
+      return;
+    }
+    final layout = (
+      MediaQuery.sizeOf(context),
+      MediaQuery.textScalerOf(context),
+      widget.findInset,
+      ChapterBody.styleOf(context),
+      ChapterBody.spacingOf(context),
+      ChapterBody.alignmentOf(context),
+      options?.paragraphIndent,
+      options?.bionic,
+      options?.rightMargin,
+      settings?.sideMargin,
+      settings?.verticalMargin,
+    );
+    if (_revealLayout == layout) return;
+    final initial = _revealLayout == null;
+    _revealLayout = layout;
+    if (initial) return;
+    // Re-arm the shared caret reveal once after an IME or resize settles.
+    // Keep the editable mounted so selection and note spans stay intact.
+    _resize?.cancel();
+    _resize = Timer(const Duration(milliseconds: 100), () {
+      if (!current() || _spanFocus != focus ||
+          ModalRoute.isCurrentOf(context) == false) return;
+      final scroll = Scrollable.maybeOf(context, axis: Axis.vertical);
+      if (scroll?.position.isScrollingNotifier.value == true) return;
+      setState(() => _rearm(current));
+    });
   }
 
   void _updateReturn() {
@@ -109,12 +207,12 @@ class _NotebookBodyState extends State<NotebookBody> {
     if (previous == _returnRange) return;
     // Releasing the explicit caret may uncover an older, broader speech
     // highlight. Display that mark without jumping back to its start.
-    _followFocus = _returnRange != null;
+    if (_match == null) _followFocus = _returnRange != null;
     _content = null;
   }
 
   void _target() {
-    _followFocus = true;
+    if (_match == null) _followFocus = true;
     final target = widget.target;
     _focus = null;
     if (target == null || target.isBookmark || widget.text != widget.original) {
@@ -261,14 +359,16 @@ class _NotebookBodyState extends State<NotebookBody> {
           ? snapshot.data
           : null;
       if (range != _spokenRange) {
-        _followFocus = true;
         _spokenRange = range;
         _validSpeech = range != null &&
                 validRange(widget.text, range.start, range.end)
             ? range
             : null;
+        if (_match == null && _returnRange == null) {
+          _followFocus = _validSpeech != null;
+        }
       }
-      return _body(context, _returnRange ?? _validSpeech ?? _focus);
+      return _body(context, _match ?? _returnRange ?? _validSpeech ?? _focus);
     },
   );
 
@@ -292,13 +392,16 @@ class _NotebookBodyState extends State<NotebookBody> {
         _selectionSession == session &&
         security?.sealed != true &&
         security?.coverSession == session.$2;
+    _trackLayout(context, focus, current);
+    final follow = !_rearming && _followFocus;
+    if (_content?.followFocus != follow) _content = null;
     final content = _content ??= ChapterBody(
       text: widget.text,
       spans: _marks.isEmpty
           ? null
           : _marks.spans(widget.text, focus, colors, overPhoto: photo),
       focus: focus,
-      followFocus: _followFocus,
+      followFocus: follow,
       focusStyle: focus == null ? null : ChapterHighlights.focusStyle(colors),
       onAnnotate: (range) {
         if (current()) unawaited(_annotate(range, current));

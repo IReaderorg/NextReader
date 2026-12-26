@@ -1,4 +1,46 @@
 {
+  "readingFlow.continueFind": {
+    "en": "Select Next to keep searching",
+    "es": "Pulsa Siguiente para seguir buscando",
+    "fa": "برای ادامهٔ جستجو، بعدی را انتخاب کنید",
+    "ar": "اختر التالي لمتابعة البحث"
+  },
+  "readingFlow.findOriginal": {
+    "en": "Search uses the original chapter text. Show the original for this chapter? Your reading preferences will stay the same.",
+    "es": "La búsqueda usa el texto original del capítulo. ¿Mostrar el original de este capítulo? Tus preferencias de lectura se mantendrán.",
+    "fa": "جستجو در متن اصلی فصل انجام می‌شود. متن اصلی این فصل نمایش داده شود؟ تنظیمات مطالعه تغییر نمی‌کند.",
+    "ar": "يستخدم البحث النص الأصلي للفصل. هل تريد عرض النص الأصلي لهذا الفصل؟ ستبقى تفضيلات القراءة كما هي."
+  },
+  "readingFlow.previousMatch": {
+    "en": "Previous match",
+    "es": "Coincidencia anterior",
+    "fa": "نتیجهٔ قبلی",
+    "ar": "النتيجة السابقة"
+  },
+  "readingFlow.nextMatch": {
+    "en": "Next match",
+    "es": "Coincidencia siguiente",
+    "fa": "نتیجهٔ بعدی",
+    "ar": "النتيجة التالية"
+  },
+  "readingFlow.match": {
+    "en": "Match {0} of {1}",
+    "es": "Coincidencia {0} de {1}",
+    "fa": "نتیجهٔ {0} از {1}",
+    "ar": "النتيجة {0} من {1}"
+  },
+  "readingFlow.moreMatches": {
+    "en": "Match {0} of at least {1}",
+    "es": "Coincidencia {0} de al menos {1}",
+    "fa": "نتیجهٔ {0} از دست‌کم {1}",
+    "ar": "النتيجة {0} من {1} على الأقل"
+  },
+  "readingFlow.searchResults": {
+    "en": "Search in notebook",
+    "es": "Buscar en el cuaderno",
+    "fa": "جستجو در دفترچه",
+    "ar": "البحث في دفتر الملاحظات"
+  },
   "readingFlow.highlight": {
     "en": "Highlight",
     "es": "Resaltado",

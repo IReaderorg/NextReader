@@ -26,6 +26,7 @@ class ReaderChapter extends StatelessWidget {
     this.elapsed,
     this.estimatedMinutes,
     this.headerInViewport = false,
+    this.finding = false,
     this.pagedBarVisible = false,
   });
 
@@ -36,6 +37,7 @@ class ReaderChapter extends StatelessWidget {
   final bool active;
   // A hidden dock gives the viewport the active title and restore action.
   final bool headerInViewport;
+  final bool finding;
   final bool pagedBarVisible;
   final ReadingPreferences settings;
   final ValueChanged<ReadingAction> onAction;
@@ -62,6 +64,7 @@ class ReaderChapter extends StatelessWidget {
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (!paged || !finding) ...[
         if (settings.showPageNumber ||
             settings.showCurrentTime ||
             elapsed != null) ...[
@@ -114,6 +117,7 @@ class ReaderChapter extends StatelessWidget {
           ),
         ),
         SizedBox(height: paged ? Space.sm : Space.section),
+        ],
         if (paged) Expanded(child: body) else body,
       ],
     );

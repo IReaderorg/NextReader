@@ -1,6 +1,28 @@
 part of 'app_strings.dart';
 
 extension ReadingFlowStrings on AppStrings {
+  String get readingFlowContinueFind =>
+      _text('readingFlow.continueFind', 'Select Next to keep searching');
+  String get readingFlowFindOriginal => _text(
+    'readingFlow.findOriginal',
+    'Search uses the original chapter text. Show the original for this chapter? Your reading preferences will stay the same.',
+  );
+  String get readingFlowPreviousMatch =>
+      _text('readingFlow.previousMatch', 'Previous match');
+  String get readingFlowNextMatch =>
+      _text('readingFlow.nextMatch', 'Next match');
+  String readingFlowMatch(int current, int total) => _text(
+    'readingFlow.match',
+    'Match {0} of {1}',
+    [formatNumber(current), formatNumber(total)],
+  );
+  String readingFlowMoreMatches(int current, int total) => _text(
+    'readingFlow.moreMatches',
+    'Match {0} of at least {1}',
+    [formatNumber(current), formatNumber(total)],
+  );
+  String get readingFlowSearchResults =>
+      _text('readingFlow.searchResults', 'Search in notebook');
   String get readingFlowHighlight =>
       _text('readingFlow.highlight', 'Highlight');
   String get readingFlowNote => _text('readingFlow.note', 'Note');

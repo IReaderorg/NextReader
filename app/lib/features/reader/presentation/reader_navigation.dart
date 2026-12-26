@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, KeyDownEvent, KeyRepeatEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/motion.dart' show LoadingBar;
 import 'package:nextreader/design/navigation.dart' show HomeToolbar, SectionHeader;
 import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/design/reading_bottom_bar.dart';
@@ -10,6 +12,7 @@ import 'package:nextreader/l10n/app_strings.dart';
 
 import '../domain/reader_options.dart';
 import 'auto_scroll.dart';
+import 'notebook/notebook.dart' show ChapterFind;
 
 /// Observe brief taps without taking the long-press or pan recognizer away
 /// from selectable text. A second pointer, movement or long hold cancels it.
@@ -117,13 +120,14 @@ class ReaderTopBar extends StatelessWidget {
     required this.bookmarked,
     required this.onBookmark,
     required this.onActions,
+    this.onFind,
     this.counter,
   });
 
   final String title;
   final Widget? counter;
   final bool bookmarked;
-  final VoidCallback? onBookmark, onActions;
+  final VoidCallback? onBookmark, onActions, onFind;
 
   @override
   Widget build(BuildContext context) {
@@ -158,6 +162,12 @@ class ReaderTopBar extends StatelessWidget {
                 children: [heading, counter!],
               ),
         actions: [
+          if (onFind != null)
+            IconButton(
+              onPressed: onFind,
+              tooltip: s.readerSearchChapter,
+              icon: const Icon(Icons.search_rounded),
+            ),
           IconButton(
             onPressed: onBookmark,
             tooltip: bookmarked ? s.readerRemoveBookmark : s.readerBookmarkChapter,
@@ -171,6 +181,214 @@ class ReaderTopBar extends StatelessWidget {
             icon: const Icon(Icons.more_vert_rounded),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The reader reserves space for the field above the active passage.
+class ChapterFindBar extends StatefulWidget {
+  const ChapterFindBar({
+    super.key,
+    required this.search,
+    required this.field,
+    required this.onClose,
+  });
+
+  final ChapterFind search;
+  final FocusNode field;
+  final VoidCallback onClose;
+
+  @override
+  State<ChapterFindBar> createState() => _ChapterFindBarState();
+}
+
+class _ChapterFindBarState extends State<ChapterFindBar> {
+  final _input = TextEditingController();
+  String _committed = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _input.addListener(_changed);
+  }
+
+  @override
+  void didUpdateWidget(ChapterFindBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.search, oldWidget.search)) {
+      _committed = '';
+      _input.clear();
+    }
+  }
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  bool get _composing => !_input.value.composing.isCollapsed;
+
+  void _changed() {
+    // Composition can finish without a text change, so observe the editing
+    // value but ignore cursor movement and unfinished conversion candidates.
+    if (_composing || _input.text == _committed) return;
+    _committed = _input.text;
+    widget.search.change(_committed);
+  }
+
+  void _step(bool forward) {
+    final search = widget.search;
+    if (_composing) return;
+    search.step(forward);
+  }
+
+  Widget _field(AppStrings s) => Focus(
+    canRequestFocus: false,
+    onKeyEvent: (_, event) {
+      final keyboard = HardwareKeyboard.instance;
+      if (_composing ||
+          !keyboard.isShiftPressed ||
+          keyboard.isControlPressed ||
+          keyboard.isAltPressed ||
+          keyboard.isMetaPressed ||
+          (event.logicalKey != LogicalKeyboardKey.enter &&
+              event.logicalKey != LogicalKeyboardKey.numpadEnter)) {
+        return KeyEventResult.ignored;
+      }
+      if (event is KeyDownEvent) _step(false);
+      return event is KeyDownEvent || event is KeyRepeatEvent
+          ? KeyEventResult.handled
+          : KeyEventResult.ignored;
+    },
+    child: TextField(
+      controller: _input,
+      focusNode: widget.field,
+      autofocus: true,
+      autocorrect: false,
+      enableSuggestions: false,
+      enableIMEPersonalizedLearning: false,
+      textInputAction: TextInputAction.search,
+      onEditingComplete: () {},
+      onSubmitted: (_) => _step(true),
+      decoration: InputDecoration(
+        labelText: s.readerSearchChapter,
+        isDense: true,
+        suffixIcon: ValueListenableBuilder<TextEditingValue>(
+          valueListenable: _input,
+          builder: (_, value, _) => value.text.isEmpty
+              ? const SizedBox.shrink()
+              : IconButton(
+                  tooltip: s.clearSearch,
+                  icon: const Icon(Icons.clear_rounded),
+                  onPressed: () {
+                    _input.clear();
+                    widget.field.requestFocus();
+                  },
+                ),
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final theme = Theme.of(context);
+    final search = widget.search;
+    return Material(
+      color: theme.colorScheme.surface,
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.sm, vertical: Space.xs),
+          child: ListenableBuilder(
+            listenable: search,
+            child: _field(s),
+            builder: (context, field) {
+              final error = search.error(s);
+              final status = error ??
+                  (search.empty
+                      ? s.noMatchesFound
+                      : search.more && search.total == 0
+                      ? (search.loading ? s.loading : s.readingFlowContinueFind)
+                      : search.more
+                      ? s.readingFlowMoreMatches(search.number, search.total)
+                      : search.total > 0
+                      ? s.readingFlowMatch(search.number, search.total)
+                      : search.loading
+                      ? s.loading
+                      : '');
+              final canStep = !search.loading && error == null &&
+                  (search.total > 1 || search.more);
+              final actions = Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: s.readingFlowPreviousMatch,
+                    onPressed: canStep && (!search.more || search.number > 1)
+                        ? () => _step(false) : null,
+                    icon: const Icon(Icons.keyboard_arrow_up_rounded),
+                  ),
+                  IconButton(
+                    tooltip: s.readingFlowNextMatch,
+                    onPressed: canStep ? () => _step(true) : null,
+                    icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                  ),
+                ],
+              );
+              final message = Semantics(
+                liveRegion: true,
+                child: Text(
+                  status,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: error == null
+                        ? theme.colorScheme.onSurfaceVariant
+                        : theme.colorScheme.error,
+                  ),
+                ),
+              );
+              return LayoutBuilder(
+                builder: (context, box) {
+                  final unit = MediaQuery.textScalerOf(context).scale(14);
+                  final compact = box.maxWidth < Space.target * 3 + unit * 24;
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          CloseButton(onPressed: widget.onClose),
+                          Expanded(child: field!),
+                          if (!compact && error == null && status.isNotEmpty) ...[
+                            const SizedBox(width: Space.sm),
+                            Flexible(child: message),
+                          ],
+                          if (!compact) actions,
+                        ],
+                      ),
+                      if (compact || error != null)
+                        Row(
+                          children: [
+                            Expanded(child: message),
+                            if (error != null)
+                              IconButton(
+                                tooltip: s.retry,
+                                onPressed: search.loading ? null : search.retry,
+                                icon: const Icon(Icons.refresh_rounded),
+                              )
+                            else
+                              actions,
+                          ],
+                        ),
+                      if (search.loading) const LoadingBar(),
+                    ],
+                  );
+                },
+              );
+            },
+          ),
+        ),
       ),
     );
   }

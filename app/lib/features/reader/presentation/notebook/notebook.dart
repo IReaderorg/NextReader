@@ -13,12 +13,14 @@ import '../../../../l10n/app_strings.dart';
 import '../../../library/domain/library.dart' show LibraryRepository;
 import '../../../library/domain/notebook.dart';
 import '../../../security/security_controller.dart' show SecurityScope;
+import '../../domain/reader_options.dart' show ReadingMode;
 import '../reader_navigation.dart' show ReaderTouchSurface;
 import 'anchors.dart';
 
 export 'anchors.dart' show NotebookTarget;
 
 part 'body.dart';
+part 'chapter_find.dart';
 part 'editor.dart';
 part 'page.dart';
 

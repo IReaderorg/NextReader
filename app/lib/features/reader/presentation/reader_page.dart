@@ -156,6 +156,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   ReadingActivity? activity;
   SecurityController? _security;
   bool _visible = false;
+  final _readerFocus = FocusNode();
+  final _findField = FocusNode();
+  ChapterFind? _find;
+  TextRange? _match;
   int _listeningRequest = 0;
   TextRange? _speechFocus;
   bool _awaitingReveal = false;
@@ -207,6 +211,84 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   bool get _displayActive => _acceptsInput && chapter != null;
   bool get _canScroll => _displayActive && !_paged && !_viewingImages;
+
+  bool get _canFind => !_viewingImages && original?.text.isNotEmpty == true;
+
+  Future<void> _startFind() async {
+    if (!_displayActive || !_canFind) return;
+    if (_find != null) {
+      _findField.requestFocus();
+      return;
+    }
+    _pauseReading();
+    final raw = original!;
+    final owner = widget.library;
+    final bookId = widget.book.id;
+    final chapterIndex = index;
+    final revision = generation;
+    final version = _translationVersion;
+    final gate = _security;
+    final session = gate?.coverSession;
+    final private = widget.settings.incognito;
+    bool sameChapter() =>
+        mounted && !closing && generation == revision && index == chapterIndex &&
+        widget.book.id == bookId && identical(owner, widget.library) &&
+        identical(gate, _security) && gate?.sealed != true &&
+        gate?.coverSession == session && private == widget.settings.incognito &&
+        _translationVersion == version && original == raw && !_viewingImages;
+
+    // The notebook index returns offsets in the original, never offsets in
+    // replacement text, translated paragraphs or a bilingual projection.
+    final switchEdition = !showOriginal && (translated != null || chapter != raw);
+    if (switchEdition) {
+      final s = context.l10n;
+      final approved = await confirmReaderAction(
+        context,
+        s.readerSearchChapter,
+        s.readingFlowFindOriginal,
+        action: s.showOriginal,
+      );
+      if (!approved || !sameChapter() || _readerRoute?.isCurrent != true) return;
+    }
+    if (_find != null) return;
+    final search = ChapterFind(
+      notebook: owner,
+      bookId: bookId,
+      index: chapterIndex,
+      original: raw.text,
+      title: raw.title,
+      current: () => sameChapter() && displayed == raw,
+    )..addListener(_matchChanged);
+    setState(() {
+      if (switchEdition) showOriginal = true;
+      _find = search;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && identical(_find, search) && _displayActive) {
+        _findField.requestFocus();
+      }
+    });
+    _preserveLayoutPosition();
+  }
+
+  void _matchChanged() {
+    final search = _find;
+    if (search == null || !search.current() || _match == search.match) return;
+    _layoutRequest++;
+    setState(() => _match = search.match);
+  }
+
+  void _clearFind() {
+    _find?.dispose();
+    _find = null;
+    _match = null;
+  }
+
+  void _closeFind() {
+    if (!mounted || _find == null) return;
+    setState(_clearFind);
+    _readerFocus.requestFocus();
+  }
 
   void _pauseReading() {
     _auto.stop();
@@ -352,6 +434,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   void _settingsChanged() {
+    if (_find?.current() == false) _clearFind();
     _syncBreakSettings();
     _columnBody = null;
     var refreshTranslation = false;
@@ -384,7 +467,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   void _preserveLayoutPosition() {
     final request = ++_layoutRequest;
     if (chapter == null || closing || _paged || _viewingImages ||
-        _awaitingReveal || _auto.running) {
+        _match != null || _awaitingReveal || _auto.running) {
       return;
     }
     if (_infinite) {
@@ -426,6 +509,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       unawaited(_save());
     }
     _visible = visible;
+    if (!visible || _find?.current() == false) _clearFind();
     final viewport = (MediaQuery.sizeOf(context), MediaQuery.textScalerOf(context));
     if (_viewport != null && _viewport != viewport) _preserveLayoutPosition();
     _viewport = viewport;
@@ -473,6 +557,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   void _displayTranslation(bool show, {TextRange? speechFocus}) {
+    _clearFind();
     _speechFocus = speechFocus;
     _translationVersion++;
     _showSaved = show;
@@ -1748,6 +1833,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   void _move(ReadingAction action) {
     if (!_displayActive) return;
+    if (_find != null) {
+      _findField.unfocus();
+      return;
+    }
     _auto.stop();
     if (action == ReadingAction.controls) {
       setState(() => chrome = !chrome);
@@ -1832,6 +1921,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _clearFind();
+    _readerFocus.dispose();
+    _findField.dispose();
     _clearOfflinePreload();
     _cancelWifiPreload();
     _debounce?.cancel();
@@ -1869,6 +1961,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           _scaffold.currentState?.closeDrawer();
           return;
         }
+        if (_find != null) {
+          _closeFind();
+          return;
+        }
         if (_imagePreview) {
           _setImagePreview(false);
           return;
@@ -1879,6 +1975,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         bindings: _drawerOpen
             ? const {}
             : {
+                if (_canFind) ...{
+                  const SingleActivator(LogicalKeyboardKey.keyF, control: true): _startFind,
+                  const SingleActivator(LogicalKeyboardKey.keyF, meta: true): _startFind,
+                },
+                if (_find != null)
+                  const SingleActivator(LogicalKeyboardKey.escape): _closeFind
+                else ...{
                 for (final key in [
                   LogicalKeyboardKey.pageDown,
                   LogicalKeyboardKey.arrowDown,
@@ -1922,15 +2025,17 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 ): () {
                   if (_acceptsInput) unawaited(_open(index + 1));
                 },
+                },
               },
         child: Focus(
+          focusNode: _readerFocus,
           autofocus: true,
           child: Scaffold(
             key: _scaffold,
             backgroundColor: _viewingImages
                 ? Theme.of(context).colorScheme.surfaceContainerLowest
                 : null,
-            drawerEnableOpenDragGesture: !_paged && !_viewingImages,
+            drawerEnableOpenDragGesture: _find == null && !_paged && !_viewingImages,
             onDrawerChanged: _drawerChanged,
             drawer: ChapterDrawer(
               chapters: widget.chapters,
@@ -1943,7 +2048,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             // Keep transient notices above chapter controls without changing
             // the reading viewport when the controls appear or disappear.
             extendBody: true,
-            bottomNavigationBar: chrome && !_viewingImages
+            bottomNavigationBar: chrome && !_viewingImages && _find == null
                 ? _toolbarKeys(ReaderNavigationBar(
                     index: index,
                     count: marks.length,
@@ -1966,10 +2071,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 : null,
             body: MediaQuery(
               data: MediaQuery.of(context),
-              child: Stack(
+              child: _findLayout(Stack(
                 children: [
                   Positioned.fill(
                     child: SafeArea(
+                      top: _find == null,
                       child: part == null
                           ? error == null
                                 ? const Center(child: LoadingSpinner())
@@ -1990,7 +2096,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                             ),
                     ),
                   ),
-                  Positioned(
+                  if (_find == null) Positioned(
                     top: 0,
                     left: 0,
                     right: 0,
@@ -2019,13 +2125,37 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           ),
                   ),
                 ],
-              ),
+              )),
             ),
           ),
         ),
       ),
     );
   }
+
+  // Keep the scrollable mounted and reserve real space for both the keyboard
+  // and search controls, including when a narrow layout needs two rows.
+  Widget _findLayout(Widget body) => Column(
+    children: [
+      if (_find case final search?)
+        ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: (MediaQuery.sizeOf(context).height -
+                    MediaQuery.viewInsetsOf(context).bottom)
+                .clamp(0.0, double.infinity).toDouble() * .65,
+          ),
+          child: SingleChildScrollView(
+            primary: false,
+            child: ChapterFindBar(
+              search: search,
+              field: _findField,
+              onClose: _closeFind,
+            ),
+          ),
+        ),
+      Expanded(child: body),
+    ],
+  );
 
   // Keep the Space page shortcut on the reading surface, including galleries.
   Widget _toolbarKeys(Widget bar) => Shortcuts(
@@ -2064,6 +2194,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   Widget _topBar(Chapter? part) => ReaderTopBar(
     title: widget.book.title,
+    onFind: _canFind ? _startFind : null,
     counter: _viewingImages && part != null
         ? Text(
             part.title.isEmpty
@@ -2143,7 +2274,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           else if (_hasImages && !_viewingImages)
             ('pictures', Icons.photo_library_outlined, s.imageReaderOpen),
           if (!_viewingImages)
-            ('search', Icons.search_rounded, s.readerSearchChapter),
+            ('search', Icons.search_rounded, s.readingFlowSearchResults),
           ('notes', Icons.edit_note_rounded, s.bookNotes),
           ('reload', Icons.refresh_rounded, s.readerReloadChapter),
         ]),
@@ -2350,6 +2481,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               text: shown.text,
               original: data.original.text,
               target: active ? _focus : null,
+              findMatch: active ? _match : null,
+              findInset: active ? MediaQuery.viewInsetsOf(this.context).bottom : 0,
               readFromHere: active ? _speechFocus : null,
               onQuote: (text) {
                 if (!mounted || revision != generation || closing ||
@@ -2401,6 +2534,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         count: marks.length,
         active: active,
         headerInViewport: active && !chrome,
+        finding: _find != null,
         pagedBarVisible: _paged && chrome,
         pages: _paged ? _pages : null,
         settings: settings,
@@ -2498,7 +2632,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               key: _stream,
               controller: scroll,
               anchor: anchor,
-              focus: _speechFocus,
+              focus: _match ?? _speechFocus,
               initialFraction: _focus == null && _speechFocus == null ? fraction : 0,
               count: marks.length,
               available: (next) => widget.chapters[next].available,
