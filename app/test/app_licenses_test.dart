@@ -4,6 +4,53 @@ import 'package:nextreader/app_licenses.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  for (final platform in [TargetPlatform.android, TargetPlatform.windows]) {
+    test('offline runtime notices match $platform', () async {
+      final original = debugDefaultTargetPlatformOverride;
+      debugDefaultTargetPlatformOverride = platform;
+      addTearDown(() => debugDefaultTargetPlatformOverride = original);
+      registerAssetLicenses();
+      registerAssetLicenses();
+      final expected = <String, List<String>>{
+        'nextreader_engine': [
+          'wasmi ',
+          'rusqlite ',
+          'reqwest ',
+          'Mozilla Public License',
+          'Copyright 2024 Mozilla Foundation',
+        ],
+        'AndroidX': [
+          'androidx.work:work-runtime:',
+          'androidx.media3:media3-session:',
+          'Apache License',
+        ],
+        'Google ML Kit & Play services': [
+          'com.google.mlkit:translate:',
+          'com.google.android.gms:play-services-base:',
+          'Kotlin coroutines',
+        ],
+      };
+      final found = <String>[];
+      await for (final entry in LicenseRegistry.licenses) {
+        for (final name in entry.packages.where(expected.containsKey)) {
+          final text = entry.paragraphs.map((p) => p.text).join(' ');
+          for (final notice in expected[name]!) {
+            expect(text.contains(notice), isTrue, reason: '$name / $notice');
+          }
+          found.add(name);
+        }
+      }
+      expect(
+        found,
+        unorderedEquals(
+          !kIsWeb && platform == TargetPlatform.android
+              ? expected.keys
+              : ['nextreader_engine'],
+        ),
+      );
+    });
+  }
+
   test(
     'the offline license viewer includes bundled fonts and credits',
     () async {

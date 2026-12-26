@@ -58,6 +58,9 @@ flutter:
     - assets/licenses/ireader/NOTICE.txt
     - assets/licenses/iris/NOTICE.txt
     - assets/licenses/iris/LICENSE.txt
+    - assets/licenses/native/Rust.txt
+    - assets/licenses/native/Android.txt
+    - assets/licenses/native/Google.txt
     - assets/mark.png
   fonts:
     - family: Roboto
