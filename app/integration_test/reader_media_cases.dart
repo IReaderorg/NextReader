@@ -180,6 +180,7 @@ void readerMediaTests() {
       Stream<List<int>>? source;
       final registered = <String>[];
       final database = '${support.path}/library.sqlite3';
+      addTearDown(() => api.releaseIdleLibrary(db: database));
       ReaderFontStore session() => ReaderFontStore(
         database: database,
         pick: () async => source,
