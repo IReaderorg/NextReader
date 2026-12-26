@@ -1,6 +1,51 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCareDavRestart => _text(
+    'libraryCare.libraryCareDavRestart',
+    'Enter the address again',
+  );
+
+  String get libraryCareDavChecked => _text(
+    'libraryCare.libraryCareDavChecked',
+    'I checked the remote folder',
+  );
+
+  String get libraryCareDrivePrivate => _text(
+    'libraryCare.libraryCareDrivePrivate',
+    'Unlock protected content and leave incognito mode to manage Drive backups.',
+  );
+
+  String get libraryCareDriveOnlyCopy => _text(
+    'libraryCare.libraryCareDriveOnlyCopy',
+    'This is the only backup listed in this Drive app folder.',
+  );
+
+  String get libraryCareDriveSafety => _text(
+    'libraryCare.libraryCareDriveSafety',
+    'Before deleting, make sure you have another copy you can restore.',
+  );
+
+  String get libraryCareDriveCompare => _text(
+    'libraryCare.libraryCareDriveCompare',
+    'Compare recent previews',
+  );
+
+  String get libraryCareDriveCounts => _text(
+    'libraryCare.libraryCareDriveCounts',
+    'Close a preview without restoring to compare counts for up to two files here. Counts may change. Preview again before restoring.',
+  );
+
+  String get libraryCareDriveFilter => _text(
+    'libraryCare.libraryCareDriveFilter',
+    'Filter by file name or ID',
+  );
+
+  String get libraryCareDriveOrder => _text(
+    'libraryCare.libraryCareDriveOrder',
+    'Most recently modified first',
+  );
+
   String get libraryCareSearchReceipts => _text(
     'libraryCare.libraryCareSearchReceipts',
     'Search recent posts',

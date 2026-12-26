@@ -22,6 +22,7 @@ import 'webdav_controls.dart';
 
 part 'cloud_controls.dart';
 part 'drive_controls.dart';
+part 'remote_backup_picker.dart';
 part 'scheduled_backups.dart';
 part 'peer_controls.dart';
 part 'provider_cards.dart';
@@ -657,11 +658,14 @@ Future<bool> _confirm(
   String? subject,
   String? option,
   ValueChanged<bool>? onOption,
+  ValueChanged<ModalRoute<dynamic>>? onRoute,
 }) async {
   var selected = false;
   return await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
+        builder: (ctx) {
+          onRoute?.call(ModalRoute.of(ctx)!);
+          return AlertDialog(
           title: Text(title),
           scrollable: true,
           content: Column(
@@ -697,7 +701,8 @@ Future<bool> _confirm(
               child: Text(action),
             ),
           ],
-        ),
+          );
+        },
       ) ??
       false;
 }

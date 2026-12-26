@@ -1,4 +1,58 @@
 {
+  "libraryCare.libraryCareDavRestart": {
+    "en": "Enter the address again",
+    "es": "Volver a introducir la dirección",
+    "fa": "وارد کردن دوبارهٔ نشانی",
+    "ar": "إدخال العنوان مجددًا"
+  },
+  "libraryCare.libraryCareDavChecked": {
+    "en": "I checked the remote folder",
+    "es": "He revisado la carpeta remota",
+    "fa": "پوشهٔ روی سرور را بررسی کردم",
+    "ar": "تحققت من المجلد البعيد"
+  },
+  "libraryCare.libraryCareDrivePrivate": {
+    "en": "Unlock protected content and leave incognito mode to manage Drive backups.",
+    "es": "Desbloquea el contenido protegido y sal del modo incógnito para gestionar las copias de Drive.",
+    "fa": "برای مدیریت نسخه‌های پشتیبان درایو، قفل محتوای محافظت‌شده را باز کنید و از حالت ناشناس خارج شوید.",
+    "ar": "افتح قفل المحتوى المحمي واخرج من وضع التصفح المتخفي لإدارة نسخ Drive الاحتياطية."
+  },
+  "libraryCare.libraryCareDriveOnlyCopy": {
+    "en": "This is the only backup listed in this Drive app folder.",
+    "es": "Es la única copia de seguridad que aparece en esta carpeta de la aplicación en Drive.",
+    "fa": "این تنها نسخهٔ پشتیبان فهرست‌شده در پوشهٔ برنامه در درایو است.",
+    "ar": "هذه هي النسخة الاحتياطية الوحيدة المدرجة في مجلد التطبيق هذا على Drive."
+  },
+  "libraryCare.libraryCareDriveSafety": {
+    "en": "Before deleting, make sure you have another copy you can restore.",
+    "es": "Antes de eliminarla, asegúrate de tener otra copia que puedas restaurar.",
+    "fa": "پیش از حذف، مطمئن شوید که نسخهٔ دیگری برای بازیابی دارید.",
+    "ar": "قبل الحذف تأكد من أن لديك نسخة أخرى يمكنك استعادتها."
+  },
+  "libraryCare.libraryCareDriveCompare": {
+    "en": "Compare recent previews",
+    "es": "Comparar vistas previas recientes",
+    "fa": "مقایسهٔ پیش‌نمایش‌های اخیر",
+    "ar": "مقارنة المعاينات الأخيرة"
+  },
+  "libraryCare.libraryCareDriveCounts": {
+    "en": "Close a preview without restoring to compare counts for up to two files here. Counts may change. Preview again before restoring.",
+    "es": "Cierra la vista previa sin restaurar para comparar aquí las cifras de hasta dos archivos. Pueden cambiar. Revisa de nuevo el archivo antes de restaurarlo.",
+    "fa": "پیش‌نمایش را بدون بازیابی ببندید تا بتوانید آمار حداکثر دو فایل را اینجا مقایسه کنید. آمار ممکن است تغییر کند. پیش از بازیابی دوباره پیش‌نمایش را باز کنید.",
+    "ar": "أغلق المعاينة دون استعادة لمقارنة أعداد ملفين كحد أقصى هنا. قد تتغير الأعداد. عاين الملف مجددًا قبل الاستعادة."
+  },
+  "libraryCare.libraryCareDriveFilter": {
+    "en": "Filter by file name or ID",
+    "es": "Filtrar por nombre o ID de archivo",
+    "fa": "فیلتر بر اساس نام یا شناسهٔ فایل",
+    "ar": "تصفية حسب اسم الملف أو معرّفه"
+  },
+  "libraryCare.libraryCareDriveOrder": {
+    "en": "Most recently modified first",
+    "es": "Primero las modificadas más recientemente",
+    "fa": "آخرین تغییرها در ابتدا",
+    "ar": "الأحدث تعديلًا أولًا"
+  },
   "libraryCare.libraryCareSearchReceipts": {
     "en": "Search recent posts",
     "es": "Buscar en publicaciones recientes",

@@ -25,6 +25,14 @@ class _DriveControlsState extends State<_DriveControls> {
   Uri? _authorization;
   List<DriveFile>? _files;
   DriveFile? _selected;
+  final _previews = <DriveFile, BackupReport>{};
+  ModalRoute<dynamic>? _reviewDialog;
+  SecurityController? _owner;
+  Object? _reading;
+  int? _session;
+  int _scope = 0;
+  bool _private = false;
+  CloudIssue? _listIssue;
   bool _reviewing = false;
   Timer? _timer;
   String? _transfer;
@@ -35,11 +43,47 @@ class _DriveControlsState extends State<_DriveControls> {
   int get _revision => widget.state.revision;
   CloudDrive get _drive => widget.state.drive;
 
+  void _forgetCopies() {
+    _scope++;
+    _files = null;
+    _selected = null;
+    _previews.clear();
+    _listIssue = null;
+    _timer?.cancel();
+    _transfer = null;
+    _progress = null;
+    _cancelling = false;
+    final dialog = _reviewDialog;
+    _reviewDialog = null;
+    if (dialog != null) {
+      scheduleMicrotask(() {
+        if (dialog.isActive) dialog.navigator?.removeRoute(dialog);
+      });
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final owner = SecurityScope.maybeOf(context);
+    final reading = ReadingScope.maybeOf(context);
+    final hidden = owner?.sealed == true || owner?.session.adultLocked == true ||
+        reading?.incognito == true;
+    if (!identical(owner, _owner) || !identical(reading, _reading) ||
+        _session != owner?.coverSession || _private != hidden) {
+      _forgetCopies();
+    }
+    _owner = owner;
+    _session = owner?.coverSession;
+    _reading = reading;
+    _private = hidden;
+  }
+
   @override
   void didUpdateWidget(_DriveControls oldWidget) {
     super.didUpdateWidget(oldWidget);
     final before = oldWidget.state.drive;
-    final changedAccount = oldWidget.store != widget.store ||
+    final changedAccount = !identical(oldWidget.store, widget.store) ||
         before.accountLabel != _drive.accountLabel;
     final changedClient = before.clientId != _drive.clientId;
     if (changedAccount ||
@@ -50,13 +94,18 @@ class _DriveControlsState extends State<_DriveControls> {
     if (!_drive.pending || changedAccount) _authorization = null;
     if (!_drive.hasAccessToken || changedAccount || changedClient ||
         oldWidget.state.revision != _revision) {
-      _files = null;
-      _selected = null;
+      _forgetCopies();
     }
   }
 
-  bool _current(CloudSyncStore store, int revision) =>
-      mounted && widget.store == store && _revision == revision &&
+  bool _current(CloudSyncStore store, int revision, int scope) =>
+      mounted && scope == _scope && !_private &&
+      identical(widget.store, store) && _revision == revision &&
+      identical(_owner, SecurityScope.maybeOf(context)) &&
+      _owner?.sealed != true && _owner?.session.adultLocked != true &&
+      _session == _owner?.coverSession &&
+      identical(_reading, ReadingScope.maybeOf(context)) &&
+      ReadingScope.maybeOf(context)?.incognito != true &&
       ModalRoute.isCurrentOf(context) == true;
 
   bool _sameDrive(CloudSyncState latest) =>
@@ -67,12 +116,12 @@ class _DriveControlsState extends State<_DriveControls> {
 
   @override
   void dispose() {
-    _client.dispose();
-    _timer?.cancel();
     final id = _transfer;
     if (id != null && !_cancelling) {
       unawaited(widget.store.cancel(id).catchError((Object _) {}));
     }
+    _forgetCopies();
+    _client.dispose();
     super.dispose();
   }
 
@@ -187,15 +236,26 @@ class _DriveControlsState extends State<_DriveControls> {
     }
   }
 
+  void _listed(List<DriveFile> files) {
+    _files = List<DriveFile>.unmodifiable(files);
+    if (!files.contains(_selected)) _selected = null;
+    _previews.removeWhere((file, _) => !files.contains(file));
+    _listIssue = null;
+  }
+
   Future<void> _list() => widget.submit(() async {
     final revision = _revision;
     final store = widget.store;
-    final files = await store.listBackups();
-    if (_current(store, revision)) {
-      setState(() {
-        _files = files;
-        _selected = null;
-      });
+    final scope = _scope;
+    if (!_current(store, revision, scope) || _reviewing) return null;
+    try {
+      final files = await store.listBackups();
+      if (_current(store, revision, scope)) setState(() => _listed(files));
+    } on CloudException catch (error) {
+      if (!_current(store, revision, scope)) return null;
+      if (error.issue != CloudIssue.network && error.issue != CloudIssue.remote &&
+          error.issue != CloudIssue.busy) rethrow;
+      setState(() => _listIssue = error.issue);
     }
     return null;
   });
@@ -203,9 +263,11 @@ class _DriveControlsState extends State<_DriveControls> {
   String _copyLabel(DriveFile file, int index, int count) {
     final s = context.l10n;
     return [
+      s.providersDrive,
       if (_drive.accountLabel.isNotEmpty) '\u2068${_drive.accountLabel}\u2069',
       '\u2066${s.formatNumber(index + 1)} / ${s.formatNumber(count)}\u2069',
       '\u2068${file.name}\u2069',
+      s.backupDriveId('\u2066${file.id}\u2069'),
     ].join('\n');
   }
 
@@ -214,6 +276,8 @@ class _DriveControlsState extends State<_DriveControls> {
     final file = listed[index];
     final revision = _revision;
     final store = widget.store;
+    final scope = _scope;
+    if (!_current(store, revision, scope) || !delete && !widget.hasLibrary) return;
     final s = context.l10n;
     setState(() {
       _selected = file;
@@ -224,10 +288,18 @@ class _DriveControlsState extends State<_DriveControls> {
       final confirmed = await _confirm(
         context,
         delete ? s.backupDeleteDrive : s.cloudBackups,
-        delete ? s.cloudDeleteBackup(label) : label,
+        delete
+            ? [
+                s.cloudDeleteBackup(label),
+                if (listed.length == 1) s.libraryCareDriveOnlyCopy,
+                s.libraryCareDriveSafety,
+              ].join('\n\n')
+            : label,
         delete ? s.delete : s.backupPreview,
+        onRoute: (route) => _watch(route, scope),
       );
-      bool current() => _current(store, revision) &&
+      _reviewDialog = null;
+      bool current() => _current(store, revision, scope) &&
           identical(listed, _files) && _selected == file;
       if (!confirmed || !current() || widget.busy) return;
       await widget.submit(() async {
@@ -236,20 +308,15 @@ class _DriveControlsState extends State<_DriveControls> {
         final latest = await store.load();
         if (!current()) return null;
         if (!_sameDrive(latest)) {
-          setState(() {
-            _files = null;
-            _selected = null;
-          });
+          setState(_forgetCopies);
           notify(context, context.l10n.cloudStale);
           return latest;
         }
         final refreshed = await store.listBackups();
         if (!current()) return null;
-        if (!refreshed.contains(file)) {
-          setState(() {
-            _files = refreshed;
-            _selected = null;
-          });
+        if (!refreshed.contains(file) ||
+            delete && listed.length > 1 && refreshed.length == 1) {
+          setState(() => _listed(refreshed));
           notify(context, context.l10n.cloudStale);
           return null;
         }
@@ -259,31 +326,40 @@ class _DriveControlsState extends State<_DriveControls> {
         }
         await store.deleteBackup(file);
         if (current()) {
-          setState(() {
-            _files = refreshed.where((f) => f.id != file.id).toList();
-            _selected = null;
-          });
+          setState(() => _listed(refreshed.where((f) => f.id != file.id).toList()));
         }
         return null;
       });
     } finally {
+      _reviewDialog = null;
       if (mounted) setState(() => _reviewing = false);
+    }
+  }
+
+  void _watch(ModalRoute<dynamic> route, int scope) {
+    if (!mounted || scope != _scope || _private) {
+      scheduleMicrotask(() {
+        if (route.isActive) route.navigator?.removeRoute(route);
+      });
+    } else {
+      _reviewDialog = route;
     }
   }
 
   // Only request another sample after the previous one has completed.
   // A missed progress sample never changes the outcome of a transfer.
   void _poll(String id) {
+    final scope = _scope;
     _timer = Timer(const Duration(milliseconds: 400), () async {
       try {
         final value = await widget.store.progress(id);
-        if (mounted && id == _transfer && value != null) {
+        if (mounted && scope == _scope && id == _transfer && value != null) {
           setState(() => _progress = value);
         }
       } catch (_) {
         // The upload or preview RPC reports the authoritative failure.
       } finally {
-        if (mounted && id == _transfer) _poll(id);
+        if (mounted && scope == _scope && id == _transfer) _poll(id);
       }
     });
   }
@@ -335,26 +411,29 @@ class _DriveControlsState extends State<_DriveControls> {
     final s = context.l10n;
     final revision = _revision;
     final store = widget.store;
-    if (!await _confirm(
-          context,
-          s.cloudUploadBackup,
-          [
-            if (_drive.accountLabel.isNotEmpty) _drive.accountLabel,
-            s.cloudUploadConsent,
-          ].join('\n\n'),
-          s.cloudUpload,
-        ) ||
-        !_current(store, revision)) {
-      return;
-    }
-    setState(() => _selected = null);
+    final scope = _scope;
+    if (!_current(store, revision, scope) || widget.busy || _reviewing) return;
+    final approved = await _confirm(
+      context,
+      s.cloudUploadBackup,
+      [
+        s.providersDrive,
+        if (_drive.accountLabel.isNotEmpty) _drive.accountLabel,
+        s.cloudUploadConsent,
+      ].join('\n\n'),
+      s.cloudUpload,
+      onRoute: (route) => _watch(route, scope),
+    );
+    _reviewDialog = null;
+    if (!approved || !_current(store, revision, scope) || widget.busy) return;
     await widget.submit(() => _runTransfer((id) async {
       final file = await store.upload(id);
-      if (!_current(store, revision)) return null;
+      if (!_current(store, revision, scope)) return null;
       if (_files case final listed?) {
-        setState(
-          () => _files = [file, ...listed.where((f) => f.id != file.id)],
-        );
+        setState(() {
+          _listed([file, ...listed.where((f) => f.id != file.id)]);
+          _selected = file;
+        });
       }
       notify(context, context.l10n.cloudUploaded(file.name));
       return null;
@@ -364,6 +443,7 @@ class _DriveControlsState extends State<_DriveControls> {
   Future<CloudSyncState?> _restore(DriveFile file, bool Function() current) =>
       _runTransfer((id) async {
     final store = widget.store;
+    final scope = _scope;
     final result = await store.restore(file, id, (report) async {
       if (!current() || _cancelling || id != _transfer) {
         return false;
@@ -373,8 +453,20 @@ class _DriveControlsState extends State<_DriveControls> {
         context,
         report,
         fromDrive: true,
+        onRoute: (route) => _watch(route, scope),
       );
-      if (!approved || !current() || !widget.hasLibrary) return false;
+      _reviewDialog = null;
+      if (!current() || !widget.hasLibrary) return false;
+      if (!approved) {
+        // Keep only the two most recent reports for local comparison. The
+        // store discards the preview token and every restore needs new review.
+        setState(() {
+          _previews.remove(file);
+          _previews[file] = report;
+          if (_previews.length > 2) _previews.remove(_previews.keys.first);
+        });
+        return false;
+      }
       final latest = await store.load();
       if (!current() || !widget.hasLibrary) return false;
       if (!_sameDrive(latest)) {
@@ -382,13 +474,14 @@ class _DriveControlsState extends State<_DriveControls> {
       }
       return true;
     });
-    if (result == null || !mounted) return null;
+    if (result == null || !mounted || !current()) return null;
+    _previews.clear();
     notify(
       context,
       backupRestoreMessage(context, result, driveFile: file.name),
     );
     widget.onChanged?.call();
-    return widget.store.load();
+    return store.load();
   });
 
   Widget _transferStatus() {
@@ -452,6 +545,12 @@ class _DriveControlsState extends State<_DriveControls> {
                 ],
               ),
               MetadataLabel(file.name, maxLines: selected ? 6 : 2),
+              Text(
+                s.backupDriveId('\u2066${file.id}\u2069'),
+                maxLines: selected ? null : 1,
+                overflow: selected ? null : TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall,
+              ),
               _Actions([
                 if (widget.hasLibrary)
                   TextButton(
@@ -490,7 +589,7 @@ class _DriveControlsState extends State<_DriveControls> {
             ? s.cloudDriveHint
             : s.cloudTokenHint,
       ),
-      if (_drive.accountLabel.isNotEmpty) MetadataLabel(_drive.accountLabel),
+      if (!_private && _drive.accountLabel.isNotEmpty) MetadataLabel(_drive.accountLabel),
       const SizedBox(height: Space.sm),
       TextField(
         key: const ValueKey('google-client-id'),
@@ -568,7 +667,9 @@ class _DriveControlsState extends State<_DriveControls> {
             label: Text(s.cloudTracker),
           ),
       ]),
-      if (_drive.hasAccessToken) ...[
+      if (_drive.hasAccessToken && _private)
+        Text(s.libraryCareDrivePrivate)
+      else if (_drive.hasAccessToken && !_drive.pending) ...[
         const Divider(height: Space.xl),
         Text(s.cloudBackups, style: Theme.of(context).textTheme.labelLarge),
         _Actions([
@@ -586,20 +687,37 @@ class _DriveControlsState extends State<_DriveControls> {
             label: Text(s.cloudList),
           ),
         ]),
-        if (_reviewing && files != null && selected != null)
+        if (files != null && selected != null && (_transfer == null || _reviewing))
           Semantics(
             liveRegion: true,
-            child: Text(_copyLabel(selected, files.indexOf(selected), files.length)),
+            child: Text([
+              s.selected,
+              _copyLabel(selected, files.indexOf(selected), files.length),
+            ].join('\n')),
           ),
         if (_transfer != null) ...[
           if (!_reviewing) Text(s.cloudUploadBackup),
           _transferStatus(),
         ],
+        if (_listIssue case final issue?)
+          Semantics(
+            liveRegion: true,
+            child: Text(_message(s, issue), style: TextStyle(
+              color: Theme.of(context).colorScheme.error,
+            )),
+          ),
         if (files != null)
           if (files.isEmpty)
             Text(s.cloudNoBackups)
           else
-            _Rows(count: files.length, row: (index) => _file(files, index)),
+            _RemoteBackupPicker(
+              key: ValueKey(_scope),
+              files: files,
+              previews: _previews,
+              selected: selected,
+              busy: busy,
+              row: (index) => _file(files, index),
+            ),
       ],
     ], icon: Icons.cloud_outlined);
   }

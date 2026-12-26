@@ -34,6 +34,50 @@ class _WebDavControlsState extends State<WebDavControls> {
   bool _busy = false;
   String? _destination;
   bool _upload = false;
+  WebDavIssue? _failure;
+  bool _checked = false;
+  bool _uncertain = false;
+  VoidCallback? _expire;
+  Object? _owner;
+  Object? _reading;
+  int? _session;
+  bool _restricted = false;
+
+  void _invalidate() {
+    _expire?.call();
+    _destination = null;
+    _failure = null;
+    _uncertain = false;
+    _checked = false;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final security = SecurityScope.maybeOf(context);
+    final reading = ReadingScope.maybeOf(context);
+    final restricted = security?.sealed == true || reading?.incognito == true;
+    if (!identical(_owner, security) || !identical(_reading, reading) ||
+        _session != security?.coverSession || _restricted != restricted) {
+      _invalidate();
+    }
+    _owner = security;
+    _reading = reading;
+    _session = security?.coverSession;
+    _restricted = restricted;
+  }
+
+  @override
+  void didUpdateWidget(WebDavControls oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.store, oldWidget.store)) _invalidate();
+  }
+
+  @override
+  void dispose() {
+    _expire?.call();
+    super.dispose();
+  }
 
   String _issue(AppStrings strings, Object issue) => switch (issue) {
     WebDavIssue.invalid => strings.davInvalid,
@@ -44,12 +88,19 @@ class _WebDavControlsState extends State<WebDavControls> {
   };
 
   Future<void> _start(bool upload) async {
-    if (_busy || widget.backupBusy) return;
+    if (_busy || widget.backupBusy || _restricted ||
+        ModalRoute.isCurrentOf(context) != true ||
+        (upload && _uncertain && !_checked)) return;
+    final store = widget.store;
     final run = widget.runExclusive;
     if (run == null) {
       await _transfer(upload);
     } else {
-      await run(() => _transfer(upload));
+      await run(() async {
+        if (mounted && !_busy && !_restricted && identical(widget.store, store)) {
+          await _transfer(upload);
+        }
+      });
     }
   }
 
@@ -61,29 +112,29 @@ class _WebDavControlsState extends State<WebDavControls> {
     final session = security?.coverSession;
     final reading = ReadingScope.maybeOf(context);
     var invalidated = false;
-    ModalRoute<dynamic>? preview;
+    ModalRoute<dynamic>? activeDialog;
     bool restricted() =>
         security?.sealed == true ||
         security?.coverSession != session ||
         reading?.incognito == true;
-    bool current() =>
+    bool valid() =>
         mounted &&
         !invalidated &&
         !restricted() &&
-        page?.isCurrent == true &&
-        widget.store == store &&
-        SecurityScope.maybeOf(context) == security &&
-        ReadingScope.maybeOf(context) == reading;
+        page?.isActive == true &&
+        identical(widget.store, store) &&
+        identical(SecurityScope.maybeOf(context), security) &&
+        identical(ReadingScope.maybeOf(context), reading);
+    bool current() => valid() && page?.isCurrent == true;
     if (!current()) {
       if (reading?.incognito == true) notify(context, s.backupPrivate);
       return;
     }
     void invalidate() {
-      if (!invalidated && !restricted()) return;
       invalidated = true;
-      final dialog = preview;
+      final dialog = activeDialog;
       scheduleMicrotask(() {
-        if (mounted && _destination != null) {
+        if (mounted && identical(_expire, invalidate) && _destination != null) {
           setState(() => _destination = null);
         }
         if (dialog != null && dialog.isActive) {
@@ -92,11 +143,18 @@ class _WebDavControlsState extends State<WebDavControls> {
       });
     }
 
-    security?.addListener(invalidate);
-    reading?.addListener(invalidate);
+    void observe() {
+      if (restricted()) invalidate();
+    }
+    void track(ModalRoute<dynamic> route) {
+      activeDialog = route;
+      if (invalidated) invalidate();
+    }
+    _expire = invalidate;
+    security?.addListener(observe);
+    reading?.addListener(observe);
     setState(() {
       _busy = true;
-      _upload = upload;
     });
     final action = upload ? s.davUpload : s.davPreview;
     try {
@@ -104,7 +162,7 @@ class _WebDavControlsState extends State<WebDavControls> {
       final input = await showInputPrompt(
         context,
         title: action,
-        hint: s.davHelp,
+        hint: [s.davTitle, s.davHelp].join('\n\n'),
         fields: [
           PromptField(
             'dav-address',
@@ -114,27 +172,37 @@ class _WebDavControlsState extends State<WebDavControls> {
         ],
         action: s.continueAction,
         submit: (values) async {
+          if (!valid()) throw WebDavIssue.expired;
           url = await store.destination(values.single.trim(), upload: upload);
         },
         errorText: _issue,
       );
-      if (!mounted || input == null || !current()) return;
-      final credentials = await showInputPrompt(
-        context,
-        title: action,
-        hint: [url, upload ? s.davShare : s.davFetch, s.davAuth].join('\n\n'),
-        fields: [
-          PromptField('dav-user', s.davUser),
-          PromptField('dav-password', s.davPassword, secret: true),
-        ],
-        action: action,
+      if (input == null) return;
+      input.clear();
+      if (!current()) return;
+      final credentials = await showDialog<List<String>>(
+        context: context,
+        builder: (ctx) {
+          track(ModalRoute.of(ctx)!);
+          if (!valid()) return const SizedBox.shrink();
+          return _DavApproval(url: url, upload: upload);
+        },
       );
+      activeDialog = null;
       if (credentials == null) return;
       if (!current()) {
         credentials.clear();
         return;
       }
-      setState(() => _destination = url);
+      setState(() {
+        _upload = upload;
+        _destination = url;
+        _failure = null;
+        if (upload) {
+          _uncertain = false;
+          _checked = false;
+        }
+      });
       final onChanged = widget.onChanged;
       final transfer = Future<void>.sync(() => store.transfer(
         url: url,
@@ -147,12 +215,9 @@ class _WebDavControlsState extends State<WebDavControls> {
           final approved = await showBackupPreview(
             context,
             report,
-            onRoute: (route) {
-              preview = route;
-              if (invalidated) invalidate();
-            },
+            onRoute: track,
           );
-          preview = null;
+          activeDialog = null;
           return approved && current() && _destination == url;
         },
         restored: () {
@@ -167,24 +232,42 @@ class _WebDavControlsState extends State<WebDavControls> {
       if (!mounted || !upload || !current()) return;
       await showDialog<void>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(ctx.l10n.backupSaved),
-          scrollable: true,
-          content: SelectableText(url, textDirection: TextDirection.ltr),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(ctx.l10n.close),
+        builder: (ctx) {
+          track(ModalRoute.of(ctx)!);
+          if (!valid()) return const SizedBox.shrink();
+          return AlertDialog(
+            title: Text(ctx.l10n.backupSaved),
+            scrollable: true,
+            content: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(ctx.l10n.davFile),
+                SelectableText(url, textDirection: TextDirection.ltr),
+              ],
             ),
-          ],
-        ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(ctx.l10n.close),
+              ),
+            ],
+          );
+        },
       );
     } on WebDavIssue catch (issue) {
       if (!mounted || !current()) return;
-      notify(context, _issue(context.l10n, issue));
+      setState(() {
+        if (issue == WebDavIssue.uncertain) {
+          _uncertain = true;
+          _checked = false;
+        } else {
+          _failure = issue;
+        }
+      });
     } finally {
-      security?.removeListener(invalidate);
-      reading?.removeListener(invalidate);
+      _expire = null;
+      security?.removeListener(observe);
+      reading?.removeListener(observe);
       if (mounted) {
         setState(() {
           _busy = false;
@@ -200,13 +283,43 @@ class _WebDavControlsState extends State<WebDavControls> {
     if (kIsWeb) {
       return ListTile(title: Text(s.davTitle), subtitle: Text(s.davNative));
     }
+    if (_restricted) {
+      return ListTile(
+        title: Text(s.davTitle),
+        subtitle: ReadingScope.maybeOf(context)?.incognito == true
+            ? Text(s.backupPrivate)
+            : null,
+        enabled: false,
+      );
+    }
+    final busy = _busy || widget.backupBusy;
+    final canUpload = !busy && (!_uncertain || _checked);
     return ExpansionTile(
       tilePadding: EdgeInsets.zero,
       title: Text(s.davTitle),
       children: [
         Text(s.davHelp),
+        if (_uncertain) ...[
+          const SizedBox(height: Space.md),
+          Semantics(liveRegion: true, child: Text(s.davUncertain)),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: Text(s.libraryCareDavChecked),
+            value: _checked,
+            onChanged: busy ? null : (v) => setState(() => _checked = v == true),
+          ),
+        ],
+        if (_failure case final failure?) ...[
+          const SizedBox(height: Space.md),
+          Semantics(
+            liveRegion: true,
+            child: Text(_issue(s, failure)),
+          ),
+        ],
         if (_destination case final url?) ...[
           const SizedBox(height: Space.md),
+          Text(_upload ? s.davUpload : s.davPreview),
           LinearProgressIndicator(
             semanticsLabel: _upload ? s.davUpload : s.davPreview,
           ),
@@ -217,13 +330,96 @@ class _WebDavControlsState extends State<WebDavControls> {
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.cloud_upload_outlined),
           title: Text(s.davUpload),
-          onTap: _busy || widget.backupBusy ? null : () => _start(true),
+          subtitle: Text((_upload && _failure != null) || _uncertain
+              ? s.libraryCareDavRestart
+              : s.davFolder),
+          onTap: canUpload ? () => _start(true) : null,
         ),
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.cloud_download_outlined),
           title: Text(s.davPreview),
-          onTap: _busy || widget.backupBusy ? null : () => _start(false),
+          subtitle: Text(!_upload && _failure != null
+              ? s.libraryCareDavRestart
+              : s.davFile),
+          onTap: busy ? null : () => _start(false),
+        ),
+      ],
+    );
+  }
+}
+
+/// This route can be dismissed independently of the underlying settings
+/// page when its session expires. Credentials never become page state.
+class _DavApproval extends StatefulWidget {
+  const _DavApproval({required this.url, required this.upload});
+
+  final String url;
+  final bool upload;
+
+  @override
+  State<_DavApproval> createState() => _DavApprovalState();
+}
+
+class _DavApprovalState extends State<_DavApproval> {
+  final _user = TextEditingController();
+  final _password = TextEditingController();
+
+  @override
+  void dispose() {
+    _user.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final action = widget.upload ? s.davUpload : s.davPreview;
+    return AlertDialog(
+      scrollable: true,
+      title: Text(s.davTitle),
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(s.davFile, style: Theme.of(context).textTheme.labelLarge),
+          Text(widget.url, textDirection: TextDirection.ltr),
+          const SizedBox(height: Space.md),
+          Text(widget.upload ? s.davShare : s.davFetch),
+          const SizedBox(height: Space.sm),
+          Text(s.davAuth),
+          for (final secret in [false, true])
+            Padding(
+              padding: const EdgeInsets.only(top: Space.md),
+              child: TextFormField(
+                key: ValueKey(secret ? 'dav-password' : 'dav-user'),
+                controller: secret ? _password : _user,
+                obscureText: secret,
+                autocorrect: false,
+                enableSuggestions: false,
+                enableIMEPersonalizedLearning: false,
+                autofillHints: null,
+                textDirection: secret ? TextDirection.ltr : null,
+                textInputAction: secret ? TextInputAction.done : TextInputAction.next,
+                decoration: InputDecoration(labelText: secret ? s.davPassword : s.davUser),
+              ),
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(s.cancel),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (ModalRoute.isCurrentOf(context) != true) return;
+            final values = [_user.text, _password.text];
+            _user.clear();
+            _password.clear();
+            Navigator.pop(context, values);
+          },
+          child: Text(action),
         ),
       ],
     );
