@@ -605,6 +605,12 @@
     "fa": "پخش از ابتدا",
     "ar": "التشغيل من البداية"
   },
+  "listeningFlow.pauseLineFollow": {
+    "en": "Pause transcript following",
+    "es": "Pausar el seguimiento de la transcripción",
+    "fa": "توقف موقت دنبال کردن خودکار متن",
+    "ar": "إيقاف التتبّع التلقائي للنص مؤقتًا"
+  },
   "listeningFlow.returnToSpeech": {
     "en": "Return to spoken text",
     "es": "Volver al texto en lectura",

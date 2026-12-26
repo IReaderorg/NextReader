@@ -31,6 +31,7 @@ class VideoTimelineSheet extends StatefulWidget {
     required this.seekable,
     this.initialPositionMs,
     this.readPosition,
+    this.allowTranscriptFollow = true,
   });
 
   final SubtitleControls captions;
@@ -38,6 +39,7 @@ class VideoTimelineSheet extends StatefulWidget {
   final bool seekable;
   final int? initialPositionMs;
   final Future<int> Function()? readPosition;
+  final bool allowTranscriptFollow;
 
   @override
   State<VideoTimelineSheet> createState() => _VideoTimelineSheetState();
@@ -57,8 +59,11 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
   ({int before, int applied})? _undoTiming;
   int _request = 0;
   late List<SubtitleCue> _rows;
-  late bool _timed;
-  int? _sample;
+  bool _timed = false;
+  final _sample = ValueNotifier<int?>(null);
+  Timer? _nextSample;
+  Future<int>? _reading;
+  bool _providerTimed = false;
   int? _markerPosition;
   int _pivot = 0;
   Key _viewKey = UniqueKey();
@@ -73,7 +78,13 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
   SubtitleControls get _captions => widget.captions;
   int? get _current => _timed
       ? _captions.focused.value.clamp(0, _rows.length - 1)
-      : _sample;
+      : _sample.value;
+  bool get _canFollowProvider =>
+      !_timed && _providerTimed && widget.allowTranscriptFollow && widget.readPosition != null;
+  bool get _visible => mounted && !_retired &&
+      _security?.sealed != true && _security?.coverSession == _session &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+      ModalRoute.isCurrentOf(context) != false;
 
   @override
   void initState() {
@@ -84,12 +95,10 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed && _timed && !_markers && _sampling) {
-      setState(() {
-        _request++;
-        _sampling = false;
-      });
-    }
+    if (state == AppLifecycleState.resumed) return;
+    final busy = _sampling;
+    _cancelSample();
+    if (busy) setState(() {});
   }
 
   void _bind() {
@@ -110,10 +119,9 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
     final wasAllowed = _copyAllowed;
     _copyAllowed = security?.sealed == false &&
         ReadingScope.maybeOf(context)?.incognito == false;
-    if (_timed && !_markers && _sampling &&
-        (wasAllowed != _copyAllowed || ModalRoute.isCurrentOf(context) == false)) {
-      _request++;
-      _sampling = false;
+    if (ModalRoute.isCurrentOf(context) == false ||
+        _boundSecurity && wasAllowed != _copyAllowed) {
+      _cancelSample();
     }
     if (!_boundSecurity) {
       _security = security;
@@ -134,7 +142,9 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
       _unbind(oldWidget.captions);
       _bind();
     } else if (!_timed && (!identical(_rows, widget.timeline.transcript) ||
-        oldWidget.initialPositionMs != widget.initialPositionMs)) {
+        oldWidget.initialPositionMs != widget.initialPositionMs ||
+        oldWidget.readPosition != widget.readPosition ||
+        oldWidget.allowTranscriptFollow != widget.allowTranscriptFollow)) {
       _reset();
     } else if (_rows.isNotEmpty && widget.timeline.markers.isEmpty) {
       _markers = false;
@@ -152,6 +162,8 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
 
   @override
   void dispose() {
+    _nextSample?.cancel();
+    _sample.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _unbind(_captions);
     _find?.dispose();
@@ -207,14 +219,20 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
     _markers = _rows.isEmpty;
     _markerPosition = widget.initialPositionMs;
     if (_markers && _markerPosition == null) _scheduleMarkerSample();
-    _sample = null;
-    final position = widget.initialPositionMs;
-    if (!_timed && position != null && _rows.isNotEmpty) {
-      // A transcript without a decoder track has only the opening sample.
-      // Find its last started line without building earlier rows.
-      _sample = _lineAt(position);
+    _providerTimed = !_timed && widget.allowTranscriptFollow &&
+        widget.readPosition != null && _rows.length > 1 &&
+        _rows.first.startMs >= 0 && _rows.last.startMs > _rows.first.startMs;
+    for (var i = 0; _providerTimed && i < _rows.length; i++) {
+      final cue = _rows[i];
+      _providerTimed = cue.endMs > cue.startMs &&
+          (i == 0 || cue.startMs >= _rows[i - 1].startMs);
     }
-    _anchor();
+    final position = widget.initialPositionMs;
+    _sample.value = !_timed && position != null && position >= 0 && _rows.isNotEmpty
+        ? _lineAt(position) : null;
+    // Opening the sheet takes a snapshot. Only an explicit tap starts reads.
+    _paused.value = !_timed;
+    _center(_current ?? 0);
   }
 
   void _anchor() {
@@ -232,9 +250,8 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
     if (_retired || _markers || _rows.isEmpty) return;
     if (_find == null) {
       setState(() {
-        _request++;
-        _sampling = false;
-        _resumeFollow = !_paused.value;
+        _resumeFollow = _timed && !_paused.value;
+        _cancelSample();
         _paused.value = true;
         _line = null;
         _find = _TranscriptSearch(
@@ -256,9 +273,16 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
     _field.requestFocus();
   }
 
-  void _stopSearch() {
+  void _cancelSample() {
+    _nextSample?.cancel();
+    _nextSample = null;
     _request++;
     _sampling = false;
+    if (!_timed) _paused.value = true;
+  }
+
+  void _stopSearch() {
+    _cancelSample();
     _find?.dispose();
     _find = null;
     if (_field.hasFocus) _field.unfocus();
@@ -270,21 +294,76 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
     if (_resumeFollow) _anchor();
   });
 
-  Future<void> _jumpToCurrent() async {
-    if (_retired || _sampling || _rows.isEmpty) return;
-    _find?.pause();
+  // Marker refresh, follow and cue alignment share a decoder channel.
+  Future<void> _waitForPosition() async {
+    final pending = _reading;
+    if (pending == null) return;
+    try {
+      await pending;
+    } catch (_) {
+      // Its owner handles the failure.
+    }
+  }
+
+  Future<int?> _readPosition(int request) async {
+    if (_reading != null) await _waitForPosition();
+    if (request != _request || !_visible) return null;
     final read = widget.readPosition;
-    if (!_timed && read != null) {
-      // The decoder has no live cue events for a transcript-only chapter.
-      // Sample it once on request, never each frame or with each keypress.
+    if (read == null) return null;
+    final result = _reading = read();
+    try {
+      final position = await result;
+      if (request != _request || !_visible) return null;
+      if (position < 0 || position > 0xffffffff) throw const FormatException();
+      return position;
+    } finally {
+      if (identical(_reading, result)) _reading = null;
+    }
+  }
+
+  void _scheduleFollow(int last, {bool stationary = false}) {
+    final request = _request;
+    bool current() => request == _request && _visible && _canFollowProvider &&
+        !_markers && !_paused.value && _find == null;
+    if (!current()) return;
+    _nextSample = Timer(const Duration(seconds: 1), () async {
+      if (!current()) return;
+      try {
+        final position = await _readPosition(request);
+        if (position == null || !current()) return;
+        // There is no playing flag on the position port. Stop sampling a
+        // stationary decoder, including paused and completed playback.
+        if (position == last && stationary) {
+          _cancelSample();
+          return;
+        }
+        final index = _lineAt(position);
+        if (index != _sample.value) {
+          _sample.value = index;
+          _follow();
+        }
+        _scheduleFollow(position, stationary: position == last);
+      } catch (_) {
+        if (!current()) return;
+        _cancelSample();
+        notify(context, context.l10n.videoPositionUnavailable);
+      }
+    });
+  }
+
+  Future<void> _jumpToCurrent() async {
+    if (!_visible || _sampling || _markers || _rows.isEmpty) return;
+    _find?.pause();
+    int? start;
+    if (!_timed && widget.readPosition != null) {
       final request = ++_request;
       setState(() => _sampling = true);
       try {
-        final position = await read();
-        if (!mounted || request != _request || _retired) return;
-        _sample = _lineAt(position);
+        start = await _readPosition(request);
+        if (start == null || !mounted || request != _request || !_visible) return;
+        _sample.value = _lineAt(start);
       } catch (_) {
-        if (mounted && request == _request && !_retired) {
+        if (mounted && request == _request && _visible) {
           setState(() => _sampling = false);
           notify(context, context.l10n.videoPositionUnavailable);
         }
@@ -295,6 +374,7 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
       _stopSearch();
       _anchor();
     });
+    if (start != null && _canFollowProvider) _scheduleFollow(start);
   }
 
   void _pause() {
@@ -303,18 +383,22 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
       _resumeFollow = false;
       _find!.pause();
     }
+    if (!_timed && !_markers && _sampling) setState(_cancelSample);
     if (_paused.value || _current == null) return;
     _line = null;
+    if (!_timed) _cancelSample();
     _paused.value = true;
   }
 
   void _follow() {
     _line = null;
-    if (_retired || _queued || _paused.value || !_timed || _markers) return;
+    if (_retired || _queued || _paused.value || _markers ||
+        !_timed && !_canFollowProvider) return;
     _queued = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _queued = false;
-      if (!mounted || _retired || _paused.value || !_timed || _markers) return;
+      if (!mounted || _retired || _paused.value || _markers ||
+          !_timed && (!_canFollowProvider || !_visible)) return;
       final line = _line;
       final box = line != null && line.mounted ? line.findRenderObject() : null;
       if (box is! RenderBox || !box.attached || !box.hasSize) {
@@ -366,7 +450,11 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
     return PopScope<int>(
       canPop: find == null,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped && find != null) _closeSearch();
+        if (popped) {
+          _cancelSample();
+        } else if (find != null) {
+          _closeSearch();
+        }
       },
       child: CallbackShortcuts(
         bindings: {
@@ -449,21 +537,19 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
   }
 
   Future<void> _sampleMarker() async {
-    final read = widget.readPosition;
-    if (_retired || !_markers || _sampling || read == null ||
-        widget.timeline.markers.isEmpty || ModalRoute.isCurrentOf(context) == false) {
+    if (!_visible || !_markers || _sampling || widget.readPosition == null ||
+        widget.timeline.markers.isEmpty) {
       return;
     }
     final request = ++_request;
     setState(() => _sampling = true);
     try {
-      final position = await read();
-      if (mounted && !_retired && request == _request && _markers) {
+      final position = await _readPosition(request);
+      if (position != null && mounted && _visible && request == _request && _markers) {
         setState(() => _markerPosition = position);
       }
     } catch (_) {
-      if (mounted && !_retired && request == _request &&
-          ModalRoute.isCurrentOf(context) != false) {
+      if (mounted && _visible && request == _request) {
         notify(context, context.l10n.videoPositionUnavailable);
       }
     } finally {
@@ -483,8 +569,7 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
     onPressed: () {
       _field.unfocus();
       setState(() {
-        _request++;
-        _sampling = false;
+        _cancelSample();
         _markers = !_markers;
       });
       if (_markers) {
@@ -498,9 +583,10 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
   Widget _currentButton(AppStrings s) => ValueListenableBuilder<bool>(
     valueListenable: _paused,
     builder: (context, paused, _) {
-      final following = _timed && !paused;
+      final following = (_timed || _canFollowProvider) && !paused;
       return IconButton.filledTonal(
-        tooltip: following ? s.videoFollowCue : s.videoJumpToCue,
+        tooltip: following ? s.listeningPauseLineFollow
+            : _canFollowProvider ? s.videoFollowCue : s.videoJumpToCue,
         isSelected: following,
         selectedIcon: const Icon(Icons.gps_fixed_rounded),
         icon: const Icon(Icons.gps_not_fixed_rounded),
@@ -762,6 +848,10 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
     setState(() => _sampling = true);
     String Function(AppStrings)? message;
     try {
+      if (_reading != null && index != null) {
+        await _waitForPosition();
+        if (!mounted || request != _request || !available() || before != captions.delay) return;
+      }
       final delay = index == null ? undo!.before : await captions.alignmentDelay(index);
       if (!mounted || request != _request || !available() || before != captions.delay) return;
       if (delay == null) {
@@ -826,7 +916,8 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
             captions.focused,
             captions,
             captions.translationBatch,
-          ],
+          ] else
+            _sample,
           if (hit != null) hit,
         ]),
         builder: (context, _) {

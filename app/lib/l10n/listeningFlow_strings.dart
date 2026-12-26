@@ -350,6 +350,8 @@ extension ListeningFlowStrings on AppStrings {
   );
   String get listeningQueuePlayFromStart =>
       _text('listeningFlow.queuePlayFromStart', 'Play from beginning');
+  String get listeningPauseLineFollow =>
+      _text('listeningFlow.pauseLineFollow', 'Pause transcript following');
   String get listeningFlowReturnToSpeech =>
       _text('listeningFlow.returnToSpeech', 'Return to spoken text');
 }

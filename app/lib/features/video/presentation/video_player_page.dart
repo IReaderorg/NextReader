@@ -492,25 +492,44 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
   Future<void> _showTimeline() async {
     final lease = _lease;
     final timeline = _timeline;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    final private = _incognito;
+    // The sheet covers the player route while its decoder remains on stage.
+    bool current() => _active && !_switching && !_sharing && !_privacyBlocked &&
+        private == _incognito && identical(lease, _lease) && lease?.closing != true &&
+        identical(timeline.transcript, _timeline.transcript) &&
+        security?.sealed != true && security?.coverSession == session &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    Future<int> readPosition() async {
+      if (!current()) throw StateError('Inactive timeline');
+      final sample = await _controls.playbackWindow();
+      if (!current() || sample.durationMs == 0 && sample.positionMs == 0 ||
+          sample.durationMs > 0 && sample.positionMs > sample.durationMs) {
+        throw StateError('Unavailable playback position');
+      }
+      return sample.positionMs;
+    }
     int? initial;
     if (_captions.cues.isEmpty && timeline.transcript.isNotEmpty) {
       try {
-        initial = await _controls.positionMs();
+        initial = await readPosition();
       } catch (_) {
         // A missing decoder sample still leaves the transcript readable.
       }
     }
-    if (!mounted || !_foreground || !identical(lease, _lease)) return;
+    if (!mounted || !_foreground || !current()) return;
     final position = await _panel<int>(
       VideoTimelineSheet(
         captions: _captions,
         timeline: timeline,
         initialPositionMs: initial,
-        readPosition: _controls.positionMs,
+        readPosition: readPosition,
+        allowTranscriptFollow: lease != null && _edition?.live != true,
         seekable: _edition?.seekable ?? true,
       ),
     );
-    if (_foreground && identical(lease, _lease) &&
+    if (_foreground && current() &&
         _edition?.seekable != false && position != null) {
       await _controls.seekTo(position);
     }
