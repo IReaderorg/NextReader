@@ -229,10 +229,61 @@ class _ProfileFavorites extends StatefulWidget {
 }
 
 class _ProfileFavoritesState extends State<_ProfileFavorites> {
-  late Future<List<Book>> _books = _load();
+  static const _pageSize = 12;
   final _scroll = ScrollController(keepScrollOffset: false);
   final _edges = ValueNotifier((before: false, after: false));
+  Record? _privacy;
+  int _revision = 0;
+  List<int> _ids = const [];
+  List<Book> _books = const [];
+  List<String> _shareTitles = const [];
+  int _offset = 0;
   int? _opening;
+  bool _loading = false;
+  bool _failed = false;
+  bool _changed = false;
+
+  Record? _scope() {
+    final security = SecurityScope.maybeOf(context);
+    final reading = ReadingScope.maybeOf(context);
+    if (security?.sealed == true || reading?.incognito == true) return null;
+    return (security, security?.coverSession, reading);
+  }
+
+  bool _current(int revision) =>
+      mounted && _revision == revision && _privacy != null && _privacy == _scope();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scope = _scope();
+    if (_privacy != scope) {
+      _privacy = scope;
+      _reset();
+    }
+  }
+
+  @override
+  void didUpdateWidget(_ProfileFavorites oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.library, widget.library) ||
+        !identical(oldWidget.repository, widget.repository) ||
+        oldWidget.username != widget.username) {
+      _reset();
+    }
+  }
+
+  void _reset() {
+    _revision++;
+    _opening = null;
+    _ids = const [];
+    _books = const [];
+    _shareTitles = const [];
+    _offset = 0;
+    _loading = _privacy != null;
+    _failed = _changed = false;
+    if (_loading) unawaited(_load(_revision, 0, refresh: true));
+  }
 
   @override
   void dispose() {
@@ -264,163 +315,262 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
     }
   }
 
-  Future<List<Book>> _load() async {
-    final results = await widget.library.queryShelf(
-      ShelfView(filters: const {ShelfRule.favorites: true}),
-      limit: 12,
-    );
-    return results.items;
+  void _request(int revision, int offset, {bool refresh = false}) {
+    if (!_current(revision) || _loading || _opening != null ||
+        ModalRoute.isCurrentOf(context) != true) return;
+    setState(() {
+      _loading = true;
+      _failed = _changed = false;
+    });
+    unawaited(_load(++_revision, offset, refresh: refresh));
   }
 
-  Future<void> _open(LinkedLibrary library, int id) async {
+  Future<void> _load(int revision, int offset, {required bool refresh}) async {
+    final library = widget.library;
+    try {
+      var ids = _ids;
+      var titles = _shareTitles;
+      List<Book>? rows;
+      if (refresh) {
+        final results = await library.queryShelf(
+          ShelfView(filters: const {ShelfRule.favorites: true}),
+          limit: _pageSize,
+        );
+        if (!_current(revision)) return;
+        ids = results.ids.toSet().toList(growable: false);
+        if (offset >= ids.length) {
+          offset = ids.isEmpty ? 0 : (ids.length - 1) ~/ _pageSize * _pageSize;
+        }
+        // Only a new leading snapshot may change the Discord preview.
+        final first = results.items;
+        if (!_matches(ids.take(_pageSize).toList(), first)) {
+          _unavailable(changed: true);
+          return;
+        }
+        titles = [for (final book in first.take(5)) book.title];
+        if (offset == 0) rows = first;
+      }
+      final requested = ids.skip(offset).take(_pageSize).toList(growable: false);
+      final books = rows ?? await library.shelfPage(requested);
+      if (!_current(revision)) return;
+      if (!_matches(requested, books)) {
+        _unavailable(changed: true);
+        return;
+      }
+      setState(() {
+        _ids = ids;
+        _shareTitles = titles;
+        _books = books;
+        _offset = offset;
+        _loading = false;
+      });
+    } catch (_) {
+      if (_current(revision)) _unavailable(changed: false);
+    }
+  }
+
+  bool _matches(List<int> ids, List<Book> books) {
+    if (ids.length != books.length) return false;
+    for (var i = 0; i < books.length; i++) {
+      if (books[i].id != ids[i] || !books[i].favorite) return false;
+    }
+    return true;
+  }
+
+  void _unavailable({required bool changed}) {
+    setState(() {
+      _loading = false;
+      _failed = true;
+      _changed = changed;
+      _ids = const [];
+      _books = const [];
+      _shareTitles = const [];
+    });
+  }
+
+  Future<void> _open(LinkedLibrary library, int id, int revision) async {
     final settings = ReadingScope.maybeOf(context);
-    if (settings == null || settings.incognito || _opening != null) return;
-    final repository = widget.repository;
+    if (settings == null || !_current(revision) || _loading || _opening != null ||
+        ModalRoute.isCurrentOf(context) != true) return;
     setState(() => _opening = id);
+    var refresh = false;
     try {
       await openBookById(
         context,
         library: library,
         id: id,
-        current: () =>
-            mounted &&
-            identical(library, widget.library) &&
-            identical(repository, widget.repository) &&
-            identical(settings, ReadingScope.maybeOf(context)) &&
-            !settings.incognito &&
-            ModalRoute.isCurrentOf(context) == true,
+        current: () => _current(revision) && ModalRoute.isCurrentOf(context) == true,
         open: (book, current) async {
+          if (!book.favorite) {
+            refresh = current();
+            return;
+          }
           await Navigator.of(context).push<void>(
             MaterialPageRoute(
               builder: (_) =>
                   BookPage(book: book, library: library, settings: settings),
             ),
           );
-          if (current()) setState(() => _books = _load());
+          refresh = current();
         },
       );
     } finally {
-      if (mounted) setState(() => _opening = null);
+      if (_current(revision)) {
+        setState(() => _opening = null);
+        if (refresh) _request(revision, _offset, refresh: true);
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_privacy == null) return const SizedBox.shrink();
     final s = context.l10n;
     final library = widget.library;
     final canOpen = ReadingScope.maybeOf(context) != null;
-    return FutureBuilder<List<Book>>(
-      future: _books,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return ListTile(
-            title: Text(s.shelfLoadFailed),
-            trailing: TextButton(
-              onPressed: () => setState(() => _books = _load()),
-              child: Text(s.retry),
-            ),
-          );
-        }
-        final books = snapshot.data;
-        if (books == null) return LinearProgressIndicator(semanticsLabel: s.loading);
-        if (books.isEmpty) return const SizedBox.shrink();
-        final ready = _opening == null &&
-            snapshot.connectionState == ConnectionState.done;
-        final labels = MaterialLocalizations.of(context);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    final revision = _revision;
+    final ready = !_loading && _opening == null;
+    final labels = MaterialLocalizations.of(context);
+    final books = _books;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeader(s.profileLocalFavorites, icon: Icons.favorite_border),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            SectionHeader(s.profileLocalFavorites, icon: Icons.favorite_border),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (widget.repository case final DiscordSharing sharing)
-                  TextButton.icon(
-                  icon: const Icon(Icons.share_outlined),
-                  label: Text(s.discordActivityFavorites),
-                  onPressed: !ready ? null : () => shareDiscordActivity(
+            if (widget.repository case final DiscordSharing sharing
+                when _shareTitles.isNotEmpty)
+              TextButton.icon(
+                icon: const Icon(Icons.share_outlined),
+                label: Text(s.discordActivityFavorites),
+                onPressed: !ready ? null : () async {
+                  if (!_current(revision) || ModalRoute.isCurrentOf(context) != true) return;
+                  await shareDiscordActivity(
                     context,
                     sharing: sharing,
                     kind: 'favorites',
                     username: widget.username,
-                    titles: [for (final book in books.take(5)) book.title],
-                  ),
-                  ),
-                ValueListenableBuilder<({bool before, bool after})>(
-                  valueListenable: _edges,
-                  builder: (_, edges, _) => !edges.before && !edges.after
-                      ? const SizedBox.shrink()
-                      : Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              tooltip: labels.previousPageTooltip,
-                              onPressed: edges.before ? () => _move(-1) : null,
-                              icon: const Icon(Icons.chevron_left_rounded),
-                            ),
-                            IconButton(
-                              tooltip: labels.nextPageTooltip,
-                              onPressed: edges.after ? () => _move(1) : null,
-                              icon: const Icon(Icons.chevron_right_rounded),
-                            ),
-                          ],
-                        ),
-                ),
-              ],
-            ),
-            if (!ready) LinearProgressIndicator(semanticsLabel: s.loading),
-            NotificationListener<ScrollMetricsNotification>(
-              onNotification: (event) => _track(event.metrics),
-              child: NotificationListener<ScrollNotification>(
-                onNotification: (event) => _track(event.metrics),
-                child: SizedBox(
-                  height: 150 + MediaQuery.textScalerOf(context).scale(44),
-                  child: ListView.separated(
-                controller: _scroll,
-                scrollDirection: Axis.horizontal,
-                itemCount: books.length,
-                separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
-                itemBuilder: (_, index) {
-                  final book = books[index];
-                  return SizedBox(
-                    key: ValueKey(book.id),
-                    width: MediaQuery.textScalerOf(context).scale(100).clamp(100.0, 172.0).toDouble(),
-                    child: InkWell(
-                      onTap: ready && canOpen && library is LinkedLibrary
-                          ? () => _open(library, book.id)
-                          : null,
-                      child: Column(
+                    titles: _shareTitles,
+                  );
+                },
+              ),
+            if (books.isNotEmpty)
+              ValueListenableBuilder<({bool before, bool after})>(
+                valueListenable: _edges,
+                builder: (_, edges, _) => !edges.before && !edges.after
+                    ? const SizedBox.shrink()
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Expanded(
-                            child: Center(
-                              child: BookCover(
-                                book: book,
-                                library: library,
-                                width: 88,
-                              ),
-                            ),
+                          IconButton(
+                            tooltip: s.libraryCareEarlierFavorites,
+                            onPressed: ready && edges.before ? () => _move(-1) : null,
+                            icon: const Icon(Icons.chevron_left_rounded),
                           ),
-                          const SizedBox(height: Space.xs),
-                          Text(
-                            book.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.labelLarge,
+                          IconButton(
+                            tooltip: s.libraryCareLaterFavorites,
+                            onPressed: ready && edges.after ? () => _move(1) : null,
+                            icon: const Icon(Icons.chevron_right_rounded),
                           ),
                         ],
                       ),
-                    ),
-                  );
-                },
-                  ),
+              ),
+            IconButton(
+              tooltip: s.refresh,
+              onPressed: ready ? () => _request(revision, 0, refresh: true) : null,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+          ],
+        ),
+        if (!ready) LinearProgressIndicator(semanticsLabel: s.loading),
+        if (_failed)
+          Semantics(
+            liveRegion: true,
+            child: Text(_changed ? s.libraryCareFavoritesChanged : s.shelfLoadFailed),
+          )
+        else if (books.isEmpty && !_loading)
+          Text(s.libraryCareNoLocalFavorites)
+        else if (books.isNotEmpty)
+          NotificationListener<ScrollMetricsNotification>(
+            onNotification: (event) => _track(event.metrics),
+            child: NotificationListener<ScrollNotification>(
+              onNotification: (event) => _track(event.metrics),
+              child: SizedBox(
+                height: 150 + MediaQuery.textScalerOf(context).scale(44),
+                child: ListView.separated(
+                  key: ValueKey((_privacy, _ids, _offset)),
+                  controller: _scroll,
+                  scrollDirection: Axis.horizontal,
+                  itemCount: books.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
+                  itemBuilder: (_, index) {
+                    final book = books[index];
+                    return SizedBox(
+                      key: ValueKey(book.id),
+                      width: MediaQuery.textScalerOf(context).scale(100).clamp(100.0, 172.0).toDouble(),
+                      child: InkWell(
+                        onTap: ready && canOpen && library is LinkedLibrary
+                            ? () => _open(library, book.id, revision)
+                            : null,
+                        child: Column(
+                          children: [
+                            Expanded(
+                              child: Center(
+                                child: BookCover(
+                                  book: book,
+                                  library: library,
+                                  width: 88,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: Space.xs),
+                            Text(
+                              book.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.labelLarge,
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
-            const SizedBox(height: Space.lg),
-          ],
-        );
-      },
+          ),
+        if (_ids.length > _pageSize)
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              IconButton(
+                tooltip: labels.previousPageTooltip,
+                onPressed: ready && _offset > 0
+                    ? () => _request(revision, _offset - _pageSize)
+                    : null,
+                icon: const Icon(Icons.arrow_back_rounded),
+              ),
+              Semantics(
+                liveRegion: true,
+                child: Text(s.setupPosition(
+                  _offset ~/ _pageSize + 1,
+                  (_ids.length + _pageSize - 1) ~/ _pageSize,
+                )),
+              ),
+              IconButton(
+                tooltip: labels.nextPageTooltip,
+                onPressed: ready && _offset + books.length < _ids.length
+                    ? () => _request(revision, _offset + _pageSize)
+                    : null,
+                icon: const Icon(Icons.arrow_forward_rounded),
+              ),
+            ],
+          ),
+        const SizedBox(height: Space.lg),
+      ],
     );
   }
 }

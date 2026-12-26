@@ -1,4 +1,28 @@
 {
+  "libraryCare.libraryCareEarlierFavorites": {
+    "en": "Scroll to earlier favorites on this page",
+    "es": "Ver favoritos anteriores en esta página",
+    "fa": "نمایش علاقه‌مندی‌های قبلی این صفحه",
+    "ar": "عرض المفضلة السابقة في هذه الصفحة"
+  },
+  "libraryCare.libraryCareLaterFavorites": {
+    "en": "Scroll to later favorites on this page",
+    "es": "Ver favoritos siguientes en esta página",
+    "fa": "نمایش علاقه‌مندی‌های بعدی این صفحه",
+    "ar": "عرض المفضلة التالية في هذه الصفحة"
+  },
+  "libraryCare.libraryCareFavoritesChanged": {
+    "en": "Favorites changed. Refresh to see the current list.",
+    "es": "Los favoritos han cambiado. Actualiza para ver la lista actual.",
+    "fa": "علاقه‌مندی‌ها تغییر کرده‌اند. برای دیدن فهرست کنونی، آن را به‌روز کنید.",
+    "ar": "تغيّرت المفضلة. حدّث القائمة لرؤية التغييرات."
+  },
+  "libraryCare.libraryCareNoLocalFavorites": {
+    "en": "No favorite books on this device yet.",
+    "es": "Aún no hay libros favoritos en este dispositivo.",
+    "fa": "هنوز کتابی در علاقه‌مندی‌های این دستگاه نیست.",
+    "ar": "لا توجد كتب مفضلة على هذا الجهاز بعد."
+  },
   "libraryCare.libraryCareClearJobCount": {
     "en": "Clear queue records ({0})?",
     "es": "¿Borrar registros de la cola ({0})?",

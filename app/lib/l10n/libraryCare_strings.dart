@@ -1,6 +1,26 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCareEarlierFavorites => _text(
+    'libraryCare.libraryCareEarlierFavorites',
+    'Scroll to earlier favorites on this page',
+  );
+
+  String get libraryCareLaterFavorites => _text(
+    'libraryCare.libraryCareLaterFavorites',
+    'Scroll to later favorites on this page',
+  );
+
+  String get libraryCareFavoritesChanged => _text(
+    'libraryCare.libraryCareFavoritesChanged',
+    'Favorites changed. Refresh to see the current list.',
+  );
+
+  String get libraryCareNoLocalFavorites => _text(
+    'libraryCare.libraryCareNoLocalFavorites',
+    'No favorite books on this device yet.',
+  );
+
   String libraryCareClearJobCount(int count) => _text(
     'libraryCare.libraryCareClearJobCount',
     'Clear queue records ({0})?',
