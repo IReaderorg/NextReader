@@ -6,6 +6,7 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../plugins/plugin_scope.dart';
 import '../../plugins/presentation/plugin_preset_picker.dart';
+import '../../security/security_controller.dart';
 import '../domain/listening_preferences.dart';
 import '../domain/speech_server.dart';
 import '../speech_services.dart';
@@ -46,11 +47,29 @@ class AudioStudioPage extends StatefulWidget {
 enum _ProfileAction { edit, remove }
 
 class _AudioStudioPageState extends State<AudioStudioPage> {
-  late final _store = widget.store ?? audioStudioStore;
+  AudioStudioStore get _store => widget.store ?? audioStudioStore;
+  int _generation = 0;
   SpeechProfiles? _profiles;
   SpeechIssue? _issue;
   bool _busy = false;
   int _tab = 0;
+
+  @override
+  void didUpdateWidget(AudioStudioPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.store != oldWidget.store) {
+      _profiles = null;
+      _load();
+    }
+  }
+
+  bool Function() _session() {
+    final owner = SecurityScope.maybeOf(context);
+    final session = owner?.coverSession;
+    final generation = _generation;
+    return () => mounted && generation == _generation &&
+        owner?.sealed != true && owner?.coverSession == session;
+  }
 
   @override
   void initState() {
@@ -60,17 +79,18 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
   }
 
   Future<void> _load() async {
+    final generation = ++_generation;
     setState(() {
       _busy = true;
       _issue = null;
     });
     try {
       final result = await _store.load();
-      if (mounted) setState(() => _profiles = result);
+      if (mounted && generation == _generation) setState(() => _profiles = result);
     } on SynthesisFailure catch (failure) {
-      if (mounted) setState(() => _issue = failure.issue);
+      if (mounted && generation == _generation) setState(() => _issue = failure.issue);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && generation == _generation) setState(() => _busy = false);
     }
   }
 
@@ -79,24 +99,29 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
     required bool updatePlayer,
     required String feedback,
   }) async {
-    if (_busy) return;
+    final current = _session();
+    final generation = _generation;
+    final route = ModalRoute.of(context);
+    if (_busy || !current() || route?.isCurrent != true) return;
     setState(() => _busy = true);
     try {
       final result = await action(_profiles!.revision);
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() => _profiles = result);
+      if (!current() || route?.isCurrent != true) return;
       if (updatePlayer) widget.onServerSelected?.call(result.active?.server);
       notify(context, feedback);
     } on SynthesisFailure catch (failure) {
-      if (!mounted) return;
+      if (!mounted || !current()) return;
       notify(context, failure.issue.profileMessage(context.l10n));
       if (failure.issue == SpeechIssue.stale) await _load();
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && generation == _generation) setState(() => _busy = false);
     }
   }
 
   Future<void> _activate(AudioEngineProfile? profile) async {
+    if (profile != null && _profiles?.items.contains(profile) != true) return;
     final s = context.l10n;
     await _change(
       (revision) => _store.select(profile?.id, expectedRevision: revision),
@@ -106,13 +131,16 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
   }
 
   Future<void> _delete(AudioEngineProfile profile) async {
+    final current = _session();
+    final profiles = _profiles;
+    if (!current() || profiles?.items.contains(profile) != true) return;
     final s = context.l10n;
     if (!await confirmReaderAction(
           context,
           s.speechRemoveEngine(profile.name),
           s.speechRemoveHint,
         ) ||
-        !mounted) {
+        !mounted || !current() || profiles != _profiles) {
       return;
     }
     await _change(
@@ -123,7 +151,11 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
   }
 
   Future<void> _edit([AudioEngineProfile? previous]) async {
+    final current = _session();
+    if (_busy || !current() || _profiles == null) return;
     final profiles = _profiles!;
+    if (previous != null && previous.id.isNotEmpty &&
+        !profiles.items.contains(previous)) return;
     var stale = false;
     var savedName = '';
     final result = await sheet<SpeechProfiles>(
@@ -134,6 +166,9 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
         profile: true,
         save: (server, name) async {
           try {
+            if (!current() || profiles != _profiles) {
+              throw const SynthesisFailure('profile', null, SpeechIssue.stale);
+            }
             savedName = name;
             return await _store.save(
               AudioEngineProfile(
@@ -150,7 +185,7 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
         },
       ),
     );
-    if (!mounted) return;
+    if (!mounted || !current() || profiles != _profiles) return;
     if (stale) return _load();
     if (result == null) return;
     setState(() => _profiles = result);
@@ -169,7 +204,7 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
             [added.name, added.server.address].join('\n'),
             action: context.l10n.select,
           ) &&
-          mounted) {
+          mounted && current() && _profiles == result) {
         await _activate(added);
       }
     }
@@ -397,7 +432,7 @@ class _SamplePanelState extends State<_SamplePanel> {
   @override
   void didUpdateWidget(_SamplePanel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.server != widget.server) _reset();
+    if (oldWidget.server != widget.server || !widget.enabled) _reset();
   }
 
   void _reset() {
@@ -416,6 +451,9 @@ class _SamplePanelState extends State<_SamplePanel> {
   }
 
   Future<void> _test() async {
+    if (_testing || !widget.enabled) return;
+    final owner = SecurityScope.maybeOf(context);
+    final session = owner?.coverSession;
     final sample = _sample.text.trim();
     if (sample.isEmpty) {
       setState(() => _empty = true);
@@ -426,6 +464,7 @@ class _SamplePanelState extends State<_SamplePanel> {
     if (!await confirmSynthesis(context, server, sample: true) ||
         !mounted ||
         revision != _revision ||
+        _sample.text.trim() != sample ||
         !widget.enabled) {
       return;
     }
@@ -434,6 +473,13 @@ class _SamplePanelState extends State<_SamplePanel> {
       _issue = null;
       _result = null;
     });
+    void revoke() {
+      if (mounted && revision == _revision &&
+          (owner?.sealed == true || owner?.coverSession != session)) {
+        setState(_reset);
+      }
+    }
+    owner?.addListener(revoke);
     try {
       final metadata = await _probe.probe(server, sample);
       if (mounted && revision == _revision) setState(() => _result = metadata);
@@ -442,6 +488,7 @@ class _SamplePanelState extends State<_SamplePanel> {
         setState(() => _issue = error.issue);
       }
     } finally {
+      owner?.removeListener(revoke);
       if (mounted && revision == _revision) setState(() => _testing = false);
     }
   }

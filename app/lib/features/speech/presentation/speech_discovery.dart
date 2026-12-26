@@ -106,6 +106,25 @@ class _CatalogPicker extends StatefulWidget {
 
 class _CatalogPickerState extends State<_CatalogPicker> {
   late List<String> _items = widget.items;
+  final _query = TextEditingController();
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  void _filter(String value) {
+    final query = value.trim().toLowerCase();
+    setState(() {
+      _items = query.isEmpty
+          ? widget.items
+          : [
+              for (final item in widget.items)
+                if (item.toLowerCase().contains(query)) item,
+            ];
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -118,24 +137,29 @@ class _CatalogPickerState extends State<_CatalogPicker> {
             Padding(
               padding: const EdgeInsets.all(Space.md),
               child: TextField(
+                controller: _query,
+                textInputAction: TextInputAction.search,
                 autocorrect: false,
                 enableSuggestions: false,
                 decoration: InputDecoration(
                   prefixIcon: const Icon(Icons.search),
+                  suffixIcon: _query.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: s.clear,
+                          icon: const Icon(Icons.close),
+                          onPressed: () {
+                            _query.clear();
+                            _filter('');
+                          },
+                        ),
                   labelText: widget.catalog == SpeechCatalog.models
                       ? s.speechServerModels
                       : s.speechServerVoices,
                 ),
-                onChanged: (value) {
-                  final query = value.trim().toLowerCase();
-                  setState(() {
-                    _items = query.isEmpty
-                        ? widget.items
-                        : [
-                            for (final item in widget.items)
-                              if (item.toLowerCase().contains(query)) item,
-                          ];
-                  });
+                onChanged: _filter,
+                onSubmitted: (_) {
+                  if (_items.length == 1) Navigator.pop(context, _items.single);
                 },
               ),
             ),
@@ -149,6 +173,9 @@ class _CatalogPickerState extends State<_CatalogPicker> {
                         return ListTile(
                           title: Text(id, textDirection: TextDirection.ltr),
                           selected: id == widget.selected,
+                          trailing: id == widget.selected
+                              ? const Icon(Icons.check)
+                              : null,
                           onTap: () => Navigator.pop(context, id),
                         );
                       },

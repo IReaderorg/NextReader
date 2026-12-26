@@ -2016,6 +2016,7 @@
   "listeningExtra.removeChapterHint": "قد تفقد فصول أخرى تستخدم العبارات نفسها بهذا الصوت هذه المقاطع أيضًا.",
   "listeningExtra.chapterChanged": "تغيّر الصوت المحفوظ. راجع المقاطع الحالية وأعد المحاولة.",
   "listeningExtra.totalCache": "إجمالي الصوت المحفوظ · {0} KiB",
+  "listeningFlow.currentSelection": "الاختيار الحالي",
   "listeningFlow.captionsEarlier": "عرض الترجمة مبكرًا",
   "listeningFlow.captionsLater": "عرض الترجمة لاحقًا",
   "listeningFlow.returnToSpeech": "العودة إلى النص المقروء حاليًا",

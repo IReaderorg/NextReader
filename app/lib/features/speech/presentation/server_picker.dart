@@ -41,6 +41,13 @@ Future<bool> confirmSynthesis(
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
+              for (final detail in [
+                if (server.kind == ServerKind.openai) server.model,
+                if (server.kind == ServerKind.gradio) server.apiName,
+                if (server.kind != ServerKind.gradio) server.speaker,
+              ])
+                if (detail.isNotEmpty)
+                  Text(detail, textDirection: TextDirection.ltr),
               const SizedBox(height: Space.md),
               Text(sample ? labels.speechShareSample : labels.speechShareBook),
               if (server.kind == ServerKind.openai &&
@@ -72,6 +79,10 @@ Future<void> showServerPicker(
   required SpeechServer? current,
   required ValueChanged<SpeechServer?> onChanged,
 }) async {
+  final owner = SecurityScope.maybeOf(context);
+  final session = owner?.coverSession;
+  final route = ModalRoute.of(context);
+  if (owner?.sealed == true || route?.isCurrent != true) return;
   final result = await sheet<({SpeechServer? server})>(
     context,
     SpeechServerEditor<({SpeechServer? server})>(
@@ -83,7 +94,10 @@ Future<void> showServerPicker(
       ),
     ),
   );
-  if (result != null && context.mounted) onChanged(result.server);
+  if (result != null && context.mounted && route?.isCurrent == true &&
+      owner?.sealed != true && owner?.coverSession == session) {
+    onChanged(result.server);
+  }
 }
 
 /// Session choices and stored profiles use the same fields, accessibility,
@@ -143,6 +157,8 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
   bool _saving = false;
   final _discovery = createSpeechDiscovery();
   bool _discovering = false;
+  bool _cancelled = false;
+  final _drafts = <ServerKind, (String, String, String)> {};
   SpeechIssue? _issue;
 
   @override
@@ -219,7 +235,9 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
     final route = ModalRoute.of(context);
     bool permitted() =>
         owner?.sealed != true && owner?.coverSession == session;
-    bool current() => mounted && permitted() && route?.isCurrent == true;
+    _cancelled = false;
+    bool current() =>
+        mounted && !_cancelled && permitted() && route?.isCurrent == true;
     if (!current()) return;
     void revoke() {
       if (!permitted()) _discovery.cancel();
@@ -269,13 +287,26 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
 
   Future<void> _save() async {
     if (_saving) return;
+    final owner = SecurityScope.maybeOf(context);
+    final route = ModalRoute.of(context);
+    final session = owner?.coverSession;
+    if (owner?.sealed == true || route?.isCurrent != true) return;
     setState(() {
       _saving = true;
       _issue = null;
     });
     try {
       final result = await widget.save(_draft(), _name.text);
-      if (mounted) Navigator.of(context).pop(result);
+      if (!mounted) return;
+      if (route?.isCurrent == true && owner?.sealed != true &&
+          owner?.coverSession == session) {
+        Navigator.of(context).pop(result);
+      } else {
+        setState(() {
+          _issue = SpeechIssue.stale;
+          _saving = false;
+        });
+      }
     } on SynthesisFailure catch (failure) {
       if (mounted) {
         setState(() {
@@ -371,10 +402,20 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
                         ? null
                         : (_) => setState(() {
                             if (kind == _kind) return;
+                            if (_kind case final previous?) {
+                              _drafts[previous] =
+                                  (_name.text, _address.text, _speaker.text);
+                            }
                             _kind = kind;
                             if (_issue != SpeechIssue.stale) _issue = null;
-                            if (widget.profile && widget.current == null) {
+                            if (_drafts[kind] case final draft?) {
+                              _name.text = draft.$1;
+                              _address.text = draft.$2;
+                              _speaker.text = draft.$3;
+                            } else if (widget.profile && widget.current == null) {
                               _template(kind!);
+                            } else if (kind != null) {
+                              _speaker.clear();
                             }
                           }),
                   ),
@@ -536,6 +577,15 @@ class _SpeechServerEditorState<T> extends State<SpeechServerEditor<T>> {
               ),
             const SizedBox(height: Space.lg),
             if (_saving) const LinearProgressIndicator(),
+            if (_discovering)
+              TextButton.icon(
+                onPressed: _cancelled ? null : () {
+                  setState(() => _cancelled = true);
+                  _discovery.cancel();
+                },
+                icon: const Icon(Icons.cancel_outlined),
+                label: Text(labels.cancel),
+              ),
             FilledButton(
               onPressed: _saving || _issue == SpeechIssue.stale ? null : _save,
               child: Text(

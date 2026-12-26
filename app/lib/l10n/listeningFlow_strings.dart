@@ -1,6 +1,8 @@
 part of 'app_strings.dart';
 
 extension ListeningFlowStrings on AppStrings {
+  String get offlineCurrentSelection =>
+      _text('listeningFlow.currentSelection', 'Current selection');
   String get videoCaptionsEarlier =>
       _text('listeningFlow.captionsEarlier', 'Show captions earlier');
   String get videoCaptionsLater =>

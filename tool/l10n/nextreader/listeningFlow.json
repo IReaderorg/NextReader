@@ -1,4 +1,10 @@
 {
+  "listeningFlow.currentSelection": {
+    "en": "Current selection",
+    "es": "Selección actual",
+    "fa": "انتخاب فعلی",
+    "ar": "الاختيار الحالي"
+  },
   "listeningFlow.captionsEarlier": {
     "en": "Show captions earlier",
     "es": "Adelantar los subtítulos",

@@ -64,9 +64,17 @@ class PlayerActions extends StatelessWidget {
                     : s.videoChapters,
               ),
             if (edition != null) ...[
-              tile(PlayerAction.reload, Icons.refresh_rounded, s.videoReload,
-                  subtitle: multiple ? null : EditionInfo(edition)),
-              if (edition.expiresAt != null && !edition.live && !edition.replay)
+              if (edition.lookup != null)
+                tile(PlayerAction.reload, Icons.refresh_rounded, s.videoReload,
+                    subtitle: multiple ? null : EditionInfo(edition))
+              else if (!multiple)
+                ListTile(
+                  leading: const Icon(Icons.play_circle_outline),
+                  title: Text(s.videoNowPlaying),
+                  subtitle: EditionInfo(edition),
+                ),
+              if (edition.lookup != null && edition.expiresAt != null &&
+                  !edition.live && !edition.replay)
                 SwitchListTile(
                   title: Text(s.videoAutoRefresh),
                   subtitle: Text(s.videoAutoRefreshHint),
@@ -228,40 +236,63 @@ class _PlayerServerPickerState extends State<PlayerServerPicker> {
   final _items = <String, PlaybackEdition>{};
   StreamSubscription<List<PlaybackEdition>>? _stream;
   bool _done = false;
-  bool _failed = false;
+  PlaybackIssue? _issue;
   bool _sealed = false;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _sealed) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  void _load() {
+    if (!mounted || _sealed || ModalRoute.isCurrentOf(context) == false) return;
+    if (!_done && _stream != null) return;
+    if (_done) {
+      setState(() {
+        _done = false;
+        _issue = null;
+      });
+    }
+    // Keep earlier rows usable during a retry. Only a complete response
+    // supersedes choices that were missing from a partial response.
+    final received = <String>{};
+    try {
       _stream = widget.load(context).listen(
         (batch) {
           if (!mounted || _sealed) return;
           setState(() {
             for (final item in batch) {
+              received.add(item.id);
               _items[item.id] = item;
             }
           });
         },
-        onError: (Object _, StackTrace _) {
-          if (mounted && !_sealed) {
-            setState(() {
-              _failed = true;
-              _done = true;
-            });
-          }
-        },
+        onError: _failed,
         onDone: () {
           if (!mounted || _sealed) return;
           setState(() {
-            _failed = _items.isEmpty;
+            if (received.isEmpty) {
+              _issue = PlaybackIssue.unavailable;
+            } else {
+              _items.removeWhere((id, _) => !received.contains(id));
+            }
             _done = true;
           });
         },
         cancelOnError: true,
       );
+    } catch (error) {
+      _failed(error);
+    }
+  }
+
+  void _failed(Object error) {
+    if (!mounted || _sealed) return;
+    setState(() {
+      _issue = error is PlaybackFailure ? error.issue : PlaybackIssue.unavailable;
+      if (_issue == PlaybackIssue.permission) _items.clear();
+      _done = true;
     });
   }
 
@@ -286,11 +317,23 @@ class _PlayerServerPickerState extends State<PlayerServerPicker> {
     mainAxisSize: MainAxisSize.min,
     children: [
       if (!_done && !_sealed) const LinearProgressIndicator(),
-      if (_failed || _sealed)
+      if (_issue != null || _sealed)
         ListTile(
           title: Text(_sealed
               ? context.l10n.videoLocked
-              : _items.isEmpty ? context.l10n.videoUnavailable : context.l10n.videoPartial),
+              : switch (_issue) {
+                  PlaybackIssue.permission => context.l10n.videoPermission,
+                  PlaybackIssue.expired => context.l10n.videoExpired,
+                  _ => _items.isEmpty ? context.l10n.videoUnavailable : context.l10n.videoPartial,
+                }),
+          leading: !_sealed && (_issue == PlaybackIssue.unavailable ||
+                  _issue == PlaybackIssue.busy)
+              ? IconButton(
+                  tooltip: context.l10n.retry,
+                  icon: const Icon(Icons.refresh_rounded),
+                  onPressed: _load,
+                )
+              : null,
           trailing: IconButton(
             tooltip: context.l10n.close,
             icon: const Icon(Icons.close_rounded),

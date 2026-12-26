@@ -1985,6 +1985,7 @@
   "listeningExtra.removeChapterHint": "Otros capítulos con las mismas frases y la misma voz también pueden perder estos fragmentos.",
   "listeningExtra.chapterChanged": "El audio guardado ha cambiado. Revisa los fragmentos actuales e inténtalo de nuevo.",
   "listeningExtra.totalCache": "Todo el audio guardado · {0} KiB",
+  "listeningFlow.currentSelection": "Selección actual",
   "listeningFlow.captionsEarlier": "Adelantar los subtítulos",
   "listeningFlow.captionsLater": "Retrasar los subtítulos",
   "listeningFlow.returnToSpeech": "Volver al texto en lectura",

@@ -42,6 +42,7 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
   SpeechState? _state;
   String? _preview;
   bool _busy = false;
+  bool _stopping = false;
   bool _initialized = false;
 
   @override
@@ -136,11 +137,19 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
     }
   }
 
-  Future<void> _previewVoice() async {
-    if (_ours && !_idle) {
+  Future<void> _cancelSample() async {
+    if (!_ours || _idle || _stopping) return;
+    setState(() => _stopping = true);
+    try {
       await speechRepository.command(SpeechAction.stop);
-      return;
+    } on Exception {
+      if (mounted) notify(context, context.l10n.speechUnavailable);
+    } finally {
+      if (mounted) setState(() => _stopping = false);
     }
+  }
+
+  Future<void> _previewVoice() async {
     final server = widget.server;
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
@@ -211,6 +220,14 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
     final voices = voiceRepository;
     final server = widget.server;
     final blocked = !_idle && !_ours;
+    final playingSample = _ours && !_idle;
+    final VoidCallback? audition = !widget.enabled || _stopping || state == null
+        ? null
+        : playingSample
+        ? _cancelSample
+        : _busy || blocked
+        ? null
+        : () => _run(_previewVoice);
     final voiceName = state == null || state.voice.isEmpty
         ? s.systemDefault
         : state.voices[state.voice] ?? state.voice;
@@ -293,12 +310,9 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
                     style: TextButton.styleFrom(
                       foregroundColor: colors.onPrimary,
                     ),
-                    onPressed:
-                        !widget.enabled || _busy || blocked || state == null
-                        ? null
-                        : () => _run(_previewVoice),
+                    onPressed: audition,
                     icon: Icon(
-                      _idle ? Icons.play_arrow_rounded : Icons.stop_rounded,
+                      playingSample ? Icons.stop_rounded : Icons.play_arrow_rounded,
                     ),
                     label: Text(_ours && !_idle ? s.stop : s.studioTest),
                   ),
@@ -361,13 +375,11 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
                   if (state.phase == SpeechPhase.failed)
                     Text(state.serverIssue?.message(s) ?? s.speechUnavailable),
                   FilledButton.icon(
-                    onPressed: _busy || blocked
-                        ? null
-                        : () => _run(_previewVoice),
+                    onPressed: audition,
                     icon: Icon(
-                      _idle ? Icons.play_arrow_rounded : Icons.stop_rounded,
+                      playingSample ? Icons.stop_rounded : Icons.play_arrow_rounded,
                     ),
-                    label: Text(_idle ? s.play : s.stop),
+                    label: Text(playingSample ? s.stop : s.play),
                   ),
                   VoiceAdjustments(
                     state: state,

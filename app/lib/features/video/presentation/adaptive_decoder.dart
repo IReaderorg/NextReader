@@ -2,7 +2,8 @@
 // drives the browser media buffers and decoder controls. It never parses a
 // remote playlist, receives an upstream URL, or accesses an account.
 const adaptiveDecoder = r'''
-function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, onReady) {
+function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, onReady,
+                         requireSelection, onTrackFailed) {
   const ms = new MediaSource();
   const address = URL.createObjectURL(ms);
   const scope = new AbortController();
@@ -81,8 +82,8 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
     const maximum = Math.min(low ? 540 : 2160,
       Math.max(360, video.clientHeight * Math.min(devicePixelRatio || 1, 2)));
     const budget = estimate ? estimate * .72 : (low ? 950000 : 2600000);
-    return rows.filter(t => !t.slow && (!t.height || t.height <= maximum) &&
-        (!t.bandwidth || t.bandwidth <= budget)).pop() || rows[0];
+    return rows.filter(t => !t.unavailable && !t.slow && (!t.height || t.height <= maximum) &&
+        (!t.bandwidth || t.bandwidth <= budget)).pop() || rows.find(t => !t.unavailable) || rows[0];
   }
   function covers(buffer, position) {
     for (let i = 0; i < buffer.length; i++) {
@@ -145,7 +146,7 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
     autoplay = false;
     onReady();
   }
-  async function fill(lane, version) {
+  async function fill(lane, version, allowSwitch = true) {
     const sb = lane.buffer;
     const time = target == null ? video.currentTime : target;
     const through = covers(sb.buffered, time);
@@ -155,13 +156,47 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
     }
     if (through - time > horizon) return false;
     const desired = select(lane.track.kind);
-    const wanted = desired && plan.tracks.find(track => track.id === desired.id);
-    // Only switch at aligned fragment boundaries with the same decoder.
-    if (!refreshing && wanted && wanted.id !== lane.track.id && wanted.mime === lane.track.mime &&
-        Math.abs((nextPiece(wanted.segments, through)?.start_ms ?? -1000) / 1000 - through) < .05) {
-      lane.track = wanted;
-      lane.initial = false;
-      lane.last = null;
+    const wanted = desired && plan.tracks.find(track =>
+      track.kind === lane.track.kind && track.id === desired.id);
+    // Keep the working lane intact until both parts of the replacement
+    // are available. No decoder or timestamp changes on a failed fetch.
+    const next = allowSwitch && !refreshing && wanted && wanted.id !== lane.track.id &&
+      wanted.mime === lane.track.mime && nextPiece(wanted.segments, through);
+    if (next && Math.abs(start(next) - through) < .05) {
+      const request = seekRevision;
+      const preference = selected;
+      const current = () => !stop.aborted && version === epoch &&
+        request === seekRevision && preference === selected && plan.tracks.includes(wanted);
+      let init, payload;
+      try {
+        init = await get(wanted.init, false);
+        if (!current()) return false;
+        payload = await get(next.url, false);
+        if (!init.byteLength || !payload.byteLength) throw Error();
+      } catch (_) {
+        if (!current()) return false;
+        if (preference) {
+          selected = quality.value = lane.track.id;
+          onTrackFailed(selected);
+        } else {
+          // Avoid repeatedly choosing an unreachable automatic rendition.
+          desired.unavailable = true;
+        }
+        return fill(lane, version, false);
+      }
+      if (!current()) return false;
+      sb.timestampOffset = (wanted.timestamp_offset_ms || 0) / 1000;
+      await append(sb, init);
+      if (lane.sequence) sb.timestampOffset = start(next);
+      await append(sb, payload);
+      lane.track = plan.tracks.find(t => t.id === wanted.id && t.mime === wanted.mime) || wanted;
+      desired.unavailable = false;
+      lane.initial = true;
+      lane.last = next.id;
+      lane.seek = request;
+      lane.done = false;
+      ready();
+      return true;
     }
     const row = lane.track;
     if (!lane.initial) {
@@ -312,6 +347,8 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
       if (videoTracks.length && !next.tracks.some(t => t.kind === 'video')) throw Error();
       const videos = next.tracks.filter(t => t.kind === 'video');
       const sound = next.tracks.filter(t => t.kind === 'audio');
+      if (requireSelection && ((selected && !videos.some(t => t.id === selected)) ||
+          (spoken && !sound.some(t => t.id === spoken)))) throw Error();
       if (!videos.some(t => t.id === selected)) selected = '';
       options(quality, videos, true);
       options(audio, sound, false);

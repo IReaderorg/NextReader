@@ -151,8 +151,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
 
   bool get _hasOptions => _edition != null || _hasCues ||
       _timeline.markers.isNotEmpty || _timeline.transcript.isNotEmpty;
-  bool get _hasAlternatives => widget.editions.length > 1 ||
-      (widget.expandServer != null && widget.editions.any((item) => item.deferred));
+  bool get _hasAlternatives => widget.switchEdition != null &&
+      widget.previewEdition != null &&
+      widget.editions.any((item) => item.deferred
+          ? widget.expandServer != null
+          : item.id != _edition?.id);
 
   @override
   void initState() {
@@ -494,7 +497,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
       case PlayerAction.share:
         await _destination();
       case PlayerAction.reload:
-        if (edition != null) await _switch(edition, reload: true);
+        if (edition != null && edition.lookup != null) {
+          await _switch(edition, reload: true);
+        }
       case PlayerAction.autoRefresh:
         setState(() => _renew = !_renew);
         _scheduleRenewal();
@@ -534,7 +539,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
   Future<void> _quality({bool backup = false}) async {
     if (!_foreground || widget.switchEdition == null) return;
     final s = context.l10n;
-    final candidates = widget.editions;
+    final candidates = widget.editions
+        .where((item) => !item.deferred || widget.expandServer != null)
+        .toList(growable: false);
+    if (candidates.isEmpty) return;
     final selected = candidates.length == 1 && candidates.first.deferred &&
             (!backup || _backup == null)
         ? 0
@@ -595,7 +603,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
     _renewal?.cancel();
     _renewPending = false;
     final expiry = _edition?.expiresAt;
-    if (!_renew || expiry == null || _edition?.live == true || _edition?.replay == true) return;
+    if (!_renew || expiry == null || _edition?.lookup == null ||
+        _edition?.live == true || _edition?.replay == true) return;
     final remaining = expiry.difference(DateTime.now());
     final delay = remaining - const Duration(seconds: 30);
     _renewal = Timer(delay.isNegative ? Duration.zero : delay, () {
@@ -620,10 +629,45 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
   void _failedStream() {
     if (!_foreground) return;
     final backup = _backup;
-    if (backup == null) return;
+    if (backup == null) {
+      final current = _edition;
+      if (current != null) {
+        _recovery(current, context.l10n.videoUnavailable);
+      }
+      return;
+    }
     // One explicit approval permits exactly one handoff to that host.
     _backup = null;
     unawaited(_switch(backup, fallback: true));
+  }
+
+  void _recovery(PlaybackEdition choice, String message) {
+    final lease = _lease;
+    final refresh = choice.lookup != null;
+    if (widget.switchEdition == null || widget.previewEdition == null ||
+        (!refresh && !_hasAlternatives)) {
+      notify(context, message);
+      return;
+    }
+    final labels = context.l10n;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(message),
+        action: SnackBarAction(
+          label: refresh ? labels.videoReload : labels.playerSwitch,
+          onPressed: () {
+            if (!_foreground || !identical(lease, _lease)) return;
+            if (refresh) {
+              unawaited(_switch(choice, reload: true));
+            } else {
+              unawaited(_quality().whenComplete(() {
+                if (mounted && _renewPending) _resumeRenewal();
+              }));
+            }
+          },
+        ),
+      ));
   }
 
   Future<void> _switch(
@@ -703,15 +747,29 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
       _timelineKnown = false;
       unawaited(_loadTimeline());
       if (fallback) notify(context, s.videoFallbackStarted);
-      await previous?.close();
+      // Teardown failure must not present a retry for an already active stream.
+      try {
+        await previous?.close();
+      } catch (_) {
+        if (_onScreen) notify(context, s.videoPartial);
+      }
     } catch (error) {
       if (renewal) _renew = false;
       if (mounted && !_sealed && !_leaving && !_retired) {
-        notify(context, switch (error) {
+        final message = switch (error) {
           PlaybackFailure(issue: PlaybackIssue.expired) => s.videoExpired,
           PlaybackFailure(issue: PlaybackIssue.permission) => s.videoPermission,
           _ => s.videoUnavailable,
-        });
+        };
+        if (_onScreen && !fallback &&
+            error is PlaybackFailure &&
+            (error.issue == PlaybackIssue.expired ||
+                error.issue == PlaybackIssue.unavailable ||
+                error.issue == PlaybackIssue.busy)) {
+          _recovery(choice, message);
+        } else {
+          notify(context, message);
+        }
       }
     } finally {
       if (mounted) setState(() => _switching = false);

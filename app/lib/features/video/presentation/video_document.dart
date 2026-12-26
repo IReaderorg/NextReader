@@ -730,9 +730,13 @@ const _mediaScript = r'''
       case 'quality':
         if (playback && !pending && value && address.test(value.ticket) &&
             Number.isInteger(value.sequence) && value.sequence > 0 && value.sequence <= 0xffffffff) {
+          // A track reload has not yet proved that its new decoder works.
+          // Its snapshot is the only safe fallback until that happens.
+          if (restoreTrack) {
+            notify('status', -value.sequence);
+            break;
+          }
           const previous = snapshot();
-          clearTimeout(trackTimer);
-          restoreTrack = null;
           pending = {sequence:value.sequence, restore:previous};
           deadline = setTimeout(() => status(false), 20000);
           openStream(value, value.seekable === false ? 0 : previous.position, previous.play,
@@ -816,7 +820,8 @@ const _mediaScript = r'''
     byId('notice').hidden = false;
     byId('limit').hidden = !tooMany;
     byId('format').hidden = tooMany;
-    byId('retry').hidden = tooMany;
+    byId('retry').hidden = tooMany || !current;
+    byId('retry').disabled = busy || !!pending || !!restoreTrack;
   }
 
   function play() {
@@ -835,6 +840,7 @@ const _mediaScript = r'''
 
   function updateSelectors() {
     const changing = !!pending || !!restoreTrack;
+    byId('retry').disabled = busy || changing;
     byId('variant').disabled = byId('language').disabled = busy || changing;
     toggle.disabled = changing;
     fullscreen.disabled = changing || playback?.seekable === false;
@@ -925,7 +931,12 @@ const _mediaScript = r'''
       try {
         adaptive = adaptiveDecoder(video, playback.ticket,
           () => { if (rev === generation) failure(); }, position, shouldPlay, preferred,
-          () => { if (rev === generation) { ready(); timeline(); } });
+          () => { if (rev === generation) { ready(); timeline(); } },
+          !!restoreTrack, quality => {
+            if (rev !== generation) return;
+            preferred = {...preferred, quality};
+            notify('action', 'trackFailed');
+          });
       } catch (_) {
         failure();
         return;
@@ -958,12 +969,23 @@ const _mediaScript = r'''
   byId('variant').onchange = changeTrack;
   byId('language').onchange = () => {
     if (adaptive) changeTrack();
-    else if (video.audioTracks) {
-      const selected = video.audioTracks[byId('language').selectedIndex];
-      if (!selected) return;
-      preferred = {...preferred, nativeAudio:{language:selected.language, label:selected.label}};
-      for (let i=0; i<video.audioTracks.length; i++) {
-        video.audioTracks[i].enabled = i === byId('language').selectedIndex;
+    else if (video.audioTracks && !busy && !pending && interactive) {
+      const tracks = Array.from(video.audioTracks);
+      const selected = tracks[byId('language').selectedIndex];
+      const previous = tracks.filter(row => row.enabled);
+      try {
+        // Some native decoders reject a listed language. Enable the
+        // replacement before silencing the last working audio track.
+        selected.enabled = true;
+        if (!selected.enabled) throw Error();
+        for (const row of previous) if (row !== selected) row.enabled = false;
+        preferred = {...preferred, nativeAudio:{language:selected.language, label:selected.label}};
+      } catch (_) {
+        for (const row of previous) {
+          try { row.enabled = true; } catch (_) {}
+        }
+        byId('language').selectedIndex = tracks.findIndex(row => row.enabled);
+        notify('action', 'trackFailed');
       }
     }
   };
@@ -1065,9 +1087,13 @@ const _mediaScript = r'''
   };
   byId('back').onclick = () => seek(-10);
   byId('forward').onclick = () => seek(10);
-  byId('retry').onclick = () => playback
-    ? openStream(playback, snapshot().position, true)
-    : load(current, lastPosition, true);
+  byId('retry').onclick = () => {
+    if (!current || !interactive || !onStage || busy || pending || restoreTrack) return;
+    const previous = snapshot();
+    if (playback) openStream(playback, playback.seekable ? previous.position : 0,
+      previous.play, previous.preference);
+    else load(current, previous.position, previous.play);
+  };
   byId('prev').onclick = () => select(index - 1);
   byId('next').onclick = () => select(index + 1);
   queue.onchange = () => select(Number(queue.value));
