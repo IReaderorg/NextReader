@@ -175,6 +175,33 @@ final class WebSpeechController implements SpeechBackend {
     _resumeOffsets[_resumeKey(chapter)] = range.start;
   }
 
+  // Only the browser utterance may start inside a paragraph. Server and
+  // cached audio use the original passage boundaries as their clip keys.
+  SpokenRange? _rangeAt(SpeechPassages passages, int offset) {
+    final paragraph = passages.atOrNear(offset);
+    if (_usingServer ||
+        paragraph == null ||
+        offset <= paragraph.start ||
+        offset >= paragraph.end) {
+      return paragraph;
+    }
+    final text = passages.text;
+    var start = offset;
+    while (start < paragraph.end && narrationSpace(text.codeUnitAt(start))) {
+      start++;
+    }
+    if (start == paragraph.end) return paragraph;
+    if (_lowSurrogate(text.codeUnitAt(start))) {
+      final previous = text.codeUnitAt(start - 1);
+      if (previous >= 0xd800 && previous <= 0xdbff) start--;
+    }
+    // Keep absolute UTF-16 offsets. Navigation still uses the containing
+    // paragraph, and the next passage replaces this partial range entirely.
+    return (start: start, end: paragraph.end);
+  }
+
+  static bool _lowSurrogate(int unit) => unit >= 0xdc00 && unit <= 0xdfff;
+
   void _cancelSleepTimer({bool resetMinutes = false}) {
     _sleepTimer?.cancel();
     _sleepTimer = null;
@@ -287,6 +314,10 @@ final class WebSpeechController implements SpeechBackend {
       _advanceAfterCurrent(generation);
       return;
     }
+    if (_lowSurrogate(text.codeUnitAt(0))) {
+      _browserFailure(generation, 'speech.unavailable');
+      return;
+    }
     _rememberCurrent();
     final selected = _chosen ?? _available?.localDefault;
     if (selected == null || _available?.indexOf(selected) == null) {
@@ -361,6 +392,15 @@ final class WebSpeechController implements SpeechBackend {
     if (first == null) {
       throw ArgumentError('Empty chapter');
     }
+    // A retry can reuse the failed utterance in this session even when
+    // private listening forbids writing a resume position.
+    final retry =
+        !chapter.remember &&
+            _phase == SpeechPhase.failed &&
+            !_usingServer &&
+            identical(_chapter, chapter)
+        ? _range?.start
+        : null;
     _interrupt(release: true);
     _usingServer = chapter.server != null;
     _limit = chapter.server?.offline == true
@@ -385,9 +425,10 @@ final class WebSpeechController implements SpeechBackend {
     if (_usingServer) _server!.start(chapter);
     final targetOffset =
         offset ??
+        retry ??
         (chapter.remember ? _resumeOffsets[_resumeKey(chapter)] : null);
     _range = targetOffset != null
-        ? passages.atOrNear(targetOffset) ?? first
+        ? _rangeAt(passages, targetOffset) ?? first
         : first;
     await _speakCurrent();
   }
@@ -397,7 +438,7 @@ final class WebSpeechController implements SpeechBackend {
     final chapter = _chapter;
     final passages = _passages;
     if (chapter == null || passages == null || chapter.id != id) return false;
-    final target = passages.atOrNear(offset);
+    final target = _rangeAt(passages, offset);
     if (target == null) return false;
     _range = target;
     _rememberCurrent();
