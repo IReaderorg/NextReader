@@ -23,7 +23,9 @@ struct Track {
 }
 
 fn reviewed<'a>(
-    state: &'a State, at: usize, revision: Option<&str>,
+    state: &'a State,
+    at: usize,
+    revision: Option<&str>,
 ) -> Result<Option<&'a FileRef>, String> {
     let file = state.rows[at].entry.personal_file.as_ref();
     if file.map(FileRef::revision) != revision {
@@ -35,19 +37,27 @@ fn reviewed<'a>(
 // A picked file has already been decoded by the subtitle parser. A client
 // may only send the resulting plain text, never track directives or tags.
 fn plain(text: &str) -> bool {
-    !text.contains("{\\") && !text.contains("-->") && !text.as_bytes().windows(2).any(|pair| {
-        pair[0] == b'<' && (pair[1].is_ascii_alphabetic() || matches!(pair[1], b'/' | b'!' | b'?'))
-    })
+    !text.contains("{\\")
+        && !text.contains("-->")
+        && !text.as_bytes().windows(2).any(|pair| {
+            pair[0] == b'<'
+                && (pair[1].is_ascii_alphabetic() || matches!(pair[1], b'/' | b'!' | b'?'))
+        })
 }
 
 fn validate(track: &PersonalCaptions) -> Result<(), String> {
-    if track.cues.len() > sidecar::MAX_CUES || track.translated.len() > sidecar::MAX_CUES
+    if track.cues.len() > sidecar::MAX_CUES
+        || track.translated.len() > sidecar::MAX_CUES
         || track.cues.iter().any(|cue| cue.text.len() > MAX_CUE_BYTES)
-        || track.translated.iter().any(|text| text.len() > MAX_TRANSLATED_BYTES)
+        || track
+            .translated
+            .iter()
+            .any(|text| text.len() > MAX_TRANSLATED_BYTES)
     {
         return Err(LIMIT.into());
     }
-    if !(-5000..=5000).contains(&track.delay_ms) || !sidecar::valid_caption(&track.cues)
+    if !(-5000..=5000).contains(&track.delay_ms)
+        || !sidecar::valid_caption(&track.cues)
         || track.cues.iter().any(|cue| !plain(&cue.text))
     {
         return Err(INVALID.into());
@@ -73,7 +83,11 @@ fn encode(captions: PersonalCaptions) -> Result<Vec<u8>, String> {
     validate(&captions)?;
     let mut nonce = [0; 16];
     getrandom::fill(&mut nonce).map_err(|_| UNAVAILABLE)?;
-    sidecar::serialize(&Track { version: 1, nonce, captions })
+    sidecar::serialize(&Track {
+        version: 1,
+        nonce,
+        captions,
+    })
 }
 
 fn decode(bytes: &[u8]) -> Result<PersonalCaptions, String> {
@@ -85,28 +99,41 @@ fn decode(bytes: &[u8]) -> Result<PersonalCaptions, String> {
 }
 
 pub fn personal_revision(
-    dir: &str, ticket: &str, incognito: bool,
+    dir: &str,
+    ticket: &str,
+    incognito: bool,
 ) -> Result<Option<String>, String> {
     local(dir, ticket, incognito, |player, saved| {
         let state = saved.store.lock()?;
         let at = ready(&state, player, saved)?;
-        Ok(state.rows[at].entry.personal_file.as_ref().map(|file| file.revision().to_owned()))
+        Ok(state.rows[at]
+            .entry
+            .personal_file
+            .as_ref()
+            .map(|file| file.revision().to_owned()))
     })
 }
 
 pub fn personal_load(
-    dir: &str, ticket: &str, revision: &str, incognito: bool,
+    dir: &str,
+    ticket: &str,
+    revision: &str,
+    incognito: bool,
 ) -> Result<PersonalCaptions, String> {
     local(dir, ticket, incognito, |player, saved| {
         let _slot = worker::Slot::subtitle()?;
         let file = {
             let state = saved.store.lock()?;
             let at = ready(&state, player, saved)?;
-            reviewed(&state, at, Some(revision))?.cloned().ok_or(STALE)?
+            reviewed(&state, at, Some(revision))?
+                .cloned()
+                .ok_or(STALE)?
         };
         // Do not block playback, downloads or removal during a bounded read.
         // If a concurrent publication retired the file, report a stale review.
-        let result = file.read(&saved.file, Kind::Personal).and_then(|bytes| decode(&bytes));
+        let result = file
+            .read(&saved.file, Kind::Personal)
+            .and_then(|bytes| decode(&bytes));
         let state = saved.store.lock()?;
         let at = ready(&state, player, saved)?;
         let _ = reviewed(&state, at, Some(revision))?;

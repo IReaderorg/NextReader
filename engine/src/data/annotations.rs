@@ -5,8 +5,8 @@ use super::{
 };
 use crate::domain::annotations::{
     AnchorCursor, AnnotationDraft, AnnotationFilter, AnnotationRepository, CHANGED_PASSAGE,
-    CONTEXT_CHARS, ChapterVisitor, MAX_ANNOTATIONS, ReaderAnnotation, ReaderHighlight,
-    relocate, validate_annotation_page, validate_note, validate_quote,
+    CONTEXT_CHARS, ChapterVisitor, MAX_ANNOTATIONS, ReaderAnnotation, ReaderHighlight, relocate,
+    validate_annotation_page, validate_note, validate_quote,
 };
 use crate::domain::collection_page::{AnnotationEntry, INVALID, validate_page};
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
@@ -136,7 +136,11 @@ fn field<'a>(row: &'a Row<'_>, column: usize) -> Result<&'a str, String> {
 }
 
 fn mark_scope(index: Option<u32>) -> String {
-    let chapter = if index.is_some() { "ordinal=?2" } else { "?2 IS NULL" };
+    let chapter = if index.is_some() {
+        "ordinal=?2"
+    } else {
+        "?2 IS NULL"
+    };
     format!(
         "WHERE book_id=?1 AND {chapter} AND (?3 IS NULL OR color=?3)
          AND (?4=0 OR octet_length(note)>0)"
@@ -170,7 +174,14 @@ fn matching_page<T>(
         (i64::from(limit), offset)
     };
     let mut rows = statement
-        .query(params![book_id, index, filter.color, filter.notes_only, take, skip])
+        .query(params![
+            book_id,
+            index,
+            filter.color,
+            filter.notes_only,
+            take,
+            skip
+        ])
         .map_err(db_error)?;
     let mut page = Vec::new();
     while page.len() < limit as usize {
@@ -196,9 +207,8 @@ fn matching_page<T>(
 fn paintable(row: &Row<'_>, item: &ReaderAnnotation) -> bool {
     item.updated_at.is_finite()
         && validate_note("", item.color).is_ok()
-        && field(row, 5).is_ok_and(|quote| {
-            validate_quote(item.start_utf16, item.end_utf16, quote).is_ok()
-        })
+        && field(row, 5)
+            .is_ok_and(|quote| validate_quote(item.start_utf16, item.end_utf16, quote).is_ok())
         && row
             .get_ref(10)
             .is_ok_and(|hash| hash.as_blob().is_ok_and(|bytes| bytes.len() == 32))
@@ -283,7 +293,11 @@ pub fn chapter_highlights(
                     start_utf16: mark.start_utf16,
                     end_utf16: mark.end_utf16,
                     color: mark.color,
-                    updated_at: if mark.updated_at.is_finite() { mark.updated_at } else { 0.0 },
+                    updated_at: if mark.updated_at.is_finite() {
+                        mark.updated_at
+                    } else {
+                        0.0
+                    },
                     quote: resolved.then_some(mark.quote),
                 }
             })
@@ -463,6 +477,13 @@ impl AnnotationRepository for SqliteLibrary {
         offset: u32,
         limit: u32,
     ) -> Result<Vec<ReaderAnnotation>, String> {
-        resolved_page(self.connection(), book_id, index, Some(filter), offset, limit)
+        resolved_page(
+            self.connection(),
+            book_id,
+            index,
+            Some(filter),
+            offset,
+            limit,
+        )
     }
 }

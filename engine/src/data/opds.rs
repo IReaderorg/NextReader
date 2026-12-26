@@ -121,7 +121,9 @@ pub fn download_request(
     title: &str,
     operation: &str,
 ) -> Result<Option<local::Import>, String> {
-    request(db, operation, |flag| download_with(raw, format, title, flag))
+    request(db, operation, |flag| {
+        download_with(raw, format, title, flag)
+    })
 }
 
 fn download_with(
@@ -167,11 +169,7 @@ pub fn browse(raw: &str) -> Result<OpdsPage, String> {
     browse_with(raw, &AtomicBool::new(false))
 }
 
-pub fn browse_request(
-    db: &str,
-    raw: &str,
-    operation: &str,
-) -> Result<Option<OpdsPage>, String> {
+pub fn browse_request(db: &str, raw: &str, operation: &str) -> Result<Option<OpdsPage>, String> {
     request(db, operation, |flag| browse_with(raw, flag))
 }
 

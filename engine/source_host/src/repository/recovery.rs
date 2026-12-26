@@ -1,8 +1,8 @@
 //! One local predecessor per source. Only an explicit, reviewed rollback may
 //! select an older version. No repository fetch or source session is involved.
 use super::{
-    ABI_VERSION, InstalledWasmSource, SourceInstaller,
-    WasmSourceHost, read_module, sha256_hex, validate_origin_str,
+    ABI_VERSION, InstalledWasmSource, SourceInstaller, WasmSourceHost, read_module, sha256_hex,
+    validate_origin_str,
 };
 
 const INVALID: &str = "source.rollback_invalid";
@@ -31,11 +31,17 @@ impl SourceInstaller {
         source: &InstalledWasmSource,
     ) -> Result<(super::SourceFeatures, Vec<super::Requirement>), String> {
         let bytes = self.reviewed_bytes(source)?;
-        let installation = host.for_source(&source.id)?.installation_review(&bytes)
+        let installation = host
+            .for_source(&source.id)?
+            .installation_review(&bytes)
             .map_err(|(_, error)| error)?;
         let manifest = &installation.review.manifest;
         if installation.bundled {
-            super::check_bundle_grants(&manifest.base_urls, &source.approved_origins, self.allow_loopback)?;
+            super::check_bundle_grants(
+                &manifest.base_urls,
+                &source.approved_origins,
+                self.allow_loopback,
+            )?;
         }
         if manifest.id != source.id
             || manifest.version != source.version
@@ -46,8 +52,10 @@ impl SourceInstaller {
         {
             return Err(INVALID.into());
         }
-        Ok((super::SourceFeatures::from_installation(&installation),
-            installation.dependencies))
+        Ok((
+            super::SourceFeatures::from_installation(&installation),
+            installation.dependencies,
+        ))
     }
 
     /// Return the exact metadata and grants for review, never a partial row
@@ -60,7 +68,10 @@ impl SourceInstaller {
         if registry.group(source_id).is_some() {
             return Ok(None);
         }
-        let candidate = registry.previous.into_iter().find(|row| row.id == source_id);
+        let candidate = registry
+            .previous
+            .into_iter()
+            .find(|row| row.id == source_id);
         if let Some(previous) = &candidate {
             self.reviewed_bytes(previous)?;
         }
@@ -79,10 +90,21 @@ impl SourceInstaller {
         if registry.group(&current.id).is_some() {
             return Err(CONFLICT.into());
         }
-        let active = registry.sources.iter_mut().find(|s| s.id == current.id).ok_or(CONFLICT)?;
-        let saved = registry.previous.iter().position(|s| s.id == current.id).ok_or(UNAVAILABLE)?;
+        let active = registry
+            .sources
+            .iter_mut()
+            .find(|s| s.id == current.id)
+            .ok_or(CONFLICT)?;
+        let saved = registry
+            .previous
+            .iter()
+            .position(|s| s.id == current.id)
+            .ok_or(UNAVAILABLE)?;
         let mut restore = registry.previous.remove(saved);
-        if active != current || &restore != reviewed || restore.wasm_filename == active.wasm_filename {
+        if active != current
+            || &restore != reviewed
+            || restore.wasm_filename == active.wasm_filename
+        {
             return Err(CONFLICT.into());
         }
         let (hints, requirements) = self.validate_activation(host, &restore)?;

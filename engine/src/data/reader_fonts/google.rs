@@ -146,9 +146,8 @@ pub(crate) fn catalog(db: &str, query: ReaderFontQuery) -> Result<ReaderFontPage
     let ordered = ordered_indices(data, &query.order)?;
     let needle = query.search.trim().to_lowercase();
     static NAMES: OnceLock<Vec<String>> = OnceLock::new();
-    let names = (!needle.is_empty()).then(|| {
-        NAMES.get_or_init(|| data.iter().map(|f| f.name.to_lowercase()).collect())
-    });
+    let names = (!needle.is_empty())
+        .then(|| NAMES.get_or_init(|| data.iter().map(|f| f.name.to_lowercase()).collect()));
     let describe = |i: usize| {
         let family = &data[i];
         ReaderFontFamily {
@@ -324,13 +323,17 @@ pub(crate) fn download(db: &str, name: &str, variant: &str) -> Result<ReaderFont
 
 fn request_key(scope: &str, db: &str, operation: &str) -> Result<String, String> {
     if !(16..=96).contains(&operation.len())
-        || !operation.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+        || !operation
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
     {
         return Err(INVALID.into());
     }
     // A profile may have multiple windows showing the same style. Only the
     // caller holding this request's opaque ID can cancel its transfer.
-    Ok(super::sha256_hex(format!("font/{scope}/{db}/{operation}").as_bytes()))
+    Ok(super::sha256_hex(
+        format!("font/{scope}/{db}/{operation}").as_bytes(),
+    ))
 }
 
 fn start_request(scope: &str, db: &str, operation: &str) -> Result<Option<Job>, String> {

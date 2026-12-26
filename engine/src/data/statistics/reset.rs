@@ -31,13 +31,15 @@ fn plan(conn: &Connection, db: &str) -> Result<ReadingResetPlan, String> {
     // key, so each session contributes exactly one row to this scan.
     let domain = Sha256::digest(b"nextreader/reading-reset/v1\0");
     let mut guard = Guard::new(db, &domain.into()).map_err(guard_error)?;
-    guard.scan(
-        conn,
-        "reading_sessions",
-        "SELECT s.*,p.book_id,p.identity FROM reading_sessions s
+    guard
+        .scan(
+            conn,
+            "reading_sessions",
+            "SELECT s.*,p.book_id,p.identity FROM reading_sessions s
          LEFT JOIN reading_pending_chapters p USING(session_id)
          ORDER BY s.session_id",
-    ).map_err(guard_error)?;
+        )
+        .map_err(guard_error)?;
 
     // No date filter. Sum milliseconds before rounding, as in Reading Hub.
     let (sessions, active_days, seconds) = conn

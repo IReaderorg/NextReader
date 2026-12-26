@@ -273,16 +273,15 @@ pub fn record_network(
     if candidates.is_empty() || !sync::allowed(db, wifi_connected) {
         return Ok(());
     }
-    let run = |tracker: Tracker, revision: &str| {
-        match advance(db, tracker, revision, book_id, chapter) {
+    let run =
+        |tracker: Tracker, revision: &str| match advance(db, tracker, revision, book_id, chapter) {
             Ok(false) => {}
             Ok(true) => sync::log(db, true, true),
             Err(issue) => {
                 sync::log(db, true, false);
                 remember(revision, issue);
             }
-        }
-    };
+        };
     if let Some((first, key)) = candidates.pop() {
         std::thread::scope(|scope| {
             for (tracker, revision) in &candidates {

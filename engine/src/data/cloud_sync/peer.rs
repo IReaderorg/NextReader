@@ -170,7 +170,9 @@ fn receive_key(db: &str, operation: &str) -> Result<String> {
     {
         return Err(INVALID.into());
     }
-    Ok(sha256_hex(format!("peer/receive/{db}/{operation}").as_bytes()))
+    Ok(sha256_hex(
+        format!("peer/receive/{db}/{operation}").as_bytes(),
+    ))
 }
 
 pub fn receive_progress(
@@ -180,9 +182,10 @@ pub fn receive_progress(
 ) -> Result<Option<PeerReceiveProgress>> {
     let key = receive_key(db, operation)?;
     let mut inbox = INBOX.lock().map_err(|_| STORAGE)?;
-    let active = inbox.active.upgrade().filter(|request| {
-        request.db == db && request.operation.as_ref() == Some(&key)
-    });
+    let active = inbox
+        .active
+        .upgrade()
+        .filter(|request| request.db == db && request.operation.as_ref() == Some(&key));
     if !cancel {
         return Ok(active
             .filter(|request| !request.receiver.stopped())
@@ -190,9 +193,11 @@ pub fn receive_progress(
     }
     if let Some(request) = active {
         request.receiver.stop();
-    } else if inbox.review.as_ref().is_some_and(|review| {
-        review.db == db && review.operation.as_ref() == Some(&key)
-    }) {
+    } else if inbox
+        .review
+        .as_ref()
+        .is_some_and(|review| review.db == db && review.operation.as_ref() == Some(&key))
+    {
         // A stop can race the delivery of a complete preview to the UI.
         inbox.review = None;
     } else {
@@ -316,9 +321,10 @@ fn receive_scoped(
             },
         };
         if inbox.active.upgrade().is_some()
-            || request.operation.is_some() && inbox.review.as_ref().is_some_and(|review| {
-                review.operation == request.operation && review.until > Instant::now()
-            })
+            || request.operation.is_some()
+                && inbox.review.as_ref().is_some_and(|review| {
+                    review.operation == request.operation && review.until > Instant::now()
+                })
         {
             return Err("cloud.peerBusy".into());
         }
@@ -391,7 +397,14 @@ fn prepare_review(
         match_positions(conn, incoming, &mut review, request)
     })?;
     let skipped = (count - positions.len()) as u32;
-    Ok((PeerPreview { id, positions, skipped }, review))
+    Ok((
+        PeerPreview {
+            id,
+            positions,
+            skipped,
+        },
+        review,
+    ))
 }
 
 pub fn finish(db: &str, id: &str, selected: Vec<String>) -> Result<()> {

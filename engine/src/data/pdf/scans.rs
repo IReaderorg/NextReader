@@ -23,9 +23,10 @@ fn exclude(dict: &Dictionary, keys: &[&[u8]]) -> Result<(), String> {
 
 fn single<'a>(doc: &'a Document, object: &'a Object) -> Result<&'a Object, String> {
     match object {
-        Object::Array(items) if items.len() == 1 => {
-            doc.dereference(&items[0]).map(|(_, v)| v).map_err(|_| INVALID.into())
-        }
+        Object::Array(items) if items.len() == 1 => doc
+            .dereference(&items[0])
+            .map(|(_, v)| v)
+            .map_err(|_| INVALID.into()),
         Object::Array(_) => Err(UNSUPPORTED_SCAN.into()),
         _ => Ok(object),
     }
@@ -127,12 +128,15 @@ fn commands<'a>(doc: &'a Document, page: &'a Dictionary) -> Result<Cow<'a, [u8]>
         // Never insert separators to repair a split token or terminate a
         // comment. Reject joins that can change how a drawing command reads.
         if size == 0
-            || (used != 0 && !plain[used - 1].is_ascii_whitespace()
-                && !plain[used].is_ascii_whitespace() && plain[used] != b'/')
-            || (index + 1 < streams.len() && plain[used..used + size]
-                .rsplit(|&b| matches!(b, b'\r' | b'\n'))
-                .next()
-                .is_some_and(|line| line.contains(&b'%')))
+            || (used != 0
+                && !plain[used - 1].is_ascii_whitespace()
+                && !plain[used].is_ascii_whitespace()
+                && plain[used] != b'/')
+            || (index + 1 < streams.len()
+                && plain[used..used + size]
+                    .rsplit(|&b| matches!(b, b'\r' | b'\n'))
+                    .next()
+                    .is_some_and(|line| line.contains(&b'%')))
         {
             return Err(UNSUPPORTED_SCAN.into());
         }
@@ -218,7 +222,10 @@ fn resources<'a>(
         }
         exclude(node, &[b"OC", b"AA", b"A", b"Group", b"PresSteps"])?;
         if node.has(b"Annots")
-            && !get(doc, node, b"Annots")?.as_array().map_err(|_| INVALID)?.is_empty()
+            && !get(doc, node, b"Annots")?
+                .as_array()
+                .map_err(|_| INVALID)?
+                .is_empty()
         {
             return Err(UNSUPPORTED_SCAN.into());
         }
@@ -247,14 +254,22 @@ fn resources<'a>(
     // Rotate applies to the whole page after clipping in default user space.
     let turns = (degrees.rem_euclid(360) / 90) as u8;
     let [l, b, r, t] = bounds(doc, media.ok_or(INVALID)?)?;
-    let crop = crop.map(|v| bounds(doc, v)).transpose()?.unwrap_or([l, b, r, t]);
+    let crop = crop
+        .map(|v| bounds(doc, v))
+        .transpose()?
+        .unwrap_or([l, b, r, t]);
     let (left, bottom) = (l.max(crop[0]), b.max(crop[1]));
     let (right, top) = (r.min(crop[2]), t.min(crop[3]));
     // No clipped pixels or tiny icons masquerading as a scanned page.
     if ![w, h, x, y].iter().all(|n| n.is_finite())
-        || x + w <= x || y + h <= y
-        || x < left || y < bottom || x + w > right || y + h > top
-        || w < (right - left) * 0.5 || h < (top - bottom) * 0.5
+        || x + w <= x
+        || y + h <= y
+        || x < left
+        || y < bottom
+        || x + w > right
+        || y + h > top
+        || w < (right - left) * 0.5
+        || h < (top - bottom) * 0.5
     {
         return Err(UNSUPPORTED_SCAN.into());
     }
@@ -278,7 +293,9 @@ fn frame(data: &[u8], width: u32, height: u32, components: u8) -> Result<(), Str
         let [marker, hi, lo, tail @ ..] = rest else {
             return Err(INVALID.into());
         };
-        let len = usize::from(u16::from_be_bytes([*hi, *lo])).checked_sub(2).ok_or(INVALID)?;
+        let len = usize::from(u16::from_be_bytes([*hi, *lo]))
+            .checked_sub(2)
+            .ok_or(INVALID)?;
         let segment = tail.get(..len).ok_or(INVALID)?;
         rest = &tail[len..];
         match *marker {
@@ -324,10 +341,13 @@ fn flate_predictor(
     bits: u8,
 ) -> Result<Predictor, String> {
     let params = get(doc, dict, b"DecodeParms")?;
-    if matches!(params, Object::Array(_)) != matches!(get(doc, dict, b"Filter")?, Object::Array(_)) {
+    if matches!(params, Object::Array(_)) != matches!(get(doc, dict, b"Filter")?, Object::Array(_))
+    {
         return Err(UNSUPPORTED_SCAN.into());
     }
-    let params = single(doc, params)?.as_dict().map_err(|_| UNSUPPORTED_SCAN)?;
+    let params = single(doc, params)?
+        .as_dict()
+        .map_err(|_| UNSUPPORTED_SCAN)?;
     let value = |key: &[u8], default: i64| -> Result<i64, String> {
         if !params.has(key) {
             return Ok(default);
@@ -335,7 +355,10 @@ fn flate_predictor(
         get(doc, params, key)?.as_i64().map_err(|_| INVALID.into())
     };
     if params.iter().any(|(k, _)| {
-        !matches!(k.as_slice(), b"Predictor" | b"Colors" | b"BitsPerComponent" | b"Columns")
+        !matches!(
+            k.as_slice(),
+            b"Predictor" | b"Colors" | b"BitsPerComponent" | b"Columns"
+        )
     }) {
         return Err(UNSUPPORTED_SCAN.into());
     }
@@ -352,7 +375,8 @@ fn flate_predictor(
         (b"BitsPerComponent".as_slice(), 8, i64::from(bits)),
         (b"Columns".as_slice(), 1, i64::from(width)),
     ] {
-        if (predictor != Predictor::Identity || params.has(key)) && value(key, default)? != expected {
+        if (predictor != Predictor::Identity || params.has(key)) && value(key, default)? != expected
+        {
             return Err(UNSUPPORTED_SCAN.into());
         }
     }
@@ -393,7 +417,11 @@ fn png_rows(data: &mut Vec<u8>, stride: usize, step: usize) -> Result<(), String
                 2 => up,
                 3 => ((u16::from(left) + u16::from(up)) / 2) as u8,
                 4 => {
-                    let diagonal = if y == 0 || x < step { 0 } else { data[i - stride - step] };
+                    let diagonal = if y == 0 || x < step {
+                        0
+                    } else {
+                        data[i - stride - step]
+                    };
                     paeth(left, up, diagonal)
                 }
                 _ => return Err(INVALID.into()),
@@ -473,10 +501,16 @@ fn samples(
         // at the most significant bits, ignoring its low padding bits.
         let mask = (1u8 << bits) - 1;
         let scale = 255 / mask;
-        let multiplier = if predictor == Predictor::Tiff { 1 } else { scale };
+        let multiplier = if predictor == Predictor::Tiff {
+            1
+        } else {
+            scale
+        };
         let bits = usize::from(bits);
         let cols = width as usize;
-        pixels.try_reserve_exact(size as usize - expected).map_err(|_| LIMIT)?;
+        pixels
+            .try_reserve_exact(size as usize - expected)
+            .map_err(|_| LIMIT)?;
         pixels.resize(size as usize, 0);
         for y in (0..height as usize).rev() {
             for x in (0..cols).rev() {
@@ -513,9 +547,14 @@ fn samples(
 
 pub(super) fn page_scan(doc: &Document, page: ObjectId) -> Result<(ScanRaster<'_>, u8), String> {
     let catalog = doc.catalog().map_err(|_| INVALID)?;
-    exclude(catalog, &[b"OCProperties", b"AcroForm", b"OpenAction", b"AA"])?;
+    exclude(
+        catalog,
+        &[b"OCProperties", b"AcroForm", b"OpenAction", b"AA"],
+    )?;
     if catalog.has(b"Names") {
-        let names = get(doc, catalog, b"Names")?.as_dict().map_err(|_| INVALID)?;
+        let names = get(doc, catalog, b"Names")?
+            .as_dict()
+            .map_err(|_| INVALID)?;
         exclude(names, &[b"JavaScript", b"EmbeddedFiles"])?;
     }
     let page = doc.get_dictionary(page).map_err(|_| INVALID)?;
@@ -531,31 +570,58 @@ pub(super) fn page_scan(doc: &Document, page: ObjectId) -> Result<(ScanRaster<'_
     let (name, matrix) = drawing(&commands(doc, page)?)?;
     let (resources, turns) = resources(doc, page, matrix)?;
     if resources.has(b"ColorSpace") {
-        let spaces = get(doc, resources, b"ColorSpace")?.as_dict().map_err(|_| INVALID)?;
+        let spaces = get(doc, resources, b"ColorSpace")?
+            .as_dict()
+            .map_err(|_| INVALID)?;
         exclude(spaces, &[b"DefaultRGB", b"DefaultGray"])?;
     }
-    let objects = get(doc, resources, b"XObject")?.as_dict().map_err(|_| INVALID)?;
+    let objects = get(doc, resources, b"XObject")?
+        .as_dict()
+        .map_err(|_| INVALID)?;
     let image = get(doc, objects, &name)?.as_stream().map_err(|_| INVALID)?;
     let dict = &image.dict;
     if get(doc, dict, b"Subtype")?.as_name().map_err(|_| INVALID)? != b"Image" {
         return Err(UNSUPPORTED_SCAN.into());
     }
     let encoding = filter(doc, image)?;
-    exclude(dict, &[
-        b"Mask", b"SMask", b"SMaskInData", b"Matte", b"OC", b"Alternates",
-        b"OPI", b"Ref", b"D", b"TR", b"TR2", b"AA", b"A",
-    ])?;
+    exclude(
+        dict,
+        &[
+            b"Mask",
+            b"SMask",
+            b"SMaskInData",
+            b"Matte",
+            b"OC",
+            b"Alternates",
+            b"OPI",
+            b"Ref",
+            b"D",
+            b"TR",
+            b"TR2",
+            b"AA",
+            b"A",
+        ],
+    )?;
     if (dict.has(b"Type") && get(doc, dict, b"Type")?.as_name().map_err(|_| INVALID)? != b"XObject")
-        || (dict.has(b"ImageMask") && get(doc, dict, b"ImageMask")?.as_bool().map_err(|_| INVALID)?)
+        || (dict.has(b"ImageMask")
+            && get(doc, dict, b"ImageMask")?
+                .as_bool()
+                .map_err(|_| INVALID)?)
     {
         return Err(UNSUPPORTED_SCAN.into());
     }
-    let bits = match get(doc, dict, b"BitsPerComponent")?.as_i64().map_err(|_| INVALID)? {
+    let bits = match get(doc, dict, b"BitsPerComponent")?
+        .as_i64()
+        .map_err(|_| INVALID)?
+    {
         8 => 8,
         n @ (1 | 2 | 4) if matches!(encoding, None | Some(b"FlateDecode")) => n as u8,
         _ => return Err(UNSUPPORTED_SCAN.into()),
     };
-    let components = match get(doc, dict, b"ColorSpace")?.as_name().map_err(|_| UNSUPPORTED_SCAN)? {
+    let components = match get(doc, dict, b"ColorSpace")?
+        .as_name()
+        .map_err(|_| UNSUPPORTED_SCAN)?
+    {
         b"DeviceGray" => 1,
         b"DeviceRGB" if bits == 8 => 3,
         _ => return Err(UNSUPPORTED_SCAN.into()),
@@ -583,7 +649,10 @@ pub(super) fn page_scan(doc: &Document, page: ObjectId) -> Result<(ScanRaster<'_
     let raster = match encoding {
         Some(b"DCTDecode") => {
             frame(&image.content, width, height, components)?;
-            ScanRaster::Jpeg { raw: &image.content, invert_gray: invert }
+            ScanRaster::Jpeg {
+                raw: &image.content,
+                invert_gray: invert,
+            }
         }
         None | Some(b"FlateDecode") => {
             let mut pixels = samples(

@@ -11,7 +11,8 @@ use nextreader_engine::domain::{
         TranslationAction as Action, TranslationIssue as Issue, TranslationRequest,
         TranslationState as State, TranslationTaskStatus as Status,
     },
-    translations::TranslationSummary, valid_position_revision,
+    translations::TranslationSummary,
+    valid_position_revision,
 };
 use serde_json::{Value, json};
 use std::io::{BufRead, IsTerminal, Read};
@@ -212,7 +213,11 @@ fn clear(ctx: &Context, ids: &[String]) -> CliResult<Value> {
         return Err(CliError::new("limit"));
     }
     let mut selected = std::collections::HashSet::with_capacity(ids.len());
-    if ids.is_empty() || ids.iter().any(|id| !opaque(id) || !selected.insert(id.as_str())) {
+    if ids.is_empty()
+        || ids
+            .iter()
+            .any(|id| !opaque(id) || !selected.insert(id.as_str()))
+    {
         return Err(CliError::new("invalid_input"));
     }
     ctx.confirm()?;
@@ -222,7 +227,10 @@ fn clear(ctx: &Context, ids: &[String]) -> CliResult<Value> {
         let job = jobs::find(&current, id)?;
         // A task owned by another reader can appear failed while still active.
         if job.issue == Some(Issue::Interrupted)
-            || !matches!(job.status, Status::Completed | Status::Failed | Status::Cancelled)
+            || !matches!(
+                job.status,
+                Status::Completed | Status::Failed | Status::Cancelled
+            )
         {
             return Err(CliError::new("busy"));
         }
@@ -240,7 +248,11 @@ fn clear(ctx: &Context, ids: &[String]) -> CliResult<Value> {
         "translation_clear_reviewed",
         json!({"tasks":tasks,"confirmed":true}),
     )?)?;
-    if remaining.tasks.iter().any(|job| selected.contains(job.id.as_str())) {
+    if remaining
+        .tasks
+        .iter()
+        .any(|job| selected.contains(job.id.as_str()))
+    {
         return Err(CliError::new("contract"));
     }
     Ok(json!({"dryRun":false,"selected":ids.len(),"removed":ids.len()}))
@@ -293,10 +305,12 @@ fn find(
     let db = ctx.db();
     let revision = match expected {
         Some(value) if valid_position_revision(&value) => value,
-        None if from_utf16 == 0 => translations::read_view(&db, book, index)
-            .map_err(CliError::engine)?
-            .ok_or_else(|| CliError::new("not_found"))?
-            .revision,
+        None if from_utf16 == 0 => {
+            translations::read_view(&db, book, index)
+                .map_err(CliError::engine)?
+                .ok_or_else(|| CliError::new("not_found"))?
+                .revision
+        }
         _ => return Err(CliError::new("invalid_input")),
     };
     ctx.check()?;
@@ -324,7 +338,13 @@ fn find(
 
 pub(crate) fn run(ctx: &Context, command: TranslationCommand) -> CliResult<Value> {
     match command {
-        TranslationCommand::Find { book, chapter, query_stdin, from_utf16, if_revision } => {
+        TranslationCommand::Find {
+            book,
+            chapter,
+            query_stdin,
+            from_utf16,
+            if_revision,
+        } => {
             if !query_stdin {
                 return Err(CliError::new("invalid_input"));
             }

@@ -1,8 +1,8 @@
 use crate::data::{local, sqlite::SqliteLibrary};
 use crate::domain::app_updates::ReleaseCheck;
 use crate::domain::{
-    BookSummary, Chapter, ImportedBookDetails, LibraryRepository, PositionUpdate, ReaderPosition, import_book,
-    save_position,
+    BookSummary, Chapter, ImportedBookDetails, LibraryRepository, PositionUpdate, ReaderPosition,
+    import_book, save_position,
 };
 
 pub fn create_lock_verifier(secret: String) -> Result<String, String> {
@@ -21,7 +21,11 @@ pub fn import_file(db: String, path: String) -> Result<BookSummary, String> {
 /// Android's system picker supplies a bounded private copy. Its display name
 /// is used for the title and format only, never for opening a file.
 pub fn import_named_file(db: String, path: String, name: String) -> Result<BookSummary, String> {
-    if name.is_empty() || name.len() > 2048 || name.contains(['/', '\\']) || name.chars().any(char::is_control) {
+    if name.is_empty()
+        || name.len() > 2048
+        || name.contains(['/', '\\'])
+        || name.chars().any(char::is_control)
+    {
         return Err("import.invalid".into());
     }
     let book = local::load_named_import(std::path::Path::new(&path), std::path::Path::new(&name))?;
@@ -240,7 +244,9 @@ pub fn set_position(db: String, id: u32, index: u32, progress: f64) -> Result<()
 }
 
 use crate::domain::health::ChapterHealthPage;
-use crate::domain::{ChapterInfo, EpubExportReview, EpubOptions, EpubSelection, EpubTypography, Manuscript};
+use crate::domain::{
+    ChapterInfo, EpubExportReview, EpubOptions, EpubSelection, EpubTypography, Manuscript,
+};
 
 pub fn save_book(
     db: String,
@@ -266,7 +272,9 @@ pub fn contents(db: String, id: u32) -> Result<Vec<ChapterInfo>, String> {
 /// One exact catalog row, including availability and both publication dates.
 /// Reader actions should not have to re-open the whole book to check it.
 pub fn chapter_heading_at(db: String, id: u32, index: u32) -> Result<Option<ChapterInfo>, String> {
-    measured_query(&db, "contents", || SqliteLibrary::open(&db)?.heading_at(id, index))
+    measured_query(&db, "contents", || {
+        SqliteLibrary::open(&db)?.heading_at(id, index)
+    })
 }
 
 /// Inspect one bounded page of available chapters without copying their text
@@ -320,7 +328,9 @@ pub fn preview_selected_epub(
     id: u32,
     selection: EpubSelection,
 ) -> Result<EpubExportReview, String> {
-    measured_query(&db, "export_book", || local::preview_selected_epub(&db, id, &selection))
+    measured_query(&db, "export_book", || {
+        local::preview_selected_epub(&db, id, &selection)
+    })
 }
 
 pub fn export_selected_epub(
@@ -333,8 +343,12 @@ pub fn export_selected_epub(
     let (book, review) = measured_query(&db, "export_book", || {
         local::selected_epub(&db, id, &selection, &revision)
     })?;
-    book.write_with_language(options, review.language.as_deref(), std::io::Cursor::new(Vec::new()))
-        .map(std::io::Cursor::into_inner)
+    book.write_with_language(
+        options,
+        review.language.as_deref(),
+        std::io::Cursor::new(Vec::new()),
+    )
+    .map(std::io::Cursor::into_inner)
 }
 
 /// A separate operation makes older hosts refuse optional formatting instead
@@ -397,7 +411,8 @@ pub fn delete_category(db: String, category: u32) -> Result<(), String> {
 }
 
 use crate::data::restore::{
-    self, LegacyRecoveryOptions, LegacyRecoveryReview, PreparedRestore, RestorePreview, RestoreReport,
+    self, LegacyRecoveryOptions, LegacyRecoveryReview, PreparedRestore, RestorePreview,
+    RestoreReport,
 };
 pub fn restore_backup(db: String, path: String, apply: bool) -> Result<RestoreReport, String> {
     if restore::legacy_path(std::path::Path::new(&path)) {
@@ -609,7 +624,9 @@ pub fn library_activity_query(db: String, query: ActivityQuery) -> Result<Vec<Ac
     query_activity(&mut SqliteLibrary::open(&db)?, &query)
 }
 pub fn library_activity_window(db: String, query: ActivityQuery) -> Result<ActivityWindow, String> {
-    measured_query(&db, "library_activity_window", || SqliteLibrary::activity_window(&db, query))
+    measured_query(&db, "library_activity_window", || {
+        SqliteLibrary::activity_window(&db, query)
+    })
 }
 pub fn preview_activity_clear(db: String, history: bool) -> Result<ActivityClearPreview, String> {
     SqliteLibrary::open(&db)?.preview_activity_clear(history)
@@ -620,7 +637,10 @@ pub fn clear_activity_reviewed(db: String, preview: ActivityClearPreview) -> Res
 }
 
 pub fn change_reviewed_updates(
-    db: String, entries: Vec<ReviewedUpdate>, read: Option<bool>, bookmarked: Option<bool>,
+    db: String,
+    entries: Vec<ReviewedUpdate>,
+    read: Option<bool>,
+    bookmarked: Option<bool>,
 ) -> Result<(), String> {
     SqliteLibrary::open(&db)?.change_reviewed_updates(&entries, read, bookmarked)
 }
@@ -894,9 +914,8 @@ pub fn evict_chapters(db: String, book_id: u32, urls: Vec<String>) -> Result<u32
 
 use crate::domain::migration::{
     self, BookLinks, CatalogLink, LinkedChapterWindow, LinkedState, MigrationCandidates,
-    MigrationDraft, MigrationOrigin,
-    MigrationPlan, ProviderDraft, ProviderMatch, ProviderReview, ProviderIdentity, ProviderState, ProviderTarget, RefreshResult,
-    RefreshTarget,
+    MigrationDraft, MigrationOrigin, MigrationPlan, ProviderDraft, ProviderIdentity, ProviderMatch,
+    ProviderReview, ProviderState, ProviderTarget, RefreshResult, RefreshTarget,
 };
 
 pub fn migration_candidates(
@@ -963,17 +982,20 @@ pub fn refresh_linked_book_counted(
     migration::refresh_linked_book_counted(&mut repo, book_id, revision, details)
 }
 use crate::domain::migration::{
-    ProviderRecoveryDraft, ProviderRecoveryPlan, ProviderOnlineApproval, ProviderOnlinePlan,
+    ProviderOnlineApproval, ProviderOnlinePlan, ProviderRecoveryDraft, ProviderRecoveryPlan,
 };
 
 pub fn preview_provider_recovery(
-    db: String, draft: ProviderRecoveryDraft,
+    db: String,
+    draft: ProviderRecoveryDraft,
 ) -> Result<ProviderRecoveryPlan, String> {
     crate::data::migration::preview_recovery(&db, draft)
 }
 
 pub fn apply_provider_recovery(
-    db: String, draft: ProviderRecoveryDraft, token: String,
+    db: String,
+    draft: ProviderRecoveryDraft,
+    token: String,
 ) -> Result<BookSummary, String> {
     crate::data::migration::apply_recovery(&db, draft, &token)
 }
@@ -983,7 +1005,10 @@ pub fn provider_links(db: String, book_id: u32) -> Result<ProviderState, String>
 }
 
 pub fn provider_targets(
-    db: String, book_id: u32, work_key: String, revision: u32,
+    db: String,
+    book_id: u32,
+    work_key: String,
+    revision: u32,
 ) -> Result<Vec<ProviderTarget>, String> {
     crate::data::migration::provider_targets(&db, book_id, &work_key, revision)
 }
@@ -1195,26 +1220,33 @@ pub fn unfile_shelf(db: String, book_ids: Vec<u32>) -> Result<(), String> {
 use crate::data::kv::{self, KvEntry};
 use crate::data::wasm_sources::{
     self, WasmBookDetails, WasmBookPage, WasmBookPageReview, WasmBookPageSnapshot, WasmChapterPage,
-    WasmChapterPageContent, WasmCookie, WasmFilterValue, WasmInstalledSource, WasmListing,
-    WasmRepoEntry, WasmRepoIndex, WasmRequestAccess, WasmRequestApproval, WasmSettingEntry, WasmSourceCatalog, WasmSourceFilter,
-    WasmSavedMedia, WasmSavedMediaPage, WasmSavedMediaReview,
-    WasmFilterField,
-    WasmLegacyMatch,
-    WasmSourceProfile, WasmSourceRecovery, WasmSourceInspect, WasmSourceSelection, approved,
+    WasmChapterPageContent, WasmCookie, WasmFilterField, WasmFilterValue, WasmInstalledSource,
+    WasmLegacyMatch, WasmListing, WasmRepoEntry, WasmRepoIndex, WasmRequestAccess,
+    WasmRequestApproval, WasmSavedMedia, WasmSavedMediaPage, WasmSavedMediaReview,
+    WasmSettingEntry, WasmSourceCatalog, WasmSourceFilter, WasmSourceInspect, WasmSourceProfile,
+    WasmSourceRecovery, WasmSourceSelection, approved,
 };
 
 use crate::data::plugins;
-use crate::domain::plugins::{PluginItem, PluginLibrary, PluginOffer};
-use crate::domain::illustrated::{ImageBookLayout, ImageBookLayoutState, IllustratedOwner, IllustratedRead, IllustratedIndex, IllustratedChapter, IllustratedPlan, IllustratedProgress, IllustratedEdit};
-use crate::domain::source_preferences::SourcePreferences;
-use crate::domain::source_health::SourceHealth;
-use crate::domain::update_policy::BookUpdatePolicy;
-use crate::domain::offline_media::{OfflineCaptionList, OfflineEpisode, OfflineMedia, OfflineMediaStatus, PersonalCaptions};
-use crate::domain::discovery::{DiscoveryPage, DiscoveryRequest, DiscoverySchema};
-use crate::domain::repositories::{RepositoryPolicy, RepositoryReview};
 use crate::domain::attachments::AttachmentCatalog;
+use crate::domain::discovery::{DiscoveryPage, DiscoveryRequest, DiscoverySchema};
+use crate::domain::illustrated::{
+    IllustratedChapter, IllustratedEdit, IllustratedIndex, IllustratedOwner, IllustratedPlan,
+    IllustratedProgress, IllustratedRead, ImageBookLayout, ImageBookLayoutState,
+};
+use crate::domain::offline_media::{
+    OfflineCaptionList, OfflineEpisode, OfflineMedia, OfflineMediaStatus, PersonalCaptions,
+};
+use crate::domain::plugins::{PluginItem, PluginLibrary, PluginOffer};
+use crate::domain::repositories::{RepositoryPolicy, RepositoryReview};
 use crate::domain::source_accounts::{SourceAccountPrompt, SourceAccountResult};
-use crate::domain::video::{VideoCatalog, VideoCue, VideoEpisode, VideoQuality, VideoQualityPage, VideoResolutionReview, VideoTimeline, VideoPosition};
+use crate::domain::source_health::SourceHealth;
+use crate::domain::source_preferences::SourcePreferences;
+use crate::domain::update_policy::BookUpdatePolicy;
+use crate::domain::video::{
+    VideoCatalog, VideoCue, VideoEpisode, VideoPosition, VideoQuality, VideoQualityPage,
+    VideoResolutionReview, VideoTimeline,
+};
 
 pub fn plugin_list(dir: String) -> Result<PluginLibrary, String> {
     plugins::list(&dir)
@@ -1254,33 +1286,55 @@ use crate::domain::{
 };
 
 pub fn plugin_preview_install(
-    dir: String, url: String, id: String, sha256: String, revision: u32, consent: bool,
+    dir: String,
+    url: String,
+    id: String,
+    sha256: String,
+    revision: u32,
+    consent: bool,
 ) -> Result<PluginInstallReview, String> {
     plugin_consent(consent)?;
     plugins::preview_install(&dir, &url, &id, &sha256, revision)
 }
 
 pub fn plugin_install_reviewed(
-    dir: String, url: String, id: String, sha256: String, revision: u32,
-    token: String, consent: bool,
+    dir: String,
+    url: String,
+    id: String,
+    sha256: String,
+    revision: u32,
+    token: String,
+    consent: bool,
 ) -> Result<PluginLibrary, String> {
     plugin_consent(consent)?;
     plugins::dependencies::install_reviewed(&dir, &url, &id, &sha256, revision, &token)
 }
 
-pub fn plugin_tool_info(
-    dir: String, id: String, revision: u32,
-) -> Result<PluginToolInfo, String> {
+pub fn plugin_tool_info(dir: String, id: String, revision: u32) -> Result<PluginToolInfo, String> {
     plugins::tools::info(&dir, &id, revision)
 }
 
 #[allow(clippy::too_many_arguments)]
 pub fn plugin_run_tool(
-    dir: String, id: String, revision: u32, sha256: String,
-    text: String, bytes: Vec<u8>, approved_origin: Option<String>, consent: bool,
+    dir: String,
+    id: String,
+    revision: u32,
+    sha256: String,
+    text: String,
+    bytes: Vec<u8>,
+    approved_origin: Option<String>,
+    consent: bool,
 ) -> Result<PluginToolResult, String> {
     plugin_consent(consent)?;
-    plugins::tools::run(&dir, &id, revision, &sha256, text, &bytes, approved_origin.as_deref())
+    plugins::tools::run(
+        &dir,
+        &id,
+        revision,
+        &sha256,
+        text,
+        &bytes,
+        approved_origin.as_deref(),
+    )
 }
 
 pub fn plugin_install(
@@ -1412,9 +1466,13 @@ pub fn wasm_book_page_close(db: String, dir: String, session_id: String) -> Resu
 
 /// Read-only, from local metadata. Fetching still needs a reviewed action.
 pub fn wasm_legacy_match(
-    db: String, dir: String, book_id: u32,
+    db: String,
+    dir: String,
+    book_id: u32,
 ) -> Result<Option<WasmLegacyMatch>, String> {
-    let Some(origin) = migration_origin(db, book_id)? else { return Ok(None) };
+    let Some(origin) = migration_origin(db, book_id)? else {
+        return Ok(None);
+    };
     wasm_sources::legacy_match(&dir, origin)
 }
 
@@ -1426,9 +1484,7 @@ pub fn wasm_list_sources(dir: String) -> Result<Vec<WasmInstalledSource>, String
     wasm_sources::list_sources(&dir)
 }
 
-pub fn wasm_inspect_variants(
-    wasm_bytes: Vec<u8>,
-) -> Result<Vec<WasmSourceInspect>, String> {
+pub fn wasm_inspect_variants(wasm_bytes: Vec<u8>) -> Result<Vec<WasmSourceInspect>, String> {
     wasm_sources::inspect_variants(&wasm_bytes)
 }
 
@@ -1445,7 +1501,12 @@ pub fn wasm_install_variant(
         return Err("source.permission".into());
     }
     wasm_sources::install_variant(
-        &dir, &wasm_bytes, &source_id, &sha256, approved_origins, cover_origins,
+        &dir,
+        &wasm_bytes,
+        &source_id,
+        &sha256,
+        approved_origins,
+        cover_origins,
     )
 }
 
@@ -1460,32 +1521,45 @@ pub fn wasm_source_video_options(
 }
 
 pub fn wasm_saved_media_review(
-    db: String, dir: String, selection: WasmSourceSelection, book_url: String,
+    db: String,
+    dir: String,
+    selection: WasmSourceSelection,
+    book_url: String,
 ) -> Result<Option<WasmSavedMediaReview>, String> {
     wasm_sources::saved::review(&db, &dir, &selection, &book_url)
 }
 
 pub fn wasm_saved_media_add(
-    db: String, dir: String, selection: WasmSourceSelection, book_url: String,
-    reviewed: WasmSavedMediaReview, consent: bool,
+    db: String,
+    dir: String,
+    selection: WasmSourceSelection,
+    book_url: String,
+    reviewed: WasmSavedMediaReview,
+    consent: bool,
 ) -> Result<WasmSavedMedia, String> {
     wasm_sources::saved::save(&db, &dir, &selection, &book_url, &reviewed, consent)
 }
 
 pub fn wasm_saved_media_page(
-    db: String, query: String, before: Option<u32>,
+    db: String,
+    query: String,
+    before: Option<u32>,
 ) -> Result<WasmSavedMediaPage, String> {
     wasm_sources::saved::list(&db, &query, before)
 }
 
 pub fn wasm_saved_media_remove(
-    db: String, item: WasmSavedMedia, consent: bool,
+    db: String,
+    item: WasmSavedMedia,
+    consent: bool,
 ) -> Result<(), String> {
     wasm_sources::saved::remove(&db, &item, consent)
 }
 
 pub fn wasm_source_identity(
-    dir: String, selection: WasmSourceSelection, book_url: String,
+    dir: String,
+    selection: WasmSourceSelection,
+    book_url: String,
 ) -> Result<Option<ProviderIdentity>, String> {
     wasm_sources::identity::suggestions(&dir, &selection, &book_url)
 }
@@ -1508,8 +1582,13 @@ pub fn wasm_illustrated_resolve_index(
     consent: bool,
 ) -> Result<IllustratedIndex, String> {
     let approved = wasm_sources::illustrated::index::Approval {
-        dir: &dir, selection: &selection, book: &book_url, token: &token, origins: &approved_origins,
-        operation: &operation_id, consent,
+        dir: &dir,
+        selection: &selection,
+        book: &book_url,
+        token: &token,
+        origins: &approved_origins,
+        operation: &operation_id,
+        consent,
     };
     approved.chapters()
 }
@@ -1526,8 +1605,13 @@ pub fn wasm_illustrated_resolve_plan(
     consent: bool,
 ) -> Result<IllustratedPlan, String> {
     let approved = wasm_sources::illustrated::index::Approval {
-        dir: &dir, selection: &selection, book: &book_url, token: &token, origins: &approved_origins,
-        operation: &operation_id, consent,
+        dir: &dir,
+        selection: &selection,
+        book: &book_url,
+        token: &token,
+        origins: &approved_origins,
+        operation: &operation_id,
+        consent,
     };
     approved.plan(&chapter_key)
 }
@@ -1575,19 +1659,36 @@ pub fn wasm_illustrated_image(
     approved_origins: Vec<String>,
     consent: bool,
 ) -> Result<Vec<u8>, String> {
-    wasm_illustrated_read_page(dir, selection, IllustratedRead {
-        book_url, chapter_key, page_id, approved_origins, consent, operation_id: None,
-    })
+    wasm_illustrated_read_page(
+        dir,
+        selection,
+        IllustratedRead {
+            book_url,
+            chapter_key,
+            page_id,
+            approved_origins,
+            consent,
+            operation_id: None,
+        },
+    )
 }
 
 pub fn wasm_illustrated_read_page(
-    dir: String, selection: WasmSourceSelection, request: IllustratedRead,
+    dir: String,
+    selection: WasmSourceSelection,
+    request: IllustratedRead,
 ) -> Result<Vec<u8>, String> {
     let started = std::time::Instant::now();
     let result = wasm_sources::illustrated::read_image(&dir, &selection, &request);
     if request.consent {
-        wasm_sources::health::record(&dir, &selection.source_id, &selection.expected_sha256,
-            "source_image", result.as_ref().err().map(String::as_str), started.elapsed());
+        wasm_sources::health::record(
+            &dir,
+            &selection.source_id,
+            &selection.expected_sha256,
+            "source_image",
+            result.as_ref().err().map(String::as_str),
+            started.elapsed(),
+        );
     }
     result
 }
@@ -1602,9 +1703,7 @@ pub fn wasm_illustrated_close(
     wasm_sources::illustrated::close(&dir, &selection, &book_url, &chapter_key, &page_id)
 }
 
-pub fn video_embedded_subtitles(
-    chunks: Vec<String>,
-) -> Result<Vec<VideoCue>, String> {
+pub fn video_embedded_subtitles(chunks: Vec<String>) -> Result<Vec<VideoCue>, String> {
     crate::domain::video::subtitles::embedded(chunks)
 }
 
@@ -1632,10 +1731,7 @@ pub fn wasm_source_health(
     wasm_sources::health::history(&dir, &selection)
 }
 
-pub fn book_update_policy(
-    db: String,
-    book_id: u32,
-) -> Result<BookUpdatePolicy, String> {
+pub fn book_update_policy(db: String, book_id: u32) -> Result<BookUpdatePolicy, String> {
     crate::data::update_policy::get(&db, book_id)
 }
 
@@ -1646,16 +1742,11 @@ pub fn set_book_update_policy(
     crate::data::update_policy::set(&db, policy)
 }
 
-pub fn bulk_refresh_targets(
-    db: String,
-    book_ids: Vec<u32>,
-) -> Result<Vec<RefreshTarget>, String> {
+pub fn bulk_refresh_targets(db: String, book_ids: Vec<u32>) -> Result<Vec<RefreshTarget>, String> {
     crate::data::migration::update::bulk_targets(&db, &book_ids)
 }
 
-pub fn offline_media_list(
-    dir: String,
-) -> Result<Vec<OfflineMedia>, String> {
+pub fn offline_media_list(dir: String) -> Result<Vec<OfflineMedia>, String> {
     crate::data::video_playback::offline::list(&dir)
 }
 
@@ -1701,11 +1792,22 @@ pub fn offline_media_resume(
 }
 
 pub fn offline_media_save_subtitle(
-    dir: String, id: String, ticket: String, index: u32, language: String,
-    approved: bool, incognito: bool,
+    dir: String,
+    id: String,
+    ticket: String,
+    index: u32,
+    language: String,
+    approved: bool,
+    incognito: bool,
 ) -> Result<OfflineMedia, String> {
     crate::data::video_playback::offline::save_subtitle(
-        &dir, &id, &ticket, index as usize, &language, approved, incognito,
+        &dir,
+        &id,
+        &ticket,
+        index as usize,
+        &language,
+        approved,
+        incognito,
     )
 }
 
@@ -1735,8 +1837,15 @@ pub fn offline_media_save_caption(
     incognito: bool,
 ) -> Result<OfflineCaptionList, String> {
     crate::data::video_playback::offline::save_caption(
-        &dir, &id, &ticket, index as usize, &language, &revision,
-        replace.map(|i| i as usize), approved, incognito,
+        &dir,
+        &id,
+        &ticket,
+        index as usize,
+        &language,
+        &revision,
+        replace.map(|i| i as usize),
+        approved,
+        incognito,
     )
 }
 
@@ -1749,18 +1858,28 @@ pub fn offline_media_remove_caption(
     incognito: bool,
 ) -> Result<OfflineCaptionList, String> {
     crate::data::video_playback::offline::remove_caption(
-        &dir, &id, index as usize, &revision, approved, incognito,
+        &dir,
+        &id,
+        index as usize,
+        &revision,
+        approved,
+        incognito,
     )
 }
 
 pub fn offline_personal_revision(
-    dir: String, ticket: String, incognito: bool,
+    dir: String,
+    ticket: String,
+    incognito: bool,
 ) -> Result<Option<String>, String> {
     crate::data::video_playback::offline::personal_revision(&dir, &ticket, incognito)
 }
 
 pub fn offline_personal_load(
-    dir: String, ticket: String, revision: String, incognito: bool,
+    dir: String,
+    ticket: String,
+    revision: String,
+    incognito: bool,
 ) -> Result<PersonalCaptions, String> {
     crate::data::video_playback::offline::personal_load(&dir, &ticket, &revision, incognito)
 }
@@ -1768,24 +1887,43 @@ pub fn offline_personal_load(
 /// Missing revision creates a new track. Only a matching revision can
 /// replace or remove an existing track on the selected offline item.
 pub fn offline_personal_save(
-    dir: String, ticket: String, revision: Option<String>, captions: Option<PersonalCaptions>,
-    approved: bool, incognito: bool,
+    dir: String,
+    ticket: String,
+    revision: Option<String>,
+    captions: Option<PersonalCaptions>,
+    approved: bool,
+    incognito: bool,
 ) -> Result<Option<String>, String> {
     crate::data::video_playback::offline::personal_save(
-        &dir, &ticket, revision.as_deref(), captions, approved, incognito,
+        &dir,
+        &ticket,
+        revision.as_deref(),
+        captions,
+        approved,
+        incognito,
     )
 }
 
-pub fn video_caption_tracks(ticket: String, operation_id: String) -> Result<AttachmentCatalog, String> {
+pub fn video_caption_tracks(
+    ticket: String,
+    operation_id: String,
+) -> Result<AttachmentCatalog, String> {
     crate::data::video_playback::captions::catalog(&ticket, &operation_id)
 }
 
 pub fn video_read_caption(
-    ticket: String, operation_id: String, track_id: String, approved_origins: Vec<String>,
+    ticket: String,
+    operation_id: String,
+    track_id: String,
+    approved_origins: Vec<String>,
     consent: bool,
 ) -> Result<Vec<VideoCue>, String> {
     crate::data::video_playback::captions::read(
-        &ticket, &operation_id, &track_id, approved_origins, consent,
+        &ticket,
+        &operation_id,
+        &track_id,
+        approved_origins,
+        consent,
     )
 }
 
@@ -1794,13 +1932,21 @@ pub fn video_cancel_caption(ticket: String, operation_id: String) -> Result<(), 
 }
 
 pub fn video_position(
-    db: String, dir: String, ticket: String, incognito: bool,
+    db: String,
+    dir: String,
+    ticket: String,
+    incognito: bool,
 ) -> Result<Option<VideoPosition>, String> {
     crate::data::video_playback::progress::load(&db, &dir, &ticket, incognito)
 }
 
 pub fn video_save_position(
-    db: String, dir: String, ticket: String, position: VideoPosition, ended: bool, incognito: bool,
+    db: String,
+    dir: String,
+    ticket: String,
+    position: VideoPosition,
+    ended: bool,
+    incognito: bool,
 ) -> Result<u32, String> {
     crate::data::video_playback::progress::save(&db, &dir, &ticket, position, ended, incognito)
 }
@@ -1809,37 +1955,23 @@ pub fn video_clear_positions(db: String, approved: bool) -> Result<(), String> {
     crate::data::video_playback::progress::clear(&db, approved)
 }
 
-pub fn offline_media_matching(
-    dir: String,
-    ticket: String,
-) -> Result<Option<OfflineMedia>, String> {
+pub fn offline_media_matching(dir: String, ticket: String) -> Result<Option<OfflineMedia>, String> {
     crate::data::video_playback::offline::matching(&dir, &ticket)
 }
 
-pub fn offline_media_pause(
-    dir: String,
-    id: String,
-) -> Result<(), String> {
+pub fn offline_media_pause(dir: String, id: String) -> Result<(), String> {
     crate::data::video_playback::offline::pause(&dir, &id)
 }
 
-pub fn offline_media_remove(
-    dir: String,
-    id: String,
-) -> Result<(), String> {
+pub fn offline_media_remove(dir: String, id: String) -> Result<(), String> {
     crate::data::video_playback::offline::remove(&dir, &id)
 }
 
-pub fn offline_media_suspend(
-    dir: String,
-) -> Result<(), String> {
+pub fn offline_media_suspend(dir: String) -> Result<(), String> {
     crate::data::video_playback::offline::suspend(&dir)
 }
 
-pub fn offline_media_play(
-    dir: String,
-    id: String,
-) -> Result<String, String> {
+pub fn offline_media_play(dir: String, id: String) -> Result<String, String> {
     crate::data::video_playback::offline::play(&dir, &id)
 }
 
@@ -1868,10 +2000,7 @@ pub fn wasm_discovery_cancel(
     wasm_sources::discovery::cancel(&dir, &selection, &operation_id)
 }
 
-pub fn wasm_repository_policy(
-    dir: String,
-    url: String,
-) -> Result<RepositoryPolicy, String> {
+pub fn wasm_repository_policy(dir: String, url: String) -> Result<RepositoryPolicy, String> {
     wasm_sources::repositories::policy(&dir, &url)
 }
 
@@ -1889,12 +2018,18 @@ pub fn wasm_repository_review(
     url: String,
     consent: bool,
 ) -> Result<RepositoryReview, String> {
-    if !consent { return Err("source.permission".into()); }
+    if !consent {
+        return Err("source.permission".into());
+    }
     wasm_sources::repositories::review(&dir, &url)
 }
 
 pub fn wasm_repository_install_set(
-    dir: String, url: String, release: String, members: Vec<String>, approved: bool,
+    dir: String,
+    url: String,
+    release: String,
+    members: Vec<String>,
+    approved: bool,
 ) -> Result<WasmInstalledSource, String> {
     wasm_sources::repositories::install_set(&dir, &url, &release, &members, approved)
 }
@@ -1915,7 +2050,9 @@ pub fn wasm_repository_screenshot(
     index: u32,
     consent: bool,
 ) -> Result<Vec<u8>, String> {
-    if !consent { return Err("source.permission".into()); }
+    if !consent {
+        return Err("source.permission".into());
+    }
     wasm_sources::repositories::screenshot(&dir, &url, &release, index)
 }
 
@@ -1929,20 +2066,37 @@ pub fn plugin_catalog_for_profile(
 }
 
 pub fn wasm_illustrated_owner(
-    db: String, dir: String, selection: WasmSourceSelection, book_url: String, book_id: Option<u32>,
+    db: String,
+    dir: String,
+    selection: WasmSourceSelection,
+    book_url: String,
+    book_id: Option<u32>,
 ) -> Result<Option<IllustratedOwner>, String> {
     use wasm_sources::illustrated::progress;
     if book_id.is_none()
         && let Some(progress) = progress::load_media(&db, &dir, &selection, &book_url)?
     {
-        return Ok(Some(IllustratedOwner { media: true, progress }));
+        return Ok(Some(IllustratedOwner {
+            media: true,
+            progress,
+        }));
     }
-    Ok(progress::load(&db, &dir, &selection, &book_url, book_id)?
-        .map(|progress| IllustratedOwner { media: false, progress }))
+    Ok(
+        progress::load(&db, &dir, &selection, &book_url, book_id)?.map(|progress| {
+            IllustratedOwner {
+                media: false,
+                progress,
+            }
+        }),
+    )
 }
 
 pub fn wasm_saved_media_position(
-    db: String, dir: String, selection: WasmSourceSelection, book_url: String, edit: IllustratedEdit,
+    db: String,
+    dir: String,
+    selection: WasmSourceSelection,
+    book_url: String,
+    edit: IllustratedEdit,
 ) -> Result<u32, String> {
     wasm_sources::illustrated::progress::save_media(&db, &dir, &selection, &book_url, &edit)
 }
@@ -1967,10 +2121,7 @@ pub fn wasm_illustrated_save(
     wasm_sources::illustrated::progress::save(&db, &dir, &selection, &book_url, &edit)
 }
 
-pub fn video_storyboard_frame(
-    ticket: String,
-    position_ms: u32,
-) -> Result<Vec<u8>, String> {
+pub fn video_storyboard_frame(ticket: String, position_ms: u32) -> Result<Vec<u8>, String> {
     crate::data::video_playback::preview(&ticket, position_ms)
 }
 
@@ -1992,24 +2143,60 @@ pub fn wasm_attachment_fetch(
     operation_id: String,
     consent: bool,
 ) -> Result<Vec<u8>, String> {
-    wasm_sources::attachments::fetch(&dir, &selection, &book_url, &id, approved_origins, &operation_id, consent)
+    wasm_sources::attachments::fetch(
+        &dir,
+        &selection,
+        &book_url,
+        &id,
+        approved_origins,
+        &operation_id,
+        consent,
+    )
 }
 
 pub fn wasm_attachment_prepare_import(
-    db: String, dir: String, selection: WasmSourceSelection, book_url: String, id: String,
-    approved_origins: Vec<String>, operation_id: String, consent: bool,
+    db: String,
+    dir: String,
+    selection: WasmSourceSelection,
+    book_url: String,
+    id: String,
+    approved_origins: Vec<String>,
+    operation_id: String,
+    consent: bool,
 ) -> Result<String, String> {
     wasm_sources::attachments::prepare_import(
-        &db, &dir, &selection, &book_url, &id, approved_origins, &operation_id, consent,
+        &db,
+        &dir,
+        &selection,
+        &book_url,
+        &id,
+        approved_origins,
+        &operation_id,
+        consent,
     )
 }
 
 pub fn wasm_attachment_finish_import(
-    db: String, dir: String, selection: WasmSourceSelection, book_url: String, id: String,
-    approved_origins: Vec<String>, operation_id: String, receipt: String, consent: bool,
+    db: String,
+    dir: String,
+    selection: WasmSourceSelection,
+    book_url: String,
+    id: String,
+    approved_origins: Vec<String>,
+    operation_id: String,
+    receipt: String,
+    consent: bool,
 ) -> Result<u32, String> {
     wasm_sources::attachments::finish_import(
-        &db, &dir, &selection, &book_url, &id, approved_origins, &operation_id, &receipt, consent,
+        &db,
+        &dir,
+        &selection,
+        &book_url,
+        &id,
+        approved_origins,
+        &operation_id,
+        &receipt,
+        consent,
     )
 }
 
@@ -2040,7 +2227,12 @@ pub fn wasm_video_resolve_catalog(
     consent: bool,
 ) -> Result<Vec<VideoEpisode>, String> {
     wasm_sources::video::resolver::fetch_catalog(
-        &dir, &selection, &book_url, &token, &operation_id, consent,
+        &dir,
+        &selection,
+        &book_url,
+        &token,
+        &operation_id,
+        consent,
     )
 }
 
@@ -2063,7 +2255,16 @@ pub fn wasm_video_resolve(
     operation_id: String,
     consent: bool,
 ) -> Result<VideoQualityPage, String> {
-    wasm_sources::video::resolver::fetch(&dir, &selection, &book_url, &choice_id, page, &token, &operation_id, consent)
+    wasm_sources::video::resolver::fetch(
+        &dir,
+        &selection,
+        &book_url,
+        &choice_id,
+        page,
+        &token,
+        &operation_id,
+        consent,
+    )
 }
 
 pub fn wasm_video_resolve_cancel(
@@ -2082,7 +2283,14 @@ pub fn wasm_source_begin_sign_in(
     allow_renewal: bool,
     consent: bool,
 ) -> Result<SourceAccountPrompt, String> {
-    wasm_sources::access::accounts::begin(&dir, &selection, &origin, &review, allow_renewal, consent)
+    wasm_sources::access::accounts::begin(
+        &dir,
+        &selection,
+        &origin,
+        &review,
+        allow_renewal,
+        consent,
+    )
 }
 
 pub fn wasm_source_finish_sign_in(
@@ -2124,9 +2332,7 @@ pub fn wasm_source_forget_sign_in(
     wasm_sources::access::accounts::forget(&dir, &selection, &origin, &review, consent)
 }
 
-pub fn wasm_pause_access(
-    dir: String,
-) -> Result<(), String> {
+pub fn wasm_pause_access(dir: String) -> Result<(), String> {
     wasm_sources::access::pause(&dir);
     Ok(())
 }
@@ -2230,13 +2436,17 @@ pub fn wasm_revoke_access(dir: String) -> Result<(), String> {
 }
 
 pub fn wasm_source_recovery_set(
-    dir: String, selection: WasmSourceSelection,
+    dir: String,
+    selection: WasmSourceSelection,
 ) -> Result<Vec<WasmSourceRecovery>, String> {
     wasm_sources::recovery_set(&dir, &selection)
 }
 
 pub fn wasm_source_rollback_set(
-    dir: String, selection: WasmSourceSelection, reviewed: Vec<WasmSourceRecovery>, consent: bool,
+    dir: String,
+    selection: WasmSourceSelection,
+    reviewed: Vec<WasmSourceRecovery>,
+    consent: bool,
 ) -> Result<(), String> {
     wasm_sources::rollback_set(&dir, &selection, &reviewed, consent)
 }
@@ -2302,15 +2512,21 @@ pub fn wasm_source_play_video(
         return Err("video.permission".into());
     }
     let started = std::time::Instant::now();
-    let result = wasm_sources::video::select(&dir, &selection, &book_url, &choice_id)
-        .and_then(|asset| {
+    let result =
+        wasm_sources::video::select(&dir, &selection, &book_url, &choice_id).and_then(|asset| {
             if approved_host.is_empty() || asset.quality().host != approved_host {
                 return Err("video.stale".into());
             }
             crate::data::video_playback::open(asset)
         });
-    wasm_sources::health::record(&dir, &selection.source_id, &selection.expected_sha256,
-        "source_playback", result.as_ref().err().map(String::as_str), started.elapsed());
+    wasm_sources::health::record(
+        &dir,
+        &selection.source_id,
+        &selection.expected_sha256,
+        "source_playback",
+        result.as_ref().err().map(String::as_str),
+        started.elapsed(),
+    );
     result
 }
 
@@ -2332,13 +2548,18 @@ pub fn video_external(ticket: String, position_ms: u32, approved: bool) -> Resul
 }
 
 pub fn video_cast(
-    ticket: String, device_url: String, position_ms: u32, approved: bool,
+    ticket: String,
+    device_url: String,
+    position_ms: u32,
+    approved: bool,
 ) -> Result<String, String> {
     crate::data::video_playback::destinations::cast(&ticket, &device_url, position_ms, approved)
 }
 
 pub fn video_destination_control(
-    handle: String, action: String, position_ms: u32,
+    handle: String,
+    action: String,
+    position_ms: u32,
 ) -> Result<(), String> {
     crate::data::video_playback::destinations::control(&handle, &action, position_ms)
 }
@@ -2588,7 +2809,15 @@ pub fn translation_find_text(
     from_utf16: u32,
     limit: u32,
 ) -> Result<SearchPage, String> {
-    translations::find_text(&db, book_id, chapter_index, &revision, &query, from_utf16, limit)
+    translations::find_text(
+        &db,
+        book_id,
+        chapter_index,
+        &revision,
+        &query,
+        from_utf16,
+        limit,
+    )
 }
 
 pub fn translation_get(
@@ -2786,7 +3015,8 @@ pub fn apply_category_rules(db: String) -> Result<RuleApplication, String> {
 
 use crate::data::collection_page;
 use crate::domain::collection_page::{
-    AnnotationEntry, ChapterEntry, ChapterPage, ChapterQuery, ChapterText, QuoteSummary, ShelfWindow,
+    AnnotationEntry, ChapterEntry, ChapterPage, ChapterQuery, ChapterText, QuoteSummary,
+    ShelfWindow,
 };
 
 pub fn shelf_window(db: String, query: ShelfQuery, offset: u32) -> Result<ShelfWindow, String> {
@@ -2805,7 +3035,13 @@ pub fn adjacent_chapter(
     skip_repeat: bool,
 ) -> Result<Option<ChapterEntry>, String> {
     collection_page::adjacent_chapter(
-        &db, book_id, anchor, forward, unread_only, offline_only, skip_repeat,
+        &db,
+        book_id,
+        anchor,
+        forward,
+        unread_only,
+        offline_only,
+        skip_repeat,
     )
 }
 
@@ -2938,8 +3174,8 @@ pub fn shelf_selection_categories(db: String, ids: Vec<u32>) -> Result<Vec<Categ
 use crate::data::reading_rules;
 use crate::domain::reading_preferences::{ReadingPreferences, ReadingServer};
 use crate::domain::reading_rules::{
-    ChapterPreload, ChapterPreloadEntry, OpenedChapter, PreparedChapter, RuleBook, RuleChange, RuleKind,
-    TextRule,
+    ChapterPreload, ChapterPreloadEntry, OpenedChapter, PreparedChapter, RuleBook, RuleChange,
+    RuleKind, TextRule,
 };
 use crate::domain::similar_titles::{self, SimilarCandidate, SimilarPlan, SimilarQuery};
 
@@ -3371,7 +3607,10 @@ pub fn reader_font_download(
 }
 
 pub fn reader_font_download_request(
-    db: String, family: String, variant: String, operation_id: String,
+    db: String,
+    family: String,
+    variant: String,
+    operation_id: String,
 ) -> Result<Option<ReaderFontInfo>, String> {
     reader_fonts::google::download_request(&db, &family, &variant, &operation_id)
 }
@@ -3816,7 +4055,8 @@ use crate::data::{speech_profiles, speech_service};
 use crate::domain::{
     speech_profiles::{SpeechProfile, SpeechProfiles},
     speech_service::{
-        SpeechCacheCoverage, SpeechCacheInventory, SpeechDownloadReview, SpeechMetadata, SpeechServer,
+        SpeechCacheCoverage, SpeechCacheInventory, SpeechDownloadReview, SpeechMetadata,
+        SpeechServer,
     },
 };
 
@@ -4070,10 +4310,8 @@ pub fn sync_config_export(db: String, revision: i64) -> Result<String, String> {
 }
 use crate::data::cloud_sync::personal as personal_sync;
 use crate::domain::personal_sync::{
-    PersonalBookmarkReview,
-    PersonalProvider, PersonalReader, PersonalRecovery, PersonalSelection, PersonalStatus,
-    PersonalRecoveryOptions,
-    PersonalTrigger,
+    PersonalBookmarkReview, PersonalProvider, PersonalReader, PersonalRecovery,
+    PersonalRecoveryOptions, PersonalSelection, PersonalStatus, PersonalTrigger,
 };
 
 pub fn personal_sync_status(db: String) -> Result<PersonalStatus, String> {
@@ -4256,8 +4494,7 @@ pub fn cloud_sync_configured_library(
 use crate::data::tracking;
 use crate::domain::tracking::{
     Tracker, TrackerInfo, TrackerTitle, TrackingAuthorization, TrackingChange, TrackingLinkedBook,
-    TrackingProgressItem,
-    TrackingSignIn, TrackingSyncPolicy,
+    TrackingProgressItem, TrackingSignIn, TrackingSyncPolicy,
 };
 
 pub fn tracking_linked(
@@ -4876,7 +5113,12 @@ pub fn community_upload_reviewed_glossary(
     selected: Vec<String>,
 ) -> Result<i64, String> {
     community::upload_reviewed_glossary(
-        &db, revision, config_revision, approved_url, approval, selected,
+        &db,
+        revision,
+        config_revision,
+        approved_url,
+        approval,
+        selected,
     )
 }
 
@@ -4907,9 +5149,7 @@ pub fn local_issue_counts(
     asynchronous: u32,
     memory: u32,
 ) -> Result<crate::domain::diagnostics::LocalIssueCounts, String> {
-    crate::data::diagnostics::issue_counts(
-        &db, &action, expected, framework, asynchronous, memory,
-    )
+    crate::data::diagnostics::issue_counts(&db, &action, expected, framework, asynchronous, memory)
 }
 
 /// Read-only, bounded runtime counters. No application content or identifiers.

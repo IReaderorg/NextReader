@@ -20,13 +20,21 @@ pub(super) struct Renderer {
 }
 
 fn xml(text: &str) -> Result<Document<'_>, String> {
-    Document::parse_with_options(text, ParsingOptions {
-        allow_dtd: false, nodes_limit: 2048, ..Default::default()
-    }).map_err(|_| INVALID.into())
+    Document::parse_with_options(
+        text,
+        ParsingOptions {
+            allow_dtd: false,
+            nodes_limit: 2048,
+            ..Default::default()
+        },
+    )
+    .map_err(|_| INVALID.into())
 }
 
 fn optional<'a, 'b>(parent: Node<'a, 'b>, name: &str) -> Result<Option<Node<'a, 'b>>, String> {
-    let mut nodes = parent.children().filter(|n| n.is_element() && n.tag_name().name() == name);
+    let mut nodes = parent
+        .children()
+        .filter(|n| n.is_element() && n.tag_name().name() == name);
     let first = nodes.next();
     if nodes.next().is_some() {
         return Err(INVALID.into());
@@ -47,13 +55,19 @@ fn text<'a, 'b>(parent: Node<'a, 'b>, name: &str) -> Result<&'a str, String> {
 }
 
 fn path(raw: &str) -> bool {
-    raw.len() <= 512 && !raw.contains("//")
-        && raw.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'-' | b'_' | b'.' | b'~'))
+    raw.len() <= 512
+        && !raw.contains("//")
+        && raw
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'-' | b'_' | b'.' | b'~'))
         && !raw.split('/').any(|s| matches!(s, "." | ".."))
 }
 
 fn endpoint(raw: &str) -> Result<(Url, SocketAddrV4), String> {
-    let (authority, route) = raw.strip_prefix("http://").and_then(|s| s.split_once('/')).ok_or(PERMISSION)?;
+    let (authority, route) = raw
+        .strip_prefix("http://")
+        .and_then(|s| s.split_once('/'))
+        .ok_or(PERMISSION)?;
     if authority.len() > 21 || !path(route) || route.starts_with('/') {
         return Err(PERMISSION.into());
     }
@@ -71,7 +85,10 @@ fn endpoint(raw: &str) -> Result<(Url, SocketAddrV4), String> {
     if host != ip.to_string() || !ip.is_private() || matches!(ip.octets()[3], 0 | 255) {
         return Err(PERMISSION.into());
     }
-    Ok((Url::parse(raw).map_err(|_| INVALID)?, SocketAddrV4::new(ip, port)))
+    Ok((
+        Url::parse(raw).map_err(|_| INVALID)?,
+        SocketAddrV4::new(ip, port),
+    ))
 }
 
 fn linked(base: &Url, raw: &str) -> Result<Url, String> {
@@ -117,7 +134,10 @@ impl Renderer {
             return Err(UNSUPPORTED.into());
         }
         let mut selected = None;
-        for node in child(device, "serviceList")?.children().filter(|n| n.has_tag_name((DEVICE, "service"))) {
+        for node in child(device, "serviceList")?
+            .children()
+            .filter(|n| n.has_tag_name((DEVICE, "service")))
+        {
             let service = text(node, "serviceType")?;
             if !version(service, TRANSPORT) {
                 continue;
@@ -135,12 +155,19 @@ impl Renderer {
             ) {
                 return Err(PERMISSION.into());
             }
-            selected = Some(Self { local, address, control, service: service.to_owned() });
+            selected = Some(Self {
+                local,
+                address,
+                control,
+                service: service.to_owned(),
+            });
         }
         selected.ok_or_else(|| UNSUPPORTED.into())
     }
 
-    pub fn peer(&self) -> Ipv4Addr { *self.address.ip() }
+    pub fn peer(&self) -> Ipv4Addr {
+        *self.address.ip()
+    }
 
     fn action(&self, name: &'static str, arguments: &str) -> Result<String, String> {
         let service = &self.service;
@@ -155,7 +182,8 @@ impl Renderer {
         let envelope = doc.root_element();
         let body = child(envelope, "Body")?;
         let result = child(body, &format!("{name}Response"))?;
-        if !envelope.has_tag_name((SOAP, "Envelope")) || body.tag_name().namespace() != Some(SOAP)
+        if !envelope.has_tag_name((SOAP, "Envelope"))
+            || body.tag_name().namespace() != Some(SOAP)
             || result.tag_name().namespace() != Some(service.as_str())
             || body.children().filter(Node::is_element).count() != 1
         {
@@ -173,13 +201,19 @@ impl Renderer {
         if uri.contains(['<', '>', '&', '"', '\'']) {
             return Err(INVALID.into());
         }
-        self.action("SetAVTransportURI", &format!(
-            "<CurrentURI>{uri}</CurrentURI><CurrentURIMetaData></CurrentURIMetaData>"
-        )).map(drop)
+        self.action(
+            "SetAVTransportURI",
+            &format!("<CurrentURI>{uri}</CurrentURI><CurrentURIMetaData></CurrentURIMetaData>"),
+        )
+        .map(drop)
     }
 
     pub fn ensure_selected(&self, uri: &str) -> Result<(), String> {
-        if self.action("GetMediaInfo", "")? == uri { Ok(()) } else { Err(EXPIRED.into()) }
+        if self.action("GetMediaInfo", "")? == uri {
+            Ok(())
+        } else {
+            Err(EXPIRED.into())
+        }
     }
 
     pub fn play(&self) -> Result<(), String> {
@@ -196,7 +230,16 @@ impl Renderer {
 
     pub fn seek(&self, position_ms: u32) -> Result<(), String> {
         let seconds = position_ms / 1000;
-        let target = format!("{:02}:{:02}:{:02}", seconds / 3600, seconds / 60 % 60, seconds % 60);
-        self.action("Seek", &format!("<Unit>REL_TIME</Unit><Target>{target}</Target>")).map(drop)
+        let target = format!(
+            "{:02}:{:02}:{:02}",
+            seconds / 3600,
+            seconds / 60 % 60,
+            seconds % 60
+        );
+        self.action(
+            "Seek",
+            &format!("<Unit>REL_TIME</Unit><Target>{target}</Target>"),
+        )
+        .map(drop)
     }
 }

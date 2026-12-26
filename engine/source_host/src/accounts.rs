@@ -30,7 +30,10 @@ pub(crate) fn command() -> impl Serialize {
         op: &'static str,
         version: u32,
     }
-    Command { op: "accounts", version: VERSION }
+    Command {
+        op: "accounts",
+        version: VERSION,
+    }
 }
 
 #[derive(Deserialize)]
@@ -51,8 +54,11 @@ fn symbol(byte: u8) -> bool {
 
 fn endpoint(raw: &str, origin: &str) -> Result<(), String> {
     let url = validate_public_https_url(raw).map_err(|_| DENIED)?;
-    if raw.len() > 1024 || url.as_str() != raw || url.query().is_some()
-        || url.path().contains("//") || !share_path(url.path())
+    if raw.len() > 1024
+        || url.as_str() != raw
+        || url.query().is_some()
+        || url.path().contains("//")
+        || !share_path(url.path())
         || NetworkPolicy::canonical_origin(&url).map_err(|_| DENIED)? != origin
     {
         return Err(DENIED.into());
@@ -80,15 +86,20 @@ pub(crate) fn checked_response(
     if accounts.is_empty() {
         return Err(INVALID.into());
     }
-    let origins = accounts.iter().map(|account| account.origin.clone()).collect::<Vec<_>>();
+    let origins = accounts
+        .iter()
+        .map(|account| account.origin.clone())
+        .collect::<Vec<_>>();
     // Compare canonical origins only, including the port. The installer helper
     // also rejects duplicates. No origin is added to a live network policy.
     approve_manifest_origins(bases, &origins)?;
     for account in &accounts {
-        if !(1..=128).contains(&account.client_id.len()) || !account.client_id.bytes().all(symbol)
+        if !(1..=128).contains(&account.client_id.len())
+            || !account.client_id.bytes().all(symbol)
             || account.scopes.len() > 16
             || account.scopes.iter().enumerate().any(|(index, scope)| {
-                !(1..=64).contains(&scope.len()) || account.scopes[..index].contains(scope)
+                !(1..=64).contains(&scope.len())
+                    || account.scopes[..index].contains(scope)
                     || !scope.bytes().all(|byte| symbol(byte) || byte == b':')
             })
         {

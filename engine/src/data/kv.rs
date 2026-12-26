@@ -187,7 +187,9 @@ pub fn get_all(db: &str) -> Result<Vec<KvEntry>, String> {
     let mut library = SqliteLibrary::open(db)?;
     let conn = library.connection();
     let mut stmt = conn
-        .prepare("SELECT key, value_type, value_json FROM app_kv WHERE key NOT IN (?1,?2) ORDER BY key")
+        .prepare(
+            "SELECT key, value_type, value_json FROM app_kv WHERE key NOT IN (?1,?2) ORDER BY key",
+        )
         .map_err(db_error)?;
     let rows = stmt
         .query_map([LOCAL_ISSUES, LOCAL_OPDS], |row| {

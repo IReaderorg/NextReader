@@ -1,18 +1,18 @@
-use super::{
-    DENIED, INCOMPATIBLE, INVALID, InstalledWasmSource, LIMIT, NETWORK, Release,
-    RepositoryRelease, RepositoryReview, STALE, STORAGE, SourceInstaller, WasmInstalledSource,
-    WasmRepoIndex, WasmVerification, channel_level, fetch, host, icons, preferences, releases,
-    sha256_hex, source_guard, source_write_guard,
-};
 use super::super::{
-    MAX_WASM_DOWNLOAD_BYTES, download_package, download_public_https, map_index,
-    map_installed, source_changed,
+    MAX_WASM_DOWNLOAD_BYTES, download_package, download_public_https, map_index, map_installed,
+    source_changed,
+};
+use super::sets::{Candidate, MAX_DOWNLOAD, Member, Resolver};
+use super::{
+    DENIED, INCOMPATIBLE, INVALID, InstalledWasmSource, LIMIT, NETWORK, Release, RepositoryRelease,
+    RepositoryReview, STALE, STORAGE, SourceInstaller, WasmInstalledSource, WasmRepoIndex,
+    WasmVerification, channel_level, fetch, host, icons, preferences, releases, sha256_hex,
+    source_guard, source_write_guard,
 };
 use crate::data::cover;
 use nextreader_source_host::repository::{
     DependencySnapshot, RepoSourceEntry, ReviewedModule, parse_repository_index,
 };
-use super::sets::{Candidate, Member, Resolver, MAX_DOWNLOAD};
 use nextreader_source_sdk::protocol::ABI_VERSION;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -35,18 +35,33 @@ impl Offer<'_> {
     fn view(&self) -> RepositoryRelease {
         let entry = &self.row.entry;
         RepositoryRelease {
-            release: self.token.clone(), id: entry.id.clone(), name: entry.name.clone(),
-            lang: entry.lang.clone(), version: entry.version, abi: entry.abi, nsfw: entry.nsfw,
-            origins: entry.origins.clone(), cover_origins: entry.cover_origins.clone(),
+            release: self.token.clone(),
+            id: entry.id.clone(),
+            name: entry.name.clone(),
+            lang: entry.lang.clone(),
+            version: entry.version,
+            abi: entry.abi,
+            nsfw: entry.nsfw,
+            origins: entry.origins.clone(),
+            cover_origins: entry.cover_origins.clone(),
             sha256: entry.sha256.clone(),
-            icon_url: if self.previous { None } else { entry.icon_url.clone() },
-            description: entry.description.clone(), channel: self.row.channel.clone(),
-            size: self.row.size, dependencies: self.row.dependencies.clone(),
+            icon_url: if self.previous {
+                None
+            } else {
+                entry.icon_url.clone()
+            },
+            description: entry.description.clone(),
+            channel: self.row.channel.clone(),
+            size: self.row.size,
+            dependencies: self.row.dependencies.clone(),
             dependency_plan: self.plan.iter().map(|member| member.view.clone()).collect(),
-            maintenance: self.row.maintenance.clone(), replacements: self.row.replacements.clone(),
+            maintenance: self.row.maintenance.clone(),
+            replacements: self.row.replacements.clone(),
             changelog: self.row.changelog.clone(),
             screenshots: self.row.screenshots.iter().map(|s| s.url.clone()).collect(),
-            previous: self.previous, held: self.held, compatible: self.compatible,
+            previous: self.previous,
+            held: self.held,
+            compatible: self.compatible,
         }
     }
 
@@ -57,21 +72,31 @@ impl Offer<'_> {
         if !self.compatible {
             return Err(INCOMPATIBLE.into());
         }
-        preferences::check_owners(dir, Some(primary), std::iter::once(self.row.entry.id.as_str())
-            .chain(self.plan.iter().map(|m| m.view.id.as_str())))
+        preferences::check_owners(
+            dir,
+            Some(primary),
+            std::iter::once(self.row.entry.id.as_str())
+                .chain(self.plan.iter().map(|m| m.view.id.as_str())),
+        )
     }
 }
 
 fn matches_previous(old: &InstalledWasmSource, entry: &RepoSourceEntry, url: &str) -> bool {
-    old.id == entry.id && old.sha256 == entry.sha256 && old.version == entry.version
-        && old.abi == entry.abi && old.nsfw == entry.nsfw
+    old.id == entry.id
+        && old.sha256 == entry.sha256
+        && old.version == entry.version
+        && old.abi == entry.abi
+        && old.nsfw == entry.nsfw
         && old.lang.eq_ignore_ascii_case(&entry.lang)
-        && old.approved_origins == entry.origins && old.cover_origins == entry.cover_origins
+        && old.approved_origins == entry.origins
+        && old.cover_origins == entry.cover_origins
         && old.repository_url.as_deref() == Some(url)
 }
 
 fn offers<'a>(
-    index: &'a fetch::Index, rows: &'a [Release], registry: &'a DependencySnapshot,
+    index: &'a fetch::Index,
+    rows: &'a [Release],
+    registry: &'a DependencySnapshot,
 ) -> Result<Vec<Offer<'a>>, String> {
     let current = &registry.active;
     let retained = &registry.previous;
@@ -79,13 +104,21 @@ fn offers<'a>(
     let preferences: BTreeMap<_, _> = policy.packages.iter().map(|p| (p.id.as_str(), p)).collect();
     let active: BTreeMap<_, _> = current.iter().map(|s| (s.id.as_str(), s)).collect();
     let history: BTreeMap<_, _> = retained.iter().map(|s| (s.id.as_str(), s)).collect();
-    let mut visible: Vec<_> = rows.iter().enumerate().filter(|(_, row)| {
-        let channel = preferences.get(row.entry.id.as_str()).and_then(|p| p.channel.as_deref())
-            .unwrap_or(&policy.channel);
-        channel_level(&row.channel) <= channel_level(channel)
-    }).collect();
+    let mut visible: Vec<_> = rows
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| {
+            let channel = preferences
+                .get(row.entry.id.as_str())
+                .and_then(|p| p.channel.as_deref())
+                .unwrap_or(&policy.channel);
+            channel_level(&row.channel) <= channel_level(channel)
+        })
+        .collect();
     visible.sort_by(|(_, a), (_, b)| {
-        a.entry.id.cmp(&b.entry.id)
+        a.entry
+            .id
+            .cmp(&b.entry.id)
             .then_with(|| b.entry.version.cmp(&a.entry.version))
             .then_with(|| channel_level(&b.channel).cmp(&channel_level(&a.channel)))
     });
@@ -99,65 +132,91 @@ fn offers<'a>(
         let current = active.get(id).copied();
         let older = current.is_some_and(|s| s.version > entry.version);
         let rollback = history.get(id).copied().filter(|old| {
-            older && !registry.grouped.contains(id)
+            older
+                && !registry.grouped.contains(id)
                 && matches_previous(old, entry, &index.policy.url)
                 && current.is_some_and(|s| s.nsfw == old.nsfw && s.sha256 != old.sha256)
         });
         let previous = last_id == Some(id) || older;
         last_id = Some(id);
         let held = current.is_some() && preferences.get(id).is_some_and(|p| p.updates == "hold");
-        let dependencies: Vec<_> = row.dependencies.iter().map(|id| {
-            active.get(id.as_str()).filter(|s| s.enabled).map(|s| &s.sha256)
-        }).collect();
+        let dependencies: Vec<_> = row
+            .dependencies
+            .iter()
+            .map(|id| {
+                active
+                    .get(id.as_str())
+                    .filter(|s| s.enabled)
+                    .map(|s| &s.sha256)
+            })
+            .collect();
         let legacy = row.requirements.is_empty();
         // The random index nonce scopes the exact reviewed row, policy and
         // browser session. Bind installation and dependency state as well.
-        let token = sha256_hex(&serde_json::to_vec(&(
-            &index.nonce, number, current, rollback, &dependencies,
-        )).map_err(|_| INVALID)?);
+        let token = sha256_hex(
+            &serde_json::to_vec(&(&index.nonce, number, current, rollback, &dependencies))
+                .map_err(|_| INVALID)?,
+        );
         let plan = if legacy || held || older {
             Vec::new()
         } else {
             resolver.plan(&token, row).unwrap_or_default()
         };
         for member in &plan {
-            plan_bytes = plan_bytes.saturating_add(
-                serde_json::to_vec(&member.view).map_err(|_| INVALID)?.len()
-            );
-            if plan_bytes > 2 * 1024 * 1024 { return Err(LIMIT.into()); }
+            plan_bytes = plan_bytes
+                .saturating_add(serde_json::to_vec(&member.view).map_err(|_| INVALID)?.len());
+            if plan_bytes > 2 * 1024 * 1024 {
+                return Err(LIMIT.into());
+            }
         }
-        let compatible = entry.abi == ABI_VERSION && if legacy {
-            dependencies.iter().all(Option::is_some) && (!older || rollback.is_some())
-        } else {
-            !plan.is_empty()
-        };
-        result.push(Offer { token, row, current, rollback, previous, held, compatible, plan });
+        let compatible = entry.abi == ABI_VERSION
+            && if legacy {
+                dependencies.iter().all(Option::is_some) && (!older || rollback.is_some())
+            } else {
+                !plan.is_empty()
+            };
+        result.push(Offer {
+            token,
+            row,
+            current,
+            rollback,
+            previous,
+            held,
+            compatible,
+            plan,
+        });
     }
     Ok(result)
 }
 
 fn preview(
-    dir: &str, index: &fetch::Index, legacy: bool,
+    dir: &str,
+    index: &fetch::Index,
+    legacy: bool,
 ) -> Result<(RepositoryReview, Vec<u8>), String> {
     if !index.policy.managed() {
         let primary = super::validate_public_https_url(&index.policy.url).map_err(|_| INVALID)?;
         let v1 = parse_repository_index(&index.bytes, false).map_err(|_| INVALID)?;
-        if primary.query().is_some() || v1.sources.iter().any(|entry| {
-            super::validate_public_https_url(&entry.wasm_url).is_ok_and(|url| {
-                url.origin() != primary.origin() || url.query().is_some()
+        if primary.query().is_some()
+            || v1.sources.iter().any(|entry| {
+                super::validate_public_https_url(&entry.wasm_url)
+                    .is_ok_and(|url| url.origin() != primary.origin() || url.query().is_some())
             })
-        }) {
+        {
             // Only v1 previews expose cross-origin module locations for the
             // user's explicit approval. Managed indexes may never fall back.
             return Err("repository.legacy".into());
         }
     }
     let catalog = releases::parse(&index.bytes, &index.policy.url)?;
-    let registry = SourceInstaller::new(dir).dependency_snapshot().map_err(|_| STORAGE)?;
+    let registry = SourceInstaller::new(dir)
+        .dependency_snapshot()
+        .map_err(|_| STORAGE)?;
     let offers = offers(index, &catalog.rows, &registry)?;
     let mut sources = Vec::new();
     for offer in &offers {
-        if !offer.previous && offer.row.entry.abi == ABI_VERSION
+        if !offer.previous
+            && offer.row.entry.abi == ABI_VERSION
             && (!legacy || (offer.compatible && !offer.held && offer.plan.is_empty()))
         {
             sources.push(offer.row.preview_entry()?);
@@ -165,10 +224,14 @@ fn preview(
     }
     let projection = serde_json::to_vec(&serde_json::json!({
         "repo_version": 1, "name": catalog.name, "sources": sources,
-    })).map_err(|_| INVALID)?;
+    }))
+    .map_err(|_| INVALID)?;
     let review = RepositoryReview {
-        name: catalog.name, channel: index.policy.policy.channel.clone(),
-        signed: index.sequence.is_some(), unchanged: index.unchanged, sequence: index.sequence,
+        name: catalog.name,
+        channel: index.policy.policy.channel.clone(),
+        signed: index.sequence.is_some(),
+        unchanged: index.unchanged,
+        sequence: index.sequence,
         releases: offers.iter().map(Offer::view).collect(),
     };
     Ok((review, projection))
@@ -184,7 +247,8 @@ pub fn catalog(dir: &str, url: &str) -> Result<WasmRepoIndex, String> {
         }
         let _guard = source_guard();
         preview(dir, &index, true).map(|(_, bytes)| bytes)
-    }).map(map_index)
+    })
+    .map(map_index)
 }
 
 pub fn review(dir: &str, url: &str) -> Result<RepositoryReview, String> {
@@ -202,7 +266,9 @@ pub fn review(dir: &str, url: &str) -> Result<RepositoryReview, String> {
 // Always called under a source guard. No external I/O occurs while resolving
 // a ticket, and no caller-provided package URL is accepted.
 fn selected<T>(
-    dir: &str, url: &str, release: &str,
+    dir: &str,
+    url: &str,
+    release: &str,
     apply: impl FnOnce(&Offer<'_>, &str) -> Result<T, String>,
 ) -> Result<T, String> {
     if release.len() != 64 {
@@ -210,14 +276,19 @@ fn selected<T>(
     }
     let index = fetch::current(dir, url)?;
     let catalog = releases::parse(&index.bytes, &index.policy.url)?;
-    let registry = SourceInstaller::new(dir).dependency_snapshot().map_err(|_| STORAGE)?;
+    let registry = SourceInstaller::new(dir)
+        .dependency_snapshot()
+        .map_err(|_| STORAGE)?;
     let offers = offers(&index, &catalog.rows, &registry)?;
     let offer = offers.iter().find(|o| o.token == release).ok_or(STALE)?;
     apply(offer, &index.policy.url)
 }
 
 pub fn screenshot(dir: &str, url: &str, release: &str, index: u32) -> Result<Vec<u8>, String> {
-    let _slot = IMAGES.iter().find_map(|slot| slot.try_lock().ok()).ok_or("repository.busy")?;
+    let _slot = IMAGES
+        .iter()
+        .find_map(|slot| slot.try_lock().ok())
+        .ok_or("repository.busy")?;
     let (address, digest, size) = {
         let _guard = source_guard();
         selected(dir, url, release, |offer, _| {
@@ -239,8 +310,8 @@ pub fn screenshot(dir: &str, url: &str, release: &str, index: u32) -> Result<Vec
 
 fn download(entry: &RepoSourceEntry, size: Option<u32>) -> Result<Vec<u8>, String> {
     let limit = size.map_or(MAX_WASM_DOWNLOAD_BYTES, |n| n as usize);
-    let bytes = download_public_https(&entry.wasm_url, limit, &*icons::TRANSPORT)
-        .map_err(|_| NETWORK)?;
+    let bytes =
+        download_public_https(&entry.wasm_url, limit, &*icons::TRANSPORT).map_err(|_| NETWORK)?;
     if size.is_some_and(|n| n as usize != bytes.len()) || sha256_hex(&bytes) != entry.sha256 {
         return Err(INTEGRITY.into());
     }
@@ -249,14 +320,17 @@ fn download(entry: &RepoSourceEntry, size: Option<u32>) -> Result<Vec<u8>, Strin
 
 impl<'a> Offer<'a> {
     fn approved_modules(&self, tokens: &[String]) -> Result<Vec<&'a Release>, String> {
-        if self.row.requirements.is_empty() || self.plan.is_empty()
+        if self.row.requirements.is_empty()
+            || self.plan.is_empty()
             || !self.plan.iter().map(|m| &m.view.token).eq(tokens.iter())
         {
             return Err(STALE.into());
         }
         let mut modules = vec![self.row];
         for member in &self.plan {
-            if let Candidate::Fetch(row) = member.candidate { modules.push(row); }
+            if let Candidate::Fetch(row) = member.candidate {
+                modules.push(row);
+            }
         }
         Ok(modules)
     }
@@ -265,7 +339,11 @@ impl<'a> Offer<'a> {
 /// One bounded download at a time and no registry lock during network I/O.
 /// Recompute the exact approved solution under the write guard before activation.
 pub fn install_set(
-    dir: &str, url: &str, release: &str, members: &[String], approved: bool,
+    dir: &str,
+    url: &str,
+    release: &str,
+    members: &[String],
+    approved: bool,
 ) -> Result<WasmInstalledSource, String> {
     static INSTALLING: Mutex<()> = Mutex::new(());
     if !approved || !(1..32).contains(&members.len()) || members.iter().any(|id| id.len() != 64) {
@@ -277,8 +355,11 @@ pub fn install_set(
         let nonce = fetch::current(dir, url)?.nonce.clone();
         let requests = selected(dir, url, release, |offer, primary| {
             offer.eligible(dir, primary)?;
-            Ok(offer.approved_modules(members)?.into_iter()
-                .map(|row| (row.entry.clone(), row.size)).collect::<Vec<_>>())
+            Ok(offer
+                .approved_modules(members)?
+                .into_iter()
+                .map(|row| (row.entry.clone(), row.size))
+                .collect::<Vec<_>>())
         })?;
         (nonce, requests)
     };
@@ -287,15 +368,21 @@ pub fn install_set(
     for (entry, size) in &requests {
         {
             let _guard = source_guard();
-            if fetch::current(dir, url)?.nonce != nonce { return Err(STALE.into()); }
+            if fetch::current(dir, url)?.nonce != nonce {
+                return Err(STALE.into());
+            }
         }
         if let Some(existing) = blobs.get(&entry.sha256) {
-            if size.is_some_and(|n| n as usize != existing.len()) { return Err(INTEGRITY.into()); }
+            if size.is_some_and(|n| n as usize != existing.len()) {
+                return Err(INTEGRITY.into());
+            }
             continue;
         }
         let bytes = download(entry, *size)?;
         total = total.saturating_add(bytes.len());
-        if total > MAX_DOWNLOAD { return Err(LIMIT.into()); }
+        if total > MAX_DOWNLOAD {
+            return Err(LIMIT.into());
+        }
         blobs.insert(entry.sha256.clone(), bytes);
     }
     let root = &requests[0].0;
@@ -305,21 +392,33 @@ pub fn install_set(
     let _guard = source_write_guard();
     selected(dir, url, release, |offer, primary| {
         offer.eligible(dir, primary)?;
-        let modules = offer.approved_modules(members)?.into_iter().map(|row| {
-            Ok(ReviewedModule {
-                entry: &row.entry, requirements: &row.requirements,
-                bytes: blobs.get(&row.entry.sha256).ok_or(STALE)?.as_slice(),
+        let modules = offer
+            .approved_modules(members)?
+            .into_iter()
+            .map(|row| {
+                Ok(ReviewedModule {
+                    entry: &row.entry,
+                    requirements: &row.requirements,
+                    bytes: blobs.get(&row.entry.sha256).ok_or(STALE)?.as_slice(),
+                })
             })
-        }).collect::<Result<Vec<_>, String>>()?;
-        let reuse: Vec<_> = offer.plan.iter().filter_map(|member| match member.candidate {
-            Candidate::Reuse(row) => Some(row.clone()),
-            Candidate::Fetch(_) => None,
-        }).collect();
-        let saved = SourceInstaller::new(dir).install_reviewed_set(host(), primary, &modules, &reuse)?;
+            .collect::<Result<Vec<_>, String>>()?;
+        let reuse: Vec<_> = offer
+            .plan
+            .iter()
+            .filter_map(|member| match member.candidate {
+                Candidate::Reuse(row) => Some(row.clone()),
+                Candidate::Fetch(_) => None,
+            })
+            .collect();
+        let saved =
+            SourceInstaller::new(dir).install_reviewed_set(host(), primary, &modules, &reuse)?;
         let root = saved.first().ok_or(STALE)?;
         icons::replace(dir, root, art);
         for row in &saved {
-            if row.id != root.id { icons::remove(dir, &row.id); }
+            if row.id != root.id {
+                icons::remove(dir, &row.id);
+            }
             source_changed(dir, &row.id);
         }
         Ok(map_installed(root.clone()))
@@ -327,7 +426,10 @@ pub fn install_set(
 }
 
 pub fn install(
-    dir: &str, url: &str, release: &str, approved: bool,
+    dir: &str,
+    url: &str,
+    release: &str,
+    approved: bool,
 ) -> Result<WasmInstalledSource, String> {
     if !approved {
         return Err(DENIED.into());
@@ -336,8 +438,14 @@ pub fn install(
         let _guard = source_guard();
         selected(dir, url, release, |offer, primary| {
             offer.eligible(dir, primary)?;
-            if !offer.row.requirements.is_empty() { return Err(DENIED.into()); }
-            Ok((offer.row.entry.clone(), offer.row.size, offer.rollback.is_some()))
+            if !offer.row.requirements.is_empty() {
+                return Err(DENIED.into());
+            }
+            Ok((
+                offer.row.entry.clone(),
+                offer.row.size,
+                offer.rollback.is_some(),
+            ))
         })?
     };
     let bytes = if rollback {
@@ -345,27 +453,42 @@ pub fn install(
     } else {
         Some(download(&entry, size)?)
     };
-    let art = entry.icon_url.as_deref().filter(|_| !rollback).and_then(|icon| {
-        icons::prepare(dir, url, &entry.id, &entry.sha256, icon, &*icons::TRANSPORT)
-    });
+    let art = entry
+        .icon_url
+        .as_deref()
+        .filter(|_| !rollback)
+        .and_then(|icon| {
+            icons::prepare(dir, url, &entry.id, &entry.sha256, icon, &*icons::TRANSPORT)
+        });
     let _guard = source_write_guard();
     selected(dir, url, release, |offer, primary| {
         offer.eligible(dir, primary)?;
-        if !offer.row.requirements.is_empty() { return Err(DENIED.into()); }
+        if !offer.row.requirements.is_empty() {
+            return Err(DENIED.into());
+        }
         let installer = SourceInstaller::new(dir);
         let row = &offer.row.entry;
         let saved = match (&bytes, offer.current, offer.rollback) {
-            (None, Some(active), Some(retained)) => installer.rollback(
-                &host().for_source(&row.id)?, active, retained,
-            ).map_err(|_| STALE)?,
-            (Some(module), _, None) => installer.install_wasm_verified(
-                host(), module,
-                Some(WasmVerification::Repository {
-                    source_id: &row.id, sha256: &row.sha256, version: row.version,
-                    abi: row.abi, nsfw: row.nsfw, lang: &row.lang,
-                }),
-                row.origins.clone(), row.cover_origins.clone(), Some(primary.to_owned()),
-            ).map_err(|_| INCOMPATIBLE)?,
+            (None, Some(active), Some(retained)) => installer
+                .rollback(&host().for_source(&row.id)?, active, retained)
+                .map_err(|_| STALE)?,
+            (Some(module), _, None) => installer
+                .install_wasm_verified(
+                    host(),
+                    module,
+                    Some(WasmVerification::Repository {
+                        source_id: &row.id,
+                        sha256: &row.sha256,
+                        version: row.version,
+                        abi: row.abi,
+                        nsfw: row.nsfw,
+                        lang: &row.lang,
+                    }),
+                    row.origins.clone(),
+                    row.cover_origins.clone(),
+                    Some(primary.to_owned()),
+                )
+                .map_err(|_| INCOMPATIBLE)?,
             _ => return Err(STALE.into()),
         };
         icons::replace(dir, &saved, art);

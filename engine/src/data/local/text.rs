@@ -7,7 +7,9 @@ const MAX_HEADING: usize = 256;
 
 fn explicit(line: &str) -> bool {
     line.len() <= MAX_HEADING
-        && (line.get(..8).is_some_and(|p| p.eq_ignore_ascii_case("chapter "))
+        && (line
+            .get(..8)
+            .is_some_and(|p| p.eq_ignore_ascii_case("chapter "))
             || line.starts_with("# ")
             || line.starts_with("## "))
 }
@@ -51,16 +53,29 @@ fn numbered(line: &str) -> Option<(&str, &str)> {
         let (word, rest) = line.split_once(char::is_whitespace)?;
         let (value, tail) = number(rest.trim_start(), false)?;
         let kind = [
-            "الفصل", "فصل", "Глава", "ГЛАВА", "Chapitre", "Kapitel", "Capítulo",
-            "Capitolo", "Bölüm", "Chương", "Bab", "Rozdział",
-        ].into_iter().find(|wording| word.eq_ignore_ascii_case(wording))?;
+            "الفصل",
+            "فصل",
+            "Глава",
+            "ГЛАВА",
+            "Chapitre",
+            "Kapitel",
+            "Capítulo",
+            "Capitolo",
+            "Bölüm",
+            "Chương",
+            "Bab",
+            "Rozdział",
+        ]
+        .into_iter()
+        .find(|wording| word.eq_ignore_ascii_case(wording))?;
         (kind, value, tail, false)
     };
     if line.chars().any(char::is_control) {
         return None;
     }
     let subtitle = tail.trim_start();
-    let delimited = if let Some(title) = subtitle.strip_prefix([':', '：', '-', '–', '—', '、']) {
+    let delimited = if let Some(title) = subtitle.strip_prefix([':', '：', '-', '–', '—', '、'])
+    {
         !title.trim().is_empty()
     } else if let Some(title) = subtitle.strip_prefix('.') {
         title.starts_with(char::is_whitespace) && !title.trim().is_empty()
@@ -177,14 +192,21 @@ pub(super) fn chapters(
     let text = normalized(text)?;
     let text = text.trim_start_matches('\u{feff}');
     let markers = if plain { boundaries(text) } else { Vec::new() };
-    if !markers.is_empty() && let Some(previous) = previous {
+    if !markers.is_empty()
+        && let Some(previous) = previous
+    {
         let old = split(text, title, &[])?;
         *previous = Some(book_digest(
-            title, "", old.iter().map(|(name, body)| (name.as_ref(), *body)),
+            title,
+            "",
+            old.iter().map(|(name, body)| (name.as_ref(), *body)),
         )?);
     }
     Ok(split(text, title, &markers)?
         .into_iter()
-        .map(|(name, body)| Chapter { title: name.into_owned(), text: body.to_owned() })
+        .map(|(name, body)| Chapter {
+            title: name.into_owned(),
+            text: body.to_owned(),
+        })
         .collect())
 }

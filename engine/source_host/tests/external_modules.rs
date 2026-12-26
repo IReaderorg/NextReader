@@ -8,7 +8,9 @@ use nextreader_source_host::{
     policy::NetworkPolicy,
     repository::read_module,
     runtime::{SourceContext, WasmSourceHost},
-    webview::{WebViewChallengeCache, WebViewResult, find_webview_required, webview_required_error},
+    webview::{
+        WebViewChallengeCache, WebViewResult, find_webview_required, webview_required_error,
+    },
 };
 use nextreader_source_sdk::protocol::{
     ABI_VERSION, ChapterPageContent, FilterDef, FilterValue, HostHttpResponse,
@@ -28,7 +30,9 @@ mod compatibility;
 #[track_caller]
 fn expect_code(error: String, code: &str) {
     assert!(
-        !error.contains("://") && !error.contains("session=fixture") && !error.contains("Outside details"),
+        !error.contains("://")
+            && !error.contains("session=fixture")
+            && !error.contains("Outside details"),
         "private fixture data in a guest error"
     );
     assert!(error == code, "expected only {code}");
@@ -37,8 +41,10 @@ fn expect_code(error: String, code: &str) {
 #[track_caller]
 fn expect_challenge(error: &str, gated: &str) {
     let request = find_webview_required(error).expect("structured verification request");
-    assert!(request.url == gated && webview_required_error(&request) == error,
-        "expected the approved verification request without guest text");
+    assert!(
+        request.url == gated && webview_required_error(&request) == error,
+        "expected the approved verification request without guest text"
+    );
 }
 
 #[test]
@@ -284,7 +290,10 @@ fn external_html_ajax_rtl_filters_challenge_and_checked_retries() {
     let list = |ctx: &mut SourceContext| {
         host.book_list(&wasm, "latest", 1, filter("region", "Korean"), ctx)
     };
-    expect_code(list(&mut ctx).expect_err("rate limit"), "source.rate_limited");
+    expect_code(
+        list(&mut ctx).expect_err("rate limit"),
+        "source.rate_limited",
+    );
     assert_eq!(list(&mut ctx).expect("manual retry").books.len(), 2);
     assert_eq!(pages.listing.load(Ordering::Relaxed), 2);
     let search = host
@@ -311,7 +320,10 @@ fn external_html_ajax_rtl_filters_challenge_and_checked_retries() {
     let gated = &first.chapters[0].key;
     let protected = &last.chapters[0].key;
     let read = |key: &str, ctx: &mut SourceContext| host.chapter_content(&wasm, key, ctx);
-    expect_code(read(protected, &mut ctx).expect_err("cookie required"), "source.authentication");
+    expect_code(
+        read(protected, &mut ctx).expect_err("cookie required"),
+        "source.authentication",
+    );
     let error = read(gated, &mut ctx).expect_err("verification required");
     expect_challenge(&error, gated);
     challenges.store(gated, verified_fixture(&origin, gated));
@@ -322,7 +334,10 @@ fn external_html_ajax_rtl_filters_challenge_and_checked_retries() {
     assert_eq!(read(protected, &mut ctx).expect("session cookie"), text);
     ctx.policy.approved_origins.clear();
     let before = pages.calls.load(Ordering::Relaxed);
-    expect_code(read(protected, &mut ctx).expect_err("revoked origin"), "source.permission");
+    expect_code(
+        read(protected, &mut ctx).expect_err("revoked origin"),
+        "source.permission",
+    );
     assert_eq!(before, pages.calls.load(Ordering::Relaxed));
     if let Some(original) = original {
         compatibility::novels(&original, &wasm);

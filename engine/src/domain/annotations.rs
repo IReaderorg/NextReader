@@ -344,7 +344,11 @@ impl NotebookExport {
     }
 
     pub(crate) fn finish(self) -> Vec<u8> {
-        if self.entries == 0 { Vec::new() } else { self.text.into_bytes() }
+        if self.entries == 0 {
+            Vec::new()
+        } else {
+            self.text.into_bytes()
+        }
     }
 }
 

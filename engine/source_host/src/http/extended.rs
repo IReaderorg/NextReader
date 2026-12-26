@@ -12,9 +12,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use url::Url;
 
-mod reply;
 mod events;
 mod messages;
+mod reply;
 pub(crate) use reply::Response;
 
 #[derive(serde::Serialize)]
@@ -55,13 +55,24 @@ pub trait Access: Send + Sync {
 
     /// Dedicated to this profile, installed digest and origin. Do not share
     /// the ABI 1 legacy jar or reuse a jar across parallel account sessions.
-    fn cookies(&self, _source_id: &str, _sha256: &str, _origin: &str) -> Option<Arc<Mutex<CookieJar>>> {
+    fn cookies(
+        &self,
+        _source_id: &str,
+        _sha256: &str,
+        _origin: &str,
+    ) -> Option<Arc<Mutex<CookieJar>>> {
         None
     }
 
     /// Return a raw token from the host vault. Refresh is requested at most
     /// once, on a challenged GET/HEAD. Refresh credentials stay with the app.
-    fn bearer(&self, _source_id: &str, _sha256: &str, _origin: &str, _refresh: bool) -> Option<String> {
+    fn bearer(
+        &self,
+        _source_id: &str,
+        _sha256: &str,
+        _origin: &str,
+        _refresh: bool,
+    ) -> Option<String> {
         None
     }
 
@@ -86,13 +97,18 @@ pub(crate) struct Contract {
 
 impl Contract {
     pub(crate) fn continuation_owner(&self) -> Option<(&str, &str)> {
-        if !self.pagination { return None; }
+        if !self.pagination {
+            return None;
+        }
         Some((&self.source, self.digest.as_deref()?))
     }
 
     pub(crate) fn new(source: String, digest: Option<&str>, features: &Negotiation) -> Self {
         let supports = |id: &str, version| {
-            features.enabled.iter().any(|e| e.id == id && e.version == version)
+            features
+                .enabled
+                .iter()
+                .any(|e| e.id == id && e.version == version)
         };
         Self {
             enabled: supports("host.http", 2),
@@ -141,7 +157,13 @@ impl Execution<'_> {
         }
     }
 
-    fn approve(&self, req: &Request, url: &Url, origin: &str, refresh: bool) -> Result<Approved, String> {
+    fn approve(
+        &self,
+        req: &Request,
+        url: &Url,
+        origin: &str,
+        refresh: bool,
+    ) -> Result<Approved, String> {
         let mut headers = req.headers.clone();
         if !req.write() && !req.cookies && !req.bearer {
             return Ok(Approved { headers, jar: None });
@@ -149,12 +171,17 @@ impl Execution<'_> {
         let access = self.access.ok_or(PERMISSION)?;
         let digest = self.contract.digest.as_deref().ok_or(PERMISSION)?;
         let source = &self.contract.source;
-        if req.write() && !(self.contract.writes && access.allow_write(source, digest, origin, &req.method)) {
+        if req.write()
+            && !(self.contract.writes && access.allow_write(source, digest, origin, &req.method))
+        {
             return Err(PERMISSION.into());
         }
         if req.bearer {
             let token = access.bearer(source, digest, origin, refresh).ok_or(AUTH)?;
-            if token.is_empty() || token.len() > 4096 || !token.bytes().all(|b| b.is_ascii_graphic()) {
+            if token.is_empty()
+                || token.len() > 4096
+                || !token.bytes().all(|b| b.is_ascii_graphic())
+            {
                 return Err(AUTH.into());
             }
             headers.push(("authorization".into(), format!("Bearer {token}")));
@@ -175,10 +202,15 @@ impl Execution<'_> {
     }
 
     fn destination(&self, raw: &str) -> Result<Url, String> {
-        if raw.contains(['\\', '#']) || raw.contains(char::is_control) || raw.contains(char::is_whitespace) {
+        if raw.contains(['\\', '#'])
+            || raw.contains(char::is_control)
+            || raw.contains(char::is_whitespace)
+        {
             return Err(PERMISSION.into());
         }
-        self.policy.validate_cached_url(raw, false).map_err(|_| PERMISSION.into())
+        self.policy
+            .validate_cached_url(raw, false)
+            .map_err(|_| PERMISSION.into())
     }
 
     pub(crate) fn execute(&mut self, bytes: &[u8]) -> Result<Response, String> {
@@ -186,14 +218,21 @@ impl Execution<'_> {
             return Err(UNSUPPORTED.into());
         }
         let req = Request::parse(bytes)?;
-        if (req.bearer && !self.contract.bearer) || (req.cookies && !self.contract.cookies)
+        if (req.bearer && !self.contract.bearer)
+            || (req.cookies && !self.contract.cookies)
             || (req.write() && !self.contract.writes)
         {
             return Err(PERMISSION.into());
         }
-        let timeout = Duration::from_millis(u64::from(req.timeout_ms.unwrap_or(45_000).min(45_000)));
-        let deadline = Instant::now() + timeout.min(self.limits.deadline.saturating_sub(self.started.elapsed()));
-        let cap = if req.bytes || req.range.is_some() { CHUNK } else { 1024 * 1024 };
+        let timeout =
+            Duration::from_millis(u64::from(req.timeout_ms.unwrap_or(45_000).min(45_000)));
+        let deadline = Instant::now()
+            + timeout.min(self.limits.deadline.saturating_sub(self.started.elapsed()));
+        let cap = if req.bytes || req.range.is_some() {
+            CHUNK
+        } else {
+            1024 * 1024
+        };
         let max_bytes = self.limits.max_response_bytes.min(cap);
         let foreground = self.access.is_some_and(|access| access.foreground());
         let mut url = self.destination(&req.url)?;
@@ -206,9 +245,13 @@ impl Execution<'_> {
                 return Err(LIMIT.into());
             }
             let origin = NetworkPolicy::canonical_origin(&url).map_err(|_| PERMISSION)?;
-            let permit = self.schedule.acquire(&origin, foreground, deadline, self.cancelled)?;
+            let permit = self
+                .schedule
+                .acquire(&origin, foreground, deadline, self.cancelled)?;
             *self.requests += 1;
-            self.policy.validate_request_url(url.as_str(), false).map_err(|_| PERMISSION)?;
+            self.policy
+                .validate_request_url(url.as_str(), false)
+                .map_err(|_| PERMISSION)?;
             remaining(deadline, self.cancelled)?;
             let approved = self.approve(&req, &url, &origin, refresh)?;
             refresh = false;
@@ -224,7 +267,12 @@ impl Execution<'_> {
             remaining(deadline, self.cancelled)?;
             let response = match result {
                 Ok(response) => response,
-                Err(error) if matches!(error.as_str(), LIMIT | CANCELLED | TIMEOUT | PERMISSION | UNSUPPORTED) => {
+                Err(error)
+                    if matches!(
+                        error.as_str(),
+                        LIMIT | CANCELLED | TIMEOUT | PERMISSION | UNSUPPORTED
+                    ) =>
+                {
                     return Err(error);
                 }
                 Err(_) if retries < req.retries => {
@@ -264,8 +312,10 @@ impl Execution<'_> {
                         return Err(LIMIT.into());
                     }
                     let location = header(&response, "location")?.ok_or(INVALID)?;
-                    if location.len() > 4096 || location.contains(['\\', '#'])
-                        || location.contains(char::is_control) || location.contains(char::is_whitespace)
+                    if location.len() > 4096
+                        || location.contains(['\\', '#'])
+                        || location.contains(char::is_control)
+                        || location.contains(char::is_whitespace)
                     {
                         return Err(PERMISSION.into());
                     }
@@ -283,9 +333,14 @@ impl Execution<'_> {
 }
 
 fn header<'a>(response: &'a RawHttpResponse, name: &str) -> Result<Option<&'a str>, String> {
-    let mut values = response.headers.iter().filter(|(k, _)| k.eq_ignore_ascii_case(name));
+    let mut values = response
+        .headers
+        .iter()
+        .filter(|(k, _)| k.eq_ignore_ascii_case(name));
     let value = values.next().map(|(_, v)| v.as_str());
-    if values.next().is_some() || value.is_some_and(|s| s.len() > 4096 || s.contains(char::is_control)) {
+    if values.next().is_some()
+        || value.is_some_and(|s| s.len() > 4096 || s.contains(char::is_control))
+    {
         return Err(INVALID.into());
     }
     Ok(value)

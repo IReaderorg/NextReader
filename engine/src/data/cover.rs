@@ -130,7 +130,8 @@ pub(crate) fn shelf_preview(bytes: Vec<u8>, max_width: u32) -> Vec<u8> {
     let width = max_width.clamp(128, 512);
     let height = width * 3 / 2;
     let budget = (width * height) as usize * 4 + 8192;
-    if bytes.len() <= budget || bytes.len() > MAX_COVER
+    if bytes.len() <= budget
+        || bytes.len() > MAX_COVER
         || !matches!(cover_media(&bytes), Some(("jpg" | "png", _)))
     {
         return bytes;
@@ -294,7 +295,8 @@ fn encode_png(image: &DynamicImage, max_bytes: usize) -> Result<Vec<u8>, ImageFa
     }
     let mut buffer = vec![0u8; cap];
     let mut out = Cursor::new(buffer.as_mut_slice());
-    image.write_to(&mut out, image::ImageFormat::Png)
+    image
+        .write_to(&mut out, image::ImageFormat::Png)
         .map_err(|_| ImageFailure::Limit)?;
     let length = out.position() as usize;
     buffer.truncate(length);
@@ -309,18 +311,23 @@ pub(super) fn page_dimensions(width: u32, height: u32) -> bool {
 }
 
 pub(super) fn archive_page_dimensions(width: u32, height: u32) -> bool {
-    (1..=4096).contains(&width) && (1..=ARCHIVE_HEIGHT).contains(&height)
+    (1..=4096).contains(&width)
+        && (1..=ARCHIVE_HEIGHT).contains(&height)
         && u64::from(width) * u64::from(height) <= MAX_DECODED / 4
 }
 
 pub(super) fn reader_preview(bytes: &[u8], limit: usize) -> Result<Vec<u8>, ImageFailure> {
-    if bytes.len() > limit { return Err(ImageFailure::Limit); }
+    if bytes.len() > limit {
+        return Err(ImageFailure::Limit);
+    }
     raster(bytes, true, true, 8192, |image| {
         // Keep a full-size, metadata-free still when it already fits. Color
         // photographs sometimes encode larger as PNG than the input JPEG.
         let image = match image {
-            DynamicImage::ImageRgb8(_) | DynamicImage::ImageRgba8(_)
-                | DynamicImage::ImageLuma8(_) | DynamicImage::ImageLumaA8(_) => image,
+            DynamicImage::ImageRgb8(_)
+            | DynamicImage::ImageRgba8(_)
+            | DynamicImage::ImageLuma8(_)
+            | DynamicImage::ImageLumaA8(_) => image,
             other => DynamicImage::ImageRgba8(other.into_rgba8()),
         };
         let limit = limit.min(MAX_RASTER_BYTES);

@@ -337,9 +337,9 @@ pub fn set_enabled(
     }
     let mut pending = HashSet::with_capacity(ids.len());
     if ids.is_empty()
-        || ids.iter().any(|id| {
-            !reading_rules::valid_selected_id(id) || !pending.insert(id.as_str())
-        })
+        || ids
+            .iter()
+            .any(|id| !reading_rules::valid_selected_id(id) || !pending.insert(id.as_str()))
     {
         return Err("rules.invalid".into());
     }
@@ -375,7 +375,11 @@ pub fn set_enabled(
             );
             let values = std::iter::once(&enabled as &dyn rusqlite::ToSql)
                 .chain(ids.iter().map(|id| id as &dyn rusqlite::ToSql));
-            if conn.execute(&sql, rusqlite::params_from_iter(values)).map_err(db_error)? != changed {
+            if conn
+                .execute(&sql, rusqlite::params_from_iter(values))
+                .map_err(db_error)?
+                != changed
+            {
                 return Err(STALE.into());
             }
         }
@@ -479,11 +483,14 @@ pub fn set_server(
                         endpoint=excluded.endpoint,model=excluded.model,
                         context_tokens=excluded.context_tokens,paragraphs=excluded.paragraphs",
                     params![
-                        server.provider, server.endpoint, server.model,
+                        server.provider,
+                        server.endpoint,
+                        server.model,
                         server.tuning.as_ref().map(|t| t.context_tokens),
                         server.tuning.as_ref().map(|t| t.paragraphs),
                     ],
-                ).map_err(db_error)?;
+                )
+                .map_err(db_error)?;
             }
         } else {
             forget_servers(conn)?;

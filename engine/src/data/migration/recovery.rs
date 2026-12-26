@@ -57,13 +57,18 @@ pub fn apply_recovery(
 // Invalidate outstanding fetches. The mixed-edition marker also excludes
 // these chapters from global replaceable-file cleanup.
 pub(super) fn invalidate(
-    conn: &Connection, id: u32, revision: u32, digest: &[u8],
+    conn: &Connection,
+    id: u32,
+    revision: u32,
+    digest: &[u8],
 ) -> Result<(), String> {
-    let changed = conn.execute(
-        "UPDATE books SET link_revision=link_revision+1
+    let changed = conn
+        .execute(
+            "UPDATE books SET link_revision=link_revision+1
          WHERE id=? AND link_revision=? AND digest=?",
-        params![id, revision, digest],
-    ).map_err(db_error)?;
+            params![id, revision, digest],
+        )
+        .map_err(db_error)?;
     if changed != 1 {
         return Err(STALE.into());
     }
@@ -78,16 +83,19 @@ struct Batch {
 }
 
 pub(super) fn provider_id(
-    conn: &Connection, edition: &ProviderEdition,
+    conn: &Connection,
+    edition: &ProviderEdition,
 ) -> Result<Option<u32>, String> {
     let mut resolved = edition.local_book_id;
     if let Some(source) = &edition.source_id {
-        let mut lookup = conn.prepare_cached(
-            "SELECT book_id FROM linked_books WHERE source_id=? AND book_url=?"
-        ).map_err(db_error)?;
+        let mut lookup = conn
+            .prepare_cached("SELECT book_id FROM linked_books WHERE source_id=? AND book_url=?")
+            .map_err(db_error)?;
         for url in edition.book_url.iter().chain(&edition.aliases) {
-            let id: Option<u32> = lookup.query_row(params![source, url], |r| r.get(0))
-                .optional().map_err(db_error)?;
+            let id: Option<u32> = lookup
+                .query_row(params![source, url], |r| r.get(0))
+                .optional()
+                .map_err(db_error)?;
             if let Some(id) = id {
                 if resolved.is_some_and(|prior| prior != id) {
                     return Err(INVALID.into());
@@ -105,9 +113,16 @@ pub(super) fn recipient_digest(active: &MigrationOrigin) -> Result<[u8; 32], Str
     if let (Some(source), Some(url)) = (&active.source_id, &active.book_url) {
         return Ok(linked_digest(source, url));
     }
-    let source = active.legacy_source_id.as_deref().ok_or(INVALID)?
-        .parse::<i64>().map_err(|_| DAMAGED)?;
-    Ok(legacy_digest(source, active.legacy_book_key.as_deref().ok_or(DAMAGED)?))
+    let source = active
+        .legacy_source_id
+        .as_deref()
+        .ok_or(INVALID)?
+        .parse::<i64>()
+        .map_err(|_| DAMAGED)?;
+    Ok(legacy_digest(
+        source,
+        active.legacy_book_key.as_deref().ok_or(DAMAGED)?,
+    ))
 }
 
 pub(super) fn headings(
@@ -116,21 +131,29 @@ pub(super) fn headings(
     same_source: bool,
     budget: &mut usize,
 ) -> Result<(String, Vec<Heading>), String> {
-    let (title, stored_count): (String, i64) = conn.query_row(
-        "SELECT CASE WHEN octet_length(title)<=4096 THEN title END,chapter_count
-         FROM books WHERE id=?", [id], |r| Ok((r.get(0)?, r.get(1)?)),
-    ).map_err(db_error)?;
+    let (title, stored_count): (String, i64) = conn
+        .query_row(
+            "SELECT CASE WHEN octet_length(title)<=4096 THEN title END,chapter_count
+         FROM books WHERE id=?",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .map_err(db_error)?;
     let count = usize::try_from(stored_count).map_err(|_| DAMAGED)?;
     if !(1..=MAX_CHAPTERS).contains(&count) {
         return Err(LIMIT.into());
     }
-    let mut query = conn.prepare_cached(
-        "SELECT c.ordinal,CASE WHEN octet_length(c.title)<=4096 THEN c.title END,c.available,
+    let mut query = conn
+        .prepare_cached(
+            "SELECT c.ordinal,CASE WHEN octet_length(c.title)<=4096 THEN c.title END,c.available,
                 CASE WHEN ?2 AND octet_length(l.chapter_url)<=4096 THEN l.chapter_url END
          FROM chapters c LEFT JOIN linked_chapters l USING(book_id,ordinal)
          WHERE c.book_id=?1 ORDER BY c.ordinal LIMIT ?3",
-    ).map_err(db_error)?;
-    let mut rows = query.query(params![id, same_source, stored_count + 1]).map_err(db_error)?;
+        )
+        .map_err(db_error)?;
+    let mut rows = query
+        .query(params![id, same_source, stored_count + 1])
+        .map_err(db_error)?;
     let mut headings = Vec::with_capacity(count);
     while let Some(row) = rows.next().map_err(db_error)? {
         let ordinal: i64 = row.get(0).map_err(db_error)?;
@@ -139,9 +162,14 @@ pub(super) fn headings(
         }
         let title: String = row.get::<_, Option<_>>(1).map_err(db_error)?.ok_or(LIMIT)?;
         let key: Option<String> = row.get(3).map_err(db_error)?;
-        *budget = budget.checked_sub(title.len() + key.as_ref().map_or(0, String::len))
+        *budget = budget
+            .checked_sub(title.len() + key.as_ref().map_or(0, String::len))
             .ok_or(LIMIT)?;
-        headings.push(Heading { title, available: row.get(2).map_err(db_error)?, key });
+        headings.push(Heading {
+            title,
+            available: row.get(2).map_err(db_error)?,
+            key,
+        });
     }
     if headings.len() != count {
         return Err(DAMAGED.into());
@@ -155,9 +183,13 @@ pub(super) fn protect_missing(
     rows: &mut [crate::domain::migration::MigrationRow],
 ) -> Result<(), String> {
     // Paused jobs also depend on this link revision. Never invalidate them.
-    let pending: bool = conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM download_pending WHERE book_id=?)", [id], |r| r.get(0),
-    ).map_err(db_error)?;
+    let pending: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM download_pending WHERE book_id=?)",
+            [id],
+            |r| r.get(0),
+        )
+        .map_err(db_error)?;
     for row in rows {
         if content::metadata(conn, id, row)? || pending {
             content::protect(row);
@@ -187,7 +219,11 @@ fn prepare(
         return Err(LIMIT.into());
     }
     let state = stored(conn, id)?.ok_or(STALE)?;
-    let edition = state.editions.iter().find(|e| e.key == draft.edition_key).ok_or(STALE)?;
+    let edition = state
+        .editions
+        .iter()
+        .find(|e| e.key == draft.edition_key)
+        .ok_or(STALE)?;
     let provider_book_id = provider_id(conn, edition)?.ok_or(STALE)?;
     if id == provider_book_id || !same_kind(&state, Some(&owner), &edition.kind) {
         return Err(INVALID.into());
@@ -195,11 +231,16 @@ fn prepare(
     let donor = identity(conn, provider_book_id)?;
     let other = origin(conn, provider_book_id)?;
     let other_state = stored(conn, provider_book_id)?;
-    if other_state.as_ref().is_some_and(|s| !same_kind(s, other.as_ref(), &edition.kind)) {
+    if other_state
+        .as_ref()
+        .is_some_and(|s| !same_kind(s, other.as_ref(), &edition.kind))
+    {
         return Err(INVALID.into());
     }
     let same_source = owner.source_id.is_some()
-        && other.as_ref().is_some_and(|o| o.source_id == owner.source_id);
+        && other
+            .as_ref()
+            .is_some_and(|o| o.source_id == owner.source_id);
     let mut budget = 8 * 1024 * 1024;
     let (local_title, local) = headings(conn, id, same_source, &mut budget)?;
     let (provider_title, provider) = headings(conn, provider_book_id, same_source, &mut budget)?;
@@ -214,7 +255,12 @@ fn prepare(
     for row in &mut rows {
         if let Some(index) = row.target_index {
             match content::load(
-                conn, id, row.index, provider_book_id, index, &mut remaining,
+                conn,
+                id,
+                row.index,
+                provider_book_id,
+                index,
+                &mut remaining,
                 revision == 0 && owner.legacy_source_id.is_some(),
             )? {
                 content::Candidate::PageFull => {
@@ -236,15 +282,32 @@ fn prepare(
     }
     rows.truncate(included);
     let matched = evidence.len() as u32;
-    let token = fingerprint(b"nextreader/provider-recovery/v1\0", &(
-        draft, (&digest, revision, &owner, &state, &local_title),
-        (provider_book_id, donor, &other, &other_state, &provider_title),
-        &rows, &evidence, next_start,
-    ))?;
+    let token = fingerprint(
+        b"nextreader/provider-recovery/v1\0",
+        &(
+            draft,
+            (&digest, revision, &owner, &state, &local_title),
+            (
+                provider_book_id,
+                donor,
+                &other,
+                &other_state,
+                &provider_title,
+            ),
+            &rows,
+            &evidence,
+            next_start,
+        ),
+    )?;
     Ok(Batch {
         plan: ProviderRecoveryPlan {
-            provider_book_id, provider_title, token, matched,
-            unmatched: rows.len() as u32 - matched, rows, next_start,
+            provider_book_id,
+            provider_title,
+            token,
+            matched,
+            unmatched: rows.len() as u32 - matched,
+            rows,
+            next_start,
         },
         digest,
         revision,

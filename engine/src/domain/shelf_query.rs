@@ -387,7 +387,11 @@ impl ShelfScope {
                 .cmp(&b.pin_order)
                 .then_with(|| {
                     let primary = a.key.compare(&b.key, &labels);
-                    if self.query.ascending { primary } else { primary.reverse() }
+                    if self.query.ascending {
+                        primary
+                    } else {
+                        primary.reverse()
+                    }
                 })
                 .then_with(|| a.id.cmp(&b.id))
         });

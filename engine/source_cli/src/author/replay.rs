@@ -9,7 +9,9 @@ use super::{Options, Result, manifest};
 use nextreader_source_host::http::{HttpTransport, RawHttpResponse, Url};
 use nextreader_source_host::policy::NetworkPolicy;
 use nextreader_source_host::protocol::{HostHttpResponse, HostWebViewRequest};
-use nextreader_source_host::runtime::{CompiledSource, SourceContext, WasmSourceHost, guest_code, sha256_hex};
+use nextreader_source_host::runtime::{
+    CompiledSource, SourceContext, WasmSourceHost, guest_code, sha256_hex,
+};
 use nextreader_source_host::webview::{
     UnavailableWebView, WEBVIEW_REQUIRED_MARKER, WebViewFetcher, WebViewResult,
 };
@@ -68,21 +70,28 @@ impl WebViewFetcher for Offline {
         if state.webview.is_none() {
             return UnavailableWebView.fetch(request);
         }
-        let page = state.webview.as_mut().and_then(VecDeque::pop_front)
+        let page = state
+            .webview
+            .as_mut()
+            .and_then(VecDeque::pop_front)
             .filter(|page| page.matches(request));
         // The role is part of the private comparison identity. Never display
         // URL, wait selector, response body or the request fingerprint.
         if let Some(keys) = state.request_ids.as_mut().filter(|v| v.len() < 32) {
             if page.is_some() {
                 let identity = ("webview", request);
-                keys.push(sha256_hex(&serde_json::to_vec(&identity).map_err(|_| "source.invalid")?));
+                keys.push(sha256_hex(
+                    &serde_json::to_vec(&identity).map_err(|_| "source.invalid")?,
+                ));
             } else {
                 // A rejected selector is unbounded. Never serialize it again.
                 keys.push("unexpectedWebView".into());
             }
         }
         if state.trace.len() < 32 {
-            state.trace.push(json!({"role":"webview", "status":page.as_ref().map(|_| 200)}));
+            state
+                .trace
+                .push(json!({"role":"webview", "status":page.as_ref().map(|_| 200)}));
         }
         let Some(page) = page else {
             state.mismatch = true;
@@ -101,17 +110,23 @@ impl WebViewFetcher for Offline {
 }
 
 impl HttpTransport for Offline {
-    fn offline_replay(&self) -> bool { true }
+    fn offline_replay(&self) -> bool {
+        true
+    }
 
     fn websocket_window(
-        &self, request: &nextreader_source_host::http::ControlledRequest<'_>,
-        max_messages: u8, authorized: &dyn Fn() -> bool,
+        &self,
+        request: &nextreader_source_host::http::ControlledRequest<'_>,
+        max_messages: u8,
+        authorized: &dyn Fn() -> bool,
     ) -> std::result::Result<Vec<String>, String> {
-        if !authorized() { return Err("source.permission".into()); }
+        if !authorized() {
+            return Err("source.permission".into());
+        }
         // WSS replies encode only a bounded array of synthetic text frames.
         let reply = self.send_once(request.url, "WSS", &[], None, request.timeout, 512 * 1024)?;
-        let mut messages: Vec<String> = serde_json::from_slice(&reply.body)
-            .map_err(|_| "source.invalid_response")?;
+        let mut messages: Vec<String> =
+            serde_json::from_slice(&reply.body).map_err(|_| "source.invalid_response")?;
         messages.truncate(usize::from(max_messages));
         Ok(messages)
     }
@@ -127,7 +142,9 @@ impl HttpTransport for Offline {
     ) -> std::result::Result<RawHttpResponse, String> {
         let mut state = self.0.lock().map_err(|_| "source.unavailable")?;
         let reply = state.replies.pop_front().filter(|reply| {
-            reply.url == *url && reply.method == method && reply.body.len() <= max_bytes
+            reply.url == *url
+                && reply.method == method
+                && reply.body.len() <= max_bytes
                 && reply.expected.matches(headers, body)
         });
         let safe_method = match method {
@@ -137,11 +154,15 @@ impl HttpTransport for Offline {
         // Compare private headers and request bodies only in memory. Never
         // print the resulting fingerprints, even in a redacted trace.
         if let Some(keys) = state.request_ids.as_mut().filter(|v| v.len() < 32) {
-            let mut fields: Vec<_> = headers.iter()
-                .map(|(key, value)| (key.to_ascii_lowercase(), value)).collect();
+            let mut fields: Vec<_> = headers
+                .iter()
+                .map(|(key, value)| (key.to_ascii_lowercase(), value))
+                .collect();
             fields.sort_by(|a, b| a.0.cmp(&b.0));
             let identity = (method, url.as_str(), fields, body.map(sha256_hex));
-            keys.push(sha256_hex(&serde_json::to_vec(&identity).map_err(|_| "source.invalid")?));
+            keys.push(sha256_hex(
+                &serde_json::to_vec(&identity).map_err(|_| "source.invalid")?,
+            ));
         }
         if state.trace.len() < 32 {
             state.trace.push(json!({
@@ -176,7 +197,11 @@ fn public_error(error: &str) -> &'static str {
             let code = guest_code(error);
             // A runtime trap must never satisfy a case expecting a guest
             // validation error. The host already sanitizes guest errors.
-            if code == error { code } else { "source.execution" }
+            if code == error {
+                code
+            } else {
+                "source.execution"
+            }
         }
     }
 }
@@ -219,9 +244,17 @@ struct Outcome {
 }
 
 impl Sandbox {
-    fn session<'a>(&self, bytes: &'a [u8], source: Option<&str>, cases: &[fixtures::Case]) -> Result<Session<'a>> {
+    fn session<'a>(
+        &self,
+        bytes: &'a [u8],
+        source: Option<&str>,
+        cases: &[fixtures::Case],
+    ) -> Result<Session<'a>> {
         let host = match source {
-            Some(id) => self.host.for_source(id).map_err(|_| "invalid source selection")?,
+            Some(id) => self
+                .host
+                .for_source(id)
+                .map_err(|_| "invalid source selection")?,
             None => self.host.clone(),
         };
         let contract = manifest::inspect(&host, bytes)?;
@@ -229,20 +262,42 @@ impl Sandbox {
         if source.is_some_and(|expected| id != expected) {
             return Err("selected source does not match the module identity");
         }
-        let host = host.for_source(&id).map_err(|_| "invalid source selection")?;
-        let compiled = host.prepare(bytes).map_err(|_| "cannot prepare this WASM module")?;
+        let host = host
+            .for_source(&id)
+            .map_err(|_| "invalid source selection")?;
+        let compiled = host
+            .prepare(bytes)
+            .map_err(|_| "cannot prepare this WASM module")?;
         let origins = contract.origins;
         if cases.iter().any(|case| {
-            case.replies.iter().any(|reply| !origins.contains(&reply.origin))
-                || case.webview.iter().flatten().any(|page| !origins.contains(&page.origin))
+            case.replies
+                .iter()
+                .any(|reply| !origins.contains(&reply.origin))
+                || case
+                    .webview
+                    .iter()
+                    .flatten()
+                    .any(|page| !origins.contains(&page.origin))
                 || case.grants.iter().any(|grant| !origins.contains(grant))
-                || case.access.origins.keys().any(|origin| !origins.contains(origin))
+                || case
+                    .access
+                    .origins
+                    .keys()
+                    .any(|origin| !origins.contains(origin))
         }) {
-            return Err("offline response or synthetic grant origin is absent from the selected manifest");
+            return Err(
+                "offline response or synthetic grant origin is absent from the selected manifest",
+            );
         }
         Ok(Session {
-            bytes, id, origins, host, compiled, offline: self.transport.clone(),
-            preferences: contract.settings, digest: sha256_hex(bytes),
+            bytes,
+            id,
+            origins,
+            host,
+            compiled,
+            offline: self.transport.clone(),
+            preferences: contract.settings,
+            digest: sha256_hex(bytes),
             remaining_catalog_calls: 256,
         })
     }
@@ -255,9 +310,14 @@ impl Session<'_> {
         // those descriptors to this case, even if the manifest declares more.
         let resolver = matches!(&case.request, operations::Command::Resolve(_));
         let approved = if resolver {
-            self.origins.iter().filter(|origin| {
-                case.grants.contains(origin) || case.replies.iter().any(|r| &r.origin == *origin)
-            }).cloned().collect()
+            self.origins
+                .iter()
+                .filter(|origin| {
+                    case.grants.contains(origin)
+                        || case.replies.iter().any(|r| &r.origin == *origin)
+                })
+                .cloned()
+                .collect()
         } else {
             self.origins.clone()
         };
@@ -275,20 +335,30 @@ impl Session<'_> {
             if let Some(primary) = ctx.policy.approved_origins.first() {
                 ctx.settings.insert("base_url".into(), primary.clone());
             }
-            case.preferences.apply(self.preferences.as_deref(), &mut ctx.settings)?;
+            case.preferences
+                .apply(self.preferences.as_deref(), &mut ctx.settings)?;
         }
         let host = if matches!(&case.request, operations::Command::ReaderFilters(_)) {
             self.host.clone()
         } else {
             let reader = case.access.session(&self.id, &self.digest);
-            self.host.replay_session(reader).map_err(|_| "offline session unavailable")?
+            self.host
+                .replay_session(reader)
+                .map_err(|_| "offline session unavailable")?
         };
         let result = case.request.execute(
-            &host, &self.compiled, self.bytes, &mut ctx, &mut self.remaining_catalog_calls,
+            &host,
+            &self.compiled,
+            self.bytes,
+            &mut ctx,
+            &mut self.remaining_catalog_calls,
         );
         let state = std::mem::take(&mut *self.offline.0.lock().map_err(|_| LOCK)?);
         // A suite budget is never an expected guest failure.
-        if result.as_ref().is_err_and(|error| error == operations::CATALOG_BUDGET) {
+        if result
+            .as_ref()
+            .is_err_and(|error| error == operations::CATALOG_BUDGET)
+        {
             return Err(operations::CATALOG_BUDGET);
         }
         let result = result.map_err(|error| public_error(&error));
@@ -298,16 +368,28 @@ impl Session<'_> {
             Some("unusedResponses")
         } else {
             match &result {
-                Ok(value) if value["kind"] != case.request.response_kind() => Some("unexpectedResponseKind"),
+                Ok(value) if value["kind"] != case.request.response_kind() => {
+                    Some("unexpectedResponseKind")
+                }
                 Ok(_) if case.error.is_some() => Some("missingExpectedError"),
-                Ok(value) if case.expect.as_ref().is_some_and(|v| !fixtures::matches_value(v, value)) => {
+                Ok(value)
+                    if case
+                        .expect
+                        .as_ref()
+                        .is_some_and(|v| !fixtures::matches_value(v, value)) =>
+                {
                     Some("expectationMismatch")
                 }
                 Err(code) if case.error.as_deref() != Some(*code) => Some("unexpectedError"),
                 _ => None,
             }
         };
-        Ok(Outcome { result, issue, settings: ctx.settings, state })
+        Ok(Outcome {
+            result,
+            issue,
+            settings: ctx.settings,
+            state,
+        })
     }
 }
 
@@ -346,11 +428,14 @@ pub(super) fn compare(
             "changes":changes, "previous":difference::summary(&a), "proposed":difference::summary(&b),
         }));
     }
-    Ok((json!({
-        "previousSource":old.id, "proposedSource":new.id, "total":reports.len(),
-        "passed":reports.len() - failed, "failed":failed, "changed":changed,
-        "cases":reports,
-    }), failed != 0))
+    Ok((
+        json!({
+            "previousSource":old.id, "proposedSource":new.id, "total":reports.len(),
+            "passed":reports.len() - failed, "failed":failed, "changed":changed,
+            "cases":reports,
+        }),
+        failed != 0,
+    ))
 }
 
 pub(super) fn run(bytes: &[u8], options: &Options<'_>, test: bool) -> Result<()> {
@@ -358,13 +443,22 @@ pub(super) fn run(bytes: &[u8], options: &Options<'_>, test: bool) -> Result<()>
         let (source, cases) = selected_cases(options, path, test)?;
         (Some(source), cases, "offlineCases")
     } else {
-        (options.get("--source").map(str::to_owned), fixtures::smoke(), "manifestListingsFiltersOnly")
+        (
+            options.get("--source").map(str::to_owned),
+            fixtures::smoke(),
+            "manifestListingsFiltersOnly",
+        )
     };
     let mut session = Sandbox::default().session(bytes, source.as_deref(), &cases)?;
     let mut results = Vec::new();
     let mut failures = 0usize;
     for case in cases {
-        let Outcome { result, state, issue, .. } = session.play(&case, false)?;
+        let Outcome {
+            result,
+            state,
+            issue,
+            ..
+        } = session.play(&case, false)?;
         let mut out = json!({"name":case.name, "operation":case.request.name()});
         match result {
             Ok(value) => {
@@ -389,12 +483,17 @@ pub(super) fn run(bytes: &[u8], options: &Options<'_>, test: bool) -> Result<()>
         out["passed"] = issue.is_none().into();
         results.push(out);
     }
-    println!("{}", json!({
-        "source":session.id,"sha256":session.compiled.sha256(),"bytes":bytes.len(),"scope":scope,
-        "passed":results.len() - failures, "failed":failures, "cases":results,
-    }));
+    println!(
+        "{}",
+        json!({
+            "source":session.id,"sha256":session.compiled.sha256(),"bytes":bytes.len(),"scope":scope,
+            "passed":results.len() - failures, "failed":failures, "cases":results,
+        })
+    );
     if failures > 0 {
-        return Err("offline replay failed. Review each failure and use --trace for redacted request details");
+        return Err(
+            "offline replay failed. Review each failure and use --trace for redacted request details",
+        );
     }
     Ok(())
 }

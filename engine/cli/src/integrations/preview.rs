@@ -80,15 +80,9 @@ pub(super) fn run(ctx: &Context, args: PreviewArgs, glossary: bool) -> CliResult
         Some(expected) => expected,
         None => api::reading_rules_revision(ctx.db()).map_err(CliError::engine)?,
     };
-    let result = api::reading_rule_set_preview(
-        ctx.db(),
-        text.clone(),
-        args.book,
-        glossary,
-        None,
-        revision,
-    )
-    .map_err(super::rule_error)?;
+    let result =
+        api::reading_rule_set_preview(ctx.db(), text.clone(), args.book, glossary, None, revision)
+            .map_err(super::rule_error)?;
     ctx.check()?;
     let mut report = json!({
         "bookId":args.book, "revision":revision, "glossary":glossary,

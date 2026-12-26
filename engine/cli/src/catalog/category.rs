@@ -120,8 +120,14 @@ pub(super) fn run(ctx: &Context, command: CategoryCommand) -> CliResult<Value> {
             )?,
         ),
         Rules(RulesCommand::Review) => ctx.rpc("terminal_category_review", json!({})),
-        Rules(RulesCommand::Apply { preview_id: Some(id) }) => {
-            if id.len() != 64 || !id.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f')) {
+        Rules(RulesCommand::Apply {
+            preview_id: Some(id),
+        }) => {
+            if id.len() != 64
+                || !id
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+            {
                 return Err(invalid());
             }
             if ctx.dry_run {

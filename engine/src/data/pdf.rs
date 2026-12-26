@@ -298,7 +298,12 @@ fn parse_parts(
     if !chapters.is_empty() {
         // Keep the text adapter and its content identity for mixed PDFs.
         let cover = extract_cover_image(&doc);
-        let book = Manuscript { title, author, chapters, cover };
+        let book = Manuscript {
+            title,
+            author,
+            chapters,
+            cover,
+        };
         return Ok((book, epub::ImportedPages::new(), details));
     }
     if !file_import {
@@ -316,8 +321,13 @@ fn parse_parts(
     for (index, page) in doc.page_iter().enumerate() {
         check_time(start)?;
         let (raster, clockwise) = scans::page_scan(&doc, page)?;
-        book.scan_page(raster, clockwise, index > 0 && index % group == 0, index == 0)
-            .map_err(scan_error)?;
+        book.scan_page(
+            raster,
+            clockwise,
+            index > 0 && index % group == 0,
+            index == 0,
+        )
+        .map_err(scan_error)?;
     }
     check_time(start)?;
     let (book, pages) = book.finish().map_err(scan_error)?;

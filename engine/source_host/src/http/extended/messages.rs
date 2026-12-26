@@ -45,7 +45,8 @@ impl Execution<'_> {
         let access = self.access.ok_or(PERMISSION)?;
         let digest = self.contract.digest.as_deref().ok_or(PERMISSION)?;
         let target = window.url.strip_prefix("wss://").ok_or(PERMISSION)?;
-        if target.starts_with('/') || target.contains(['?', '#', '@'])
+        if target.starts_with('/')
+            || target.contains(['?', '#', '@'])
             || (self.policy.allow_loopback && !self.transport.offline_replay())
         {
             return Err(PERMISSION.into());
@@ -68,7 +69,9 @@ impl Execution<'_> {
         let window_time = Duration::from_millis(u64::from(window.timeout_ms));
         let budget = self.limits.deadline.saturating_sub(self.started.elapsed());
         let deadline = Instant::now() + window_time.min(budget);
-        let permit = self.schedule.acquire(&origin, true, deadline, self.cancelled)?;
+        let permit = self
+            .schedule
+            .acquire(&origin, true, deadline, self.cancelled)?;
         if !allowed() {
             return Err(PERMISSION.into());
         }
@@ -82,7 +85,9 @@ impl Execution<'_> {
             max_bytes: MAX_WINDOW.min(self.limits.max_response_bytes),
             cancelled: self.cancelled,
         };
-        let result = self.transport.websocket_window(&request, window.max_messages, &allowed);
+        let result = self
+            .transport
+            .websocket_window(&request, window.max_messages, &allowed);
         if self.cancelled.load(std::sync::atomic::Ordering::Acquire) {
             return Err(CANCELLED.into());
         }
@@ -98,8 +103,14 @@ impl Execution<'_> {
                 permit.cooldown(60);
                 return Err(error);
             }
-            Err(error) if matches!(error.as_str(),
-                CANCELLED | TIMEOUT | INVALID | LIMIT | PERMISSION | UNSUPPORTED) => return Err(error),
+            Err(error)
+                if matches!(
+                    error.as_str(),
+                    CANCELLED | TIMEOUT | INVALID | LIMIT | PERMISSION | UNSUPPORTED
+                ) =>
+            {
+                return Err(error);
+            }
             Err(_) => return Err(UNAVAILABLE.into()),
         };
         if messages.len() > usize::from(window.max_messages)

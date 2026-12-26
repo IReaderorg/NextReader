@@ -38,12 +38,18 @@ pub(super) fn current(conn: &Connection, book_id: u32) -> Result<BookUpdatePolic
     } else {
         return Err(STALE.into());
     };
-    let policy = conn.query_row(sql, [book_id], |r| Ok(BookUpdatePolicy {
-        book_id,
-        revision: r.get(0)?,
-        mode: r.get(1)?,
-        interval_hours: r.get(2)?,
-    })).optional().map_err(|_| STORAGE)?.ok_or(STALE)?;
+    let policy = conn
+        .query_row(sql, [book_id], |r| {
+            Ok(BookUpdatePolicy {
+                book_id,
+                revision: r.get(0)?,
+                mode: r.get(1)?,
+                interval_hours: r.get(2)?,
+            })
+        })
+        .optional()
+        .map_err(|_| STORAGE)?
+        .ok_or(STALE)?;
     if !policy.valid() {
         return Err(STORAGE.into());
     }
@@ -63,7 +69,9 @@ pub fn set(db: &str, mut policy: BookUpdatePolicy) -> Result<BookUpdatePolicy, S
         return Err(INVALID.into());
     }
     let mut library = SqliteLibrary::open_existing(db).map_err(|_| STORAGE)?;
-    let tx = library.connection().transaction_with_behavior(TransactionBehavior::Immediate)
+    let tx = library
+        .connection()
+        .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|_| STORAGE)?;
     let previous = current(&tx, policy.book_id)?;
     if previous.revision != policy.revision {
@@ -78,8 +86,14 @@ pub fn set(db: &str, mut policy: BookUpdatePolicy) -> Result<BookUpdatePolicy, S
              VALUES(?1,?2,?3,?4)
              ON CONFLICT(book_id) DO UPDATE SET revision=excluded.revision,
                 mode=excluded.mode,interval_hours=excluded.interval_hours",
-            params![policy.book_id, policy.revision, policy.mode, policy.interval_hours],
-        ).map_err(|_| STORAGE)?;
+            params![
+                policy.book_id,
+                policy.revision,
+                policy.mode,
+                policy.interval_hours
+            ],
+        )
+        .map_err(|_| STORAGE)?;
     }
     tx.commit().map_err(|_| STORAGE)?;
     Ok(policy)

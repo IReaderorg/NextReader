@@ -194,26 +194,23 @@ fn candidate(
            AND octet_length(coalesce(k.chapter_url,''))<=8192",
         )
         .map_err(db_error)?
-        .query_row(
-            params![id, index, PRELOAD_BYTES as u32],
-            |row| {
-                let mut digest = Sha256::new()
-                    .chain_update(b"nextreader/preload/v1\0")
-                    .chain_update(id.to_be_bytes())
-                    .chain_update(index.to_be_bytes())
-                    .chain_update(row.get_ref(0)?.as_blob()?)
-                    .chain_update(row.get::<_, u32>(1)?.to_be_bytes());
-                field(&mut digest, db.as_bytes());
-                for column in 2..=6 {
-                    field(&mut digest, row.get_ref(column)?.as_str()?.as_bytes());
-                }
-                // Preserve fallback to a normal open for unreadable chapter cells.
-                let raw = row
-                    .get(7)
-                    .and_then(|title| row.get(8).map(|text| Chapter { title, text }));
-                Ok((digest, raw, row.get::<_, bool>(9)?))
-            },
-        )
+        .query_row(params![id, index, PRELOAD_BYTES as u32], |row| {
+            let mut digest = Sha256::new()
+                .chain_update(b"nextreader/preload/v1\0")
+                .chain_update(id.to_be_bytes())
+                .chain_update(index.to_be_bytes())
+                .chain_update(row.get_ref(0)?.as_blob()?)
+                .chain_update(row.get::<_, u32>(1)?.to_be_bytes());
+            field(&mut digest, db.as_bytes());
+            for column in 2..=6 {
+                field(&mut digest, row.get_ref(column)?.as_str()?.as_bytes());
+            }
+            // Preserve fallback to a normal open for unreadable chapter cells.
+            let raw = row
+                .get(7)
+                .and_then(|title| row.get(8).map(|text| Chapter { title, text }));
+            Ok((digest, raw, row.get::<_, bool>(9)?))
+        })
         .optional()
         .map_err(db_error)?;
     let Some((mut digest, Ok(raw), check_images)) = seed else {
@@ -266,8 +263,7 @@ fn prepare_chapter(
     let (display, highlight_offsets) = if let Some(ranges) = highlight_ranges {
         if let Some(set) = &manifest {
             offsets.extend(
-                set
-                    .images
+                set.images
                     .iter()
                     .map(|location| Some(location.text_offset as usize)),
             );

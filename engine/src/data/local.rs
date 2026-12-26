@@ -102,16 +102,24 @@ fn prepare_with_headings(
     } else {
         let mut old = legacy.iter().peekable();
         let chapters = book.chapters.iter().enumerate().map(|(index, chapter)| {
-            let title = old.next_if(|(slot, _)| *slot == index)
+            let title = old
+                .next_if(|(slot, _)| *slot == index)
                 .map_or(chapter.title.as_str(), |(_, title)| title.as_str());
             (title, chapter.text.as_str())
         });
-        Some(digest_with_illustrations(&book.title, &book.author, chapters, images.clone())?)
+        Some(digest_with_illustrations(
+            &book.title,
+            &book.author,
+            chapters,
+            images.clone(),
+        )?)
     };
     let digest = digest_with_illustrations(
         &book.title,
         &book.author,
-        book.chapters.iter().map(|c| (c.title.as_str(), c.text.as_str())),
+        book.chapters
+            .iter()
+            .map(|c| (c.title.as_str(), c.text.as_str())),
         images,
     );
     let digest = match digest {
@@ -142,7 +150,9 @@ pub fn save_import(db: &str, import: Import) -> Result<BookSummary, String> {
 
 /// A rejected checkpoint rolls back the book, category rules and every page.
 pub(in crate::data) fn save_checked_import(
-    db: &str, import: Import, checkpoint: impl Fn() -> Result<(), String>,
+    db: &str,
+    import: Import,
+    checkpoint: impl Fn() -> Result<(), String>,
 ) -> Result<BookSummary, String> {
     SqliteLibrary::open(db)?.insert_with_images(
         (&import.digest, import.legacy_digest.as_ref()),
@@ -285,7 +295,9 @@ fn read_parts(
     }
     if extension == "cbz" {
         return super::cbz::parse_import_with_details(
-            &bytes, title, legacy.map(|old| &mut old.prior_digest),
+            &bytes,
+            title,
+            legacy.map(|old| &mut old.prior_digest),
         );
     }
     let text = decode_text(bytes, limit as usize).map_err(|error| match error {
@@ -297,7 +309,10 @@ fn read_parts(
         return Err("Cannot read binary files as text.".into());
     }
     let chapters = text::chapters(
-        text, &title, extension == "txt", legacy.map(|old| &mut old.prior_digest),
+        text,
+        &title,
+        extension == "txt",
+        legacy.map(|old| &mut old.prior_digest),
     )?;
     Ok((
         Manuscript {
@@ -344,7 +359,9 @@ pub(super) fn decode_text(raw: Vec<u8>, limit: usize) -> Result<String, DecodeEr
         if next > decoded.capacity() {
             // Avoid an automatic doubling past the owner's byte budget.
             let more = decoded.len().max(4096).min(limit - decoded.len());
-            decoded.try_reserve_exact(more).map_err(|_| DecodeError::Limit)?;
+            decoded
+                .try_reserve_exact(more)
+                .map_err(|_| DecodeError::Limit)?;
         }
         decoded.push(scalar);
     }

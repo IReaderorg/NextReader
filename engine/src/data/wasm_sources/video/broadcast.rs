@@ -19,7 +19,10 @@ enum Phase {
 }
 
 fn now() -> Result<u64, String> {
-    Ok(SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| EXPIRED)?.as_secs())
+    Ok(SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| EXPIRED)?
+        .as_secs())
 }
 
 fn phase(row: &Programme, time: u64) -> Phase {
@@ -46,8 +49,13 @@ pub(super) struct Guide {
 
 impl Guide {
     pub fn read(work: &Work, part: &Part) -> Result<Option<Self>, String> {
-        let Some(row) = programme(work, part)? else { return Ok(None) };
-        Ok(Some(Self { phase: phase(&row, now()?), row }))
+        let Some(row) = programme(work, part)? else {
+            return Ok(None);
+        };
+        Ok(Some(Self {
+            phase: phase(&row, now()?),
+            row,
+        }))
     }
 
     pub fn playable(&self) -> bool {
@@ -63,8 +71,16 @@ impl Guide {
         quality.seekable &= self.row.seek_allowed;
         // A replay window cannot authorize an indefinite offline copy.
         quality.download_allowed = false;
-        let deadline = if quality.live { self.row.ends_at } else { self.row.replay_until };
-        quality.expires_at = quality.expires_at.into_iter().chain(deadline.map(|n| n as i64)).min();
+        let deadline = if quality.live {
+            self.row.ends_at
+        } else {
+            self.row.replay_until
+        };
+        quality.expires_at = quality
+            .expires_at
+            .into_iter()
+            .chain(deadline.map(|n| n as i64))
+            .min();
         valid(quality)
     }
 
@@ -83,7 +99,8 @@ impl Guide {
                 Phase::Replay => "replay",
                 Phase::Unavailable => "unavailable",
                 Phase::Ended => "ended",
-            }.to_owned(),
+            }
+            .to_owned(),
         }
     }
 }
@@ -91,9 +108,15 @@ impl Guide {
 pub(super) fn same(reviewed: Option<&Guide>, resolved: Option<&Guide>) -> bool {
     match (reviewed, resolved) {
         (None, None) => true,
-        (Some(a), Some(b)) => a.playable() && b.playable() && a.phase == b.phase
-            && a.row.kind == b.row.kind && a.row.channel == b.row.channel
-            && a.row.starts_at == b.row.starts_at && a.row.ends_at == b.row.ends_at,
+        (Some(a), Some(b)) => {
+            a.playable()
+                && b.playable()
+                && a.phase == b.phase
+                && a.row.kind == b.row.kind
+                && a.row.channel == b.row.channel
+                && a.row.starts_at == b.row.starts_at
+                && a.row.ends_at == b.row.ends_at
+        }
         _ => false,
     }
 }
@@ -107,15 +130,23 @@ pub(super) fn selection(
 ) -> Result<String, String> {
     let encoded = match guide {
         Some(guide) => serde_json::to_vec(&(
-            "broadcast/v1", binding, guide, track.seekable, track.cast, track.adaptive,
+            "broadcast/v1",
+            binding,
+            guide,
+            track.seekable,
+            track.cast,
+            track.adaptive,
         )),
         None => serde_json::to_vec(binding),
-    }.map_err(|_| INVALID)?;
+    }
+    .map_err(|_| INVALID)?;
     Ok(sha256_hex(&encoded))
 }
 
 pub(super) fn valid(quality: &VideoQuality) -> Result<(), String> {
-    if let Some(expiry) = quality.expires_at && expiry <= now()? as i64 {
+    if let Some(expiry) = quality.expires_at
+        && expiry <= now()? as i64
+    {
         return Err(EXPIRED.into());
     }
     Ok(())

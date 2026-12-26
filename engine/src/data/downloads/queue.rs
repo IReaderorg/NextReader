@@ -194,7 +194,10 @@ pub(super) fn control_digests(
                         && matches!(
                             (state.as_str(), failure.as_deref()),
                             ("paused" | "queued", None)
-                                | ("failed", Some("network" | "content" | "unavailable" | "storage"))
+                                | (
+                                    "failed",
+                                    Some("network" | "content" | "unavailable" | "storage")
+                                )
                         )
                 }
                 DownloadAction::RetryFailed => false,

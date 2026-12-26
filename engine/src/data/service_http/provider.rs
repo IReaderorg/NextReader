@@ -195,14 +195,21 @@ fn receive(
     mut complete: impl FnMut(&[u8]) -> Result<bool, String>,
 ) -> Result<(u16, Vec<u8>), String> {
     let mut bytes = Vec::new();
-    let report = transfer(request, max_bytes, timeout, cancelled, false, |status, chunk| {
-        bytes.extend_from_slice(chunk);
-        if status == 200 {
-            complete(&bytes)
-        } else {
-            Ok(false)
-        }
-    })?;
+    let report = transfer(
+        request,
+        max_bytes,
+        timeout,
+        cancelled,
+        false,
+        |status, chunk| {
+            bytes.extend_from_slice(chunk);
+            if status == 200 {
+                complete(&bytes)
+            } else {
+                Ok(false)
+            }
+        },
+    )?;
     Ok((report.status, bytes))
 }
 

@@ -1,13 +1,17 @@
 use super::{
-    BUSY, LIMIT, NETWORK, STALE, STORAGE, UNSUPPORTED, OfflineMedia, Record, Store,
-    VideoAsset, VideoStream, issue, ownership, sha256_hex, sidecar, store::{State, ensure_media_path},
+    BUSY, LIMIT, NETWORK, OfflineMedia, Record, STALE, STORAGE, Store, UNSUPPORTED, VideoAsset,
+    VideoStream, issue, ownership, sha256_hex, sidecar,
+    store::{State, ensure_media_path},
 };
 use sha2::{Digest, Sha256};
 use std::{
     fs::{File, OpenOptions},
     io::{Read, Write},
     path::PathBuf,
-    sync::{Arc, atomic::{AtomicBool, AtomicUsize, Ordering}},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
     thread,
     time::Instant,
 };
@@ -36,28 +40,45 @@ impl Slot {
     }
 
     fn claim(counter: &'static AtomicUsize) -> Result<Self, String> {
-        counter.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| (n < 2).then_some(n + 1))
+        counter
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+                (n < 2).then_some(n + 1)
+            })
             .map_err(|_| BUSY)?;
         Ok(Self(counter))
     }
 
     pub fn launch(
-        self, store: &Arc<Store>, state: &mut State, asset: Arc<VideoAsset>, row: Record,
+        self,
+        store: &Arc<Store>,
+        state: &mut State,
+        asset: Arc<VideoAsset>,
+        row: Record,
     ) -> Result<OfflineMedia, String> {
         let item = row.entry.item.clone();
         let cancel = Arc::new(AtomicBool::new(false));
         let mut job = Job {
-            store: Arc::clone(store), path: state.path(&item.id), asset,
-            row, cancel: Arc::clone(&cancel),
+            store: Arc::clone(store),
+            path: state.path(&item.id),
+            asset,
+            row,
+            cancel: Arc::clone(&cancel),
         };
         state.jobs.insert(item.id.clone(), cancel.clone());
-        let started = thread::Builder::new().name("offline-media".into()).spawn(move || {
-            let _slot = self;
-            let result = job.download();
-            if let Ok(mut state) = job.store.lock() {
-                finish(&mut state, &job.row.entry.item.id, &job.cancel, result.err());
-            }
-        });
+        let started = thread::Builder::new()
+            .name("offline-media".into())
+            .spawn(move || {
+                let _slot = self;
+                let result = job.download();
+                if let Ok(mut state) = job.store.lock() {
+                    finish(
+                        &mut state,
+                        &job.row.entry.item.id,
+                        &job.cancel,
+                        result.err(),
+                    );
+                }
+            });
         if started.is_err() {
             finish(state, &item.id, &cancel, Some(BUSY.into()));
             return Err(BUSY.into());
@@ -67,7 +88,11 @@ impl Slot {
 }
 
 fn finish(state: &mut State, id: &str, cancel: &Arc<AtomicBool>, error: Option<String>) {
-    if !state.jobs.get(id).is_some_and(|job| Arc::ptr_eq(job, cancel)) {
+    if !state
+        .jobs
+        .get(id)
+        .is_some_and(|job| Arc::ptr_eq(job, cancel))
+    {
         return;
     }
     state.jobs.remove(id);
@@ -85,7 +110,10 @@ fn finish(state: &mut State, id: &str, cancel: &Arc<AtomicBool>, error: Option<S
         item.state = "failed".into();
         item.issue = Some(issue(error.as_deref().unwrap_or(STORAGE)).into());
     }
-    if state.edit(|rows| rows[index].entry.item = item.clone()).is_err() {
+    if state
+        .edit(|rows| rows[index].entry.item = item.clone())
+        .is_err()
+    {
         // A full disk can prevent recording the failure. Keep the durable
         // checkpoint intact, and report it as paused on the next reopen.
         state.rows[index].entry.item = item;
@@ -106,7 +134,11 @@ fn checksum(hash: &Sha256) -> String {
 
 impl Job {
     fn active(&self) -> Result<(), String> {
-        if self.cancel.load(Ordering::Acquire) { Err(STALE.into()) } else { Ok(()) }
+        if self.cancel.load(Ordering::Acquire) {
+            Err(STALE.into())
+        } else {
+            Ok(())
+        }
     }
 
     fn checkpoint(&self) -> Result<(), String> {
@@ -114,7 +146,11 @@ impl Job {
         self.active()?;
         let id = &self.row.entry.item.id;
         let index = state.position(id)?;
-        if !state.jobs.get(id).is_some_and(|job| Arc::ptr_eq(job, &self.cancel)) {
+        if !state
+            .jobs
+            .get(id)
+            .is_some_and(|job| Arc::ptr_eq(job, &self.cancel))
+        {
             return Err(STALE.into());
         }
         // Subtitle publication can happen between range requests. Never
@@ -133,7 +169,9 @@ impl Job {
         if self.row.entry.timeline_file.is_some() {
             return Ok(());
         }
-        let Some(payload) = sidecar::guide(self.asset.timeline())? else { return Ok(()) };
+        let Some(payload) = sidecar::guide(self.asset.timeline())? else {
+            return Ok(());
+        };
         if !self.asset.still_allowed() {
             return Err(STALE.into());
         }
@@ -141,7 +179,11 @@ impl Job {
         self.active()?;
         let id = &self.row.entry.item.id;
         let index = state.position(id)?;
-        if !state.jobs.get(id).is_some_and(|job| Arc::ptr_eq(job, &self.cancel)) {
+        if !state
+            .jobs
+            .get(id)
+            .is_some_and(|job| Arc::ptr_eq(job, &self.cancel))
+        {
             return Err(STALE.into());
         }
         sidecar::publish_guide(&mut state, index, payload)
@@ -166,7 +208,12 @@ impl Job {
             hash.update(&buf[..count]);
             remaining -= count as u64;
         }
-        if self.row.checksum.as_ref().is_some_and(|expected| *expected != checksum(hash)) {
+        if self
+            .row
+            .checksum
+            .as_ref()
+            .is_some_and(|expected| *expected != checksum(hash))
+        {
             return Err(STALE.into());
         }
         Ok(file)
@@ -183,18 +230,23 @@ impl Job {
             return Err(STALE.into());
         }
         let validator = stream.validator.as_ref().ok_or(UNSUPPORTED)?;
-        let total = stream.content_range.as_deref()
+        let total = stream
+            .content_range
+            .as_deref()
             .and_then(|value| value.split_once('/'))
             .and_then(|(_, size)| size.parse::<u64>().ok())
             .ok_or(UNSUPPORTED)?;
         // The stream owner already matched the requested bounds, origin and
         // MIME type. Keep a strong, resource-scoped validator for every page.
-        if total > VideoStream::MAX_BYTES || stream.length == 0 || stream.length > CHUNK
+        if total > VideoStream::MAX_BYTES
+            || stream.length == 0
+            || stream.length > CHUNK
             || start + stream.length > total
         {
             return Err(LIMIT.into());
         }
-        if VideoStream::progressive_mime(&self.row.entry.item.format) != Some(stream.mime.as_str()) {
+        if VideoStream::progressive_mime(&self.row.entry.item.format) != Some(stream.mime.as_str())
+        {
             return Err(STALE.into());
         }
         if let Some(expected) = &self.row.validator {
@@ -220,8 +272,9 @@ impl Job {
         } else {
             let first = self.next_range()?;
             ensure_media_path(&self.path)?;
-            let file = ownership::open_single(&self.path, OpenOptions::new().write(true).create_new(true))
-                .map_err(|_| STORAGE)?;
+            let file =
+                ownership::open_single(&self.path, OpenOptions::new().write(true).create_new(true))
+                    .map_err(|_| STORAGE)?;
             (file, first)
         };
         loop {

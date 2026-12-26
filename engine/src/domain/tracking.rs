@@ -39,13 +39,18 @@ impl TrackingProgressItem {
         let state = match link.last {
             _ if shared => Shared,
             None => Missing,
-            Some(entry) if !matches!(
-                entry.status,
-                ReadingStatus::Reading | ReadingStatus::Repeating
-            ) => Inactive,
-            Some(_) if book.chapter > book.chapter_count
-                || book.chapter > 1_000_000
-                || (link.title.chapters > 0 && book.chapter > link.title.chapters as u32) =>
+            Some(entry)
+                if !matches!(
+                    entry.status,
+                    ReadingStatus::Reading | ReadingStatus::Repeating
+                ) =>
+            {
+                Inactive
+            }
+            Some(_)
+                if book.chapter > book.chapter_count
+                    || book.chapter > 1_000_000
+                    || (link.title.chapters > 0 && book.chapter > link.title.chapters as u32) =>
             {
                 BeyondTotal
             }
@@ -64,7 +69,8 @@ impl TrackingProgressItem {
         if self.state != TrackingProgressState::Ready {
             return None;
         }
-        self.previous?.advance(i32::try_from(self.book.chapter).ok()?)
+        self.previous?
+            .advance(i32::try_from(self.book.chapter).ok()?)
     }
 }
 

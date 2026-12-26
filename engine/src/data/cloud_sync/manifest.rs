@@ -11,7 +11,7 @@ pub(super) mod bookmarks;
 mod incoming;
 mod outgoing;
 mod recover;
-pub(super) use recover::{recovery_options, recover_selected};
+pub(super) use recover::{recover_selected, recovery_options};
 
 #[derive(Default)]
 pub(super) struct RecoveryPlan {

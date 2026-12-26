@@ -2,10 +2,10 @@
 //! Checking the catalog is the only discovery operation that uses the network.
 pub mod dependencies;
 mod package;
-pub mod tools;
 mod registry;
 #[cfg(test)]
 mod tests;
+pub mod tools;
 
 use super::wasm_sources::{download_package, repositories, source_guard};
 use crate::domain::plugins::{PluginItem, PluginLibrary, PluginOffer};
@@ -44,9 +44,7 @@ pub fn digest(value: &str) -> bool {
 }
 
 pub fn metadata(info: &PluginOffer) -> Result<(), String> {
-    if info.abi != 1
-        || !tools::supported(&info.kind)
-    {
+    if info.abi != 1 || !tools::supported(&info.kind) {
         return Err(UNSUPPORTED.into());
     }
     if !is_valid_source_id(&info.id)
@@ -108,9 +106,7 @@ fn parse_catalog(url: &str, bytes: &[u8]) -> Result<Vec<PluginOffer>, String> {
     for raw in index.plugins {
         // A future capability in a mixed repository must not hide v1 packages.
         let header: Compatibility = serde_json::from_str(raw.get()).map_err(|_| INVALID)?;
-        if header.abi != 1
-            || !tools::supported(&header.kind)
-        {
+        if header.abi != 1 || !tools::supported(&header.kind) {
             continue;
         }
         let item: PluginOffer = serde_json::from_str(raw.get()).map_err(|_| INVALID)?;
@@ -133,7 +129,9 @@ pub fn catalog(url: &str) -> Result<Vec<PluginOffer>, String> {
 fn profile_index(dir: &str, url: &str) -> Result<(Vec<PluginOffer>, String), String> {
     repository(url)?;
     let bytes = repositories::index_bytes(dir, url).map_err(|_| NETWORK)?;
-    if bytes.len() > MAX_INDEX { return Err(LIMIT.into()); }
+    if bytes.len() > MAX_INDEX {
+        return Err(LIMIT.into());
+    }
     Ok((parse_catalog(url, &bytes)?, sha256_hex(&bytes)))
 }
 

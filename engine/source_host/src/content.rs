@@ -169,11 +169,17 @@ pub struct MetadataValue {
 }
 
 fn illustrated_kind(work: &Work) -> bool {
-    matches!(work.kind.as_str(), "manga" | "manhwa" | "manhua" | "comic" | "mixed" | "cbz")
+    matches!(
+        work.kind.as_str(),
+        "manga" | "manhwa" | "manhua" | "comic" | "mixed" | "cbz"
+    )
 }
 
 fn playback_kind(work: &Work) -> bool {
-    matches!(work.kind.as_str(), "movie" | "series" | "anime" | "serial" | "audiobook" | "podcast" | "mixed")
+    matches!(
+        work.kind.as_str(),
+        "movie" | "series" | "anime" | "serial" | "audiobook" | "podcast" | "mixed"
+    )
 }
 
 const ILLUSTRATED: &str = "nextreader.illustrated";
@@ -182,21 +188,28 @@ const PLAYBACK: &str = "nextreader.playback";
 fn online(metadata: &Metadata, name: &str) -> bool {
     metadata.get(name).is_some_and(|entry| {
         entry.version == VERSION
-            && entry.values.get("catalog").is_some_and(|value| value == "online")
+            && entry
+                .values
+                .get("catalog")
+                .is_some_and(|value| value == "online")
     })
 }
 
 /// An offline advertisement only. The caller still needs a reviewed
 /// installation and explicit permission before resolving the catalog.
 pub fn illustrated_index(work: &Work) -> bool {
-    work.parts.is_empty() && illustrated_kind(work)
-        && online(&work.metadata, ILLUSTRATED) && !online(&work.metadata, PLAYBACK)
+    work.parts.is_empty()
+        && illustrated_kind(work)
+        && online(&work.metadata, ILLUSTRATED)
+        && !online(&work.metadata, PLAYBACK)
 }
 
 /// A work may request one catalog review. Its marker never approves a stream.
 pub fn playback_index(work: &Work) -> bool {
-    work.parts.is_empty() && playback_kind(work)
-        && online(&work.metadata, PLAYBACK) && !online(&work.metadata, ILLUSTRATED)
+    work.parts.is_empty()
+        && playback_kind(work)
+        && online(&work.metadata, PLAYBACK)
+        && !online(&work.metadata, ILLUSTRATED)
 }
 
 /// Chosen by the host after negotiation. Never accept a lookup mode from a
@@ -211,12 +224,20 @@ pub(crate) enum Lookup {
 
 pub(crate) fn command(request: &Request) -> Result<Command<'_>, String> {
     validation::request(request)?;
-    Ok(Command { op: "content", version: VERSION, request })
+    Ok(Command {
+        op: "content",
+        version: VERSION,
+        request,
+    })
 }
 
 pub(crate) fn resolve_command(request: &Request) -> Result<Command<'_>, String> {
     validation::request(request)?;
-    Ok(Command { op: "resolve", version: VERSION, request })
+    Ok(Command {
+        op: "resolve",
+        version: VERSION,
+        request,
+    })
 }
 
 pub(crate) fn checked_response(

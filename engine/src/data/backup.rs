@@ -9,9 +9,9 @@ mod downloads;
 mod folder;
 mod images;
 mod media;
-mod providers;
 #[cfg(test)]
 mod organization_tests;
+mod providers;
 mod quotes;
 mod reading_rules;
 mod reviews;
@@ -27,9 +27,9 @@ use super::linked::{INSERT_CHAPTER_LINK, INSERT_LINK, linked_digest};
 use super::local::details;
 use super::restore::{
     ENSURE_COLLECTION, INSERT_CHAPTER, INSERT_SOURCE_BOOK, INSERT_SOURCE_CHAPTER, LEGACY_SCHEMA,
-    LINK_COLLECTION, PortableRecovery, PreparedRestore, RecoveryBook, RecoveryChapter, RecoverySource,
-    RestoreNotice, RestoreNoticeKind, RestoreReport,
-    legacy_digest, publication_on_promotion, table_exists, valid_publication,
+    LINK_COLLECTION, PortableRecovery, PreparedRestore, RecoveryBook, RecoveryChapter,
+    RecoverySource, RestoreNotice, RestoreNoticeKind, RestoreReport, legacy_digest,
+    publication_on_promotion, table_exists, valid_publication,
 };
 use super::sqlite::{SqliteLibrary, db_error};
 use crate::domain::category_rules::{CategoryRuleRecord, MAX_RULES};
@@ -463,7 +463,9 @@ impl BackupBook {
                     || !keys.insert(&item.key)
                     || !(0.0..=1.0).contains(&item.progress)
                     || item.number.is_some_and(|n| !n.is_finite())
-                    || item.uploaded_at_ms.is_some_and(|date| !(1..=253_402_300_799_999).contains(&date))
+                    || item
+                        .uploaded_at_ms
+                        .is_some_and(|date| !(1..=253_402_300_799_999).contains(&date))
                     || c.available == (c.image_count == 0 && c.body.trim().is_empty())
                 {
                     return Err(INVALID.into());
@@ -870,13 +872,16 @@ fn write_snapshot_in<W: Write>(
     ).map_err(db_error)?;
     let media = media::collect(txn)?;
     let providers = providers::present(txn)?;
-    let original_metadata = legacy && txn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM legacy_books WHERE legacy_genres IS NOT NULL)
+    let original_metadata = legacy
+        && txn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM legacy_books WHERE legacy_genres IS NOT NULL)
              OR EXISTS(SELECT 1 FROM legacy_chapters l JOIN chapters c USING(book_id,ordinal)
                        WHERE c.imported_upload_ms IS NOT NULL)",
-        [],
-        |row| row.get::<_, bool>(0),
-    ).map_err(db_error)?;
+                [],
+                |row| row.get::<_, bool>(0),
+            )
+            .map_err(db_error)?;
     let magic = if original_metadata {
         ORIGINAL_METADATA_MAGIC
     } else if media.present() {
@@ -1048,9 +1053,13 @@ fn write_snapshot(
 ) -> Result<(), String> {
     write_catalog(conn, out, legacy, counts, selection)?;
     let has_details = table_exists(conn, "imported_book_details").map_err(db_error)?
-        && conn.query_row("SELECT EXISTS(SELECT 1 FROM imported_book_details)", [], |r| {
-            r.get::<_, bool>(0)
-        }).map_err(db_error)?;
+        && conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM imported_book_details)",
+                [],
+                |r| r.get::<_, bool>(0),
+            )
+            .map_err(db_error)?;
     let mut memberships = conn
         .prepare("SELECT category_id FROM membership WHERE book_id=?1 AND ?2 ORDER BY category_id")
         .map_err(db_error)?;
@@ -1330,7 +1339,10 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
     let mut image_budget = images::Budget::new();
     for position in 0..header.books {
         let book: BackupBook = frames.get()?;
-        original_metadata |= book.source.as_ref().is_some_and(|s| s.legacy_genres.is_some());
+        original_metadata |= book
+            .source
+            .as_ref()
+            .is_some_and(|s| s.legacy_genres.is_some());
         // Validate even duplicate records before offering a restore preview.
         let _ = book.imported_details()?;
         links = links.checked_sub(book.collections.len()).ok_or(LIMIT)?;
@@ -1348,7 +1360,10 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
         let mut local = book.local_identity();
         for index in 0..book.count {
             let chapter: BackupChapter = frames.get()?;
-            original_metadata |= chapter.source.as_ref().is_some_and(|s| s.uploaded_at_ms.is_some());
+            original_metadata |= chapter
+                .source
+                .as_ref()
+                .is_some_and(|s| s.uploaded_at_ms.is_some());
             if chapter.image_count > 0 {
                 if (magic != IMAGES_MAGIC
                     && magic != PUBLICATION_MAGIC
@@ -1393,8 +1408,10 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
         return Err(INVALID.into());
     }
     let has_media_section = magic == MEDIA_MAGIC || original_metadata;
-    if header.text_rules > 0 || header.downloads > 0
-        || magic == PROVIDERS_MAGIC || has_media_section
+    if header.text_rules > 0
+        || header.downloads > 0
+        || magic == PROVIDERS_MAGIC
+        || has_media_section
     {
         // Each portable rule or job must resolve to one distinct book frame.
         // A normal export is unique by digest. Reject ambiguous scopes before
@@ -1561,7 +1578,10 @@ fn insert(
             chapter.was_read,
             chapter.added_at,
             chapter.visited_at,
-            chapter.source.as_ref().and_then(|original| original.uploaded_at_ms),
+            chapter
+                .source
+                .as_ref()
+                .and_then(|original| original.uploaded_at_ms),
         ])?;
         if chapter.added_at == 0.0 {
             // The insert trigger dates new chapters. Pre-v3 rows may have no known date.
@@ -1934,56 +1954,90 @@ impl Snapshot {
         let illustrated = mode == PortableRecovery::Illustrated;
         // Older versions could merge repeated book records. Neither a pending
         // record nor a migrated alias may silently select a duplicate here.
-        let pending = self.shelf.pending.iter()
+        let pending = self
+            .shelf
+            .pending
+            .iter()
             .map(|source| legacy_digest(source.id, &source.key).to_vec());
         let mut unique = HashMap::new();
         for identity in book_identities(&self.shelf.books).chain(pending) {
-            unique.entry(identity).and_modify(|v| *v = false).or_insert(true);
+            unique
+                .entry(identity)
+                .and_modify(|v| *v = false)
+                .or_insert(true);
         }
-        self.shelf.books.into_iter().map(|entry| {
-            let book = entry.book;
-            if book.migrated || unique.get(&book.digest) != Some(&true)
-                || illustrated && entry.images.is_empty()
-            {
-                return None;
-            }
-            let (source, key) = match (book.link, book.source) {
-                (Some(link), None) => (RecoverySource::Linked(link.source_id), link.book_url),
-                (None, Some(old)) if !illustrated && old.key.len() <= 64 * 1024 => {
-                    (RecoverySource::Legacy(old.id), old.key)
-                }
-                _ => return None,
-            };
-            // These are the normalized pages from the bounded image decoder.
-            // Never copy the payloads or reassemble them from a path or URL.
-            let mut images = if illustrated { entry.images } else { images::Pages::new() };
-            let chapters: Vec<_> = entry.chapters.into_iter().map(|chapter| {
-                if !chapter.available || (chapter.image_count > 0) != illustrated
-                    || chapter.validate_download().is_err()
-                    || chapter.body.chars().any(|c| c.is_control() && !c.is_whitespace())
+        self.shelf
+            .books
+            .into_iter()
+            .map(|entry| {
+                let book = entry.book;
+                if book.migrated
+                    || unique.get(&book.digest) != Some(&true)
+                    || illustrated && entry.images.is_empty()
                 {
                     return None;
                 }
-                let key = match (&source, chapter.link_url, chapter.source) {
-                    (RecoverySource::Linked(_), Some(url), None) => url,
-                    (RecoverySource::Legacy(_), None, Some(old))
-                        if old.key.len() <= 64 * 1024
-                            && !chapter.body.contains("##$$@@")
-                            && !chapter.body.contains("##$$%%@@") => old.key,
+                let (source, key) = match (book.link, book.source) {
+                    (Some(link), None) => (RecoverySource::Linked(link.source_id), link.book_url),
+                    (None, Some(old)) if !illustrated && old.key.len() <= 64 * 1024 => {
+                        (RecoverySource::Legacy(old.id), old.key)
+                    }
                     _ => return None,
                 };
-                Some(RecoveryChapter { key, text: chapter.body })
-            }).collect();
-            if illustrated {
-                images.retain(|&ordinal, _| {
-                    chapters.get(ordinal as usize).is_some_and(Option::is_some)
-                });
-                if images.is_empty() {
-                    return None;
+                // These are the normalized pages from the bounded image decoder.
+                // Never copy the payloads or reassemble them from a path or URL.
+                let mut images = if illustrated {
+                    entry.images
+                } else {
+                    images::Pages::new()
+                };
+                let chapters: Vec<_> = entry
+                    .chapters
+                    .into_iter()
+                    .map(|chapter| {
+                        if !chapter.available
+                            || (chapter.image_count > 0) != illustrated
+                            || chapter.validate_download().is_err()
+                            || chapter
+                                .body
+                                .chars()
+                                .any(|c| c.is_control() && !c.is_whitespace())
+                        {
+                            return None;
+                        }
+                        let key = match (&source, chapter.link_url, chapter.source) {
+                            (RecoverySource::Linked(_), Some(url), None) => url,
+                            (RecoverySource::Legacy(_), None, Some(old))
+                                if old.key.len() <= 64 * 1024
+                                    && !chapter.body.contains("##$$@@")
+                                    && !chapter.body.contains("##$$%%@@") =>
+                            {
+                                old.key
+                            }
+                            _ => return None,
+                        };
+                        Some(RecoveryChapter {
+                            key,
+                            text: chapter.body,
+                        })
+                    })
+                    .collect();
+                if illustrated {
+                    images.retain(|&ordinal, _| {
+                        chapters.get(ordinal as usize).is_some_and(Option::is_some)
+                    });
+                    if images.is_empty() {
+                        return None;
+                    }
                 }
-            }
-            Some(RecoveryBook { source, key, chapters, images })
-        }).collect()
+                Some(RecoveryBook {
+                    source,
+                    key,
+                    chapters,
+                    images,
+                })
+            })
+            .collect()
     }
 
     pub(super) fn restores_downloads(&self) -> bool {

@@ -36,14 +36,17 @@ impl Continuation {
         revision: impl FnOnce() -> Result<String, String>,
     ) -> Result<Self, String> {
         let token = query.cursor.take();
-        let binding = sha256_hex(&serde_json::to_vec(&(dir, selection, &*query)).map_err(|_| INVALID)?);
+        let binding =
+            sha256_hex(&serde_json::to_vec(&(dir, selection, &*query)).map_err(|_| INVALID)?);
         let mut visited = Vec::new();
         if let Some(id) = token {
             let revision = revision()?;
             let mut cursors = CURSORS.lock().map_err(|_| STALE)?;
             cursors.retain(|c| c.issued.elapsed() < Duration::from_secs(600));
-            let cursor = cursors.iter().find(|c| c.id == id && c.binding == binding
-                && c.revision == revision).ok_or(STALE)?;
+            let cursor = cursors
+                .iter()
+                .find(|c| c.id == id && c.binding == binding && c.revision == revision)
+                .ok_or(STALE)?;
             query.cursor = Some(cursor.value.clone());
             visited.clone_from(&cursor.visited);
         }
@@ -67,8 +70,12 @@ impl Continuation {
             cursors.pop_front();
         }
         cursors.push_back(Cursor {
-            id: id.clone(), binding: self.binding, revision, value,
-            visited: self.visited, issued: Instant::now(),
+            id: id.clone(),
+            binding: self.binding,
+            revision,
+            value,
+            visited: self.visited,
+            issued: Instant::now(),
         });
         Ok(id)
     }

@@ -247,14 +247,26 @@ pub(super) fn catalog(original: &[u8], candidate: &[u8]) {
     }
 
     let invalid = "source.invalid_response";
-    expect_code(pair.fails(0, |h, w, c| h.book_details(w, "unknown", c)), invalid);
-    expect_code(pair.fails(0, |h, w, c| h.chapters(w, "unknown", None, c)), invalid);
+    expect_code(
+        pair.fails(0, |h, w, c| h.book_details(w, "unknown", c)),
+        invalid,
+    );
+    expect_code(
+        pair.fails(0, |h, w, c| h.chapters(w, "unknown", None, c)),
+        invalid,
+    );
     for key in ["unknown", "unknown/1", "unknown/0", "unknown/NaN"] {
-        expect_code(pair.fails(0, |h, w, c| h.chapter_content(w, key, c)), invalid);
+        expect_code(
+            pair.fails(0, |h, w, c| h.chapter_content(w, key, c)),
+            invalid,
+        );
     }
-    expect_code(pair.fails(0, |h, w, c| {
-        h.chapter_content(w, format!("{}/99", books[0].key), c)
-    }), invalid);
+    expect_code(
+        pair.fails(0, |h, w, c| {
+            h.chapter_content(w, format!("{}/99", books[0].key), c)
+        }),
+        invalid,
+    );
 }
 
 pub(super) fn novels(original: &[u8], candidate: &[u8]) {

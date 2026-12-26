@@ -72,8 +72,10 @@ fn page_hints(
 ) -> Option<(Option<usize>, BTreeMap<usize, String>)> {
     let mut lists = root.descendants().filter(|n| n.has_tag_name("Pages"));
     let list = lists.next()?;
-    if lists.next().is_some() || list.parent() != Some(root)
-        || root.tag_name().namespace().is_some() || list.tag_name().namespace().is_some()
+    if lists.next().is_some()
+        || list.parent() != Some(root)
+        || root.tag_name().namespace().is_some()
+        || list.tag_name().namespace().is_some()
         || list.children().any(|n| {
             n.is_element() && !n.has_tag_name("Page")
                 || n.is_text() && !n.text().unwrap_or_default().trim().is_empty()
@@ -91,8 +93,10 @@ fn page_hints(
     let mut bookmarks = BTreeMap::new();
     let mut remaining = 64 * 1024;
     for page in root.descendants().filter(|n| n.has_tag_name("Page")) {
-        if page.parent() != Some(list) || page.tag_name().namespace().is_some()
-            || page.has_children() || page.attributes().any(|a| a.namespace().is_some())
+        if page.parent() != Some(list)
+            || page.tag_name().namespace().is_some()
+            || page.has_children()
+            || page.attributes().any(|a| a.namespace().is_some())
         {
             return None;
         }
@@ -109,7 +113,8 @@ fn page_hints(
                 if cover.replace(index).is_some() {
                     return None;
                 }
-            } else if kind.is_empty() || !kind.bytes().all(|c| c.is_ascii_alphabetic())
+            } else if kind.is_empty()
+                || !kind.bytes().all(|c| c.is_ascii_alphabetic())
                 || kind.eq_ignore_ascii_case("FrontCover")
             {
                 return None;
@@ -277,9 +282,12 @@ fn decode(
         for part in (1..tiles).rev() {
             let start = part * rows;
             let data = top.split_off(width as usize * start as usize * 4);
-            let block = RgbaImage::from_raw(width, end - start, data).ok_or(ImageFailure::Invalid)?;
+            let block =
+                RgbaImage::from_raw(width, end - start, data).ok_or(ImageFailure::Invalid)?;
             let tile = encode(block, remaining)?;
-            remaining = remaining.checked_sub(tile.0.png.len()).ok_or(ImageFailure::Limit)?;
+            remaining = remaining
+                .checked_sub(tile.0.png.len())
+                .ok_or(ImageFailure::Limit)?;
             tail.push(tile);
             end = start;
         }
@@ -291,7 +299,10 @@ fn decode(
         PageInput::Archive(raw) => cover::with_archive_page(raw, normalize),
         PageInput::Scan(ScanRaster::Pixels(image), _) => cover::with_scan_pixels(image, normalize),
         PageInput::Source(raw) | PageInput::Scan(ScanRaster::Jpeg { raw, .. }, _)
-            if raw.len() > cover::MAX_RASTER_BYTES => Err(ImageFailure::Limit),
+            if raw.len() > cover::MAX_RASTER_BYTES =>
+        {
+            Err(ImageFailure::Limit)
+        }
         PageInput::Source(raw) => cover::with_artwork(raw, normalize),
         PageInput::Scan(ScanRaster::Jpeg { raw, .. }, _) => {
             if !matches!(cover::cover_media(raw), Some(("jpg", _))) {
@@ -327,7 +338,8 @@ pub(in crate::data) fn parse_import_with_details(
     let title = info.title.or_else(|| label(&title)).ok_or(INVALID)?;
     let author = info.author.unwrap_or_default();
     let mut book = PictureBook::new(title, author, archive.remaining)?;
-    let cover_index = info.front_cover
+    let cover_index = info
+        .front_cover
         .or_else(|| archive.pages.iter().position(|page| page.cover()))
         .unwrap_or(0);
 
@@ -336,7 +348,8 @@ pub(in crate::data) fn parse_import_with_details(
     for index in 0..archive.pages.len() {
         let member = archive.pages[index].index;
         let raw = archive.read(member)?;
-        let new_group = index > 0 && archive.pages[index].folder() != archive.pages[index - 1].folder();
+        let new_group =
+            index > 0 && archive.pages[index].folder() != archive.pages[index - 1].folder();
         if let Some(text) = labels.remove(&index) {
             bookmarks.insert(book.image_count(), text);
         }

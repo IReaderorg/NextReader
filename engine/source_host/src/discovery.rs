@@ -2,7 +2,11 @@
 //! A query uses identifiers declared by the same guest and an approved context.
 mod validation;
 
-use crate::{content::{rows, strings}, media::object, policy::NetworkPolicy};
+use crate::{
+    content::{rows, strings},
+    media::object,
+    policy::NetworkPolicy,
+};
 use serde::{Deserialize, Serialize};
 
 pub const ID: &str = "source.discovery";
@@ -47,22 +51,32 @@ pub struct Request {
 
 impl Request {
     pub fn schema() -> Self {
-        Self { operation: "schema".into(), query: None, schema: None }
+        Self {
+            operation: "schema".into(),
+            query: None,
+            schema: None,
+        }
     }
 
-    pub fn query(
-        schema: Schema,
-        query: Query,
-        policy: &NetworkPolicy,
-    ) -> Result<Self, String> {
+    pub fn query(schema: Schema, query: Query, policy: &NetworkPolicy) -> Result<Self, String> {
         query.validate(&schema, policy)?;
-        Ok(Self { operation: "query".into(), query: Some(query), schema: Some(schema) })
+        Ok(Self {
+            operation: "query".into(),
+            query: Some(query),
+            schema: Some(schema),
+        })
     }
 
     pub fn is_suggestion(&self) -> bool {
-        self.schema.as_ref().zip(self.query.as_ref()).is_some_and(|(schema, q)| {
-            schema.sections.iter().any(|s| s.key == q.section && s.kind == "suggest")
-        })
+        self.schema
+            .as_ref()
+            .zip(self.query.as_ref())
+            .is_some_and(|(schema, q)| {
+                schema
+                    .sections
+                    .iter()
+                    .any(|s| s.key == q.section && s.kind == "suggest")
+            })
     }
 
     /// The caller constructing a request and the runtime invoking it can
@@ -246,7 +260,8 @@ pub(crate) fn checked_response(
         return Err(match message {
             "source.network" => "source.network",
             _ => crate::runtime::guest_code(message),
-        }.into());
+        }
+        .into());
     }
     if reply.kind != "discovery" || reply.version != Some(VERSION) || reply.message.is_some() {
         return Err(INVALID.into());

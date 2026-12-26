@@ -64,15 +64,20 @@ fn prior(conn: &Connection, id: u32, background: bool) -> Result<Prior, String> 
          LEFT JOIN book_update_policy p ON p.book_id=b.id
          WHERE b.id=?1",
         params![id, background],
-        |row| Ok(Prior {
-            revision: row.get(0)?,
-            updated: row.get(1)?,
-            count: row.get(2)?,
-            binding: row.get(3)?,
-            cursor: row.get(4)?,
-            policy_revision: row.get(5)?,
-        }),
-    ).optional().map_err(|_| STORAGE)?.ok_or_else(|| STALE.into())
+        |row| {
+            Ok(Prior {
+                revision: row.get(0)?,
+                updated: row.get(1)?,
+                count: row.get(2)?,
+                binding: row.get(3)?,
+                cursor: row.get(4)?,
+                policy_revision: row.get(5)?,
+            })
+        },
+    )
+    .optional()
+    .map_err(|_| STORAGE)?
+    .ok_or_else(|| STALE.into())
 }
 
 pub(crate) struct Checkpoint {
@@ -96,9 +101,14 @@ impl Checkpoint {
         // An empty change feed is valid only for a book with actual chapters.
         // Never allow an empty full listing to seed a checkpoint.
         let key = validate_book(
-            &details.source_id, &details.book_url, &details.title,
-            &details.author, &details.synopsis, self.previous.count as usize,
-        ).map_err(|_| INVALID)?;
+            &details.source_id,
+            &details.book_url,
+            &details.title,
+            &details.author,
+            &details.synopsis,
+            self.previous.count as usize,
+        )
+        .map_err(|_| INVALID)?;
         details.book_url = key.into();
         Ok(details)
     }
@@ -106,12 +116,20 @@ impl Checkpoint {
     /// The caller already owns an immediate write transaction. Compare the
     /// exact read snapshot so overlapping manual and scheduled publications
     /// cannot rewind each other's chapter headings or cursor.
-    pub(crate) fn save(&self, tx: &Connection, details: &LinkedDetails) -> Result<RefreshResult, String> {
+    pub(crate) fn save(
+        &self,
+        tx: &Connection,
+        details: &LinkedDetails,
+    ) -> Result<RefreshResult, String> {
         if prior(tx, self.id, self.background)? != self.previous {
             return Err(STALE.into());
         }
         let receipt = super::save_link(tx, details, Some(self.id)).map_err(|error| {
-            if error == super::CHANGED_SOURCE { STALE } else { STORAGE }
+            if error == super::CHANGED_SOURCE {
+                STALE
+            } else {
+                STORAGE
+            }
         })?;
         match &self.next {
             Some(cursor) => {
@@ -122,11 +140,15 @@ impl Checkpoint {
                          binding=excluded.binding,cursor=excluded.cursor
                      WHERE binding<>excluded.binding OR cursor<>excluded.cursor",
                     params![self.id, self.background, &self.binding[..], cursor],
-                ).map_err(|_| STORAGE)?;
+                )
+                .map_err(|_| STORAGE)?;
             }
             None => {
-                tx.execute("DELETE FROM linked_update_cursors WHERE book_id=? AND background=?",
-                    params![self.id, self.background]).map_err(|_| STORAGE)?;
+                tx.execute(
+                    "DELETE FROM linked_update_cursors WHERE book_id=? AND background=?",
+                    params![self.id, self.background],
+                )
+                .map_err(|_| STORAGE)?;
             }
         }
         Ok(receipt)
@@ -144,15 +166,16 @@ impl Batch {
     fn full(checkpoint: Checkpoint, cursor: Option<String>) -> Self {
         Self {
             changes: None,
-            checkpoint: Some(Checkpoint { next: cursor, incremental: false, ..checkpoint }),
+            checkpoint: Some(Checkpoint {
+                next: cursor,
+                incremental: false,
+                ..checkpoint
+            }),
         }
     }
 }
 
-fn checkpoint(
-    target: &Target<'_>,
-    session: &CatalogSession,
-) -> Result<Option<Checkpoint>, String> {
+fn checkpoint(target: &Target<'_>, session: &CatalogSession) -> Result<Option<Checkpoint>, String> {
     let library;
     let (conn, background) = match &target.mode {
         Mode::Manual(db) => {
@@ -175,9 +198,15 @@ fn checkpoint(
         .chain_update(session.update_binding(background)?)
         .chain_update(target.revision.to_be_bytes())
         .chain_update(target.book_url.as_bytes())
-        .finalize().into();
+        .finalize()
+        .into();
     Ok(Some(Checkpoint {
-        id: target.id, background, previous, binding, next: None, incremental: false,
+        id: target.id,
+        background,
+        previous,
+        binding,
+        next: None,
+        incremental: false,
     }))
 }
 
@@ -194,10 +223,17 @@ pub(crate) fn load(
         limit: updates::MAX_ROWS,
     };
     let closed = SourceContext::new(NetworkPolicy::strict(Vec::new()));
-    if request.validate(&NetworkPolicy::strict(session.origins().to_vec())).is_err()
-        || !host.inspect_capabilities(wasm, &closed).is_ok_and(|capabilities| {
-            capabilities.enabled.iter().any(|entry| entry.id == updates::ID && entry.version == updates::VERSION)
-        })
+    if request
+        .validate(&NetworkPolicy::strict(session.origins().to_vec()))
+        .is_err()
+        || !host
+            .inspect_capabilities(wasm, &closed)
+            .is_ok_and(|capabilities| {
+                capabilities
+                    .enabled
+                    .iter()
+                    .any(|entry| entry.id == updates::ID && entry.version == updates::VERSION)
+            })
     {
         return Ok(Batch::default());
     }
@@ -205,8 +241,12 @@ pub(crate) fn load(
         return Ok(Batch::default());
     };
     if checkpoint.previous.binding == Some(checkpoint.binding) {
-        request.cursor = checkpoint.previous.cursor.as_ref()
-            .filter(|value| updates::valid_cursor(value)).cloned();
+        request.cursor = checkpoint
+            .previous
+            .cursor
+            .as_ref()
+            .filter(|value| updates::valid_cursor(value))
+            .cloned();
     }
     let mut seen = HashSet::new();
     let mut positions = HashMap::new();
@@ -220,7 +260,9 @@ pub(crate) fn load(
         seen.insert(cursor.clone());
         let reply = match invoke(&request) {
             Ok(reply) => reply,
-            Err(error) if error == "source.unsupported" => return Ok(Batch::full(checkpoint, None)),
+            Err(error) if error == "source.unsupported" => {
+                return Ok(Batch::full(checkpoint, None));
+            }
             Err(error) if error == "source.expired" => {
                 // Discard the whole partial batch. Establish a fresh watermark
                 // before running the normal complete catalog operation.
@@ -239,7 +281,9 @@ pub(crate) fn load(
                 uploaded_at_ms: item.date_upload,
             };
             // Multiple revisions of one chapter retain its first position.
-            let index = *positions.entry(chapter.url.clone()).or_insert(changes.len());
+            let index = *positions
+                .entry(chapter.url.clone())
+                .or_insert(changes.len());
             if index == changes.len() {
                 changes.push(chapter);
             } else {
@@ -261,5 +305,8 @@ pub(crate) fn load(
     }
     checkpoint.next = request.cursor;
     checkpoint.incremental = true;
-    Ok(Batch { changes: Some(changes), checkpoint: Some(checkpoint) })
+    Ok(Batch {
+        changes: Some(changes),
+        checkpoint: Some(checkpoint),
+    })
 }

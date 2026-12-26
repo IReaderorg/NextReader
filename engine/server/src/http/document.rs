@@ -29,7 +29,10 @@ fn metadata(input: &mut impl Read, length: u64) -> Option<Envelope> {
     if !envelope.params.is_object()
         || envelope.method.is_empty()
         || envelope.method.len() > 64
-        || !envelope.method.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+        || !envelope
+            .method
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b == b'_')
     {
         return None;
     }
@@ -49,7 +52,11 @@ pub(super) fn receive(
             json!({"ok":false, "error":"transfer.invalid"}),
         )
     };
-    let Some(length) = headers.length.as_deref().and_then(|s| s.parse::<u64>().ok()) else {
+    let Some(length) = headers
+        .length
+        .as_deref()
+        .and_then(|s| s.parse::<u64>().ok())
+    else {
         return invalid();
     };
     if length > MAX_BODY_BYTES as u64 {

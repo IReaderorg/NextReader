@@ -1,17 +1,24 @@
 //! Resolve one page and sanitize its pixels. The caller cannot supply a URL,
 //! headers, credentials, a different asset handle or an extractor identity.
 use super::{
-    DENIED, EXPIRED, Extraction, Grant, INVALID, LIMIT, NetworkPolicy, Page, Request,
-    STALE, Session, Track, UNSUPPORTED, WasmSourceSelection, cache, chosen,
-    origin, supported,
+    DENIED, EXPIRED, Extraction, Grant, INVALID, LIMIT, NetworkPolicy, Page, Request, STALE,
+    Session, Track, UNSUPPORTED, WasmSourceSelection, cache, chosen, origin, supported,
 };
-use crate::data::{cover, wasm_sources::{jobs::Job, transport}};
+use crate::data::{
+    cover,
+    wasm_sources::{jobs::Job, transport},
+};
 use nextreader_source_host::{
     cookies::CookieJar,
-    http::{ControlledRequest, DEFAULT_MAX_COVER_BYTES, HttpBroker, HttpTransport, RawHttpResponse},
+    http::{
+        ControlledRequest, DEFAULT_MAX_COVER_BYTES, HttpBroker, HttpTransport, RawHttpResponse,
+    },
 };
 use std::{
-    sync::{Arc, atomic::{AtomicBool, AtomicUsize, Ordering}},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use url::Url;
@@ -21,14 +28,19 @@ const CANCELLED: &str = "source.cancelled";
 const MAX_TIME: Duration = Duration::from_secs(10);
 
 pub(super) fn now() -> Result<u64, String> {
-    Ok(SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| EXPIRED)?.as_secs())
+    Ok(SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| EXPIRED)?
+        .as_secs())
 }
 
 fn current(session: &Session, grant: &Grant, expires: Option<u64>) -> Result<(), String> {
     if session.cancelled.load(Ordering::Acquire) {
         return Err(CANCELLED.into());
     }
-    if let Some(time) = expires && time <= now()? {
+    if let Some(time) = expires
+        && time <= now()?
+    {
         return Err(EXPIRED.into());
     }
     session.grant.current()?;
@@ -52,10 +64,12 @@ fn resolve(
         return Ok(descriptor.clone());
     }
     if page.extractor.is_some() {
-        let extractor = Extraction::from_reference(
-            dir, &session.grant, descriptor.deferred_key.as_deref(),
-        )?.ok_or(STALE)?;
-        if extractor.grant.revision != grant.revision || extractor.grant.source_id != grant.source_id {
+        let extractor =
+            Extraction::from_reference(dir, &session.grant, descriptor.deferred_key.as_deref())?
+                .ok_or(STALE)?;
+        if extractor.grant.revision != grant.revision
+            || extractor.grant.source_id != grant.source_id
+        {
             return Err(STALE.into());
         }
         let response = extractor.selected_page(None, Arc::clone(cancelled))?;
@@ -64,13 +78,18 @@ fn resolve(
         if response.next_cursor.is_some() {
             return Err(INVALID.into());
         }
-        if saving && (response.work.parts.len() != 1
-            || response.work.parts[0].kind == "programme"
-            || response.work.parts[0].segments.len() != 1)
+        if saving
+            && (response.work.parts.len() != 1
+                || response.work.parts[0].kind == "programme"
+                || response.work.parts[0].segments.len() != 1)
         {
             return Err(UNSUPPORTED.into());
         }
-        let mut images = response.work.parts.iter().flat_map(|part| &part.segments)
+        let mut images = response
+            .work
+            .parts
+            .iter()
+            .flat_map(|part| &part.segments)
             .filter(|s| s.kind == "image");
         let segment = images.next().ok_or(UNSUPPORTED)?;
         if images.next().is_some() {
@@ -80,10 +99,18 @@ fn resolve(
             return Err(UNSUPPORTED.into());
         }
         let selected = chosen(segment, false).ok_or(UNSUPPORTED)?;
-        if saving && (descriptor.edition.as_ref().is_some_and(|edition| selected.edition.as_ref() != Some(edition))
-            || descriptor.language.as_ref().is_some_and(|language| {
-                selected.language.as_ref().or(response.work.parts[0].language.as_ref()) != Some(language)
-            }))
+        if saving
+            && (descriptor
+                .edition
+                .as_ref()
+                .is_some_and(|edition| selected.edition.as_ref() != Some(edition))
+                || descriptor.language.as_ref().is_some_and(|language| {
+                    selected
+                        .language
+                        .as_ref()
+                        .or(response.work.parts[0].language.as_ref())
+                        != Some(language)
+                }))
         {
             return Err(STALE.into());
         }
@@ -94,26 +121,53 @@ fn resolve(
     if fresh.revision != grant.revision {
         return Err(STALE.into());
     }
-    let response = fresh.selected_page(&wasm, &Request {
-        work_key: session.work.clone(),
-        part_key: Some(session.part.clone()),
-        asset_key: Some(descriptor.key.clone()),
-        cursor: None,
-    }, Arc::clone(cancelled))?;
+    let response = fresh.selected_page(
+        &wasm,
+        &Request {
+            work_key: session.work.clone(),
+            part_key: Some(session.part.clone()),
+            asset_key: Some(descriptor.key.clone()),
+            cursor: None,
+        },
+        Arc::clone(cancelled),
+    )?;
     if saving {
-        let [resolved] = response.work.parts.as_slice() else { return Err(STALE.into()) };
-        if response.next_cursor.is_some() || !session.download.as_ref().is_some_and(|copy| copy.matches(resolved)) {
+        let [resolved] = response.work.parts.as_slice() else {
+            return Err(STALE.into());
+        };
+        if response.next_cursor.is_some()
+            || !session
+                .download
+                .as_ref()
+                .is_some_and(|copy| copy.matches(resolved))
+        {
             return Err(STALE.into());
         }
     }
-    let segment = response.work.parts.first()
-        .and_then(|part| part.segments.iter().find(|s| s.key == page.segment && s.kind == "image"))
+    let segment = response
+        .work
+        .parts
+        .first()
+        .and_then(|part| {
+            part.segments
+                .iter()
+                .find(|s| s.key == page.segment && s.kind == "image")
+        })
         .ok_or(STALE)?;
-    let track = segment.tracks.iter().find(|t| {
-        t.key == descriptor.key && t.kind == descriptor.kind && t.label == descriptor.label
-            && t.edition == descriptor.edition && t.language == descriptor.language
-            && t.server == descriptor.server && t.url.is_some() && t.deferred_key.is_none()
-    }).ok_or(STALE)?;
+    let track = segment
+        .tracks
+        .iter()
+        .find(|t| {
+            t.key == descriptor.key
+                && t.kind == descriptor.kind
+                && t.label == descriptor.label
+                && t.edition == descriptor.edition
+                && t.language == descriptor.language
+                && t.server == descriptor.server
+                && t.url.is_some()
+                && t.deferred_key.is_none()
+        })
+        .ok_or(STALE)?;
     if !supported(track) {
         return Err(UNSUPPORTED.into());
     }
@@ -128,7 +182,9 @@ pub(super) fn page(
     page: &Page,
     cancelled: &Arc<AtomicBool>,
 ) -> Result<Vec<u8>, String> {
-    if cancelled.load(Ordering::Acquire) { return Err(CANCELLED.into()); }
+    if cancelled.load(Ordering::Acquire) {
+        return Err(CANCELLED.into());
+    }
     let _slot = cache::Slot::page()?;
     let grant = match &page.extractor {
         Some(id) => session.extractors.get(id).ok_or(STALE)?,
@@ -139,14 +195,20 @@ pub(super) fn page(
         return Ok(bytes.to_vec());
     }
     let (bytes, expires) = load(session, dir, selection, page, grant, cancelled, None)?;
-    if cancelled.load(Ordering::Acquire) { return Err(CANCELLED.into()); }
-    let png = cover::reader_preview(&bytes, DEFAULT_MAX_COVER_BYTES)
-        .map_err(|failure| match failure {
-        cover::ImageFailure::Limit => LIMIT,
-        cover::ImageFailure::Unavailable => "source.unavailable",
-        cover::ImageFailure::Invalid | cover::ImageFailure::Input => INVALID,
-    })?;
-    if cancelled.load(Ordering::Acquire) { return Err(CANCELLED.into()); }
+    if cancelled.load(Ordering::Acquire) {
+        return Err(CANCELLED.into());
+    }
+    let png =
+        cover::reader_preview(&bytes, DEFAULT_MAX_COVER_BYTES).map_err(
+            |failure| match failure {
+                cover::ImageFailure::Limit => LIMIT,
+                cover::ImageFailure::Unavailable => "source.unavailable",
+                cover::ImageFailure::Invalid | cover::ImageFailure::Input => INVALID,
+            },
+        )?;
+    if cancelled.load(Ordering::Acquire) {
+        return Err(CANCELLED.into());
+    }
     current(session, grant, expires)?;
     session.images.put(page_id, &png, expires);
     Ok(png)
@@ -162,12 +224,19 @@ pub(super) struct Batch<'a> {
 
 impl Batch<'_> {
     pub(super) fn page(
-        &mut self, session: &Session, dir: &str, selection: &WasmSourceSelection, page: &Page,
+        &mut self,
+        session: &Session,
+        dir: &str,
+        selection: &WasmSourceSelection,
+        page: &Page,
     ) -> Result<(Vec<u8>, Option<u64>), String> {
         self.job.current()?;
-        if !page.track.download { return Err(DENIED.into()); }
+        if !page.track.download {
+            return Err(DENIED.into());
+        }
         let remaining = self.deadline.saturating_duration_since(Instant::now());
-        if self.remaining == 0 || remaining.is_zero()
+        if self.remaining == 0
+            || remaining.is_zero()
             || page.track.url.is_none() && remaining < Duration::from_secs(12)
         {
             return Err(LIMIT.into());
@@ -183,16 +252,38 @@ impl Batch<'_> {
 }
 
 fn load(
-    session: &Session, dir: &str, selection: &WasmSourceSelection, page: &Page, grant: &Grant,
-    cancelled: &Arc<AtomicBool>, batch: Option<&mut Batch<'_>>,
+    session: &Session,
+    dir: &str,
+    selection: &WasmSourceSelection,
+    page: &Page,
+    grant: &Grant,
+    cancelled: &Arc<AtomicBool>,
+    batch: Option<&mut Batch<'_>>,
 ) -> Result<(Vec<u8>, Option<u64>), String> {
-    let resolved = resolve(session, dir, selection, page, grant, cancelled, batch.is_some())?;
-    if cancelled.load(Ordering::Acquire) { return Err(CANCELLED.into()); }
+    let resolved = resolve(
+        session,
+        dir,
+        selection,
+        page,
+        grant,
+        cancelled,
+        batch.is_some(),
+    )?;
+    if cancelled.load(Ordering::Acquire) {
+        return Err(CANCELLED.into());
+    }
     if let Some(batch) = batch.as_ref() {
         batch.job.current()?;
-        if !resolved.download { return Err(DENIED.into()); }
-        if resolved.deferred_key.is_some() || !supported(&resolved) { return Err(UNSUPPORTED.into()); }
-        if resolved.size.is_some_and(|size| size > batch.remaining as u64) {
+        if !resolved.download {
+            return Err(DENIED.into());
+        }
+        if resolved.deferred_key.is_some() || !supported(&resolved) {
+            return Err(UNSUPPORTED.into());
+        }
+        if resolved
+            .size
+            .is_some_and(|size| size > batch.remaining as u64)
+        {
             return Err(LIMIT.into());
         }
     }
@@ -201,7 +292,12 @@ fn load(
     if !session.origins.contains(&destination) {
         return Err(DENIED.into());
     }
-    let expires = page.track.expires_at.into_iter().chain(resolved.expires_at).min();
+    let expires = page
+        .track
+        .expires_at
+        .into_iter()
+        .chain(resolved.expires_at)
+        .min();
     // A deferred guest can take time. Direct descriptors are already checked
     // above. Both paths recheck after DNS, on redirects and before release.
     if page.track.url.is_none() {
@@ -214,7 +310,9 @@ fn load(
         deadline = deadline.min(batch.deadline);
     }
     let timeout = deadline.saturating_duration_since(Instant::now());
-    if timeout.is_zero() { return Err(LIMIT.into()); }
+    if timeout.is_zero() {
+        return Err(LIMIT.into());
+    }
     let wire = Wire {
         session,
         grant,
@@ -231,21 +329,39 @@ fn load(
         .with_limits(timeout, limit, 2)
         .fetch_cover(raw)
         .map_err(|code| match code.as_str() {
-            "source.permission" | "source.limit" | "source.stale" | "source.expired" | "source.cancelled"
-            | "source.rate_limited" | "source.removed" | "source.unsupported"
-            | "source.invalid_response" | "source.authentication" | "source.unavailable" => code,
+            "source.permission"
+            | "source.limit"
+            | "source.stale"
+            | "source.expired"
+            | "source.cancelled"
+            | "source.rate_limited"
+            | "source.removed"
+            | "source.unsupported"
+            | "source.invalid_response"
+            | "source.authentication"
+            | "source.unavailable" => code,
             _ => NETWORK.to_owned(),
         })?;
     if session.cancelled.load(Ordering::Acquire) || cancelled.load(Ordering::Acquire) {
         return Err(CANCELLED.into());
     }
     if let Some(batch) = batch {
-        if Instant::now() >= deadline { return Err(LIMIT.into()); }
-        if page.track.size.into_iter().chain(resolved.size).any(|n| n != bytes.len() as u64) {
+        if Instant::now() >= deadline {
+            return Err(LIMIT.into());
+        }
+        if page
+            .track
+            .size
+            .into_iter()
+            .chain(resolved.size)
+            .any(|n| n != bytes.len() as u64)
+        {
             return Err(INVALID.into());
         }
         // Charge every response, including the body of each permitted redirect.
-        let spent = limit.checked_sub(wire.remaining.load(Ordering::Relaxed)).ok_or(LIMIT)?;
+        let spent = limit
+            .checked_sub(wire.remaining.load(Ordering::Relaxed))
+            .ok_or(LIMIT)?;
         batch.remaining = batch.remaining.checked_sub(spent).ok_or(LIMIT)?;
         current(session, grant, expires)?;
     }
@@ -272,36 +388,53 @@ impl HttpTransport for Wire<'_> {
         timeout: Duration,
         max_bytes: usize,
     ) -> Result<RawHttpResponse, String> {
-        if self.cancelled.load(Ordering::Acquire) { return Err(CANCELLED.into()); }
+        if self.cancelled.load(Ordering::Acquire) {
+            return Err(CANCELLED.into());
+        }
         current(self.session, self.grant, self.expires)?;
         let remaining = self.deadline.saturating_duration_since(Instant::now());
         let cap = max_bytes.min(self.remaining.load(Ordering::Relaxed));
         if cap == 0 || remaining.is_zero() {
             return Err(LIMIT.into());
         }
-        let response = transport().send_controlled(&ControlledRequest {
-            url, method, headers, body,
-            timeout: timeout.min(remaining),
-            max_bytes: cap,
-            cancelled: self.cancelled,
-        }).map_err(|error| match error.as_str() {
-            "source.cancelled" => CANCELLED,
-            "source.limit" => LIMIT,
-            "source.unsupported" => UNSUPPORTED,
-            _ => NETWORK,
-        })?;
-        self.remaining.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
-            n.checked_sub(response.body.len())
-        }).map_err(|_| LIMIT)?;
-        if response.headers.iter().any(|(name, _)| name.eq_ignore_ascii_case("content-range")) {
+        let response = transport()
+            .send_controlled(&ControlledRequest {
+                url,
+                method,
+                headers,
+                body,
+                timeout: timeout.min(remaining),
+                max_bytes: cap,
+                cancelled: self.cancelled,
+            })
+            .map_err(|error| match error.as_str() {
+                "source.cancelled" => CANCELLED,
+                "source.limit" => LIMIT,
+                "source.unsupported" => UNSUPPORTED,
+                _ => NETWORK,
+            })?;
+        self.remaining
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+                n.checked_sub(response.body.len())
+            })
+            .map_err(|_| LIMIT)?;
+        if response
+            .headers
+            .iter()
+            .any(|(name, _)| name.eq_ignore_ascii_case("content-range"))
+        {
             return Err(INVALID.into());
         }
         if self.saving && response.status == 200 {
-            let mut lengths = response.headers.iter()
+            let mut lengths = response
+                .headers
+                .iter()
                 .filter(|(key, _)| key.eq_ignore_ascii_case("content-length"));
-            if lengths.next().is_some_and(|(_, value)| {
-                value.parse::<usize>().ok() != Some(response.body.len())
-            }) || lengths.next().is_some() {
+            if lengths
+                .next()
+                .is_some_and(|(_, value)| value.parse::<usize>().ok() != Some(response.body.len()))
+                || lengths.next().is_some()
+            {
                 return Err(INVALID.into());
             }
         }

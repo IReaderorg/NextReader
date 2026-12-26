@@ -45,12 +45,21 @@ pub trait HttpTransport: Send + Sync {
     /// One approved hop. Existing offline transports keep their single-hop
     /// implementation. The production client also checks cancellation per read.
     fn send_controlled(&self, req: &ControlledRequest<'_>) -> Result<RawHttpResponse, String> {
-        self.send_once(req.url, req.method, req.headers, req.body, req.timeout, req.max_bytes)
+        self.send_once(
+            req.url,
+            req.method,
+            req.headers,
+            req.body,
+            req.timeout,
+            req.max_bytes,
+        )
     }
 
     // Only the in-memory CLI implementation opts into synthetic socket
     // windows. BrowserTransport and all ordinary transports default to false.
-    fn offline_replay(&self) -> bool { false }
+    fn offline_replay(&self) -> bool {
+        false
+    }
 
     /// Only interactive, network-backed transports can upgrade a connection.
     /// In particular, never turn a replay transport into a network client.
@@ -67,7 +76,9 @@ pub trait HttpTransport: Send + Sync {
     /// delivering body chunks until the reader has enough complete events.
     /// Finite offline transports can replay their existing exact responses.
     fn event_window(
-        &self, req: &ControlledRequest<'_>, consume: &mut EventConsumer<'_>,
+        &self,
+        req: &ControlledRequest<'_>,
+        consume: &mut EventConsumer<'_>,
     ) -> Result<RawHttpResponse, String> {
         let mut reply = self.send_controlled(req)?;
         if reply.body.len() > req.max_bytes {
@@ -129,7 +140,10 @@ impl Default for BrowserTransport {
 impl BrowserTransport {
     pub fn new() -> Self {
         // A fallback to a default client would enable redirects and proxies.
-        Self { client: Self::builder().build().ok(), interactive: true }
+        Self {
+            client: Self::builder().build().ok(),
+            interactive: true,
+        }
     }
 
     /// Keep a separate pool for the worker. A restricted client must never
@@ -150,7 +164,10 @@ impl BrowserTransport {
         }
         builder
             .build()
-            .map(|client| Self { client: Some(client), interactive: false })
+            .map(|client| Self {
+                client: Some(client),
+                interactive: false,
+            })
             .map_err(|_| "downloads.network".into())
     }
 
@@ -196,7 +213,13 @@ impl HttpTransport for BrowserTransport {
     ) -> Result<RawHttpResponse, String> {
         let cancelled = std::sync::atomic::AtomicBool::new(false);
         self.send_controlled(&ControlledRequest {
-            url, method, headers, body, timeout, max_bytes, cancelled: &cancelled,
+            url,
+            method,
+            headers,
+            body,
+            timeout,
+            max_bytes,
+            cancelled: &cancelled,
         })
     }
 
@@ -236,8 +259,13 @@ impl HttpTransport for BrowserTransport {
 
         let mut resp = req.send().map_err(|_| "source.unavailable")?;
         let status = resp.status().as_u16();
-        if status == 101 || resp.headers().get_all(reqwest::header::CONTENT_TYPE).iter()
-            .filter_map(|v| v.to_str().ok()).any(is_event_stream)
+        if status == 101
+            || resp
+                .headers()
+                .get_all(reqwest::header::CONTENT_TYPE)
+                .iter()
+                .filter_map(|v| v.to_str().ok())
+                .any(is_event_stream)
         {
             return Err("source.unsupported".into());
         }
@@ -272,7 +300,9 @@ impl HttpTransport for BrowserTransport {
     }
 
     fn event_window(
-        &self, req: &ControlledRequest<'_>, consume: &mut EventConsumer<'_>,
+        &self,
+        req: &ControlledRequest<'_>,
+        consume: &mut EventConsumer<'_>,
     ) -> Result<RawHttpResponse, String> {
         use extended::{CANCELLED, INVALID, LIMIT, PERMISSION, TIMEOUT, UNAVAILABLE, UNSUPPORTED};
         use std::{sync::atomic::Ordering, time::Instant};
@@ -286,17 +316,25 @@ impl HttpTransport for BrowserTransport {
         // Use the same no-proxy, no-redirect TLS pool and connector resolver
         // as ordinary v2 reads, without an ambient cookie or login header.
         let deadline = Instant::now() + req.timeout;
-        let mut request = self.client.as_ref().ok_or(UNAVAILABLE)?
-            .get(req.url.clone()).timeout(req.timeout);
+        let mut request = self
+            .client
+            .as_ref()
+            .ok_or(UNAVAILABLE)?
+            .get(req.url.clone())
+            .timeout(req.timeout);
         for (name, value) in EVENT_HEADERS {
             request = request.header(name, value);
         }
-        let mut response = request.send().map_err(|e| if e.is_timeout() { TIMEOUT } else { UNAVAILABLE })?;
+        let mut response = request
+            .send()
+            .map_err(|e| if e.is_timeout() { TIMEOUT } else { UNAVAILABLE })?;
         if response.headers().len() > 96 {
             return Err(LIMIT.into());
         }
         let mut reply = RawHttpResponse {
-            status: response.status().as_u16(), headers: Vec::new(), body: Vec::new(),
+            status: response.status().as_u16(),
+            headers: Vec::new(),
+            body: Vec::new(),
         };
         for (name, value) in response.headers() {
             let value = value.to_str().map_err(|_| INVALID)?;
@@ -308,8 +346,11 @@ impl HttpTransport for BrowserTransport {
         if reply.status != 200 {
             return Ok(reply);
         }
-        if !response.headers().get(reqwest::header::CONTENT_TYPE)
-            .and_then(|value| value.to_str().ok()).is_some_and(is_event_stream)
+        if !response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(is_event_stream)
         {
             return Err(UNSUPPORTED.into());
         }
@@ -324,7 +365,11 @@ impl HttpTransport for BrowserTransport {
             }
             let cap = chunk.len().min(left.saturating_add(1));
             let n = response.read(&mut chunk[..cap]).map_err(|_| {
-                if Instant::now() >= deadline { TIMEOUT } else { UNAVAILABLE }
+                if Instant::now() >= deadline {
+                    TIMEOUT
+                } else {
+                    UNAVAILABLE
+                }
             })?;
             if n > left {
                 return Err(LIMIT.into());
@@ -376,20 +421,27 @@ impl HttpTransport for UreqTransport {
         max_messages: u8,
         authorized: &dyn Fn() -> bool,
     ) -> Result<Vec<String>, String> {
-        self.controlled.get_or_init(BrowserTransport::new)
+        self.controlled
+            .get_or_init(BrowserTransport::new)
             .websocket_window(request, max_messages, authorized)
     }
 
     fn event_window(
-        &self, req: &ControlledRequest<'_>, consume: &mut EventConsumer<'_>,
+        &self,
+        req: &ControlledRequest<'_>,
+        consume: &mut EventConsumer<'_>,
     ) -> Result<RawHttpResponse, String> {
-        self.controlled.get_or_init(BrowserTransport::new).event_window(req, consume)
+        self.controlled
+            .get_or_init(BrowserTransport::new)
+            .event_window(req, consume)
     }
 
     fn send_controlled(&self, req: &ControlledRequest<'_>) -> Result<RawHttpResponse, String> {
         // The v2 lane uses the same connector resolver and cancellation path
         // regardless of the transport chosen for legacy requests.
-        self.controlled.get_or_init(BrowserTransport::new).send_controlled(req)
+        self.controlled
+            .get_or_init(BrowserTransport::new)
+            .send_controlled(req)
     }
 
     fn send_once(
@@ -527,13 +579,16 @@ impl<'a> HttpBroker<'a> {
             || req.headers.iter().any(|(name, value)| {
                 name.eq_ignore_ascii_case("upgrade")
                     || name.to_ascii_lowercase().starts_with("sec-websocket-")
-                    || (name.eq_ignore_ascii_case("accept") && value.split(',').any(is_event_stream))
+                    || (name.eq_ignore_ascii_case("accept")
+                        && value.split(',').any(is_event_stream))
             })
         {
             return Err("source.permission".into());
         }
         // Keep private origins out of guest errors, including denied redirects.
-        let mut current_url = self.policy.validate_request_url(&req.url, false)
+        let mut current_url = self
+            .policy
+            .validate_request_url(&req.url, false)
             .map_err(|_| extended::PERMISSION)?;
         let mut current_body = req.body.as_deref().map(|s| s.as_bytes().to_vec());
 
@@ -610,7 +665,9 @@ impl<'a> HttpBroker<'a> {
                     .join(location)
                     .map_err(|e| format!("invalid redirect target: {e}"))?;
                 // Validate EVERY hop against SSRF + approved origins.
-                current_url = self.policy.validate_request_url(next.as_str(), false)
+                current_url = self
+                    .policy
+                    .validate_request_url(next.as_str(), false)
                     .map_err(|_| extended::PERMISSION)?;
                 if matches!(raw.status, 301..=303) && current_method == "POST" {
                     current_method = "GET".into();
@@ -692,7 +749,10 @@ impl<'a> HttpBroker<'a> {
 }
 
 fn is_event_stream(content_type: &str) -> bool {
-    content_type.split(';').next().is_some_and(|s| s.trim().eq_ignore_ascii_case("text/event-stream"))
+    content_type
+        .split(';')
+        .next()
+        .is_some_and(|s| s.trim().eq_ignore_ascii_case("text/event-stream"))
 }
 
 fn decode_text(bytes: &[u8], content_type: Option<&str>) -> String {

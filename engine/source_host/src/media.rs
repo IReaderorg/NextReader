@@ -65,7 +65,13 @@ fn negotiate(bytes: &[u8]) -> Result<Negotiation, String> {
     #[derive(Deserialize)]
     struct Entry(#[serde(deserialize_with = "object")] Capability);
     let envelope: Envelope = serde_json::from_slice(bytes).map_err(|_| capabilities::INVALID)?;
-    capabilities::negotiate(envelope.extensions.capabilities.into_iter().map(|row| row.0))
+    capabilities::negotiate(
+        envelope
+            .extensions
+            .capabilities
+            .into_iter()
+            .map(|row| row.0),
+    )
 }
 
 #[derive(Deserialize)]
@@ -99,7 +105,12 @@ pub fn decode_manifest(bytes: &[u8]) -> Result<ManifestReview, String> {
 }
 
 pub(crate) fn decode_contract(bytes: &[u8]) -> Result<(ManifestReview, Negotiation), String> {
-    let Extensions { media, page, negotiated, .. } = extensions(bytes)?;
+    let Extensions {
+        media,
+        page,
+        negotiated,
+        ..
+    } = extensions(bytes)?;
     if negotiated.extractor_only() && (page.is_some() || media.is_some()) {
         return Err(capabilities::INCOMPATIBLE.into());
     }
@@ -114,15 +125,22 @@ pub(crate) fn decode_contract(bytes: &[u8]) -> Result<(ManifestReview, Negotiati
         })
         .collect();
     match serde_json::from_slice::<SourceResponse>(bytes).map_err(|_| INVALID)? {
-        SourceResponse::Manifest { manifest } if negotiated.extractor_only() && manifest.supports_latest => {
+        SourceResponse::Manifest { manifest }
+            if negotiated.extractor_only() && manifest.supports_latest =>
+        {
             Err(capabilities::INCOMPATIBLE.into())
         }
-        SourceResponse::Manifest { manifest } => Ok((ManifestReview {
-            manifest,
-            media,
-            page_actions,
-        }, negotiated)),
-        SourceResponse::Error { message } => Err(crate::runtime::guest_code_or(&message, INVALID).into()),
+        SourceResponse::Manifest { manifest } => Ok((
+            ManifestReview {
+                manifest,
+                media,
+                page_actions,
+            },
+            negotiated,
+        )),
+        SourceResponse::Error { message } => {
+            Err(crate::runtime::guest_code_or(&message, INVALID).into())
+        }
         _ => Err(INVALID.into()),
     }
 }
@@ -230,7 +248,9 @@ pub(crate) fn resolve(
     struct Descriptor(#[serde(deserialize_with = "object")] Response);
     let Descriptor(response) = serde_json::from_slice(&bytes).map_err(|_| {
         match serde_json::from_slice::<SourceResponse>(&bytes) {
-            Ok(SourceResponse::Error { message }) => crate::runtime::guest_code_or(&message, INVALID),
+            Ok(SourceResponse::Error { message }) => {
+                crate::runtime::guest_code_or(&message, INVALID)
+            }
             _ => INVALID,
         }
     })?;

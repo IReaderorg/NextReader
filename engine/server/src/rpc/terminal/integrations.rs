@@ -137,14 +137,20 @@ pub(super) fn call(
             let tasks: Vec<TranslationTaskRecord> = typed(args, "tasks").map_err(|_| REJECTED)?;
             let mut ids = std::collections::HashSet::with_capacity(tasks.len());
             for task in &tasks {
-                if task.id.len() != 32 || !task.id.bytes().all(|b| b.is_ascii_hexdigit())
-                    || !ids.insert(task.id.as_str()) || task.foreground
+                if task.id.len() != 32
+                    || !task.id.bytes().all(|b| b.is_ascii_hexdigit())
+                    || !ids.insert(task.id.as_str())
+                    || task.foreground
                 {
                     return Err(REJECTED.into());
                 }
                 if task.issue == Some(TranslationIssue::Interrupted)
-                    || !matches!(task.status, TranslationTaskStatus::Completed
-                        | TranslationTaskStatus::Failed | TranslationTaskStatus::Cancelled)
+                    || !matches!(
+                        task.status,
+                        TranslationTaskStatus::Completed
+                            | TranslationTaskStatus::Failed
+                            | TranslationTaskStatus::Cancelled
+                    )
                 {
                     return Err("translation.busy".into());
                 }

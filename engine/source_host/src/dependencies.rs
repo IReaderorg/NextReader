@@ -72,7 +72,9 @@ pub(crate) fn checked_response(bytes: &[u8], owner: &str) -> Result<Vec<Requirem
             #[serde(deserialize_with = "rows::<_, _, MAX_REQUIREMENTS>")]
             requirements: Vec<Requirement>,
         },
-        Error { message: String },
+        Error {
+            message: String,
+        },
     }
 
     if bytes.len() > MAX_REPLY_BYTES {
@@ -80,7 +82,10 @@ pub(crate) fn checked_response(bytes: &[u8], owner: &str) -> Result<Vec<Requirem
     }
     let Object(reply) = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
     match reply {
-        Reply::Dependencies { version: VERSION, requirements } if !requirements.is_empty() => {
+        Reply::Dependencies {
+            version: VERSION,
+            requirements,
+        } if !requirements.is_empty() => {
             validate(owner, &requirements)?;
             Ok(requirements)
         }

@@ -2,12 +2,20 @@
 //! selected extractor keep different grants, revisions and settings.
 pub(super) mod book;
 
-use super::{NetworkPolicy, SourceContext, SourceInstaller, WasmSourceSelection,
-    host, source_guard, is_valid_source_id, map_installed};
+use super::{
+    NetworkPolicy, SourceContext, SourceInstaller, WasmSourceSelection, host, is_valid_source_id,
+    map_installed, source_guard,
+};
 use nextreader_source_host::{content, repository::approve_manifest_origins};
 use nextreader_source_sdk::protocol::ABI_VERSION;
 
-use std::{sync::{Arc, atomic::{AtomicBool, Ordering}}, time::Duration};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 const DENIED: &str = "source.permission";
 const STALE: &str = "source.stale";
@@ -27,7 +35,10 @@ impl Grant {
     pub fn snapshot(dir: &str, selected: &WasmSourceSelection) -> Result<(Self, Vec<u8>), String> {
         let _guard = source_guard();
         let grant = Self::approved(dir, selected)?;
-        let bytes = grant.installer.read_wasm(&grant.source_id).map_err(|_| STALE)?;
+        let bytes = grant
+            .installer
+            .read_wasm(&grant.source_id)
+            .map_err(|_| STALE)?;
         Ok((grant, bytes))
     }
 
@@ -56,7 +67,9 @@ impl Grant {
         let primary = row.approved_origins.first().ok_or(DENIED)?;
         // Reuse the read-only request fingerprint. It binds profile, grants,
         // binary digest and session generation without making a network call.
-        let revision = installer.webview_revision(&row.id, primary).map_err(|_| STALE)?;
+        let revision = installer
+            .webview_revision(&row.id, primary)
+            .map_err(|_| STALE)?;
         Ok(Self {
             installer,
             profile: dir.to_owned(),
@@ -71,31 +84,42 @@ impl Grant {
     /// Resolvers are anonymous. No catalog credentials or settings flow from
     /// a metadata provider to an extractor, or back into the playback session.
     pub fn selected_page(
-        &self, wasm: &[u8], request: &content::Request, cancelled: Arc<AtomicBool>,
+        &self,
+        wasm: &[u8],
+        request: &content::Request,
+        cancelled: Arc<AtomicBool>,
     ) -> Result<content::Response, String> {
         self.resolve_page(wasm, request, cancelled, false)
     }
 
     pub fn playback_index_page(
-        &self, wasm: &[u8], request: &content::Request, cancelled: Arc<AtomicBool>,
+        &self,
+        wasm: &[u8],
+        request: &content::Request,
+        cancelled: Arc<AtomicBool>,
     ) -> Result<content::Response, String> {
         self.resolve_page(wasm, request, cancelled, true)
     }
 
     fn resolve_page(
-        &self, wasm: &[u8], request: &content::Request, cancelled: Arc<AtomicBool>,
+        &self,
+        wasm: &[u8],
+        request: &content::Request,
+        cancelled: Arc<AtomicBool>,
         playback_index: bool,
     ) -> Result<content::Response, String> {
         self.current()?;
         let runtime = host().for_source(&self.source_id)?;
-        let mut ctx = SourceContext::for_resolution(self.policy.clone(), cancelled, Default::default());
+        let mut ctx =
+            SourceContext::for_resolution(self.policy.clone(), cancelled, Default::default());
         let (review, features) = runtime.inspect_contract(wasm, &ctx)?;
         if review.manifest.id != self.source_id || review.manifest.nsfw {
             return Err(DENIED.into());
         }
-        let online = features.enabled.iter().any(|entry| {
-            entry.id == content::RESOLVE_ID && entry.version == content::VERSION
-        });
+        let online = features
+            .enabled
+            .iter()
+            .any(|entry| entry.id == content::RESOLVE_ID && entry.version == content::VERSION);
         let started = std::time::Instant::now();
         let result = if playback_index {
             runtime.resolve_playback_index(wasm, request, &mut ctx)
@@ -109,29 +133,45 @@ impl Grant {
         }
         self.current()?;
         if online {
-            self.record("source_resolve", result.as_ref().err().map(String::as_str), started.elapsed());
+            self.record(
+                "source_resolve",
+                result.as_ref().err().map(String::as_str),
+                started.elapsed(),
+            );
         }
         result
     }
 
     pub fn record(&self, operation: &str, error: Option<&str>, elapsed: Duration) {
-        super::health::record(&self.profile, &self.source_id, &self.digest, operation, error, elapsed);
+        super::health::record(
+            &self.profile,
+            &self.source_id,
+            &self.digest,
+            operation,
+            error,
+            elapsed,
+        );
     }
 
     pub fn current(&self) -> Result<(), String> {
         self.current_guarded(&source_guard())
     }
 
-    pub fn current_guarded(&self, _held: &std::sync::RwLockReadGuard<'_, ()>) -> Result<(), String> {
+    pub fn current_guarded(
+        &self,
+        _held: &std::sync::RwLockReadGuard<'_, ()>,
+    ) -> Result<(), String> {
         let primary = self.policy.approved_origins.first().ok_or(DENIED)?;
-        let now = self.installer.webview_revision(&self.source_id, primary).map_err(|_| STALE)?;
+        let now = self
+            .installer
+            .webview_revision(&self.source_id, primary)
+            .map_err(|_| STALE)?;
         if now != self.revision {
             return Err(STALE.into());
         }
         Ok(())
     }
 }
-
 
 pub(super) struct Extraction {
     pub grant: Grant,
@@ -144,30 +184,41 @@ impl Extraction {
     /// References carry an opaque asset key only. They are never interpreted
     /// as a URL and cannot provide headers, settings or credentials.
     pub fn grant_for_reference(
-        dir: &str, owner: &Grant, reference: Option<&str>,
+        dir: &str,
+        owner: &Grant,
+        reference: Option<&str>,
     ) -> Result<Option<(Grant, Vec<u8>, String)>, String> {
         let Some(reference) = reference.and_then(|s| s.strip_prefix("extract/")) else {
             return Ok(None);
         };
         let (id, key) = reference.split_once('/').ok_or(INVALID)?;
-        if id == owner.source_id || !is_valid_source_id(id) || key.is_empty()
+        if id == owner.source_id
+            || !is_valid_source_id(id)
+            || key.is_empty()
             || matches!(key, "." | "..")
-            || !key.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+            || !key
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
         {
             return Err(INVALID.into());
         }
         let current = {
             let _guard = source_guard();
-            SourceInstaller::new(dir).installed_source_bounded(id, 8 * 1024 * 1024)
-                .map_err(|_| STALE)?.filter(|m| m.enabled && !m.nsfw)
-                .map(map_installed).ok_or("source.unavailable")?
+            SourceInstaller::new(dir)
+                .installed_source_bounded(id, 8 * 1024 * 1024)
+                .map_err(|_| STALE)?
+                .filter(|m| m.enabled && !m.nsfw)
+                .map(map_installed)
+                .ok_or("source.unavailable")?
         };
         let (grant, wasm) = Grant::snapshot(dir, &WasmSourceSelection::from(&current))?;
         Ok(Some((grant, wasm, key.to_owned())))
     }
 
     pub fn from_reference(
-        dir: &str, owner: &Grant, reference: Option<&str>,
+        dir: &str,
+        owner: &Grant,
+        reference: Option<&str>,
     ) -> Result<Option<Self>, String> {
         let Some((grant, wasm, key)) = Self::grant_for_reference(dir, owner, reference)? else {
             return Ok(None);
@@ -175,35 +226,64 @@ impl Extraction {
         let id = grant.source_id.as_str();
         let ctx = SourceContext::new(grant.policy.clone());
         let (review, features) = host().for_source(id)?.inspect_contract(&wasm, &ctx)?;
-        if review.manifest.id != id || review.manifest.nsfw
-            || !features.enabled.iter().any(|e| e.id == "source.extractor" && e.version == 1)
+        if review.manifest.id != id
+            || review.manifest.nsfw
+            || !features
+                .enabled
+                .iter()
+                .any(|e| e.id == "source.extractor" && e.version == 1)
         {
             return Err(DENIED.into());
         }
-        approve_manifest_origins(&review.manifest.base_urls, &grant.policy.approved_origins[..1])
-            .map_err(|_| DENIED)?;
+        approve_manifest_origins(
+            &review.manifest.base_urls,
+            &grant.policy.approved_origins[..1],
+        )
+        .map_err(|_| DENIED)?;
         owner.current()?;
         grant.current()?;
-        let network = features.enabled.iter().any(|entry| {
-            entry.id == content::RESOLVE_ID && entry.version == content::VERSION
-        });
-        Ok(Some(Self { grant, wasm, key, network }))
+        let network = features
+            .enabled
+            .iter()
+            .any(|entry| entry.id == content::RESOLVE_ID && entry.version == content::VERSION);
+        Ok(Some(Self {
+            grant,
+            wasm,
+            key,
+            network,
+        }))
     }
 
     /// The caller can stop between pages, or retain previously emitted pages
     /// after a partial failure. Only this extractor's host can validate its URLs.
     pub fn page(&self, cursor: Option<String>) -> Result<content::Response, String> {
-        if self.network { return Err(DENIED.into()); }
+        if self.network {
+            return Err(DENIED.into());
+        }
         self.selected_page(cursor, Arc::new(AtomicBool::new(false)))
     }
 
     pub fn selected_page(
-        &self, cursor: Option<String>, cancelled: Arc<AtomicBool>,
+        &self,
+        cursor: Option<String>,
+        cancelled: Arc<AtomicBool>,
     ) -> Result<content::Response, String> {
-        let result = self.grant.selected_page(&self.wasm, &content::Request {
-            work_key: self.key.clone(), cursor, ..Default::default()
-        }, cancelled)?;
-        for track in result.work.parts.iter().flat_map(|p| &p.segments).flat_map(|s| &s.tracks) {
+        let result = self.grant.selected_page(
+            &self.wasm,
+            &content::Request {
+                work_key: self.key.clone(),
+                cursor,
+                ..Default::default()
+            },
+            cancelled,
+        )?;
+        for track in result
+            .work
+            .parts
+            .iter()
+            .flat_map(|p| &p.segments)
+            .flat_map(|s| &s.tracks)
+        {
             if track.deferred_key.is_some() {
                 // A selected extension may not silently chain another installation.
                 return Err(DENIED.into());

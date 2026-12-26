@@ -167,7 +167,10 @@ pub(super) fn shelf_scan_fields(
 ) -> Result<String, String> {
     use crate::domain::shelf_query::{ShelfFilter, ShelfOrder};
 
-    let labels = match (query.search.as_deref().is_some_and(|s| !s.is_empty()), query.order) {
+    let labels = match (
+        query.search.as_deref().is_some_and(|s| !s.is_empty()),
+        query.order,
+    ) {
         (true, _) => "title,author",
         (_, ShelfOrder::Title) => "title,''",
         (_, ShelfOrder::Author) => "'',author",
@@ -194,9 +197,15 @@ pub(super) fn shelf_scan_fields(
         "0"
     };
     Ok(if schema_version(conn, false)? >= 37 {
-        format!(book_projection!(organized, "{}", "{}", "{}"), labels, unread, downloaded)
+        format!(
+            book_projection!(organized, "{}", "{}", "{}"),
+            labels, unread, downloaded
+        )
     } else {
-        format!(book_projection!(legacy, "{}", "{}", "{}"), labels, unread, downloaded)
+        format!(
+            book_projection!(legacy, "{}", "{}", "{}"),
+            labels, unread, downloaded
+        )
     })
 }
 
@@ -270,21 +279,28 @@ pub const SCHEMA_VERSION: u32 = 54;
 // retained group (including indexes and triggers) to match the original SQL.
 // A partial or differently shaped group must still roll back the transaction.
 fn install_group(conn: &Connection, schema: &str) -> Result<(), String> {
-    let Err(failure) = conn.execute_batch(schema) else { return Ok(()) };
-    let mut matched = conn.prepare(
-        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE replace(sql,char(13),'')=?1)",
-    ).map_err(db_error)?;
+    let Err(failure) = conn.execute_batch(schema) else {
+        return Ok(());
+    };
+    let mut matched = conn
+        .prepare("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE replace(sql,char(13),'')=?1)")
+        .map_err(db_error)?;
     // These static migration blocks put each CREATE on its own line. Keep
     // trigger bodies intact, including their internal semicolons.
-    let statements = schema.lines()
+    let statements = schema
+        .lines()
         .filter(|line| !line.trim_start().starts_with("--"))
-        .collect::<Vec<_>>().join("\n");
+        .collect::<Vec<_>>()
+        .join("\n");
     let Some(body) = statements.trim().strip_prefix("CREATE ") else {
         return Err(db_error(failure));
     };
     for definition in body.split("\nCREATE ") {
         let sql = format!("CREATE {}", definition.trim_end().trim_end_matches(';'));
-        if !matched.query_row([sql], |row| row.get::<_, bool>(0)).map_err(db_error)? {
+        if !matched
+            .query_row([sql], |row| row.get::<_, bool>(0))
+            .map_err(db_error)?
+        {
             return Err(db_error(failure));
         }
     }
@@ -799,47 +815,62 @@ impl SqliteLibrary {
                     .map_err(db_error)?;
             }
             if current < 43 {
-                txn.execute_batch(super::update_policy::SCHEMA).map_err(db_error)?;
-                txn.pragma_update(None, "user_version", 43).map_err(db_error)?;
+                txn.execute_batch(super::update_policy::SCHEMA)
+                    .map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 43)
+                    .map_err(db_error)?;
             }
             if current < 44 {
                 install_group(&txn, super::linked::updates::SCHEMA)?;
-                txn.pragma_update(None, "user_version", 44).map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 44)
+                    .map_err(db_error)?;
             }
             if current < 45 {
                 install_group(&txn, super::wasm_sources::illustrated::progress::SCHEMA)?;
-                txn.pragma_update(None, "user_version", 45).map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 45)
+                    .map_err(db_error)?;
             }
             if current < 46 {
                 install_group(&txn, super::video_playback::progress::SCHEMA)?;
-                txn.pragma_update(None, "user_version", 46).map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 46)
+                    .map_err(db_error)?;
             }
             if current < 47 {
                 install_group(&txn, super::wasm_sources::saved::SCHEMA)?;
-                install_group(&txn, super::wasm_sources::illustrated::progress::MEDIA_SCHEMA)?;
-                txn.pragma_update(None, "user_version", 47).map_err(db_error)?;
+                install_group(
+                    &txn,
+                    super::wasm_sources::illustrated::progress::MEDIA_SCHEMA,
+                )?;
+                txn.pragma_update(None, "user_version", 47)
+                    .map_err(db_error)?;
             }
             if current < 48 {
                 txn.execute_batch(super::chapter_images::LAYOUT_SCHEMA)
                     .map_err(db_error)?;
-                txn.pragma_update(None, "user_version", 48).map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 48)
+                    .map_err(db_error)?;
             }
             if current < 49 {
-                txn.execute_batch(super::local::details::SCHEMA).map_err(db_error)?;
-                txn.pragma_update(None, "user_version", 49).map_err(db_error)?;
+                txn.execute_batch(super::local::details::SCHEMA)
+                    .map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 49)
+                    .map_err(db_error)?;
             }
             if current < 50 {
-                let added = txn.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM pragma_table_info('translation_model_choices')
+                let added = txn
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('translation_model_choices')
                      WHERE name='context_tokens')",
-                    [],
-                    |row| row.get::<_, bool>(0),
-                ).map_err(db_error)?;
+                        [],
+                        |row| row.get::<_, bool>(0),
+                    )
+                    .map_err(db_error)?;
                 if !added {
                     txn.execute_batch(include_str!("translation_service/saved_limits.sql"))
                         .map_err(db_error)?;
                 }
-                txn.pragma_update(None, "user_version", 50).map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 50)
+                    .map_err(db_error)?;
             }
             if current < 51 {
                 // A local feed dismissal should never rewrite a chapter body or its
@@ -853,8 +884,10 @@ impl SqliteLibrary {
                         FOREIGN KEY(book_id, ordinal)
                             REFERENCES chapters(book_id, ordinal) ON DELETE CASCADE
                     ) WITHOUT ROWID;",
-                ).map_err(db_error)?;
-                txn.pragma_update(None, "user_version", 51).map_err(db_error)?;
+                )
+                .map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 51)
+                    .map_err(db_error)?;
             }
             if current < 52 {
                 // The global feed is ordered by time first. Shelf and activity
@@ -862,8 +895,10 @@ impl SqliteLibrary {
                 txn.execute_batch(
                     "CREATE INDEX IF NOT EXISTS chapter_additions_by_book
                      ON chapters(book_id, added_at DESC);",
-                ).map_err(db_error)?;
-                txn.pragma_update(None, "user_version", 52).map_err(db_error)?;
+                )
+                .map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 52)
+                    .map_err(db_error)?;
             }
             if current < 53 {
                 // Older profiles have no recorded upload time for a legacy
@@ -877,19 +912,23 @@ impl SqliteLibrary {
                     {
                         continue;
                     }
-                    let exists = txn.query_row(
-                        "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?1)
+                    let exists = txn
+                        .query_row(
+                            "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?1)
                          WHERE name=?2 AND upper(type)=?3 AND [notnull]=0 AND dflt_value IS NULL)",
-                        params![table, field, kind],
-                        |row| row.get::<_, bool>(0),
-                    ).map_err(db_error)?;
+                            params![table, field, kind],
+                            |row| row.get::<_, bool>(0),
+                        )
+                        .map_err(db_error)?;
                     if !exists {
                         txn.execute_batch(&format!(
                             "ALTER TABLE {table} ADD COLUMN {field} {kind};"
-                        )).map_err(db_error)?;
+                        ))
+                        .map_err(db_error)?;
                     }
                 }
-                txn.pragma_update(None, "user_version", 53).map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 53)
+                    .map_err(db_error)?;
             }
             if current < 54 {
                 // Device-only evidence of a shared mark. No profile contents
@@ -908,7 +947,8 @@ impl SqliteLibrary {
                          DELETE FROM personal_bookmark_base;
                      END;",
                 ).map_err(db_error)?;
-                txn.pragma_update(None, "user_version", 54).map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 54)
+                    .map_err(db_error)?;
             }
             txn.commit().map_err(db_error)?;
         }
@@ -1072,16 +1112,22 @@ impl SqliteLibrary {
         let txn = self.connection().transaction().map_err(db_error)?;
         // Resolve prior EPUB identities inside the insert so concurrent
         // imports cannot both observe an empty library before taking a write lock.
-        let created = txn.execute(
-            "INSERT INTO books(digest,title,author,chapter_count,cover)
+        let created = txn
+            .execute(
+                "INSERT INTO books(digest,title,author,chapter_count,cover)
              SELECT ?1,?2,?3,?4,?5 WHERE ?6 IS NULL OR
                NOT EXISTS (SELECT 1 FROM books WHERE digest=?6)
              ON CONFLICT(digest) DO NOTHING",
-            params![
-                digest, book.title, book.author, book.chapters.len() as i64,
-                book.cover, legacy.map(|value| &value[..]),
-            ],
-        ).map_err(db_error)?;
+                params![
+                    digest,
+                    book.title,
+                    book.author,
+                    book.chapters.len() as i64,
+                    book.cover,
+                    legacy.map(|value| &value[..]),
+                ],
+            )
+            .map_err(db_error)?;
         if created == 1 {
             let id = txn.last_insert_rowid();
             super::category_rules::file_on_add(&txn, id)?;
@@ -1089,7 +1135,9 @@ impl SqliteLibrary {
                 .prepare("INSERT INTO chapters(book_id,ordinal,title,body) VALUES(?,?,?,?)")
                 .map_err(db_error)?;
             for (index, chapter) in book.chapters.iter().enumerate() {
-                if index % 64 == 0 { checkpoint()?; }
+                if index % 64 == 0 {
+                    checkpoint()?;
+                }
                 add.execute(params![id, index as i64, chapter.title, chapter.text])
                     .map_err(db_error)?;
             }
@@ -1117,10 +1165,12 @@ impl SqliteLibrary {
             }
         }
         let result = match (by_digest(&txn, digest), legacy) {
-            (Err(rusqlite::Error::QueryReturnedNoRows), Some(previous)) if created == 0 =>
-                by_digest(&txn, previous),
+            (Err(rusqlite::Error::QueryReturnedNoRows), Some(previous)) if created == 0 => {
+                by_digest(&txn, previous)
+            }
             (current, _) => current,
-        }.map_err(db_error)?;
+        }
+        .map_err(db_error)?;
         checkpoint()?;
         txn.commit().map_err(db_error)?;
         Ok(result)
@@ -1150,8 +1200,7 @@ impl SqliteLibrary {
 }
 
 // Keep the legacy projection separate from the bounded range's WHERE clause.
-const CONTENT_FIELDS: &str =
-    "bookmarked,was_read,available,NULLIF(added_at,0.0),
+const CONTENT_FIELDS: &str = "bookmarked,was_read,available,NULLIF(added_at,0.0),
      CASE WHEN chapter_url IS NULL THEN imported_upload_ms ELSE uploaded_at_ms END
      FROM chapters LEFT JOIN linked_chapters USING(book_id,ordinal)";
 
@@ -1236,9 +1285,12 @@ impl LibraryRepository for SqliteLibrary {
         Ok(())
     }
     fn contents(&self, id: u32) -> Result<Vec<ChapterInfo>, String> {
-        let mut stmt = self.conn().prepare_cached(&format!(
-            "SELECT ordinal,title,{CONTENT_FIELDS} WHERE book_id=? ORDER BY ordinal"
-        )).map_err(db_error)?;
+        let mut stmt = self
+            .conn()
+            .prepare_cached(&format!(
+                "SELECT ordinal,title,{CONTENT_FIELDS} WHERE book_id=? ORDER BY ordinal"
+            ))
+            .map_err(db_error)?;
         stmt.query_map([id], |row| Ok(chapter_heading(row)?.into_info()))
             .map_err(db_error)?
             .collect::<Result<_, _>>()

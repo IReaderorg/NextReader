@@ -1,8 +1,8 @@
 //! Guest choices are immutable metadata. Only an authenticated book request
 //! receives the source's approved origins, settings, browser state and cache.
 use super::{
-    NetworkPolicy, SourceContext, SourceInstaller, WasmBookPage, WasmFilterField, WasmFilterValue, WasmSourceFilter,
-    WasmSourceSelection, host, map_book_page, source_guard, source_write_guard,
+    NetworkPolicy, SourceContext, SourceInstaller, WasmBookPage, WasmFilterField, WasmFilterValue,
+    WasmSourceFilter, WasmSourceSelection, host, map_book_page, source_guard, source_write_guard,
 };
 use crate::data::{telemetry::Layer, trace_scope};
 use nextreader_source_host::webview::WEBVIEW_REQUIRED_MARKER;
@@ -39,7 +39,10 @@ fn visible(text: &str) -> bool {
 }
 
 fn choices(definitions: Vec<FilterDef>) -> Result<Vec<WasmFilterField>, String> {
-    Ok(fields(definitions)?.into_iter().filter(|row| row.kind == "select").collect())
+    Ok(fields(definitions)?
+        .into_iter()
+        .filter(|row| row.kind == "select")
+        .collect())
 }
 
 fn fields(definitions: Vec<FilterDef>) -> Result<Vec<WasmFilterField>, String> {
@@ -61,7 +64,9 @@ fn fields(definitions: Vec<FilterDef>) -> Result<Vec<WasmFilterField>, String> {
         let (id, label, kind, options, default_toggle) = match definition {
             FilterDef::Select { id, label, options } => (id, label, "select", options, None),
             FilterDef::Text { id, label } => (id, label, "text", Vec::new(), None),
-            FilterDef::Toggle { id, label, default } => (id, label, "toggle", Vec::new(), Some(default)),
+            FilterDef::Toggle { id, label, default } => {
+                (id, label, "toggle", Vec::new(), Some(default))
+            }
         };
         if options.len() > MAX_OPTIONS || label.len() > 256 {
             return Err(LIMIT.into());
@@ -80,7 +85,13 @@ fn fields(definitions: Vec<FilterDef>) -> Result<Vec<WasmFilterField>, String> {
             }
             remaining = remaining.checked_sub(value.len()).ok_or(LIMIT)?;
         }
-        result.push(WasmFilterField { id, label, kind: kind.into(), options, default_toggle });
+        result.push(WasmFilterField {
+            id,
+            label,
+            kind: kind.into(),
+            options,
+            default_toggle,
+        });
     }
     Ok(result)
 }
@@ -181,9 +192,14 @@ pub fn source_filters(
     selection: &WasmSourceSelection,
 ) -> Result<Vec<WasmSourceFilter>, String> {
     let offered = inspect_filters(dir, selection, choices)?;
-    Ok(offered.into_iter().map(|field| WasmSourceFilter {
-        id: field.id, label: field.label, options: field.options,
-    }).collect())
+    Ok(offered
+        .into_iter()
+        .map(|field| WasmSourceFilter {
+            id: field.id,
+            label: field.label,
+            options: field.options,
+        })
+        .collect())
 }
 
 pub fn source_filter_fields(
@@ -194,7 +210,8 @@ pub fn source_filter_fields(
 }
 
 fn inspect_filters(
-    dir: &str, selection: &WasmSourceSelection,
+    dir: &str,
+    selection: &WasmSourceSelection,
     project: fn(Vec<FilterDef>) -> Result<Vec<WasmFilterField>, String>,
 ) -> Result<Vec<WasmFilterField>, String> {
     let installer = SourceInstaller::new(dir);
@@ -208,13 +225,22 @@ fn inspect_filters(
     let started = std::time::Instant::now();
     let result = trace_scope::measure(dir, Layer::Source, "source_filters", || {
         let mut isolated = SourceContext::new(NetworkPolicy::strict(Vec::new()));
-        let offered = host().for_source(&selection.source_id)?.filters(&bytes, &mut isolated).map_err(|_| INVALID)?;
+        let offered = host()
+            .for_source(&selection.source_id)?
+            .filters(&bytes, &mut isolated)
+            .map_err(|_| INVALID)?;
         project(offered)
     });
     let _guard = source_guard();
     review(&installer, selection)?;
-    super::health::record(dir, &selection.source_id, &selection.expected_sha256, "source_filters",
-        result.as_ref().err().map(String::as_str), started.elapsed());
+    super::health::record(
+        dir,
+        &selection.source_id,
+        &selection.expected_sha256,
+        "source_filters",
+        result.as_ref().err().map(String::as_str),
+        started.elapsed(),
+    );
     result
 }
 
@@ -308,7 +334,9 @@ pub fn source_filtered_books(
         let _guard = source_guard();
         review(&installer, selection)?;
         let (session, bytes, mut context) = installer.catalog_session(
-            &selection.source_id, Some(&selection.expected_sha256), true,
+            &selection.source_id,
+            Some(&selection.expected_sha256),
+            true,
         )?;
         let pages = super::access::begin_pages(dir, &session, &mut context);
         (session, bytes, context, pages)
@@ -320,7 +348,8 @@ pub fn source_filtered_books(
     }
     let request = request(listing_id, query, page, filters, |input| {
         let mut isolated = SourceContext::new(NetworkPolicy::strict(Vec::new()));
-        host().for_source(&selection.source_id)?
+        host()
+            .for_source(&selection.source_id)?
             .execute_prepared(&module, &input, &mut isolated)
             .map_err(|_| INVALID.into())
     })?;
@@ -330,7 +359,8 @@ pub fn source_filtered_books(
     }
     let started = std::time::Instant::now();
     let result = trace_scope::measure(dir, Layer::Source, "source_filtered_books", || {
-        super::access::foreground(dir).for_source(&selection.source_id)?
+        super::access::foreground(dir)
+            .for_source(&selection.source_id)?
             .execute_prepared(&module, &request, &mut context)
             .map_err(|error| super::catalog::execution_error(&error, session.origins(), true))
             .and_then(page_result)
@@ -342,11 +372,19 @@ pub fn source_filtered_books(
             .is_err_and(|e| e.starts_with(WEBVIEW_REQUIRED_MARKER))
     {
         session.finish(&installer, &context)?;
-        if result.is_ok() { super::pagination::finish(pages, &mut context); }
+        if result.is_ok() {
+            super::pagination::finish(pages, &mut context);
+        }
     } else {
         session.verify(&installer, false)?;
     }
-    super::health::record(dir, &selection.source_id, &selection.expected_sha256,
-        "source_filtered_books", result.as_ref().err().map(String::as_str), started.elapsed());
+    super::health::record(
+        dir,
+        &selection.source_id,
+        &selection.expected_sha256,
+        "source_filtered_books",
+        result.as_ref().err().map(String::as_str),
+        started.elapsed(),
+    );
     result
 }

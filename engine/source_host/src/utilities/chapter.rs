@@ -58,7 +58,8 @@ impl Chapter {
             .filter(|s| !s.is_empty() && s.len() <= 4096)
             .filter_map(|s| base.join(s).ok())
             .find(|url| {
-                public_reference(url) && origins.contains(&url.origin().ascii_serialization().as_str())
+                public_reference(url)
+                    && origins.contains(&url.origin().ascii_serialization().as_str())
             });
         let Some(mut url) = href else { return Ok(()) };
         self.end()?;
@@ -67,39 +68,95 @@ impl Chapter {
             return Err(LIMIT.into());
         }
         url.set_fragment(None);
-        let alt = tag.attr("alt").map(str::trim)
+        let alt = tag
+            .attr("alt")
+            .map(str::trim)
             .filter(|s| !s.is_empty() && s.len() <= 4096 && !s.chars().any(char::is_control))
             .map(str::to_owned);
         let bytes = url.as_str().len() + alt.as_ref().map_or(0, String::len);
-        self.push(Part::ImageUrl { url: url.into(), alt }, bytes)
+        self.push(
+            Part::ImageUrl {
+                url: url.into(),
+                alt,
+            },
+            bytes,
+        )
     }
 }
 
 fn public_reference(url: &Url) -> bool {
-    url.scheme() == "https" && url.has_host() && url.as_str().len() <= 4096
-        && url.username().is_empty() && url.password().is_none()
+    url.scheme() == "https"
+        && url.has_host()
+        && url.as_str().len() <= 4096
+        && url.username().is_empty()
+        && url.password().is_none()
 }
 
 fn hidden(tag: &Element) -> bool {
-    matches!(tag.name(), "head" | "noscript" | "script" | "style" | "template" |
-        "iframe" | "svg" | "canvas" | "form" | "button" | "object" | "nav" |
-        "audio" | "video" | "textarea" | "select")
-        || tag.attr("hidden").is_some()
-        || tag.attr("aria-hidden").is_some_and(|s| s.eq_ignore_ascii_case("true"))
+    matches!(
+        tag.name(),
+        "head"
+            | "noscript"
+            | "script"
+            | "style"
+            | "template"
+            | "iframe"
+            | "svg"
+            | "canvas"
+            | "form"
+            | "button"
+            | "object"
+            | "nav"
+            | "audio"
+            | "video"
+            | "textarea"
+            | "select"
+    ) || tag.attr("hidden").is_some()
+        || tag
+            .attr("aria-hidden")
+            .is_some_and(|s| s.eq_ignore_ascii_case("true"))
         || tag.attr("style").is_some_and(|style| {
-            style.split(';').filter_map(|s| s.split_once(':')).any(|(key, value)| {
-                let key = key.trim();
-                let value = value.split('!').next().unwrap_or_default().trim();
-                (key.eq_ignore_ascii_case("display") && value.eq_ignore_ascii_case("none"))
-                    || (key.eq_ignore_ascii_case("visibility") && value.eq_ignore_ascii_case("hidden"))
-            })
+            style
+                .split(';')
+                .filter_map(|s| s.split_once(':'))
+                .any(|(key, value)| {
+                    let key = key.trim();
+                    let value = value.split('!').next().unwrap_or_default().trim();
+                    (key.eq_ignore_ascii_case("display") && value.eq_ignore_ascii_case("none"))
+                        || (key.eq_ignore_ascii_case("visibility")
+                            && value.eq_ignore_ascii_case("hidden"))
+                })
         })
 }
 
 fn boundary(name: &str) -> bool {
-    matches!(name, "div" | "p" | "br" | "hr" | "blockquote" | "article" | "figure" |
-        "figcaption" | "li" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "header" |
-        "footer" | "section" | "pre" | "dt" | "dd" | "tr" | "td" | "th")
+    matches!(
+        name,
+        "div"
+            | "p"
+            | "br"
+            | "hr"
+            | "blockquote"
+            | "article"
+            | "figure"
+            | "figcaption"
+            | "li"
+            | "h1"
+            | "h2"
+            | "h3"
+            | "h4"
+            | "h5"
+            | "h6"
+            | "header"
+            | "footer"
+            | "section"
+            | "pre"
+            | "dt"
+            | "dd"
+            | "tr"
+            | "td"
+            | "th"
+    )
 }
 
 pub(super) fn project(input: &Value) -> Result<Value, String> {
@@ -109,14 +166,17 @@ pub(super) fn project(input: &Value) -> Result<Value, String> {
     if !public_reference(&base) || origins.len() > 32 {
         return Err(INVALID.into());
     }
-    let origins = origins.iter().map(|value| {
-        let raw = value.as_str().filter(|s| s.len() <= 512).ok_or(INVALID)?;
-        let url = Url::parse(raw).map_err(|_| INVALID)?;
-        if !public_reference(&url) || url.origin().ascii_serialization() != raw {
-            return Err(INVALID);
-        }
-        Ok(raw)
-    }).collect::<Result<Vec<_>, _>>()?;
+    let origins = origins
+        .iter()
+        .map(|value| {
+            let raw = value.as_str().filter(|s| s.len() <= 512).ok_or(INVALID)?;
+            let url = Url::parse(raw).map_err(|_| INVALID)?;
+            if !public_reference(&url) || url.origin().ascii_serialization() != raw {
+                return Err(INVALID);
+            }
+            Ok(raw)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     let skip = field(input, "skip_selector", 1024)?.trim();
     let doc = Html::parse_fragment(html);
     if doc.tree.nodes().take(MAX_NODES + 1).count() > MAX_NODES {
@@ -133,7 +193,9 @@ pub(super) fn project(input: &Value) -> Result<Value, String> {
     let mut chapter = Chapter::default();
     let mut stack = vec![(doc.tree.root(), 0, false)];
     while let Some((node, depth, closing)) = stack.pop() {
-        if depth > 128 { return Err(LIMIT.into()); }
+        if depth > 128 {
+            return Err(LIMIT.into());
+        }
         if closing {
             chapter.end()?;
             continue;
@@ -144,7 +206,9 @@ pub(super) fn project(input: &Value) -> Result<Value, String> {
         }
         if let Some(el) = ElementRef::wrap(node) {
             let tag = el.value();
-            if hidden(tag) || skipped.contains(&el.id()) { continue; }
+            if hidden(tag) || skipped.contains(&el.id()) {
+                continue;
+            }
             if tag.name() == "img" {
                 chapter.image(tag, &base, &origins)?;
                 continue;
@@ -157,6 +221,8 @@ pub(super) fn project(input: &Value) -> Result<Value, String> {
         stack.extend(node.children().rev().map(|child| (child, depth + 1, false)));
     }
     chapter.end()?;
-    if chapter.parts.is_empty() { return Err(INVALID.into()); }
+    if chapter.parts.is_empty() {
+        return Err(INVALID.into());
+    }
     serde_json::to_value(chapter.parts).map_err(|_| INVALID.to_owned())
 }

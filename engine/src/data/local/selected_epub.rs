@@ -7,8 +7,8 @@ use crate::{
         cover::MAX_COVER, restore, sqlite, translations, wasm_sources::parts::MAX_IMAGES,
     },
     domain::{
-        Chapter, EpubExportReview, EpubSelection, Manuscript, collection_page::MAX_BOOK_METADATA_BYTES,
-        translations::MAX_TEXT_BYTES,
+        Chapter, EpubExportReview, EpubSelection, Manuscript,
+        collection_page::MAX_BOOK_METADATA_BYTES, translations::MAX_TEXT_BYTES,
     },
 };
 use rusqlite::{Connection, OptionalExtension, params};
@@ -81,7 +81,11 @@ fn budget(
         .optional()
         .map_err(storage)?
         .ok_or(MISSING)?;
-    if selection.indices.last().is_some_and(|&index| index >= count) {
+    if selection
+        .indices
+        .last()
+        .is_some_and(|&index| index >= count)
+    {
         return Err(SELECTION.into());
     }
     if metadata > MAX_BOOK_METADATA_BYTES as u64 || cover > MAX_COVER as u64 {
@@ -94,8 +98,9 @@ fn budget(
         images: 0,
     };
     let slots = epub::picture_slots(selection.indices.len());
-    let mut query = conn.prepare(
-        "SELECT c.ordinal,c.available,octet_length(c.title),octet_length(c.body),
+    let mut query = conn
+        .prepare(
+            "SELECT c.ordinal,c.available,octet_length(c.title),octet_length(c.body),
                 s.image_count,CASE WHEN ?3 AND octet_length(s.revision)=32 THEN s.revision END,
                 CASE WHEN ?4 THEN (SELECT octet_length(text) FROM saved_translations t
                     WHERE t.book_id=c.book_id AND t.ordinal=c.ordinal) END
@@ -103,9 +108,15 @@ fn budget(
               ON s.book_id=c.book_id AND s.ordinal=c.ordinal
          WHERE c.book_id=?1 AND c.ordinal IN (SELECT value FROM json_each(?2))
          ORDER BY c.ordinal",
-    ).map_err(storage)?;
+        )
+        .map_err(storage)?;
     let mut rows = query
-        .query(params![id, indices, selection.include_images, selection.translated])
+        .query(params![
+            id,
+            indices,
+            selection.include_images,
+            selection.translated
+        ])
         .map_err(storage)?;
     for (spine, &index) in selection.indices.iter().enumerate() {
         let row = rows.next().map_err(storage)?.ok_or(MISSING)?;
@@ -141,12 +152,20 @@ fn budget(
                 }
                 // The stored revision commits to placement, alt text, dimensions
                 // and each PNG digest. Revalidate it against the actual manifest.
-                hash.update(row.get_ref(5).map_err(storage)?.as_blob().map_err(storage)?);
+                hash.update(
+                    row.get_ref(5)
+                        .map_err(storage)?
+                        .as_blob()
+                        .map_err(storage)?,
+                );
                 plan.illustrated.push((index, spine));
             }
         }
         let text = if selection.translated {
-            let bytes = row.get::<_, Option<i64>>(6).map_err(storage)?.ok_or(TRANSLATION)?;
+            let bytes = row
+                .get::<_, Option<i64>>(6)
+                .map_err(storage)?
+                .ok_or(TRANSLATION)?;
             let bytes = u64::try_from(bytes).map_err(storage)?;
             if !(1..=MAX_TEXT_BYTES as u64).contains(&bytes) {
                 return Err(TRANSLATION.into());
@@ -155,19 +174,23 @@ fn budget(
         } else {
             source
         };
-        remaining = remaining.checked_sub(title + text).ok_or(epub::EXPORT_LIMIT)?;
+        remaining = remaining
+            .checked_sub(title + text)
+            .ok_or(epub::EXPORT_LIMIT)?;
     }
     if selection.include_images {
-        let (actual, bytes, pixels) = conn.query_row(
-            "SELECT count(*),coalesce(sum(size),0),coalesce(sum(pixels),0) FROM (
+        let (actual, bytes, pixels) = conn
+            .query_row(
+                "SELECT count(*),coalesce(sum(size),0),coalesce(sum(pixels),0) FROM (
                 SELECT octet_length(png)+coalesce(octet_length(alt),0) AS size,
                        width*height AS pixels
                 FROM chapter_images WHERE book_id=?1
                 AND ordinal IN (SELECT value FROM json_each(?2)) LIMIT ?3
              )",
-            params![id, indices, plan.images + 1],
-            |r| Ok((r.get::<_, u32>(0)?, quantity(r, 1)?, quantity(r, 2)?)),
-        ).map_err(storage)?;
+                params![id, indices, plan.images + 1],
+                |r| Ok((r.get::<_, u32>(0)?, quantity(r, 1)?, quantity(r, 2)?)),
+            )
+            .map_err(storage)?;
         if actual != plan.images {
             return Err(STORAGE.into());
         }
@@ -223,34 +246,47 @@ fn capture(
     field(&mut hash, read_revision.as_bytes());
 
     let exporting = expected.is_some();
-    let mut book = tx.query_row(
-        "SELECT title,author,cover FROM books WHERE id=?",
-        [id],
-        |r| {
-            let title: String = r.get(0)?;
-            let author: String = r.get(1)?;
-            field(&mut hash, title.as_bytes());
-            field(&mut hash, author.as_bytes());
-            let cover = match r.get_ref(2)? {
-                rusqlite::types::ValueRef::Null => {
-                    hash.update([0]);
-                    None
-                }
-                value => {
-                    let bytes = value.as_blob()?;
-                    hash.update([1]);
-                    field(&mut hash, bytes);
-                    exporting.then(|| bytes.to_vec())
-                }
-            };
-            Ok(Manuscript { title, author, cover, chapters: Vec::new() })
-        },
-    ).map_err(storage)?;
+    let mut book = tx
+        .query_row(
+            "SELECT title,author,cover FROM books WHERE id=?",
+            [id],
+            |r| {
+                let title: String = r.get(0)?;
+                let author: String = r.get(1)?;
+                field(&mut hash, title.as_bytes());
+                field(&mut hash, author.as_bytes());
+                let cover = match r.get_ref(2)? {
+                    rusqlite::types::ValueRef::Null => {
+                        hash.update([0]);
+                        None
+                    }
+                    value => {
+                        let bytes = value.as_blob()?;
+                        hash.update([1]);
+                        field(&mut hash, bytes);
+                        exporting.then(|| bytes.to_vec())
+                    }
+                };
+                Ok(Manuscript {
+                    title,
+                    author,
+                    cover,
+                    chapters: Vec::new(),
+                })
+            },
+        )
+        .map_err(storage)?;
     if book.title.trim().is_empty() {
         return Err(STORAGE.into());
     }
     let language = capture_chapters(
-        &tx, id, selection, &indices, &plan, &mut hash, exporting.then_some(&mut book.chapters),
+        &tx,
+        id,
+        selection,
+        &indices,
+        &plan,
+        &mut hash,
+        exporting.then_some(&mut book.chapters),
     )?;
     let revision = restore::Guard::new(db, &hash.finalize().into())
         .map_err(storage)?
@@ -268,8 +304,8 @@ fn capture(
     if expected != review.revision {
         return Err(STALE.into());
     }
-    let pictures = stage_epub_images(&tx, db, id, &book, plan.illustrated.into_iter())
-        .map_err(|error| {
+    let pictures =
+        stage_epub_images(&tx, db, id, &book, plan.illustrated.into_iter()).map_err(|error| {
             if error == epub::EXPORT_LIMIT {
                 error
             } else {
@@ -288,11 +324,13 @@ fn capture_chapters(
     hash: &mut Sha256,
     mut chapters: Option<&mut Vec<Chapter>>,
 ) -> Result<Option<String>, String> {
-    let mut query = conn.prepare(
-        "SELECT ordinal,title,body FROM chapters
+    let mut query = conn
+        .prepare(
+            "SELECT ordinal,title,body FROM chapters
          WHERE book_id=?1 AND ordinal IN (SELECT value FROM json_each(?2))
          ORDER BY ordinal",
-    ).map_err(storage)?;
+        )
+        .map_err(storage)?;
     let mut rows = query.query(params![id, indices]).map_err(storage)?;
     let mut illustrated = plan.illustrated.iter().copied().peekable();
     let mut language: Option<String> = None;
@@ -314,7 +352,11 @@ fn capture_chapters(
                     .ok_or(STORAGE)?;
             }
         } else if original.trim().is_empty() {
-            let issue = if selection.include_images { MISSING } else { IMAGES_REQUIRED };
+            let issue = if selection.include_images {
+                MISSING
+            } else {
+                IMAGES_REQUIRED
+            };
             return Err(issue.into());
         }
 
@@ -331,7 +373,11 @@ fn capture_chapters(
                 language = Some(saved.target_lang.clone());
             }
             for value in [
-                &saved.title, &saved.source_lang, &saved.target_lang, &saved.source_hash, &saved.text,
+                &saved.title,
+                &saved.source_lang,
+                &saved.target_lang,
+                &saved.source_hash,
+                &saved.text,
             ] {
                 field(hash, value.as_bytes());
             }

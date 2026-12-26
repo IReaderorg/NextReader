@@ -17,7 +17,10 @@ type Key = [u8; 32];
 fn key(row: &Value) -> Result<Key, String> {
     let mut digest = Sha256::new().chain_update(b"nextreader/bookmark/v1");
     for name in ["bookGlobalId", "globalId", "key"] {
-        let field = row[name].as_str().filter(|v| !v.is_empty() && v.len() <= 4096).ok_or(INVALID)?;
+        let field = row[name]
+            .as_str()
+            .filter(|v| !v.is_empty() && v.len() <= 4096)
+            .ok_or(INVALID)?;
         digest.update((field.len() as u32).to_be_bytes());
         digest.update(field.as_bytes());
     }
@@ -36,7 +39,9 @@ impl Baseline {
             local,
             client,
             Sha256::new().chain_update(b"nextreader/bookmark-account/v1"),
-        )?.finalize().into())
+        )?
+        .finalize()
+        .into())
     }
 
     pub(super) fn load(
@@ -45,11 +50,14 @@ impl Baseline {
         client: &providers::Client,
     ) -> Result<Self, String> {
         let scope = Self::scope(local, client)?;
-        let data = conn.query_row(
-            "SELECT marks FROM personal_bookmark_base WHERE singleton=1 AND scope=?1",
-            [scope.as_slice()],
-            |row| row.get::<_, Vec<u8>>(0),
-        ).optional().map_err(|_| STORAGE)?;
+        let data = conn
+            .query_row(
+                "SELECT marks FROM personal_bookmark_base WHERE singleton=1 AND scope=?1",
+                [scope.as_slice()],
+                |row| row.get::<_, Vec<u8>>(0),
+            )
+            .optional()
+            .map_err(|_| STORAGE)?;
         // An older device database may have synced before marks were tracked.
         // On that first upgrade, preserve both sides of any disagreement.
         let unknown = data.is_none() && local.status.last_synced_ms > 0;
@@ -57,10 +65,15 @@ impl Baseline {
         if bytes.len() > MAX_MARKS * 32 || bytes.len() % 32 != 0 {
             return Err(STORAGE.into());
         }
-        let marks = bytes.chunks_exact(32)
+        let marks = bytes
+            .chunks_exact(32)
             .map(|chunk| <Key>::try_from(chunk).map_err(|_| STORAGE))
             .collect::<Result<BTreeSet<_>, _>>()?;
-        Ok(Self { scope, marks, unknown })
+        Ok(Self {
+            scope,
+            marks,
+            unknown,
+        })
     }
 
     fn store(&self, conn: &Connection, conflicts: usize) -> Result<(), String> {
@@ -76,7 +89,8 @@ impl Baseline {
              VALUES(1,?1,?2,?3) ON CONFLICT(singleton) DO UPDATE SET
              scope=excluded.scope,marks=excluded.marks,conflicts=excluded.conflicts",
             params![self.scope.as_slice(), bytes, conflicts as u32],
-        ).map_err(|_| STORAGE)?;
+        )
+        .map_err(|_| STORAGE)?;
         Ok(())
     }
 
@@ -99,15 +113,25 @@ impl Baseline {
                 return Err(CONFLICT.into());
             }
         }
-        let removed: HashSet<_> = remote["tombstones"].as_array().into_iter().flatten()
-            .filter_map(|row| row["globalId"].as_str()).collect();
+        let removed: HashSet<_> = remote["tombstones"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|row| row["globalId"].as_str())
+            .collect();
         let old = remote["chapters"].as_array();
-        for (index, row) in combined.get_mut("chapters").and_then(Value::as_array_mut)
-            .into_iter().flatten().enumerate()
+        for (index, row) in combined
+            .get_mut("chapters")
+            .and_then(Value::as_array_mut)
+            .into_iter()
+            .flatten()
+            .enumerate()
         {
             let id = row["globalId"].as_str().ok_or(INVALID)?;
             let Some(&mine) = by_id.get(id) else { continue };
-            if removed.contains(id) || removed.contains(mine["bookGlobalId"].as_str().ok_or(INVALID)?) {
+            if removed.contains(id)
+                || removed.contains(mine["bookGlobalId"].as_str().ok_or(INVALID)?)
+            {
                 continue;
             }
             if row["bookGlobalId"] != mine["bookGlobalId"] || row["key"] != mine["key"] {
@@ -121,11 +145,15 @@ impl Baseline {
             if !(self.unknown || self.marks.contains(&identity)) {
                 continue;
             }
-            let Some(previous) = old.and_then(|rows| rows.get(index)) else { continue };
+            let Some(previous) = old.and_then(|rows| rows.get(index)) else {
+                continue;
+            };
             if previous["globalId"] != row["globalId"] {
                 return Err(CONFLICT.into());
             }
-            let Some(saved) = previous["bookmark"].as_bool() else { continue };
+            let Some(saved) = previous["bookmark"].as_bool() else {
+                continue;
+            };
             if saved != mine["bookmark"].as_bool().ok_or(INVALID)? {
                 conflicts += 1;
                 row["bookmark"] = Value::Bool(saved);
@@ -135,7 +163,11 @@ impl Baseline {
             }
         }
         self.marks = next;
-        Ok(Plan { base: self, incoming, conflicts })
+        Ok(Plan {
+            base: self,
+            incoming,
+            conflicts,
+        })
     }
 }
 
@@ -153,7 +185,6 @@ impl Plan {
         self.base.store(conn, self.conflicts)
     }
 }
-
 
 struct Review {
     lease: Lease,
@@ -175,7 +206,9 @@ impl Review {
             return Err(ACCOUNT.into());
         }
         let mut client = providers::Client::open(db, &local, &lease)?;
-        transaction(db, Deferred, |conn| guard(conn, &local, client.session(), &lease))?;
+        transaction(db, Deferred, |conn| {
+            guard(conn, &local, client.session(), &lease)
+        })?;
         // Never patch the legacy read-only recovery tables or create a missing manifest.
         let existing = client.fetch()?;
         let comparison = transaction(db, Deferred, |conn| {
@@ -187,7 +220,9 @@ impl Review {
             .chain_update(revision.to_be_bytes())
             .chain_update(Sha256::digest(approved_url.as_bytes()))
             .chain_update(existing.version.unwrap_or(-1).to_be_bytes())
-            .chain_update(Sha256::digest(serde_json::to_vec(&existing.document).map_err(|_| INVALID)?));
+            .chain_update(Sha256::digest(
+                serde_json::to_vec(&existing.document).map_err(|_| INVALID)?,
+            ));
         // Reuse a single label buffer even for a book with thousands of marks.
         let mut row_bytes = Vec::new();
         for row in &comparison.rows {
@@ -228,7 +263,11 @@ impl Review {
             }
         }
         let scope = Baseline::scope(&self.local, &self.client)?;
-        Ok(Baseline { scope, marks, unknown: false })
+        Ok(Baseline {
+            scope,
+            marks,
+            unknown: false,
+        })
     }
 
     fn apply_local(
@@ -240,26 +279,39 @@ impl Review {
         self.current(conn)?;
         // Preserve pending work unrelated to the selected flags. The ordinary
         // chapter trigger can mark this transaction dirty as it writes.
-        let dirty: bool = conn.query_row(
-            "SELECT dirty FROM personal_sync WHERE singleton=1", [], |row| row.get(0),
-        ).map_err(|_| STORAGE)?;
+        let dirty: bool = conn
+            .query_row(
+                "SELECT dirty FROM personal_sync WHERE singleton=1",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|_| STORAGE)?;
         for (&slot, &desired) in decisions {
             let item = &self.comparison.rows[slot];
-            if item.local != desired && conn.execute(
-                "UPDATE chapters SET bookmarked=?1
+            if item.local != desired
+                && conn
+                    .execute(
+                        "UPDATE chapters SET bookmarked=?1
                  WHERE book_id=?2 AND ordinal=?3 AND bookmarked=?4",
-                params![desired, item.book_id, item.ordinal, item.local],
-            ).map_err(|_| STORAGE)? != 1 {
+                        params![desired, item.book_id, item.ordinal, item.local],
+                    )
+                    .map_err(|_| STORAGE)?
+                    != 1
+            {
                 return Err(CHANGED.into());
             }
         }
         base.store(conn, self.comparison.rows.len() - decisions.len())?;
         self.lease.check()?;
-        if conn.execute(
-            "UPDATE personal_sync SET revision=revision+1,dirty=?1
+        if conn
+            .execute(
+                "UPDATE personal_sync SET revision=revision+1,dirty=?1
              WHERE singleton=1 AND revision=?2",
-            params![dirty, self.local.status.revision],
-        ).map_err(|_| STORAGE)? != 1 {
+                params![dirty, self.local.status.revision],
+            )
+            .map_err(|_| STORAGE)?
+            != 1
+        {
             return Err(CHANGED.into());
         }
         Ok(read(conn, None)?.status)
@@ -278,7 +330,14 @@ pub fn review_bookmarks(
     }
     let review = Review::fetch(db, revision, approved_url)?;
     let mut choices = Vec::with_capacity(PAGE);
-    for (slot, item) in review.comparison.rows.iter().enumerate().skip(start).take(PAGE) {
+    for (slot, item) in review
+        .comparison
+        .rows
+        .iter()
+        .enumerate()
+        .skip(start)
+        .take(PAGE)
+    {
         choices.push(PersonalBookmarkDifference {
             slot: slot as u32,
             book: item.book.to_string(),
@@ -354,6 +413,14 @@ pub fn resolve_bookmarks(
         review.lease.check()?;
         review.client.save(&payload, Some(previous), stamp)?;
     }
-    transaction(db, Immediate, |conn| review.apply_local(conn, &decisions, &base))
-        .map_err(|error| if wrote_remote { "personal.uncertain".into() } else { error })
+    transaction(db, Immediate, |conn| {
+        review.apply_local(conn, &decisions, &base)
+    })
+    .map_err(|error| {
+        if wrote_remote {
+            "personal.uncertain".into()
+        } else {
+            error
+        }
+    })
 }

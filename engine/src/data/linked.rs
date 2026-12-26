@@ -64,12 +64,14 @@ fn changes(
             args.push(&chapter.title);
             args.push(&chapter.uploaded_at_ms);
         }
-        let mut query = conn.prepare_cached(&format!(
-            "WITH incoming(position,url,title,stamp) AS (VALUES {values})
+        let mut query = conn
+            .prepare_cached(&format!(
+                "WITH incoming(position,url,title,stamp) AS (VALUES {values})
              SELECT i.position,l.ordinal,c.title<>i.title,l.uploaded_at_ms IS NOT i.stamp
              FROM incoming i JOIN linked_chapters l ON l.book_id=?1 AND l.chapter_url=i.url
              JOIN chapters c ON c.book_id=l.book_id AND c.ordinal=l.ordinal"
-        )).map_err(db_error)?;
+            ))
+            .map_err(db_error)?;
         let mut rows = query.query(args.as_slice()).map_err(db_error)?;
         while let Some(row) = rows.next().map_err(db_error)? {
             let position: i64 = row.get(0).map_err(db_error)?;
@@ -121,7 +123,8 @@ pub(super) fn append_chapters(
         let uploaded = chapter.uploaded_at_ms.filter(|date| *date > 0);
         if let Some(known) = known {
             if let Some(ms) = uploaded.filter(|_| known.date_changed) {
-                date.execute(params![ms, id, known.ordinal]).map_err(db_error)?;
+                date.execute(params![ms, id, known.ordinal])
+                    .map_err(db_error)?;
             }
             if refresh_titles && known.title_changed {
                 update
@@ -130,7 +133,18 @@ pub(super) fn append_chapters(
             }
         } else {
             insert
-                .execute(params![id, next, chapter.title, "", 0, 0, 0, 0, 0, None::<i64>])
+                .execute(params![
+                    id,
+                    next,
+                    chapter.title,
+                    "",
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    None::<i64>
+                ])
                 .map_err(db_error)?;
             link.execute(params![id, next, chapter.url, uploaded])
                 .map_err(db_error)?;
@@ -189,7 +203,8 @@ fn write_link(
                 "UPDATE books SET publication_status=coalesce(?,publication_status),
                     last_updated=unixepoch('subsec') WHERE id=?",
                 params![details.publication_status, id],
-            ).map_err(db_error)?;
+            )
+            .map_err(db_error)?;
         }
         tx.execute(
             "UPDATE linked_books SET synopsis=?1 WHERE book_id=?2 AND synopsis<>?1",
@@ -327,7 +342,9 @@ pub(super) fn linked_chapter_window(
         ))
         .map_err(db_error)?;
     let requested = serde_json::to_string(ordinals).map_err(|_| "collection.invalid")?;
-    let mut rows = statement.query(params![book_id, requested]).map_err(db_error)?;
+    let mut rows = statement
+        .query(params![book_id, requested])
+        .map_err(db_error)?;
     while let Some(row) = rows.next().map_err(db_error)? {
         window.ordinals.push(row.get(3).map_err(db_error)?);
         window.chapters.push(linked_chapter(row).map_err(db_error)?);
@@ -375,10 +392,10 @@ pub(super) fn read_link(txn: &Connection, id: u32) -> Result<Option<LinkedDetail
     if let Some(book) = result.as_mut() {
         let columns = chapter_columns(version);
         book.chapters = txn
-            .prepare(
-                &format!("SELECT {columns} FROM chapters c JOIN linked_chapters l USING(book_id,ordinal)
-                 WHERE book_id=? ORDER BY ordinal"),
-            )
+            .prepare(&format!(
+                "SELECT {columns} FROM chapters c JOIN linked_chapters l USING(book_id,ordinal)
+                 WHERE book_id=? ORDER BY ordinal"
+            ))
             .map_err(db_error)?
             .query_map([id], linked_chapter)
             .map_err(db_error)?

@@ -3,7 +3,10 @@
 use super::{WasmSourceSelection, sha256_hex};
 use std::{
     collections::VecDeque,
-    sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -11,13 +14,21 @@ const STALE: &str = "source.stale";
 const INVALID: &str = "source.invalid";
 const CANCELLED: &str = "source.cancelled";
 
-pub(super) fn operation(dir: &str, selection: &WasmSourceSelection, id: &str) -> Result<String, String> {
-    if !(1..=96).contains(&id.len()) || !id.bytes().all(|c| {
-        c.is_ascii_alphanumeric() || matches!(c, b'.' | b'-' | b'_')
-    }) {
+pub(super) fn operation(
+    dir: &str,
+    selection: &WasmSourceSelection,
+    id: &str,
+) -> Result<String, String> {
+    if !(1..=96).contains(&id.len())
+        || !id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'-' | b'_'))
+    {
         return Err(INVALID.into());
     }
-    Ok(sha256_hex(&serde_json::to_vec(&(dir, selection, id)).map_err(|_| INVALID)?))
+    Ok(sha256_hex(
+        &serde_json::to_vec(&(dir, selection, id)).map_err(|_| INVALID)?,
+    ))
 }
 
 struct Scope {
@@ -46,14 +57,19 @@ pub(in crate::data) struct Job(pub Arc<AtomicBool>);
 
 impl Job {
     pub fn start(
-        dir: &str, selection: &WasmSourceSelection, operation_id: &str,
+        dir: &str,
+        selection: &WasmSourceSelection,
+        operation_id: &str,
     ) -> Result<Self, String> {
         let key = operation(dir, selection, operation_id)?;
-        Self::register(key, Some(Scope {
-            profile: sha256_hex(dir.as_bytes()),
-            owner: sha256_hex(selection.source_id.as_bytes()),
-            extractor: None,
-        }))
+        Self::register(
+            key,
+            Some(Scope {
+                profile: sha256_hex(dir.as_bytes()),
+                owner: sha256_hex(selection.source_id.as_bytes()),
+                extractor: None,
+            }),
+        )
     }
 
     /// The caller has already derived an opaque key bound to its session.
@@ -63,7 +79,9 @@ impl Job {
 
     fn register(key: String, source: Option<Scope>) -> Result<Self, String> {
         let mut running = RUNNING.lock().map_err(|_| STALE)?;
-        running.cancelled.retain(|(_, at)| at.elapsed() < Duration::from_secs(30));
+        running
+            .cancelled
+            .retain(|(_, at)| at.elapsed() < Duration::from_secs(30));
         if running.cancelled.iter().any(|(id, _)| id == &key) {
             return Err(CANCELLED.into());
         }
@@ -74,7 +92,11 @@ impl Job {
             return Err("source.rate_limited".into());
         }
         let flag = Arc::new(AtomicBool::new(false));
-        running.jobs.push(Active { key, stop: Arc::clone(&flag), source });
+        running.jobs.push(Active {
+            key,
+            stop: Arc::clone(&flag),
+            source,
+        });
         Ok(Self(flag))
     }
 
@@ -99,8 +121,12 @@ impl Drop for Job {
 pub(super) fn using_extractor(stop: &Arc<AtomicBool>, id: &str) -> Result<(), String> {
     let digest = sha256_hex(id.as_bytes());
     let mut running = RUNNING.lock().map_err(|_| STALE)?;
-    let scope = running.jobs.iter_mut().find(|job| Arc::ptr_eq(stop, &job.stop))
-        .and_then(|job| job.source.as_mut()).ok_or(STALE)?;
+    let scope = running
+        .jobs
+        .iter_mut()
+        .find(|job| Arc::ptr_eq(stop, &job.stop))
+        .and_then(|job| job.source.as_mut())
+        .ok_or(STALE)?;
     if stop.load(Ordering::Acquire) {
         return Err(CANCELLED.into());
     }
@@ -122,7 +148,9 @@ pub(super) fn cancel_for(dir: &str, id: Option<&str>) {
     for job in &running.jobs {
         if let Some(scope) = &job.source
             && scope.profile == profile
-            && source.as_ref().is_none_or(|id| &scope.owner == id || scope.extractor.as_ref() == Some(id))
+            && source
+                .as_ref()
+                .is_none_or(|id| &scope.owner == id || scope.extractor.as_ref() == Some(id))
         {
             job.stop.store(true, Ordering::Release);
         }
@@ -130,7 +158,9 @@ pub(super) fn cancel_for(dir: &str, id: Option<&str>) {
 }
 
 pub(in crate::data) fn cancel(
-    dir: &str, selection: &WasmSourceSelection, operation_id: &str,
+    dir: &str,
+    selection: &WasmSourceSelection,
+    operation_id: &str,
 ) -> Result<(), String> {
     cancel_scoped(operation(dir, selection, operation_id)?)
 }
@@ -148,4 +178,3 @@ pub(in crate::data) fn cancel_scoped(key: String) -> Result<(), String> {
     }
     Ok(())
 }
-

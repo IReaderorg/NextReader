@@ -6,8 +6,9 @@ use super::{
 };
 use crate::domain::{
     community::{
-        CommunityGlossaryDraft, CommunityReviewApproval, CommunityReviewDraft, RemoteAchievementItem,
-        RemoteBookReviewItem, RemoteChapterReviewItem, RemoteGlossaryEntry, validation,
+        CommunityGlossaryDraft, CommunityReviewApproval, CommunityReviewDraft,
+        RemoteAchievementItem, RemoteBookReviewItem, RemoteChapterReviewItem, RemoteGlossaryEntry,
+        validation,
     },
     hex_digest, valid_position_revision,
 };
@@ -124,7 +125,9 @@ fn review_fields(input: &CommunityReviewDraft, chapter: bool) -> Result<(&str, &
 fn account_label(client: &Client<'_>) -> Result<String> {
     let session = client.session().ok_or(SIGNED_OUT)?;
     let email = validation::email(&session.email).ok().filter(|email| {
-        !email.chars().any(|c| matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+        !email
+            .chars()
+            .any(|c| matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
     });
     let label = email.unwrap_or(&session.user_id);
     if label == session.access_token || label == session.refresh_token {
@@ -146,7 +149,12 @@ fn publication<'db>(
     let stamp = client.vault.as_ref().and_then(|v| v.stamp).ok_or(STALE)?;
     // Bind the unmodified draft too, including casing and surrounding spaces.
     let scope = (
-        db, &destination, client.user()?, &account, input.chapter_name.is_some(), input,
+        db,
+        &destination,
+        client.user()?,
+        &account,
+        input.chapter_name.is_some(),
+        input,
     );
     let digest = Sha256::new()
         .chain_update(b"nextreader/public-review/v1\0")
@@ -165,7 +173,10 @@ fn publication<'db>(
     ))
 }
 
-pub fn review_publication(db: &str, input: CommunityReviewDraft) -> Result<CommunityReviewApproval> {
+pub fn review_publication(
+    db: &str,
+    input: CommunityReviewDraft,
+) -> Result<CommunityReviewApproval> {
     let chapter = input.chapter_name.is_some();
     review_fields(&input, chapter)?;
     let (role, _) = destination(chapter);
@@ -201,7 +212,8 @@ fn submit<T>(
         Client::signed(db, role)?
     };
     let user = client.user()?;
-    let mut data = json!({"user_id":user,"book_title":title,"rating":input.rating,"review_text":text});
+    let mut data =
+        json!({"user_id":user,"book_title":title,"rating":input.rating,"review_text":text});
     if chapter {
         data["chapter_name"] = json!(name)
     }
@@ -214,7 +226,9 @@ fn submit<T>(
         && (rows.len() != 1
             || field(row, "user_id") != Some(user)
             || int(row, "rating") != input.rating
-            || row["rating"].as_f64().is_some_and(|rating| rating != input.rating as f64)
+            || row["rating"]
+                .as_f64()
+                .is_some_and(|rating| rating != input.rating as f64)
             || field(row, "review_text") != Some(text))
     {
         return Err(INVALID.into());

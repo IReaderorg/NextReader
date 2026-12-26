@@ -8,7 +8,9 @@ use nextreader_source_host::protocol::ABI_VERSION;
 use nextreader_source_host::repository::{
     WASM_LIMIT, is_valid_source_id, manifest_origins, releases, verify_release_requirements,
 };
-use nextreader_source_host::runtime::{InstallationReview, SourceContext, WasmSourceHost, sha256_hex};
+use nextreader_source_host::runtime::{
+    InstallationReview, SourceContext, WasmSourceHost, sha256_hex,
+};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
@@ -16,9 +18,11 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::Arc;
 
-const CONTRACT: &str = "cannot read a compatible source manifest. Check the ABI, capabilities and --source ID";
+const CONTRACT: &str =
+    "cannot read a compatible source manifest. Check the ABI, capabilities and --source ID";
 const INDEX: &str = "invalid release index. Check the schema, channels, assets, ordered dependency IDs and --repo-url";
-const MISMATCH: &str = "release does not match the module identity, version, permissions, size or digest";
+const MISMATCH: &str =
+    "release does not match the module identity, version, permissions, size or digest";
 const REQUIREMENTS: &str = "release requirements differ from the selected guest. Match the ordered IDs, version ranges and SHA-256 pins in the release metadata";
 const UTILITIES: &str = "Prefer host.utilities v1 for JSON paths, XML, regex, encoding, dates, images, archives and playlists. Keep parsers and codecs out of the guest.";
 
@@ -67,14 +71,25 @@ pub(super) fn inspect(host: &WasmSourceHost, bytes: &[u8]) -> Result<Contract> {
             ("sorts", schema.sorts),
             ("variants", schema.variants),
             ("editions", schema.editions),
-        ].into_iter().map(|(name, rows)| {
-            (name, rows.into_iter().map(|row| row.key).collect())
-        }).collect()
+        ]
+        .into_iter()
+        .map(|(name, rows)| (name, rows.into_iter().map(|row| row.key).collect()))
+        .collect()
     });
-    let origins = manifest_origins(&review.manifest.base_urls).map_err(|_| "invalid public source origin")?;
+    let origins =
+        manifest_origins(&review.manifest.base_urls).map_err(|_| "invalid public source origin")?;
     Ok(Contract {
-        listings, ireader_ids, review, origins, features, settings, account_origins, account_contracts, discovery,
-        dependencies, bundled,
+        listings,
+        ireader_ids,
+        review,
+        origins,
+        features,
+        settings,
+        account_origins,
+        account_contracts,
+        discovery,
+        dependencies,
+        bundled,
     })
 }
 
@@ -95,7 +110,10 @@ fn catalog(path: &str, url: &str, options: &Options<'_>) -> Result<Index> {
         }
         _ => return Err("supply both --public-key KEY and --signature FILE"),
     };
-    Ok(Index { catalog: releases::parse(&raw, url).map_err(|_| INDEX)?, signed })
+    Ok(Index {
+        catalog: releases::parse(&raw, url).map_err(|_| INDEX)?,
+        signed,
+    })
 }
 
 fn release_summary(index: &Index, output: &mut Value) {
@@ -116,7 +134,13 @@ fn release_summary(index: &Index, output: &mut Value) {
     }
     output["releases"] = index.catalog.rows.len().into();
     output["channels"] = json!(channels);
-    output["supportedAbiRows"] = index.catalog.rows.iter().filter(|row| row.entry.abi == ABI_VERSION).count().into();
+    output["supportedAbiRows"] = index
+        .catalog
+        .rows
+        .iter()
+        .filter(|row| row.entry.abi == ABI_VERSION)
+        .count()
+        .into();
     output["signatureVerified"] = index.signed.is_some().into();
     if let Some((sequence, expiry)) = index.signed {
         output["sequence"] = sequence.into();
@@ -128,9 +152,17 @@ pub(super) fn run(command: &str, options: &Options<'_>) -> Result<()> {
     let input = options.single()?;
     let selected = options.get("--source");
     let index = match (options.get("--index"), options.get("--repo-url")) {
-        (None, None) if options.get("--public-key").is_none() && options.get("--signature").is_none() => None,
+        (None, None)
+            if options.get("--public-key").is_none() && options.get("--signature").is_none() =>
+        {
+            None
+        }
         (Some(path), Some(url)) => Some(catalog(path, url, options)?),
-        (None, Some(url)) if command == "validate" && selected.is_none() && input.to_ascii_lowercase().ends_with(".json") => {
+        (None, Some(url))
+            if command == "validate"
+                && selected.is_none()
+                && input.to_ascii_lowercase().ends_with(".json") =>
+        {
             if options.get("--target-host").is_some() {
                 return Err("--target-host requires a compiled module, not an index alone");
             }
@@ -139,20 +171,28 @@ pub(super) fn run(command: &str, options: &Options<'_>) -> Result<()> {
             println!("{out:#}");
             return Ok(());
         }
-        _ => return Err("supply both --index FILE and --repo-url HTTPS_URL for a module, or validate <index.json> --repo-url HTTPS_URL"),
+        _ => {
+            return Err(
+                "supply both --index FILE and --repo-url HTTPS_URL for a module, or validate <index.json> --repo-url HTTPS_URL",
+            );
+        }
     };
     let bytes = module(input)?;
     let digest = sha256_hex(&bytes);
     let host = super::replay::Sandbox::default().host;
     let closed = SourceContext::new(NetworkPolicy::strict(Vec::new()));
     let variants = if selected.is_none() {
-        host.inspect_variants(&bytes, &closed).map_err(|_| CONTRACT)?
+        host.inspect_variants(&bytes, &closed)
+            .map_err(|_| CONTRACT)?
     } else {
         Vec::new()
     };
     let mut contracts = Vec::new();
     if let Some(id) = selected {
-        contracts.push(inspect(&host.for_source(id).map_err(|_| CONTRACT)?, &bytes)?);
+        contracts.push(inspect(
+            &host.for_source(id).map_err(|_| CONTRACT)?,
+            &bytes,
+        )?);
     } else if variants.is_empty() {
         contracts.push(inspect(&host, &bytes)?);
     } else {
@@ -190,7 +230,8 @@ pub(super) fn run(command: &str, options: &Options<'_>) -> Result<()> {
             let manifest = &contract.review.manifest;
             let mut found = false;
             for row in index.catalog.rows.iter().filter(|row| {
-                row.entry.id == manifest.id && row.entry.version == manifest.version
+                row.entry.id == manifest.id
+                    && row.entry.version == manifest.version
                     && row.entry.sha256 == digest
             }) {
                 if row.size.is_some_and(|size| size as usize != bytes.len()) {
@@ -201,7 +242,9 @@ pub(super) fn run(command: &str, options: &Options<'_>) -> Result<()> {
                 }
                 verify_release_requirements(&host, &bytes, &row.entry, &row.requirements)
                     .map_err(|_| MISMATCH)?;
-                verified.push(json!({"id":row.entry.id, "channel":row.channel, "version":row.entry.version}));
+                verified.push(
+                    json!({"id":row.entry.id, "channel":row.channel, "version":row.entry.version}),
+                );
                 found = true;
             }
             if !found {
@@ -226,7 +269,9 @@ pub(super) fn run(command: &str, options: &Options<'_>) -> Result<()> {
     }
     println!("{out:#}");
     if !accepted {
-        return Err("target host lacks the selected ABI, package selection or a required capability. Review target.sources and retain a compatible previous build");
+        return Err(
+            "target host lacks the selected ABI, package selection or a required capability. Review target.sources and retain a compatible previous build",
+        );
     }
     Ok(())
 }
@@ -238,10 +283,22 @@ fn report(contract: &Contract) -> Value {
         result["listings"] = json!(listings);
     }
     if !contract.ireader_ids.is_empty() {
-        result["ireaderIds"] = json!(contract.ireader_ids.iter().map(i64::to_string).collect::<Vec<_>>());
+        result["ireaderIds"] = json!(
+            contract
+                .ireader_ids
+                .iter()
+                .map(i64::to_string)
+                .collect::<Vec<_>>()
+        );
     }
     if !contract.dependencies.is_empty() {
-        result["dependencies"] = json!(contract.dependencies.iter().map(|r| &r.id).collect::<Vec<_>>());
+        result["dependencies"] = json!(
+            contract
+                .dependencies
+                .iter()
+                .map(|r| &r.id)
+                .collect::<Vec<_>>()
+        );
         result["requirements"] = json!(contract.dependencies);
         result["dependencyAvailabilityChecked"] = false.into();
     }
@@ -263,7 +320,8 @@ fn report(contract: &Contract) -> Value {
 }
 
 fn write_package(output: &Path, bytes: &[u8]) -> Result<()> {
-    const ERROR: &str = "cannot create package. Choose a new path in a writable directory that supports hard links";
+    const ERROR: &str =
+        "cannot create package. Choose a new path in a writable directory that supports hard links";
     let parent = output.parent().ok_or(ERROR)?;
     let temporary = parent.join(format!(".nextreader-build-{}.tmp", std::process::id()));
     if temporary == output {
@@ -281,7 +339,9 @@ fn write_package(output: &Path, bytes: &[u8]) -> Result<()> {
 fn label(value: &str) -> String {
     let mut safe = String::new();
     for c in value.chars().take(256) {
-        if c.is_control() || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}') {
+        if c.is_control()
+            || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        {
             safe.push(' ');
         } else {
             if c.is_ascii_punctuation() {
@@ -297,14 +357,19 @@ fn features(caps: &[Capability]) -> String {
     if caps.is_empty() {
         return "None".to_owned();
     }
-    caps.iter().map(|cap| {
-        let required = if cap.required { " required" } else { "" };
-        format!("'{}' v{}{required}", cap.id, cap.version)
-    }).collect::<Vec<_>>().join(", ")
+    caps.iter()
+        .map(|cap| {
+            let required = if cap.required { " required" } else { "" };
+            format!("'{}' v{}{required}", cap.id, cap.version)
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn docs(contracts: &[Contract], digest: &str, size: usize) {
-    println!("# Source package\n\nABI {ABI_VERSION} · {size} of {WASM_LIMIT} bytes\n\nSHA-256 {digest}\n");
+    println!(
+        "# Source package\n\nABI {ABI_VERSION} · {size} of {WASM_LIMIT} bytes\n\nSHA-256 {digest}\n"
+    );
     for contract in contracts {
         let m = &contract.review.manifest;
         println!("## {}\n", label(&m.name));
@@ -320,28 +385,50 @@ fn docs(contracts: &[Contract], digest: &str, size: usize) {
                 Some(max) => format!("v{} through v{max} inclusive", required.min_version),
                 None => format!("v{} or later", required.min_version),
             };
-            let pin = required.sha256.as_deref()
-                .map(|digest| format!(" · SHA-256 `{digest}`")).unwrap_or_default();
+            let pin = required
+                .sha256
+                .as_deref()
+                .map(|digest| format!(" · SHA-256 `{digest}`"))
+                .unwrap_or_default();
             println!("- Requires package `{}` {range}{pin}", required.id);
         }
         if !contract.account_origins.is_empty() {
-            println!("- Device account origins {}", contract.account_origins.len());
+            println!(
+                "- Device account origins {}",
+                contract.account_origins.len()
+            );
         }
         if let Some(groups) = &contract.discovery {
             for (name, keys) in groups {
-                let values = keys.iter().map(|key| format!(" `{key}`")).collect::<String>();
+                let values = keys
+                    .iter()
+                    .map(|key| format!(" `{key}`"))
+                    .collect::<String>();
                 println!("- Discovery {name} ({}){values}", keys.len());
             }
         }
-        println!("- Enabled capabilities {}", features(&contract.features.enabled));
-        println!("- Skipped optional capabilities {}", features(&contract.features.skipped));
+        println!(
+            "- Enabled capabilities {}",
+            features(&contract.features.enabled)
+        );
+        println!(
+            "- Skipped optional capabilities {}",
+            features(&contract.features.skipped)
+        );
         for origin in &contract.origins {
             println!("- Declared origin {}", label(origin));
         }
         println!();
     }
-    println!("## Authoring\n\n{UTILITIES}\n\nDeclared origins still require explicit user approval.");
-    if contracts.iter().any(|contract| !contract.dependencies.is_empty()) {
-        println!("\nThis offline review lists declared requirements. It leaves availability, installation and permissions unchecked.");
+    println!(
+        "## Authoring\n\n{UTILITIES}\n\nDeclared origins still require explicit user approval."
+    );
+    if contracts
+        .iter()
+        .any(|contract| !contract.dependencies.is_empty())
+    {
+        println!(
+            "\nThis offline review lists declared requirements. It leaves availability, installation and permissions unchecked."
+        );
     }
 }

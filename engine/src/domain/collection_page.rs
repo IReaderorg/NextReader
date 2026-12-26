@@ -140,15 +140,18 @@ impl ChapterQuery {
     }
 
     fn needs_duplicates(&self) -> bool {
-        self.filters.iter().any(|f| f.filter == ChapterFilter::Duplicate)
+        self.filters
+            .iter()
+            .any(|f| f.filter == ChapterFilter::Duplicate)
     }
 
     fn needs_title(&self, term: &str) -> bool {
         !term.is_empty()
             || self.order == ChapterOrder::Title
-            || self.filters.iter().any(|f| {
-                matches!(f.filter, ChapterFilter::Locked | ChapterFilter::Duplicate)
-            })
+            || self
+                .filters
+                .iter()
+                .any(|f| matches!(f.filter, ChapterFilter::Locked | ChapterFilter::Duplicate))
     }
 
     fn matches(
@@ -199,7 +202,11 @@ impl ChapterQuery {
         let mut keyed: Vec<_> = rows
             .into_iter()
             .map(|row| {
-                let key = if needs_title { normalized(&row.title) } else { String::new() };
+                let key = if needs_title {
+                    normalized(&row.title)
+                } else {
+                    String::new()
+                };
                 (key, row)
             })
             .collect();

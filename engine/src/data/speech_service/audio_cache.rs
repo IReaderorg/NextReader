@@ -7,7 +7,8 @@ use super::{
 use crate::data::ownership;
 use crate::domain::hex_digest;
 use crate::domain::speech_service::{
-    MAX_PASSAGE_UTF16, SpeechCacheCoverage, SpeechCacheInventory, SpeechDownloadReview, passage_ends,
+    MAX_PASSAGE_UTF16, SpeechCacheCoverage, SpeechCacheInventory, SpeechDownloadReview,
+    passage_ends,
 };
 use crate::domain::waveform;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -156,7 +157,11 @@ fn voice_key(server: &SpeechServer) -> Result<Sha256, String> {
 }
 
 fn clip_key(voice: &Sha256, passage: &str) -> [u8; 32] {
-    voice.clone().chain_update(passage.as_bytes()).finalize().into()
+    voice
+        .clone()
+        .chain_update(passage.as_bytes())
+        .finalize()
+        .into()
 }
 
 fn clip_name(key: &[u8; 32]) -> String {
@@ -181,7 +186,9 @@ fn file_stamp(file: &File) -> Result<FileStamp, String> {
 
 fn valid_review(revision: &str) -> bool {
     revision.len() == 64
-        && revision.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+        && revision
+            .bytes()
+            .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
 }
 
 struct Inventory {
@@ -316,7 +323,11 @@ fn clear_reviewed(db: &str, revision: &str, age: Option<Duration>) -> Result<(),
     let dir = location(db)?;
     let current = inventory(&dir, *generation).map_err(|error| {
         // An over-budget inventory could not have been reviewed.
-        if error == TOO_LARGE { STALE.into() } else { error }
+        if error == TOO_LARGE {
+            STALE.into()
+        } else {
+            error
+        }
     })?;
     if location(db)? != dir {
         return Err(STALE.into());
@@ -364,13 +375,15 @@ fn chapter_plan(
     let voice = voice_key(&super::validate(server)?)?;
     let mut keys = BTreeMap::new();
     for pair in plan.chunks_exact(2) {
-        let phrase = String::from_utf16(&text[pair[0] as usize..pair[1] as usize])
-            .map_err(|_| REJECTED)?;
+        let phrase =
+            String::from_utf16(&text[pair[0] as usize..pair[1] as usize]).map_err(|_| REJECTED)?;
         validate_passage(&phrase)?;
-        let clip = keys.entry(clip_key(&voice, &phrase)).or_insert(PlannedClip {
-            first: [pair[0], pair[1]],
-            uses: 0,
-        });
+        let clip = keys
+            .entry(clip_key(&voice, &phrase))
+            .or_insert(PlannedClip {
+                first: [pair[0], pair[1]],
+                uses: 0,
+            });
         clip.uses += 1;
     }
     Ok(ChapterPlan {
@@ -399,10 +412,11 @@ fn inspect_clip<'a>(
         return Ok(None);
     }
     let header = &mut buffer[..(size as usize).min(waveform::MAX_HEADER)];
-    file.read_exact(header).map_err(|error| match error.kind() {
-        ErrorKind::UnexpectedEof => STALE,
-        _ => STORAGE,
-    })?;
+    file.read_exact(header)
+        .map_err(|error| match error.kind() {
+            ErrorKind::UnexpectedEof => STALE,
+            _ => STORAGE,
+        })?;
     // Damaged clips are misses. Explicit download already owns repair.
     if waveform::validate(header, size as u32).is_err() {
         return Ok(None);
@@ -475,7 +489,11 @@ pub fn cache_reviewed_plan(
     if let Some(expected) = expected {
         let approved = &expected[..MASK_BYTES];
         if plan.seal(approved) != expected
-            || plan.mask.iter().zip(approved).any(|(&now, &old)| now & !old != 0)
+            || plan
+                .mask
+                .iter()
+                .zip(approved)
+                .any(|(&now, &old)| now & !old != 0)
         {
             return Err(STALE.into());
         }

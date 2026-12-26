@@ -107,7 +107,9 @@ pub(super) fn dispatch(
             string(params, "approvedUrl")?,
         )?),
         "personal_sync_recover_selected" => {
-            if !params.get("slots").and_then(Value::as_array)
+            if !params
+                .get("slots")
+                .and_then(Value::as_array)
                 .is_some_and(|rows| (1..=2000).contains(&rows.len()))
             {
                 return Err("personal.invalid".into());
@@ -128,7 +130,11 @@ pub(super) fn dispatch(
         )?),
         "personal_sync_resolve_bookmarks" => {
             for key in ["keep", "remove"] {
-                if !params.get(key).and_then(Value::as_array).is_some_and(|rows| rows.len() <= 100) {
+                if !params
+                    .get(key)
+                    .and_then(Value::as_array)
+                    .is_some_and(|rows| rows.len() <= 100)
+                {
                     return Err("personal.invalid".into());
                 }
             }

@@ -98,7 +98,10 @@ fn write_bookmarks(
         order: ChapterOrder::Source,
         descending: false,
         search: (!term.trim().is_empty()).then(|| term.to_owned()),
-        filters: vec![ChapterConstraint { filter: ChapterFilter::Bookmarked, include: true }],
+        filters: vec![ChapterConstraint {
+            filter: ChapterFilter::Bookmarked,
+            include: true,
+        }],
         offset: 0,
         limit: MAX_PAGE as u32,
     };
@@ -163,9 +166,16 @@ fn write_marks(
     loop {
         let mut rows = statement
             .query(params![
-                book_id, index, filter.color, filter.notes_only,
-                cursor.0, cursor.1, cursor.2,
-                MAX_QUOTE_BYTES as u32, MAX_NOTE_BYTES as u32, MAX_PAGE as u32,
+                book_id,
+                index,
+                filter.color,
+                filter.notes_only,
+                cursor.0,
+                cursor.1,
+                cursor.2,
+                MAX_QUOTE_BYTES as u32,
+                MAX_NOTE_BYTES as u32,
+                MAX_PAGE as u32,
             ])
             .map_err(storage)?;
         let mut page = 0;
@@ -174,7 +184,11 @@ fn write_marks(
             if ordinal >= chapters {
                 return Err(MISSING.into());
             }
-            scanned = if cursor.0 == i64::from(ordinal) { scanned + 1 } else { 1 };
+            scanned = if cursor.0 == i64::from(ordinal) {
+                scanned + 1
+            } else {
+                1
+            };
             if scanned > MAX_ANNOTATIONS {
                 return Err(LIMIT.into());
             }

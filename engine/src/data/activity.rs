@@ -1,9 +1,9 @@
 use super::sqlite::{SqliteLibrary, db_error, set_flags};
 use crate::domain::activity::{Activity, ActivityQuery, ActivityRepository, ActivityScope};
+use crate::domain::activity::{ActivityClearPreview, ReviewedUpdate};
 use rusqlite::{
     Connection, OptionalExtension, TransactionBehavior, params, params_from_iter, types::Value,
 };
-use crate::domain::activity::{ActivityClearPreview, ReviewedUpdate};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 
@@ -82,10 +82,13 @@ fn query_filtered(
     // Without a search, grouped history streams just the indexed keys. Fetch
     // details for the chosen page while that same SQLite snapshot is active.
     let mut visit = if group_by_novel && needle.is_none() {
-        Some(conn.prepare_cached(
-            "SELECT book_id,ordinal,title,visited_at,available,was_read
+        Some(
+            conn.prepare_cached(
+                "SELECT book_id,ordinal,title,visited_at,available,was_read
              FROM chapters WHERE book_id=?1 AND ordinal=?2",
-        ).map_err(db_error)?)
+            )
+            .map_err(db_error)?,
+        )
     } else {
         None
     };
@@ -99,11 +102,16 @@ fn query_filtered(
     let mut items = Vec::with_capacity(target.min(64));
     while let Some(row) = rows.next().map_err(db_error)? {
         let book_id: u32 = row.get(0).map_err(db_error)?;
-        if group_by_novel && seen_books.contains(&book_id) { continue; }
+        if group_by_novel && seen_books.contains(&book_id) {
+            continue;
+        }
         if let Some(q) = needle {
             let mut contains = |column: usize| -> Result<bool, String> {
-                let text = row.get_ref(column).map_err(db_error)?
-                    .as_str().map_err(|_| "collection.invalid")?;
+                let text = row
+                    .get_ref(column)
+                    .map_err(db_error)?
+                    .as_str()
+                    .map_err(|_| "collection.invalid")?;
                 // Reuse a bounded buffer for the common ASCII case. Keep
                 // Rust's full string lowercase rules for Unicode titles.
                 if text.len() <= 4096 && text.is_ascii() {
@@ -122,20 +130,28 @@ fn query_filtered(
                 *hit
             } else {
                 let hit = contains(6)?;
-                if matches.len() < 4096 { matches.insert(book_id, hit); }
+                if matches.len() < 4096 {
+                    matches.insert(book_id, hit);
+                }
                 hit
             };
-            if !book_matches && !contains(2)? { continue; }
+            if !book_matches && !contains(2)? {
+                continue;
+            }
         }
         // Group only after a chapter or book matches the search.
-        if group_by_novel { seen_books.insert(book_id); }
+        if group_by_novel {
+            seen_books.insert(book_id);
+        }
         if skipped < offset {
             skipped += 1;
             continue;
         }
         items.push(if let Some(visit) = &mut visit {
             let ordinal: u32 = row.get(1).map_err(db_error)?;
-            visit.query_row([book_id, ordinal], map_activity).map_err(db_error)?
+            visit
+                .query_row([book_id, ordinal], map_activity)
+                .map_err(db_error)?
         } else {
             map_activity(row).map_err(db_error)?
         });
@@ -214,35 +230,49 @@ impl SqliteLibrary {
         let tx = library.connection().transaction().map_err(db_error)?;
         let mut events = read_activity(
             &tx,
-            &ActivityQuery { limit: query.limit + 1, ..query },
+            &ActivityQuery {
+                limit: query.limit + 1,
+                ..query
+            },
         )?;
         let has_next_page = events.len() > limit;
         events.truncate(limit);
         let mut seen = HashSet::with_capacity(events.len());
-        let ids: Vec<_> = events.iter().map(|event| event.book_id)
-            .filter(|&id| seen.insert(id)).collect();
+        let ids: Vec<_> = events
+            .iter()
+            .map(|event| event.book_id)
+            .filter(|&id| seen.insert(id))
+            .collect();
         let books = super::shelf_query::hydrate(&tx, &ids, Some(db))?;
         let updates = if query.history {
             Vec::new()
         } else {
-            let keys: Vec<_> = events.iter().map(|event| (event.book_id, event.index)).collect();
+            let keys: Vec<_> = events
+                .iter()
+                .map(|event| (event.book_id, event.index))
+                .collect();
             reviewed_updates(&tx, &keys)?
         };
         tx.commit().map_err(db_error)?;
-        Ok(crate::domain::activity::ActivityWindow { events, books, has_next_page, updates })
+        Ok(crate::domain::activity::ActivityWindow {
+            events,
+            books,
+            has_next_page,
+            updates,
+        })
     }
 }
 
 /// One bounded lookup per group, independent of how many books it spans.
 /// Tokens bind each displayed update to the edition and both flags. The
 /// chapter body and source locator stay inside the engine.
-fn reviewed_updates(
-    conn: &Connection, keys: &[(u32, u32)],
-) -> Result<Vec<ReviewedUpdate>, String> {
+fn reviewed_updates(conn: &Connection, keys: &[(u32, u32)]) -> Result<Vec<ReviewedUpdate>, String> {
     let after = updates_after(conn)?;
     let mut result = HashMap::with_capacity(keys.len());
     for window in keys.chunks(250) {
-        let pairs = std::iter::repeat_n("(?,?)", window.len()).collect::<Vec<_>>().join(",");
+        let pairs = std::iter::repeat_n("(?,?)", window.len())
+            .collect::<Vec<_>>()
+            .join(",");
         let sql = format!(
             "WITH selected(book_id,ordinal) AS (VALUES {pairs})
              SELECT c.book_id,c.ordinal,b.digest,b.link_revision,c.title,c.added_at,
@@ -252,9 +282,11 @@ fn reviewed_updates(
              WHERE {UNDISMISSED_UPDATE}"
         );
         let mut statement = conn.prepare_cached(&sql).map_err(db_error)?;
-        let mut rows = statement.query(params_from_iter(
-            window.iter().flat_map(|&(id, index)| [id, index]),
-        )).map_err(db_error)?;
+        let mut rows = statement
+            .query(params_from_iter(
+                window.iter().flat_map(|&(id, index)| [id, index]),
+            ))
+            .map_err(db_error)?;
         while let Some(row) = rows.next().map_err(db_error)? {
             let book_id: u32 = row.get(0).map_err(db_error)?;
             let index: u32 = row.get(1).map_err(db_error)?;
@@ -264,7 +296,9 @@ fn reviewed_updates(
             let time: f64 = row.get(5).map_err(db_error)?;
             let read: bool = row.get(6).map_err(db_error)?;
             let bookmarked: bool = row.get(7).map_err(db_error)?;
-            if !time.is_finite() || time <= after { return Err("updates.stale".into()); }
+            if !time.is_finite() || time <= after {
+                return Err("updates.stale".into());
+            }
             let mut stamp = Sha256::new();
             stamp.update(b"updates.v1");
             stamp.update(book_id.to_le_bytes());
@@ -274,17 +308,28 @@ fn reviewed_updates(
             stamp.update(time.to_le_bytes());
             stamp.update([u8::from(read), u8::from(bookmarked)]);
             stamp.update(title.as_bytes());
-            result.insert((book_id, index), ReviewedUpdate {
-                book_id, index, revision: crate::domain::hex_digest(&stamp.finalize()), bookmarked,
-            });
+            result.insert(
+                (book_id, index),
+                ReviewedUpdate {
+                    book_id,
+                    index,
+                    revision: crate::domain::hex_digest(&stamp.finalize()),
+                    bookmarked,
+                },
+            );
         }
     }
-    keys.iter().map(|key| result.remove(key).ok_or_else(|| "updates.stale".into())).collect()
+    keys.iter()
+        .map(|key| result.remove(key).ok_or_else(|| "updates.stale".into()))
+        .collect()
 }
 
 impl SqliteLibrary {
     pub(crate) fn change_reviewed_updates(
-        &mut self, entries: &[ReviewedUpdate], read: Option<bool>, bookmarked: Option<bool>,
+        &mut self,
+        entries: &[ReviewedUpdate],
+        read: Option<bool>,
+        bookmarked: Option<bool>,
     ) -> Result<(), String> {
         if read.is_some() == bookmarked.is_some() {
             return Err("collection.invalid".into());
@@ -337,7 +382,9 @@ impl SqliteLibrary {
             }
             keys.push(key);
         }
-        let tx = self.connection().transaction_with_behavior(TransactionBehavior::Immediate)
+        let tx = self
+            .connection()
+            .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
         if reviewed_updates(&tx, &keys)?.as_slice() != entries {
             return Err("updates.stale".into());
@@ -351,8 +398,7 @@ fn read_activity(conn: &Connection, query: &ActivityQuery) -> Result<Vec<Activit
     let needle = normalized_search(query.search.as_deref());
     let group_by_novel = query.group_by_novel.unwrap_or(false);
     if query.history {
-        if needle.is_none() && !group_by_novel && query.since.is_none() && query.until.is_none()
-        {
+        if needle.is_none() && !group_by_novel && query.since.is_none() && query.until.is_none() {
             return match query.scope {
                 ActivityScope::All => {
                     let sql = "SELECT book_id,ordinal,title,visited_at,available,was_read FROM chapters
@@ -433,9 +479,8 @@ fn read_activity(conn: &Connection, query: &ActivityQuery) -> Result<Vec<Activit
         )
     } else {
         let after = updates_after(conn)?;
-        let mut sql = String::from(
-            "SELECT c.book_id,c.ordinal,c.title,c.added_at,c.available,c.was_read",
-        );
+        let mut sql =
+            String::from("SELECT c.book_id,c.ordinal,c.title,c.added_at,c.available,c.was_read");
         if needle.is_some() {
             sql.push_str(",b.title FROM chapters c JOIN books b ON b.id=c.book_id");
         } else {
@@ -480,19 +525,24 @@ fn read_activity(conn: &Connection, query: &ActivityQuery) -> Result<Vec<Activit
 
 /// Stream the keys and timestamps in feed order. A count or a latest time
 /// alone cannot identify edits to older rows during the confirmation dialog.
-fn activity_clear_scope(
-    conn: &Connection,
-    history: bool,
-) -> Result<ActivityClearPreview, String> {
+fn activity_clear_scope(conn: &Connection, history: bool) -> Result<ActivityClearPreview, String> {
     let (after, sql) = if history {
-        (0.0, String::from("SELECT book_id,ordinal,visited_at FROM chapters
-               WHERE visited_at>?1 ORDER BY visited_at DESC,book_id DESC,ordinal DESC"))
+        (
+            0.0,
+            String::from(
+                "SELECT book_id,ordinal,visited_at FROM chapters
+               WHERE visited_at>?1 ORDER BY visited_at DESC,book_id DESC,ordinal DESC",
+            ),
+        )
     } else {
-        (updates_after(conn)?, format!(
-            "SELECT c.book_id,c.ordinal,c.added_at FROM chapters c
+        (
+            updates_after(conn)?,
+            format!(
+                "SELECT c.book_id,c.ordinal,c.added_at FROM chapters c
              WHERE c.added_at>0 AND c.added_at>?1 AND {UNDISMISSED_UPDATE}
              ORDER BY c.added_at DESC,c.book_id DESC,c.ordinal DESC"
-        ))
+            ),
+        )
     };
     let mut statement = conn.prepare(&sql).map_err(db_error)?;
     let mut rows = statement.query([after]).map_err(db_error)?;
@@ -513,7 +563,11 @@ fn activity_clear_scope(
         hash.update(time.to_bits().to_le_bytes());
         count = count.checked_add(1).ok_or("collection.invalid")?;
     }
-    Ok(ActivityClearPreview { history, count, revision: crate::domain::hex_digest(&hash.finalize()) })
+    Ok(ActivityClearPreview {
+        history,
+        count,
+        revision: crate::domain::hex_digest(&hash.finalize()),
+    })
 }
 
 impl SqliteLibrary {
@@ -534,7 +588,8 @@ impl SqliteLibrary {
         if approved.count == 0 || approved.revision.len() != 64 {
             return Err("collection.invalid".into());
         }
-        let tx = self.connection()
+        let tx = self
+            .connection()
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
         if activity_clear_scope(&tx, approved.history)? != *approved {
@@ -560,8 +615,7 @@ fn clear_update_feed(conn: &Connection) -> Result<(), String> {
             |row| row.get(0),
         )
         .map_err(db_error)?;
-    let encoded =
-        serde_json::to_string(&cutoff).map_err(|_| "collection.invalid".to_string())?;
+    let encoded = serde_json::to_string(&cutoff).map_err(|_| "collection.invalid".to_string())?;
     conn.execute(
         "INSERT INTO app_kv(key,value_type,value_json,updated_at)
          VALUES(?1,'double',?2,unixepoch('subsec'))
@@ -581,7 +635,8 @@ fn clear_visits(conn: &Connection, id: Option<u32>) -> Result<(), String> {
     conn.execute(
         "UPDATE chapters SET visited_at=0 WHERE visited_at>0 AND (?1 IS NULL OR book_id=?1)",
         [id],
-    ).map_err(db_error)?;
+    )
+    .map_err(db_error)?;
     Ok(())
 }
 

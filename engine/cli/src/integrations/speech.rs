@@ -95,13 +95,19 @@ pub(crate) struct SynthesizeArgs {
 
 pub(crate) fn run(ctx: &Context, command: SpeechCommand) -> CliResult<Value> {
     let profiles = || -> CliResult<SpeechProfiles> {
-        Ok(serde_json::from_value(
-            ctx.rpc("speech_profiles_load", json!({"inspectStored":ctx.dry_run}))?,
-        )?)
+        Ok(serde_json::from_value(ctx.rpc(
+            "speech_profiles_load",
+            json!({"inspectStored":ctx.dry_run}),
+        )?)?)
     };
     match command {
         SpeechCommand::Cache(command) => cache(ctx, command),
-        SpeechCommand::Find { input, query_stdin, from_utf16, limit } => {
+        SpeechCommand::Find {
+            input,
+            query_stdin,
+            from_utf16,
+            limit,
+        } => {
             if !query_stdin {
                 return Err(CliError::new("invalid_input"));
             }
@@ -137,7 +143,10 @@ pub(crate) fn run(ctx: &Context, command: SpeechCommand) -> CliResult<Value> {
 fn cache(ctx: &Context, command: CacheCommand) -> CliResult<Value> {
     let (scope, clear, revision_stdin) = match command {
         CacheCommand::Inventory(scope) => (scope, false, false),
-        CacheCommand::Clear { scope, revision_stdin } => {
+        CacheCommand::Clear {
+            scope,
+            revision_stdin,
+        } => {
             ctx.confirm()?;
             (scope, !ctx.dry_run, revision_stdin)
         }

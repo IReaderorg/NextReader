@@ -201,7 +201,6 @@ pub(super) fn decode_with_dependencies(
         "tts" => item.speech = Some(speech(raw.config)?),
         "translation" => item.translation = Some(translation(raw.config)?),
         kind => tools::validate(kind, raw.config)?,
-
     }
     Ok((item, raw.dependencies))
 }

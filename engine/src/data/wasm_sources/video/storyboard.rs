@@ -9,7 +9,10 @@ use nextreader_source_host::{
     content::{Segment, Track},
     storyboard::{Sheet, for_track},
 };
-use reqwest::{StatusCode, header::{ACCEPT, ACCEPT_ENCODING, CONTENT_ENCODING, CONTENT_TYPE}};
+use reqwest::{
+    StatusCode,
+    header::{ACCEPT, ACCEPT_ENCODING, CONTENT_ENCODING, CONTENT_TYPE},
+};
 use std::{io::Read, sync::Mutex, time::Duration};
 
 const NETWORK: &str = "video.network";
@@ -24,7 +27,10 @@ pub(super) struct Storyboard {
 
 pub(super) fn select(segment: &Segment, track: &Track) -> Option<Storyboard> {
     let sheet = for_track(segment, track)?;
-    Some(Storyboard { sheet, cache: Mutex::new(None) })
+    Some(Storyboard {
+        sheet,
+        cache: Mutex::new(None),
+    })
 }
 
 struct Atlas {
@@ -39,7 +45,8 @@ fn image_error(error: ImageFailure) -> String {
         ImageFailure::Input | ImageFailure::Limit => LIMIT,
         ImageFailure::Invalid => INVALID,
         ImageFailure::Unavailable => "video.unavailable",
-    }.into()
+    }
+    .into()
 }
 
 impl Atlas {
@@ -51,8 +58,11 @@ impl Atlas {
             let w = image.width() / sheet.columns;
             let h = image.height() / sheet.rows;
             let pixels = f64::from(image.width()) * f64::from(image.height());
-            let scale = (f64::from(MAX_PIXELS) / pixels).sqrt()
-                .min(240.0 / f64::from(w)).min(135.0 / f64::from(h)).min(1.0);
+            let scale = (f64::from(MAX_PIXELS) / pixels)
+                .sqrt()
+                .min(240.0 / f64::from(w))
+                .min(135.0 / f64::from(h))
+                .min(1.0);
             let width = ((f64::from(w) * scale) as u32).max(1);
             let height = ((f64::from(h) * scale) as u32).max(1);
             let wide = width * sheet.columns;
@@ -65,13 +75,21 @@ impl Atlas {
             } else {
                 image.thumbnail_exact(wide, high)
             };
-            Ok(Self { pixels: reduced.into_rgba8(), width, height, last: None })
-        }).map_err(image_error)
+            Ok(Self {
+                pixels: reduced.into_rgba8(),
+                width,
+                height,
+                last: None,
+            })
+        })
+        .map_err(image_error)
     }
 
     fn frame(&mut self, sheet: &Sheet, position_ms: u32) -> Result<Vec<u8>, String> {
         let frame = (position_ms / sheet.interval_ms).min(sheet.frames - 1);
-        if let Some((number, bytes)) = &self.last && *number == frame {
+        if let Some((number, bytes)) = &self.last
+            && *number == frame
+        {
             return Ok(bytes.clone());
         }
         let x = (frame % sheet.columns) * self.width;
@@ -86,7 +104,9 @@ impl Atlas {
 impl VideoAsset {
     fn preview_source(&self) -> Result<&Storyboard, String> {
         let board = self.storyboard.as_ref().ok_or(UNSUPPORTED)?;
-        if self.quality.live || self.quality.audio_only || self.quality.deferred
+        if self.quality.live
+            || self.quality.audio_only
+            || self.quality.deferred
             || (board.sheet.frames > 1 && !self.quality.seekable)
         {
             return Err(DENIED.into());
@@ -99,7 +119,11 @@ impl VideoAsset {
 
     pub(crate) fn preview_interval_ms(&self) -> Option<u32> {
         let sheet = &self.preview_source().ok()?.sheet;
-        Some(if sheet.frames == 1 { u32::MAX } else { sheet.interval_ms })
+        Some(if sheet.frames == 1 {
+            u32::MAX
+        } else {
+            sheet.interval_ms
+        })
     }
 
     pub(crate) fn preview(&self, position_ms: u32) -> Result<Vec<u8>, String> {
@@ -108,8 +132,10 @@ impl VideoAsset {
         let mut slot = board.cache.try_lock().map_err(|_| "video.busy")?;
         // A failed fetch is terminal for this selection. Dragging a slider
         // across a missing or invalid sheet cannot repeatedly hit a provider.
-        let atlas = slot.get_or_insert_with(|| self.load_atlas(&board.sheet))
-            .as_mut().map_err(|error| error.clone())?;
+        let atlas = slot
+            .get_or_insert_with(|| self.load_atlas(&board.sheet))
+            .as_mut()
+            .map_err(|error| error.clone())?;
         let bytes = atlas.frame(&board.sheet, position_ms)?;
         self.check()?;
         self.preview_source()?;
@@ -121,24 +147,38 @@ impl VideoAsset {
         if selected.origin() != sheet.url.origin() {
             return Err(DENIED.into());
         }
-        self.policy().validate_cached_response(sheet.url.as_str(), "").map_err(|_| DENIED)?;
-        let response = stream::client()?.get(sheet.url.clone())
+        self.policy()
+            .validate_cached_response(sheet.url.as_str(), "")
+            .map_err(|_| DENIED)?;
+        let response = stream::client()?
+            .get(sheet.url.clone())
             .header(ACCEPT, "image/jpeg, image/png")
             .header(ACCEPT_ENCODING, "identity")
-            .timeout(Duration::from_secs(8)).send().map_err(|_| NETWORK)?;
+            .timeout(Duration::from_secs(8))
+            .send()
+            .map_err(|_| NETWORK)?;
         match response.status() {
             StatusCode::OK => (),
-            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN | StatusCode::GONE =>
-                return Err(EXPIRED.into()),
+            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN | StatusCode::GONE => {
+                return Err(EXPIRED.into());
+            }
             status if status.is_redirection() => return Err(DENIED.into()),
             _ => return Err(NETWORK.into()),
         }
         let headers = response.headers();
-        let mime = headers.get(CONTENT_TYPE).and_then(|v| v.to_str().ok())
-            .and_then(|s| s.split(';').next()).ok_or(INVALID)?.trim().to_ascii_lowercase();
+        let mime = headers
+            .get(CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.split(';').next())
+            .ok_or(INVALID)?
+            .trim()
+            .to_ascii_lowercase();
         if !matches!(mime.as_str(), "image/png" | "image/jpeg")
             || headers.get_all(CONTENT_TYPE).iter().count() != 1
-            || headers.get_all(CONTENT_ENCODING).iter().any(|v| !v.as_bytes().eq_ignore_ascii_case(b"identity"))
+            || headers
+                .get_all(CONTENT_ENCODING)
+                .iter()
+                .any(|v| !v.as_bytes().eq_ignore_ascii_case(b"identity"))
         {
             return Err(UNSUPPORTED.into());
         }
@@ -147,7 +187,10 @@ impl VideoAsset {
             return Err(LIMIT.into());
         }
         let mut bytes = Vec::with_capacity(size.unwrap_or_default() as usize);
-        response.take(MAX_SHEET as u64 + 1).read_to_end(&mut bytes).map_err(|_| NETWORK)?;
+        response
+            .take(MAX_SHEET as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| NETWORK)?;
         if bytes.len() > MAX_SHEET {
             return Err(LIMIT.into());
         }

@@ -9,7 +9,8 @@ use std::collections::{BTreeSet, VecDeque};
 use std::path::Path;
 
 const BAD: &str = "invalid offline cases. Use version 1, a source ID and 1–64 uniquely named cases";
-const RESPONSE: &str = "invalid offline response. Supply an exact public HTTPS URL and synthetic body";
+const RESPONSE: &str =
+    "invalid offline response. Supply an exact public HTTPS URL and synthetic body";
 
 pub(super) struct Case {
     pub name: String,
@@ -42,16 +43,28 @@ impl Rendered {
         if url.as_str() != raw || url.query().is_some() {
             return Err(BAD_PAGE);
         }
-        let html = value["html"].as_str().filter(|s| {
-            s.len() <= nextreader_source_host::page::MAX_BYTES && !s.trim().is_empty() && !s.contains('\0')
-        }).ok_or(BAD_PAGE)?;
-        let selector = value.get("waitSelector").map(|v| {
-            v.as_str().filter(|s| !s.trim().is_empty() && Self::valid_selector(s))
-                .map(str::to_owned).ok_or(BAD_PAGE)
-        }).transpose()?;
+        let html = value["html"]
+            .as_str()
+            .filter(|s| {
+                s.len() <= nextreader_source_host::page::MAX_BYTES
+                    && !s.trim().is_empty()
+                    && !s.contains('\0')
+            })
+            .ok_or(BAD_PAGE)?;
+        let selector = value
+            .get("waitSelector")
+            .map(|v| {
+                v.as_str()
+                    .filter(|s| !s.trim().is_empty() && Self::valid_selector(s))
+                    .map(str::to_owned)
+                    .ok_or(BAD_PAGE)
+            })
+            .transpose()?;
         Ok(Self {
             origin: NetworkPolicy::canonical_origin(&url).map_err(|_| BAD_PAGE)?,
-            url: raw.to_owned(), html: html.to_owned(), selector,
+            url: raw.to_owned(),
+            html: html.to_owned(),
+            selector,
         })
     }
 
@@ -60,34 +73,73 @@ impl Rendered {
     }
 
     pub fn matches(&self, request: &HostWebViewRequest) -> bool {
-        request.url == self.url && request.wait_selector.as_deref().is_none_or(Self::valid_selector)
-            && self.selector.as_ref().is_none_or(|s| request.wait_selector.as_ref() == Some(s))
+        request.url == self.url
+            && request
+                .wait_selector
+                .as_deref()
+                .is_none_or(Self::valid_selector)
+            && self
+                .selector
+                .as_ref()
+                .is_none_or(|s| request.wait_selector.as_ref() == Some(s))
     }
 }
 
 pub(super) fn fields(value: &Value, allowed: &[&str]) -> bool {
-    value.as_object().is_some_and(|obj| obj.keys().all(|key| allowed.contains(&key.as_str())))
+    value
+        .as_object()
+        .is_some_and(|obj| obj.keys().all(|key| allowed.contains(&key.as_str())))
 }
 
 fn header_map(value: Option<&Value>, response: bool) -> Result<Vec<(String, String)>> {
-    let Some(value) = value else { return Ok(Vec::new()) };
-    let entries = value.as_object().filter(|v| v.len() <= 16).ok_or(RESPONSE)?;
+    let Some(value) = value else {
+        return Ok(Vec::new());
+    };
+    let entries = value
+        .as_object()
+        .filter(|v| v.len() <= 16)
+        .ok_or(RESPONSE)?;
     let mut result = Vec::new();
     for (name, value) in entries {
         let allowed = if response {
-            matches!(name.as_str(), "etag" | "last-modified" | "content-length" |
-                "content-range" | "accept-ranges" | "cache-control" | "retry-after" | "location")
+            matches!(
+                name.as_str(),
+                "etag"
+                    | "last-modified"
+                    | "content-length"
+                    | "content-range"
+                    | "accept-ranges"
+                    | "cache-control"
+                    | "retry-after"
+                    | "location"
+            )
         } else {
-            matches!(name.as_str(), "accept" | "accept-language" | "if-range" | "if-match" |
-                "if-none-match" | "if-modified-since" | "if-unmodified-since" | "range" | "content-type")
+            matches!(
+                name.as_str(),
+                "accept"
+                    | "accept-language"
+                    | "if-range"
+                    | "if-match"
+                    | "if-none-match"
+                    | "if-modified-since"
+                    | "if-unmodified-since"
+                    | "range"
+                    | "content-type"
+            )
         };
         let text = value.as_str().ok_or(RESPONSE)?;
-        if !allowed || text.is_empty() || text.len() > 1024 || !text.bytes().all(|v| (32..=126).contains(&v)) {
+        if !allowed
+            || text.is_empty()
+            || text.len() > 1024
+            || !text.bytes().all(|v| (32..=126).contains(&v))
+        {
             return Err(RESPONSE);
         }
         if name == "location" {
             let url = validate_public_https_url(text).map_err(|_| RESPONSE)?;
-            if url.query().is_some() || url.fragment().is_some() { return Err(RESPONSE); }
+            if url.query().is_some() || url.fragment().is_some() {
+                return Err(RESPONSE);
+            }
         }
         result.push((name.clone(), text.to_owned()));
     }
@@ -104,30 +156,62 @@ pub(super) struct ExpectedRequest {
 
 impl ExpectedRequest {
     fn parse(value: Option<&Value>) -> Result<Self> {
-        let Some(value) = value else { return Ok(Self::default()) };
-        if !fields(value, &["headers", "body", "credential", "cookie"]) { return Err(RESPONSE); }
-        let body = value.get("body").map(|v| {
-            v.as_str().filter(|text| text.len() <= 128 * 1024).map(str::to_owned).ok_or(RESPONSE)
-        }).transpose()?;
-        let credential = value.get("credential").map(|v| {
-            v.as_str().filter(|s| matches!(*s, "none" | "original" | "replacement"))
-                .map(str::to_owned).ok_or(RESPONSE)
-        }).transpose()?;
-        let cookie = value.get("cookie").map(|v| v.as_bool().ok_or(RESPONSE)).transpose()?;
-        Ok(Self { headers: header_map(value.get("headers"), false)?, body, credential, cookie })
+        let Some(value) = value else {
+            return Ok(Self::default());
+        };
+        if !fields(value, &["headers", "body", "credential", "cookie"]) {
+            return Err(RESPONSE);
+        }
+        let body = value
+            .get("body")
+            .map(|v| {
+                v.as_str()
+                    .filter(|text| text.len() <= 128 * 1024)
+                    .map(str::to_owned)
+                    .ok_or(RESPONSE)
+            })
+            .transpose()?;
+        let credential = value
+            .get("credential")
+            .map(|v| {
+                v.as_str()
+                    .filter(|s| matches!(*s, "none" | "original" | "replacement"))
+                    .map(str::to_owned)
+                    .ok_or(RESPONSE)
+            })
+            .transpose()?;
+        let cookie = value
+            .get("cookie")
+            .map(|v| v.as_bool().ok_or(RESPONSE))
+            .transpose()?;
+        Ok(Self {
+            headers: header_map(value.get("headers"), false)?,
+            body,
+            credential,
+            cookie,
+        })
     }
 
     pub fn matches(&self, headers: &[(String, String)], body: Option<&[u8]>) -> bool {
-        let get = |name: &str| headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name))
-            .map(|(_, v)| v.as_str());
+        let get = |name: &str| {
+            headers
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(name))
+                .map(|(_, v)| v.as_str())
+        };
         self.headers.iter().all(|(k, v)| get(k) == Some(v.as_str()))
-            && self.body.as_ref().is_none_or(|v| Some(v.as_bytes()) == body)
+            && self
+                .body
+                .as_ref()
+                .is_none_or(|v| Some(v.as_bytes()) == body)
             && self.credential.as_deref().is_none_or(|v| match v {
                 "original" => get("authorization") == Some("Bearer offline-original"),
                 "replacement" => get("authorization") == Some("Bearer offline-replacement"),
                 _ => get("authorization").is_none(),
             })
-            && self.cookie.is_none_or(|want| get("cookie").is_some() == want)
+            && self
+                .cookie
+                .is_none_or(|want| get("cookie").is_some() == want)
     }
 }
 
@@ -140,31 +224,72 @@ fn response(value: &Value) -> Result<Reply> {
         }
         format!("https://{}", raw.strip_prefix("wss://").ok_or(RESPONSE)?)
     } else {
-        if !fields(value, &["method", "url", "status", "contentType", "body", "bytes",
-            "expectRequest", "headers", "setSession"])
-        {
+        if !fields(
+            value,
+            &[
+                "method",
+                "url",
+                "status",
+                "contentType",
+                "body",
+                "bytes",
+                "expectRequest",
+                "headers",
+                "setSession",
+            ],
+        ) {
             return Err(RESPONSE);
         }
         raw.to_owned()
     };
     let mut url = validate_public_https_url(&value_url).map_err(|_| RESPONSE)?;
-    if url.as_str() != value_url || url.query_pairs().any(|(key, _)| {
-        matches!(key.to_ascii_lowercase().as_str(),
-            "token" | "access_token" | "refresh_token" | "password" | "secret" | "api_key" |
-            "apikey" | "authorization" | "session" | "cookie" | "signature" | "x-amz-signature")
-    }) {
+    if url.as_str() != value_url
+        || url.query_pairs().any(|(key, _)| {
+            matches!(
+                key.to_ascii_lowercase().as_str(),
+                "token"
+                    | "access_token"
+                    | "refresh_token"
+                    | "password"
+                    | "secret"
+                    | "api_key"
+                    | "apikey"
+                    | "authorization"
+                    | "session"
+                    | "cookie"
+                    | "signature"
+                    | "x-amz-signature"
+            )
+        })
+    {
         return Err(RESPONSE);
     }
     let origin = NetworkPolicy::canonical_origin(&url).map_err(|_| RESPONSE)?;
     if websocket {
-        let messages = value["messages"].as_array().filter(|v| v.len() <= 16).ok_or(RESPONSE)?;
-        let messages = messages.iter().map(|message| {
-            message.as_str().filter(|s| s.len() <= 16 * 1024).map(str::to_owned).ok_or(RESPONSE)
-        }).collect::<Result<Vec<_>>>()?;
-        if messages.iter().map(String::len).sum::<usize>() > 64 * 1024 { return Err(RESPONSE); }
+        let messages = value["messages"]
+            .as_array()
+            .filter(|v| v.len() <= 16)
+            .ok_or(RESPONSE)?;
+        let messages = messages
+            .iter()
+            .map(|message| {
+                message
+                    .as_str()
+                    .filter(|s| s.len() <= 16 * 1024)
+                    .map(str::to_owned)
+                    .ok_or(RESPONSE)
+            })
+            .collect::<Result<Vec<_>>>()?;
+        if messages.iter().map(String::len).sum::<usize>() > 64 * 1024 {
+            return Err(RESPONSE);
+        }
         url.set_scheme("wss").map_err(|_| RESPONSE)?;
         return Ok(Reply {
-            url, origin, method: "WSS".into(), status: 101, headers: Vec::new(),
+            url,
+            origin,
+            method: "WSS".into(),
+            status: 101,
+            headers: Vec::new(),
             expected: ExpectedRequest::default(),
             body: serde_json::to_vec(&messages).map_err(|_| RESPONSE)?,
         });
@@ -182,28 +307,52 @@ fn response(value: &Value) -> Result<Reply> {
         Some(field) => field.as_str().ok_or(RESPONSE)?,
     };
     if !matches!(method, "GET" | "POST" | "HEAD" | "PUT" | "PATCH" | "DELETE")
-        || !(200..=599).contains(&status) || mime.is_empty() || mime.len() > 128 ||
-        !mime.is_ascii() || mime.chars().any(char::is_control)
+        || !(200..=599).contains(&status)
+        || mime.is_empty()
+        || mime.len() > 128
+        || !mime.is_ascii()
+        || mime.chars().any(char::is_control)
     {
         return Err(RESPONSE);
     }
     let body = match (value.get("body"), value.get("bytes")) {
         (Some(text), None) => text.as_str().ok_or(RESPONSE)?.as_bytes().to_vec(),
         (None, Some(binary)) => {
-            let bytes = binary.as_array().filter(|v| v.len() <= 256 * 1024).ok_or(RESPONSE)?;
-            bytes.iter().map(|v| {
-                v.as_u64().and_then(|n| u8::try_from(n).ok()).ok_or(RESPONSE)
-            }).collect::<Result<Vec<_>>>()?
+            let bytes = binary
+                .as_array()
+                .filter(|v| v.len() <= 256 * 1024)
+                .ok_or(RESPONSE)?;
+            bytes
+                .iter()
+                .map(|v| {
+                    v.as_u64()
+                        .and_then(|n| u8::try_from(n).ok())
+                        .ok_or(RESPONSE)
+                })
+                .collect::<Result<Vec<_>>>()?
         }
         _ => return Err(RESPONSE),
     };
     let mut headers = header_map(value.get("headers"), true)?;
     headers.push(("content-type".into(), mime.to_owned()));
-    if value.get("setSession").map(|v| v.as_bool().ok_or(RESPONSE)).transpose()?.unwrap_or(false) {
-        headers.push(("set-cookie".into(), "fixture=1; Path=/; Secure; HttpOnly".into()));
+    if value
+        .get("setSession")
+        .map(|v| v.as_bool().ok_or(RESPONSE))
+        .transpose()?
+        .unwrap_or(false)
+    {
+        headers.push((
+            "set-cookie".into(),
+            "fixture=1; Path=/; Secure; HttpOnly".into(),
+        ));
     }
     Ok(Reply {
-        method: method.to_owned(), url, origin, status: status as u16, headers, body,
+        method: method.to_owned(),
+        url,
+        origin,
+        status: status as u16,
+        headers,
+        body,
         expected: ExpectedRequest::parse(value.get("expectRequest"))?,
     })
 }
@@ -211,9 +360,13 @@ fn response(value: &Value) -> Result<Reply> {
 pub(super) fn load(path: &str, test: bool) -> Result<(String, Vec<Case>)> {
     let bytes = read(Path::new(path), 4 * 1024 * 1024)?;
     let root: Value = serde_json::from_slice(&bytes).map_err(|_| BAD)?;
-    let source = root["source"].as_str().filter(|id| is_valid_source_id(id)).ok_or(BAD)?;
+    let source = root["source"]
+        .as_str()
+        .filter(|id| is_valid_source_id(id))
+        .ok_or(BAD)?;
     let cases = root["cases"].as_array().ok_or(BAD)?;
-    if !fields(&root, &["version", "source", "cases"]) || root["version"] != 1
+    if !fields(&root, &["version", "source", "cases"])
+        || root["version"] != 1
         || !(1..=64).contains(&cases.len())
     {
         return Err(BAD);
@@ -222,9 +375,24 @@ pub(super) fn load(path: &str, test: bool) -> Result<(String, Vec<Case>)> {
     let mut parsed = Vec::with_capacity(cases.len());
     for row in cases {
         let name = row["name"].as_str().ok_or(BAD)?;
-        if !fields(row, &["name", "request", "responses", "webview", "expect", "expectError", "grants", "access", "preferences"])
-            || !(1..=64).contains(&name.len()) || !names.insert(name)
-            || !name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        if !fields(
+            row,
+            &[
+                "name",
+                "request",
+                "responses",
+                "webview",
+                "expect",
+                "expectError",
+                "grants",
+                "access",
+                "preferences",
+            ],
+        ) || !(1..=64).contains(&name.len())
+            || !names.insert(name)
+            || !name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
         {
             return Err(BAD);
         }
@@ -232,9 +400,13 @@ pub(super) fn load(path: &str, test: bool) -> Result<(String, Vec<Case>)> {
         let access = super::access::Grants::parse(row.get("access"))?;
         let preferences = super::access::Preferences::parse(row.get("preferences"))?;
         if matches!(&request, Command::Resolve(_))
-            && (!access.origins.is_empty() || row.get("preferences").is_some() || row.get("webview").is_some())
+            && (!access.origins.is_empty()
+                || row.get("preferences").is_some()
+                || row.get("webview").is_some())
         {
-            return Err("resolver fixtures must remain anonymous. Omit access, preferences and webview");
+            return Err(
+                "resolver fixtures must remain anonymous. Omit access, preferences and webview",
+            );
         }
         if matches!(&request, Command::ReaderFilters(_))
             && (!access.origins.is_empty() || row.get("preferences").is_some())
@@ -267,13 +439,21 @@ pub(super) fn load(path: &str, test: bool) -> Result<(String, Vec<Case>)> {
                 replies.push_back(response(item)?);
             }
         }
-        let webview = row.get("webview").map(|value| {
-            let pages = value.as_array().ok_or("webview must be an array of synthetic pages")?;
-            if replies.len() + pages.len() > 32 {
-                return Err("at most 32 synthetic responses are allowed per case");
-            }
-            pages.iter().map(Rendered::parse).collect::<Result<VecDeque<_>>>()
-        }).transpose()?;
+        let webview = row
+            .get("webview")
+            .map(|value| {
+                let pages = value
+                    .as_array()
+                    .ok_or("webview must be an array of synthetic pages")?;
+                if replies.len() + pages.len() > 32 {
+                    return Err("at most 32 synthetic responses are allowed per case");
+                }
+                pages
+                    .iter()
+                    .map(Rendered::parse)
+                    .collect::<Result<VecDeque<_>>>()
+            })
+            .transpose()?;
         let expect = row.get("expect");
         let error = row.get("expectError");
         if expect.is_some_and(|v| !v.as_object().is_some_and(|obj| !obj.is_empty()))
@@ -284,9 +464,12 @@ pub(super) fn load(path: &str, test: bool) -> Result<(String, Vec<Case>)> {
         }
         let error = if let Some(value) = error {
             let code = value.as_str().ok_or(BAD)?;
-            let catalog_error = matches!(&request, Command::ReaderCatalog(_) | Command::ReaderFilters(_))
-                && matches!(code, "catalog.limit" | "catalog.invalid");
-            if guest_code(code) != code && !matches!(code, "page.permission" | "source.invalid")
+            let catalog_error = matches!(
+                &request,
+                Command::ReaderCatalog(_) | Command::ReaderFilters(_)
+            ) && matches!(code, "catalog.limit" | "catalog.invalid");
+            if guest_code(code) != code
+                && !matches!(code, "page.permission" | "source.invalid")
                 && !catalog_error
             {
                 return Err("expectError must be a supported public error code");
@@ -315,7 +498,9 @@ pub(super) fn smoke() -> Vec<Case> {
         ("manifest", SourceRequest::Manifest),
         ("listings", SourceRequest::Listings),
         ("filters", SourceRequest::Filters),
-    ].into_iter().map(|(name, request)| Case {
+    ]
+    .into_iter()
+    .map(|(name, request)| Case {
         name: name.to_owned(),
         grants: Vec::new(),
         access: Default::default(),
@@ -325,25 +510,27 @@ pub(super) fn smoke() -> Vec<Case> {
         webview: None,
         expect: Some(json!({"kind":name})),
         error: None,
-    }).collect()
+    })
+    .collect()
 }
 
 // Object subsets and ordered array prefixes allow assertions on particular
 // results without keeping entire books or chapters in regression cases.
 pub(super) fn matches_value(expected: &Value, actual: &Value) -> bool {
     match (expected, actual) {
-        (Value::Object(fields), Value::Object(data)) => fields.iter().all(|(key, value)| {
-            data.get(key).is_some_and(|item| matches_value(value, item))
-        }),
+        (Value::Object(fields), Value::Object(data)) => fields
+            .iter()
+            .all(|(key, value)| data.get(key).is_some_and(|item| matches_value(value, item))),
         (Value::Array(items), Value::Array(data)) => {
             if items.is_empty() {
                 return data.is_empty();
             }
             items.len() <= data.len() && items.iter().zip(data).all(|(a, b)| matches_value(a, b))
         }
-        (Value::Number(a), Value::Number(b)) if a.is_f64() != b.is_f64() => {
-            a.as_f64().zip(b.as_f64()).is_some_and(|(x, y)| x.abs() < (1u64 << 53) as f64 && x == y)
-        }
+        (Value::Number(a), Value::Number(b)) if a.is_f64() != b.is_f64() => a
+            .as_f64()
+            .zip(b.as_f64())
+            .is_some_and(|(x, y)| x.abs() < (1u64 << 53) as f64 && x == y),
         _ => expected == actual,
     }
 }

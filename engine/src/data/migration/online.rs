@@ -5,7 +5,9 @@ mod source;
 use super::{
     MigrationStore, by_digest, db_error, origin,
     provider_links::{identity, store, stored},
-    recovery::{self, content::save_online, headings, protect_missing, provider_id, recipient_digest},
+    recovery::{
+        self, content::save_online, headings, protect_missing, provider_id, recipient_digest,
+    },
     table_exists,
 };
 use crate::{
@@ -57,7 +59,11 @@ fn recipient(
         return Err(LIMIT.into());
     }
     let state = stored(conn, id)?.ok_or(STALE)?;
-    let edition = state.editions.iter().find(|e| e.key == draft.edition_key).ok_or(STALE)?;
+    let edition = state
+        .editions
+        .iter()
+        .find(|e| e.key == draft.edition_key)
+        .ok_or(STALE)?;
     if edition.source_id.as_ref() != Some(&selection.source_id)
         || !same_kind(&state, Some(&owner), &edition.kind)
         || provider_id(conn, edition)?.is_some()
@@ -65,9 +71,10 @@ fn recipient(
         return Err(DENIED.into());
     }
     Ok(Recipient {
-        binding: fingerprint(b"nextreader/provider-online/recipient/v1\0", &(
-            id, &digest, revision, &owner, &state,
-        ))?,
+        binding: fingerprint(
+            b"nextreader/provider-online/recipient/v1\0",
+            &(id, &digest, revision, &owner, &state),
+        )?,
         digest,
         revision,
         book_url: edition.book_url.clone().ok_or(INVALID)?,
@@ -102,14 +109,21 @@ impl<'a> Review<'a> {
         // A provider can retain its edition key after an address change.
         // Check the reviewed target before contacting it, then check the
         // catalog fingerprint again before fetching any chapter.
-        let target = fingerprint(b"nextreader/provider-online/target/v1\0", &(
-            db, dir, selection, &draft, &recipient.binding,
-        ))?;
+        let target = fingerprint(
+            b"nextreader/provider-online/target/v1\0",
+            &(db, dir, selection, &draft, &recipient.binding),
+        )?;
         if expected.is_some_and(|token| !token.starts_with(&target)) {
             return Err(STALE.into());
         }
         let source = Source::open(dir, selection, operation_id, &recipient.book_url)?;
-        Ok(Self { store, draft, recipient, target, source })
+        Ok(Self {
+            store,
+            draft,
+            recipient,
+            target,
+            source,
+        })
     }
 
     fn check_recipient(&self, conn: &Connection) -> Result<(), String> {
@@ -128,12 +142,18 @@ impl<'a> Review<'a> {
         let remote = &self.source.headings;
         let (mut rows, next_start) = candidates(&self.draft, &local, remote)?;
         protect_missing(conn, id, &mut rows)?;
-        let snapshot = fingerprint(b"nextreader/provider-online/review/v1\0", &(
-            &self.target, &self.source.binding, title, &rows, next_start,
-        ))?;
-        let target_titles = rows.iter().map(|row| {
-            row.target_index.map(|i| remote[i as usize].title.clone()).unwrap_or_default()
-        }).collect();
+        let snapshot = fingerprint(
+            b"nextreader/provider-online/review/v1\0",
+            &(&self.target, &self.source.binding, title, &rows, next_start),
+        )?;
+        let target_titles = rows
+            .iter()
+            .map(|row| {
+                row.target_index
+                    .map(|i| remote[i as usize].title.clone())
+                    .unwrap_or_default()
+            })
+            .collect();
         let matched = rows.iter().filter(|row| row.target_index.is_some()).count() as u32;
         self.source.check(false)?;
         Ok(ProviderOnlinePlan {
@@ -173,8 +193,11 @@ pub fn apply(
     operation_id: &str,
     approval: ProviderOnlineApproval,
 ) -> Result<BookSummary, String> {
-    if approval.indices.is_empty() || approval.token.split_at_checked(64)
-        .is_none_or(|(target, snapshot)| !valid_key(target) || !valid_key(snapshot))
+    if approval.indices.is_empty()
+        || approval
+            .token
+            .split_at_checked(64)
+            .is_none_or(|(target, snapshot)| !valid_key(target) || !valid_key(snapshot))
     {
         return Err(INVALID.into());
     }
@@ -186,15 +209,25 @@ pub fn apply(
         return Err(INVALID.into());
     }
     let review = Review::open(
-        db, dir, selection, draft, operation_id, approval.consent, Some(&approval.token),
+        db,
+        dir,
+        selection,
+        draft,
+        operation_id,
+        approval.consent,
+        Some(&approval.token),
     )?;
     let plan = review.preview()?;
     if plan.token != approval.token {
         return Err(STALE.into());
     }
     // Validate the entire selection before requesting even the first body.
-    let targets: Vec<_> = plan.rows.iter().filter(|row| selected.contains(&row.index))
-        .filter_map(|row| Some((row.index, row.target_index?))).collect();
+    let targets: Vec<_> = plan
+        .rows
+        .iter()
+        .filter(|row| selected.contains(&row.index))
+        .filter_map(|row| Some((row.index, row.target_index?)))
+        .collect();
     if targets.len() != selected.len() {
         return Err(INVALID.into());
     }

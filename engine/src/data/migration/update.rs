@@ -97,8 +97,11 @@ fn selected<'a>(
 
 fn scope(conn: &Connection) -> Result<(&'static str, &'static str), String> {
     Ok(if update_policy::available(conn)? {
-        ("FROM linked_books l LEFT JOIN book_update_policy u USING(book_id)
-          WHERE (u.book_id IS NULL OR u.mode IN ('inherit','manual','interval'))", "coalesce(u.revision,0)")
+        (
+            "FROM linked_books l LEFT JOIN book_update_policy u USING(book_id)
+          WHERE (u.book_id IS NULL OR u.mode IN ('inherit','manual','interval'))",
+            "coalesce(u.revision,0)",
+        )
     } else {
         ("FROM linked_books l WHERE 1", "0")
     })
@@ -110,13 +113,23 @@ fn batch(conn: &Connection, ids: &[u32]) -> Result<Vec<(RefreshTarget, u32)>, St
     }
     let (eligible, revision) = scope(conn)?;
     let placeholders = vec!["?"; ids.len()].join(",");
-    let mut query = conn.prepare(&format!(
-        "SELECT l.book_id,{revision} {eligible} AND l.book_id IN ({placeholders})"
-    )).map_err(db_error)?;
-    let policies = query.query_map(params_from_iter(ids), |r| {
-        Ok((r.get::<_, u32>(0)?, r.get::<_, u32>(1)?))
-    }).map_err(db_error)?.collect::<rusqlite::Result<HashMap<_, _>>>().map_err(db_error)?;
-    let ids: Vec<_> = ids.iter().copied().filter(|id| policies.contains_key(id)).collect();
+    let mut query = conn
+        .prepare(&format!(
+            "SELECT l.book_id,{revision} {eligible} AND l.book_id IN ({placeholders})"
+        ))
+        .map_err(db_error)?;
+    let policies = query
+        .query_map(params_from_iter(ids), |r| {
+            Ok((r.get::<_, u32>(0)?, r.get::<_, u32>(1)?))
+        })
+        .map_err(db_error)?
+        .collect::<rusqlite::Result<HashMap<_, _>>>()
+        .map_err(db_error)?;
+    let ids: Vec<_> = ids
+        .iter()
+        .copied()
+        .filter(|id| policies.contains_key(id))
+        .collect();
     if ids.is_empty() {
         return Ok(Vec::new());
     }
@@ -124,10 +137,13 @@ fn batch(conn: &Connection, ids: &[u32]) -> Result<Vec<(RefreshTarget, u32)>, St
     if targets.len() != ids.len() {
         return Err("refresh.storage".into());
     }
-    targets.into_iter().map(|target| {
-        let revision = *policies.get(&target.book_id).ok_or("refresh.storage")?;
-        Ok((target, revision))
-    }).collect()
+    targets
+        .into_iter()
+        .map(|target| {
+            let revision = *policies.get(&target.book_id).ok_or("refresh.storage")?;
+            Ok((target, revision))
+        })
+        .collect()
 }
 
 /// Keep explicit single-book refreshes and reader lookups independent of
@@ -137,10 +153,19 @@ pub fn bulk_targets(db: &str, book_ids: &[u32]) -> Result<Vec<RefreshTarget>, St
         return Err("refresh.invalid".into());
     }
     let mut seen = HashSet::new();
-    let ids: Vec<_> = book_ids.iter().copied().filter(|id| seen.insert(*id)).collect();
-    MigrationStore(db.to_owned()).read(|conn| {
-        Ok(batch(conn, &ids)?.into_iter().map(|(target, _)| target).collect())
-    }).map_err(|_| "refresh.storage".into())
+    let ids: Vec<_> = book_ids
+        .iter()
+        .copied()
+        .filter(|id| seen.insert(*id))
+        .collect();
+    MigrationStore(db.to_owned())
+        .read(|conn| {
+            Ok(batch(conn, &ids)?
+                .into_iter()
+                .map(|(target, _)| target)
+                .collect())
+        })
+        .map_err(|_| "refresh.storage".into())
 }
 
 /// One read-only SQLite snapshot per page. Fix an upper boundary on the
@@ -245,11 +270,12 @@ pub fn apply(
     // Keep no read transaction open across network calls. Re-read the
     // book's policy at the existing request and publication checkpoints.
     let reader = preview_library(db).map_err(|_| "refresh.storage")?;
-    let still_current = || update_policy::current(&reader, book_id)
-        .is_ok_and(|policy| policy.revision == policy_revision && policy.mode != "paused");
+    let still_current = || {
+        update_policy::current(&reader, book_id)
+            .is_ok_and(|policy| policy.revision == policy_revision && policy.mode != "paused")
+    };
     let stopped = || cancelled() || !still_current();
-    match wasm_sources::refresh_target_checked(db, dir, target, &digest, Some(&origins), &stopped)
-    {
+    match wasm_sources::refresh_target_checked(db, dir, target, &digest, Some(&origins), &stopped) {
         Ok(receipt) => Ok(UpdateItem {
             book_id,
             state: UpdateState::Refreshed {

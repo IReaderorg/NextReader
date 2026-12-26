@@ -200,9 +200,13 @@ pub(super) fn dispatch(state: &ServerState, method: &str, params: &Value) -> Res
                 if options.relaxed_spacing {
                     return Err("export.typography".into());
                 }
-                let style: EpubTypography = typed(params, "typography").map_err(|_| "export.typography")?;
+                let style: EpubTypography =
+                    typed(params, "typography").map_err(|_| "export.typography")?;
                 style.validate()?;
-                (Some(style), bool_of(params, "wholeBook").map_err(|_| INVALID)?)
+                (
+                    Some(style),
+                    bool_of(params, "wholeBook").map_err(|_| INVALID)?,
+                )
             } else {
                 if params.contains_key("typography") || params.contains_key("wholeBook") {
                     return Err(INVALID.into());
@@ -222,8 +226,9 @@ pub(super) fn dispatch(state: &ServerState, method: &str, params: &Value) -> Res
                     .and_then(Value::as_str)
                     .filter(|value| valid_position_revision(value))
                     .ok_or(INVALID)?;
-                let selection = super::super::epub_selection(params.get("selection").ok_or(INVALID)?)
-                    .map_err(|_| INVALID)?;
+                let selection =
+                    super::super::epub_selection(params.get("selection").ok_or(INVALID)?)
+                        .map_err(|_| INVALID)?;
                 let _guard = lock(&state.db_lock);
                 let (book, review) =
                     local::selected_epub(&db, id, &selection, revision).map_err(epub_error)?;
@@ -266,9 +271,10 @@ pub(super) fn dispatch(state: &ServerState, method: &str, params: &Value) -> Res
                 return Err("transfer.confirmation".into());
             }
             let (legacy, mode) = match method {
-                "terminal_recover_portable_illustrated_selected" => {
-                    (false, upload::RestoreMode::illustrated(params, "token", true)?)
-                }
+                "terminal_recover_portable_illustrated_selected" => (
+                    false,
+                    upload::RestoreMode::illustrated(params, "token", true)?,
+                ),
                 "terminal_recover_portable_selected" => {
                     (false, upload::RestoreMode::portable(params, "token", true)?)
                 }
@@ -278,12 +284,14 @@ pub(super) fn dispatch(state: &ServerState, method: &str, params: &Value) -> Res
                 "terminal_recover_legacy_checked" => {
                     (true, upload::RestoreMode::recovery_checked(params)?)
                 }
-                "terminal_backup_restore_checked" => {
-                    (bool_of(params, "legacy")?, upload::RestoreMode::checked(params)?)
-                }
-                "terminal_backup_restore" => {
-                    (bool_of(params, "legacy")?, upload::RestoreMode::Legacy(true))
-                }
+                "terminal_backup_restore_checked" => (
+                    bool_of(params, "legacy")?,
+                    upload::RestoreMode::checked(params)?,
+                ),
+                "terminal_backup_restore" => (
+                    bool_of(params, "legacy")?,
+                    upload::RestoreMode::Legacy(true),
+                ),
                 _ => return Err(INVALID.into()),
             };
             let input = slot.read().map_err(file_error)?;

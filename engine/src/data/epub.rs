@@ -91,14 +91,13 @@ impl<'a> Archive<'a> {
         let raw = self.read(name, limit)?;
         use super::local::{DecodeError, decode_text};
         let size = raw.len();
-        let decoded = decode_text(raw, limit.min(size + self.remaining)).map_err(|error| {
-            match error {
+        let decoded =
+            decode_text(raw, limit.min(size + self.remaining)).map_err(|error| match error {
                 DecodeError::Encoding => "Unsupported EPUB encoding",
                 DecodeError::Incomplete => "Truncated UTF-16 in EPUB",
                 DecodeError::Surrogate => "Invalid UTF-16 in EPUB",
                 DecodeError::Limit => "EPUB expansion limit exceeded",
-            }
-        })?;
+            })?;
         self.remaining = self
             .remaining
             .checked_sub(decoded.len().saturating_sub(size))
@@ -227,7 +226,9 @@ fn opf_details(package: roxmltree::Node<'_, '_>, xml: &str) -> ImportedBookDetai
             node.has_tag_name(name)
                 && matches!(
                     node.tag_name().namespace(),
-                    None | Some("http://purl.org/dc/elements/1.1/" | "http://www.idpf.org/2007/opf")
+                    None | Some(
+                        "http://purl.org/dc/elements/1.1/" | "http://www.idpf.org/2007/opf"
+                    )
                 )
         })
     };
@@ -440,7 +441,9 @@ pub(super) fn parse_import_with_navigation(
         if index > MAX_CHAPTERS {
             return Err("Too many EPUB chapters".into());
         }
-        let id = item.attribute("idref").ok_or("Missing EPUB chapter reference")?;
+        let id = item
+            .attribute("idref")
+            .ok_or("Missing EPUB chapter reference")?;
         let href = items.get(id).ok_or("Missing EPUB chapter reference")?;
         let path = resolve(&package, href)?;
         // A non-linear table of contents is navigational, not a chapter.
@@ -557,9 +560,9 @@ fn read_cover(
     }
     let mut guides = root.children().filter(|n| n.has_tag_name("guide"));
     let guide = guides.next()?;
-    let mut refs = guide.children().filter(|node| {
-        node.has_tag_name("reference") && node.attribute("type") == Some("cover")
-    });
+    let mut refs = guide
+        .children()
+        .filter(|node| node.has_tag_name("reference") && node.attribute("type") == Some("cover"));
     let reference = refs.next()?;
     if guides.next().is_some()
         || refs.next().is_some()
@@ -666,10 +669,7 @@ fn excessive_tags(source: &str) -> bool {
         .is_some()
 }
 
-fn read_chapter(
-    source: &str,
-    refs: &mut Vec<Reference>,
-) -> Result<Option<Chapter>, String> {
+fn read_chapter(source: &str, refs: &mut Vec<Reference>) -> Result<Option<Chapter>, String> {
     if excessive_tags(source) {
         return Err("EPUB chapter has too many tags".into());
     }
@@ -949,8 +949,7 @@ fn publication_language(tag: &str) -> bool {
     }
     parts.next_if(|s| s.len() == 4 && letters(s));
     parts.next_if(|s| {
-        (s.len() == 2 && letters(s))
-            || (s.len() == 3 && s.bytes().all(|b| b.is_ascii_digit()))
+        (s.len() == 2 && letters(s)) || (s.len() == 3 && s.bytes().all(|b| b.is_ascii_digit()))
     });
     parts.next().is_none()
 }

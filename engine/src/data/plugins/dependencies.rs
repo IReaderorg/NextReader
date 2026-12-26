@@ -27,7 +27,9 @@ pub(super) fn validate(id: &str, required: &[PluginDependency]) -> Result<(), St
             || !dep.id.as_bytes()[0].is_ascii_alphanumeric()
             || !ids.insert(&dep.id)
             || !(1..=i32::MAX as u32).contains(&dep.min_version)
-            || dep.max_version.is_some_and(|max| max < dep.min_version || max > i32::MAX as u32)
+            || dep
+                .max_version
+                .is_some_and(|max| max < dep.min_version || max > i32::MAX as u32)
             || dep.sha256.as_deref().is_some_and(|hash| !digest(hash))
         {
             return Err(INVALID.into());
@@ -37,7 +39,8 @@ pub(super) fn validate(id: &str, required: &[PluginDependency]) -> Result<(), St
 }
 
 fn accepts(dep: &PluginDependency, offer: &PluginOffer) -> bool {
-    dep.id == offer.id && dep.min_version <= offer.version
+    dep.id == offer.id
+        && dep.min_version <= offer.version
         && dep.max_version.is_none_or(|max| offer.version <= max)
         && dep.sha256.as_ref().is_none_or(|pin| pin == &offer.sha256)
 }
@@ -54,13 +57,16 @@ pub(super) fn validate_library(
     if requirements.values().all(Vec::is_empty) {
         return Ok(());
     }
-    let installed: BTreeMap<_, _> = library.installed.iter()
+    let installed: BTreeMap<_, _> = library
+        .installed
+        .iter()
         .map(|item| (item.info.id.as_str(), item))
         .collect();
     for owner in &library.installed {
         for dep in requirements.get(&owner.info.id).ok_or(STORAGE)? {
             let item = installed.get(dep.id.as_str()).ok_or(CONFLICT)?;
-            if owner.repository_url.is_none() || item.repository_url != owner.repository_url
+            if owner.repository_url.is_none()
+                || item.repository_url != owner.repository_url
                 || !accepts(dep, &item.info)
             {
                 return Err(CONFLICT.into());
@@ -74,9 +80,15 @@ pub(super) fn validate_library(
     // dependency cycle, even if a member is currently disabled.
     let mut remaining: BTreeSet<_> = installed.keys().copied().collect();
     while !remaining.is_empty() {
-        let leaf = remaining.iter().copied().find(|id| {
-            requirements[*id].iter().all(|dep| !remaining.contains(dep.id.as_str()))
-        }).ok_or(CONFLICT)?;
+        let leaf = remaining
+            .iter()
+            .copied()
+            .find(|id| {
+                requirements[*id]
+                    .iter()
+                    .all(|dep| !remaining.contains(dep.id.as_str()))
+            })
+            .ok_or(CONFLICT)?;
         remaining.remove(leaf);
     }
     Ok(())
@@ -110,14 +122,24 @@ fn resolve(
     digest: &str,
 ) -> Result<Selection, String> {
     let started = Instant::now();
-    let offers: BTreeMap<_, _> = catalog_rows.into_iter()
+    let offers: BTreeMap<_, _> = catalog_rows
+        .into_iter()
         .map(|offer| (offer.id.clone(), offer))
         .collect();
-    let installed: BTreeMap<_, _> = snapshot.library.installed.iter()
+    let installed: BTreeMap<_, _> = snapshot
+        .library
+        .installed
+        .iter()
         .map(|item| (item.info.id.as_str(), item))
         .collect();
-    let primary = offers.get(root).filter(|item| item.sha256 == digest).ok_or(STALE)?;
-    if installed.get(root).is_some_and(|old| !upgradeable(old, channel, primary)) {
+    let primary = offers
+        .get(root)
+        .filter(|item| item.sha256 == digest)
+        .ok_or(STALE)?;
+    if installed
+        .get(root)
+        .is_some_and(|old| !upgradeable(old, channel, primary))
+    {
         return Err(CONFLICT.into());
     }
     let mut fetch = BTreeSet::from([root.to_owned()]);
@@ -136,7 +158,14 @@ fn resolve(
             let offer = offers.get(id).ok_or(STALE)?;
             let bytes = download_package(&offer.package_url, MAX_BYTES).map_err(|_| NETWORK)?;
             let (item, dependencies) = reviewed_package(channel, offer, &bytes)?;
-            downloaded.insert(id.clone(), Package { item, dependencies, bytes });
+            downloaded.insert(
+                id.clone(),
+                Package {
+                    item,
+                    dependencies,
+                    bytes,
+                },
+            );
         }
 
         let mut members = BTreeSet::new();
@@ -158,8 +187,10 @@ fn resolve(
             };
             for dep in edges {
                 demands.entry(dep.id.clone()).or_default().push(dep);
-                if fetch.contains(&dep.id) || installed.get(dep.id.as_str())
-                    .is_some_and(|old| accepts(dep, &old.info))
+                if fetch.contains(&dep.id)
+                    || installed
+                        .get(dep.id.as_str())
+                        .is_some_and(|old| accepts(dep, &old.info))
                 {
                     pending.push(dep.id.clone());
                 }
@@ -172,7 +203,9 @@ fn resolve(
         let mut issue = None;
         for (id, edges) in demands {
             let current = installed.get(id.as_str()).copied();
-            if id == root || current.is_some_and(|old| old.repository_url.as_deref() != Some(channel)) {
+            if id == root
+                || current.is_some_and(|old| old.repository_url.as_deref() != Some(channel))
+            {
                 issue.get_or_insert(CONFLICT);
                 continue;
             }
@@ -203,7 +236,10 @@ fn resolve(
             return Err(issue.into());
         }
         downloaded.retain(|id, _| fetch.contains(id));
-        return Ok(Selection { members, changes: downloaded });
+        return Ok(Selection {
+            members,
+            changes: downloaded,
+        });
     }
     Err(CONFLICT.into())
 }
@@ -314,7 +350,12 @@ pub fn preview_install(
         index,
         changes,
     });
-    Ok(PluginInstallReview { token, root_id: id.into(), revision, packages })
+    Ok(PluginInstallReview {
+        token,
+        root_id: id.into(),
+        revision,
+        packages,
+    })
 }
 
 pub fn install_reviewed(
@@ -332,7 +373,8 @@ pub fn install_reviewed(
     let staged = {
         let mut pending = PENDING.lock().map_err(|_| STORAGE)?;
         pending.retain(|p| p.created.elapsed() < REVIEW_TTL);
-        let index = pending.iter()
+        let index = pending
+            .iter()
             .position(|p| p.request == request && p.token == token)
             .ok_or(STALE)?;
         pending.remove(index).ok_or(STALE)?

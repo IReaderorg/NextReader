@@ -326,11 +326,7 @@ fn require_revision(conn: &Connection, revision: i64) -> Result<(), String> {
 
 /// Capture the chosen jobs at the exact displayed revision. Subsequent
 /// checkpoints or edits to other books need not invalidate these reviews.
-pub fn review_controls(
-    db: &str,
-    revision: i64,
-    book_ids: Vec<u32>,
-) -> Result<Vec<String>, String> {
+pub fn review_controls(db: &str, revision: i64, book_ids: Vec<u32>) -> Result<Vec<String>, String> {
     if db.is_empty()
         || revision < 0
         || book_ids.len() > MAX_JOBS

@@ -18,10 +18,26 @@ const IMAGE: usize = 4 * 1024 * 1024;
 const OUTPUT: usize = 1024 * 1024;
 
 pub(super) fn supported(kind: &str) -> bool {
-    matches!(kind, "theme" | "translation" | "tts" | "timer" | "source" |
-        "dictionary" | "textProcessing" | "subtitles" | "imports" | "exports" |
-        "tracking" | "metadata" | "cloud" | "recommendations" | "ocr" |
-        "imageTranslation" | "ai")
+    matches!(
+        kind,
+        "theme"
+            | "translation"
+            | "tts"
+            | "timer"
+            | "source"
+            | "dictionary"
+            | "textProcessing"
+            | "subtitles"
+            | "imports"
+            | "exports"
+            | "tracking"
+            | "metadata"
+            | "cloud"
+            | "recommendations"
+            | "ocr"
+            | "imageTranslation"
+            | "ai"
+    )
 }
 
 #[derive(Deserialize)]
@@ -89,7 +105,9 @@ fn parse<T: DeserializeOwned>(config: &RawValue) -> Result<T, String> {
 }
 
 fn clean(text: &str) -> bool {
-    !text.chars().any(|c| c.is_control() && !matches!(c, '\r' | '\n' | '\t'))
+    !text
+        .chars()
+        .any(|c| c.is_control() && !matches!(c, '\r' | '\n' | '\t'))
 }
 
 fn tool(kind: &str, config: &RawValue) -> Result<Tool, String> {
@@ -97,11 +115,15 @@ fn tool(kind: &str, config: &RawValue) -> Result<Tool, String> {
         "dictionary" => {
             let dict: Dictionary = parse(config)?;
             let mut seen = BTreeSet::new();
-            if !(1..=512).contains(&dict.entries.len()) || dict.entries.iter().any(|entry| {
-                !label(&entry.term, 128) || !seen.insert(entry.term.to_lowercase())
-                    || entry.definition.trim().is_empty() || entry.definition.len() > 4096
-                    || !clean(&entry.definition)
-            }) {
+            if !(1..=512).contains(&dict.entries.len())
+                || dict.entries.iter().any(|entry| {
+                    !label(&entry.term, 128)
+                        || !seen.insert(entry.term.to_lowercase())
+                        || entry.definition.trim().is_empty()
+                        || entry.definition.len() > 4096
+                        || !clean(&entry.definition)
+                })
+            {
                 return Err(INVALID.into());
             }
             Tool::Dictionary(dict)
@@ -109,8 +131,13 @@ fn tool(kind: &str, config: &RawValue) -> Result<Tool, String> {
         "textProcessing" => {
             let rules: Changes = parse(config)?;
             if !(1..=32).contains(&rules.replacements.len())
-                || rules.replacements.iter().any(|r| r.from.is_empty() || r.from.len() > 256
-                    || r.to.len() > 512 || !clean(&r.from) || !clean(&r.to))
+                || rules.replacements.iter().any(|r| {
+                    r.from.is_empty()
+                        || r.from.len() > 256
+                        || r.to.len() > 512
+                        || !clean(&r.from)
+                        || !clean(&r.to)
+                })
             {
                 return Err(INVALID.into());
             }
@@ -123,11 +150,15 @@ fn tool(kind: &str, config: &RawValue) -> Result<Tool, String> {
             }
             Tool::Source(target.source_id)
         }
-        "tracking" | "metadata" | "cloud" | "recommendations" | "ocr" | "imageTranslation" | "ai" => {
+        "tracking" | "metadata" | "cloud" | "recommendations" | "ocr" | "imageTranslation"
+        | "ai" => {
             let Service { endpoint } = parse(config)?;
             let url = validate_public_https_url(&endpoint).map_err(|_| INVALID)?;
-            if url.as_str() != endpoint || url.query().is_some() || url.fragment().is_some()
-                || endpoint.len() > 512 || url.path().contains('%')
+            if url.as_str() != endpoint
+                || url.query().is_some()
+                || url.fragment().is_some()
+                || endpoint.len() > 512
+                || url.path().contains('%')
             {
                 return Err(INVALID.into());
             }
@@ -135,10 +166,11 @@ fn tool(kind: &str, config: &RawValue) -> Result<Tool, String> {
         }
         "imports" | "exports" | "subtitles" => {
             let Format { format } = parse(config)?;
-            if !matches!((kind, format.as_str()),
-                ("imports" | "exports", "txt" | "md" | "json") |
-                ("subtitles", "vtt" | "srt" | "txt"))
-            {
+            if !matches!(
+                (kind, format.as_str()),
+                ("imports" | "exports", "txt" | "md" | "json")
+                    | ("subtitles", "vtt" | "srt" | "txt")
+            ) {
                 return Err(UNSUPPORTED.into());
             }
             Tool::File(format)
@@ -153,7 +185,10 @@ pub(super) fn validate(kind: &str, config: &RawValue) -> Result<(), String> {
 
 pub(super) fn origin(bytes: &[u8]) -> Result<Option<String>, String> {
     let desc: Descriptor<'_> = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
-    if matches!(desc.kind.as_str(), "theme" | "translation" | "timer" | "tts") {
+    if matches!(
+        desc.kind.as_str(),
+        "theme" | "translation" | "timer" | "tts"
+    ) {
         return Ok(None);
     }
     Ok(match tool(&desc.kind, desc.config)? {
@@ -181,18 +216,27 @@ fn load(dir: &str, id: &str, revision: u32) -> Result<(PluginToolInfo, Tool), St
         Tool::File(_) | Tool::Changes(_) => Some("txt".to_owned()),
         _ => None,
     };
-    let limit = if image_input { IMAGE } else if file_input { FILE } else { TEXT };
-    Ok((PluginToolInfo {
-        id: desc.id,
-        kind: desc.kind,
-        sha256: sha256_hex(&bytes),
-        origin,
-        source_id,
-        image_input,
-        file_input,
-        suggested_extension,
-        limit: limit as u32,
-    }, action))
+    let limit = if image_input {
+        IMAGE
+    } else if file_input {
+        FILE
+    } else {
+        TEXT
+    };
+    Ok((
+        PluginToolInfo {
+            id: desc.id,
+            kind: desc.kind,
+            sha256: sha256_hex(&bytes),
+            origin,
+            source_id,
+            image_input,
+            file_input,
+            suggested_extension,
+            limit: limit as u32,
+        },
+        action,
+    ))
 }
 
 pub fn info(dir: &str, id: &str, revision: u32) -> Result<PluginToolInfo, String> {
@@ -216,7 +260,9 @@ fn replace(mut text: String, rules: Changes) -> Result<String, String> {
 fn file(kind: &str, format: &str, bytes: &[u8], text: String) -> Result<String, String> {
     match kind {
         "imports" => {
-            let input = std::str::from_utf8(bytes).map_err(|_| INVALID)?.trim_start_matches('\u{feff}');
+            let input = std::str::from_utf8(bytes)
+                .map_err(|_| INVALID)?
+                .trim_start_matches('\u{feff}');
             if format != "json" {
                 return Ok(input.replace("\r\n", "\n"));
             }
@@ -232,8 +278,13 @@ fn file(kind: &str, format: &str, bytes: &[u8], text: String) -> Result<String, 
             use std::fmt::Write as _;
             fn stamp(t: u32, format: &str) -> String {
                 let separator = if format == "vtt" { '.' } else { ',' };
-                format!("{:02}:{:02}:{:02}{separator}{:03}", t / 3_600_000,
-                    t / 60_000 % 60, t / 1000 % 60, t % 1000)
+                format!(
+                    "{:02}:{:02}:{:02}{separator}{:03}",
+                    t / 3_600_000,
+                    t / 60_000 % 60,
+                    t / 1000 % 60,
+                    t % 1000
+                )
             }
             let cues = subtitles::parse(bytes).map_err(|_| INVALID)?;
             let mut out = String::new();
@@ -245,11 +296,21 @@ fn file(kind: &str, format: &str, bytes: &[u8], text: String) -> Result<String, 
                     writeln!(&mut out, "{}", i + 1).map_err(|_| LIMIT)?;
                 }
                 if format != "txt" {
-                    writeln!(&mut out, "{} --> {}", stamp(cue.start_ms, format),
-                        stamp(cue.end_ms, format)).map_err(|_| LIMIT)?;
+                    writeln!(
+                        &mut out,
+                        "{} --> {}",
+                        stamp(cue.start_ms, format),
+                        stamp(cue.end_ms, format)
+                    )
+                    .map_err(|_| LIMIT)?;
                 }
                 if format == "vtt" {
-                    out.push_str(&cue.text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;"));
+                    out.push_str(
+                        &cue.text
+                            .replace('&', "&amp;")
+                            .replace('<', "&lt;")
+                            .replace('>', "&gt;"),
+                    );
                 } else {
                     out.push_str(&cue.text);
                 }
@@ -275,14 +336,23 @@ fn invoke(kind: &str, endpoint: &str, text: &str, bytes: &[u8]) -> Result<String
                 image
             };
             cover::bounded_png(frame.into_rgba8(), IMAGE)
-        }).map_err(|_| INVALID)?;
+        })
+        .map_err(|_| INVALID)?;
         body["imagePng"] = STANDARD.encode(png).into();
     }
     let body = serde_json::to_vec(&body).map_err(|_| INVALID)?;
     let (status, reply) = service_http::send_bytes_timeout(
-        "POST", endpoint, &[("Content-Type","application/json"), ("Accept","application/json")],
-        Some(body), OUTPUT, std::time::Duration::from_secs(30),
-    ).map_err(|_| NETWORK)?;
+        "POST",
+        endpoint,
+        &[
+            ("Content-Type", "application/json"),
+            ("Accept", "application/json"),
+        ],
+        Some(body),
+        OUTPUT,
+        std::time::Duration::from_secs(30),
+    )
+    .map_err(|_| NETWORK)?;
     if !(200..300).contains(&status) {
         return Err(NETWORK.into());
     }
@@ -296,8 +366,13 @@ fn invoke(kind: &str, endpoint: &str, text: &str, bytes: &[u8]) -> Result<String
 }
 
 pub fn run(
-    dir: &str, id: &str, revision: u32, digest: &str,
-    text: String, bytes: &[u8], approved_origin: Option<&str>,
+    dir: &str,
+    id: &str,
+    revision: u32,
+    digest: &str,
+    text: String,
+    bytes: &[u8],
+    approved_origin: Option<&str>,
 ) -> Result<PluginToolResult, String> {
     let (info, action) = load(dir, id, revision)?;
     if info.sha256 != digest {
@@ -309,7 +384,8 @@ pub fn run(
     if text.len() > TEXT || bytes.len() > info.limit as usize {
         return Err(LIMIT.into());
     }
-    if !clean(&text) || (info.file_input || info.image_input) != !bytes.is_empty()
+    if !clean(&text)
+        || (info.file_input || info.image_input) != !bytes.is_empty()
         || ((info.file_input || info.kind == "ocr" || info.kind == "source") && !text.is_empty())
         || (bytes.is_empty() && info.kind != "source" && text.trim().is_empty())
     {
@@ -318,12 +394,20 @@ pub fn run(
     let result = match action {
         Tool::Dictionary(dict) => {
             let search = text.trim().to_lowercase();
-            dict.entries.into_iter()
+            dict.entries
+                .into_iter()
                 .find(|entry| entry.term.to_lowercase() == search)
-                .ok_or("plugin.noMatch")?.definition
+                .ok_or("plugin.noMatch")?
+                .definition
         }
-        Tool::Source(source) => wasm_sources::list_sources(dir).map_err(|_| STORAGE)?
-            .into_iter().find(|row| row.enabled && !row.nsfw && row.id == source).ok_or(CONFLICT)?.name,
+        Tool::Source(source) => {
+            wasm_sources::list_sources(dir)
+                .map_err(|_| STORAGE)?
+                .into_iter()
+                .find(|row| row.enabled && !row.nsfw && row.id == source)
+                .ok_or(CONFLICT)?
+                .name
+        }
         Tool::File(format) => file(&info.kind, &format, bytes, text)?,
         Tool::Changes(changes) => replace(text, changes)?,
         Tool::Service(_, endpoint) => invoke(&info.kind, &endpoint, &text, bytes)?,
@@ -336,6 +420,8 @@ pub fn run(
     }
     Ok(PluginToolResult {
         text: result,
-        filename: info.suggested_extension.map(|ext| format!("NextReader.{ext}")),
+        filename: info
+            .suggested_extension
+            .map(|ext| format!("NextReader.{ext}")),
     })
 }

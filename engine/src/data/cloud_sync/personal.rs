@@ -331,7 +331,8 @@ pub fn select(
             return Err(ACCOUNT.into());
         }
         if !selection.chapters {
-            conn.execute("DELETE FROM personal_bookmark_base", []).map_err(|_| STORAGE)?;
+            conn.execute("DELETE FROM personal_bookmark_base", [])
+                .map_err(|_| STORAGE)?;
         }
         let prefs = serde_json::to_string(&selection).map_err(|_| INVALID)?;
         conn.execute(
@@ -558,7 +559,9 @@ pub fn recover_selected(
     mut slots: Vec<u32>,
 ) -> Result<PersonalRecovery, String> {
     if preview_id.len() != 64
-        || !preview_id.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+        || !preview_id
+            .bytes()
+            .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
     {
         return Err(CHANGED.into());
     }
@@ -607,9 +610,9 @@ fn account_token(
             .chain_update(b"supabase")
             .chain_update(binding(&project.url, session))
             .chain_update(Sha256::digest(project.anon_key.as_bytes())),
-        providers::Client::Drive(drive) => token
-            .chain_update(b"drive")
-            .chain_update(drive.binding()),
+        providers::Client::Drive(drive) => {
+            token.chain_update(b"drive").chain_update(drive.binding())
+        }
         providers::Client::WebDav(_) => token
             .chain_update(b"webdav")
             .chain_update(Sha256::digest(local.dav.as_deref().ok_or(ACCOUNT)?)),
@@ -789,7 +792,8 @@ pub fn run(
     let mut client = providers::Client::open(db, &local, &lease)?;
     let (outgoing, bookmarks) = transaction(db, Deferred, |conn| {
         guard(conn, &local, client.session(), &lease)?;
-        let base = prefs.chapters
+        let base = prefs
+            .chapters
             .then(|| bookmarks::Baseline::load(conn, &local, &client))
             .transpose()?;
         Ok((capture(conn, &prefs)?, base))

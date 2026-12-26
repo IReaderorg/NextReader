@@ -387,7 +387,10 @@ fn reader_bookmark(response: Value, index: u32) -> CliResult<ReaderBookmark> {
 pub(super) fn run(ctx: &Context, command: BookCommand) -> CliResult<Value> {
     use BookCommand::*;
     match command {
-        Info { id, include_metadata } => {
+        Info {
+            id,
+            include_metadata,
+        } => {
             let mut item = serde_json::to_value(book_summary(ctx, id)?)?;
             present_book(&mut item)?;
             if include_metadata {
@@ -413,11 +416,20 @@ pub(super) fn run(ctx: &Context, command: BookCommand) -> CliResult<Value> {
             let anchor = book_summary(ctx, id)?;
             // Only IDs are displayed, so request the smallest metadata page.
             let matches = nextreader_engine::api::shelf_by_author(
-                ctx.db(), id, anchor.author, anchor.archived, 1,
+                ctx.db(),
+                id,
+                anchor.author,
+                anchor.archived,
+                1,
             )
             .map_err(CliError::engine)?;
             ctx.check()?;
-            Ok(crate::output::page(ctx, &matches.ids, offset, |id| json!({"id":id})))
+            Ok(crate::output::page(
+                ctx,
+                &matches.ids,
+                offset,
+                |id| json!({"id":id}),
+            ))
         }
         Chapters { id, view } => {
             let filters = view
@@ -445,7 +457,14 @@ pub(super) fn run(ctx: &Context, command: BookCommand) -> CliResult<Value> {
                 },
             )
         }
-        Adjacent { id, chapter, previous, unread, offline, skip_repeat } => {
+        Adjacent {
+            id,
+            chapter,
+            previous,
+            unread,
+            offline,
+            skip_repeat,
+        } => {
             let anchor = chapter_index(chapter)?;
             let result: Option<ChapterEntry> = serde_json::from_value(ctx.rpc(
                 "adjacent_chapter",
@@ -545,7 +564,13 @@ pub(super) fn run(ctx: &Context, command: BookCommand) -> CliResult<Value> {
                     _ => return Err(invalid()),
                 };
                 return reviewed_flags(
-                    ctx, id, &indices, bookmark, value, revision.as_deref(), chapter_scope,
+                    ctx,
+                    id,
+                    &indices,
+                    bookmark,
+                    value,
+                    revision.as_deref(),
+                    chapter_scope,
                 );
             }
             if chapter_scope {

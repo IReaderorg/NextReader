@@ -2,10 +2,10 @@
 //! Only the engine knows the upstream URL. No generic proxy, credential
 //! forwarding, directory access or on-disk media cache is exposed.
 use super::wasm_sources::video::{AdaptiveSession, VideoAsset};
-pub mod offline;
-pub mod progress;
 pub mod captions;
 pub mod destinations;
+pub mod offline;
+pub mod progress;
 use std::{
     collections::HashMap,
     io::{self, Read, Write},
@@ -76,7 +76,9 @@ pub(in crate::data) fn revoke(dir: &str, id: Option<&str>) {
 }
 
 fn start_listener(
-    asset: Asset, local: Ipv4Addr, destination: Option<destinations::Scope>,
+    asset: Asset,
+    local: Ipv4Addr,
+    destination: Option<destinations::Scope>,
 ) -> Result<(String, Arc<Player>), String> {
     // Reserve capacity before binding. Destinations have a separate limit
     // and depend on an already registered parent ticket.
@@ -101,7 +103,9 @@ fn start_listener(
         Asset::Remote(remote) => match remote.quality().expires_at {
             Some(end) => {
                 let until = Duration::from_secs(u64::try_from(end).map_err(|_| "video.expired")?);
-                let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|_| "video.expired")?;
+                let now = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map_err(|_| "video.expired")?;
                 until.checked_sub(now).ok_or("video.expired")?.min(MAX_AGE)
             }
             None => MAX_AGE,
@@ -128,7 +132,9 @@ fn start_listener(
         // writer can hold the installation lock while stopping this ticket.
         players.insert(ticket.clone(), Arc::downgrade(&player));
         drop(players);
-        if !player.active() { return Err("video.stale".into()); }
+        if !player.active() {
+            return Err("video.stale".into());
+        }
         if let Asset::Remote(remote) = &player.asset {
             if let Some(session) = AdaptiveSession::new(remote, &ticket)? {
                 player.adaptive.set(session).map_err(|_| UNAVAILABLE)?;
@@ -137,7 +143,9 @@ fn start_listener(
             }
         }
     }
-    if !player.active() { return Err("video.stale".into()); }
+    if !player.active() {
+        return Err("video.stale".into());
+    }
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_io()
         .enable_time()
@@ -158,7 +166,9 @@ fn start_listener(
             }
         })
         .map_err(|_| UNAVAILABLE)?;
-    if !player.active() { return Err("video.stale".into()); }
+    if !player.active() {
+        return Err("video.stale".into());
+    }
     Ok((ticket, player))
 }
 
@@ -189,16 +199,25 @@ pub fn timeline(ticket: &str) -> Result<crate::domain::video::VideoTimeline, Str
 /// fetcher or reusable upstream sprite address is exposed to the UI.
 pub fn preview(ticket: &str, position_ms: u32) -> Result<Vec<u8>, String> {
     let player = current(ticket)?;
-    let Asset::Remote(asset) = &player.asset else { return Err("video.unsupported".into()) };
-    if !asset.still_allowed() { return Err("video.stale".into()); }
+    let Asset::Remote(asset) = &player.asset else {
+        return Err("video.unsupported".into());
+    };
+    if !asset.still_allowed() {
+        return Err("video.stale".into());
+    }
     let bytes = asset.preview(position_ms)?;
-    if !player.active() || !asset.still_allowed() { return Err("video.stale".into()); }
+    if !player.active() || !asset.still_allowed() {
+        return Err("video.stale".into());
+    }
     Ok(bytes)
 }
 
 /// Read a reviewed track through the same grant and limits as playback.
 /// No subtitle URL or raw HTTP response is returned to the player.
-pub fn subtitles(ticket: &str, index: usize) -> Result<Vec<crate::domain::video::VideoCue>, String> {
+pub fn subtitles(
+    ticket: &str,
+    index: usize,
+) -> Result<Vec<crate::domain::video::VideoCue>, String> {
     let player = current(ticket)?;
     let asset = match &player.asset {
         Asset::Remote(asset) => asset,
@@ -212,7 +231,11 @@ pub fn subtitles(ticket: &str, index: usize) -> Result<Vec<crate::domain::video:
         return Err("video.limit".into());
     }
     let mut buffer = Vec::with_capacity(stream.length as usize);
-    stream.body.take(stream.length).read_to_end(&mut buffer).map_err(|_| "video.network")?;
+    stream
+        .body
+        .take(stream.length)
+        .read_to_end(&mut buffer)
+        .map_err(|_| "video.network")?;
     if buffer.len() as u64 != stream.length || !player.active() || !asset.still_allowed() {
         return Err("video.stale".into());
     }
@@ -234,9 +257,13 @@ pub fn close(ticket: &str) -> Result<(), String> {
 
 impl Player {
     fn active(&self) -> bool {
-        !self.stopped.load(Ordering::Acquire) && self.created.elapsed() < self.lifetime
+        !self.stopped.load(Ordering::Acquire)
+            && self.created.elapsed() < self.lifetime
             && !matches!(&self.asset, Asset::Local(saved) if !saved.active())
-            && self.destination.as_ref().is_none_or(|scope| scope.active(self))
+            && self
+                .destination
+                .as_ref()
+                .is_none_or(|scope| scope.active(self))
     }
 
     async fn listen(self: &Arc<Self>, socket: tokio::net::TcpListener) {
@@ -249,28 +276,38 @@ impl Player {
                 rechecked = Instant::now();
             }
             // Recover abandoned requests, including a tab closed during launch.
-            if !self.used.load(Ordering::Acquire) && self.created.elapsed() > Duration::from_secs(120) {
+            if !self.used.load(Ordering::Acquire)
+                && self.created.elapsed() > Duration::from_secs(120)
+            {
                 break;
             }
-            let (socket, peer) = match tokio::time::timeout(Duration::from_secs(2), socket.accept()).await {
-                Err(_) => continue,
-                Ok(Err(_)) => break,
-                Ok(Ok(connection)) => connection,
-            };
+            let (socket, peer) =
+                match tokio::time::timeout(Duration::from_secs(2), socket.accept()).await {
+                    Err(_) => continue,
+                    Ok(Err(_)) => break,
+                    Ok(Ok(connection)) => connection,
+                };
             let accepted = match &self.destination {
                 Some(scope) => peer.ip() == scope.peer,
                 None => peer.ip().is_loopback(),
             };
-            if !accepted || !self.active() || self.connections.load(Ordering::Acquire) >= MAX_CONNECTIONS {
+            if !accepted
+                || !self.active()
+                || self.connections.load(Ordering::Acquire) >= MAX_CONNECTIONS
+            {
                 continue;
             }
-            let Ok(socket) = socket.into_std() else { continue };
+            let Ok(socket) = socket.into_std() else {
+                continue;
+            };
             self.connections.fetch_add(1, Ordering::AcqRel);
             let player = Arc::clone(self);
-            let worker = thread::Builder::new().name("media-read".into()).spawn(move || {
-                let _ = player.serve(socket);
-                player.connections.fetch_sub(1, Ordering::AcqRel);
-            });
+            let worker = thread::Builder::new()
+                .name("media-read".into())
+                .spawn(move || {
+                    let _ = player.serve(socket);
+                    player.connections.fetch_sub(1, Ordering::AcqRel);
+                });
             if worker.is_err() {
                 self.connections.fetch_sub(1, Ordering::AcqRel);
             }
@@ -280,9 +317,15 @@ impl Player {
     // A media player may read hundreds of ranges or segments. Record the
     // first upstream outcome and at most one later failure per session.
     fn report_stream(&self, start: Instant, error: Option<&str>) {
-        let Asset::Remote(remote) = &self.asset else { return };
-        if self.destination.is_some() || !self.active() ||
-            matches!(error, Some("video.range" | "video.cancelled" | "source.cancelled"))
+        let Asset::Remote(remote) = &self.asset else {
+            return;
+        };
+        if self.destination.is_some()
+            || !self.active()
+            || matches!(
+                error,
+                Some("video.range" | "video.cancelled" | "source.cancelled")
+            )
         {
             return;
         }
@@ -300,7 +343,8 @@ impl Player {
         let mut count = 0;
         let started = Instant::now();
         let request = loop {
-            if !self.active() || started.elapsed() > Duration::from_secs(6) || count == bytes.len() {
+            if !self.active() || started.elapsed() > Duration::from_secs(6) || count == bytes.len()
+            {
                 return empty(&mut socket, "400 Bad Request");
             }
             let read = socket.read(&mut bytes[count..])?;
@@ -327,7 +371,8 @@ impl Player {
         if !self.active() {
             return empty(&mut socket, "410 Gone");
         }
-        let direct_live = self.adaptive.get().is_none() && matches!(&self.asset,
+        let direct_live = self.adaptive.get().is_none()
+            && matches!(&self.asset,
             Asset::Remote(asset) if asset.quality().live && !asset.quality().seekable);
         // A station must not multiply a reader's long-lived upstream socket
         // for parallel decoder probes or a second local client.
@@ -349,29 +394,52 @@ impl Player {
             },
             Asset::Local(saved) => saved.open(range),
         };
-        if let Err(error) = &opened && request.method == "GET" {
+        if let Err(error) = &opened
+            && request.method == "GET"
+        {
             self.report_stream(started, Some(error.as_str()));
         }
         let mut stream = match opened {
             Ok(stream) => stream,
-            Err(error) => return empty(&mut socket, match error.as_str() {
-                "video.range" => "416 Range Not Satisfiable",
-                "video.expired" | "video.permission" | "video.stale" => "410 Gone",
-                "video.unsupported" => "415 Unsupported Media Type",
-                "video.limit" => "413 Content Too Large",
-                _ => "502 Bad Gateway",
-            }),
+            Err(error) => {
+                return empty(
+                    &mut socket,
+                    match error.as_str() {
+                        "video.range" => "416 Range Not Satisfiable",
+                        "video.expired" | "video.permission" | "video.stale" => "410 Gone",
+                        "video.unsupported" => "415 Unsupported Media Type",
+                        "video.limit" => "413 Content Too Large",
+                        _ => "502 Bad Gateway",
+                    },
+                );
+            }
         };
         if !self.active() {
             return empty(&mut socket, "410 Gone");
         }
-        let status = if stream.content_range.is_some() { "206 Partial Content" } else { "200 OK" };
-        let headers = if self.destination.is_some() { HANDOFF_HEADERS } else { HEADERS };
-        write!(socket, "HTTP/1.1 {status}\r\n{headers}Content-Type: {}\r\n", stream.mime)?;
+        let status = if stream.content_range.is_some() {
+            "206 Partial Content"
+        } else {
+            "200 OK"
+        };
+        let headers = if self.destination.is_some() {
+            HANDOFF_HEADERS
+        } else {
+            HEADERS
+        };
+        write!(
+            socket,
+            "HTTP/1.1 {status}\r\n{headers}Content-Type: {}\r\n",
+            stream.mime
+        )?;
         if stream.live {
             socket.write_all(b"Accept-Ranges: none\r\n")?;
         } else {
-            write!(socket, "Content-Length: {}\r\nAccept-Ranges: bytes\r\n", stream.length)?;
+            write!(
+                socket,
+                "Content-Length: {}\r\nAccept-Ranges: bytes\r\n",
+                stream.length
+            )?;
         }
         if let Some(range) = &stream.content_range {
             write!(socket, "Content-Range: {range}\r\n")?;
@@ -420,8 +488,10 @@ impl Player {
         let mut host = false;
         let mut range = None;
         for header in message.headers.iter() {
-            if self.destination.is_some() && ["origin", "cookie", "authorization", "proxy-authorization"]
-                .iter().any(|name| header.name.eq_ignore_ascii_case(name))
+            if self.destination.is_some()
+                && ["origin", "cookie", "authorization", "proxy-authorization"]
+                    .iter()
+                    .any(|name| header.name.eq_ignore_ascii_case(name))
             {
                 return None;
             }
@@ -445,10 +515,19 @@ impl Player {
             return None;
         }
         let path = message.path?.strip_prefix(&self.path)?;
-        if path != "/video" && !self.adaptive.get().is_some_and(|session| session.accepts(path)) {
+        if path != "/video"
+            && !self
+                .adaptive
+                .get()
+                .is_some_and(|session| session.accepts(path))
+        {
             return None;
         }
-        Some(MediaRequest { method, range, path: path.to_owned() })
+        Some(MediaRequest {
+            method,
+            range,
+            path: path.to_owned(),
+        })
     }
 }
 
@@ -469,5 +548,8 @@ const HANDOFF_HEADERS: &str = "Connection: close\r\nCache-Control: no-store\r\n\
     Referrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\n";
 
 fn empty(socket: &mut TcpStream, status: &str) -> io::Result<()> {
-    write!(socket, "HTTP/1.1 {status}\r\n{HEADERS}Content-Length: 0\r\n\r\n")
+    write!(
+        socket,
+        "HTTP/1.1 {status}\r\n{HEADERS}Content-Length: 0\r\n\r\n"
+    )
 }

@@ -96,7 +96,11 @@ fn dispatch_checked(
             // The terminal can inspect counts without materializing chapter
             // titles or exposing flags for any other chapter.
             let (revision, pending) = nextreader_engine::data::annotations::review_chapter_flags(
-                &state.db_path(), id, &indices, bookmark, value,
+                &state.db_path(),
+                id,
+                &indices,
+                bookmark,
+                value,
             )?;
             Ok(serde_json::json!({"revision":revision,"selected":count,"pending":pending}))
         }

@@ -28,7 +28,11 @@ pub(super) enum Kind {
 // from a provider, a client or the on-disk index is passed to the filesystem.
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub(super) enum ExtraSlot { A, B, C }
+pub(super) enum ExtraSlot {
+    A,
+    B,
+    C,
+}
 
 impl ExtraSlot {
     pub const ALL: [Self; 3] = [Self::A, Self::B, Self::C];
@@ -66,10 +70,12 @@ impl FileRef {
         let path = path(media, kind, self.second);
         store::ensure_media_path(&path)?;
         let size = self.size()? as u64;
-        let file = ownership::open_single(&path, OpenOptions::new().read(true))
-            .map_err(|_| STORAGE)?;
+        let file =
+            ownership::open_single(&path, OpenOptions::new().read(true)).map_err(|_| STORAGE)?;
         let mut bytes = Vec::with_capacity(size as usize);
-        file.take(size + 1).read_to_end(&mut bytes).map_err(|_| STORAGE)?;
+        file.take(size + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| STORAGE)?;
         if bytes.len() as u64 != size || sha256_hex(&bytes) != self.digest {
             return Err(STORAGE.into());
         }
@@ -117,19 +123,27 @@ fn text_only(cue: &VideoCue) -> bool {
 }
 
 pub(super) fn safe_text(text: &str, max_bytes: usize) -> bool {
-    text.len() <= max_bytes && !text.trim().is_empty()
-        && !text.chars().any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
-        && !text.contains("://") && !text.contains("//")
+    text.len() <= max_bytes
+        && !text.trim().is_empty()
+        && !text
+            .chars()
+            .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+        && !text.contains("://")
+        && !text.contains("//")
         && !(text.contains('=') && text.contains(['?', '&']))
 }
 
 fn valid_guide(timeline: &VideoTimeline) -> bool {
-    timeline.preview_interval_ms.is_none() && timeline.markers.len() <= 256
+    timeline.preview_interval_ms.is_none()
+        && timeline.markers.len() <= 256
         && timeline.transcript.len() <= MAX_CUES
         && timeline.transcript.iter().all(text_only)
         && timeline.markers.iter().all(|m| {
-            m.end_ms > m.start_ms && matches!(m.kind.as_str(),
-                "intro" | "outro" | "recap" | "preview" | "chapter" | "ad" | "highlight")
+            m.end_ms > m.start_ms
+                && matches!(
+                    m.kind.as_str(),
+                    "intro" | "outro" | "recap" | "preview" | "chapter" | "ad" | "highlight"
+                )
         })
 }
 
@@ -168,36 +182,43 @@ pub(super) fn guide(timeline: &VideoTimeline) -> Result<Option<Vec<u8>>, String>
     if local.markers.is_empty() && local.transcript.is_empty() {
         return Ok(None);
     }
-    if !valid_guide(&local) { return Err(INVALID.into()); }
+    if !valid_guide(&local) {
+        return Err(INVALID.into());
+    }
     serialize(&local).map(Some)
 }
 
 pub(super) fn timeline(media: &Path, info: &FileRef) -> Result<VideoTimeline, String> {
     let timeline = serde_json::from_slice(&info.read(media, Kind::Guide)?).map_err(|_| STORAGE)?;
-    if !valid_guide(&timeline) { return Err(STORAGE.into()); }
+    if !valid_guide(&timeline) {
+        return Err(STORAGE.into());
+    }
     Ok(timeline)
 }
 
 pub(super) fn valid_caption(cues: &[VideoCue]) -> bool {
-    (1..=MAX_CUES).contains(&cues.len()) && cues.iter().all(text_only)
+    (1..=MAX_CUES).contains(&cues.len())
+        && cues.iter().all(text_only)
         && cues.is_sorted_by_key(|cue| cue.start_ms)
 }
 
 pub(super) fn caption(cues: &[VideoCue]) -> Result<Vec<u8>, String> {
-    if !valid_caption(cues) { return Err(INVALID.into()); }
+    if !valid_caption(cues) {
+        return Err(INVALID.into());
+    }
     serialize(cues)
 }
 
 pub(super) fn subtitles(media: &Path, kind: Kind, info: &FileRef) -> Result<Vec<VideoCue>, String> {
-    let cues: Vec<VideoCue> = serde_json::from_slice(&info.read(media, kind)?)
-        .map_err(|_| STORAGE)?;
-    if !valid_caption(&cues) { return Err(STORAGE.into()); }
+    let cues: Vec<VideoCue> =
+        serde_json::from_slice(&info.read(media, kind)?).map_err(|_| STORAGE)?;
+    if !valid_caption(&cues) {
+        return Err(STORAGE.into());
+    }
     Ok(cues)
 }
 
-pub(super) fn publish_guide(
-    state: &mut State, at: usize, payload: Vec<u8>,
-) -> Result<(), String> {
+pub(super) fn publish_guide(state: &mut State, at: usize, payload: Vec<u8>) -> Result<(), String> {
     publish_to(state, at, Kind::Guide, payload, |state, info| {
         state.edit(|rows| {
             let entry = &mut rows[at].entry;
@@ -217,7 +238,11 @@ pub(super) fn publish_personal(
         publish_to(state, at, Kind::Personal, payload, |state, info| {
             state.edit_while(|rows| rows[at].entry.personal_file = Some(info), current)
         })?;
-        Ok(state.rows[at].entry.personal_file.as_ref().map(|file| file.digest.clone()))
+        Ok(state.rows[at]
+            .entry
+            .personal_file
+            .as_ref()
+            .map(|file| file.digest.clone()))
     } else {
         let media = state.path(&state.rows[at].entry.item.id);
         state.edit_while(|rows| rows[at].entry.personal_file = None, current)?;
@@ -242,8 +267,11 @@ pub(super) fn publish_to(
     let media = state.path(&entry.item.id);
     let previous = match kind {
         Kind::Caption => entry.subtitle_file.as_ref(),
-        Kind::Extra(slot) => entry.extra_subtitles.iter()
-            .find(|track| track.slot == slot).map(|track| &track.file),
+        Kind::Extra(slot) => entry
+            .extra_subtitles
+            .iter()
+            .find(|track| track.slot == slot)
+            .map(|track| &track.file),
         Kind::Guide => entry.timeline_file.as_ref(),
         Kind::Personal => entry.personal_file.as_ref(),
     };
@@ -257,12 +285,13 @@ pub(super) fn publish_to(
     };
     info.size()?;
     store::remove_single(&target)?;
-    let mut file = ownership::open_single(
-        &target, OpenOptions::new().create_new(true).write(true),
-    ).map_err(|_| STORAGE)?;
+    let mut file = ownership::open_single(&target, OpenOptions::new().create_new(true).write(true))
+        .map_err(|_| STORAGE)?;
     let written = file.write_all(&payload).and_then(|_| file.sync_all());
     drop(file);
-    let result = written.map_err(|_| STORAGE.to_owned()).and_then(|()| commit(state, info));
+    let result = written
+        .map_err(|_| STORAGE.to_owned())
+        .and_then(|()| commit(state, info));
     if result.is_err() {
         let _ = store::remove_single(&target);
     } else if let Some(old) = old_slot {

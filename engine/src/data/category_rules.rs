@@ -4,8 +4,8 @@ use super::{
     sqlite::{SqliteLibrary, db_error},
 };
 use crate::domain::category_rules::{
-    BookFacts, CategoryEntry, CategoryOverview, CategoryRuleKind, CategoryRuleRecord,
-    MAX_RULES, MAX_TIMESTAMP, RuleApplication, RuleSet, SmartCounts, trim, validate_id,
+    BookFacts, CategoryEntry, CategoryOverview, CategoryRuleKind, CategoryRuleRecord, MAX_RULES,
+    MAX_TIMESTAMP, RuleApplication, RuleSet, SmartCounts, trim, validate_id,
 };
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 use serde::{Deserialize, Deserializer};
@@ -308,20 +308,22 @@ fn assign_matches(
         (false, Some(0)) => 0,
         // RuleSet yields each (book, category) once. A read-only count
         // therefore matches INSERT ... ON CONFLICT even across batches.
-        (true, None) => conn.prepare_cached(&format!(
-            "WITH candidates(book_id,category_id) AS (VALUES {values})
+        (true, None) => conn
+            .prepare_cached(&format!(
+                "WITH candidates(book_id,category_id) AS (VALUES {values})
              SELECT count(*) FROM candidates c WHERE {UNASSIGNED}"
-        ))
-        .map_err(db_error)?
-        .query_row(params, |r| r.get::<_, u32>(0))
-        .map_err(db_error)? as usize,
-        (false, _) => conn.prepare_cached(&format!(
-            "INSERT INTO membership(book_id,category_id) VALUES {values}
+            ))
+            .map_err(db_error)?
+            .query_row(params, |r| r.get::<_, u32>(0))
+            .map_err(db_error)? as usize,
+        (false, _) => conn
+            .prepare_cached(&format!(
+                "INSERT INTO membership(book_id,category_id) VALUES {values}
              ON CONFLICT(book_id,category_id) DO NOTHING"
-        ))
-        .map_err(db_error)?
-        .execute(params)
-        .map_err(db_error)?,
+            ))
+            .map_err(db_error)?
+            .execute(params)
+            .map_err(db_error)?,
     };
     if reviewed.is_some_and(|missing| missing != added) {
         return Err(CONFLICT.into());
@@ -398,7 +400,13 @@ fn evaluate_rules(
             for category_id in rules.categories(&book) {
                 pairs.extend([book_id, category_id]);
                 if pairs.len() == PAIRS_PER_BATCH * 2 {
-                    assign_matches(tx, &mut pairs, &mut remaining, preview, revision.as_deref_mut())?;
+                    assign_matches(
+                        tx,
+                        &mut pairs,
+                        &mut remaining,
+                        preview,
+                        revision.as_deref_mut(),
+                    )?;
                 }
             }
         }

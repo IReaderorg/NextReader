@@ -184,8 +184,7 @@ pub fn message(
 fn payload(post: &DiscordPost, image: &[u8]) -> Result<Value> {
     let book = field(&post.title, 512)?;
     let author = field(&post.author, 256)?;
-    let mut body =
-        json!({"username":"Omnira","type":post.kind,"allowed_mentions":{"parse":[]}});
+    let mut body = json!({"username":"Omnira","type":post.kind,"allowed_mentions":{"parse":[]}});
     let quote = match post.kind.as_str() {
         "share" => {
             // Proxies can discard allowed_mentions. Require the exact safe

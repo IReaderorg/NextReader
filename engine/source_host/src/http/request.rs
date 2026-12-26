@@ -81,7 +81,10 @@ fn headers<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeMap<String, String>, 
         fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
             f.write_str("request headers")
         }
-        fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+        fn visit_map<A: serde::de::MapAccess<'de>>(
+            self,
+            mut map: A,
+        ) -> Result<Self::Value, A::Error> {
             let mut out = BTreeMap::new();
             while let Some((name, value)) = map.next_entry::<String, String>()? {
                 if out.len() == 12 || out.insert(name.to_ascii_lowercase(), value).is_some() {
@@ -115,20 +118,33 @@ impl Request {
             return Err(UNSUPPORTED.into());
         }
         let req = command.request;
-        if !matches!(req.method.as_str(), "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE") {
+        if !matches!(
+            req.method.as_str(),
+            "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE"
+        ) {
             return Err(UNSUPPORTED.into());
         }
         let safe = matches!(req.method.as_str(), "GET" | "HEAD");
-        if (safe && req.body.is_some()) || (!safe && (req.retries != 0 || req.allow_redirects))
-            || req.retries > 2 || req.timeout_ms == Some(0)
+        if (safe && req.body.is_some())
+            || (!safe && (req.retries != 0 || req.allow_redirects))
+            || req.retries > 2
+            || req.timeout_ms == Some(0)
         {
             return Err(INVALID.into());
         }
         for (name, value) in &req.headers {
-            if !matches!(name.as_str(),
-                "accept" | "accept-language" | "range" | "if-range" | "if-match" |
-                "if-none-match" | "if-modified-since" | "if-unmodified-since")
-                || value.is_empty() || value.len() > 1024
+            if !matches!(
+                name.as_str(),
+                "accept"
+                    | "accept-language"
+                    | "range"
+                    | "if-range"
+                    | "if-match"
+                    | "if-none-match"
+                    | "if-modified-since"
+                    | "if-unmodified-since"
+            ) || value.is_empty()
+                || value.len() > 1024
                 || !value.bytes().all(|c| (32..=126).contains(&c))
                 || value.to_ascii_lowercase().contains("text/event-stream")
             {
@@ -136,7 +152,9 @@ impl Request {
             }
         }
         let range = match req.headers.get("range") {
-            Some(s) if req.method == "GET" => Some(s.strip_prefix("bytes=").and_then(interval).ok_or(INVALID)?),
+            Some(s) if req.method == "GET" => {
+                Some(s.strip_prefix("bytes=").and_then(interval).ok_or(INVALID)?)
+            }
             Some(_) => return Err(INVALID.into()),
             None if req.headers.contains_key("if-range") => return Err(INVALID.into()),
             None => None,
@@ -155,9 +173,17 @@ impl Request {
             None
         };
         Ok(Self {
-            url: req.url, method: req.method, headers, body, redirects: req.allow_redirects,
-            cookies: req.use_cookies, bearer: req.bearer, timeout_ms: req.timeout_ms,
-            retries: req.retries, bytes: req.bytes, range,
+            url: req.url,
+            method: req.method,
+            headers,
+            body,
+            redirects: req.allow_redirects,
+            cookies: req.use_cookies,
+            bearer: req.bearer,
+            timeout_ms: req.timeout_ms,
+            retries: req.retries,
+            bytes: req.bytes,
+            range,
         })
     }
 
@@ -188,7 +214,10 @@ impl Body {
                     }
                     form.append_pair(&name, &value);
                 }
-                Ok(("application/x-www-form-urlencoded".into(), form.finish().into_bytes()))
+                Ok((
+                    "application/x-www-form-urlencoded".into(),
+                    form.finish().into_bytes(),
+                ))
             }
             Self::Multipart { parts } => multipart(parts, raw),
         }
@@ -196,8 +225,11 @@ impl Body {
 }
 
 fn token(s: &str) -> bool {
-    !s.is_empty() && s.len() <= 128 && !matches!(s, "." | "..")
-        && s.bytes().all(|c| c.is_ascii_alphanumeric() || b"._+-".contains(&c))
+    !s.is_empty()
+        && s.len() <= 128
+        && !matches!(s, "." | "..")
+        && s.bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"._+-".contains(&c))
 }
 
 fn multipart(parts: Vec<Part>, raw: &[u8]) -> Result<(String, Vec<u8>), String> {
@@ -207,12 +239,19 @@ fn multipart(parts: Vec<Part>, raw: &[u8]) -> Result<(String, Vec<u8>), String> 
     let boundary = format!("nr-{}", crate::runtime::sha256_hex(raw));
     let mut out = Vec::new();
     for part in parts {
-        if !token(&part.name) || part.filename.as_deref().is_some_and(|s| !token(s))
-            || part.data.windows(boundary.len()).any(|s| s == boundary.as_bytes())
+        if !token(&part.name)
+            || part.filename.as_deref().is_some_and(|s| !token(s))
+            || part
+                .data
+                .windows(boundary.len())
+                .any(|s| s == boundary.as_bytes())
         {
             return Err(INVALID.into());
         }
-        let mut header = format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{}\"", part.name);
+        let mut header = format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"{}\"",
+            part.name
+        );
         if let Some(file) = part.filename {
             header.push_str(&format!("; filename=\"{file}\""));
         }

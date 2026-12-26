@@ -54,48 +54,89 @@ impl Execution<'_> {
         let access = self.access.ok_or(PERMISSION)?;
         let digest = self.contract.digest.as_deref().ok_or(PERMISSION)?;
         let url = self.destination(&window.url)?;
-        if url.scheme() != "https" || url.query_pairs().any(|(name, _)| matches!(
-            name.to_ascii_lowercase().as_str(),
-            "access_token" | "refresh_token" | "id_token" | "token" | "authorization"
-                | "bearer" | "cookie" | "password" | "api_key" | "client_secret"
-        )) {
+        if url.scheme() != "https"
+            || url.query_pairs().any(|(name, _)| {
+                matches!(
+                    name.to_ascii_lowercase().as_str(),
+                    "access_token"
+                        | "refresh_token"
+                        | "id_token"
+                        | "token"
+                        | "authorization"
+                        | "bearer"
+                        | "cookie"
+                        | "password"
+                        | "api_key"
+                        | "client_secret"
+                )
+            })
+        {
             return Err(PERMISSION.into());
         }
         let origin = NetworkPolicy::canonical_origin(&url).map_err(|_| PERMISSION)?;
-        let allowed = || access.foreground() && access.allow_sse(&self.contract.source, digest, &origin);
-        if !allowed() { return Err(PERMISSION.into()); }
+        let allowed =
+            || access.foreground() && access.allow_sse(&self.contract.source, digest, &origin);
+        if !allowed() {
+            return Err(PERMISSION.into());
+        }
         let timeout = Duration::from_millis(u64::from(window.timeout_ms));
-        let deadline = Instant::now() + timeout.min(self.limits.deadline.saturating_sub(self.started.elapsed()));
-        let permit = self.schedule.acquire(&origin, true, deadline, self.cancelled)?;
+        let deadline = Instant::now()
+            + timeout.min(self.limits.deadline.saturating_sub(self.started.elapsed()));
+        let permit = self
+            .schedule
+            .acquire(&origin, true, deadline, self.cancelled)?;
         *self.requests += 1;
-        self.policy.validate_request_url(url.as_str(), false).map_err(|_| PERMISSION)?;
-        if !allowed() { return Err(PERMISSION.into()); }
+        self.policy
+            .validate_request_url(url.as_str(), false)
+            .map_err(|_| PERMISSION)?;
+        if !allowed() {
+            return Err(PERMISSION.into());
+        }
         let max_bytes = WINDOW_BYTES.min(self.limits.max_response_bytes);
-        if max_bytes == 0 { return Err(LIMIT.into()); }
+        if max_bytes == 0 {
+            return Err(LIMIT.into());
+        }
         let headers = EVENT_HEADERS.map(|(name, value)| (name.to_owned(), value.to_owned()));
         let request = ControlledRequest {
-            url: &url, method: "GET", headers: &headers, body: None,
-            timeout: remaining(deadline, self.cancelled)?, max_bytes, cancelled: self.cancelled,
+            url: &url,
+            method: "GET",
+            headers: &headers,
+            body: None,
+            timeout: remaining(deadline, self.cancelled)?,
+            max_bytes,
+            cancelled: self.cancelled,
         };
         let mut reader = Reader::default();
         let mut budget = max_bytes;
         let mut checked = Instant::now();
         let result = self.transport.event_window(&request, &mut |chunk| {
             remaining(deadline, self.cancelled)?;
-            if !access.foreground() { return Err(PERMISSION.into()); }
+            if !access.foreground() {
+                return Err(PERMISSION.into());
+            }
             if checked.elapsed() >= Duration::from_millis(250) {
-                if !allowed() { return Err(PERMISSION.into()); }
+                if !allowed() {
+                    return Err(PERMISSION.into());
+                }
                 checked = Instant::now();
             }
             budget = budget.checked_sub(chunk.len()).ok_or(LIMIT)?;
             reader.push(chunk, usize::from(window.max_events))
         });
         remaining(deadline, self.cancelled)?;
-        if !allowed() { return Err(PERMISSION.into()); }
+        if !allowed() {
+            return Err(PERMISSION.into());
+        }
         let reply = match result {
             Ok(reply) => reply,
-            Err(error) if matches!(error.as_str(),
-                CANCELLED | TIMEOUT | INVALID | LIMIT | PERMISSION | UNSUPPORTED) => return Err(error),
+            Err(error)
+                if matches!(
+                    error.as_str(),
+                    CANCELLED | TIMEOUT | INVALID | LIMIT | PERMISSION | UNSUPPORTED
+                ) =>
+            {
+                return Err(error);
+            }
             Err(_) => return Err(UNAVAILABLE.into()),
         };
         if reply.headers.len() > 96 || !reply.body.is_empty() {
@@ -116,30 +157,51 @@ impl Execution<'_> {
             _ => return Err(UNAVAILABLE.into()),
         }
         let mime = header(&reply, "content-type")?.ok_or(UNSUPPORTED)?;
-        if !is_event_stream(mime) || mime.split(';').skip(1).any(|s| {
-            s.split_once('=').is_some_and(|(key, value)| {
-                key.trim().eq_ignore_ascii_case("charset")
-                    && !value.trim().trim_matches('"').eq_ignore_ascii_case("utf-8")
+        if !is_event_stream(mime)
+            || mime.split(';').skip(1).any(|s| {
+                s.split_once('=').is_some_and(|(key, value)| {
+                    key.trim().eq_ignore_ascii_case("charset")
+                        && !value.trim().trim_matches('"').eq_ignore_ascii_case("utf-8")
+                })
             })
-        }) || header(&reply, "content-encoding")?.is_some_and(|s| !s.eq_ignore_ascii_case("identity"))
-            || header(&reply, "content-range")?.is_some() || header(&reply, "upgrade")?.is_some()
+            || header(&reply, "content-encoding")?
+                .is_some_and(|s| !s.eq_ignore_ascii_case("identity"))
+            || header(&reply, "content-range")?.is_some()
+            || header(&reply, "upgrade")?.is_some()
         {
             return Err(UNSUPPORTED.into());
         }
-        let cookies: Vec<_> = reply.headers.iter().filter(|(k, _)| k.eq_ignore_ascii_case("set-cookie"))
-            .map(|(_, v)| v.as_str()).collect();
-        if cookies.len() > 16 || cookies.iter().any(|s| s.len() > 4096 || s.contains(char::is_control)) {
+        let cookies: Vec<_> = reply
+            .headers
+            .iter()
+            .filter(|(k, _)| k.eq_ignore_ascii_case("set-cookie"))
+            .map(|(_, v)| v.as_str())
+            .collect();
+        if cookies.len() > 16
+            || cookies
+                .iter()
+                .any(|s| s.len() > 4096 || s.contains(char::is_control))
+        {
             return Err(LIMIT.into());
         }
-        let anonymous = Approved { headers: Vec::new(), jar: None };
+        let anonymous = Approved {
+            headers: Vec::new(),
+            jar: None,
+        };
         for event in &reader.events {
-            if [&event.data, &event.event].into_iter().chain(event.id.iter())
+            if [&event.data, &event.event]
+                .into_iter()
+                .chain(event.id.iter())
                 .any(|value| reply::sensitive(value, &anonymous, &cookies))
             {
                 return Err(AUTH.into());
             }
         }
-        if serde_json::to_vec(&reader.events).map_err(|_| INVALID)?.len() > max_bytes {
+        if serde_json::to_vec(&reader.events)
+            .map_err(|_| INVALID)?
+            .len()
+            > max_bytes
+        {
             return Err(LIMIT.into());
         }
         Ok(reader.events)
@@ -192,7 +254,11 @@ impl Reader {
             if !self.data.is_empty() {
                 self.data.pop();
                 self.events.push(Event {
-                    event: if event.is_empty() { "message".into() } else { event },
+                    event: if event.is_empty() {
+                        "message".into()
+                    } else {
+                        event
+                    },
                     data: std::mem::take(&mut self.data),
                     id: self.last_id.clone(),
                 });
@@ -210,11 +276,15 @@ impl Reader {
                 self.data.push('\n');
             }
             "event" => {
-                if value.len() > 96 || value.contains(char::is_control) { return Err(INVALID.into()); }
+                if value.len() > 96 || value.contains(char::is_control) {
+                    return Err(INVALID.into());
+                }
                 self.event = value.into();
             }
             "id" if !value.contains('\0') => {
-                if value.len() > 256 || value.contains(char::is_control) { return Err(INVALID.into()); }
+                if value.len() > 256 || value.contains(char::is_control) {
+                    return Err(INVALID.into());
+                }
                 self.last_id = (!value.is_empty()).then(|| value.to_owned());
             }
             _ => (),

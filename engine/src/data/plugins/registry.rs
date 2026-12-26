@@ -35,10 +35,20 @@ pub(super) struct Snapshot {
 
 impl Snapshot {
     pub(super) fn stamp(&self) -> Result<String, String> {
-        let rows: Vec<_> = self.library.installed.iter().map(|item| (
-            &item.info.id, &item.info.sha256, &item.repository_url,
-            item.enabled, item.rollback_version,
-        )).collect();
+        let rows: Vec<_> = self
+            .library
+            .installed
+            .iter()
+            .map(|item| {
+                (
+                    &item.info.id,
+                    &item.info.sha256,
+                    &item.repository_url,
+                    item.enabled,
+                    item.rollback_version,
+                )
+            })
+            .collect();
         let data = serde_json::to_vec(&(self.library.revision, rows, &self.groups))
             .map_err(|_| STORAGE)?;
         Ok(sha256_hex(&data))
@@ -60,20 +70,25 @@ fn groups(conn: &Connection, revision: u32) -> Result<BTreeMap<String, u32>, Str
     if !exists {
         return Ok(result);
     }
-    let mut statement = conn.prepare(
-        "SELECT r.id,r.set_revision,r.members,r.digest=p.digest
+    let mut statement = conn
+        .prepare(
+            "SELECT r.id,r.set_revision,r.members,r.digest=p.digest
             AND r.prior_digest IS p.prior_digest
             AND (r.prior_digest IS NULL)=(p.prior_version IS NULL)
             AND (r.prior_digest IS NULL)=(p.prior_package IS NULL)
          FROM plugin_rollbacks r LEFT JOIN plugins p USING(id) LIMIT 129",
-    ).map_err(storage)?;
+        )
+        .map_err(storage)?;
     let mut rows = statement.query([]).map_err(storage)?;
     let mut counts = BTreeMap::new();
     while let Some(row) = rows.next().map_err(storage)? {
         let set: u32 = row.get(1).map_err(storage)?;
         let size: u32 = row.get(2).map_err(storage)?;
         let (expected, actual) = counts.entry(set).or_insert((size, 0u32));
-        if set == 0 || set > revision || *expected != size || result.len() >= MAX_ITEMS
+        if set == 0
+            || set > revision
+            || *expected != size
+            || result.len() >= MAX_ITEMS
             || !row.get::<_, bool>(3).map_err(storage)?
         {
             return Err(STORAGE.into());
@@ -116,8 +131,8 @@ fn read(conn: &Connection, retain: impl Fn(&str) -> bool) -> Result<Snapshot, St
             .as_blob()
             .map_err(|_| STORAGE)?;
         let channel: Option<String> = row.get(1).map_err(storage)?;
-        let (mut item, required) = package::decode_with_dependencies(bytes, channel.as_deref())
-            .map_err(|_| STORAGE)?;
+        let (mut item, required) =
+            package::decode_with_dependencies(bytes, channel.as_deref()).map_err(|_| STORAGE)?;
         if item.info.id != row.get::<_, String>(0).map_err(storage)?
             || item.info.version != row.get::<_, u32>(3).map_err(storage)?
             || item.info.sha256 != row.get::<_, String>(4).map_err(storage)?
@@ -137,9 +152,17 @@ fn read(conn: &Connection, retain: impl Fn(&str) -> bool) -> Result<Snapshot, St
         requirements.insert(item.info.id.clone(), required);
         installed.push(item);
     }
-    let library = PluginLibrary { revision, installed };
+    let library = PluginLibrary {
+        revision,
+        installed,
+    };
     dependencies::validate_library(&library, &requirements)?;
-    Ok(Snapshot { library, requirements, packages, groups })
+    Ok(Snapshot {
+        library,
+        requirements,
+        packages,
+        groups,
+    })
 }
 
 fn store_path(dir: &str) -> Result<std::path::PathBuf, String> {
@@ -164,7 +187,12 @@ pub(super) fn enabled_bytes(dir: &str, id: &str, revision: u32) -> Result<Vec<u8
     if state.library.revision != revision {
         return Err(STALE.into());
     }
-    if !state.library.installed.iter().any(|item| item.info.id == id && item.enabled) {
+    if !state
+        .library
+        .installed
+        .iter()
+        .any(|item| item.info.id == id && item.enabled)
+    {
         return Err(CONFLICT.into());
     }
     state.packages.remove(id).ok_or_else(|| STORAGE.into())
@@ -177,7 +205,10 @@ pub(super) fn snapshot(dir: &str, retain: impl Fn(&str) -> bool) -> Result<Snaps
         .is_none()
     {
         return Ok(Snapshot {
-            library: PluginLibrary { revision: 0, installed: Vec::new() },
+            library: PluginLibrary {
+                revision: 0,
+                installed: Vec::new(),
+            },
             requirements: BTreeMap::new(),
             packages: BTreeMap::new(),
             groups: BTreeMap::new(),
@@ -236,9 +267,18 @@ pub(super) fn save(
 fn standalone(before: &Snapshot, item: &PluginItem, bytes: &[u8]) -> Result<(), String> {
     let id = &item.info.id;
     if before.groups.contains_key(id)
-        || before.requirements.get(id).is_some_and(|deps| !deps.is_empty())
-        || before.requirements.values().flatten().any(|dep| &dep.id == id)
-        || !package::decode_with_dependencies(bytes, item.repository_url.as_deref())?.1.is_empty()
+        || before
+            .requirements
+            .get(id)
+            .is_some_and(|deps| !deps.is_empty())
+        || before
+            .requirements
+            .values()
+            .flatten()
+            .any(|dep| &dep.id == id)
+        || !package::decode_with_dependencies(bytes, item.repository_url.as_deref())?
+            .1
+            .is_empty()
     {
         return Err(CONFLICT.into());
     }
@@ -282,13 +322,17 @@ pub(super) fn install_set(
         }
         if changes.len() > 1 {
             let set = revision.checked_add(1).ok_or(LIMIT)?;
-            let mut mark = conn.prepare(
-                "INSERT INTO plugin_rollbacks(id,set_revision,members,digest,prior_digest)
+            let mut mark = conn
+                .prepare(
+                    "INSERT INTO plugin_rollbacks(id,set_revision,members,digest,prior_digest)
                  SELECT id,?1,?2,digest,prior_digest FROM plugins WHERE id=?3",
-            ).map_err(storage)?;
+                )
+                .map_err(storage)?;
             for (item, _) in changes {
-                if mark.execute(params![set, changes.len() as u32, item.info.id])
-                    .map_err(storage)? != 1
+                if mark
+                    .execute(params![set, changes.len() as u32, item.info.id])
+                    .map_err(storage)?
+                    != 1
                 {
                     return Err(CONFLICT.into());
                 }
@@ -305,7 +349,8 @@ fn forget(conn: &Connection, set: u32) -> Result<(), String> {
         "UPDATE plugins SET prior_version=NULL, prior_digest=NULL, prior_package=NULL
          WHERE id IN (SELECT id FROM plugin_rollbacks WHERE set_revision=?1)",
         [set],
-    ).map_err(storage)?;
+    )
+    .map_err(storage)?;
     conn.execute("DELETE FROM plugin_rollbacks WHERE set_revision=?", [set])
         .map_err(storage)?;
     Ok(())
@@ -318,7 +363,12 @@ fn write(
     bytes: &[u8],
 ) -> Result<(), String> {
     let info = &item.info;
-    if let Some(old) = before.library.installed.iter().find(|p| p.info.id == info.id) {
+    if let Some(old) = before
+        .library
+        .installed
+        .iter()
+        .find(|p| p.info.id == info.id)
+    {
         if old.repository_url != item.repository_url
             || old.info.kind != info.kind
             || old.info.version >= info.version
@@ -368,7 +418,9 @@ pub fn change(dir: &str, id: &str, action: &str, revision: u32) -> Result<Plugin
         if matches!(action, "remove" | "disable")
             && before.library.installed.iter().any(|item| {
                 (action == "remove" || item.enabled)
-                    && before.requirements[&item.info.id].iter().any(|dep| dep.id == id)
+                    && before.requirements[&item.info.id]
+                        .iter()
+                        .any(|dep| dep.id == id)
             })
         {
             return Err(CONFLICT.into());

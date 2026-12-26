@@ -14,12 +14,20 @@ const MAX_ALIASES: usize = 8;
 const MAX_IDS: usize = 8;
 
 pub(crate) fn valid_key(key: &str) -> bool {
-    key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    key.len() == 64
+        && key
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
 }
 
 pub(crate) fn fingerprint(tag: &[u8], value: &impl serde::Serialize) -> Result<String, String> {
     let encoded = serde_json::to_vec(value).map_err(|_| INVALID)?;
-    Ok(hex_digest(&Sha256::new().chain_update(tag).chain_update(encoded).finalize()))
+    Ok(hex_digest(
+        &Sha256::new()
+            .chain_update(tag)
+            .chain_update(encoded)
+            .finalize(),
+    ))
 }
 
 fn clean(value: &str, max: usize) -> Result<&str, String> {
@@ -36,7 +44,11 @@ fn number(value: &str) -> Result<u64, String> {
     if !value.bytes().all(|b| b.is_ascii_digit()) {
         return Err(INVALID.into());
     }
-    value.parse().ok().filter(|n| *n != 0).ok_or_else(|| INVALID.into())
+    value
+        .parse()
+        .ok()
+        .filter(|n| *n != 0)
+        .ok_or_else(|| INVALID.into())
 }
 
 // ISBN-10 and its 978-prefixed ISBN-13 must resolve the same edition. Reject
@@ -60,10 +72,15 @@ fn isbn(value: &str) -> Result<String, String> {
             format!("978{}", &compact[..9])
         }
         13 if (compact.starts_with("978") || compact.starts_with("979"))
-            && compact.bytes().all(|b| b.is_ascii_digit()) => compact[..12].to_owned(),
+            && compact.bytes().all(|b| b.is_ascii_digit()) =>
+        {
+            compact[..12].to_owned()
+        }
         _ => return Err(INVALID.into()),
     };
-    let sum: u32 = digits.bytes().enumerate()
+    let sum: u32 = digits
+        .bytes()
+        .enumerate()
         .map(|(i, b)| u32::from(b - b'0') * if i % 2 == 0 { 1 } else { 3 })
         .sum();
     digits.push(char::from(b'0' + ((10 - sum % 10) % 10) as u8));
@@ -97,10 +114,19 @@ fn canonical_url(value: &str) -> Result<String, String> {
     // Identity links are portable. Never retain signed delivery URLs or
     // authentication parameters in a provider review or a backup.
     if url.query_pairs().any(|(key, _)| {
-        matches!(key.to_ascii_lowercase().as_str(),
-            "token" | "access_token" | "api_key" | "apikey" | "signature" |
-            "password" | "authorization" | "sessionid" | "x-amz-signature" |
-            "x-goog-signature")
+        matches!(
+            key.to_ascii_lowercase().as_str(),
+            "token"
+                | "access_token"
+                | "api_key"
+                | "apikey"
+                | "signature"
+                | "password"
+                | "authorization"
+                | "sessionid"
+                | "x-amz-signature"
+                | "x-goog-signature"
+        )
     }) {
         return Err(INVALID.into());
     }
@@ -113,20 +139,35 @@ fn normalize(edition: &mut ProviderEdition) -> Result<(), String> {
     }
     edition.title = clean(&edition.title, 512)?.to_owned();
     edition.kind = clean(&edition.kind, 32)?.to_ascii_lowercase();
-    edition.language = clean(&edition.language, 35)?.replace('_', "-").to_ascii_lowercase();
+    edition.language = clean(&edition.language, 35)?
+        .replace('_', "-")
+        .to_ascii_lowercase();
     edition.translation_group = clean(&edition.translation_group, 128)?.to_owned();
     if edition.title.is_empty()
         || !edition.kind.starts_with(|c: char| c.is_ascii_lowercase())
-        || !edition.kind.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+        || !edition
+            .kind
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
         || !edition.language.is_empty()
-            && edition.language.split('-').enumerate().any(|(index, part)| {
-                !(1..=8).contains(&part.len())
-                    || !part.bytes().all(|b| b.is_ascii_alphabetic() || index != 0 && b.is_ascii_digit())
-            })
+            && edition
+                .language
+                .split('-')
+                .enumerate()
+                .any(|(index, part)| {
+                    !(1..=8).contains(&part.len())
+                        || !part
+                            .bytes()
+                            .all(|b| b.is_ascii_alphabetic() || index != 0 && b.is_ascii_digit())
+                })
     {
         return Err(INVALID.into());
     }
-    match (&mut edition.source_id, &mut edition.book_url, edition.local_book_id) {
+    match (
+        &mut edition.source_id,
+        &mut edition.book_url,
+        edition.local_book_id,
+    ) {
         (Some(source), Some(url), None) => {
             linked::validate_source_id(source).map_err(|_| INVALID)?;
             *url = canonical_url(url)?;
@@ -167,8 +208,13 @@ pub(crate) fn proposed(
         if edition.key.is_empty() {
             edition.key = fingerprint(
                 b"nextreader/provider-edition/v1\0",
-                &(&current.work_key, current.revision, &edition.source_id,
-                    &edition.book_url, edition.local_book_id),
+                &(
+                    &current.work_key,
+                    current.revision,
+                    &edition.source_id,
+                    &edition.book_url,
+                    edition.local_book_id,
+                ),
             )?;
         } else if !valid_key(&edition.key)
             || !current.editions.iter().any(|old| old.key == edition.key)
@@ -176,11 +222,12 @@ pub(crate) fn proposed(
             return Err(INVALID.into());
         }
         if !keys.insert(edition.key.clone())
-            || edition.preferred && !preferred.insert((
-                edition.kind.clone(),
-                edition.language.clone(),
-                edition.translation_group.to_lowercase(),
-            ))
+            || edition.preferred
+                && !preferred.insert((
+                    edition.kind.clone(),
+                    edition.language.clone(),
+                    edition.translation_group.to_lowercase(),
+                ))
             || edition.local_book_id.is_some_and(|id| !local.insert(id))
         {
             return Err(INVALID.into());
@@ -202,8 +249,14 @@ pub(crate) fn proposed(
     // Reserve room for every remapped u32 in a portable restore, as well as
     // the next review revision. A valid profile must fit on either device.
     let spare = |id: u32| 10 - id.to_string().len();
-    let remap = spare(state.book_id) + spare(state.revision)
-        + state.editions.iter().filter_map(|e| e.local_book_id).map(spare).sum::<usize>();
+    let remap = spare(state.book_id)
+        + spare(state.revision)
+        + state
+            .editions
+            .iter()
+            .filter_map(|e| e.local_book_id)
+            .map(spare)
+            .sum::<usize>();
     if serde_json::to_vec(&state).map_err(|_| INVALID)?.len() + remap > MAX_PROFILE_BYTES {
         return Err(LIMIT.into());
     }
@@ -213,7 +266,9 @@ pub(crate) fn proposed(
 /// Storage and portable archives must already contain canonical identities.
 /// Rebuilding lookup rows from these records never consults a provider.
 pub(crate) fn validate_stored(state: &ProviderState) -> Result<(), String> {
-    if state.book_id == 0 || state.revision == 0 || !valid_key(&state.work_key)
+    if state.book_id == 0
+        || state.revision == 0
+        || !valid_key(&state.work_key)
         || state.editions.len() > MAX_EDITIONS
     {
         return Err(INVALID.into());

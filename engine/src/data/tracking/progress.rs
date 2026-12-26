@@ -41,7 +41,10 @@ pub fn review_progress(
         if books.len() != book_ids.len() {
             return Err(Stale);
         }
-        books.into_iter().map(|book| review(&account, book)).collect()
+        books
+            .into_iter()
+            .map(|book| review(&account, book))
+            .collect()
     };
     load().map_err(TrackIssue::public)
 }

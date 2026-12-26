@@ -1,6 +1,10 @@
 //! Offline compatibility review only. Never open a registry, accept a grant,
 //! or infer that stored book keys and reading progress will survive a change.
-use super::{Options, Result, USAGE, manifest::{Contract, inspect}, module, replay};
+use super::{
+    Options, Result, USAGE,
+    manifest::{Contract, inspect},
+    module, replay,
+};
 use nextreader_source_host::{
     policy::NetworkPolicy,
     preferences::{Field, Schema},
@@ -31,7 +35,8 @@ impl Module {
             Err(error) => {
                 // Use the ABI checked by the production runtime. Never pass
                 // through a guest-provided message or decoder exception.
-                let abi = error.strip_prefix("unsupported source ABI version ")
+                let abi = error
+                    .strip_prefix("unsupported source ABI version ")
                     .and_then(|s| s.split_once(" (expected "))
                     .and_then(|(number, _)| number.parse::<u32>().ok());
                 let issue = match error.as_str() {
@@ -53,7 +58,9 @@ impl Module {
         } else if variants.is_empty() {
             match inspect(host, bytes) {
                 Ok(contract) => {
-                    output.variants.insert(contract.review.manifest.id.clone(), Ok(contract));
+                    output
+                        .variants
+                        .insert(contract.review.manifest.id.clone(), Ok(contract));
                 }
                 Err(error) => output.summary["issue"] = error.into(),
             }
@@ -77,15 +84,20 @@ fn selected(host: &WasmSourceHost, bytes: &[u8], id: &str) -> Result<Contract> {
 }
 
 fn details(id: &str, contract: Option<&Result<Contract>>) -> Value {
-    let Some(contract) = contract else { return Value::Null };
+    let Some(contract) = contract else {
+        return Value::Null;
+    };
     let contract = match contract {
         Ok(value) => value,
         Err(issue) => return json!({"id":id, "issue":issue}),
     };
     let manifest = &contract.review.manifest;
-    let language = (manifest.lang.len() <= 64 && manifest.lang.bytes().all(|c| {
-        c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-')
-    })).then_some(&manifest.lang);
+    let language = (manifest.lang.len() <= 64
+        && manifest
+            .lang
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-')))
+    .then_some(&manifest.lang);
     json!({
         "id":id, "language":language, "version":manifest.version, "nsfw":manifest.nsfw,
         "origins":contract.origins,
@@ -133,11 +145,17 @@ fn settings(old: Option<&Schema>, new: Option<&Schema>) -> Value {
                 "rollbackAlias":recognizes(field, &next.key),
             }));
         }
-        for alias in field.aliases.iter().filter(|alias| !recognizes(next, alias)) {
+        for alias in field
+            .aliases
+            .iter()
+            .filter(|alias| !recognizes(next, alias))
+        {
             changes.push(json!({"key":field.key,"change":"aliasRemoved","alias":alias}));
         }
         if field.kind != next.kind {
-            changes.push(json!({"key":field.key,"change":"kindChanged","old":field.kind,"new":next.kind}));
+            changes.push(
+                json!({"key":field.key,"change":"kindChanged","old":field.kind,"new":next.kind}),
+            );
         }
         if field.origin != next.origin {
             changes.push(json!({"key":field.key,"change":"loginOrSecretOriginChanged"}));
@@ -146,15 +164,25 @@ fn settings(old: Option<&Schema>, new: Option<&Schema>) -> Value {
             changes.push(json!({"key":field.key, "change":"defaultChanged"}));
         }
         let condition = |f: &Field| f.when.as_ref().map(|c| (c.key.clone(), c.equals.clone()));
-        if field.required != next.required || field.min != next.min || field.max != next.max
-            || field.limit != next.limit || field.step != next.step || condition(field) != condition(next)
-            || field.choices.iter().any(|choice| !next.choices.iter().any(|new| new.key == choice.key))
+        if field.required != next.required
+            || field.min != next.min
+            || field.max != next.max
+            || field.limit != next.limit
+            || field.step != next.step
+            || condition(field) != condition(next)
+            || field
+                .choices
+                .iter()
+                .any(|choice| !next.choices.iter().any(|new| new.key == choice.key))
         {
             changes.push(json!({"key":field.key,"change":"savedValuesNeedReview"}));
         }
     }
     for field in after {
-        let mapped = before.iter().filter(|previous| recognizes(field, &previous.key)).count();
+        let mapped = before
+            .iter()
+            .filter(|previous| recognizes(field, &previous.key))
+            .count();
         if mapped == 0 {
             changes.push(json!({"key":field.key,"change":"keyAdded","required":field.required}));
         } else if mapped > 1 {
@@ -175,18 +203,38 @@ fn compare(old: &Module, new: &Module, from: &str, to: &str) -> Value {
             (None, Some(Ok(_))) => "added",
             (Some(Ok(_)), None) => "removed",
             _ => "rejected",
-        }.into();
+        }
+        .into();
         return result;
     };
     let left = &a.review.manifest;
     let right = &b.review.manifest;
     let mut changes: Vec<&str> = [
-        "id", "language", "version", "nsfw", "origins", "enabled", "required", "skipped",
-        "settingsVersion", "pageActions", "media", "supportsLatest", "accountOrigins",
-        "packageVariant", "discovery", "extractorOnly", "requirements",
-    ].into_iter().filter(|key| previous[*key] != proposed[*key]).collect();
+        "id",
+        "language",
+        "version",
+        "nsfw",
+        "origins",
+        "enabled",
+        "required",
+        "skipped",
+        "settingsVersion",
+        "pageActions",
+        "media",
+        "supportsLatest",
+        "accountOrigins",
+        "packageVariant",
+        "discovery",
+        "extractorOnly",
+        "requirements",
+    ]
+    .into_iter()
+    .filter(|key| previous[*key] != proposed[*key])
+    .collect();
     if a.account_contracts.iter().any(|(origin, descriptor)| {
-        b.account_contracts.get(origin).is_some_and(|new| new != descriptor)
+        b.account_contracts
+            .get(origin)
+            .is_some_and(|new| new != descriptor)
     }) {
         changes.push("accountAuthorizationChanged");
     }
@@ -212,7 +260,11 @@ fn compare(old: &Module, new: &Module, from: &str, to: &str) -> Value {
     if migration.as_array().is_some_and(|items| !items.is_empty()) {
         changes.push("settingsMigration");
     }
-    let introduced = b.origins.iter().filter(|value| !a.origins.contains(value)).collect::<Vec<_>>();
+    let introduced = b
+        .origins
+        .iter()
+        .filter(|value| !a.origins.contains(value))
+        .collect::<Vec<_>>();
     result["status"] = if from != to {
         "differentIdentity"
     } else if a.features.extractor_only() != b.features.extractor_only() {
@@ -221,16 +273,24 @@ fn compare(old: &Module, new: &Module, from: &str, to: &str) -> Value {
         "unchanged"
     } else {
         "review"
-    }.into();
+    }
+    .into();
     result["changes"] = json!(changes);
     result["settings"] = migration;
     result["addedOrigins"] = json!(introduced);
-    result["removedOrigins"] = json!(a.origins.iter().filter(|value| !b.origins.contains(value)).collect::<Vec<_>>());
+    result["removedOrigins"] = json!(
+        a.origins
+            .iter()
+            .filter(|value| !b.origins.contains(value))
+            .collect::<Vec<_>>()
+    );
     result
 }
 
 pub(super) fn run(options: &Options<'_>) -> Result<()> {
-    let [old, new] = options.args.as_slice() else { return Err(USAGE) };
+    let [old, new] = options.args.as_slice() else {
+        return Err(USAGE);
+    };
     let selected = options.get("--source");
     if selected.is_none() && options.get("--previous-source").is_some() {
         return Err("--previous-source requires --source ID");
@@ -258,8 +318,11 @@ pub(super) fn run(options: &Options<'_>) -> Result<()> {
         }
     }
     let accepted = !old.rejected() && !new.rejected();
-    let role_change = pairs.iter().any(|pair| pair["status"] == "incompatibleRole");
-    let delta = new.summary["bytes"].as_i64().ok_or(USAGE)? - old.summary["bytes"].as_i64().ok_or(USAGE)?;
+    let role_change = pairs
+        .iter()
+        .any(|pair| pair["status"] == "incompatibleRole");
+    let delta =
+        new.summary["bytes"].as_i64().ok_or(USAGE)? - old.summary["bytes"].as_i64().ok_or(USAGE)?;
     let mut report = json!({
         "operation":"compare","hostAbi":ABI_VERSION,"maxBytes":WASM_LIMIT,"byteDelta":delta,
         "previous":old.summary, "proposed":new.summary,"variants":pairs,
@@ -279,11 +342,18 @@ pub(super) fn run(options: &Options<'_>) -> Result<()> {
             report["replay"] = json!({"issue":"incompatibleRole"});
         }
     } else if let Some(path) = cases {
-        match replay::compare((&old.sandbox, &previous), (&new.sandbox, &proposed), options, path) {
+        match replay::compare(
+            (&old.sandbox, &previous),
+            (&new.sandbox, &proposed),
+            options,
+            path,
+        ) {
             Ok((summary, failed)) => {
                 report["replay"] = summary;
                 if failed {
-                    status = Err("offline behavior changed or expectations failed. Reproduce the affected --case with run --trace on each module");
+                    status = Err(
+                        "offline behavior changed or expectations failed. Reproduce the affected --case with run --trace on each module",
+                    );
                 }
             }
             Err(reason) => {

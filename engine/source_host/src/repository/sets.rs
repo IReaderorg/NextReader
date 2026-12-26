@@ -2,9 +2,9 @@
 //! before one registry replacement. A dependency never inherits its parent's
 //! origins, cookies, settings, execution budget or authority.
 use super::{
-    ABI_VERSION, InstalledWasmSource, PendingInstall, RegistryFile, RepoSourceEntry,
-    Requirement, SourceInstaller, WasmSourceHost, WasmVerification, preflight,
-    publish_install_file, validate_entry,
+    ABI_VERSION, InstalledWasmSource, PendingInstall, RegistryFile, RepoSourceEntry, Requirement,
+    SourceInstaller, WasmSourceHost, WasmVerification, preflight, publish_install_file,
+    validate_entry,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -39,7 +39,10 @@ pub struct SourceRecovery {
 
 impl RegistryFile {
     pub(super) fn group(&self, id: &str) -> Option<&[String]> {
-        self.groups.iter().find(|members| members.iter().any(|m| m == id)).map(Vec::as_slice)
+        self.groups
+            .iter()
+            .find(|members| members.iter().any(|m| m == id))
+            .map(Vec::as_slice)
     }
 
     pub(super) fn set_requirements(&mut self, id: &str, required: Vec<Requirement>) {
@@ -65,7 +68,8 @@ impl RegistryFile {
             return Vec::new();
         }
         let (old, keep) = std::mem::take(&mut self.previous)
-            .into_iter().partition(|s| retired.contains(&s.id));
+            .into_iter()
+            .partition(|s| retired.contains(&s.id));
         self.previous = keep;
         old
     }
@@ -79,9 +83,11 @@ impl RegistryFile {
         let active: BTreeMap<_, _> = self.sources.iter().map(|s| (s.id.as_str(), s)).collect();
         let mut members = BTreeSet::new();
         for group in &self.groups {
-            if !(2..=MAX_SET).contains(&group.len()) || group.iter().any(|id| {
-                !active.contains_key(id.as_str()) || !members.insert(id)
-            }) {
+            if !(2..=MAX_SET).contains(&group.len())
+                || group
+                    .iter()
+                    .any(|id| !active.contains_key(id.as_str()) || !members.insert(id))
+            {
                 return Err(CONFLICT.into());
             }
         }
@@ -95,7 +101,8 @@ impl RegistryFile {
                 let item = active.get(dep.id.as_str()).ok_or(CONFLICT)?;
                 if item.repository_url != owner.repository_url
                     || !dep.accepts(&item.id, item.version, &item.sha256)
-                    || item.abi != ABI_VERSION || (item.nsfw && !owner.nsfw)
+                    || item.abi != ABI_VERSION
+                    || (item.nsfw && !owner.nsfw)
                     || (owner.enabled && !item.enabled)
                 {
                     return Err(CONFLICT.into());
@@ -108,15 +115,21 @@ impl RegistryFile {
 
     fn reachable<'a>(&'a self, root: &'a str) -> Result<BTreeSet<&'a str>, String> {
         fn visit<'a>(
-            reg: &'a RegistryFile, id: &'a str,
-            pending: &mut BTreeSet<&'a str>, done: &mut BTreeSet<&'a str>,
+            reg: &'a RegistryFile,
+            id: &'a str,
+            pending: &mut BTreeSet<&'a str>,
+            done: &mut BTreeSet<&'a str>,
         ) -> Result<(), String> {
-            if done.contains(id) { return Ok(()); }
+            if done.contains(id) {
+                return Ok(());
+            }
             if pending.len() + done.len() >= MAX_SET || !pending.insert(id) {
                 return Err(CONFLICT.into());
             }
             if let Some(deps) = reg.requirements.get(id) {
-                for dep in deps { visit(reg, &dep.id, pending, done)?; }
+                for dep in deps {
+                    visit(reg, &dep.id, pending, done)?;
+                }
             }
             pending.remove(id);
             done.insert(id);
@@ -141,10 +154,14 @@ impl SourceInstaller {
     }
 
     pub fn install_reviewed_set(
-        &self, host: &WasmSourceHost, primary: &str, modules: &[ReviewedModule<'_>],
+        &self,
+        host: &WasmSourceHost,
+        primary: &str,
+        modules: &[ReviewedModule<'_>],
         reused: &[InstalledWasmSource],
     ) -> Result<Vec<InstalledWasmSource>, String> {
-        if modules.is_empty() || modules[0].requirements.is_empty()
+        if modules.is_empty()
+            || modules[0].requirements.is_empty()
             || modules.len().saturating_add(reused.len()) > MAX_SET
         {
             return Err(CONFLICT.into());
@@ -153,19 +170,35 @@ impl SourceInstaller {
         let mut pending = Vec::with_capacity(modules.len());
         for item in modules {
             total = total.saturating_add(item.bytes.len());
-            if total > MAX_BYTES { return Err("registry.limit".into()); }
+            if total > MAX_BYTES {
+                return Err("registry.limit".into());
+            }
             let entry = item.entry;
             validate_entry(entry, false)?;
-            let prepared = preflight(host, item.bytes, Some(WasmVerification::Repository {
-                source_id: &entry.id, sha256: &entry.sha256, version: entry.version,
-                nsfw: entry.nsfw, abi: entry.abi, lang: &entry.lang,
-            }), &entry.origins, &entry.cover_origins, false)?;
+            let prepared = preflight(
+                host,
+                item.bytes,
+                Some(WasmVerification::Repository {
+                    source_id: &entry.id,
+                    sha256: &entry.sha256,
+                    version: entry.version,
+                    nsfw: entry.nsfw,
+                    abi: entry.abi,
+                    lang: &entry.lang,
+                }),
+                &entry.origins,
+                &entry.cover_origins,
+                false,
+            )?;
             if prepared.requirements != item.requirements {
                 return Err(CONFLICT.into());
             }
             pending.push(PendingInstall {
-                prepared, bytes: item.bytes, approved_origins: entry.origins.clone(),
-                cover_origins: entry.cover_origins.clone(), repository_url: Some(primary.to_owned()),
+                prepared,
+                bytes: item.bytes,
+                approved_origins: entry.origins.clone(),
+                cover_origins: entry.cover_origins.clone(),
+                repository_url: Some(primary.to_owned()),
             });
         }
         self.commit_modules(host, pending, Some(reused))
@@ -173,12 +206,18 @@ impl SourceInstaller {
 
     /// The caller holds the profile's write guard from selection through commit.
     pub(super) fn commit_modules(
-        &self, host: &WasmSourceHost, pending: Vec<PendingInstall<'_>>,
+        &self,
+        host: &WasmSourceHost,
+        pending: Vec<PendingInstall<'_>>,
         reuse: Option<&[InstalledWasmSource]>,
     ) -> Result<Vec<InstalledWasmSource>, String> {
         let mut reg = self.load_registry()?;
-        let existing: BTreeMap<_, _> = reg.sources.iter().chain(&reg.previous)
-            .map(|s| (s.wasm_filename.clone(), s.sha256.clone())).collect();
+        let existing: BTreeMap<_, _> = reg
+            .sources
+            .iter()
+            .chain(&reg.previous)
+            .map(|s| (s.wasm_filename.clone(), s.sha256.clone()))
+            .collect();
         let mut changed = Vec::new();
         let mut reviewed = BTreeSet::new();
         let mut replaces = false;
@@ -188,28 +227,34 @@ impl SourceInstaller {
                 return Err(CONFLICT.into());
             }
             if let Some(old) = reg.sources.iter().find(|row| row.id == *id) {
-                if reuse.is_some() && (
-                    old.repository_url != item.repository_url
-                    || old.nsfw != item.prepared.manifest.nsfw
-                    || old.approved_origins.first() != item.approved_origins.first()
-                    || old.version >= item.prepared.manifest.version
-                    || old.sha256 == item.prepared.actual_sha
-                    || (index != 0 && !old.enabled)
-                ) {
+                if reuse.is_some()
+                    && (old.repository_url != item.repository_url
+                        || old.nsfw != item.prepared.manifest.nsfw
+                        || old.approved_origins.first() != item.approved_origins.first()
+                        || old.version >= item.prepared.manifest.version
+                        || old.sha256 == item.prepared.actual_sha
+                        || (index != 0 && !old.enabled))
+                {
                     return Err(CONFLICT.into());
                 }
-                if old.sha256 == item.prepared.actual_sha { continue; }
+                if old.sha256 == item.prepared.actual_sha {
+                    continue;
+                }
                 replaces = true;
             }
             changed.push(id.clone());
         }
-        let mut retired = reg.retire_groups(&changed.iter().map(String::as_str).collect::<Vec<_>>());
+        let mut retired =
+            reg.retire_groups(&changed.iter().map(String::as_str).collect::<Vec<_>>());
         let mut rows = Vec::with_capacity(pending.len());
         let mut blobs = Vec::with_capacity(pending.len());
         for item in pending {
             blobs.push(item.bytes);
             let (installed, old) = self.apply_candidate(host, &mut reg, item, reuse.is_some())?;
-            if existing.get(&installed.wasm_filename).is_some_and(|sha| sha != &installed.sha256) {
+            if existing
+                .get(&installed.wasm_filename)
+                .is_some_and(|sha| sha != &installed.sha256)
+            {
                 return Err(STALE.into());
             }
             retired.extend(old);
@@ -217,16 +262,22 @@ impl SourceInstaller {
         }
         if let Some(reuse) = reuse {
             for source in reuse {
-                if !source.enabled || !reviewed.insert(source.id.clone()) || !reg.sources.contains(source) {
+                if !source.enabled
+                    || !reviewed.insert(source.id.clone())
+                    || !reg.sources.contains(source)
+                {
                     return Err(STALE.into());
                 }
                 self.validate_dependency(host, &reg, source)?;
             }
             let required = reg.reachable(&rows[0].id)?;
-            if required.len() != reviewed.len() || required.iter().any(|id| !reviewed.contains(*id)) {
+            if required.len() != reviewed.len() || required.iter().any(|id| !reviewed.contains(*id))
+            {
                 return Err(CONFLICT.into());
             }
-            if replaces && changed.len() > 1 { reg.groups.push(changed); }
+            if replaces && changed.len() > 1 {
+                reg.groups.push(changed);
+            }
         }
         reg.validate_dependencies()?;
         fs::create_dir_all(self.wasm_dir()).map_err(|_| STORAGE)?;
@@ -236,12 +287,16 @@ impl SourceInstaller {
                 let target = self.binary_path(row)?;
                 let stage = target.with_extension("wasm.stage");
                 publish_install_file(&target, &stage, bytes).map_err(|_| STORAGE)?;
-                if !existing.contains_key(&row.wasm_filename) { fresh.push(target); }
+                if !existing.contains_key(&row.wasm_filename) {
+                    fresh.push(target);
+                }
             }
             self.save_registry(&reg)
         })();
         if let Err(issue) = publish {
-            for path in fresh { let _ = fs::remove_file(path); }
+            for path in fresh {
+                let _ = fs::remove_file(path);
+            }
             return Err(issue);
         }
         self.remove_retired(&reg, retired);
@@ -250,7 +305,11 @@ impl SourceInstaller {
 
     pub(super) fn remove_retired(&self, reg: &RegistryFile, retired: Vec<InstalledWasmSource>) {
         for old in retired {
-            if !reg.sources.iter().chain(&reg.previous).any(|s| s.wasm_filename == old.wasm_filename)
+            if !reg
+                .sources
+                .iter()
+                .chain(&reg.previous)
+                .any(|s| s.wasm_filename == old.wasm_filename)
                 && let Ok(path) = self.binary_path(&old)
             {
                 let _ = fs::remove_file(path);
@@ -259,24 +318,42 @@ impl SourceInstaller {
     }
 
     fn validate_dependency(
-        &self, host: &WasmSourceHost, reg: &RegistryFile, row: &InstalledWasmSource,
+        &self,
+        host: &WasmSourceHost,
+        reg: &RegistryFile,
+        row: &InstalledWasmSource,
     ) -> Result<(), String> {
         let (_, declared) = self.validate_activation(host, row)?;
-        if declared != reg.requirements.get(&row.id).map(Vec::as_slice).unwrap_or_default() {
+        if declared
+            != reg
+                .requirements
+                .get(&row.id)
+                .map(Vec::as_slice)
+                .unwrap_or_default()
+        {
             return Err(CONFLICT.into());
         }
         Ok(())
     }
 
     pub(super) fn validate_required_modules(
-        &self, host: &WasmSourceHost, reg: &RegistryFile, roots: &[&str],
+        &self,
+        host: &WasmSourceHost,
+        reg: &RegistryFile,
+        roots: &[&str],
     ) -> Result<(), String> {
         reg.validate_dependencies()?;
         let mut visited = BTreeSet::new();
         for root in roots {
             for id in reg.reachable(root)? {
-                if roots.contains(&id) || !visited.insert(id) { continue; }
-                let dependency = reg.sources.iter().find(|row| row.id == id).ok_or(CONFLICT)?;
+                if roots.contains(&id) || !visited.insert(id) {
+                    continue;
+                }
+                let dependency = reg
+                    .sources
+                    .iter()
+                    .find(|row| row.id == id)
+                    .ok_or(CONFLICT)?;
                 self.validate_dependency(host, reg, dependency)?;
             }
         }
@@ -286,23 +363,37 @@ impl SourceInstaller {
     /// The same projection is used for preview and application. No network
     /// request or unreviewed download is part of recovery.
     fn restoration(
-        &self, host: &WasmSourceHost, reg: &mut RegistryFile, id: &str,
+        &self,
+        host: &WasmSourceHost,
+        reg: &mut RegistryFile,
+        id: &str,
     ) -> Result<Vec<SourceRecovery>, String> {
-        let Some(index) = reg.groups.iter().position(|g| g.iter().any(|key| key == id)) else {
+        let Some(index) = reg
+            .groups
+            .iter()
+            .position(|g| g.iter().any(|key| key == id))
+        else {
             return Ok(Vec::new());
         };
         let members = reg.groups.remove(index);
-        if !(2..=MAX_SET).contains(&members.len()) { return Err(INVALID.into()); }
+        if !(2..=MAX_SET).contains(&members.len()) {
+            return Err(INVALID.into());
+        }
         let mut plan = Vec::with_capacity(members.len());
         let mut restored = Vec::new();
         for key in &members {
-            let at = reg.sources.iter().position(|s| s.id == *key).ok_or(INVALID)?;
+            let at = reg
+                .sources
+                .iter()
+                .position(|s| s.id == *key)
+                .ok_or(INVALID)?;
             let current = reg.sources.remove(at);
             reg.profiles.remove(key);
             reg.requirements.remove(key);
             let previous = if let Some(at) = reg.previous.iter().position(|s| s.id == *key) {
                 let mut old = reg.previous.remove(at);
-                if old.wasm_filename == current.wasm_filename || old.nsfw != current.nsfw
+                if old.wasm_filename == current.wasm_filename
+                    || old.nsfw != current.nsfw
                     || old.repository_url != current.repository_url
                 {
                     return Err(INVALID.into());
@@ -319,24 +410,32 @@ impl SourceInstaller {
             };
             plan.push(SourceRecovery { current, previous });
         }
-        if restored.is_empty() { return Err(INVALID.into()); }
+        if restored.is_empty() {
+            return Err(INVALID.into());
+        }
         self.validate_required_modules(host, reg, &restored)?;
         Ok(plan)
     }
 
     pub fn recovery_set(
-        &self, host: &WasmSourceHost, id: &str,
+        &self,
+        host: &WasmSourceHost,
+        id: &str,
     ) -> Result<Vec<SourceRecovery>, String> {
         self.restoration(host, &mut self.load_registry()?, id)
     }
 
     pub fn rollback_set(
-        &self, host: &WasmSourceHost, id: &str,
+        &self,
+        host: &WasmSourceHost,
+        id: &str,
         approved: impl FnOnce(&[SourceRecovery]) -> bool,
     ) -> Result<(), String> {
         let mut reg = self.load_registry()?;
         let actual = self.restoration(host, &mut reg, id)?;
-        if actual.is_empty() || !approved(&actual) { return Err(STALE.into()); }
+        if actual.is_empty() || !approved(&actual) {
+            return Err(STALE.into());
+        }
         self.save_registry(&reg)?;
         for item in &actual {
             if item.previous.is_none() {

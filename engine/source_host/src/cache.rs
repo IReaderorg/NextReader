@@ -1,7 +1,7 @@
 mod pagination;
-pub use pagination::Continuations;
 use crate::cookies::CookieJar;
 use nextreader_source_sdk::protocol::{HostHttpRequest, HostHttpResponse};
+pub use pagination::Continuations;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -69,7 +69,9 @@ impl HttpCache {
     }
 
     pub(crate) fn owner(&self) -> Option<(&str, &str)> {
-        self.owner.as_ref().map(|(id, digest)| (id.as_str(), digest.as_str()))
+        self.owner
+            .as_ref()
+            .map(|(id, digest)| (id.as_str(), digest.as_str()))
     }
 
     pub(crate) fn bind_owner(&mut self, id: &str, digest: &str) -> Result<(), String> {

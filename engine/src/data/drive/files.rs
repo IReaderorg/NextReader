@@ -1,8 +1,8 @@
 //! Drive appDataFolder transport. Callers supply only a file identifier.
 //! Never follow provider redirects or pass a bearer token to a supplied URL.
 use super::{
-    AUTHORIZATION, DENIED, DrivePreview, INVALID, LIMIT, RESPONSE, STALE, STORAGE, account::Session,
-    identifier, random_id, service_error, transfer::Transfer, visible_ascii,
+    AUTHORIZATION, DENIED, DrivePreview, INVALID, LIMIT, RESPONSE, STALE, STORAGE,
+    account::Session, identifier, random_id, service_error, transfer::Transfer, visible_ascii,
 };
 use crate::data::{backup, service_http};
 use crate::domain::{
@@ -98,19 +98,33 @@ impl RemoteFile {
             }
             text.parse::<u64>().map_err(|_| RESPONSE)
         };
-        let bytes = self.size.as_deref().map(decimal).transpose()?
-            .map(|n| i64::try_from(n).map_err(|_| RESPONSE)).transpose()?;
+        let bytes = self
+            .size
+            .as_deref()
+            .map(decimal)
+            .transpose()?
+            .map(|n| i64::try_from(n).map_err(|_| RESPONSE))
+            .transpose()?;
         if let Some(version) = &self.version {
             decimal(version)?;
         }
-        let modified_at_ms = self.modified_time.as_deref().map(|text| {
-            if text.len() > 64 {
-                return Err(RESPONSE);
-            }
-            let stamp = OffsetDateTime::parse(text, &Rfc3339).map_err(|_| RESPONSE)?;
-            i64::try_from(stamp.unix_timestamp_nanos().div_euclid(1_000_000)).map_err(|_| RESPONSE)
-        }).transpose()?;
-        if self.sha256_checksum.as_deref().is_some_and(|s| !valid_position_revision(s)) {
+        let modified_at_ms = self
+            .modified_time
+            .as_deref()
+            .map(|text| {
+                if text.len() > 64 {
+                    return Err(RESPONSE);
+                }
+                let stamp = OffsetDateTime::parse(text, &Rfc3339).map_err(|_| RESPONSE)?;
+                i64::try_from(stamp.unix_timestamp_nanos().div_euclid(1_000_000))
+                    .map_err(|_| RESPONSE)
+            })
+            .transpose()?;
+        if self
+            .sha256_checksum
+            .as_deref()
+            .is_some_and(|s| !valid_position_revision(s))
+        {
             return Err(RESPONSE.into());
         }
         // Keep the provider's full timestamp precision, version and optional
@@ -152,7 +166,9 @@ struct Page {
 
 pub fn list(db: &str) -> Result<Vec<DriveFile>, String> {
     let session = Session::load(db)?;
-    list_files(db, &session, "nextPageToken,files(id,name)", |row| Ok(row.file))
+    list_files(db, &session, "nextPageToken,files(id,name)", |row| {
+        Ok(row.file)
+    })
 }
 
 pub fn backup_choices(db: &str) -> Result<Vec<DriveBackupChoice>, String> {
@@ -305,7 +321,8 @@ fn preview_file(
     job.check()?;
     let description = description?;
     let mismatch = if revision.is_some() { STALE } else { RESPONSE };
-    let mut checksum = description.sha256_checksum
+    let mut checksum = description
+        .sha256_checksum
         .filter(|_| revision.is_some())
         .map(|expected| (Sha256::new(), expected));
     let size = description

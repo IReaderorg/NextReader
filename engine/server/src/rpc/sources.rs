@@ -336,17 +336,19 @@ pub(super) fn terminal(state: &ServerState, method: &str, params: &Value) -> Res
                 consent(args)?;
             }
             let selected = match method {
-                "wasm_source_filters" | "wasm_source_filter_fields" | "wasm_source_filtered_books" => {
-                    args.get("selection").ok_or(INVALID)?
-                }
+                "wasm_source_filters"
+                | "wasm_source_filter_fields"
+                | "wasm_source_filtered_books" => args.get("selection").ok_or(INVALID)?,
                 _ => params,
             };
             let row = select(&mut rows, selected)?;
             if !row.enabled || row.approved_origins.is_empty() {
                 return Err(PERMISSION.into());
             }
-            if !matches!(method, "wasm_source_book_details" | "wasm_source_filters" | "wasm_source_filter_fields")
-                && u32_of(args, "page").map_err(|_| INVALID)? == 0
+            if !matches!(
+                method,
+                "wasm_source_book_details" | "wasm_source_filters" | "wasm_source_filter_fields"
+            ) && u32_of(args, "page").map_err(|_| INVALID)? == 0
             {
                 return Err(INVALID.into());
             }

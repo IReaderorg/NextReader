@@ -2,8 +2,10 @@
 //! backup, catalog requests nor diagnostics contain any account credentials.
 pub mod accounts;
 
-use super::{SourceContext, SourceInstaller, WasmRequestAccess, WasmRequestApproval,
-    WasmSourceHost, WasmSourceSelection, host, source_guard};
+use super::{
+    SourceContext, SourceInstaller, WasmRequestAccess, WasmRequestApproval, WasmSourceHost,
+    WasmSourceSelection, host, source_guard,
+};
 use nextreader_source_host::{cookies::CookieJar, http::Access, policy::NetworkPolicy};
 use std::{
     collections::HashMap,
@@ -39,7 +41,9 @@ static GRANTS: LazyLock<Mutex<HashMap<Website, Grant>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn grants() -> std::sync::MutexGuard<'static, HashMap<Website, Grant>> {
-    let mut grants = GRANTS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut grants = GRANTS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     grants.retain(|_, entry| entry.since.elapsed() < LIFETIME);
     grants
 }
@@ -86,8 +90,12 @@ fn website(dir: &str, id: &str, digest: &str, origin: &str) -> Website {
 
 fn valid_bearer(token: &str) -> bool {
     let body = token.trim_end_matches('=');
-    token.is_empty() || (token.len() <= 4096 && !body.is_empty()
-        && body.bytes().all(|c| c.is_ascii_alphanumeric() || b"-._~+/".contains(&c)))
+    token.is_empty()
+        || (token.len() <= 4096
+            && !body.is_empty()
+            && body
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"-._~+/".contains(&c)))
 }
 
 /// The caller must take a fresh snapshot after approval. Even a reinstallation
@@ -99,29 +107,43 @@ pub fn review(
 ) -> Result<Vec<WasmRequestAccess>, String> {
     let _guard = source_guard();
     let installer = SourceInstaller::new(dir);
-    let row = installer.installed_source_bounded(&selection.source_id, 8 * 1024 * 1024)?
-        .filter(|row| row.enabled && row.abi == 1
-            && row.sha256 == selection.expected_sha256
-            && row.approved_origins == selection.expected_origins
-            && row.cover_origins == selection.expected_cover_origins)
+    let row = installer
+        .installed_source_bounded(&selection.source_id, 8 * 1024 * 1024)?
+        .filter(|row| {
+            row.enabled
+                && row.abi == 1
+                && row.sha256 == selection.expected_sha256
+                && row.approved_origins == selection.expected_origins
+                && row.cover_origins == selection.expected_cover_origins
+        })
         .ok_or(STALE)?;
     let wasm = installer.read_wasm(&row.id)?;
     let (review, features) = host().for_source(&selection.source_id)?.inspect_contract(
-        &wasm, &SourceContext::new(NetworkPolicy::strict(Vec::new())),
+        &wasm,
+        &SourceContext::new(NetworkPolicy::strict(Vec::new())),
     )?;
     if review.manifest.id != row.id || review.manifest.nsfw != row.nsfw {
         return Err(STALE.into());
     }
     let supports = |id: &str, version: u32| {
-        features.enabled.iter().any(|entry| entry.id == id && entry.version == version)
+        features
+            .enabled
+            .iter()
+            .any(|entry| entry.id == id && entry.version == version)
     };
     let can_write = supports("host.http.write", 1);
     let can_use_cookies = supports("host.http.cookies", 1);
     let can_use_token = supports("host.http.bearer", 1);
     let can_read_events = supports("host.http.sse", 1);
     let can_read_sockets = supports("host.http.websocket", 1);
-    if !supports("host.http", 2) || !(can_write || can_use_cookies || can_use_token || can_read_events || can_read_sockets) {
-        return if approval.is_none() { Ok(Vec::new()) } else { Err(DENIED.into()) };
+    if !supports("host.http", 2)
+        || !(can_write || can_use_cookies || can_use_token || can_read_events || can_read_sockets)
+    {
+        return if approval.is_none() {
+            Ok(Vec::new())
+        } else {
+            Err(DENIED.into())
+        };
     }
     let key = |origin: &str| website(dir, &row.id, &row.sha256, origin);
     let mut account_options = HashMap::new();
@@ -135,7 +157,8 @@ pub fn review(
         }
     }
     if let Some(input) = &approval
-        && input.consent && row.approved_origins.contains(&input.origin)
+        && input.consent
+        && row.approved_origins.contains(&input.origin)
     {
         accounts::changed(&key(&input.origin));
     }
@@ -143,84 +166,114 @@ pub fn review(
     if let Some(input) = approval {
         let bearer = Zeroizing::new(input.bearer);
         let replacement = Zeroizing::new(input.refresh_bearer);
-        if !input.consent || !row.approved_origins.contains(&input.origin)
-            || input.writes && !can_write || input.cookies && !can_use_cookies
+        if !input.consent
+            || !row.approved_origins.contains(&input.origin)
+            || input.writes && !can_write
+            || input.cookies && !can_use_cookies
             || input.events && !can_read_events
             || input.sockets && !can_read_sockets
             || !bearer.is_empty() && !can_use_token
             || !replacement.is_empty() && bearer.is_empty()
-            || !valid_bearer(&bearer) || !valid_bearer(&replacement)
+            || !valid_bearer(&bearer)
+            || !valid_bearer(&replacement)
         {
             return Err(DENIED.into());
         }
         let target = key(&input.origin);
-        if input.keep_account && (!bearer.is_empty()
-            || !account_options.contains_key(&input.origin)
-            || !grants.get(&target).is_some_and(|entry| entry.account.is_some()))
+        if input.keep_account
+            && (!bearer.is_empty()
+                || !account_options.contains_key(&input.origin)
+                || !grants
+                    .get(&target)
+                    .is_some_and(|entry| entry.account.is_some()))
         {
             return Err(DENIED.into());
         }
-        if input.writes || input.cookies || input.events || input.sockets || input.keep_account || !bearer.is_empty() {
+        if input.writes
+            || input.cookies
+            || input.events
+            || input.sockets
+            || input.keep_account
+            || !bearer.is_empty()
+        {
             if grants.len() >= 64 && !grants.contains_key(&target) {
                 return Err("source.limit".into());
             }
             let jar = input.cookies.then(|| {
-                grants.get(&target).and_then(|grant| grant.jar.clone())
+                grants
+                    .get(&target)
+                    .and_then(|grant| grant.jar.clone())
                     .unwrap_or_else(|| Arc::new(Mutex::new(CookieJar::new())))
             });
             let account = if input.keep_account {
-                grants.get_mut(&target).and_then(|entry| entry.account.take())
-            } else { None };
-            grants.insert(target, Grant {
-                account,
-                since: Instant::now(),
-                writes: input.writes,
-                events: input.events,
-                sockets: input.sockets,
-                jar,
-                bearer,
-                replacement,
-            });
+                grants
+                    .get_mut(&target)
+                    .and_then(|entry| entry.account.take())
+            } else {
+                None
+            };
+            grants.insert(
+                target,
+                Grant {
+                    account,
+                    since: Instant::now(),
+                    writes: input.writes,
+                    events: input.events,
+                    sockets: input.sockets,
+                    jar,
+                    bearer,
+                    replacement,
+                },
+            );
         } else {
             grants.remove(&target);
         }
         super::pagination::clear(dir, Some(&row.id));
     }
-    Ok(row.approved_origins.iter().map(|origin| {
-        let approved = grants.get(&key(origin));
-        let session = approved.and_then(|entry| entry.account.as_ref());
-        let account = account_options.remove(origin).map(|mut info| {
-            if let Some(session) = session {
-                info.connected = session.valid();
-                info.can_renew = session.renewable();
+    Ok(row
+        .approved_origins
+        .iter()
+        .map(|origin| {
+            let approved = grants.get(&key(origin));
+            let session = approved.and_then(|entry| entry.account.as_ref());
+            let account = account_options.remove(origin).map(|mut info| {
+                if let Some(session) = session {
+                    info.connected = session.valid();
+                    info.can_renew = session.renewable();
+                }
+                info
+            });
+            WasmRequestAccess {
+                account,
+                origin: origin.clone(),
+                can_write,
+                can_use_cookies,
+                can_use_token,
+                can_read_events,
+                can_read_sockets,
+                sockets: approved.is_some_and(|entry| entry.sockets),
+                events: approved.is_some_and(|entry| entry.events),
+                writes: approved.is_some_and(|entry| entry.writes),
+                cookies: approved.is_some_and(|entry| entry.jar.is_some()),
+                has_token: session.is_some_and(accounts::Session::valid)
+                    || approved.is_some_and(|entry| !entry.bearer.is_empty()),
             }
-            info
-        });
-        WasmRequestAccess {
-            account,
-            origin: origin.clone(),
-            can_write,
-            can_use_cookies,
-            can_use_token,
-            can_read_events,
-            can_read_sockets,
-            sockets: approved.is_some_and(|entry| entry.sockets),
-            events: approved.is_some_and(|entry| entry.events),
-            writes: approved.is_some_and(|entry| entry.writes),
-            cookies: approved.is_some_and(|entry| entry.jar.is_some()),
-            has_token: session.is_some_and(accounts::Session::valid)
-                || approved.is_some_and(|entry| !entry.bearer.is_empty()),
-        }
-    }).collect())
+        })
+        .collect())
 }
 
 /// Temporary account changes have an independent lifetime. Only anonymous
 /// catalog sessions may reuse opaque continuation tokens between calls.
 pub(super) fn begin_pages(
-    dir: &str, session: &super::CatalogSession, context: &mut SourceContext,
+    dir: &str,
+    session: &super::CatalogSession,
+    context: &mut SourceContext,
 ) -> Option<super::pagination::Lease> {
     let grants = grants();
-    if grants.keys().any(|key| key.profile == dir && key.id == session.source_id()) {
+    if grants
+        .keys()
+        .any(|key| key.profile == dir && key.id == session.source_id())
+    {
         super::pagination::clear(dir, Some(session.source_id()));
         return None;
     }
@@ -230,23 +283,34 @@ pub(super) fn begin_pages(
 struct Profile(String);
 
 impl Access for Profile {
-    fn foreground(&self) -> bool { true }
+    fn foreground(&self) -> bool {
+        true
+    }
 
     fn allow_websocket(&self, id: &str, sha: &str, origin: &str) -> bool {
-        grants().get(&website(&self.0, id, sha, origin)).is_some_and(|entry| entry.sockets)
+        grants()
+            .get(&website(&self.0, id, sha, origin))
+            .is_some_and(|entry| entry.sockets)
     }
 
     fn allow_sse(&self, id: &str, sha: &str, origin: &str) -> bool {
-        grants().get(&website(&self.0, id, sha, origin)).is_some_and(|entry| entry.events)
+        grants()
+            .get(&website(&self.0, id, sha, origin))
+            .is_some_and(|entry| entry.events)
     }
 
     fn allow_write(&self, id: &str, sha: &str, origin: &str, method: &str) -> bool {
         matches!(method, "POST" | "PUT" | "PATCH" | "DELETE")
-            && grants().get(&website(&self.0, id, sha, origin)).is_some_and(|entry| entry.writes)
+            && grants()
+                .get(&website(&self.0, id, sha, origin))
+                .is_some_and(|entry| entry.writes)
     }
 
     fn cookies(&self, id: &str, sha: &str, origin: &str) -> Option<Arc<Mutex<CookieJar>>> {
-        grants().get(&website(&self.0, id, sha, origin))?.jar.clone()
+        grants()
+            .get(&website(&self.0, id, sha, origin))?
+            .jar
+            .clone()
     }
 
     fn bearer(&self, id: &str, sha: &str, origin: &str, refresh: bool) -> Option<String> {
@@ -258,7 +322,9 @@ impl Access for Profile {
             return if refresh { None } else { account.bearer() };
         }
         if refresh {
-            if entry.replacement.is_empty() { return None; }
+            if entry.replacement.is_empty() {
+                return None;
+            }
             entry.bearer = std::mem::take(&mut entry.replacement);
         }
         (!entry.bearer.is_empty()).then(|| entry.bearer.to_string())

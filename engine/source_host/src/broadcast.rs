@@ -26,9 +26,13 @@ fn broadcast_work(work: &Work) -> bool {
 
 /// A metadata provider and each extractor negotiate independently.
 pub(crate) fn require(work: &Work, enabled: bool) -> Result<(), String> {
-    if !enabled && (broadcast_work(work) || work.parts.iter().any(|part| {
-        part.kind == "programme" || part.metadata.contains_key(ID)
-    })) {
+    if !enabled
+        && (broadcast_work(work)
+            || work
+                .parts
+                .iter()
+                .any(|part| part.kind == "programme" || part.metadata.contains_key(ID)))
+    {
         return Err(DENIED.into());
     }
     Ok(())
@@ -52,9 +56,12 @@ pub fn programme(work: &Work, part: &Part) -> Result<Option<Programme>, String> 
         return Err(INVALID.into());
     }
     let values = &metadata.values;
-    if values.keys().any(|k| !matches!(k.as_str(),
-        "kind" | "channel" | "starts_at" | "ends_at" | "replay_until" | "live" | "seek"
-    )) {
+    if values.keys().any(|k| {
+        !matches!(
+            k.as_str(),
+            "kind" | "channel" | "starts_at" | "ends_at" | "replay_until" | "live" | "seek"
+        )
+    }) {
         return Err(INVALID.into());
     }
     let flag = |name: &str| match values.get(name).map(String::as_str) {
@@ -62,18 +69,30 @@ pub fn programme(work: &Work, part: &Part) -> Result<Option<Programme>, String> 
         Some("false") => Ok(false),
         _ => Err(INVALID),
     };
-    let time = |name: &str| values.get(name).map(|raw| {
-        if raw.len() > 12 || !raw.bytes().all(|c| c.is_ascii_digit()) {
-            return Err(INVALID);
-        }
-        raw.parse::<u64>().ok().filter(|v| (1..=MAX_TIME).contains(v)).ok_or(INVALID)
-    }).transpose();
+    let time = |name: &str| {
+        values
+            .get(name)
+            .map(|raw| {
+                if raw.len() > 12 || !raw.bytes().all(|c| c.is_ascii_digit()) {
+                    return Err(INVALID);
+                }
+                raw.parse::<u64>()
+                    .ok()
+                    .filter(|v| (1..=MAX_TIME).contains(v))
+                    .ok_or(INVALID)
+            })
+            .transpose()
+    };
     let kind = values.get("kind").ok_or(INVALID)?;
     let channel = values.get("channel").ok_or(INVALID)?;
     if !matches!(kind.as_str(), "tv" | "radio")
         || matches!(work.kind.as_str(), "tv" | "radio") && *kind != work.kind
-        || !crate::media::label(channel, 160) || channel.trim() != channel
-        || channel.contains("://") || channel.chars().any(|c| matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+        || !crate::media::label(channel, 160)
+        || channel.trim() != channel
+        || channel.contains("://")
+        || channel
+            .chars()
+            .any(|c| matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
         || kind == "radio" && part.segments.iter().any(|s| s.kind == "video")
     {
         return Err(INVALID.into());

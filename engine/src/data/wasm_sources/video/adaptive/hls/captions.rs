@@ -2,11 +2,11 @@
 //! never advertised to the decoder and do not enter its resource table.
 mod timing;
 
-use super::{
-    Build, Fields, INVALID, LIMIT, MAX_TRACKS, STALE, UNSUPPORTED, Url, group,
-    hls_attributes, media, positive, sha256_hex, token, validate,
-};
 use super::super::{MAX_OUTPUT, stream};
+use super::{
+    Build, Fields, INVALID, LIMIT, MAX_TRACKS, STALE, UNSUPPORTED, Url, group, hls_attributes,
+    media, positive, sha256_hex, token, validate,
+};
 use crate::domain::{attachments::AttachmentItem, video::VideoCue};
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
@@ -28,40 +28,79 @@ pub(super) struct Renditions {
 
 impl Renditions {
     pub(super) fn reference(&mut self, fields: &Fields<'_>) {
-        if let Some(id) = fields.get("SUBTITLES") && !id.is_empty() && id.len() <= 128 {
+        if let Some(id) = fields.get("SUBTITLES")
+            && !id.is_empty()
+            && id.len() <= 128
+        {
             self.referenced.insert(group(id));
         }
     }
 
     pub(super) fn offer(&mut self, build: &Build<'_>, base: &Url, fields: &Fields<'_>) {
-        if self.rows.len() >= MAX_TRACKS || base != &build.session.root
-            || build.asset.quality.live || build.asset.quality.replay
-            || fields.keys().any(|key| !matches!(key.as_str(),
-                "TYPE" | "URI" | "GROUP-ID" | "NAME" | "LANGUAGE" | "ASSOC-LANGUAGE"
-                | "DEFAULT" | "AUTOSELECT" | "FORCED" | "CHARACTERISTICS" | "STABLE-RENDITION-ID"))
+        if self.rows.len() >= MAX_TRACKS
+            || base != &build.session.root
+            || build.asset.quality.live
+            || build.asset.quality.replay
+            || fields.keys().any(|key| {
+                !matches!(
+                    key.as_str(),
+                    "TYPE"
+                        | "URI"
+                        | "GROUP-ID"
+                        | "NAME"
+                        | "LANGUAGE"
+                        | "ASSOC-LANGUAGE"
+                        | "DEFAULT"
+                        | "AUTOSELECT"
+                        | "FORCED"
+                        | "CHARACTERISTICS"
+                        | "STABLE-RENDITION-ID"
+                )
+            })
         {
             return;
         }
-        let (Some(&id), Some(&name), Some(&uri)) =
-            (fields.get("GROUP-ID"), fields.get("NAME"), fields.get("URI"))
-        else { return };
+        let (Some(&id), Some(&name), Some(&uri)) = (
+            fields.get("GROUP-ID"),
+            fields.get("NAME"),
+            fields.get("URI"),
+        ) else {
+            return;
+        };
         let language = fields.get("LANGUAGE").copied();
-        if id.is_empty() || id.len() > 128 || name.is_empty() || name.len() > 128
-            || !name.chars().all(|c| c.is_alphanumeric() || " ._()-[]'’".contains(c))
+        if id.is_empty()
+            || id.len() > 128
+            || name.is_empty()
+            || name.len() > 128
+            || !name
+                .chars()
+                .all(|c| c.is_alphanumeric() || " ._()-[]'’".contains(c))
             || language.is_some_and(|s| !token(s) || s.len() > 35)
         {
             return;
         }
-        let Ok(url) = build.resolve(base, uri) else { return };
+        let Ok(url) = build.resolve(base, uri) else {
+            return;
+        };
         let group = group(id);
-        if url == *base || self.rows.iter().any(|(key, row)| {
-            *key == group && (row.url == url || row.item.title == name)
-        }) {
+        if url == *base
+            || self
+                .rows
+                .iter()
+                .any(|(key, row)| *key == group && (row.url == url || row.item.title == name))
+        {
             return;
         }
         let Ok(binding) = serde_json::to_vec(&(
-            "hls-caption/v1", &build.session.ticket, url.as_str(), &group, name, language,
-        )) else { return };
+            "hls-caption/v1",
+            &build.session.ticket,
+            url.as_str(),
+            &group,
+            name,
+            language,
+        )) else {
+            return;
+        };
         let item = AttachmentItem {
             id: format!("hls.{}", sha256_hex(&binding)),
             kind: "subtitle".into(),
@@ -79,9 +118,12 @@ impl Renditions {
 
     pub(super) fn finish(self) -> Vec<Caption> {
         let mut urls = HashSet::new();
-        self.rows.into_iter().filter_map(|(group, row)| {
-            (self.referenced.contains(&group) && urls.insert(row.url.clone())).then_some(row)
-        }).collect()
+        self.rows
+            .into_iter()
+            .filter_map(|(group, row)| {
+                (self.referenced.contains(&group) && urls.insert(row.url.clone())).then_some(row)
+            })
+            .collect()
     }
 }
 
@@ -100,7 +142,9 @@ struct Playlist {
 // Reject gaps, discontinuities, encrypted keys, byte ranges, nested masters
 // and partial/live playlists rather than inferring their synchronization.
 fn playlist(build: &Build<'_>, base: &Url, text: &str) -> Result<Playlist, String> {
-    if validate(text)? { return Err(UNSUPPORTED.into()); }
+    if validate(text)? {
+        return Err(UNSUPPORTED.into());
+    }
     let mut target = None;
     let mut sequence = None;
     let mut pieces = Vec::new();
@@ -109,8 +153,15 @@ fn playlist(build: &Build<'_>, base: &Url, text: &str) -> Result<Playlist, Strin
     let mut ended = false;
     let mut start_ms = 0u64;
     let mut seen = HashSet::new();
-    for line in text.lines().skip(1).map(str::trim).filter(|line| !line.is_empty()) {
-        if !(build.active)() { return Err(STALE.into()); }
+    for line in text
+        .lines()
+        .skip(1)
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+    {
+        if !(build.active)() {
+            return Err(STALE.into());
+        }
         if ended && (line.starts_with("#EXT") || !line.starts_with('#')) {
             return Err(INVALID.into());
         }
@@ -134,7 +185,9 @@ fn playlist(build: &Build<'_>, base: &Url, text: &str) -> Result<Playlist, Strin
                     return Err(UNSUPPORTED.into());
                 }
                 let url = build.resolve(base, attrs.get("URI").ok_or(INVALID)?)?;
-                if url == *base || url == build.session.root { return Err(INVALID.into()); }
+                if url == *base || url == build.session.root {
+                    return Err(INVALID.into());
+                }
                 header = Some(url);
             }
             "#EXTINF" => {
@@ -150,17 +203,27 @@ fn playlist(build: &Build<'_>, base: &Url, text: &str) -> Result<Playlist, Strin
             _ if tag.starts_with("#EXT") => return Err(UNSUPPORTED.into()),
             _ if line.starts_with('#') => {}
             _ => {
-                if pieces.len() >= MAX_CAPTION_SEGMENTS { return Err(LIMIT.into()); }
+                if pieces.len() >= MAX_CAPTION_SEGMENTS {
+                    return Err(LIMIT.into());
+                }
                 let duration = pending.take().ok_or(INVALID)?;
                 let end_ms = start_ms.checked_add(duration).ok_or(LIMIT)?;
-                if end_ms > MAX_TIME_MS { return Err(LIMIT.into()); }
+                if end_ms > MAX_TIME_MS {
+                    return Err(LIMIT.into());
+                }
                 let url = build.resolve(base, line)?;
-                if url == *base || url == build.session.root || header.as_ref() == Some(&url)
+                if url == *base
+                    || url == build.session.root
+                    || header.as_ref() == Some(&url)
                     || !seen.insert(url.clone())
                 {
                     return Err(INVALID.into());
                 }
-                pieces.push(Piece { url, start_ms, end_ms });
+                pieces.push(Piece {
+                    url,
+                    start_ms,
+                    end_ms,
+                });
                 start_ms = end_ms;
             }
         }
@@ -172,27 +235,47 @@ fn playlist(build: &Build<'_>, base: &Url, text: &str) -> Result<Playlist, Strin
 }
 
 fn load(build: &mut Build<'_>, url: &Url) -> Result<String, String> {
-    if !(build.active)() { return Err(STALE.into()); }
+    if !(build.active)() {
+        return Err(STALE.into());
+    }
     build.asset.check()?;
     build.session.authorize(build.asset, url)?;
-    let limit = MAX_OUTPUT.checked_sub(build.input_bytes).filter(|n| *n > 0).ok_or(LIMIT)?;
+    let limit = MAX_OUTPUT
+        .checked_sub(build.input_bytes)
+        .filter(|n| *n > 0)
+        .ok_or(LIMIT)?;
     let remaining = build.deadline.saturating_duration_since(Instant::now());
-    if remaining.is_zero() { return Err("video.network".into()); }
+    if remaining.is_zero() {
+        return Err("video.network".into());
+    }
     let text = stream::webvtt(
-        build.session.client()?, url.clone(), limit,
-        remaining.min(Duration::from_secs(10)), build.active,
+        build.session.client()?,
+        url.clone(),
+        limit,
+        remaining.min(Duration::from_secs(10)),
+        build.active,
     )?;
-    if !(build.active)() { return Err(STALE.into()); }
+    if !(build.active)() {
+        return Err(STALE.into());
+    }
     build.asset.check()?;
     build.input_bytes += text.len();
-    if build.input_bytes > MAX_OUTPUT { return Err(LIMIT.into()); }
-    if text.chars().any(|c| c.is_control() && !matches!(c, '\r' | '\n' | '\t')) {
+    if build.input_bytes > MAX_OUTPUT {
+        return Err(LIMIT.into());
+    }
+    if text
+        .chars()
+        .any(|c| c.is_control() && !matches!(c, '\r' | '\n' | '\t'))
+    {
         return Err(INVALID.into());
     }
     Ok(text)
 }
 
-pub(in super::super) fn caption_cues(build: &mut Build<'_>, row: &Caption) -> Result<Vec<VideoCue>, String> {
+pub(in super::super) fn caption_cues(
+    build: &mut Build<'_>,
+    row: &Caption,
+) -> Result<Vec<VideoCue>, String> {
     let source = build.load(&row.url)?;
     let plan = playlist(build, &row.url, &source)?;
     let header = match &plan.header {
@@ -204,6 +287,8 @@ pub(in super::super) fn caption_cues(build: &mut Build<'_>, row: &Caption) -> Re
         let text = load(build, &piece.url)?;
         timeline.append(&text, header, piece.start_ms, piece.end_ms)?;
     }
-    if Instant::now() >= build.deadline { return Err("video.network".into()); }
+    if Instant::now() >= build.deadline {
+        return Err("video.network".into());
+    }
     timeline.finish()
 }

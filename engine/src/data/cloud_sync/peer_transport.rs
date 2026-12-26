@@ -155,12 +155,7 @@ impl Receiver {
     }
 }
 
-pub(super) fn receive(
-    ip: Ipv4Addr,
-    port: u16,
-    code: String,
-    receiver: &Receiver,
-) -> Result<Bytes> {
+pub(super) fn receive(ip: Ipv4Addr, port: u16, code: String, receiver: &Receiver) -> Result<Bytes> {
     let code = Zeroizing::new(code);
     if code.len() != 22 {
         return Err(INVALID.into());

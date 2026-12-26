@@ -202,7 +202,10 @@ pub fn change(
     expected: Option<ReviewRecord>,
     replacement: Option<ReviewRecord>,
 ) -> Result<(), String> {
-    let identity = expected.as_ref().or(replacement.as_ref()).ok_or("review.invalid")?;
+    let identity = expected
+        .as_ref()
+        .or(replacement.as_ref())
+        .ok_or("review.invalid")?;
     if let Some(before) = expected.as_ref() {
         before.validate()?;
     }
@@ -221,7 +224,13 @@ pub fn change(
 }
 
 pub fn save(db: &str, entry: ReviewRecord) -> Result<(), String> {
-    edit(db, entry.book_id, entry.chapter_index, Some(&entry), ReviewGuard::Legacy)
+    edit(
+        db,
+        entry.book_id,
+        entry.chapter_index,
+        Some(&entry),
+        ReviewGuard::Legacy,
+    )
 }
 
 pub fn delete(db: &str, book_id: u32, chapter_index: Option<u32>) -> Result<(), String> {
@@ -253,7 +262,8 @@ fn edit(
             return Err(match guard {
                 ReviewGuard::Legacy => "A newer review is already saved.",
                 ReviewGuard::Exact(_) => "review.changed",
-            }.into());
+            }
+            .into());
         }
         if chapter_index.is_some() {
             check_chapter_limits(&tx, book_id)?;
@@ -265,7 +275,8 @@ fn edit(
                 [book_id, index],
             ),
             None => tx.execute("DELETE FROM book_reviews WHERE book_id=?1", [book_id]),
-        }.map_err(db_error)?;
+        }
+        .map_err(db_error)?;
     }
     feature_preferences::mark_active(&tx, FEATURE_KEY)?;
     tx.commit().map_err(db_error)

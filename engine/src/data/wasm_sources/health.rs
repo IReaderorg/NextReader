@@ -14,10 +14,20 @@ const MAX_WINDOWS: usize = 192;
 const MAX_ATTEMPTS: usize = 32;
 const MAX_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 const OPERATIONS: &[&str] = &[
-    "source_listings", "source_book_list", "source_search", "source_book_details",
-    "source_chapters", "source_chapter_content", "source_catalog", "source_filtered_books",
-    "source_filters", "source_playback", "source_image", "source_discovery",
-    "source_resolve", "source_stream",
+    "source_listings",
+    "source_book_list",
+    "source_search",
+    "source_book_details",
+    "source_chapters",
+    "source_chapter_content",
+    "source_catalog",
+    "source_filtered_books",
+    "source_filters",
+    "source_playback",
+    "source_image",
+    "source_discovery",
+    "source_resolve",
+    "source_stream",
 ];
 
 struct Window {
@@ -38,8 +48,14 @@ fn scope(dir: &str, source: &str) -> Option<[u8; 32]> {
     if dir.is_empty() || !is_valid_source_id(source) {
         return None;
     }
-    Some(Sha256::new().chain_update(dir.as_bytes()).chain_update([0])
-        .chain_update(source.as_bytes()).finalize().into())
+    Some(
+        Sha256::new()
+            .chain_update(dir.as_bytes())
+            .chain_update([0])
+            .chain_update(source.as_bytes())
+            .finalize()
+            .into(),
+    )
 }
 
 fn valid_digest(value: &str) -> bool {
@@ -47,20 +63,35 @@ fn valid_digest(value: &str) -> bool {
 }
 
 fn classify(error: Option<&str>) -> Option<&'static str> {
-    let Some(error) = error else { return Some("healthy") };
+    let Some(error) = error else {
+        return Some("healthy");
+    };
     Some(match error {
-        "source.cancelled" | "source.canceled" | "downloads.cancelled" | "downloads.stale"
-        | "video.cancelled" | "media.cancelled" => return None,
+        "source.cancelled"
+        | "source.canceled"
+        | "downloads.cancelled"
+        | "downloads.stale"
+        | "video.cancelled"
+        | "media.cancelled" => return None,
         "source.authentication" => "authentication",
         "source.verification" => "verification",
         marker if marker.starts_with(WEBVIEW_REQUIRED_MARKER) => "verification",
         "source.rate_limited" => "rateLimited",
         "source.stale" | "source.outdated" | "source.conflict" => "outdated",
-        "source.unavailable" | "source.removed" | "source.subscription" | "source.region"
-        | "source.permission" | "media.permission" | "video.permission" => "unavailable",
+        "source.unavailable"
+        | "source.removed"
+        | "source.subscription"
+        | "source.region"
+        | "source.permission"
+        | "media.permission"
+        | "video.permission" => "unavailable",
         "source.deprecated" => "deprecated",
-        "source.incompatible" | "source.capabilities" | "source.unsupported"
-        | "media.unsupported" | "video.unsupported" | "page.unsupported" => "incompatible",
+        "source.incompatible"
+        | "source.capabilities"
+        | "source.unsupported"
+        | "media.unsupported"
+        | "video.unsupported"
+        | "page.unsupported" => "incompatible",
         // An expired asset, timeout or malformed response does not imply
         // that the installation itself has changed or been discontinued.
         _ => "degraded",
@@ -69,7 +100,11 @@ fn classify(error: Option<&str>) -> Option<&'static str> {
 
 fn expire(windows: &mut VecDeque<Window>, now: Instant) {
     windows.retain_mut(|window| {
-        while window.attempts.front().is_some_and(|(at, _)| now.duration_since(*at) >= MAX_AGE) {
+        while window
+            .attempts
+            .front()
+            .is_some_and(|(at, _)| now.duration_since(*at) >= MAX_AGE)
+        {
             window.attempts.pop_front();
         }
         !window.attempts.is_empty()
@@ -88,28 +123,39 @@ pub fn record(
         return;
     };
     let Some(state) = classify(error) else { return };
-    let Some(source) = scope(dir, source_id) else { return };
+    let Some(source) = scope(dir, source_id) else {
+        return;
+    };
     if !valid_digest(sha256) {
         return;
     }
-    let Ok(mut windows) = RECENT.lock() else { return };
-    let Ok(stamp) = SystemTime::now().duration_since(UNIX_EPOCH) else { return };
-    let Ok(updated_at) = i64::try_from(stamp.as_millis()) else { return };
+    let Ok(mut windows) = RECENT.lock() else {
+        return;
+    };
+    let Ok(stamp) = SystemTime::now().duration_since(UNIX_EPOCH) else {
+        return;
+    };
+    let Ok(updated_at) = i64::try_from(stamp.as_millis()) else {
+        return;
+    };
     let now = Instant::now();
     expire(&mut windows, now);
     let previous = windows.iter().position(|window| {
-        window.operation == operation && window.source == source
+        window.operation == operation
+            && window.source == source
             && window.digest.eq_ignore_ascii_case(sha256)
     });
-    let mut window = previous.and_then(|index| windows.remove(index)).unwrap_or_else(|| Window {
-        source,
-        digest: sha256.to_owned(),
-        operation,
-        state,
-        last_ms: 0,
-        updated_at,
-        attempts: VecDeque::new(),
-    });
+    let mut window = previous
+        .and_then(|index| windows.remove(index))
+        .unwrap_or_else(|| Window {
+            source,
+            digest: sha256.to_owned(),
+            operation,
+            state,
+            last_ms: 0,
+            updated_at,
+            attempts: VecDeque::new(),
+        });
     if window.attempts.len() == MAX_ATTEMPTS {
         window.attempts.pop_front();
     }
@@ -130,16 +176,25 @@ pub fn history(dir: &str, selection: &WasmSourceSelection) -> Result<Vec<SourceH
         return Err("source.invalid".into());
     }
     let _guard = super::source_guard();
-    super::SourceInstaller::new(dir).installed_source_bounded(&selection.source_id, 8 * 1024 * 1024)?
-        .filter(|s| s.sha256 == selection.expected_sha256
-            && s.approved_origins == selection.expected_origins
-            && s.cover_origins == selection.expected_cover_origins)
+    super::SourceInstaller::new(dir)
+        .installed_source_bounded(&selection.source_id, 8 * 1024 * 1024)?
+        .filter(|s| {
+            s.sha256 == selection.expected_sha256
+                && s.approved_origins == selection.expected_origins
+                && s.cover_origins == selection.expected_cover_origins
+        })
         .ok_or("source.stale")?;
     let mut windows = RECENT.lock().map_err(|_| "source.unavailable")?;
     expire(&mut windows, Instant::now());
-    Ok(windows.iter().rev()
-        .filter(|window| window.source == source
-            && window.digest.eq_ignore_ascii_case(&selection.expected_sha256))
+    Ok(windows
+        .iter()
+        .rev()
+        .filter(|window| {
+            window.source == source
+                && window
+                    .digest
+                    .eq_ignore_ascii_case(&selection.expected_sha256)
+        })
         .map(|window| SourceHealth {
             operation: window.operation.to_owned(),
             state: window.state.to_owned(),
@@ -153,7 +208,9 @@ pub fn history(dir: &str, selection: &WasmSourceSelection) -> Result<Vec<SourceH
 
 /// Clear all versions of this installation, including a previous rollback target.
 pub fn clear(dir: &str, source_id: &str) {
-    let Some(source) = scope(dir, source_id) else { return };
+    let Some(source) = scope(dir, source_id) else {
+        return;
+    };
     if let Ok(mut windows) = RECENT.lock() {
         windows.retain(|window| window.source != source);
     }

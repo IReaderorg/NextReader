@@ -170,19 +170,32 @@ fn with_info(
     } else {
         "NULL"
     };
-    let legacy = if source && super::restore::table_exists(conn, "legacy_books").map_err(db_error)? {
-        "(SELECT source_id FROM legacy_books WHERE book_id=b.id)"
-    } else {
-        "NULL"
-    };
+    let legacy =
+        if source && super::restore::table_exists(conn, "legacy_books").map_err(db_error)? {
+            "(SELECT source_id FROM legacy_books WHERE book_id=b.id)"
+        } else {
+            "NULL"
+        };
     let fetched = if scan.is_none_or(|(order, _)| order == ShelfOrder::DateFetched) {
         "COALESCE((SELECT MAX(added_at) FROM chapters WHERE book_id=b.id),0)"
     } else {
         "0"
     };
-    let join = if status || updated { "JOIN books metadata USING(id)" } else { "" };
-    let publication = if status { "metadata.publication_status" } else { "0" };
-    let last_updated = if updated { "metadata.last_updated" } else { "0" };
+    let join = if status || updated {
+        "JOIN books metadata USING(id)"
+    } else {
+        ""
+    };
+    let publication = if status {
+        "metadata.publication_status"
+    } else {
+        "0"
+    };
+    let last_updated = if updated {
+        "metadata.last_updated"
+    } else {
+        "0"
+    };
     Ok(format!(
         "SELECT b.*, {publication} AS publication_status, {last_updated} AS last_updated,
         {linked} AS linked_source, {legacy} AS legacy_source, {fetched} AS fetched_at
@@ -241,9 +254,11 @@ pub(super) fn scan(
         .filters
         .iter()
         .any(|constraint| constraint.filter == ShelfFilter::Completed);
-    let needs_info = completed || matches!(
-        order, ShelfOrder::Source | ShelfOrder::DateFetched | ShelfOrder::LastUpdated
-    );
+    let needs_info = completed
+        || matches!(
+            order,
+            ShelfOrder::Source | ShelfOrder::DateFetched | ShelfOrder::LastUpdated
+        );
     let categories = if grouped {
         let archived = query
             .filters
@@ -417,11 +432,22 @@ pub fn by_author(
                 continue;
             }
             let id: u32 = row.get(0).map_err(storage)?;
-            let pin = row.get::<_, Option<i64>>(2).map_err(storage)?
-                .map(u64::try_from).transpose().map_err(|_| super::collection_page::STORAGE)?
+            let pin = row
+                .get::<_, Option<i64>>(2)
+                .map_err(storage)?
+                .map(u64::try_from)
+                .transpose()
+                .map_err(|_| super::collection_page::STORAGE)?
                 .unwrap_or(u64::MAX);
-            let title = row.get::<_, Option<String>>(3).map_err(storage)?.ok_or(LIMIT)?;
-            matches.push((pin, title.to_lowercase().encode_utf16().collect::<Vec<_>>(), id));
+            let title = row
+                .get::<_, Option<String>>(3)
+                .map_err(storage)?
+                .ok_or(LIMIT)?;
+            matches.push((
+                pin,
+                title.to_lowercase().encode_utf16().collect::<Vec<_>>(),
+                id,
+            ));
         }
         matches.sort_unstable();
         let ids: Vec<_> = matches.into_iter().map(|(_, _, id)| id).collect();

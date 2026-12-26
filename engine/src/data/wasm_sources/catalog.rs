@@ -2,8 +2,8 @@
 //! GUI can display the result without saving. The CLI commits the same result
 //! under the final installation guard using the normal revision-checked write.
 use super::{
-    WasmBookDetails, WasmInstalledSource, WasmSourceCatalog, WasmSourceSelection, host, source_guard,
-    source_write_guard, verified_marker,
+    WasmBookDetails, WasmInstalledSource, WasmSourceCatalog, WasmSourceSelection, host,
+    source_guard, source_write_guard, verified_marker,
 };
 use crate::data::{linked::updates, telemetry::Layer, trace_scope};
 use crate::domain::{
@@ -204,7 +204,11 @@ fn with_catalog<R>(
     book_key: &str,
     access: Access<'_>,
     cancelled: &dyn Fn() -> bool,
-    publish: impl FnOnce(WasmSourceCatalog, Option<updates::Checkpoint>, CatalogSession) -> Result<R, String>,
+    publish: impl FnOnce(
+        WasmSourceCatalog,
+        Option<updates::Checkpoint>,
+        CatalogSession,
+    ) -> Result<R, String>,
 ) -> Result<R, String> {
     let started = Instant::now();
     let checkpoint = || -> Result<Duration, String> {
@@ -285,24 +289,32 @@ fn with_catalog<R>(
                         context.limits.deadline = before()?;
                         // Never advance beyond chapters hidden by a cached
                         // listing from before the provider's watermark.
-                        browsing_cache.get_or_insert_with(|| std::mem::take(&mut context.http_cache));
+                        browsing_cache
+                            .get_or_insert_with(|| std::mem::take(&mut context.http_cache));
                         context.http_cache.clear();
                         runtime.updates(&bytes, request, &mut context)
                     },
-                ).map_err(|error| match error.as_str() {
+                )
+                .map_err(|error| match error.as_str() {
                     "source.verification" => VERIFICATION.into(),
                     "source.permission" | "source.stale" => STALE.into(),
                     "source.invalid" | "source.invalid_response" => INVALID.into(),
                     "source.limit" => LIMIT.into(),
                     "source.timeout" => "catalog.timeout".into(),
                     "source.cancelled" => "catalog.cancelled".into(),
-                    code if code.starts_with("source.") => execution_error(code, session.origins(), false),
+                    code if code.starts_with("source.") => {
+                        execution_error(code, session.origins(), false)
+                    }
                     _ => error,
                 })?
             }
             _ => updates::Batch::default(),
         };
-        if batch.checkpoint.as_ref().is_some_and(updates::Checkpoint::has_cursor) {
+        if batch
+            .checkpoint
+            .as_ref()
+            .is_some_and(updates::Checkpoint::has_cursor)
+        {
             context.http_cache.clear();
         } else if let Some(cache) = browsing_cache.take() {
             // An unsupported callback still uses normal legacy cache rules.
@@ -327,8 +339,14 @@ fn with_catalog<R>(
     // revalidated, keep edits, uninstalls and source replacement out of commit.
     let _guard = source_write_guard();
     if session.verify(&installer, false).is_ok() {
-        super::health::record(dir, source_id, session.sha256(), "source_catalog",
-            result.as_ref().err().map(String::as_str), started.elapsed());
+        super::health::record(
+            dir,
+            source_id,
+            session.sha256(),
+            "source_catalog",
+            result.as_ref().err().map(String::as_str),
+            started.elapsed(),
+        );
     }
     match result {
         Ok((catalog, cursor)) => {

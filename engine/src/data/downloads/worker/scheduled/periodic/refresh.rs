@@ -1,6 +1,10 @@
 use super::{STORAGE, Stop, Target, fingerprint, mature_genres, wasm_sources};
 use crate::{
-    data::{downloads::queue, linked::{self, updates}, migration},
+    data::{
+        downloads::queue,
+        linked::{self, updates},
+        migration,
+    },
     domain::{
         linked::{LinkedDetails, canonical_book},
         similar_titles::valid_genres,
@@ -80,9 +84,10 @@ pub(super) fn load(
         |request| host.updates(&bytes, request, &mut approved()?),
     )?;
     drop(bytes);
-    let catalog = wasm_sources::catalog::fetch_with_changes(&target.url, batch.changes, |request| {
-        host.execute_prepared(&module, &request, &mut approved()?)
-    })?;
+    let catalog =
+        wasm_sources::catalog::fetch_with_changes(&target.url, batch.changes, |request| {
+            host.execute_prepared(&module, &request, &mut approved()?)
+        })?;
     let info = catalog.info;
     if !valid_genres(&info.genres) || mature_genres(&info.genres) {
         return Err(STALE.into());
@@ -108,7 +113,13 @@ pub(super) fn load(
     if details.book_url != target.url {
         return Err(STALE.into());
     }
-    Ok((session, Snapshot { details, checkpoint: batch.checkpoint }))
+    Ok((
+        session,
+        Snapshot {
+            details,
+            checkpoint: batch.checkpoint,
+        },
+    ))
 }
 
 pub(super) fn commit(

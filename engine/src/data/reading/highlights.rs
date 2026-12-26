@@ -29,7 +29,9 @@ fn project(
         let Some(offset) = offset else { continue };
         while target.next_if(|&(at, _)| at < offset).is_some() {}
         // Deletions can map multiple original endpoints to one output point.
-        if let Some(&(at, units)) = target.peek() && at == offset {
+        if let Some(&(at, units)) = target.peek()
+            && at == offset
+        {
             projected.insert(byte, (at, units));
         }
     }
@@ -85,10 +87,16 @@ pub(super) fn prepare(
         // Different historic anchors can share the same selection geometry.
         let &[(start, end)] = same else { continue };
         let (Some(&Some(from)), Some(&Some(to))) = (endpoints.get(&start), endpoints.get(&end))
-        else { continue };
+        else {
+            continue;
+        };
         let (Some(&(left, units)), Some(&(right, _))) = (projected.get(&from), projected.get(&to))
-        else { continue };
-        let Some(quote) = original.get(from..to) else { continue };
+        else {
+            continue;
+        };
+        let Some(quote) = original.get(from..to) else {
+            continue;
+        };
         if validate_quote(start, end, quote).is_ok() && display.get(left..right) == Some(quote) {
             highlights.push(PreparedHighlight {
                 start_utf16: start,
@@ -97,5 +105,8 @@ pub(super) fn prepare(
             });
         }
     }
-    (Some(display), (!highlights.is_empty()).then_some(highlights))
+    (
+        Some(display),
+        (!highlights.is_empty()).then_some(highlights),
+    )
 }

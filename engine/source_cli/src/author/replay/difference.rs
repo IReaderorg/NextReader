@@ -36,7 +36,9 @@ pub(super) fn summary(outcome: &Outcome) -> Value {
             } else if value["kind"] == "reader_chapter" {
                 report["imageCount"] = rows(value, "/images").len().into();
             }
-            let count = COLLECTIONS.iter().map(|(path, _, _)| *path)
+            let count = COLLECTIONS
+                .iter()
+                .map(|(path, _, _)| *path)
                 .chain(["/pages", "/page/suggestions"])
                 .find_map(|path| value.pointer(path)?.as_array().map(Vec::len));
             if let Some(count) = count {
@@ -48,7 +50,10 @@ pub(super) fn summary(outcome: &Outcome) -> Value {
 }
 
 fn rows<'a>(value: &'a Value, path: &str) -> &'a [Value] {
-    value.pointer(path).and_then(Value::as_array).map_or(&[], Vec::as_slice)
+    value
+        .pointer(path)
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice)
 }
 
 fn keys<'a>(rows: &'a [Value], id: &str) -> Vec<&'a str> {
@@ -88,11 +93,22 @@ fn response(a: &mut Value, b: &mut Value, changes: &mut Vec<&'static str>) {
         return;
     }
     changes.push("response");
-    if ["/details/key", "/info/key", "/work/key", "/work_key"].iter().any(|p| a.pointer(p) != b.pointer(p)) {
+    if ["/details/key", "/info/key", "/work/key", "/work_key"]
+        .iter()
+        .any(|p| a.pointer(p) != b.pointer(p))
+    {
         changes.push("workKey");
     }
-    if ["/page/has_next_page", "/page/next_cursor", "/next_cursor", "/has_more", "/cursor", "/pageCount"]
-        .iter().any(|p| a.pointer(p) != b.pointer(p))
+    if [
+        "/page/has_next_page",
+        "/page/next_cursor",
+        "/next_cursor",
+        "/has_more",
+        "/cursor",
+        "/pageCount",
+    ]
+    .iter()
+    .any(|p| a.pointer(p) != b.pointer(p))
     {
         changes.push("pagination");
     }
@@ -119,7 +135,13 @@ fn response(a: &mut Value, b: &mut Value, changes: &mut Vec<&'static str>) {
         stable_ids(left, right, "key", "segmentKeys", changes);
         for (x, y) in left.iter().zip(right) {
             if x["key"] == y["key"] {
-                stable_ids(rows(x, "/tracks"), rows(y, "/tracks"), "key", "trackKeys", changes);
+                stable_ids(
+                    rows(x, "/tracks"),
+                    rows(y, "/tracks"),
+                    "key",
+                    "trackKeys",
+                    changes,
+                );
             }
         }
     }

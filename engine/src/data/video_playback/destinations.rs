@@ -5,7 +5,10 @@ use crate::data::wasm_sources::video::VideoStream;
 use std::{
     collections::HashMap,
     net::Ipv4Addr,
-    sync::{Arc, LazyLock, Mutex, Weak, atomic::{AtomicBool, Ordering}},
+    sync::{
+        Arc, LazyLock, Mutex, Weak,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -45,8 +48,13 @@ fn media_uri(player: &Player) -> String {
 impl Scope {
     pub(super) fn active(&self, player: &Player) -> bool {
         let age = player.created.elapsed();
-        let limit = if self.renderer.is_some() { CAST } else { EXTERNAL };
-        age < limit && (age < CLAIM || player.used.load(Ordering::Acquire))
+        let limit = if self.renderer.is_some() {
+            CAST
+        } else {
+            EXTERNAL
+        };
+        age < limit
+            && (age < CLAIM || player.used.load(Ordering::Acquire))
             && self.owner.upgrade().is_some_and(|owner| owner.active())
     }
 
@@ -82,7 +90,9 @@ impl Scope {
 
     pub(super) fn stop(&self, player: &Player) -> Result<(), String> {
         player.stopped.store(true, Ordering::Release);
-        let Some(renderer) = &self.renderer else { return Ok(()) };
+        let Some(renderer) = &self.renderer else {
+            return Ok(());
+        };
         let _lock = self.commands.lock().map_err(|_| UNAVAILABLE)?;
         if self.finished.swap(true, Ordering::AcqRel) || !self.selected.load(Ordering::Acquire) {
             return Ok(());
@@ -99,12 +109,18 @@ fn selected(ticket: &str, position_ms: u32, approved: bool) -> Result<Arc<Player
         return Err(PERMISSION.into());
     }
     let player = current(ticket)?;
-    let Asset::Remote(asset) = &player.asset else { return Err(PERMISSION.into()) };
+    let Asset::Remote(asset) = &player.asset else {
+        return Err(PERMISSION.into());
+    };
     if !asset.destination_allowed() {
         return Err(PERMISSION.into());
     }
     let quality = asset.quality();
-    if quality.format.as_deref().and_then(VideoStream::progressive_mime).is_none()
+    if quality
+        .format
+        .as_deref()
+        .and_then(VideoStream::progressive_mime)
+        .is_none()
         || (position_ms != 0 && !quality.seekable)
     {
         return Err(UNSUPPORTED.into());
@@ -119,7 +135,10 @@ fn selected(ticket: &str, position_ms: u32, approved: bool) -> Result<Arc<Player
     }
     let owner = Arc::downgrade(&player);
     if outputs.values().filter_map(Weak::upgrade).any(|p| {
-        p.destination.as_ref().is_some_and(|s| Weak::ptr_eq(&s.owner, &owner)) && p.active()
+        p.destination
+            .as_ref()
+            .is_some_and(|s| Weak::ptr_eq(&s.owner, &owner))
+            && p.active()
     }) {
         return Err(BUSY.into());
     }
@@ -127,9 +146,13 @@ fn selected(ticket: &str, position_ms: u32, approved: bool) -> Result<Arc<Player
 }
 
 fn handoff(
-    owner: &Arc<Player>, renderer: Option<Renderer>, position_ms: u32,
+    owner: &Arc<Player>,
+    renderer: Option<Renderer>,
+    position_ms: u32,
 ) -> Result<String, String> {
-    let Asset::Remote(asset) = &owner.asset else { return Err(PERMISSION.into()) };
+    let Asset::Remote(asset) = &owner.asset else {
+        return Err(PERMISSION.into());
+    };
     if !owner.active() || !asset.destination_allowed() {
         return Err(EXPIRED.into());
     }
@@ -145,8 +168,12 @@ fn handoff(
         None => (Ipv4Addr::LOCALHOST, Ipv4Addr::LOCALHOST),
     };
     let scope = Scope {
-        owner: Arc::downgrade(owner), peer, renderer, commands: Mutex::new(()),
-        selected: AtomicBool::new(false), finished: AtomicBool::new(false),
+        owner: Arc::downgrade(owner),
+        peer,
+        renderer,
+        commands: Mutex::new(()),
+        selected: AtomicBool::new(false),
+        finished: AtomicBool::new(false),
     };
     let (_, player) = start_listener(Asset::Remote(Arc::clone(asset)), local, Some(scope))?;
     let scope = player.destination.as_ref().ok_or(UNAVAILABLE)?;
@@ -159,7 +186,12 @@ fn handoff(
     } else if position_ms == 0 {
         media_uri(&player)
     } else {
-        format!("{}#t={}.{:03}", media_uri(&player), position_ms / 1000, position_ms % 1000)
+        format!(
+            "{}#t={}.{:03}",
+            media_uri(&player),
+            position_ms / 1000,
+            position_ms % 1000
+        )
     };
     let mut outputs = OUTPUTS.lock().map_err(|_| UNAVAILABLE)?;
     if !player.active() {
@@ -177,7 +209,10 @@ pub fn external(ticket: &str, position_ms: u32, approved: bool) -> Result<String
 }
 
 pub fn cast(
-    ticket: &str, device_url: &str, position_ms: u32, approved: bool,
+    ticket: &str,
+    device_url: &str,
+    position_ms: u32,
+    approved: bool,
 ) -> Result<String, String> {
     let _setup = SETUP.try_lock().map_err(|_| BUSY)?;
     let owner = selected(ticket, position_ms, approved)?;
@@ -185,8 +220,12 @@ pub fn cast(
 }
 
 pub fn control(handle: &str, action: &str, position_ms: u32) -> Result<(), String> {
-    let player = OUTPUTS.lock().map_err(|_| UNAVAILABLE)?
-        .get(handle).and_then(Weak::upgrade).ok_or(EXPIRED)?;
+    let player = OUTPUTS
+        .lock()
+        .map_err(|_| UNAVAILABLE)?
+        .get(handle)
+        .and_then(Weak::upgrade)
+        .ok_or(EXPIRED)?;
     let scope = player.destination.as_ref().ok_or(EXPIRED)?;
     if action == "active" {
         return scope.allowed(&player);
@@ -198,8 +237,9 @@ pub fn control(handle: &str, action: &str, position_ms: u32) -> Result<(), Strin
     if !matches!(action, "play" | "pause" | "seek") {
         return Err(INVALID.into());
     }
-    if action == "seek" && (position_ms > MAX_MS
-        || !matches!(&player.asset, Asset::Remote(asset) if asset.quality().seekable))
+    if action == "seek"
+        && (position_ms > MAX_MS
+            || !matches!(&player.asset, Asset::Remote(asset) if asset.quality().seekable))
     {
         return Err(UNSUPPORTED.into());
     }
@@ -216,8 +256,14 @@ pub fn control(handle: &str, action: &str, position_ms: u32) -> Result<(), Strin
 }
 
 pub fn revoke_destination(handle: &str) -> Result<(), String> {
-    let player = OUTPUTS.lock().map_err(|_| UNAVAILABLE)?.remove(handle).and_then(|w| w.upgrade());
-    if let Some(player) = player && let Some(scope) = &player.destination {
+    let player = OUTPUTS
+        .lock()
+        .map_err(|_| UNAVAILABLE)?
+        .remove(handle)
+        .and_then(|w| w.upgrade());
+    if let Some(player) = player
+        && let Some(scope) = &player.destination
+    {
         // Revocation is local and immediate even when the renderer is offline.
         // The listener's shutdown path handles the best-effort remote stop.
         player.stopped.store(true, Ordering::Release);

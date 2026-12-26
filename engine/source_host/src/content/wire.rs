@@ -89,6 +89,10 @@ where
 }
 
 pub(super) fn metadata<'de, D: Deserializer<'de>>(d: D) -> Result<Metadata, D::Error> {
-    entries::<_, Object<MetadataValue>>(d)
-        .map(|values| values.into_iter().map(|(key, value)| (key, value.0)).collect())
+    entries::<_, Object<MetadataValue>>(d).map(|values| {
+        values
+            .into_iter()
+            .map(|(key, value)| (key, value.0))
+            .collect()
+    })
 }

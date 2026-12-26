@@ -14,11 +14,21 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<VideoCue>, String> {
     }
     let raw = std::str::from_utf8(bytes).map_err(|_| INVALID)?;
     let raw = raw.strip_prefix('\u{feff}').unwrap_or(raw);
-    if raw.chars().any(|c| c.is_control() && !matches!(c, '\r' | '\n' | '\t')) {
+    if raw
+        .chars()
+        .any(|c| c.is_control() && !matches!(c, '\r' | '\n' | '\t'))
+    {
         return Err(INVALID.into());
     }
-    let mut lines = raw.lines().map(str::trim).skip_while(|s| s.is_empty()).peekable();
-    if lines.peek().is_some_and(|line| line.starts_with(['[', ';'])) {
+    let mut lines = raw
+        .lines()
+        .map(str::trim)
+        .skip_while(|s| s.is_empty())
+        .peekable();
+    if lines
+        .peek()
+        .is_some_and(|line| line.starts_with(['[', ';']))
+    {
         return script_events(lines);
     }
     let webvtt = lines.peek().is_some_and(|s| keyword(s, "WEBVTT"));
@@ -87,14 +97,16 @@ pub fn embedded(chunks: Vec<String>) -> Result<Vec<VideoCue>, String> {
             return Err(LIMIT.into());
         }
         budget = budget.checked_sub(chunk.len()).ok_or(LIMIT)?;
-        let rows: Vec<(u32, u32, String)> =
-            serde_json::from_str(&chunk).map_err(|_| INVALID)?;
+        let rows: Vec<(u32, u32, String)> = serde_json::from_str(&chunk).map_err(|_| INVALID)?;
         if rows.len() > 64 || cues.len() + rows.len() > MAX_CUES {
             return Err(LIMIT.into());
         }
         for (start_ms, end_ms, raw) in rows {
-            if end_ms <= start_ms || raw.len() > MAX_CUE_BYTES
-                || raw.chars().any(|c| c.is_control() && !matches!(c, '\r' | '\n' | '\t'))
+            if end_ms <= start_ms
+                || raw.len() > MAX_CUE_BYTES
+                || raw
+                    .chars()
+                    .any(|c| c.is_control() && !matches!(c, '\r' | '\n' | '\t'))
             {
                 return Err(INVALID.into());
             }
@@ -104,7 +116,11 @@ pub fn embedded(chunks: Vec<String>) -> Result<Vec<VideoCue>, String> {
             if hidden.is_some() || text.trim().is_empty() {
                 return Err(INVALID.into());
             }
-            cues.push(VideoCue { start_ms, end_ms, text });
+            cues.push(VideoCue {
+                start_ms,
+                end_ms,
+                text,
+            });
         }
     }
     finish(cues)
@@ -155,7 +171,12 @@ impl EventFormat {
         let [Some(start), Some(end), Some(text)] = columns else {
             return Err(INVALID);
         };
-        Ok(Self { count, start, end, text })
+        Ok(Self {
+            count,
+            start,
+            end,
+            text,
+        })
     }
 
     fn dialogue(&self, mut row: &str) -> Result<Option<VideoCue>, &'static str> {
@@ -238,7 +259,8 @@ fn script_events<'a>(lines: impl Iterator<Item = &'a str>) -> Result<Vec<VideoCu
 }
 
 fn keyword(line: &str, word: &str) -> bool {
-    line.strip_prefix(word).is_some_and(|s| s.is_empty() || s.starts_with([' ', '\t']))
+    line.strip_prefix(word)
+        .is_some_and(|s| s.is_empty() || s.starts_with([' ', '\t']))
 }
 
 fn interval(line: &str, webvtt: bool) -> Result<(u32, u32), &'static str> {
@@ -247,19 +269,25 @@ fn interval(line: &str, webvtt: bool) -> Result<(u32, u32), &'static str> {
     let start = timestamp(left.trim(), webvtt)?;
     let end = timestamp(fields.next().ok_or(INVALID)?, webvtt)?;
     // Ignore positioning and alignment. Reject trailing text and extra arrows.
-    if end <= start || fields.any(|s| {
-        s.split_once(':').is_none_or(|(key, value)| {
-            key.is_empty() || value.is_empty() || s.contains(['<', '>'])
+    if end <= start
+        || fields.any(|s| {
+            s.split_once(':').is_none_or(|(key, value)| {
+                key.is_empty() || value.is_empty() || s.contains(['<', '>'])
+            })
         })
-    }) {
+    {
         return Err(INVALID);
     }
     Ok((start, end))
 }
 
 pub(crate) fn timestamp(value: &str, webvtt: bool) -> Result<u32, &'static str> {
-    let (clock, ms) = if webvtt { value.split_once('.') } else { value.split_once([',', '.']) }
-        .ok_or(INVALID)?;
+    let (clock, ms) = if webvtt {
+        value.split_once('.')
+    } else {
+        value.split_once([',', '.'])
+    }
+    .ok_or(INVALID)?;
     clock_ms(clock, ms, false)
 }
 
@@ -286,7 +314,10 @@ fn clock_ms(clock: &str, fraction: &str, centiseconds: bool) -> Result<u32, &'st
     }
     let ms = number(fraction)? * if centiseconds { 10 } else { 1 };
     let within_hour = minutes * 60_000 + seconds * 1000 + ms;
-    hours.checked_mul(3_600_000).and_then(|t| t.checked_add(within_hour)).ok_or(LIMIT)
+    hours
+        .checked_mul(3_600_000)
+        .and_then(|t| t.checked_add(within_hour))
+        .ok_or(LIMIT)
 }
 
 /// One pass over each line. Keep only the text inside formatting/voice tags.
@@ -299,7 +330,11 @@ fn plain(
     let mut drawing = false;
     while !line.is_empty() {
         if let Some(end) = *hidden {
-            let Some(i) = line.as_bytes().windows(end.len()).position(|s| s.eq_ignore_ascii_case(end.as_bytes())) else {
+            let Some(i) = line
+                .as_bytes()
+                .windows(end.len())
+                .position(|s| s.eq_ignore_ascii_case(end.as_bytes()))
+            else {
                 break;
             };
             *hidden = None;
@@ -345,7 +380,10 @@ fn plain(
                 *hidden = Some("-->");
                 continue;
             }
-            '<' if line.starts_with(|c: char| c.is_ascii_alphanumeric() || matches!(c, '/' | '!' | '?')) => {
+            '<' if line.starts_with(|c: char| {
+                c.is_ascii_alphanumeric() || matches!(c, '/' | '!' | '?')
+            }) =>
+            {
                 let (tag, rest) = line.split_once('>').ok_or(INVALID)?;
                 line = rest;
                 let name = tag.split([' ', '\t', '/']).next().ok_or(INVALID)?;

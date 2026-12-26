@@ -32,17 +32,20 @@ pub(super) fn dispatch(args: &[String]) -> Option<Result<()>> {
             let version = env!("CARGO_PKG_VERSION");
             match rest {
                 [] => println!("nextreader-source {version}"),
-                [flag] if flag == "--json" => println!("{}", json!({
-                    "name":"nextreader-source","version":version,"protocol":1,
-                    "abi":ABI_VERSION,"commands":COMMANDS,"packageVariants":1,
-                    "hostContracts": nextreader_source_host::capabilities::SUPPORTED.iter()
-                        .map(|(id, version)| json!({
-                            "id": id, "version": version,
-                            "requires":nextreader_source_host::capabilities::prerequisites(id, *version)
-                                .iter().map(|(name, v)| json!({"id":name,"version":v})).collect::<Vec<_>>(),
-                        }))
-                        .collect::<Vec<_>>(),
-                })),
+                [flag] if flag == "--json" => println!(
+                    "{}",
+                    json!({
+                        "name":"nextreader-source","version":version,"protocol":1,
+                        "abi":ABI_VERSION,"commands":COMMANDS,"packageVariants":1,
+                        "hostContracts": nextreader_source_host::capabilities::SUPPORTED.iter()
+                            .map(|(id, version)| json!({
+                                "id": id, "version": version,
+                                "requires":nextreader_source_host::capabilities::prerequisites(id, *version)
+                                    .iter().map(|(name, v)| json!({"id":name,"version":v})).collect::<Vec<_>>(),
+                            }))
+                            .collect::<Vec<_>>(),
+                    })
+                ),
                 _ => return Some(Err(USAGE)),
             }
             Some(Ok(()))
@@ -76,7 +79,10 @@ impl<'a> Options<'a> {
             }
             let value = match token {
                 "--watch" | "--trace" | "--nsfw" | "--preview" => "",
-                _ => input.next().filter(|v| !v.is_empty() && !v.starts_with("--")).ok_or(USAGE)?,
+                _ => input
+                    .next()
+                    .filter(|v| !v.is_empty() && !v.starts_with("--"))
+                    .ok_or(USAGE)?,
             };
             if flags.insert(token, value).is_some() {
                 return Err(USAGE);
@@ -110,8 +116,22 @@ fn execute(command: &str, rest: &[String]) -> Result<()> {
         "inspect" => &["--source", "--target-host"],
         "compare" => &["--source", "--previous-source", "--cases", "--case"],
         "selector" => &["--attr", "--preview"],
-        "validate" => &["--source", "--index", "--repo-url", "--public-key", "--signature", "--target-host"],
-        "package" => &["--source", "--out", "--index", "--repo-url", "--public-key", "--signature"],
+        "validate" => &[
+            "--source",
+            "--index",
+            "--repo-url",
+            "--public-key",
+            "--signature",
+            "--target-host",
+        ],
+        "package" => &[
+            "--source",
+            "--out",
+            "--index",
+            "--repo-url",
+            "--public-key",
+            "--signature",
+        ],
         _ => return Err(USAGE),
     };
     let options = Options::parse(rest, allowed)?;
@@ -150,7 +170,9 @@ fn read(path: &Path, limit: u64) -> Result<Vec<u8>> {
         return Err("expected a regular file within the size limit");
     }
     let mut bytes = Vec::with_capacity(info.len() as usize);
-    file.take(limit + 1).read_to_end(&mut bytes).map_err(|_| "cannot read the input file")?;
+    file.take(limit + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| "cannot read the input file")?;
     if bytes.len() as u64 > limit {
         return Err("input exceeds the size limit");
     }

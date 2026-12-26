@@ -1,6 +1,8 @@
 //! Short, receive-only WebSocket sessions. The guest cannot set handshake
 //! headers, choose the TCP destination, send data or keep a socket handle.
-use super::extended::{INVALID, LIMIT, PERMISSION, RATE_LIMITED, TIMEOUT, UNAVAILABLE, UNSUPPORTED};
+use super::extended::{
+    INVALID, LIMIT, PERMISSION, RATE_LIMITED, TIMEOUT, UNAVAILABLE, UNSUPPORTED,
+};
 use super::{ControlledRequest, schedule::remaining};
 use crate::policy::public_addresses;
 use std::cell::Cell;
@@ -9,7 +11,9 @@ use std::net::{SocketAddr, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
-use tungstenite::{Error, HandshakeError, Message, client_tls_with_config, protocol::WebSocketConfig};
+use tungstenite::{
+    Error, HandshakeError, Message, client_tls_with_config, protocol::WebSocketConfig,
+};
 
 pub(super) const MAX_MESSAGES: u8 = 16;
 pub(super) const MAX_MESSAGE: usize = 16 * 1024;
@@ -23,9 +27,14 @@ pub(super) fn read(
     authorized: &dyn Fn() -> bool,
 ) -> Result<Vec<String>, String> {
     let url = request.url;
-    if url.scheme() != "wss" || !url.username().is_empty() || url.password().is_some()
-        || url.query().is_some() || url.fragment().is_some()
-        || !request.headers.is_empty() || request.method != "GET" || request.body.is_some()
+    if url.scheme() != "wss"
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+        || !request.headers.is_empty()
+        || request.method != "GET"
+        || request.body.is_some()
     {
         return Err(PERMISSION.into());
     }
@@ -142,15 +151,20 @@ impl Budget<'_> {
 
     fn addresses(&self, host: &str, port: u16) -> Result<Vec<SocketAddr>, String> {
         self.remaining()?;
-        LOOKUPS.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| (n < 4).then_some(n + 1))
+        LOOKUPS
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+                (n < 4).then_some(n + 1)
+            })
             .map_err(|_| UNAVAILABLE)?;
         let slot = Slot;
         let host = host.trim_matches(['[', ']']).to_owned();
         let (send, receive) = mpsc::sync_channel(1);
-        let _lookup = std::thread::Builder::new().spawn(move || {
-            let _slot = slot;
-            let _ = send.send(public_addresses(&host, port, false));
-        }).map_err(|_| UNAVAILABLE)?;
+        let _lookup = std::thread::Builder::new()
+            .spawn(move || {
+                let _slot = slot;
+                let _ = send.send(public_addresses(&host, port, false));
+            })
+            .map_err(|_| UNAVAILABLE)?;
         loop {
             match receive.recv_timeout(self.remaining()?.min(POLL)) {
                 Ok(Ok(addresses)) => return Ok(addresses),
@@ -169,7 +183,10 @@ impl Budget<'_> {
             let timeout = self.remaining()?.min(Duration::from_millis(400));
             if let Ok(stream) = TcpStream::connect_timeout(&address, timeout) {
                 self.remaining()?;
-                return Ok(Socket { stream, budget: self });
+                return Ok(Socket {
+                    stream,
+                    budget: self,
+                });
             }
         }
         self.remaining()?;
@@ -190,7 +207,11 @@ impl Socket<'_> {
         outgoing: bool,
         mut operation: impl FnMut(&mut TcpStream, usize) -> io::Result<usize>,
     ) -> io::Result<usize> {
-        let left = if outgoing { &self.budget.outgoing } else { &self.budget.incoming };
+        let left = if outgoing {
+            &self.budget.outgoing
+        } else {
+            &self.budget.incoming
+        };
         if left.get() == 0 {
             return Err(io::ErrorKind::FileTooLarge.into());
         }
@@ -206,9 +227,16 @@ impl Socket<'_> {
                     left.set(left.get() - size);
                     return Ok(size);
                 }
-                Err(error) if matches!(error.kind(),
-                    io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
-                ) => continue,
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        io::ErrorKind::TimedOut
+                            | io::ErrorKind::WouldBlock
+                            | io::ErrorKind::Interrupted
+                    ) =>
+                {
+                    continue;
+                }
                 Err(error) => return Err(error),
             }
         }
@@ -218,7 +246,9 @@ impl Socket<'_> {
 impl Read for Socket<'_> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         let length = buf.len();
-        self.transfer(false, |socket, max| socket.read(&mut buf[..length.min(max)]))
+        self.transfer(false, |socket, max| {
+            socket.read(&mut buf[..length.min(max)])
+        })
     }
 }
 

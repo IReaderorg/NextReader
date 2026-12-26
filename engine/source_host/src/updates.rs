@@ -31,14 +31,17 @@ pub struct Response {
 }
 
 pub fn valid_cursor(value: &str) -> bool {
-    (1..=256).contains(&value.len()) && value.bytes().all(|c| {
-        c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'.' | b'~')
-    })
+    (1..=256).contains(&value.len())
+        && value
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'.' | b'~'))
 }
 
 fn public_path(raw: &str, policy: &NetworkPolicy) -> Result<url::Url, String> {
     let url = validate_public_https_url(raw).map_err(|_| PERMISSION)?;
-    if url.as_str() != raw || url.query().is_some() || !share_path(url.path())
+    if url.as_str() != raw
+        || url.query().is_some()
+        || !share_path(url.path())
         || policy.validate_cached_response(raw, "").is_err()
     {
         return Err(PERMISSION.into());
@@ -49,7 +52,9 @@ fn public_path(raw: &str, policy: &NetworkPolicy) -> Result<url::Url, String> {
 impl Request {
     pub fn validate(&self, policy: &NetworkPolicy) -> Result<(), String> {
         public_path(&self.book_key, policy)?;
-        if !(1..=MAX_ROWS).contains(&self.limit) || self.cursor.as_deref().is_some_and(|s| !valid_cursor(s)) {
+        if !(1..=MAX_ROWS).contains(&self.limit)
+            || self.cursor.as_deref().is_some_and(|s| !valid_cursor(s))
+        {
             return Err("source.invalid".into());
         }
         Ok(())
@@ -68,7 +73,11 @@ pub(crate) fn command(request: &Request) -> Result<Command<'_>, String> {
     if request.book_key.len() > 4096 || request.cursor.as_ref().is_some_and(|s| s.len() > 256) {
         return Err("source.limit".into());
     }
-    Ok(Command { op: "updates", version: VERSION, request })
+    Ok(Command {
+        op: "updates",
+        version: VERSION,
+        request,
+    })
 }
 
 // Reject unknown mutation fields, especially a tombstone passed as a normal
@@ -116,8 +125,11 @@ pub(crate) fn checked_response(
     let cursor = reply.cursor.ok_or(INVALID)?;
     let has_more = reply.has_more.ok_or(INVALID)?;
     let Changes(rows) = reply.chapters.ok_or(INVALID)?;
-    if reply.kind != "updates" || reply.version != Some(VERSION) || reply.message.is_some()
-        || !valid_cursor(&cursor) || rows.len() > request.limit as usize
+    if reply.kind != "updates"
+        || reply.version != Some(VERSION)
+        || reply.message.is_some()
+        || !valid_cursor(&cursor)
+        || rows.len() > request.limit as usize
         || (has_more && rows.is_empty())
         || (!rows.is_empty() && request.cursor.as_ref().is_none_or(|old| old == &cursor))
     {
@@ -129,18 +141,28 @@ pub(crate) fn checked_response(
         if public_path(&row.key, policy)?.origin() != book.origin() {
             return Err(PERMISSION.into());
         }
-        if !keys.insert(&row.key) || row.title.trim().is_empty() || row.title.len() > 2048
-            || row.title.contains(char::is_control) || row.number.is_some_and(|n| !n.is_finite())
+        if !keys.insert(&row.key)
+            || row.title.trim().is_empty()
+            || row.title.len() > 2048
+            || row.title.contains(char::is_control)
+            || row.number.is_some_and(|n| !n.is_finite())
             || row.date_upload.is_some_and(|n| n <= 0)
         {
             return Err(INVALID.into());
         }
     }
-    let chapters = rows.into_iter().map(|row| ChapterItem {
-        key: row.key,
-        title: row.title,
-        number: row.number,
-        date_upload: row.date_upload,
-    }).collect();
-    Ok(Response { cursor, chapters, has_more })
+    let chapters = rows
+        .into_iter()
+        .map(|row| ChapterItem {
+            key: row.key,
+            title: row.title,
+            number: row.number,
+            date_upload: row.date_upload,
+        })
+        .collect();
+    Ok(Response {
+        cursor,
+        chapters,
+        has_more,
+    })
 }

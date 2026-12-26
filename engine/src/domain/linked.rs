@@ -197,11 +197,17 @@ pub(crate) fn canonical_book(mut details: LinkedDetails) -> Result<LinkedDetails
     // cloning a whole source catalog of long URLs during every refresh.
     let keep: Vec<bool> = {
         let mut unique = HashSet::with_capacity(details.chapters.len());
-        details.chapters.iter().map(|chapter| unique.insert(chapter.url.as_str())).collect()
+        details
+            .chapters
+            .iter()
+            .map(|chapter| unique.insert(chapter.url.as_str()))
+            .collect()
     };
     if keep.contains(&false) {
         let mut flags = keep.into_iter();
-        details.chapters.retain(|_| flags.next().unwrap_or_default());
+        details
+            .chapters
+            .retain(|_| flags.next().unwrap_or_default());
     }
     Ok(details)
 }

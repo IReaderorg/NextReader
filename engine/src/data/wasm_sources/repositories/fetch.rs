@@ -1,9 +1,10 @@
-use super::{
-    HttpTransport, INVALID, LIMIT, NETWORK, NetworkPolicy, SIGNATURE, STALE,
-    STORAGE, address, hex, icons, preferences::{self, Saved}, random,
-    sha256_hex, source_guard, source_write_guard, validate_public_https_url,
-};
 use super::super::{MAX_REPO_INDEX_BYTES, download_package};
+use super::{
+    HttpTransport, INVALID, LIMIT, NETWORK, NetworkPolicy, SIGNATURE, STALE, STORAGE, address, hex,
+    icons,
+    preferences::{self, Saved},
+    random, sha256_hex, source_guard, source_write_guard, validate_public_https_url,
+};
 use nextreader_source_host::http::RawHttpResponse;
 use nextreader_source_host::repository::releases::{SignedIndex, verify_signature};
 use std::{
@@ -33,7 +34,10 @@ pub(super) struct Index {
 }
 
 fn now() -> Result<i64, String> {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|t| t.as_secs() as i64).map_err(|_| STALE.into())
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|t| t.as_secs() as i64)
+        .map_err(|_| STALE.into())
 }
 
 fn scope(dir: &str, url: &str) -> String {
@@ -57,11 +61,16 @@ pub(super) fn revoke(dir: &str, url: &str) {
 fn cached(dir: &str, saved: &Saved) -> Result<Option<Arc<Index>>, String> {
     let key = scope(dir, &saved.url);
     let cache = CACHE.lock().map_err(|_| STORAGE)?;
-    Ok(cache.iter().find(|index| {
-        index.scope == key && index.policy.policy == saved.policy
-            && (saved.policy.public_key.is_none()
-                || (saved.sequence == index.sequence && saved.digest.as_ref() == Some(&index.digest)))
-    }).cloned())
+    Ok(cache
+        .iter()
+        .find(|index| {
+            index.scope == key
+                && index.policy.policy == saved.policy
+                && (saved.policy.public_key.is_none()
+                    || (saved.sequence == index.sequence
+                        && saved.digest.as_ref() == Some(&index.digest)))
+        })
+        .cloned())
 }
 
 // The caller takes the installation read or write guard. Never fetch over
@@ -90,20 +99,28 @@ fn signed(primary: &str, address: &str, key: &str, bytes: &[u8]) -> Result<Signe
 
 fn conditional(response: &RawHttpResponse) -> Option<(String, String)> {
     let header = |name: &str| {
-        let mut matches = response.headers.iter().filter(|(k, _)| k.eq_ignore_ascii_case(name));
+        let mut matches = response
+            .headers
+            .iter()
+            .filter(|(k, _)| k.eq_ignore_ascii_case(name));
         let (_, value) = matches.next()?;
-        (matches.next().is_none() && value.len() <= 256
-            && value.bytes().all(|b| (32..=126).contains(&b))).then_some(value)
+        (matches.next().is_none()
+            && value.len() <= 256
+            && value.bytes().all(|b| (32..=126).contains(&b)))
+        .then_some(value)
     };
     if let Some(tag) = header("etag") {
         let quoted = tag.strip_prefix("W/").unwrap_or(tag);
-        if quoted.len() >= 2 && quoted.starts_with('"') && quoted.ends_with('"')
+        if quoted.len() >= 2
+            && quoted.starts_with('"')
+            && quoted.ends_with('"')
             && !quoted[1..quoted.len() - 1].contains('"')
         {
             return Some(("If-None-Match".into(), tag.clone()));
         }
     }
-    header("last-modified").filter(|s| s.len() == 29 && s.ends_with(" GMT"))
+    header("last-modified")
+        .filter(|s| s.len() == 29 && s.ends_with(" GMT"))
         .map(|s| ("If-Modified-Since".into(), s.clone()))
 }
 
@@ -111,14 +128,23 @@ fn request(address: &str, validator: Option<&(String, String)>) -> Result<RawHtt
     let url = validate_public_https_url(address).map_err(|_| INVALID)?;
     let origin = NetworkPolicy::canonical_origin(&url).map_err(|_| INVALID)?;
     let policy = NetworkPolicy::strict(vec![origin]);
-    let target = policy.validate_request_url(url.as_str(), false).map_err(|_| INVALID)?;
+    let target = policy
+        .validate_request_url(url.as_str(), false)
+        .map_err(|_| INVALID)?;
     let mut headers = vec![("Accept".into(), "application/json".into())];
     if let Some(header) = validator {
         headers.push(header.clone());
     }
-    icons::TRANSPORT.send_once(
-        &target, "GET", &headers, None, Duration::from_secs(20), MAX_REPO_INDEX_BYTES,
-    ).map_err(|_| NETWORK.into())
+    icons::TRANSPORT
+        .send_once(
+            &target,
+            "GET",
+            &headers,
+            None,
+            Duration::from_secs(20),
+            MAX_REPO_INDEX_BYTES,
+        )
+        .map_err(|_| NETWORK.into())
 }
 
 pub(super) fn fetch(dir: &str, url: &str) -> Result<Arc<Index>, String> {
@@ -138,14 +164,20 @@ pub(super) fn fetch(dir: &str, url: &str) -> Result<Arc<Index>, String> {
     let (bytes, validator, signature) = match response.status {
         304 if validator.is_some() && response.body.is_empty() => {
             let old = previous.as_ref().ok_or(STALE)?;
-            let envelope = old.sequence.map(|_| serde_json::from_slice::<SignedIndex>(&old.bytes))
-                .transpose().map_err(|_| INVALID)?;
+            let envelope = old
+                .sequence
+                .map(|_| serde_json::from_slice::<SignedIndex>(&old.bytes))
+                .transpose()
+                .map_err(|_| INVALID)?;
             (Arc::clone(&old.bytes), old.validator.clone(), envelope)
         }
         200 if !response.body.is_empty() && response.body.len() <= MAX_REPO_INDEX_BYTES => {
-            let signature = saved.policy.public_key.as_deref().map(|key| {
-                signed(&url, address, key, &response.body)
-            }).transpose()?;
+            let signature = saved
+                .policy
+                .public_key
+                .as_deref()
+                .map(|key| signed(&url, address, key, &response.body))
+                .transpose()?;
             let validator = conditional(&response);
             (Arc::from(response.body), validator, signature)
         }
@@ -164,9 +196,14 @@ pub(super) fn fetch(dir: &str, url: &str) -> Result<Arc<Index>, String> {
         return Err(SIGNATURE.into());
     }
     let index = Arc::new(Index {
-        scope, policy: saved, issued: Instant::now(), nonce: random()?,
+        scope,
+        policy: saved,
+        issued: Instant::now(),
+        nonce: random()?,
         unchanged: previous.as_ref().is_some_and(|old| old.digest == digest),
-        digest, bytes, validator,
+        digest,
+        bytes,
+        validator,
         sequence: signature.as_ref().map(|s| s.sequence),
         expires: signature.map(|s| s.expires_at),
     });

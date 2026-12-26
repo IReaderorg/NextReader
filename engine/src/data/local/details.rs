@@ -31,7 +31,11 @@ fn clean(value: String, limit: usize, paragraph: bool) -> String {
     }) {
         return String::new();
     }
-    if text.len() == value.len() { value } else { text.to_owned() }
+    if text.len() == value.len() {
+        value
+    } else {
+        text.to_owned()
+    }
 }
 
 pub(in crate::data) fn normalize_genres(values: Vec<String>) -> Vec<String> {
@@ -65,7 +69,11 @@ pub(super) fn normalize(mut value: ImportedBookDetails) -> Option<ImportedBookDe
     value.publisher = clean(value.publisher, 512, false);
     value.series = clean(value.series, 512, false);
     value.language = clean(value.language, 64, false);
-    if !value.language.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_')) {
+    if !value
+        .language
+        .bytes()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+    {
         value.language.clear();
     }
     value.genres = normalize_genres(value.genres);

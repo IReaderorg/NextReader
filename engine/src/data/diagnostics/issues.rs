@@ -12,7 +12,9 @@ const STALE: &str = "diagnostics.stale";
 
 fn revision(value: &str) -> bool {
     value.len() == INITIAL.len()
-        && value.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
 }
 
 fn current(conn: &Connection) -> Result<LocalIssueCounts, String> {

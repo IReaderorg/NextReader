@@ -2,13 +2,13 @@
 mod hours;
 pub(super) mod pending;
 mod reset;
-pub use hours::reading_hours;
-pub use reset::{apply_reset, review_reset};
 use super::sqlite::{SqliteLibrary, db_error};
 use crate::domain::statistics::{
     COMPLETION_THRESHOLD, DayTotals, GenreCount, MAX_SESSION_MS, ReadingGoals, ReadingSession,
     ReadingSnapshot, StatisticsRepository, completed_words,
 };
+pub use hours::reading_hours;
+pub use reset::{apply_reset, review_reset};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use std::collections::BTreeMap;
 

@@ -47,9 +47,15 @@ fn bytes(input: &Value) -> Asset<Vec<u8>> {
     if values.is_empty() {
         return Err(INVALID);
     }
-    values.iter().map(|value| {
-        value.as_u64().and_then(|n| u8::try_from(n).ok()).ok_or(INVALID)
-    }).collect()
+    values
+        .iter()
+        .map(|value| {
+            value
+                .as_u64()
+                .and_then(|n| u8::try_from(n).ok())
+                .ok_or(INVALID)
+        })
+        .collect()
 }
 
 fn dimension(input: &Value, key: &str) -> Asset<u32> {
@@ -156,16 +162,17 @@ fn raster(input: &Value) -> Asset<Value> {
 fn directory_count(data: &[u8]) -> Asset<usize> {
     // Limit the central directory before the ZIP decoder builds its index.
     let start = data.len().saturating_sub(22 + u16::MAX as usize);
-    let offset = start + data[start..].windows(22)
-        .rposition(|w| w.starts_with(b"PK\x05\x06"))
-        .ok_or(INVALID)?;
+    let offset = start
+        + data[start..]
+            .windows(22)
+            .rposition(|w| w.starts_with(b"PK\x05\x06"))
+            .ok_or(INVALID)?;
     let end = &data[offset..];
     let short = |i: usize| usize::from(u16::from_le_bytes([end[i], end[i + 1]]));
     if short(4) != 0 || short(6) != 0 || short(8) != short(10) || end.len() != 22 + short(20) {
         return Err(INVALID);
     }
-    if short(10) > MAX_FILES
-        || offset >= 20 && data[offset - 20..offset].starts_with(b"PK\x06\x07")
+    if short(10) > MAX_FILES || offset >= 20 && data[offset - 20..offset].starts_with(b"PK\x06\x07")
     {
         return Err(LIMIT);
     }
@@ -177,9 +184,11 @@ fn safe_name(name: &str) -> Asset<()> {
         return Err(LIMIT);
     }
     let path = name.strip_suffix('/').unwrap_or(name);
-    if path.contains(['\\', ':']) || path.chars().any(char::is_control)
-        || path.split('/').any(|part| matches!(part, "" | "." | "..")
-            || part.ends_with([' ', '.']))
+    if path.contains(['\\', ':'])
+        || path.chars().any(char::is_control)
+        || path
+            .split('/')
+            .any(|part| matches!(part, "" | "." | "..") || part.ends_with([' ', '.']))
     {
         return Err(PERMISSION);
     }
@@ -197,7 +206,8 @@ fn archive(input: &Value, extract: bool) -> Asset<Value> {
     let data = bytes(input)?;
     let count = directory_count(&data)?;
     let mut zip = ZipArchive::new(Cursor::new(data.as_slice())).map_err(|_| INVALID)?;
-    if zip.len() != count || zip.has_duplicate_names()
+    if zip.len() != count
+        || zip.has_duplicate_names()
         || zip.has_overlapping_entries().map_err(|_| INVALID)?
     {
         return Err(INVALID);
@@ -209,12 +219,19 @@ fn archive(input: &Value, extract: bool) -> Asset<Value> {
     // Inspect the entire directory even when the requested file is first.
     for index in 0..count {
         let file = zip.by_index_raw(index).map_err(|_| INVALID)?;
-        if file.encrypted() || file.is_symlink() || file.enclosed_name().is_none()
-            || file.unix_mode().is_some_and(|mode| !matches!(mode & 0o170000, 0 | 0o100000 | 0o040000))
+        if file.encrypted()
+            || file.is_symlink()
+            || file.enclosed_name().is_none()
+            || file
+                .unix_mode()
+                .is_some_and(|mode| !matches!(mode & 0o170000, 0 | 0o100000 | 0o040000))
         {
             return Err(PERMISSION);
         }
-        if !matches!(file.compression(), CompressionMethod::Stored | CompressionMethod::Deflated) {
+        if !matches!(
+            file.compression(),
+            CompressionMethod::Stored | CompressionMethod::Deflated
+        ) {
             return Err(UNSUPPORTED);
         }
         let name = file.name().map_err(|_| INVALID)?;
@@ -245,7 +262,8 @@ fn archive(input: &Value, extract: bool) -> Asset<Value> {
     }
     let (index, size) = selected.ok_or(INVALID)?;
     let mut body = Vec::with_capacity(size as usize);
-    zip.by_index(index).map_err(|_| INVALID)?
+    zip.by_index(index)
+        .map_err(|_| INVALID)?
         .take(size + 1)
         .read_to_end(&mut body)
         .map_err(|_| INVALID)?;
@@ -261,19 +279,27 @@ fn resolve(base: Option<&Url>, raw: &str) -> Asset<Url> {
     if raw.len() > MAX_URL {
         return Err(LIMIT);
     }
-    if raw.is_empty() || raw.contains(['\\', '|', '{', '}'])
+    if raw.is_empty()
+        || raw.contains(['\\', '|', '{', '}'])
         || raw.chars().any(|c| c.is_control() || c.is_whitespace())
     {
         return Err(INVALID);
     }
-    let authority = raw.strip_prefix("//").or_else(|| raw.split_once("://").map(|(_, s)| s));
-    if authority.is_some_and(|s| s.split(['/', '?', '#']).next().is_some_and(|a| a.contains('@'))) {
+    let authority = raw
+        .strip_prefix("//")
+        .or_else(|| raw.split_once("://").map(|(_, s)| s));
+    if authority.is_some_and(|s| {
+        s.split(['/', '?', '#'])
+            .next()
+            .is_some_and(|a| a.contains('@'))
+    }) {
         return Err(PERMISSION);
     }
     let url = match base {
         Some(origin) => origin.join(raw),
         None => Url::parse(raw),
-    }.map_err(|_| INVALID)?;
+    }
+    .map_err(|_| INVALID)?;
     if url.as_str().len() > MAX_URL {
         return Err(LIMIT);
     }
@@ -338,12 +364,18 @@ fn playlist(input: &Value) -> Asset<Value> {
     if text.len() > MIB / 2 {
         return Err(LIMIT);
     }
-    if text.chars().any(|c| c.is_control() && !matches!(c, '\r' | '\n' | '\t')) {
+    if text
+        .chars()
+        .any(|c| c.is_control() && !matches!(c, '\r' | '\n' | '\t'))
+    {
         return Err(INVALID);
     }
     let text = text.trim_start_matches('\u{feff}').trim();
     let base = resolve(None, input["base"].as_str().ok_or(INVALID)?)?;
-    let list = Playlist { entries: Vec::new(), remaining: 2 * MIB - 64 };
+    let list = Playlist {
+        entries: Vec::new(),
+        remaining: 2 * MIB - 64,
+    };
     if text.starts_with('<') {
         dash(list, &base, text)
     } else {
@@ -394,7 +426,14 @@ pub fn attributes(mut input: &str) -> Asset<HashMap<String, &str>> {
         let (value, rest) = if let Some(quoted) = tail.strip_prefix('"') {
             let (value, rest) = quoted.split_once('"').ok_or(INVALID)?;
             let rest = rest.trim_start();
-            (value, if rest.is_empty() { "" } else { rest.strip_prefix(',').ok_or(INVALID)? })
+            (
+                value,
+                if rest.is_empty() {
+                    ""
+                } else {
+                    rest.strip_prefix(',').ok_or(INVALID)?
+                },
+            )
         } else {
             tail.split_once(',').unwrap_or((tail, ""))
         };
@@ -436,15 +475,23 @@ fn track(value: &str, hls: bool) -> Asset<Metadata> {
     let (info, title) = split.map_or((value, ""), |i| (&value[..i], &value[i + 1..]));
     let seconds = info.split_ascii_whitespace().next().ok_or(INVALID)?;
     Ok(Metadata {
-        title: (!title.trim().is_empty()).then(|| label(title)).transpose()?,
-        duration_ms: if seconds == "-1" && !hls { None } else { Some(duration(seconds)?) },
+        title: (!title.trim().is_empty())
+            .then(|| label(title))
+            .transpose()?,
+        duration_ms: if seconds == "-1" && !hls {
+            None
+        } else {
+            Some(duration(seconds)?)
+        },
         ..Default::default()
     })
 }
 
 fn m3u(mut list: Playlist, base: &Url, text: &str) -> Asset<Value> {
     let hls = text.lines().any(|line| {
-        line.trim_start().get(..7).is_some_and(|tag| tag.eq_ignore_ascii_case("#EXT-X-"))
+        line.trim_start()
+            .get(..7)
+            .is_some_and(|tag| tag.eq_ignore_ascii_case("#EXT-X-"))
     });
     let header = text.split_ascii_whitespace().next().ok_or(INVALID)?;
     if !header.eq_ignore_ascii_case("#EXTM3U")
@@ -463,10 +510,9 @@ fn m3u(mut list: Playlist, base: &Url, text: &str) -> Asset<Value> {
             return Err(INVALID);
         }
         if !line.starts_with('#') {
-            let (kind, item) = pending.take().unwrap_or((
-                if hls { "segment" } else { "media" },
-                Metadata::default(),
-            ));
+            let (kind, item) = pending
+                .take()
+                .unwrap_or((if hls { "segment" } else { "media" }, Metadata::default()));
             segments |= kind == "segment";
             list.add(kind, &resolve(Some(base), line)?, &item)?;
             continue;
@@ -480,8 +526,12 @@ fn m3u(mut list: Playlist, base: &Url, text: &str) -> Asset<Value> {
                     return Err(UNSUPPORTED);
                 }
             }
-            "#EXT-X-SESSION-KEY" | "#EXT-X-BYTERANGE" | "#EXT-X-DEFINE" |
-            "#EXT-X-CONTENT-STEERING" | "#KODIPROP" | "#EXTVLCOPT" => return Err(UNSUPPORTED),
+            "#EXT-X-SESSION-KEY"
+            | "#EXT-X-BYTERANGE"
+            | "#EXT-X-DEFINE"
+            | "#EXT-X-CONTENT-STEERING"
+            | "#KODIPROP"
+            | "#EXTVLCOPT" => return Err(UNSUPPORTED),
             "#EXT-X-ENDLIST" => ended = true,
             "#EXT-X-PLAYLIST-TYPE" if body.trim().eq_ignore_ascii_case("VOD") => ended = true,
             "#EXT-X-STREAM-INF" | "#EXTINF" => {
@@ -524,7 +574,10 @@ fn dash(mut list: Playlist, base: &Url, text: &str) -> Asset<Value> {
     if text.contains("<!DOCTYPE") || text.contains("<!ENTITY") {
         return Err(UNSUPPORTED);
     }
-    let options = ParsingOptions { nodes_limit: 16_384, ..Default::default() };
+    let options = ParsingOptions {
+        nodes_limit: 16_384,
+        ..Default::default()
+    };
     let doc = Document::parse_with_options(text, options).map_err(|_| INVALID)?;
     let root = doc.root_element();
     if root.tag_name().name() != "MPD" {
@@ -542,12 +595,32 @@ fn dash(mut list: Playlist, base: &Url, text: &str) -> Asset<Value> {
             return Err(LIMIT);
         }
         let name = node.tag_name().name();
-        if ["ContentProtection", "pssh", "pro", "laurl", "license", "SegmentTemplate",
-            "SegmentTimeline", "SegmentBase", "Location", "PatchLocation"]
-            .iter().any(|tag| name.eq_ignore_ascii_case(tag))
+        if [
+            "ContentProtection",
+            "pssh",
+            "pro",
+            "laurl",
+            "license",
+            "SegmentTemplate",
+            "SegmentTimeline",
+            "SegmentBase",
+            "Location",
+            "PatchLocation",
+        ]
+        .iter()
+        .any(|tag| name.eq_ignore_ascii_case(tag))
             || node.attributes().any(|a| {
-                matches!(a.name(), "href" | "base" | "default_KID" | "mediaRange" |
-                    "indexRange" | "range" | "initialization" | "encryption")
+                matches!(
+                    a.name(),
+                    "href"
+                        | "base"
+                        | "default_KID"
+                        | "mediaRange"
+                        | "indexRange"
+                        | "range"
+                        | "initialization"
+                        | "encryption"
+                )
             })
         {
             return Err(UNSUPPORTED);
@@ -603,7 +676,10 @@ fn dash_scope(
     }
     let mut nested = false;
     for child in node.children().filter(Node::is_element) {
-        if matches!(child.tag_name().name(), "Period" | "AdaptationSet" | "Representation") {
+        if matches!(
+            child.tag_name().name(),
+            "Period" | "AdaptationSet" | "Representation"
+        ) {
             if segments.is_some() {
                 return Err(UNSUPPORTED);
             }
@@ -620,7 +696,11 @@ fn dash_scope(
     if !direct || base.path().ends_with('/') {
         return Err(UNSUPPORTED);
     }
-    let kind = if node.tag_name().name() == "Representation" { "variant" } else { "media" };
+    let kind = if node.tag_name().name() == "Representation" {
+        "variant"
+    } else {
+        "media"
+    };
     list.add(kind, base, &item)
 }
 

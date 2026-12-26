@@ -34,17 +34,21 @@ pub(super) fn present(conn: &Connection) -> Result<bool, String> {
     if !table_exists(conn, "provider_editions").map_err(db_error)? {
         return Ok(false);
     }
-    conn.query_row("SELECT EXISTS(SELECT 1 FROM provider_editions)", [], |r| r.get(0))
-        .map_err(db_error)
+    conn.query_row("SELECT EXISTS(SELECT 1 FROM provider_editions)", [], |r| {
+        r.get(0)
+    })
+    .map_err(db_error)
 }
 
 pub(super) fn write(conn: &Connection, out: &mut Frames<impl Write>) -> Result<(), String> {
     // Match write_snapshot's book order. A target with no profile of its own
     // still needs an original-ID record to support forward references.
-    let mut list = conn.prepare(
-        "SELECT id,digest,EXISTS(SELECT 1 FROM provider_editions e WHERE e.book_id=b.id)
+    let mut list = conn
+        .prepare(
+            "SELECT id,digest,EXISTS(SELECT 1 FROM provider_editions e WHERE e.book_id=b.id)
          FROM books b ORDER BY id",
-    ).map_err(db_error)?;
+        )
+        .map_err(db_error)?;
     let mut rows = list.query([]).map_err(db_error)?;
     let mut remaining = MAX_PROFILES;
     let mut ids = HashSet::new();
@@ -99,7 +103,8 @@ pub(super) fn read(
         }
         remaining = remaining.checked_sub(item.profile.len()).ok_or(LIMIT)?;
         let state: ProviderState = serde_json::from_slice(&item.profile).map_err(|_| INVALID)?;
-        if state.book_id != item.original_id || state.editions.is_empty()
+        if state.book_id != item.original_id
+            || state.editions.is_empty()
             || !keys.insert(state.work_key.clone())
         {
             return Err(INVALID.into());
@@ -142,14 +147,19 @@ pub(super) fn plan(
     let mut checked = HashSet::new();
     for state in profiles {
         let owner = entry(books, state.book_id)?;
-        if existing_book(conn, owner, legacy, has_books).map_err(db_error)?.is_some() {
+        if existing_book(conn, owner, legacy, has_books)
+            .map_err(db_error)?
+            .is_some()
+        {
             // A duplicate keeps all local choices, including an empty set.
             continue;
         }
-        if links && conn.prepare_cached(
-            "SELECT EXISTS(SELECT 1 FROM provider_works WHERE work_key=?)",
-        ).map_err(db_error)?.query_row([&state.work_key], |r| r.get::<_, bool>(0))
-            .map_err(db_error)?
+        if links
+            && conn
+                .prepare_cached("SELECT EXISTS(SELECT 1 FROM provider_works WHERE work_key=?)")
+                .map_err(db_error)?
+                .query_row([&state.work_key], |r| r.get::<_, bool>(0))
+                .map_err(db_error)?
         {
             return Err(INVALID.into());
         }
@@ -161,7 +171,8 @@ pub(super) fn plan(
             // silently reinterpret that row as the file named in the backup.
             let target = entry(books, position)?;
             if let Some(id) = existing_book(conn, target, legacy, has_books).map_err(db_error)?
-                && !conn.prepare_cached("SELECT EXISTS(SELECT 1 FROM books WHERE id=? AND digest=?)")
+                && !conn
+                    .prepare_cached("SELECT EXISTS(SELECT 1 FROM books WHERE id=? AND digest=?)")
                     .map_err(db_error)?
                     .query_row(params![id, target.digest], |r| r.get::<_, bool>(0))
                     .map_err(db_error)?
@@ -181,9 +192,14 @@ pub(super) fn merge(
     apply: bool,
     report: &mut RestoreReport,
 ) -> Result<(), String> {
-    let count = profiles.iter().map(|state| state.editions.len() as u32).sum::<u32>();
+    let count = profiles
+        .iter()
+        .map(|state| state.editions.len() as u32)
+        .sum::<u32>();
     if count > 0 {
-        report.warnings.push(RestoreNotice::new(RestoreNoticeKind::ProviderLinks, count));
+        report
+            .warnings
+            .push(RestoreNotice::new(RestoreNoticeKind::ProviderLinks, count));
     }
     if !apply {
         return Ok(());

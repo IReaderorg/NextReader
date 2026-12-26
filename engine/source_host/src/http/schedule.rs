@@ -17,7 +17,11 @@ pub(super) fn remaining(deadline: Instant, cancelled: &AtomicBool) -> Result<Dur
     Ok(remaining)
 }
 
-pub(super) fn pause(delay: Duration, deadline: Instant, cancelled: &AtomicBool) -> Result<(), String> {
+pub(super) fn pause(
+    delay: Duration,
+    deadline: Instant,
+    cancelled: &AtomicBool,
+) -> Result<(), String> {
     let end = Instant::now() + delay;
     loop {
         let budget = remaining(deadline, cancelled)?;
@@ -65,7 +69,9 @@ impl Schedule {
                     }
                 }
                 let entry = origins.entry(origin.to_owned()).or_insert(Origin {
-                    next: now, cooldown: now, in_flight: 0,
+                    next: now,
+                    cooldown: now,
+                    in_flight: 0,
                 });
                 if entry.cooldown > now {
                     return Err(RATE_LIMITED.into());
@@ -81,9 +87,14 @@ impl Schedule {
                 if now >= ready && entry.in_flight < max {
                     entry.in_flight += 1;
                     entry.next = now + Duration::from_millis(125);
-                    return Ok(Permit { schedule: self, origin });
+                    return Ok(Permit {
+                        schedule: self,
+                        origin,
+                    });
                 }
-                ready.saturating_duration_since(now).max(Duration::from_millis(10))
+                ready
+                    .saturating_duration_since(now)
+                    .max(Duration::from_millis(10))
             };
             pause(wait, deadline, cancelled)?;
         }

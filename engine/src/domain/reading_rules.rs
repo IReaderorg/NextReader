@@ -188,9 +188,7 @@ fn trim(value: &str) -> &str {
 /// Batch edits refer to exact saved IDs. Never trim an identifier into
 /// another selection or treat a blank one as a request to create a rule.
 pub fn valid_selected_id(value: &str) -> bool {
-    fits(value, MAX_ID_UNITS)
-        && !trim(value).is_empty()
-        && !value.chars().any(char::is_control)
+    fits(value, MAX_ID_UNITS) && !trim(value).is_empty() && !value.chars().any(char::is_control)
 }
 
 fn fields(rule: &TextRule) -> Result<(), String> {
@@ -560,12 +558,7 @@ pub fn preview(mut entry: TextRule, text: &str) -> Result<String, String> {
     entry.id = "preview".into();
     entry.enabled = true;
     validate_edit(&entry)?;
-    preview_rules(
-        std::slice::from_ref(&entry),
-        entry.book_id,
-        text,
-        true,
-    )
+    preview_rules(std::slice::from_ref(&entry), entry.book_id, text, true)
 }
 
 /// Use the actual display or translation pipeline, with the smaller output

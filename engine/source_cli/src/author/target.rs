@@ -16,19 +16,36 @@ pub(super) fn assessment(input: &str, contracts: &[Contract]) -> Result<(Value, 
     let mut abi = ABI_VERSION;
     if !legacy {
         let bytes = read(Path::new(input), 64 * 1024)?;
-        let report: Value = serde_json::from_slice(bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&bytes))
-            .map_err(|_| BAD)?;
+        let report: Value =
+            serde_json::from_slice(bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&bytes))
+                .map_err(|_| BAD)?;
         if report["name"] != "nextreader-source" || report["protocol"] != 1 {
             return Err(BAD);
         }
-        let number = |value: &Value| value.as_u64().and_then(|n| u32::try_from(n).ok())
-            .filter(|n| *n != 0).ok_or(BAD);
+        let number = |value: &Value| {
+            value
+                .as_u64()
+                .and_then(|n| u32::try_from(n).ok())
+                .filter(|n| *n != 0)
+                .ok_or(BAD)
+        };
         abi = number(&report["abi"])?;
         variants = report["packageVariants"] == 1;
-        let entries = report["hostContracts"].as_array().filter(|list| list.len() <= 256).ok_or(BAD)?;
+        let entries = report["hostContracts"]
+            .as_array()
+            .filter(|list| list.len() <= 256)
+            .ok_or(BAD)?;
         for entry in entries {
-            let id = entry["id"].as_str().filter(|id| (1..=64).contains(&id.len()) &&
-                id.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'.' | b'-' | b'_')))
+            let id = entry["id"]
+                .as_str()
+                .filter(|id| {
+                    (1..=64).contains(&id.len())
+                        && id.bytes().all(|c| {
+                            c.is_ascii_lowercase()
+                                || c.is_ascii_digit()
+                                || matches!(c, b'.' | b'-' | b'_')
+                        })
+                })
                 .ok_or(BAD)?;
             if !features.insert((id.to_owned(), number(&entry["version"])?)) {
                 return Err(BAD);
@@ -55,8 +72,11 @@ pub(super) fn assessment(input: &str, contracts: &[Contract]) -> Result<(Value, 
         }));
         accepted &= !incompatible;
     }
-    Ok((json!({
-        "scope":"declaredContractsOnly", "executedOnTarget":false, "legacy":legacy,
-        "abi":abi, "abiMatches":abi==ABI_VERSION, "compatible":accepted, "sources":proposals,
-    }), accepted))
+    Ok((
+        json!({
+            "scope":"declaredContractsOnly", "executedOnTarget":false, "legacy":legacy,
+            "abi":abi, "abiMatches":abi==ABI_VERSION, "compatible":accepted, "sources":proposals,
+        }),
+        accepted,
+    ))
 }

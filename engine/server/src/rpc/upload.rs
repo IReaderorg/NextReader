@@ -66,7 +66,11 @@ fn stage(source: impl Read, limit: u64, length: Option<u64>) -> Result<File, Str
     let mut file = tempfile::tempfile().map_err(|_| STORAGE)?;
     let bytes = io::copy(&mut source, &mut file).map_err(|error| match error.kind() {
         io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => {
-            if length.is_some() { INVALID } else { BAD_DATA }
+            if length.is_some() {
+                INVALID
+            } else {
+                BAD_DATA
+            }
         }
         io::ErrorKind::ConnectionAborted | io::ErrorKind::ConnectionReset if length.is_some() => {
             INVALID
@@ -100,9 +104,15 @@ impl<'a> Document<'a> {
             "import_upload" => Self::Import,
             "restore_backup_preview_upload" => Self::Restore(RestoreMode::Preview),
             "restore_backup_checked_upload" => Self::Restore(RestoreMode::checked(params)?),
-            "recover_legacy_preview_upload" => Self::Restore(RestoreMode::recovery_preview(params)?),
-            "recover_legacy_checked_upload" => Self::Restore(RestoreMode::recovery_checked(params)?),
-            "recover_legacy_selected_upload" => Self::Restore(RestoreMode::recovery_selected(params)?),
+            "recover_legacy_preview_upload" => {
+                Self::Restore(RestoreMode::recovery_preview(params)?)
+            }
+            "recover_legacy_checked_upload" => {
+                Self::Restore(RestoreMode::recovery_checked(params)?)
+            }
+            "recover_legacy_selected_upload" => {
+                Self::Restore(RestoreMode::recovery_selected(params)?)
+            }
             "recover_portable_options_upload" => {
                 Self::Restore(RestoreMode::portable(params, "name", false)?)
             }
@@ -455,7 +465,11 @@ pub(super) fn restore(
         RestoreMode::RecoveryOptions => {
             let archive = input.map_err(restore::checked_error)?;
             let _guard = lock(&state.db_lock);
-            encode(archive.missing_options(&db).map_err(restore::checked_error)?)
+            encode(
+                archive
+                    .missing_options(&db)
+                    .map_err(restore::checked_error)?,
+            )
         }
         RestoreMode::RecoveryChecked(id) => {
             let approved = input
@@ -472,7 +486,11 @@ pub(super) fn restore(
         RestoreMode::IllustratedOptions => {
             let archive = input.map_err(restore::checked_error)?;
             let _guard = lock(&state.db_lock);
-            encode(archive.portable_illustrated_options(&db).map_err(restore::checked_error)?)
+            encode(
+                archive
+                    .portable_illustrated_options(&db)
+                    .map_err(restore::checked_error)?,
+            )
         }
         RestoreMode::IllustratedSelected(id, slots) => {
             let approved = input

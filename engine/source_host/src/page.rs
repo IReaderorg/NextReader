@@ -235,7 +235,9 @@ pub(crate) fn checked_response(
             && !restricted_label(title.chars())
     };
     match (&reply, command.action) {
-        (SourceResponse::Error { message }, _) => return Err(crate::runtime::guest_code(message).into()),
+        (SourceResponse::Error { message }, _) => {
+            return Err(crate::runtime::guest_code(message).into());
+        }
         (SourceResponse::BookDetails { details }, Action::BookDetails)
             if details.key == command.book_key && title_ok(&details.title) => {}
         (SourceResponse::ChapterPage { page }, Action::Chapters)

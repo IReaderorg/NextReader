@@ -813,7 +813,10 @@ fn sandbox_stops_infinite_loops_memory_bombs_ssrf_and_cancellation() {
             &mut origin_ctx,
         )
         .expect_err("unapproved origin must be denied");
-    assert!(origin_err == "source.permission", "expected only the origin denial code");
+    assert!(
+        origin_err == "source.permission",
+        "expected only the origin denial code"
+    );
 
     // 4. SSRF loopback blocked in strict mode
     let mut ssrf_ctx = SourceContext::new(NetworkPolicy::strict(vec![
@@ -828,7 +831,10 @@ fn sandbox_stops_infinite_loops_memory_bombs_ssrf_and_cancellation() {
             &mut ssrf_ctx,
         )
         .expect_err("loopback must be blocked");
-    assert!(ssrf_err == "source.permission", "expected only the loopback denial code");
+    assert!(
+        ssrf_err == "source.permission",
+        "expected only the loopback denial code"
+    );
 
     // 5. Pre-cancelled token aborts immediately
     let mut cancel_ctx = SourceContext::new(NetworkPolicy::strict(Vec::new()));
@@ -836,7 +842,10 @@ fn sandbox_stops_infinite_loops_memory_bombs_ssrf_and_cancellation() {
     let cancel_err = host
         .inspect_manifest(&wasm, &mut cancel_ctx)
         .expect_err("cancelled operation must fail");
-    assert!(cancel_err == "source.cancelled", "expected only the cancellation code");
+    assert!(
+        cancel_err == "source.cancelled",
+        "expected only the cancellation code"
+    );
 
     // 6. Malformed WASM bytes rejected
     let mut bad_ctx = SourceContext::new(NetworkPolicy::strict(Vec::new()));

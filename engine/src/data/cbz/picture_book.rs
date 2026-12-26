@@ -37,10 +37,17 @@ impl PictureBook {
         if !linked::valid_title(&title) || !linked::valid_author(&author) {
             return Err(INVALID.into());
         }
-        let remaining = budget.min(epub::MAX_EXPANDED)
-            .checked_sub(title.len() + author.len()).ok_or(LIMIT)?;
+        let remaining = budget
+            .min(epub::MAX_EXPANDED)
+            .checked_sub(title.len() + author.len())
+            .ok_or(LIMIT)?;
         Ok(Self {
-            book: Manuscript { title, author, chapters: Vec::new(), cover: None },
+            book: Manuscript {
+                title,
+                author,
+                chapters: Vec::new(),
+                cover: None,
+            },
             pages: ImportedPages::new(),
             pending: Pending::default(),
             remaining,
@@ -60,7 +67,11 @@ impl PictureBook {
             return Ok(());
         }
         linked::validate_text(text).map_err(|_| INVALID)?;
-        let mut separator = if self.pending.text.is_empty() { "" } else { "\n\n" };
+        let mut separator = if self.pending.text.is_empty() {
+            ""
+        } else {
+            "\n\n"
+        };
         let added = separator.len() + text.len();
         if self.pending.parts >= MAX_PARTS
             || self.pending.bytes + added > MAX_STORED
@@ -110,7 +121,12 @@ impl PictureBook {
         new_group: bool,
         is_cover: bool,
     ) -> Result<(), String> {
-        self.push(PageInput::Scan(raster, clockwise), None, new_group, is_cover)
+        self.push(
+            PageInput::Scan(raster, clockwise),
+            None,
+            new_group,
+            is_cover,
+        )
     }
 
     fn push(
@@ -120,7 +136,8 @@ impl PictureBook {
         new_group: bool,
         is_cover: bool,
     ) -> Result<(), String> {
-        if self.image_count >= MAX_ARCHIVE_IMAGES || self.pixels == 0
+        if self.image_count >= MAX_ARCHIVE_IMAGES
+            || self.pixels == 0
             || alt.as_ref().is_some_and(|s| s.len() > MAX_ALT)
         {
             return Err(LIMIT.into());
@@ -144,7 +161,9 @@ impl PictureBook {
         )?;
         // Charge the archive member's reservation just once across its tiles.
         let stored = first.0.png.len() + rest.iter().map(|(page, _)| page.png.len()).sum::<usize>();
-        let mut remaining = remaining.checked_sub(stored.saturating_sub(reserved)).ok_or(LIMIT)?;
+        let mut remaining = remaining
+            .checked_sub(stored.saturating_sub(reserved))
+            .ok_or(LIMIT)?;
         let thumbnail = if is_cover {
             let data = cover::thumbnail(&first.0.png).map_err(|_| INVALID)?;
             remaining = remaining.checked_sub(data.len()).ok_or(LIMIT)?;
@@ -171,8 +190,11 @@ impl PictureBook {
     ) -> Result<(), String> {
         let bytes = page.png.len() + alt.as_ref().map_or(0, String::len);
         let pixels = u64::from(page.width) * u64::from(page.height);
-        if new_group || self.pending.parts >= MAX_PARTS || self.pending.images.len() >= MAX_IMAGES
-            || self.pending.bytes + bytes > MAX_STORED || self.pending.pixels + pixels > MAX_PIXELS
+        if new_group
+            || self.pending.parts >= MAX_PARTS
+            || self.pending.images.len() >= MAX_IMAGES
+            || self.pending.bytes + bytes > MAX_STORED
+            || self.pending.pixels + pixels > MAX_PIXELS
         {
             self.flush()?;
         }
@@ -199,7 +221,10 @@ impl PictureBook {
             return Err(LIMIT.into());
         }
         let pending = std::mem::take(&mut self.pending);
-        self.book.chapters.push(Chapter { title: String::new(), text: pending.text });
+        self.book.chapters.push(Chapter {
+            title: String::new(),
+            text: pending.text,
+        });
         if !pending.images.is_empty() {
             self.pages.insert(index as u32, pending.images);
         }
@@ -262,8 +287,9 @@ impl PictureBook {
             bookmarks.entry(start).or_default();
             start += group.len();
         }
-        if start != total || bookmarks.len() > epub::MAX_CHAPTERS ||
-            bookmarks.last_key_value().is_some_and(|(&i, _)| i >= total)
+        if start != total
+            || bookmarks.len() > epub::MAX_CHAPTERS
+            || bookmarks.last_key_value().is_some_and(|(&i, _)| i >= total)
         {
             return Ok((book, pages));
         }
@@ -273,7 +299,11 @@ impl PictureBook {
         let mut starts = bookmarks.into_iter().peekable();
         while let Some((first, name)) = starts.next() {
             let end = starts.peek().map_or(total, |(position, _)| *position);
-            let name = if name.is_empty() { page_range(first + 1, end) } else { name };
+            let name = if name.is_empty() {
+                page_range(first + 1, end)
+            } else {
+                name
+            };
             let Some(left) = budget.checked_sub(name.len()) else {
                 // Metadata is optional. A large outline cannot invalidate the comic.
                 return Ok((book, pages));
@@ -288,13 +318,21 @@ impl PictureBook {
             let mut images = Illustrations::default();
             for (&ordinal, group) in &pages {
                 for (page, pixels) in group {
-                    images.record(ordinal, page.sequence, page.text_offset, page.alt.as_deref(), *pixels)?;
+                    images.record(
+                        ordinal,
+                        page.sequence,
+                        page.text_offset,
+                        page.alt.as_deref(),
+                        *pixels,
+                    )?;
                 }
             }
             *legacy = Some(digest_with_illustrations(
                 &book.title,
                 &book.author,
-                book.chapters.iter().map(|c| (c.title.as_str(), c.text.as_str())),
+                book.chapters
+                    .iter()
+                    .map(|c| (c.title.as_str(), c.text.as_str())),
                 images,
             )?);
         }
@@ -310,12 +348,19 @@ impl PictureBook {
                 group.push((page, digest));
             }
             grouped.insert(index as u32, group);
-            book.chapters.push(Chapter { title, text: String::new() });
+            book.chapters.push(Chapter {
+                title,
+                text: String::new(),
+            });
         }
         Ok((book, grouped))
     }
 }
 
 fn page_range(first: usize, last: usize) -> String {
-    if first == last { first.to_string() } else { format!("{first}–{last}") }
+    if first == last {
+        first.to_string()
+    } else {
+        format!("{first}–{last}")
+    }
 }

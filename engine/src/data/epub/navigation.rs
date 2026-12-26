@@ -1,5 +1,7 @@
 //! Optional chapter labels. Never follow a TOC link or use its reading order.
-use super::{Archive, MAX_CHAPTERS, MAX_HEADING, MIB, detail_label, has_base, normalized_title, resolve, xml};
+use super::{
+    Archive, MAX_CHAPTERS, MAX_HEADING, MIB, detail_label, has_base, normalized_title, resolve, xml,
+};
 use roxmltree::Node;
 use std::collections::HashMap;
 
@@ -29,7 +31,8 @@ fn label(node: Node<'_, '_>) -> Option<String> {
         } else if n.is_element()
             && (n.attribute("hidden").is_some()
                 || n.tag_name().namespace() != node.tag_name().namespace()
-                || n != node && !matches!(n.tag_name().name(), "span" | "b" | "i" | "em" | "strong"))
+                || n != node
+                    && !matches!(n.tag_name().name(), "span" | "b" | "i" | "em" | "strong"))
         {
             return None;
         }
@@ -40,7 +43,9 @@ fn label(node: Node<'_, '_>) -> Option<String> {
 }
 
 fn whole(href: &str) -> bool {
-    !href.is_empty() && href == href.trim() && !href.contains(['?', '#'])
+    !href.is_empty()
+        && href == href.trim()
+        && !href.contains(['?', '#'])
         && !href.chars().any(char::is_control)
 }
 
@@ -53,17 +58,22 @@ pub(super) fn read(
 ) -> Option<HashMap<usize, Option<String>>> {
     let root = manifest.parent_element()?;
     let ns = root.tag_name().namespace();
-    if root.parent_element().is_some() || !root.has_tag_name("package")
+    if root.parent_element().is_some()
+        || !root.has_tag_name("package")
         || !matches!(ns, None | Some("http://www.idpf.org/2007/opf"))
-        || child(root, "manifest")? != manifest || child(root, "spine")? != spine
+        || child(root, "manifest")? != manifest
+        || child(root, "spine")? != spine
         || root.descendants().any(has_base)
-        || spine.children().any(|n| n.has_tag_name("itemref") && n.tag_name().namespace() != ns)
+        || spine
+            .children()
+            .any(|n| n.has_tag_name("itemref") && n.tag_name().namespace() != ns)
     {
         return None;
     }
     let items = || manifest.children().filter(|n| n.has_tag_name("item"));
     let mut nav = items().filter(|n| {
-        n.attribute("properties").is_some_and(|p| p.split_whitespace().any(|s| s == "nav"))
+        n.attribute("properties")
+            .is_some_and(|p| p.split_whitespace().any(|s| s == "nav"))
     });
     // An explicit EPUB 3 navigation document takes precedence over its NCX
     // compatibility copy. Never guess a filename or try a second resource.
@@ -82,7 +92,9 @@ pub(super) fn read(
     };
     let href = entry.attribute("href")?;
     let path = resolve(package, href).ok()?;
-    if !whole(href) || !whole(&path) || entry.tag_name().namespace() != ns
+    if !whole(href)
+        || !whole(&path)
+        || entry.tag_name().namespace() != ns
         || entry.attribute("id")?.trim().is_empty()
     {
         return None;
@@ -96,17 +108,34 @@ pub(super) fn read(
     let mut targets = HashMap::new();
     let mut budget = 2 * MIB;
     for item in items() {
-        let Some(href) = item.attribute("href") else { continue };
-        let Ok(file) = resolve(package, href) else { continue };
+        let Some(href) = item.attribute("href") else {
+            continue;
+        };
+        let Ok(file) = resolve(package, href) else {
+            continue;
+        };
         budget = budget.checked_sub(file.len())?;
         if file == path && item != entry {
             return None;
         }
-        let index = item.attribute("id").and_then(|id| ids.get(id)).copied().filter(|_| {
-            item != entry && item.tag_name().namespace() == ns && whole(href) && whole(&file)
-                && matches!(item.attribute("media-type"), None | Some("application/xhtml+xml" | "text/html"))
-        });
-        targets.entry(file).and_modify(|v| *v = None).or_insert(index);
+        let index = item
+            .attribute("id")
+            .and_then(|id| ids.get(id))
+            .copied()
+            .filter(|_| {
+                item != entry
+                    && item.tag_name().namespace() == ns
+                    && whole(href)
+                    && whole(&file)
+                    && matches!(
+                        item.attribute("media-type"),
+                        None | Some("application/xhtml+xml" | "text/html")
+                    )
+            });
+        targets
+            .entry(file)
+            .and_modify(|v| *v = None)
+            .or_insert(index);
     }
     if !targets.values().any(Option::is_some) {
         return None;
@@ -116,13 +145,17 @@ pub(super) fn read(
     let document = xml(&source).ok()?;
     let root = document.root_element();
     let ns = root.tag_name().namespace();
-    if document.descendants().any(|n| has_base(n) || n.has_tag_name("base")) {
+    if document
+        .descendants()
+        .any(|n| has_base(n) || n.has_tag_name("base"))
+    {
         return None;
     }
     let (toc, tag) = if html && root.has_tag_name("html") && matches!(ns, None | Some(XHTML)) {
         let toc = only(child(root, "body")?.descendants().filter(|n| {
-            n.has_tag_name("nav") && n.attribute((EPUB, "type"))
-                .is_some_and(|v| v.split_whitespace().any(|s| s == "toc"))
+            n.has_tag_name("nav")
+                && n.attribute((EPUB, "type"))
+                    .is_some_and(|v| v.split_whitespace().any(|s| s == "toc"))
         }))?;
         (toc, "a")
     } else if !html && root.has_tag_name("ncx") && matches!(ns, None | Some(NCX)) {
@@ -134,27 +167,40 @@ pub(super) fn read(
         return None;
     }
     let mut labels = HashMap::new();
-    for (count, node) in toc.descendants().filter(|n| n.has_tag_name(tag)).enumerate() {
+    for (count, node) in toc
+        .descendants()
+        .filter(|n| n.has_tag_name(tag))
+        .enumerate()
+    {
         if count >= MAX_CHAPTERS || node.tag_name().namespace() != ns {
             return None;
         }
         let (href, title) = if html {
             (node.attribute("href")?, Some(node))
         } else {
-            (child(node, "content")?.attribute("src")?,
-                child(node, "navLabel").and_then(|n| child(n, "text")))
+            (
+                child(node, "content")?.attribute("src")?,
+                child(node, "navLabel").and_then(|n| child(n, "text")),
+            )
         };
-        let Ok(file) = resolve(&path, href) else { continue };
+        let Ok(file) = resolve(&path, href) else {
+            continue;
+        };
         budget = budget.checked_sub(file.len())?;
-        let Some(&Some(index)) = targets.get(&file) else { continue };
+        let Some(&Some(index)) = targets.get(&file) else {
+            continue;
+        };
         // A subsection or conflicting label makes this particular resource
         // ambiguous, regardless of which link appeared first.
         let title = title.filter(|_| whole(href)).and_then(label);
-        labels.entry(index).and_modify(|prior| {
-            if *prior != title {
-                *prior = None;
-            }
-        }).or_insert(title);
+        labels
+            .entry(index)
+            .and_modify(|prior| {
+                if *prior != title {
+                    *prior = None;
+                }
+            })
+            .or_insert(title);
     }
     Some(labels)
 }

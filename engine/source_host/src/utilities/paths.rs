@@ -7,7 +7,9 @@ const VISITS: usize = 96_000;
 const STEPS: usize = 32;
 
 fn push<T>(out: &mut Vec<T>, value: T) -> Result<(), String> {
-    if out.len() >= MAX_MATCHES { return Err(LIMIT.into()); }
+    if out.len() >= MAX_MATCHES {
+        return Err(LIMIT.into());
+    }
     out.push(value);
     Ok(())
 }
@@ -18,22 +20,31 @@ pub(super) fn json(source: &str, path: &str) -> Result<Value, String> {
     let mut rest = path.strip_prefix('$').ok_or(INVALID)?;
     let mut visits = 0;
     for _ in 0..STEPS {
-        if rest.is_empty() { break; }
+        if rest.is_empty() {
+            break;
+        }
         let recursive = rest.starts_with("..");
         let (key, index) = if let Some(raw) = rest.strip_prefix('[') {
             let (field, next) = raw.split_once(']').ok_or(INVALID)?;
             rest = next;
             match field {
                 "*" => ("*", None),
-                _ if field.starts_with(['\'', '"']) && field.len() >= 2
+                _ if field.starts_with(['\'', '"'])
+                    && field.len() >= 2
                     && field.as_bytes().first() == field.as_bytes().last() =>
-                    (&field[1..field.len() - 1], None),
+                {
+                    (&field[1..field.len() - 1], None)
+                }
                 _ => ("", Some(field.parse::<usize>().map_err(|_| UNSUPPORTED)?)),
             }
         } else {
-            let raw = rest.strip_prefix(if recursive { ".." } else { "." }).ok_or(INVALID)?;
+            let raw = rest
+                .strip_prefix(if recursive { ".." } else { "." })
+                .ok_or(INVALID)?;
             let length = raw.find(['.', '[']).unwrap_or(raw.len());
-            if length == 0 { return Err(INVALID.into()); }
+            if length == 0 {
+                return Err(INVALID.into());
+            }
             rest = &raw[length..];
             (&raw[..length], None)
         };
@@ -42,27 +53,39 @@ pub(super) fn json(source: &str, path: &str) -> Result<Value, String> {
             let mut queue = vec![root];
             while let Some(node) = queue.pop() {
                 visits += 1;
-                if visits > VISITS { return Err(LIMIT.into()); }
+                if visits > VISITS {
+                    return Err(LIMIT.into());
+                }
                 match node {
                     Value::Array(values) => {
                         if let Some(i) = index {
-                            if let Some(value) = values.get(i) { push(&mut next, value)?; }
+                            if let Some(value) = values.get(i) {
+                                push(&mut next, value)?;
+                            }
                         } else if key == "*" {
-                            for child in values { push(&mut next, child)?; }
+                            for child in values {
+                                push(&mut next, child)?;
+                            }
                         }
                         if recursive {
-                            if queue.len() + values.len() > VISITS { return Err(LIMIT.into()); }
+                            if queue.len() + values.len() > VISITS {
+                                return Err(LIMIT.into());
+                            }
                             queue.extend(values.iter().rev());
                         }
                     }
                     Value::Object(fields) if index.is_none() => {
                         if key == "*" {
-                            for child in fields.values() { push(&mut next, child)?; }
+                            for child in fields.values() {
+                                push(&mut next, child)?;
+                            }
                         } else if let Some(child) = fields.get(key) {
                             push(&mut next, child)?;
                         }
                         if recursive {
-                            if queue.len() + fields.len() > VISITS { return Err(LIMIT.into()); }
+                            if queue.len() + fields.len() > VISITS {
+                                return Err(LIMIT.into());
+                            }
                             queue.extend(fields.values());
                         }
                     }
@@ -72,7 +95,9 @@ pub(super) fn json(source: &str, path: &str) -> Result<Value, String> {
         }
         at = next;
     }
-    if !rest.is_empty() { return Err(LIMIT.into()); }
+    if !rest.is_empty() {
+        return Err(LIMIT.into());
+    }
     // Recursive selectors can return overlapping subtrees. Charge their
     // serialized bytes before copying them into the final response.
     let mut budget = MAX_TEXT;
@@ -89,7 +114,8 @@ fn predicate(node: roxmltree::Node<'_, '_>, test: &str, position: usize) -> Resu
     if let Some(attribute) = test.strip_prefix('@') {
         if let Some((name, value)) = attribute.split_once('=') {
             let value = value.trim();
-            if value.len() < 2 || !value.starts_with(['"', '\''])
+            if value.len() < 2
+                || !value.starts_with(['"', '\''])
                 || value.as_bytes().first() != value.as_bytes().last()
             {
                 return Err(INVALID.into());
@@ -99,7 +125,9 @@ fn predicate(node: roxmltree::Node<'_, '_>, test: &str, position: usize) -> Resu
         return Ok(node.has_attribute(attribute));
     }
     let wanted = test.parse::<usize>().map_err(|_| UNSUPPORTED)?;
-    if wanted == 0 { return Err(INVALID.into()); }
+    if wanted == 0 {
+        return Err(INVALID.into());
+    }
     Ok(position == wanted)
 }
 
@@ -109,14 +137,18 @@ fn step_end(raw: &str) -> Result<usize, String> {
     let mut quote = None;
     for (offset, ch) in raw.char_indices() {
         if let Some(q) = quote {
-            if ch == q { quote = None; }
+            if ch == q {
+                quote = None;
+            }
         } else if matches!(ch, '\'' | '"') {
             quote = Some(ch);
         } else if ch == '/' {
             return Ok(offset);
         }
     }
-    if quote.is_some() { return Err(INVALID.into()); }
+    if quote.is_some() {
+        return Err(INVALID.into());
+    }
     Ok(raw.len())
 }
 
@@ -126,21 +158,31 @@ struct XmlSelection<'a, 'input, 'path> {
 }
 
 fn select<'a, 'input, 'path>(
-    start: roxmltree::Node<'a, 'input>, path: &'path str, visits: &mut usize,
+    start: roxmltree::Node<'a, 'input>,
+    path: &'path str,
+    visits: &mut usize,
 ) -> Result<XmlSelection<'a, 'input, 'path>, String> {
-    if !path.starts_with('/') { return Err(INVALID.into()); }
+    if !path.starts_with('/') {
+        return Err(INVALID.into());
+    }
     let mut nodes = vec![start];
     let mut rest = path;
     let mut attr = None;
     for _ in 0..STEPS {
-        if rest.is_empty() { break; }
+        if rest.is_empty() {
+            break;
+        }
         let recursive = rest.starts_with("//");
-        let raw = rest.strip_prefix(if recursive { "//" } else { "/" }).ok_or(INVALID)?;
+        let raw = rest
+            .strip_prefix(if recursive { "//" } else { "/" })
+            .ok_or(INVALID)?;
         let split = step_end(raw)?;
         let step = &raw[..split];
         rest = &raw[split..];
         if step == "text()" || step.starts_with('@') {
-            if !rest.is_empty() || recursive { return Err(UNSUPPORTED.into()); }
+            if !rest.is_empty() || recursive {
+                return Err(UNSUPPORTED.into());
+            }
             attr = step.strip_prefix('@');
             break;
         }
@@ -149,7 +191,9 @@ fn select<'a, 'input, 'path>(
         } else {
             (step, None)
         };
-        if name.is_empty() || name.contains(['(', ')', ':', ']']) { return Err(UNSUPPORTED.into()); }
+        if name.is_empty() || name.contains(['(', ')', ':', ']']) {
+            return Err(UNSUPPORTED.into());
+        }
         let mut next = Vec::new();
         for parent in nodes {
             let mut position = 0;
@@ -160,7 +204,9 @@ fn select<'a, 'input, 'path>(
             };
             for node in candidates {
                 *visits += 1;
-                if *visits > VISITS { return Err(LIMIT.into()); }
+                if *visits > VISITS {
+                    return Err(LIMIT.into());
+                }
                 if !node.is_element() || (name != "*" && node.tag_name().name() != name) {
                     continue;
                 }
@@ -175,22 +221,31 @@ fn select<'a, 'input, 'path>(
         }
         nodes = next;
     }
-    if !rest.is_empty() { return Err(LIMIT.into()); }
+    if !rest.is_empty() {
+        return Err(LIMIT.into());
+    }
     Ok(XmlSelection { nodes, attr })
 }
 
 fn xml_value(
-    node: roxmltree::Node<'_, '_>, attr: Option<&str>, visits: &mut usize, budget: &mut usize,
+    node: roxmltree::Node<'_, '_>,
+    attr: Option<&str>,
+    visits: &mut usize,
+    budget: &mut usize,
 ) -> Result<Value, String> {
     if let Some(key) = attr {
-        let Some(value) = node.attribute(key) else { return Ok(Value::Null) };
+        let Some(value) = node.attribute(key) else {
+            return Ok(Value::Null);
+        };
         *budget = budget.checked_sub(value.len()).ok_or(LIMIT)?;
         return Ok(Value::String(value.to_owned()));
     }
     let mut content = String::new();
     for child in node.descendants() {
         *visits += 1;
-        if *visits > VISITS { return Err(LIMIT.into()); }
+        if *visits > VISITS {
+            return Err(LIMIT.into());
+        }
         if child.is_text() {
             let text = child.text().unwrap_or_default();
             *budget = budget.checked_sub(text.len()).ok_or(LIMIT)?;
@@ -208,7 +263,8 @@ pub(super) fn xml(source: &str, path: &str, fields: Option<&Value>) -> Result<Va
             allow_dtd: false,
             ..Default::default()
         },
-    ).map_err(|_| INVALID)?;
+    )
+    .map_err(|_| INVALID)?;
     let mut visits = 0;
     let selected = select(doc.root(), path, &mut visits)?;
     let mut budget = MAX_TEXT;
@@ -218,13 +274,16 @@ pub(super) fn xml(source: &str, path: &str, fields: Option<&Value>) -> Result<Va
         if selected.attr.is_some() || !(1..=24).contains(&fields.len()) {
             return Err(INVALID.into());
         }
-        let paths = fields.iter().map(|field| {
-            let raw = field.as_str().ok_or(INVALID)?;
-            if raw.is_empty() || raw.len() > 512 || raw.starts_with('/') {
-                return Err(INVALID);
-            }
-            Ok(format!("/{raw}"))
-        }).collect::<Result<Vec<_>, _>>()?;
+        let paths = fields
+            .iter()
+            .map(|field| {
+                let raw = field.as_str().ok_or(INVALID)?;
+                if raw.is_empty() || raw.len() > 512 || raw.starts_with('/') {
+                    return Err(INVALID);
+                }
+                Ok(format!("/{raw}"))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
         for entry in selected.nodes {
             let mut row = Vec::with_capacity(paths.len());
             for field in &paths {
@@ -240,9 +299,10 @@ pub(super) fn xml(source: &str, path: &str, fields: Option<&Value>) -> Result<Va
     } else {
         for node in selected.nodes {
             let value = xml_value(node, selected.attr, &mut visits, &mut budget)?;
-            if !value.is_null() { out.push(value); }
+            if !value.is_null() {
+                out.push(value);
+            }
         }
     }
     Ok(Value::Array(out))
 }
-

@@ -77,13 +77,21 @@ fn media_uses_a_separate_operation_with_strict_request_binding() {
     for (message, code) in [
         ("source.permission", "source.permission"),
         ("source.invalid_response", "source.invalid_response"),
-        ("HTTP 429 fetching https://fixture.example.test/?token=short", "source.rate_limited"),
+        (
+            "HTTP 429 fetching https://fixture.example.test/?token=short",
+            "source.rate_limited",
+        ),
     ] {
         let error = json!({"kind":"error", "message":message}).to_string();
-        let descriptor = resolve(Some(&advertised()), &req, &policy, || Ok(error.as_bytes().to_vec()))
-            .expect_err("guest error");
+        let descriptor = resolve(Some(&advertised()), &req, &policy, || {
+            Ok(error.as_bytes().to_vec())
+        })
+        .expect_err("guest error");
         let manifest = decode_manifest(error.as_bytes()).expect_err("manifest error");
-        assert!(descriptor == code && manifest == code, "expected only {code}");
+        assert!(
+            descriptor == code && manifest == code,
+            "expected only {code}"
+        );
     }
     let movie = check(&data).expect("valid descriptor");
     assert!(!format!("{movie:?}").contains("token=short"));

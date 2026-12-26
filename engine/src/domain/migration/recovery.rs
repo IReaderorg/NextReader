@@ -1,7 +1,8 @@
 //! Only the user-reviewed edition can supply missing chapter content.
 use super::{
     MigrationOrigin, MigrationRow, ProviderRecoveryDraft, ProviderState, offer,
-    provider_links::{INVALID, LIMIT}, titles, unique,
+    provider_links::{INVALID, LIMIT},
+    titles, unique,
 };
 use std::collections::HashSet;
 
@@ -29,7 +30,8 @@ pub(crate) fn same_kind(
     let mut found = false;
     for edition in &state.editions {
         let active = origin.is_some_and(|o| {
-            o.source_id.is_some() && o.source_id == edition.source_id
+            o.source_id.is_some()
+                && o.source_id == edition.source_id
                 && o.book_url.as_ref().is_some_and(|url| {
                     edition.book_url.as_ref() == Some(url) || edition.aliases.contains(url)
                 })
@@ -55,10 +57,14 @@ pub(crate) fn candidates(
     if draft.start as usize > local.len() {
         return Err(INVALID.into());
     }
-    let mut missing = local.iter().enumerate()
+    let mut missing = local
+        .iter()
+        .enumerate()
         .skip(draft.start as usize)
         .filter(|(_, h)| !h.available);
-    let mut rows: Vec<_> = missing.by_ref().take(PAGE)
+    let mut rows: Vec<_> = missing
+        .by_ref()
+        .take(PAGE)
         .map(|(index, h)| MigrationRow {
             index: index as u32,
             title: h.title.clone(),
@@ -68,14 +74,18 @@ pub(crate) fn candidates(
             notes: 0,
             target_index: None,
             reason: "unmatched".into(),
-        }).collect();
+        })
+        .collect();
     let next = missing.next().map(|(index, _)| index as u32);
 
     // Explicit selections take precedence. Never silently resolve competing
     // assignments or match two equal titles by their list positions.
     let mut assigned = HashSet::new();
     for choice in &draft.choices {
-        let row = rows.iter_mut().find(|r| r.index == choice.index).ok_or(INVALID)?;
+        let row = rows
+            .iter_mut()
+            .find(|r| r.index == choice.index)
+            .ok_or(INVALID)?;
         if row.reason != "unmatched" {
             return Err(INVALID.into());
         }
@@ -89,10 +99,18 @@ pub(crate) fn candidates(
             row.reason = "skipped".into();
         }
     }
-    let urls = unique(provider.iter().enumerate()
-        .filter_map(|(i, h)| Some((h.key.clone()?, i as u32))));
+    let urls = unique(
+        provider
+            .iter()
+            .enumerate()
+            .filter_map(|(i, h)| Some((h.key.clone()?, i as u32))),
+    );
     for row in rows.iter_mut().filter(|r| r.reason == "unmatched") {
-        if let Some(index) = local[row.index as usize].key.as_ref().and_then(|key| urls.get(key)) {
+        if let Some(index) = local[row.index as usize]
+            .key
+            .as_ref()
+            .and_then(|key| urls.get(key))
+        {
             offer(row, *index, &mut assigned, "url");
         }
     }
@@ -104,8 +122,12 @@ pub(crate) fn candidates(
             assigned.insert(*index);
         }
     }
-    let wanted: HashSet<_> = rows.iter().filter(|r| r.reason == "unmatched")
-        .map(|r| titles(&r.title)).filter(|name| !name.is_empty()).collect();
+    let wanted: HashSet<_> = rows
+        .iter()
+        .filter(|r| r.reason == "unmatched")
+        .map(|r| titles(&r.title))
+        .filter(|name| !name.is_empty())
+        .collect();
     let matches = |headings: &[Heading]| {
         unique(headings.iter().enumerate().filter_map(|(i, h)| {
             let name = titles(&h.title);
@@ -122,7 +144,10 @@ pub(crate) fn candidates(
                 offer(row, target.filter(|_| single), &mut assigned, "title");
             }
         }
-        if row.target_index.is_some_and(|index| !provider[index as usize].available) {
+        if row
+            .target_index
+            .is_some_and(|index| !provider[index as usize].available)
+        {
             row.target_index = None;
             row.reason = "unavailable".into();
         }

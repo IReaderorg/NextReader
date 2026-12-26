@@ -158,9 +158,10 @@ pub(super) fn terminal(state: &ServerState, method: &str, params: &Value) -> Res
         "downloads_load" if args.is_empty() => {
             encode(queue::poll(&db, &dir, -1)?.ok_or("downloads.storage")?)
         }
-        "downloads_pending_chapters" if args.len() == 1 => {
-            encode(api::downloads_pending_chapters(db, u32_of(args, "bookId")?)?)
-        }
+        "downloads_pending_chapters" if args.len() == 1 => encode(api::downloads_pending_chapters(
+            db,
+            u32_of(args, "bookId")?,
+        )?),
         "downloads_poll" if args.len() == 1 => {
             let revision = args
                 .get("revision")

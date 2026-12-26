@@ -4,10 +4,11 @@ pub use candidates::candidates;
 pub(crate) mod page;
 pub(in crate::data) mod provider_links;
 pub use provider_links::{
-    apply_provider_links, preview_provider_links, provider_links, provider_targets, resolve_external_id,
+    apply_provider_links, preview_provider_links, provider_links, provider_targets,
+    resolve_external_id,
 };
-mod recovery;
 pub mod online;
+mod recovery;
 pub use recovery::{apply_recovery, preview_recovery};
 pub mod update;
 
@@ -44,7 +45,13 @@ pub(super) fn save_incremental(
     let details = checkpoint.canonical(details)?;
     MigrationStore(db.to_owned())
         .write(|conn| checkpoint.save(conn, &details))
-        .map_err(|issue| if issue == "refresh.stale" { issue } else { "refresh.storage".into() })
+        .map_err(|issue| {
+            if issue == "refresh.stale" {
+                issue
+            } else {
+                "refresh.storage".into()
+            }
+        })
 }
 
 const STALE: &str = "The source or book changed. Review it again.";
@@ -419,7 +426,18 @@ fn assign(
     for (i, index) in review.append.iter().enumerate() {
         let ordinal = (review.rows.len() + i) as u32;
         let chapter = &target.chapters[*index as usize];
-        add.execute(params![id, ordinal, chapter.title, "", 0, 0, 0, 0, 0, None::<i64>])?;
+        add.execute(params![
+            id,
+            ordinal,
+            chapter.title,
+            "",
+            0,
+            0,
+            0,
+            0,
+            0,
+            None::<i64>
+        ])?;
         link.execute(params![id, ordinal, chapter.url, chapter.uploaded_at_ms])?;
     }
     super::statistics::pending::attach(conn, id)?;

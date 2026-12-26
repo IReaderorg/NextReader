@@ -18,18 +18,25 @@ pub(super) fn project(input: &Value) -> Result<Value, String> {
     if !(1..=10_000).contains(&limit) || !(1..=12).contains(&fields.len()) {
         return Err(LIMIT.into());
     }
-    let columns = fields.iter().map(|field| {
-        let pair = field.as_array().filter(|p| p.len() == 2).ok_or(INVALID)?;
-        let selector = match pair[0].as_str().ok_or(INVALID)? {
-            "" => None,
-            selector => Some(query(selector)?),
-        };
-        let attr = pair[1].as_str().ok_or(INVALID)?;
-        if attr.len() > 128 || !attr.bytes().all(|c| c.is_ascii_alphanumeric() || b"-_:".contains(&c)) {
-            return Err(INVALID.into());
-        }
-        Ok((selector, attr))
-    }).collect::<Result<Vec<_>, String>>()?;
+    let columns = fields
+        .iter()
+        .map(|field| {
+            let pair = field.as_array().filter(|p| p.len() == 2).ok_or(INVALID)?;
+            let selector = match pair[0].as_str().ok_or(INVALID)? {
+                "" => None,
+                selector => Some(query(selector)?),
+            };
+            let attr = pair[1].as_str().ok_or(INVALID)?;
+            if attr.len() > 128
+                || !attr
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"-_:".contains(&c))
+            {
+                return Err(INVALID.into());
+            }
+            Ok((selector, attr))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
 
     let doc = Html::parse_document(source);
     if doc.tree.nodes().take(262_145).count() > 262_144 {
@@ -39,7 +46,9 @@ pub(super) fn project(input: &Value) -> Result<Value, String> {
     let mut visits = 2_000_000_usize;
     let mut result = Vec::new();
     for row in doc.select(&selector) {
-        if result.len() >= limit as usize { return Err(LIMIT.into()); }
+        if result.len() >= limit as usize {
+            return Err(LIMIT.into());
+        }
         // Charge overlapping subtrees too. A nested selector must not turn a
         // small document into unbounded repeated scans.
         let nodes = row.descendants().take(1 + visits / columns.len()).count();
@@ -56,7 +65,9 @@ pub(super) fn project(input: &Value) -> Result<Value, String> {
             let value = if attr.is_empty() {
                 let mut out = String::new();
                 for piece in element.text() {
-                    if out.len() + piece.len() > 64 * 1024 { return Err(LIMIT.into()); }
+                    if out.len() + piece.len() > 64 * 1024 {
+                        return Err(LIMIT.into());
+                    }
                     out.push_str(piece);
                 }
                 Some(out.trim().to_owned())
@@ -64,7 +75,9 @@ pub(super) fn project(input: &Value) -> Result<Value, String> {
                 element.value().attr(attr).map(str::to_owned)
             };
             if let Some(value) = value {
-                if value.len() > 64 * 1024 { return Err(LIMIT.into()); }
+                if value.len() > 64 * 1024 {
+                    return Err(LIMIT.into());
+                }
                 budget = budget.checked_sub(value.len() + 4).ok_or(LIMIT)?;
                 values.push(Value::String(value));
             } else {

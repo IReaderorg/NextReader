@@ -8,11 +8,13 @@ use crate::{
     domain::{
         ChapterInfo,
         annotations::{
-            ChapterCatalog, ChapterCatalogWindow, ChapterFlagChange, ChapterMatch, ChapterMatchQuery,
-            ReaderBookmark, check_batch, literal_search,
+            ChapterCatalog, ChapterCatalogWindow, ChapterFlagChange, ChapterMatch,
+            ChapterMatchQuery, ReaderBookmark, check_batch, literal_search,
         },
         collection_page::MAX_HEADING_BYTES,
-        hex_digest, linked::MAX_CHAPTERS, valid_position_revision,
+        hex_digest,
+        linked::MAX_CHAPTERS,
+        valid_position_revision,
     },
 };
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params, params_from_iter};
@@ -61,13 +63,19 @@ impl Snapshot {
     }
 
     fn flags(&self, bookmark: bool) -> &[u8] {
-        if bookmark { &self.bookmarks } else { &self.read }
+        if bookmark {
+            &self.bookmarks
+        } else {
+            &self.read
+        }
     }
 
     fn revision(&self, bookmark: bool) -> String {
         // Hash large headings once. Availability, timestamps and the other
         // flag are deliberately independent of the operation being reviewed.
-        let stamp = self.headings.clone()
+        let stamp = self
+            .headings
+            .clone()
             .chain_update([u8::from(bookmark)])
             .chain_update(self.flags(bookmark))
             .finalize();
@@ -121,7 +129,11 @@ fn visit(
 ) -> Result<(), String> {
     // At open, include malformed negative ordinals and one extra row in
     // the scan so a damaged catalog cannot masquerade as a complete one.
-    let lower = if start == 0 { i64::MIN } else { i64::from(start) };
+    let lower = if start == 0 {
+        i64::MIN
+    } else {
+        i64::from(start)
+    };
     let limit = count + u32::from(start == 0);
     let mut statement = contents_query(conn, flags_only).map_err(storage)?;
     let mut cursor = statement
@@ -156,7 +168,8 @@ fn heading(hash: &mut Sha256, ordinal: u32, title: &str) {
 }
 
 fn page_hash(edition: &Sha256, start: u32) -> Sha256 {
-    edition.clone()
+    edition
+        .clone()
         .chain_update(b"page/v1\0")
         .chain_update(start.to_be_bytes())
 }
@@ -191,20 +204,29 @@ fn snapshot(conn: &Connection, id: u32, projection: Projection) -> Result<Snapsh
     };
     let mut result = Snapshot::new(base.clone(), count, keep);
     let mut chunk = Sha256::new();
-    visit(conn, id, 0, count, projection == Projection::Flags, |ordinal, row| {
-        result.record(ordinal, &row);
-        if ordinal < keep {
-            result.rows.push(row.into_info());
-        } else if projection == Projection::Window {
-            if ordinal % PAGE == 0 {
-                chunk = page_hash(&base, ordinal);
+    visit(
+        conn,
+        id,
+        0,
+        count,
+        projection == Projection::Flags,
+        |ordinal, row| {
+            result.record(ordinal, &row);
+            if ordinal < keep {
+                result.rows.push(row.into_info());
+            } else if projection == Projection::Window {
+                if ordinal % PAGE == 0 {
+                    chunk = page_hash(&base, ordinal);
+                }
+                stamp_row(&mut chunk, ordinal, &row);
+                if ordinal + 1 == count || (ordinal + 1) % PAGE == 0 {
+                    result
+                        .rest
+                        .push(hex_digest(&std::mem::take(&mut chunk).finalize()));
+                }
             }
-            stamp_row(&mut chunk, ordinal, &row);
-            if ordinal + 1 == count || (ordinal + 1) % PAGE == 0 {
-                result.rest.push(hex_digest(&std::mem::take(&mut chunk).finalize()));
-            }
-        }
-    })?;
+        },
+    )?;
     Ok(result)
 }
 
@@ -307,11 +329,7 @@ pub fn chapter_catalog_matches(
 
 /// Seek to the displayed chapter only. Reading progress and changes to other
 /// chapter flags must not invalidate an open Reader bookmark action.
-fn reader_bookmark(
-    conn: &Connection,
-    book_id: u32,
-    index: u32,
-) -> Result<ReaderBookmark, String> {
+fn reader_bookmark(conn: &Connection, book_id: u32, index: u32) -> Result<ReaderBookmark, String> {
     let (mut hash, total) = edition(conn, book_id)?;
     if index >= total {
         return Err(MISSING.into());
@@ -416,7 +434,9 @@ fn catalog_pages(
         || start >= MAX_CATALOG
         || start % PAGE != 0
         || !(1..=MAX_PAGES).contains(&stamps.len())
-        || stamps.iter().any(|stamp| !valid_position_revision(stamp.as_ref()))
+        || stamps
+            .iter()
+            .any(|stamp| !valid_position_revision(stamp.as_ref()))
     {
         return Err(INVALID.into());
     }
@@ -465,7 +485,8 @@ pub fn review_chapter_flags(
     check_batch(indices.len()).map_err(|_| INVALID)?;
     let mut ordered = indices.to_vec();
     ordered.sort_unstable();
-    if ordered.windows(2).any(|p| p[0] == p[1]) || ordered.last().is_some_and(|&i| i >= MAX_CATALOG) {
+    if ordered.windows(2).any(|p| p[0] == p[1]) || ordered.last().is_some_and(|&i| i >= MAX_CATALOG)
+    {
         return Err(INVALID.into());
     }
     let current = load(db, book_id, Projection::Flags)?;
@@ -507,19 +528,26 @@ pub fn change_chapter_flags(
     } else {
         ("was_read", &mut current.read)
     };
-    if indices.last().is_some_and(|&index| index as usize >= flags.len()) {
+    if indices
+        .last()
+        .is_some_and(|&index| index as usize >= flags.len())
+    {
         return Err(INVALID.into());
     }
     indices.retain(|&index| flags[index as usize] != u8::from(value));
     // Keep batches below SQLite's historical variable limit. Only the chosen
     // column is updated, preserving normal shelf and sync triggers.
     for batch in indices.chunks(500) {
-        let slots = std::iter::repeat_n("?", batch.len()).collect::<Vec<_>>().join(",");
+        let slots = std::iter::repeat_n("?", batch.len())
+            .collect::<Vec<_>>()
+            .join(",");
         let sql = format!(
             "UPDATE chapters SET {field}=?1
              WHERE book_id=?2 AND {field}<>?1 AND ordinal IN ({slots})"
         );
-        let args = [u32::from(value), book_id].into_iter().chain(batch.iter().copied());
+        let args = [u32::from(value), book_id]
+            .into_iter()
+            .chain(batch.iter().copied());
         let changed = tx
             .prepare_cached(&sql)
             .and_then(|mut stmt| stmt.execute(params_from_iter(args)))

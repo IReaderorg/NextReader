@@ -2,12 +2,12 @@
 //! Directory discovery always runs offline. The selected manifest must match
 //! its directory row exactly before any routed operation can use a session.
 use super::{
-    ExecutionLimits, InstallationReview, MAX_GUEST_PAYLOAD, ManifestReview, Module, Negotiation, SourceContext,
-    WasmSourceHost,
+    ExecutionLimits, InstallationReview, MAX_GUEST_PAYLOAD, ManifestReview, Module, Negotiation,
+    SourceContext, WasmSourceHost,
 };
-use crate::{accounts, dependencies, discovery, media, preferences};
 use crate::protocol::{SourceManifest, SourceRequest};
 use crate::repository::{SOURCE_ID_MISMATCH, check_bundle_grants, is_valid_source_id};
+use crate::{accounts, dependencies, discovery, media, preferences};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::mem::{size_of, size_of_val};
@@ -53,18 +53,29 @@ impl Declarations {
         // The serialized size bounds string contents, but short strings
         // still need vector slots. Include those in the retention budget.
         let (review, features) = contract;
-        let media = review.media.as_ref().map_or(0, |ad| ad.kinds.len() + ad.capabilities.len());
-        let bytes = wire + key.len() + size_of::<CachedReview>()
+        let media = review
+            .media
+            .as_ref()
+            .map_or(0, |ad| ad.kinds.len() + ad.capabilities.len());
+        let bytes = wire
+            + key.len()
+            + size_of::<CachedReview>()
             + (review.manifest.base_urls.len() + media) * size_of::<String>()
             + size_of_val(review.page_actions.as_slice())
-            + size_of_val(features.enabled.as_slice()) + size_of_val(features.skipped.as_slice());
+            + size_of_val(features.enabled.as_slice())
+            + size_of_val(features.skipped.as_slice());
         let other = self.bytes - self.reviews.get(key).map_or(0, |old| old.bytes);
         if bytes > MAX_CACHED_REVIEW || bytes + other > MAX_REVIEW_BYTES {
             return;
         }
-        self.reviews.insert(key.to_owned(), CachedReview {
-            contract: contract.clone(), limits: limits.clone(), bytes,
-        });
+        self.reviews.insert(
+            key.to_owned(),
+            CachedReview {
+                contract: contract.clone(),
+                limits: limits.clone(),
+                bytes,
+            },
+        );
         self.bytes = other + bytes;
     }
 }
@@ -79,8 +90,11 @@ impl Directory {
         match self {
             Self::Single(only) if only == id => Ok(None),
             Self::Single(_) => Err(SOURCE_ID_MISMATCH.into()),
-            Self::Bundle(rows) => rows.iter().find(|row| row.id == id)
-                .map(Some).ok_or_else(|| SOURCE_ID_MISMATCH.into()),
+            Self::Bundle(rows) => rows
+                .iter()
+                .find(|row| row.id == id)
+                .map(Some)
+                .ok_or_else(|| SOURCE_ID_MISMATCH.into()),
         }
     }
 }
@@ -94,7 +108,12 @@ struct Wrapped<'a, T> {
 }
 
 fn wrapped<'a, T>(source_id: &'a str, request: &'a T) -> Wrapped<'a, T> {
-    Wrapped { op: "variant", version: 1, source_id, request }
+    Wrapped {
+        op: "variant",
+        version: 1,
+        source_id,
+        request,
+    }
 }
 
 fn check_policy(manifest: &SourceManifest, ctx: &SourceContext) -> Result<(), String> {
@@ -141,11 +160,14 @@ fn decode(bytes: &[u8]) -> Result<Directory, String> {
             || row.description.len() > 4096
             || row.base_urls.len() > 32
             || row.base_urls.iter().any(|raw| {
-                !media::label(raw, 4096) || raw.contains(char::is_whitespace)
+                !media::label(raw, 4096)
+                    || raw.contains(char::is_whitespace)
                     || raw.contains(['?', '#', '\\'])
                     || !url::Url::parse(raw).is_ok_and(|url| {
-                        matches!(url.scheme(), "https" | "http") && url.host().is_some()
-                            && url.username().is_empty() && url.password().is_none()
+                        matches!(url.scheme(), "https" | "http")
+                            && url.host().is_some()
+                            && url.username().is_empty()
+                            && url.password().is_none()
                     })
             })
         {
@@ -164,7 +186,10 @@ impl WasmSourceHost {
         if !is_valid_source_id(id) || self.source_id.as_deref().is_some_and(|pinned| pinned != id) {
             return Err(SOURCE_ID_MISMATCH.into());
         }
-        Ok(Self { source_id: Some(Arc::from(id)), ..self.clone() })
+        Ok(Self {
+            source_id: Some(Arc::from(id)),
+            ..self.clone()
+        })
     }
 
     /// Empty for a regular ABI 1 module. Inspect each candidate's negotiated
@@ -191,7 +216,9 @@ impl WasmSourceHost {
         let manifest_error = |error| ("manifest", error);
         let closed = SourceContext::new(crate::policy::NetworkPolicy::strict(Vec::new()));
         let (digest, module) = self.compile_cached(wasm_bytes).map_err(manifest_error)?;
-        let (review, features) = self.review(&module, &closed, Some(&digest)).map_err(manifest_error)?;
+        let (review, features) = self
+            .review(&module, &closed, Some(&digest))
+            .map_err(manifest_error)?;
         let enabled = |id: &str| features.enabled.iter().any(|entry| entry.id == id);
         // Read static feeds once without a network or settings session. A
         // dynamic legacy declaration may be unavailable in the closed host.
@@ -210,7 +237,8 @@ impl WasmSourceHost {
             })
         };
         let ireader_ids = if enabled("source.ireader") {
-            self.ireader_ids(&module, &digest, &closed).map_err(|e| ("source.ireader", e))?
+            self.ireader_ids(&module, &digest, &closed)
+                .map_err(|e| ("source.ireader", e))?
         } else {
             Vec::new()
         };
@@ -221,19 +249,25 @@ impl WasmSourceHost {
             Vec::new()
         };
         let settings = if enabled(preferences::ID) {
-            self.schema(&module, &digest, &closed).map_err(|e| (preferences::ID, e))?
+            self.schema(&module, &digest, &closed)
+                .map_err(|e| (preferences::ID, e))?
         } else {
             None
         };
         let accounts = if enabled(accounts::ID) {
-            self.accounts(wasm_bytes, &closed).map_err(|e| (accounts::ID, e))?
+            self.accounts(wasm_bytes, &closed)
+                .map_err(|e| (accounts::ID, e))?
         } else {
             Vec::new()
         };
         let discovery = if enabled(discovery::ID) {
-            let response = self.discovery(
-                wasm_bytes, &discovery::Request::schema(), &mut closed.without_session(),
-            ).map_err(|e| (discovery::ID, e))?;
+            let response = self
+                .discovery(
+                    wasm_bytes,
+                    &discovery::Request::schema(),
+                    &mut closed.without_session(),
+                )
+                .map_err(|e| (discovery::ID, e))?;
             let discovery::Response::Schema(schema) = response else {
                 return Err((discovery::ID, INVALID.into()));
             };
@@ -243,14 +277,29 @@ impl WasmSourceHost {
         };
         let bundled = self.source_id.is_some()
             && matches!(
-                &*self.directory(&module, Some(&digest), &closed).map_err(manifest_error)?,
+                &*self
+                    .directory(&module, Some(&digest), &closed)
+                    .map_err(manifest_error)?,
                 Directory::Bundle(_)
             );
-        Ok(InstallationReview { listings, ireader_ids, review, features, settings, accounts, dependencies, discovery, bundled })
+        Ok(InstallationReview {
+            listings,
+            ireader_ids,
+            review,
+            features,
+            settings,
+            accounts,
+            dependencies,
+            discovery,
+            bundled,
+        })
     }
 
     fn ireader_ids(
-        &self, module: &Module, digest: &str, ctx: &SourceContext,
+        &self,
+        module: &Module,
+        digest: &str,
+        ctx: &SourceContext,
     ) -> Result<Vec<i64>, String> {
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields)]
@@ -260,11 +309,22 @@ impl WasmSourceHost {
             ids: Vec<i64>,
         }
         let request = serde_json::json!({"op":"ireader","version":1});
-        let bytes = self.invoke(module, &request, &mut ctx.without_session(), 512, Some(digest))?;
+        let bytes = self.invoke(
+            module,
+            &request,
+            &mut ctx.without_session(),
+            512,
+            Some(digest),
+        )?;
         let aliases: Aliases = serde_json::from_slice(&bytes).map_err(|_| INVALID)?;
-        if aliases.kind != "ireader" || aliases.version != 1
+        if aliases.kind != "ireader"
+            || aliases.version != 1
             || !(1..=8).contains(&aliases.ids.len())
-            || aliases.ids.iter().enumerate().any(|(i, id)| *id <= 0 || aliases.ids[..i].contains(id))
+            || aliases
+                .ids
+                .iter()
+                .enumerate()
+                .any(|(i, id)| *id <= 0 || aliases.ids[..i].contains(id))
         {
             return Err(INVALID.into());
         }
@@ -272,13 +332,18 @@ impl WasmSourceHost {
     }
 
     fn declarations(&self, digest: Option<&str>) -> Option<Arc<Mutex<Declarations>>> {
-        Some(Arc::clone(&self.cache.lock().ok()?.get(digest?)?.declarations))
+        Some(Arc::clone(
+            &self.cache.lock().ok()?.get(digest?)?.declarations,
+        ))
     }
 
     fn cached_directory(&self, digest: Option<&str>) -> Option<Arc<Directory>> {
         let cache = self.declarations(digest)?;
         let state = cache.lock().ok()?;
-        state.directory.as_ref().map(|(directory, _)| Arc::clone(directory))
+        state
+            .directory
+            .as_ref()
+            .map(|(directory, _)| Arc::clone(directory))
     }
 
     fn with_declarations<T>(
@@ -319,9 +384,21 @@ impl WasmSourceHost {
         }
         let mut closed = ctx.without_session();
         let bytes = if let Some(row) = expected {
-            self.invoke_raw(module, &wrapped(&row.id, &SourceRequest::Manifest), &mut closed, MAX_GUEST_PAYLOAD, None)?
+            self.invoke_raw(
+                module,
+                &wrapped(&row.id, &SourceRequest::Manifest),
+                &mut closed,
+                MAX_GUEST_PAYLOAD,
+                None,
+            )?
         } else {
-            self.invoke_raw(module, &SourceRequest::Manifest, &mut closed, MAX_GUEST_PAYLOAD, None)?
+            self.invoke_raw(
+                module,
+                &SourceRequest::Manifest,
+                &mut closed,
+                MAX_GUEST_PAYLOAD,
+                None,
+            )?
         };
         let contract = media::decode_contract(&bytes)?;
         if expected.is_some_and(|row| row != &contract.0.manifest) {
@@ -341,16 +418,30 @@ impl WasmSourceHost {
         ctx: &SourceContext,
     ) -> Result<Arc<Directory>, String> {
         self.with_declarations(digest, ctx, |state| {
-            if let Some((directory, limits)) = &state.directory && within(limits, &ctx.limits) {
+            if let Some((directory, limits)) = &state.directory
+                && within(limits, &ctx.limits)
+            {
                 return Ok(Arc::clone(directory));
             }
             let directory = match self.declaration(module, ctx, state, None) {
                 Ok((review, _)) => Directory::Single(review.manifest.id),
                 Err(error) if error == UNSUPPORTED => {
                     let command = serde_json::json!({ "op": "variants", "version": 1 });
-                    let bytes = self.invoke_raw(
-                        module, &command, &mut ctx.without_session(), MAX_DIRECTORY, None,
-                    ).map_err(|e| if e == media::LIMIT { "source.limit".to_owned() } else { e })?;
+                    let bytes = self
+                        .invoke_raw(
+                            module,
+                            &command,
+                            &mut ctx.without_session(),
+                            MAX_DIRECTORY,
+                            None,
+                        )
+                        .map_err(|e| {
+                            if e == media::LIMIT {
+                                "source.limit".to_owned()
+                            } else {
+                                e
+                            }
+                        })?;
                     decode(&bytes)?
                 }
                 Err(error) => return Err(error),
@@ -368,13 +459,16 @@ impl WasmSourceHost {
         digest: Option<&str>,
     ) -> Result<(ManifestReview, Negotiation), String> {
         let owner = ctx.http_cache.owner();
-        if owner.is_some_and(|(id, sha)| digest != Some(sha)
-            || self.source_id.as_deref().is_some_and(|target| id != target))
-        {
+        if owner.is_some_and(|(id, sha)| {
+            digest != Some(sha) || self.source_id.as_deref().is_some_and(|target| id != target)
+        }) {
             return Err("source.stale".into());
         }
-        let directory = self.source_id.as_ref()
-            .map(|_| self.directory(module, digest, ctx)).transpose()?;
+        let directory = self
+            .source_id
+            .as_ref()
+            .map(|_| self.directory(module, digest, ctx))
+            .transpose()?;
         let expected = match (&directory, self.source_id.as_deref()) {
             (Some(directory), Some(id)) => directory.select(id)?,
             _ => None,
@@ -392,7 +486,10 @@ impl WasmSourceHost {
             reply => reply?,
         };
         if expected.is_some_and(|manifest| manifest != &review.manifest)
-            || self.source_id.as_deref().is_some_and(|id| id != review.manifest.id)
+            || self
+                .source_id
+                .as_deref()
+                .is_some_and(|id| id != review.manifest.id)
             || owner.is_some_and(|(id, _)| id != review.manifest.id)
         {
             return Err(SOURCE_ID_MISMATCH.into());
@@ -407,7 +504,10 @@ impl WasmSourceHost {
         digest: Option<&str>,
         ctx: &SourceContext,
     ) -> String {
-        if self.directory(module, digest, ctx).is_ok_and(|d| matches!(&*d, Directory::Bundle(_))) {
+        if self
+            .directory(module, digest, ctx)
+            .is_ok_and(|d| matches!(&*d, Directory::Bundle(_)))
+        {
             REQUIRED.into()
         } else {
             UNSUPPORTED.into()
@@ -431,7 +531,10 @@ impl WasmSourceHost {
                 }
                 return self.invoke_raw(module, &wrapped(id, request), ctx, max_reply, digest);
             }
-        } else if self.cached_directory(digest).is_some_and(|d| matches!(&*d, Directory::Bundle(_))) {
+        } else if self
+            .cached_directory(digest)
+            .is_some_and(|d| matches!(&*d, Directory::Bundle(_)))
+        {
             return Err(REQUIRED.into());
         }
         self.invoke_raw(module, request, ctx, max_reply, digest)

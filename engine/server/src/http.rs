@@ -331,10 +331,10 @@ fn route_post(state: &ServerState, request: Request, socket: &TcpStream) -> Resp
     };
     // The optional answer encoding applies only to explicitly supported
     // browser calls. No redirects, retries or second invocation on failure.
-    if !terminal && payload.get("resultEncoding").and_then(Value::as_str) == Some("bytes-v1")
-        && let Some(result) = trace_scope::during(trace.as_ref(), || {
-            rpc::binary_result(state, method, params)
-        })
+    if !terminal
+        && payload.get("resultEncoding").and_then(Value::as_str) == Some("bytes-v1")
+        && let Some(result) =
+            trace_scope::during(trace.as_ref(), || rpc::binary_result(state, method, params))
     {
         return match result {
             Ok(Some(bytes)) => {
@@ -359,8 +359,10 @@ fn route_post(state: &ServerState, request: Request, socket: &TcpStream) -> Resp
             let cancelled = || {
                 matches!(
                     method,
-                    "terminal_update_book" | "translation_start_exclusive" | "translation_control"
-                    | "translation_clear_reviewed"
+                    "terminal_update_book"
+                        | "translation_start_exclusive"
+                        | "translation_control"
+                        | "translation_clear_reviewed"
                 ) && update::disconnected(socket)
             };
             match rpc::terminal_with_cancel(state, method, params, &cancelled) {
@@ -537,12 +539,15 @@ fn write_response(
     };
     // Advertise the optional representation without an extra negotiation
     // request. Older web clients continue to send JSON to the same endpoint.
-    let upload = if response.status == 200 && response.content_type.starts_with("application/json") {
+    let upload = if response.status == 200 && response.content_type.starts_with("application/json")
+    {
         "NextReader-Document: 1\r\nNextReader-Recovery: 1\r\nNextReader-Illustrated-Recovery: 1\r\n"
     } else {
         ""
     };
-    let operation = response.operation.as_deref()
+    let operation = response
+        .operation
+        .as_deref()
         .map(|id| format!("NextReader-Operation: {id}\r\n"))
         .unwrap_or_default();
     let head = format!(

@@ -2,12 +2,13 @@
 //! requires the separate chapter mapping preview and migration transaction.
 use super::{MigrationStore, db_error, revision, table_exists};
 use crate::domain::migration::{
-    ProviderDraft, ProviderEdition, ProviderExternalId, ProviderMatch, ProviderReview, ProviderState,
-    ProviderTarget, MigrationOrigin, recovery::same_kind,
+    MigrationOrigin, ProviderDraft, ProviderEdition, ProviderExternalId, ProviderMatch,
+    ProviderReview, ProviderState, ProviderTarget,
     provider_links::{
         INVALID, LIMIT, MAX_EDITIONS, STALE, external, fingerprint, proposed, valid_key,
         validate_stored,
     },
+    recovery::same_kind,
 };
 use rusqlite::{Connection, OptionalExtension, Params, params};
 use std::collections::BTreeMap;
@@ -40,17 +41,20 @@ pub(super) fn identity(conn: &Connection, id: u32) -> Result<(Vec<u8>, u32), Str
 
 fn identifiers(edition: &ProviderEdition) -> impl Iterator<Item = (String, &str)> {
     let urls = edition.source_id.iter().flat_map(move |source| {
-        edition.book_url.iter().chain(&edition.aliases)
+        edition
+            .book_url
+            .iter()
+            .chain(&edition.aliases)
             .map(move |url| (format!("url:{source}"), url.as_str()))
     });
-    let ids = edition.external_ids.iter().map(|id| (id.scheme.clone(), id.value.as_str()));
+    let ids = edition
+        .external_ids
+        .iter()
+        .map(|id| (id.scheme.clone(), id.value.as_str()));
     urls.chain(ids)
 }
 
-pub(in crate::data) fn stored(
-    conn: &Connection,
-    id: u32,
-) -> Result<Option<ProviderState>, String> {
+pub(in crate::data) fn stored(conn: &Connection, id: u32) -> Result<Option<ProviderState>, String> {
     let Some((work_key, revision)) = conn
         .prepare_cached("SELECT work_key,revision FROM provider_works WHERE book_id=?")
         .map_err(db_error)?
@@ -60,12 +64,14 @@ pub(in crate::data) fn stored(
     else {
         return Ok(None);
     };
-    let mut statement = conn.prepare_cached(
-        "SELECT e.edition_key,e.kind,e.title,e.language,e.translation_group,e.preferred,
+    let mut statement = conn
+        .prepare_cached(
+            "SELECT e.edition_key,e.kind,e.title,e.language,e.translation_group,e.preferred,
                 e.local_book_id,i.namespace,i.value
          FROM provider_editions e LEFT JOIN provider_identifiers i USING(book_id,edition_key)
          WHERE e.book_id=? ORDER BY e.ordinal,i.ordinal LIMIT 545",
-    ).map_err(db_error)?;
+        )
+        .map_err(db_error)?;
     let mut rows = statement.query([id]).map_err(db_error)?;
     let mut editions = Vec::<ProviderEdition>::new();
     while let Some(row) = rows.next().map_err(db_error)? {
@@ -103,10 +109,18 @@ pub(in crate::data) fn stored(
                 Some(_) => return Err(DAMAGED.into()),
             }
         } else {
-            edition.external_ids.push(ProviderExternalId { scheme: namespace, value });
+            edition.external_ids.push(ProviderExternalId {
+                scheme: namespace,
+                value,
+            });
         }
     }
-    let state = ProviderState { book_id: id, work_key, revision, editions };
+    let state = ProviderState {
+        book_id: id,
+        work_key,
+        revision,
+        editions,
+    };
     validate_stored(&state).map_err(|_| DAMAGED)?;
     Ok(Some(state))
 }
@@ -132,7 +146,9 @@ pub fn provider_links(db: &str, book_id: u32) -> Result<ProviderState, String> {
 }
 
 fn target(
-    conn: &Connection, state: &ProviderState, owner: Option<&MigrationOrigin>,
+    conn: &Connection,
+    state: &ProviderState,
+    owner: Option<&MigrationOrigin>,
     edition: &ProviderEdition,
 ) -> Result<ProviderTarget, String> {
     let (local, ambiguous) = match super::recovery::provider_id(conn, edition) {
@@ -143,21 +159,32 @@ fn target(
         Err(error) => return Err(error),
     };
     let active = local == Some(state.book_id);
-    let canonical = owner.is_some_and(|o| {
-        o.source_id == edition.source_id && o.book_url == edition.book_url
-    });
-    let can_switch = owner.is_some() && !ambiguous && edition.source_id.is_some()
-        && !canonical && (local.is_none() || active)
+    let canonical =
+        owner.is_some_and(|o| o.source_id == edition.source_id && o.book_url == edition.book_url);
+    let can_switch = owner.is_some()
+        && !ambiguous
+        && edition.source_id.is_some()
+        && !canonical
+        && (local.is_none() || active)
         && same_kind(state, owner, &edition.kind);
     Ok(ProviderTarget {
-        key: edition.key.clone(), local_book_id: local, active, ambiguous, can_switch,
+        key: edition.key.clone(),
+        local_book_id: local,
+        active,
+        ambiguous,
+        can_switch,
     })
 }
 
 pub fn provider_targets(
-    db: &str, book_id: u32, work_key: &str, revision: u32,
+    db: &str,
+    book_id: u32,
+    work_key: &str,
+    revision: u32,
 ) -> Result<Vec<ProviderTarget>, String> {
-    if !valid_key(work_key) { return Err(INVALID.into()); }
+    if !valid_key(work_key) {
+        return Err(INVALID.into());
+    }
     store(db)?.read(|conn| {
         let state = current(conn, book_id, &identity(conn, book_id)?.0)?;
         if state.revision != revision || state.work_key != work_key {
@@ -167,19 +194,33 @@ pub fn provider_targets(
         let mut editions = state.editions.iter().collect::<Vec<_>>();
         // Preserve the saved order for ties. Preference is presentation
         // priority, never an instruction to fetch or migrate on opening.
-        editions.sort_by_cached_key(|row| (
-            !row.preferred, &row.kind, &row.language, row.translation_group.to_lowercase(),
-        ));
-        editions.into_iter().map(|edition| target(conn, &state, owner.as_ref(), edition)).collect()
+        editions.sort_by_cached_key(|row| {
+            (
+                !row.preferred,
+                &row.kind,
+                &row.language,
+                row.translation_group.to_lowercase(),
+            )
+        });
+        editions
+            .into_iter()
+            .map(|edition| target(conn, &state, owner.as_ref(), edition))
+            .collect()
     })
 }
 
 pub(super) fn bind_review(
-    conn: &Connection, draft: &super::MigrationDraft, owner: &MigrationOrigin,
+    conn: &Connection,
+    draft: &super::MigrationDraft,
+    owner: &MigrationOrigin,
     review: &mut super::MigrationPlan,
 ) -> Result<(), String> {
-    if !table_exists(conn, "provider_works").map_err(db_error)? { return Ok(()); }
-    let Some(state) = stored(conn, draft.book_id)? else { return Ok(()) };
+    if !table_exists(conn, "provider_works").map_err(db_error)? {
+        return Ok(());
+    }
+    let Some(state) = stored(conn, draft.book_id)? else {
+        return Ok(());
+    };
     let target_book = &draft.target;
     if let Some(edition) = state.editions.iter().find(|row| {
         row.source_id.as_ref() == Some(&target_book.source_id)
@@ -187,7 +228,8 @@ pub(super) fn bind_review(
                 || row.aliases.contains(&target_book.book_url))
     }) {
         let route = target(conn, &state, Some(owner), edition)?;
-        if route.ambiguous || route.local_book_id.is_some_and(|id| id != state.book_id)
+        if route.ambiguous
+            || route.local_book_id.is_some_and(|id| id != state.book_id)
             || !same_kind(&state, Some(owner), &edition.kind)
         {
             return Err(INVALID.into());
@@ -195,7 +237,10 @@ pub(super) fn bind_review(
     }
     // Changing even an alias or the edition kind while the review is open
     // invalidates the plan. Profiles without editions retain the old tokens.
-    review.token = fingerprint(b"nextreader/provider-migration/v1\0", &(&review.token, state))?;
+    review.token = fingerprint(
+        b"nextreader/provider-migration/v1\0",
+        &(&review.token, state),
+    )?;
     Ok(())
 }
 
@@ -314,7 +359,11 @@ fn review(conn: &Connection, draft: ProviderDraft) -> Result<ProviderReview, Str
         b"nextreader/provider-review/v1\0",
         &(before, active, targets, &state, &matches),
     )?;
-    Ok(ProviderReview { token, state, matches })
+    Ok(ProviderReview {
+        token,
+        state,
+        matches,
+    })
 }
 
 pub fn preview_provider_links(db: &str, draft: ProviderDraft) -> Result<ProviderReview, String> {
@@ -348,32 +397,49 @@ pub(in crate::data) fn write(conn: &Connection, state: &ProviderState) -> Result
     }
     validate_stored(state)?;
     let id = state.book_id;
-    let changed = conn.execute(
-        "INSERT INTO provider_works(book_id,work_key,revision) VALUES(?1,?2,?3)
+    let changed = conn
+        .execute(
+            "INSERT INTO provider_works(book_id,work_key,revision) VALUES(?1,?2,?3)
          ON CONFLICT(book_id) DO UPDATE SET revision=excluded.revision
          WHERE provider_works.work_key=excluded.work_key
            AND provider_works.revision+1=excluded.revision",
-        params![id, state.work_key, state.revision],
-    ).map_err(db_error)?;
+            params![id, state.work_key, state.revision],
+        )
+        .map_err(db_error)?;
     if changed != 1 {
         return Err(STALE.into());
     }
-    conn.execute("DELETE FROM provider_editions WHERE book_id=?", [id]).map_err(db_error)?;
-    let mut insert = conn.prepare_cached(
-        "INSERT INTO provider_editions(book_id,edition_key,ordinal,kind,title,language,
-            translation_group,preferred,local_book_id) VALUES(?,?,?,?,?,?,?,?,?)"
-    ).map_err(db_error)?;
-    let mut index = conn.prepare_cached(
-        "INSERT INTO provider_identifiers(book_id,edition_key,ordinal,namespace,value)
-         VALUES(?,?,?,?,?)"
-    ).map_err(db_error)?;
+    conn.execute("DELETE FROM provider_editions WHERE book_id=?", [id])
+        .map_err(db_error)?;
+    let mut insert = conn
+        .prepare_cached(
+            "INSERT INTO provider_editions(book_id,edition_key,ordinal,kind,title,language,
+            translation_group,preferred,local_book_id) VALUES(?,?,?,?,?,?,?,?,?)",
+        )
+        .map_err(db_error)?;
+    let mut index = conn
+        .prepare_cached(
+            "INSERT INTO provider_identifiers(book_id,edition_key,ordinal,namespace,value)
+         VALUES(?,?,?,?,?)",
+        )
+        .map_err(db_error)?;
     for (position, edition) in state.editions.iter().enumerate() {
-        insert.execute(params![
-            id, edition.key, position as u32, edition.kind, edition.title,
-            edition.language, edition.translation_group, edition.preferred, edition.local_book_id,
-        ]).map_err(db_error)?;
+        insert
+            .execute(params![
+                id,
+                edition.key,
+                position as u32,
+                edition.kind,
+                edition.title,
+                edition.language,
+                edition.translation_group,
+                edition.preferred,
+                edition.local_book_id,
+            ])
+            .map_err(db_error)?;
         for (ordinal, (namespace, value)) in identifiers(edition).enumerate() {
-            index.execute(params![id, edition.key, ordinal as u32, namespace, value])
+            index
+                .execute(params![id, edition.key, ordinal as u32, namespace, value])
                 .map_err(db_error)?;
         }
     }

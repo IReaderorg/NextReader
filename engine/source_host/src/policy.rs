@@ -116,7 +116,11 @@ impl NetworkPolicy {
     }
 }
 
-pub(crate) fn public_addresses(host: &str, port: u16, local_test: bool) -> std::io::Result<Vec<SocketAddr>> {
+pub(crate) fn public_addresses(
+    host: &str,
+    port: u16,
+    local_test: bool,
+) -> std::io::Result<Vec<SocketAddr>> {
     let mut addresses = Vec::new();
     for address in (host, port).to_socket_addrs()? {
         if addresses.len() >= 64

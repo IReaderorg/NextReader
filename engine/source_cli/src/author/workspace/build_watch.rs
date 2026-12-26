@@ -11,35 +11,58 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 const GRAPH: &str = "cannot resolve the selected package. Fix Cargo.toml, Cargo.lock or the offline dependency cache";
-const LOCAL: &str = "watch requires regular inputs and local path dependencies inside this checkout";
-const LIMIT: &str = "Cargo metadata exceeds the watch limits. Use a smaller workspace or build without --watch";
+const LOCAL: &str =
+    "watch requires regular inputs and local path dependencies inside this checkout";
+const LIMIT: &str =
+    "Cargo metadata exceeds the watch limits. Use a smaller workspace or build without --watch";
 const TIMEOUT: &str = "Cargo metadata timed out. Check for another command holding the Cargo lock";
 const ROOT_INPUTS: &[&str] = &[
-    "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "rust-toolchain",
-    ".cargo/config", ".cargo/config.toml",
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    "rust-toolchain",
+    ".cargo/config",
+    ".cargo/config.toml",
 ];
 
 fn metadata(quiet: bool) -> Result<Value> {
     const MAX: u64 = 32 * 1024 * 1024;
     workspace()?;
-    let mut cargo = Command::new("cargo").args([
-        "metadata", "--offline", "--locked", "--format-version", "1",
-        "--filter-platform", "wasm32-unknown-unknown",
-    ]).stdin(Stdio::null()).stdout(Stdio::piped())
-        .stderr(if quiet { Stdio::null() } else { Stdio::inherit() })
-        .spawn().map_err(|_| GRAPH)?;
+    let mut cargo = Command::new("cargo")
+        .args([
+            "metadata",
+            "--offline",
+            "--locked",
+            "--format-version",
+            "1",
+            "--filter-platform",
+            "wasm32-unknown-unknown",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(if quiet {
+            Stdio::null()
+        } else {
+            Stdio::inherit()
+        })
+        .spawn()
+        .map_err(|_| GRAPH)?;
     // Bound the pipe even if metadata is unexpectedly large. Cargo can also
     // block waiting on a package-cache lock. Never let it strand the watch.
     let read = (|| {
         let stdout = cargo.stdout.take().ok_or(GRAPH)?;
         let (send, receive) = mpsc::sync_channel(1);
-        std::thread::Builder::new().spawn(move || {
-            let mut bytes = Vec::new();
-            let result = stdout.take(MAX + 1).read_to_end(&mut bytes).map(|_| bytes);
-            let _ = send.send(result);
-        }).map_err(|_| GRAPH)?;
-        let bytes = receive.recv_timeout(Duration::from_secs(20))
-            .map_err(|_| TIMEOUT)?.map_err(|_| GRAPH)?;
+        std::thread::Builder::new()
+            .spawn(move || {
+                let mut bytes = Vec::new();
+                let result = stdout.take(MAX + 1).read_to_end(&mut bytes).map(|_| bytes);
+                let _ = send.send(result);
+            })
+            .map_err(|_| GRAPH)?;
+        let bytes = receive
+            .recv_timeout(Duration::from_secs(20))
+            .map_err(|_| TIMEOUT)?
+            .map_err(|_| GRAPH)?;
         if bytes.len() as u64 > MAX {
             return Err(LIMIT);
         }
@@ -70,7 +93,8 @@ struct Inputs {
 impl Checkout {
     fn relative(&self, path: &Path) -> Result<PathBuf> {
         let path = if path.is_absolute() {
-            path.strip_prefix(&self.root).or_else(|_| path.strip_prefix(&self.canonical))
+            path.strip_prefix(&self.root)
+                .or_else(|_| path.strip_prefix(&self.canonical))
                 .map_err(|_| LOCAL)?
         } else {
             path
@@ -100,8 +124,13 @@ impl Checkout {
             return Err(LIMIT);
         }
         let members = data["workspace_members"].as_array().ok_or(GRAPH)?;
-        let mut candidates = packages.iter().filter(|row| row["name"] == name && members.contains(&row["id"]));
-        let id = candidates.next().and_then(|row| row["id"].as_str()).ok_or(GRAPH)?;
+        let mut candidates = packages
+            .iter()
+            .filter(|row| row["name"] == name && members.contains(&row["id"]));
+        let id = candidates
+            .next()
+            .and_then(|row| row["id"].as_str())
+            .ok_or(GRAPH)?;
         if candidates.next().is_some() {
             return Err(GRAPH);
         }
@@ -111,7 +140,10 @@ impl Checkout {
         }
         let mut edges = BTreeMap::new();
         for node in nodes {
-            edges.insert(node["id"].as_str().ok_or(GRAPH)?, node["deps"].as_array().ok_or(GRAPH)?);
+            edges.insert(
+                node["id"].as_str().ok_or(GRAPH)?,
+                node["deps"].as_array().ok_or(GRAPH)?,
+            );
         }
         let mut todo = vec![id];
         let mut seen = BTreeSet::new();
@@ -122,8 +154,12 @@ impl Checkout {
                 continue;
             }
             if let Some(row) = local.get(id) {
-                let manifest = self.relative(Path::new(row["manifest_path"].as_str().ok_or(GRAPH)?))?;
-                let folder = manifest.parent().filter(|p| !p.as_os_str().is_empty()).ok_or(LOCAL)?;
+                let manifest =
+                    self.relative(Path::new(row["manifest_path"].as_str().ok_or(GRAPH)?))?;
+                let folder = manifest
+                    .parent()
+                    .filter(|p| !p.as_os_str().is_empty())
+                    .ok_or(LOCAL)?;
                 if manifest.file_name().and_then(|p| p.to_str()) != Some("Cargo.toml") {
                     return Err(LOCAL);
                 }
@@ -135,7 +171,8 @@ impl Checkout {
                 // Cargo allows a custom lib or build-script path. Watch an
                 // explicit local file without expanding its whole parent.
                 for target in row["targets"].as_array().ok_or(GRAPH)? {
-                    let path = self.relative(Path::new(target["src_path"].as_str().ok_or(GRAPH)?))?;
+                    let path =
+                        self.relative(Path::new(target["src_path"].as_str().ok_or(GRAPH)?))?;
                     if !path.starts_with(folder) {
                         check(&path, false)?;
                         inputs.targets.insert(path);
@@ -168,7 +205,13 @@ fn check(path: &Path, directory: bool) -> Result<()> {
         current.push(component);
         match fs::symlink_metadata(&current) {
             Ok(info) => {
-                if linked(&info) || if current == path && !directory { !info.is_file() } else { !info.is_dir() } {
+                if linked(&info)
+                    || if current == path && !directory {
+                        !info.is_file()
+                    } else {
+                        !info.is_dir()
+                    }
+                {
                     return Err(LOCAL);
                 }
             }
@@ -182,7 +225,10 @@ fn check(path: &Path, directory: bool) -> Result<()> {
 fn snapshot(inputs: &Inputs, cases: Option<&Path>) -> Result<Snapshot> {
     let mut files = Snapshot::new();
     let mut budget = 8192;
-    for path in ROOT_INPUTS.iter().map(Path::new).chain(cases)
+    for path in ROOT_INPUTS
+        .iter()
+        .map(Path::new)
+        .chain(cases)
         .chain(inputs.targets.iter().map(PathBuf::as_path))
     {
         check(path, false)?;
@@ -202,9 +248,16 @@ fn graph_changed(old: &Snapshot, new: &Snapshot) -> bool {
     })
 }
 
-pub(super) fn run(package: &str, cases: Option<&str>, build: impl Fn() -> Result<()>) -> Result<()> {
+pub(super) fn run(
+    package: &str,
+    cases: Option<&str>,
+    build: impl Fn() -> Result<()>,
+) -> Result<()> {
     let root = std::env::current_dir().map_err(|_| LOCAL)?;
-    let checkout = Checkout { canonical: root.canonicalize().map_err(|_| LOCAL)?, root };
+    let checkout = Checkout {
+        canonical: root.canonicalize().map_err(|_| LOCAL)?,
+        root,
+    };
     let cases = cases.map(|p| checkout.relative(Path::new(p))).transpose()?;
     let cases = cases.as_deref();
     let mut roots = Inputs::default();
@@ -220,7 +273,11 @@ pub(super) fn run(package: &str, cases: Option<&str>, build: impl Fn() -> Result
                     if graph_changed(&previous, &before) {
                         // Cargo read a moving manifest. Resolve it again after
                         // the save settles, before using any of the new paths.
-                        previous = settled(&previous, || snapshot(&roots, cases), Some(Duration::from_secs(1)))?;
+                        previous = settled(
+                            &previous,
+                            || snapshot(&roots, cases),
+                            Some(Duration::from_secs(1)),
+                        )?;
                         continue;
                     }
                     roots = updated;
@@ -237,7 +294,9 @@ pub(super) fn run(package: &str, cases: Option<&str>, build: impl Fn() -> Result
                 }
             }
         }
-        if retry.is_none() && let Err(message) = build() {
+        if retry.is_none()
+            && let Err(message) = build()
+        {
             eprintln!("error: {message}");
         }
         let current = settled(&previous, || snapshot(&roots, cases), retry)?;

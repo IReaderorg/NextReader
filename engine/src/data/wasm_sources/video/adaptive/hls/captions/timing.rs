@@ -21,16 +21,26 @@ impl Mapping {
             let (key, value) = field.trim().split_once(':').ok_or(INVALID)?;
             match key {
                 "LOCAL" if local.is_none() => {
-                    local = Some(i64::from(subtitles::timestamp(value, true).map_err(|_| INVALID)?));
+                    local = Some(i64::from(
+                        subtitles::timestamp(value, true).map_err(|_| INVALID)?,
+                    ));
                 }
                 "MPEGTS" if mpeg.is_none() && value.bytes().all(|b| b.is_ascii_digit()) => {
-                    mpeg = Some(value.parse::<i64>().ok().filter(|n| *n < PTS_WRAP).ok_or(INVALID)?);
+                    mpeg = Some(
+                        value
+                            .parse::<i64>()
+                            .ok()
+                            .filter(|n| *n < PTS_WRAP)
+                            .ok_or(INVALID)?,
+                    );
                 }
                 _ => return Err(INVALID.into()),
             }
         }
         let offset = mpeg.ok_or(INVALID)? - local.ok_or(INVALID)? * TICKS_PER_MS;
-        Ok(Self { offset_ticks: Some(offset) })
+        Ok(Self {
+            offset_ticks: Some(offset),
+        })
     }
 
     fn align(self, cue: &mut VideoCue, start_ms: u64, end_ms: u64) -> Result<(), String> {
@@ -47,7 +57,9 @@ impl Mapping {
         let end = start + duration;
         // A small tolerance covers EXTINF rounding. Reject unsupported time
         // bases instead of guessing that a local clock restarts at each file.
-        if end <= 0 || end > MAX_TIME_MS as i64 || end + 150 <= start_ms as i64
+        if end <= 0
+            || end > MAX_TIME_MS as i64
+            || end + 150 <= start_ms as i64
             || start >= end_ms as i64 + 150
         {
             return Err(UNSUPPORTED.into());
@@ -61,17 +73,23 @@ impl Mapping {
 fn header(raw: &str) -> Result<(Mapping, bool), String> {
     let mut lines = raw.trim_start_matches('\u{feff}').lines().map(str::trim);
     let line = lines.next().ok_or(INVALID)?;
-    if line.contains("-->") || !line.strip_prefix("WEBVTT")
-        .is_some_and(|s| s.is_empty() || s.starts_with([' ', '\t']))
+    if line.contains("-->")
+        || !line
+            .strip_prefix("WEBVTT")
+            .is_some_and(|s| s.is_empty() || s.starts_with([' ', '\t']))
     {
         return Err(INVALID.into());
     }
     let mut map = None;
     for line in lines.by_ref().take_while(|line| !line.is_empty()) {
-        if line.len() > 8192 || line.contains("-->") { return Err(INVALID.into()); }
+        if line.len() > 8192 || line.contains("-->") {
+            return Err(INVALID.into());
+        }
         if line.starts_with("X-TIMESTAMP-MAP") {
             let value = line.strip_prefix("X-TIMESTAMP-MAP=").ok_or(INVALID)?;
-            if map.replace(Mapping::parse(value)?).is_some() { return Err(INVALID.into()); }
+            if map.replace(Mapping::parse(value)?).is_some() {
+                return Err(INVALID.into());
+            }
         }
     }
     Ok((map.unwrap_or_default(), lines.any(|line| !line.is_empty())))
@@ -79,7 +97,9 @@ fn header(raw: &str) -> Result<(Mapping, bool), String> {
 
 pub(super) fn initialization(raw: &str) -> Result<Mapping, String> {
     let (mapping, has_cues) = header(raw)?;
-    if has_cues { return Err(UNSUPPORTED.into()); }
+    if has_cues {
+        return Err(UNSUPPORTED.into());
+    }
     Ok(mapping)
 }
 
@@ -92,13 +112,19 @@ pub(super) struct Timeline {
 
 impl Timeline {
     pub fn append(
-        &mut self, raw: &str, init: Option<Mapping>, start_ms: u64, end_ms: u64,
+        &mut self,
+        raw: &str,
+        init: Option<Mapping>,
+        start_ms: u64,
+        end_ms: u64,
     ) -> Result<(), String> {
         let with_header;
         let (mapping, input) = match init {
             Some(mapping) => {
                 let body = raw.trim_start_matches('\u{feff}').trim_start();
-                if body.is_empty() { return Ok(()); }
+                if body.is_empty() {
+                    return Ok(());
+                }
                 if body.starts_with("WEBVTT") || body.starts_with("X-TIMESTAMP-MAP") {
                     return Err(UNSUPPORTED.into());
                 }
@@ -107,12 +133,18 @@ impl Timeline {
             }
             None => {
                 let (mapping, has_cues) = header(raw)?;
-                if !has_cues { return Ok(()); }
+                if !has_cues {
+                    return Ok(());
+                }
                 (mapping, raw)
             }
         };
         let cues = subtitles::parse(input.as_bytes()).map_err(|error| {
-            if error == "video.limit" { LIMIT } else { INVALID }
+            if error == "video.limit" {
+                LIMIT
+            } else {
+                INVALID
+            }
         })?;
         let mut encoded = Vec::new();
         for mut cue in cues {
@@ -120,7 +152,10 @@ impl Timeline {
                 return Err(INVALID.into());
             }
             mapping.align(&mut cue, start_ms, end_ms)?;
-            if !self.seen.insert((cue.start_ms, cue.end_ms, cue.text.clone())) {
+            if !self
+                .seen
+                .insert((cue.start_ms, cue.end_ms, cue.text.clone()))
+            {
                 continue;
             }
             encoded.clear();
@@ -135,7 +170,9 @@ impl Timeline {
     }
 
     pub fn finish(mut self) -> Result<Vec<VideoCue>, String> {
-        if self.cues.is_empty() { return Err(UNSUPPORTED.into()); }
+        if self.cues.is_empty() {
+            return Err(UNSUPPORTED.into());
+        }
         self.cues.sort_by_key(|cue| cue.start_ms);
         Ok(self.cues)
     }

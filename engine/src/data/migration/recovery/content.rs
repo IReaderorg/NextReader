@@ -31,10 +31,14 @@ impl CopyChapter {
     }
 
     pub(super) fn save(self, conn: &Connection, id: u32) -> Result<(), String> {
-        let changed = conn.prepare_cached(
-            "UPDATE chapters SET body=?,available=1
+        let changed = conn
+            .prepare_cached(
+                "UPDATE chapters SET body=?,available=1
              WHERE book_id=? AND ordinal=? AND available=0 AND body=''",
-        ).map_err(db_error)?.execute(params![self.body, id, self.index]).map_err(db_error)?;
+            )
+            .map_err(db_error)?
+            .execute(params![self.body, id, self.index])
+            .map_err(db_error)?;
         if changed != 1 {
             return Err(STALE.into());
         }
@@ -45,11 +49,7 @@ impl CopyChapter {
     }
 }
 
-pub(super) fn metadata(
-    conn: &Connection,
-    id: u32,
-    row: &mut MigrationRow,
-) -> Result<bool, String> {
+pub(super) fn metadata(conn: &Connection, id: u32, row: &mut MigrationRow) -> Result<bool, String> {
     conn.prepare_cached(
         "SELECT c.bookmarked,c.was_read,
                 (SELECT count(*) FROM annotations WHERE book_id=?1 AND ordinal=?2),
@@ -60,12 +60,15 @@ pub(super) fn metadata(
                     AND (ordinal IS NULL OR ordinal=?2) AND status IN ('queued','running')
                 )
          FROM chapters c WHERE c.book_id=?1 AND c.ordinal=?2 AND c.available=0",
-    ).map_err(db_error)?.query_row(params![id, row.index], |r| {
+    )
+    .map_err(db_error)?
+    .query_row(params![id, row.index], |r| {
         row.bookmarked = r.get(0)?;
         row.was_read = r.get(1)?;
         row.notes = r.get(2)?;
         r.get(3)
-    }).map_err(db_error)
+    })
+    .map_err(db_error)
 }
 
 pub(super) fn protect(row: &mut MigrationRow) {
@@ -80,19 +83,30 @@ pub(super) enum Candidate {
 }
 
 fn conflicts(
-    conn: &Connection, id: u32, index: u32, body: &str, digest: &[u8],
+    conn: &Connection,
+    id: u32,
+    index: u32,
+    body: &str,
+    digest: &[u8],
 ) -> Result<bool, String> {
-    let conflict: bool = conn.prepare_cached(
-        "SELECT EXISTS(SELECT 1 FROM annotations
+    let conflict: bool = conn
+        .prepare_cached(
+            "SELECT EXISTS(SELECT 1 FROM annotations
                        WHERE book_id=? AND ordinal=? AND body_hash<>?)",
-    ).map_err(db_error)?.query_row(params![id, index, digest], |r| r.get(0))
+        )
+        .map_err(db_error)?
+        .query_row(params![id, index, digest], |r| r.get(0))
         .map_err(db_error)?;
-    Ok(conflict || translations::get_in(conn, id, index, false)?
-        .is_some_and(|t| t.source_hash.is_empty() || !t.matches(body)))
+    Ok(conflict
+        || translations::get_in(conn, id, index, false)?
+            .is_some_and(|t| t.source_hash.is_empty() || !t.matches(body)))
 }
 
 pub(in crate::data::migration) fn save_online(
-    conn: &Connection, id: u32, index: u32, parts: ChapterParts,
+    conn: &Connection,
+    id: u32,
+    index: u32,
+    parts: ChapterParts,
 ) -> Result<(), String> {
     let body = parts.text;
     let digest = Sha256::digest(body.as_bytes());
@@ -105,7 +119,8 @@ pub(in crate::data::migration) fn save_online(
         images: parts.images,
         text_hash: hex_digest(&digest),
         image_revision: None,
-    }.save(conn, id)
+    }
+    .save(conn, id)
 }
 
 pub(super) fn load(
@@ -117,12 +132,15 @@ pub(super) fn load(
     remaining: &mut usize,
     text_only: bool,
 ) -> Result<Candidate, String> {
-    let (text, pages): (i64, i64) = conn.prepare_cached(
-        "SELECT octet_length(body),(
+    let (text, pages): (i64, i64) = conn
+        .prepare_cached(
+            "SELECT octet_length(body),(
             SELECT coalesce(sum(octet_length(png)+coalesce(octet_length(alt),0)),0)
             FROM chapter_images WHERE book_id=?1 AND ordinal=?2
          ) FROM chapters WHERE book_id=?1 AND ordinal=?2 AND available=1",
-    ).map_err(db_error)?.query_row(params![provider, index], |r| Ok((r.get(0)?, r.get(1)?)))
+        )
+        .map_err(db_error)?
+        .query_row(params![provider, index], |r| Ok((r.get(0)?, r.get(1)?)))
         .map_err(db_error)?;
     let text = usize::try_from(text).map_err(|_| DAMAGED)?;
     let pages = usize::try_from(pages).map_err(|_| DAMAGED)?;
@@ -135,10 +153,13 @@ pub(super) fn load(
     }
     *remaining -= size;
     let limit = i64::try_from(MAX_DOWNLOAD_BYTES).map_err(|_| LIMIT)?;
-    let body: String = conn.prepare_cached(
-        "SELECT body FROM chapters WHERE book_id=? AND ordinal=? AND available=1
+    let body: String = conn
+        .prepare_cached(
+            "SELECT body FROM chapters WHERE book_id=? AND ordinal=? AND available=1
          AND octet_length(body)<=?",
-    ).map_err(db_error)?.query_row(params![provider, index, limit], |r| r.get(0))
+        )
+        .map_err(db_error)?
+        .query_row(params![provider, index, limit], |r| r.get(0))
         .map_err(db_error)?;
     if !(body.is_empty() && pages > 0) && validate_text(&body).is_err() {
         return Ok(Candidate::Protected);
@@ -161,9 +182,8 @@ pub(super) fn load(
     };
     if let Some(set) = manifest {
         for location in set.images {
-            let png = chapter_images::page_in(
-                conn, provider, index, location.sequence, &set.revision,
-            )?;
+            let png =
+                chapter_images::page_in(conn, provider, index, location.sequence, &set.revision)?;
             copy.images.push(ChapterImage {
                 sequence: location.sequence,
                 text_offset: location.text_offset,

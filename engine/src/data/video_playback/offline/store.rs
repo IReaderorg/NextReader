@@ -1,6 +1,6 @@
 use super::{
-    BUSY, LIMIT, OfflineEdition, OfflineMedia, STALE, STORAGE, VideoStream, display_edition,
-    issue, label, ownership, sidecar,
+    BUSY, LIMIT, OfflineEdition, OfflineMedia, STALE, STORAGE, VideoStream, display_edition, issue,
+    label, ownership, sidecar,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -57,7 +57,10 @@ struct Index {
 }
 
 pub(super) fn digest(value: &str) -> bool {
-    value.len() == 64 && value.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 impl Index {
@@ -70,14 +73,21 @@ impl Index {
         let mut reserved = 0;
         for row in &self.rows {
             let item = &row.entry.item;
-            if !digest(&item.id) || !digest(&row.identity)
-                || row.entry.progress_key.as_deref().is_some_and(|s| !digest(s))
+            if !digest(&item.id)
+                || !digest(&row.identity)
+                || row
+                    .entry
+                    .progress_key
+                    .as_deref()
+                    .is_some_and(|s| !digest(s))
                 || item.has_timeline != row.entry.timeline_file.is_some()
                 || item.subtitle.is_some() != row.entry.subtitle_file.is_some()
                 || (row.entry.personal_file.is_some() && item.state != "ready")
                 || item.subtitle.as_deref().is_some_and(|s| !label(s, 256))
-                || !ids.insert(&item.id) || !resources.insert(&row.identity)
-                || !label(&item.title, 512) || !label(&item.quality, 256)
+                || !ids.insert(&item.id)
+                || !resources.insert(&row.identity)
+                || !label(&item.title, 512)
+                || !label(&item.quality, 256)
                 || VideoStream::progressive_mime(&item.format)
                     .is_none_or(|mime| mime.starts_with("audio/") != item.audio_only)
                 || !(0..=VideoStream::MAX_BYTES as i64).contains(&item.total)
@@ -86,7 +96,10 @@ impl Index {
                 || row.checksum.as_deref().is_some_and(|s| !digest(s))
                 || row.validator.is_some() != (item.total > 0)
                 || row.checksum.is_some() != (item.received > 0)
-                || !matches!(item.state.as_str(), "paused" | "ready" | "downloading" | "failed")
+                || !matches!(
+                    item.state.as_str(),
+                    "paused" | "ready" | "downloading" | "failed"
+                )
                 || (item.state == "ready") != (item.total > 0 && item.total == item.received)
                 || (item.state == "failed") != item.issue.is_some()
                 || item.issue.as_deref().is_some_and(|s| issue(s) != s)
@@ -98,7 +111,10 @@ impl Index {
                 &row.entry.timeline_file,
                 &row.entry.subtitle_file,
                 &row.entry.personal_file,
-            ].into_iter().flatten() {
+            ]
+            .into_iter()
+            .flatten()
+            {
                 reserved += file.size()?;
             }
             let extra = &row.entry.extra_subtitles;
@@ -109,10 +125,14 @@ impl Index {
             }
             for (i, track) in extra.iter().enumerate() {
                 if !label(&track.language, 256)
-                    || row.entry.subtitle_file.as_ref()
+                    || row
+                        .entry
+                        .subtitle_file
+                        .as_ref()
                         .is_some_and(|file| file.revision() == track.file.revision())
-                    || extra[..i].iter().any(|other| other.slot == track.slot
-                        || other.file.revision() == track.file.revision())
+                    || extra[..i].iter().any(|other| {
+                        other.slot == track.slot || other.file.revision() == track.file.revision()
+                    })
                 {
                     return Err(STORAGE.into());
                 }
@@ -132,7 +152,9 @@ impl Index {
             Err(_) => return Err(STORAGE.into()),
         };
         let mut bytes = Vec::new();
-        file.take(MAX_INDEX + 1).read_to_end(&mut bytes).map_err(|_| STORAGE)?;
+        file.take(MAX_INDEX + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| STORAGE)?;
         if bytes.len() as u64 > MAX_INDEX {
             return Err(LIMIT.into());
         }
@@ -142,7 +164,10 @@ impl Index {
         for row in &mut index.rows {
             // Legacy files lack display context. Only restore safe labels.
             let audio_only = row.entry.item.audio_only;
-            row.entry.details = row.entry.details.take()
+            row.entry.details = row
+                .entry
+                .details
+                .take()
                 .and_then(|details| display_edition(details, audio_only));
             if row.entry.item.state == "downloading" {
                 row.entry.item.state = "paused".into();
@@ -166,7 +191,9 @@ impl State {
     }
 
     pub fn position(&self, id: &str) -> Result<usize, String> {
-        self.rows.iter().position(|row| row.entry.item.id == id && !row.removed)
+        self.rows
+            .iter()
+            .position(|row| row.entry.item.id == id && !row.removed)
             .ok_or_else(|| STALE.into())
     }
 
@@ -179,7 +206,10 @@ impl State {
         edit: impl FnOnce(&mut Vec<Record>),
         current: impl FnOnce() -> bool,
     ) -> Result<(), String> {
-        let mut next = Index { version: 1, rows: self.rows.clone() };
+        let mut next = Index {
+            version: 1,
+            rows: self.rows.clone(),
+        };
         edit(&mut next.rows);
         next.validate()?;
         let bytes = serde_json::to_vec(&next).map_err(|_| STORAGE)?;
@@ -191,7 +221,9 @@ impl State {
         staged.write_all(&bytes).map_err(|_| STORAGE)?;
         staged.as_file().sync_all().map_err(|_| STORAGE)?;
         // A ticket can close while even a small index is being synced.
-        if !current() { return Err(STALE.into()); }
+        if !current() {
+            return Err(STALE.into());
+        }
         staged.persist(self.root.join(INDEX)).map_err(|_| STORAGE)?;
         self.rows = next.rows;
         Ok(())
@@ -200,7 +232,9 @@ impl State {
     // The durable tombstone always precedes file removal. A worker retains its
     // slot until its file handle has closed, so it cannot recreate this path.
     pub fn retire(&mut self, id: &str) -> Result<(), String> {
-        if self.jobs.contains_key(id) || !self.rows.iter().any(|r| r.removed && r.entry.item.id == id) {
+        if self.jobs.contains_key(id)
+            || !self.rows.iter().any(|r| r.removed && r.entry.item.id == id)
+        {
             return Err(BUSY.into());
         }
         let path = self.path(id);
@@ -239,7 +273,11 @@ pub(super) fn ensure_media_path(file: &Path) -> Result<(), String> {
 }
 
 fn lock_issue(error: String) -> String {
-    if error == "profile.busy" { BUSY.into() } else { STORAGE.into() }
+    if error == "profile.busy" {
+        BUSY.into()
+    } else {
+        STORAGE.into()
+    }
 }
 
 // Holding the profile lease keeps a reset from racing an in-flight download.
@@ -284,15 +322,27 @@ impl Store {
         let media = ownership::exclusive(&root).map_err(lock_issue)?;
         let rows = Index::read(&root.join(INDEX))?;
         let mut state = State {
-            root: root.clone(), rows, jobs: HashMap::new(), readers: HashMap::new(),
+            root: root.clone(),
+            rows,
+            jobs: HashMap::new(),
+            readers: HashMap::new(),
             subtitle_jobs: HashMap::new(),
         };
-        let pending: Vec<_> = state.rows.iter().filter(|r| r.removed).map(|r| r.entry.item.id.clone()).collect();
+        let pending: Vec<_> = state
+            .rows
+            .iter()
+            .filter(|r| r.removed)
+            .map(|r| r.entry.item.id.clone())
+            .collect();
         for id in pending {
             // Failed cleanup stays tombstoned for retry on the next reopen.
             let _ = state.retire(&id);
         }
-        let store = Arc::new(Self { state: Mutex::new(state), _profile: owner, _media: media });
+        let store = Arc::new(Self {
+            state: Mutex::new(state),
+            _profile: owner,
+            _media: media,
+        });
         stores.insert(root, Arc::downgrade(&store));
         Ok(Some(store))
     }

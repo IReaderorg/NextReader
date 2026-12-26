@@ -264,7 +264,9 @@ pub fn adjacent_chapter(
         }
         let (mut scanned, mut bytes) = (0, 0);
         let title = charged_title(current, &mut scanned, &mut bytes)?;
-        let skip = skip_repeat.then(|| normalized(title)).filter(|key| !key.is_empty());
+        let skip = skip_repeat
+            .then(|| normalized(title))
+            .filter(|key| !key.is_empty());
         while let Some(row) = rows.next().map_err(storage)? {
             let title = charged_title(row, &mut scanned, &mut bytes)?;
             if skip.as_ref().is_some_and(|key| key == &normalized(title)) {
@@ -349,7 +351,10 @@ pub fn chapter_page(db: &str, query: ChapterQuery) -> Result<ChapterPage, String
             }
         }
         if stream.is_some() {
-            return Ok(ChapterPage { total: matched, items });
+            return Ok(ChapterPage {
+                total: matched,
+                items,
+            });
         }
         if !simple {
             return Ok(query.select(items));

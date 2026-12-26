@@ -237,7 +237,12 @@ pub(crate) fn chapter_image(
 
 pub(crate) fn export(ctx: &Context, args: ExportArgs) -> CliResult<Value> {
     let id = args.book;
-    if id == 0 || args.preview_id.as_deref().is_some_and(|id| !valid_position_revision(id)) {
+    if id == 0
+        || args
+            .preview_id
+            .as_deref()
+            .is_some_and(|id| !valid_position_revision(id))
+    {
         return Err(CliError::new("invalid_input"));
     }
     let typography = if args.font_family.is_some()
@@ -299,7 +304,10 @@ pub(crate) fn export(ctx: &Context, args: ExportArgs) -> CliResult<Value> {
             let review = local::preview_selected_epub(&ctx.db(), id, &selection)
                 .map_err(CliError::engine)?;
             ctx.check()?;
-            if args.preview_id.is_some_and(|expected| expected != review.revision) {
+            if args
+                .preview_id
+                .is_some_and(|expected| expected != review.revision)
+            {
                 return Err(CliError::new("conflict"));
             }
             return Ok(json!({
@@ -314,7 +322,9 @@ pub(crate) fn export(ctx: &Context, args: ExportArgs) -> CliResult<Value> {
         let whole_book = selection.is_none();
         let mut params = json!({"bookId":id,"options":options});
         if let Some(selection) = selection {
-            let revision = args.preview_id.ok_or_else(|| CliError::new("invalid_input"))?;
+            let revision = args
+                .preview_id
+                .ok_or_else(|| CliError::new("invalid_input"))?;
             params["selection"] = json!(selection);
             params["previewId"] = revision.into();
         }
@@ -328,9 +338,16 @@ pub(crate) fn export(ctx: &Context, args: ExportArgs) -> CliResult<Value> {
         } else {
             "terminal_export_selected_epub"
         };
-        Some(download(ctx, &path, method, params, epub::MAX_ARCHIVE as u64)?)
+        Some(download(
+            ctx,
+            &path,
+            method,
+            params,
+            epub::MAX_ARCHIVE as u64,
+        )?)
     };
-    let mut result = json!({"dryRun":ctx.dry_run,"bookId":id,"format":format,"bytes":bytes,"options":options});
+    let mut result =
+        json!({"dryRun":ctx.dry_run,"bookId":id,"format":format,"bytes":bytes,"options":options});
     if let Some(style) = typography {
         result["typography"] = json!(style);
     }
@@ -398,7 +415,9 @@ fn recovery_options(
         archive.portable_missing_options(&ctx.db())
     }
     .map_err(|error| CliError::engine(restore::checked_error(error)))?;
-    let rows = options.choices.ok_or_else(|| CliError::new("unavailable"))?;
+    let rows = options
+        .choices
+        .ok_or_else(|| CliError::new("unavailable"))?;
     let mut review = restore::LegacyRecoveryReview {
         books: options.books,
         chapters: options.chapters,
@@ -450,7 +469,10 @@ fn recover_missing(
         return Err(CliError::new("unavailable"));
     }
     selection.slot.sort_unstable();
-    if selection.slot.last().is_some_and(|&s| s as usize >= RECOVERY_SLOTS)
+    if selection
+        .slot
+        .last()
+        .is_some_and(|&s| s as usize >= RECOVERY_SLOTS)
         || selection.slot.windows(2).any(|pair| pair[0] == pair[1])
     {
         return Err(CliError::new("invalid_input"));

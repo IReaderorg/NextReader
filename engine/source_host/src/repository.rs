@@ -98,7 +98,11 @@ struct InstalledFeatures {
 
 impl InstalledFeatures {
     fn new(source: &InstalledWasmSource, hints: SourceFeatures) -> Self {
-        Self { digest: source.sha256.clone(), host: Self::contracts(), hints }
+        Self {
+            digest: source.sha256.clone(),
+            host: Self::contracts(),
+            hints,
+        }
     }
 
     fn contracts() -> String {
@@ -123,7 +127,9 @@ pub struct SourceFeatures {
     pub discovery: bool,
 }
 
-fn no_ireader_ids(ids: &[i64; 8]) -> bool { *ids == [0; 8] }
+fn no_ireader_ids(ids: &[i64; 8]) -> bool {
+    *ids == [0; 8]
+}
 
 impl SourceFeatures {
     fn from_installation(installation: &crate::runtime::InstallationReview) -> Self {
@@ -139,7 +145,12 @@ impl SourceFeatures {
         review: &crate::media::ManifestReview,
         features: &crate::capabilities::Negotiation,
     ) -> Self {
-        let v1 = |id: &str| features.enabled.iter().any(|e| e.id == id && e.version == 1);
+        let v1 = |id: &str| {
+            features
+                .enabled
+                .iter()
+                .any(|e| e.id == id && e.version == 1)
+        };
         let content = v1(crate::content::ID);
         Self {
             listings: None,
@@ -148,9 +159,10 @@ impl SourceFeatures {
             extractor_only: features.extractor_only(),
             metadata_only: v1("source.metadata"),
             content,
-            playback: content || review.media.as_ref().is_some_and(|ad| {
-                crate::media::supports(ad, "movie") || crate::media::supports(ad, "serial")
-            }),
+            playback: content
+                || review.media.as_ref().is_some_and(|ad| {
+                    crate::media::supports(ad, "movie") || crate::media::supports(ad, "serial")
+                }),
             discovery: v1(crate::discovery::ID),
         }
     }
@@ -158,7 +170,8 @@ impl SourceFeatures {
 
 impl RegistryFile {
     fn remember(&mut self, source: &InstalledWasmSource, hints: SourceFeatures) {
-        self.profiles.insert(source.id.clone(), InstalledFeatures::new(source, hints));
+        self.profiles
+            .insert(source.id.clone(), InstalledFeatures::new(source, hints));
     }
 }
 
@@ -200,7 +213,10 @@ fn publish_install_file(target: &Path, stage: &Path, bytes: &[u8]) -> std::io::R
     {
         return Err(error);
     }
-    let mut file = fs::OpenOptions::new().create_new(true).write(true).open(stage)?;
+    let mut file = fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(stage)?;
     let written = file.write_all(bytes).and_then(|_| file.sync_all());
     drop(file);
     let result = written.and_then(|_| fs::rename(stage, target));
@@ -252,10 +268,13 @@ pub(crate) fn check_bundle_grants(
     if !allow_loopback {
         return approve_manifest_origins(bases, approved);
     }
-    let origins = bases.iter().map(|base| {
-        let url = url::Url::parse(base).map_err(|_| "source.permission")?;
-        NetworkPolicy::canonical_origin(&url)
-    }).collect::<Result<Vec<_>, _>>()?;
+    let origins = bases
+        .iter()
+        .map(|base| {
+            let url = url::Url::parse(base).map_err(|_| "source.permission")?;
+            NetworkPolicy::canonical_origin(&url)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     if approved.is_empty() || approved.iter().any(|origin| !origins.contains(origin)) {
         return Err("source.permission".into());
     }
@@ -485,7 +504,14 @@ pub fn verify_release_requirements(
         nsfw: entry.nsfw,
         lang: &entry.lang,
     };
-    let prepared = preflight(host, wasm_bytes, Some(selection), &entry.origins, &entry.cover_origins, false)?;
+    let prepared = preflight(
+        host,
+        wasm_bytes,
+        Some(selection),
+        &entry.origins,
+        &entry.cover_origins,
+        false,
+    )?;
     if prepared.requirements != requirements {
         return Err(crate::capabilities::INCOMPATIBLE.into());
     }
@@ -529,9 +555,7 @@ fn preflight(
     }
 
     let expected_sha256 = verification.map(|check| match check {
-        WasmVerification::Repository { sha256, .. } | WasmVerification::Digest(sha256) => {
-            sha256
-        }
+        WasmVerification::Repository { sha256, .. } | WasmVerification::Digest(sha256) => sha256,
     });
     let actual_sha = sha256_hex(wasm_bytes);
     if let Some(expected) = expected_sha256
@@ -549,7 +573,9 @@ fn preflight(
         _ => None,
     };
     let host = selected.as_ref().unwrap_or(host);
-    let installation = host.installation_review(wasm_bytes).map_err(|(_, error)| error)?;
+    let installation = host
+        .installation_review(wasm_bytes)
+        .map_err(|(_, error)| error)?;
     let hints = SourceFeatures::from_installation(&installation);
     let manifest = installation.review.manifest;
     if installation.bundled {
@@ -579,7 +605,12 @@ fn preflight(
         return Err(format!("invalid manifest source ID '{}'", manifest.id));
     }
 
-    Ok(Prepared { manifest, actual_sha, hints, requirements: installation.dependencies })
+    Ok(Prepared {
+        manifest,
+        actual_sha,
+        hints,
+        requirements: installation.dependencies,
+    })
 }
 
 /// Manages externally installed `.wasm` sources, user-added repositories, per-source
@@ -630,13 +661,11 @@ impl SourceInstaller {
         let mut ids = std::collections::HashMap::new();
         let mut saved = std::collections::HashSet::new();
         if registry.version != REPO_SCHEMA_VERSION
-            || registry
-                .sources
-                .iter()
-                .any(|source| {
-                    ids.insert(source.id.to_ascii_lowercase(), source.id.as_str()).is_some()
-                        || self.binary_path(source).is_err()
-                })
+            || registry.sources.iter().any(|source| {
+                ids.insert(source.id.to_ascii_lowercase(), source.id.as_str())
+                    .is_some()
+                    || self.binary_path(source).is_err()
+            })
             || registry.previous.iter().any(|source| {
                 ids.get(&source.id.to_ascii_lowercase()).copied() != Some(source.id.as_str())
                     || !saved.insert(&source.id)
@@ -702,22 +731,28 @@ impl SourceInstaller {
     ) -> Result<Vec<(InstalledWasmSource, Option<SourceFeatures>)>, String> {
         let registry = self.load_registry()?;
         let host = InstalledFeatures::contracts();
-        Ok(registry.sources.into_iter().map(|source| {
-            let hints = registry.profiles.get(&source.id)
-                .filter(|stored| stored.digest == source.sha256)
-                .map(|stored| {
-                    let mut hints = stored.hints.clone();
-                    // A newer host may understand previously skipped capabilities.
-                    // Keep the installed role, but allow all live probes again.
-                    if stored.host != host {
-                        hints.content = true;
-                        hints.playback = true;
-                        hints.discovery = true;
-                    }
-                    hints
-                });
-            (source, hints)
-        }).collect())
+        Ok(registry
+            .sources
+            .into_iter()
+            .map(|source| {
+                let hints = registry
+                    .profiles
+                    .get(&source.id)
+                    .filter(|stored| stored.digest == source.sha256)
+                    .map(|stored| {
+                        let mut hints = stored.hints.clone();
+                        // A newer host may understand previously skipped capabilities.
+                        // Keep the installed role, but allow all live probes again.
+                        if stored.host != host {
+                            hints.content = true;
+                            hints.playback = true;
+                            hints.discovery = true;
+                        }
+                        hints
+                    });
+                (source, hints)
+            })
+            .collect())
     }
 
     /// Resolve exactly one installation from a bounded metadata snapshot.
@@ -799,27 +834,57 @@ impl SourceInstaller {
         repository_url: Option<String>,
     ) -> Result<InstalledWasmSource, String> {
         let prepared = preflight(
-            host, wasm_bytes, verification, &approved_origins, &cover_origins, self.allow_loopback,
+            host,
+            wasm_bytes,
+            verification,
+            &approved_origins,
+            &cover_origins,
+            self.allow_loopback,
         )?;
         if !prepared.requirements.is_empty() {
             // An older client cannot approve an unseen installation plan.
             return Err(crate::capabilities::INCOMPATIBLE.into());
         }
         let pending = PendingInstall {
-            prepared, bytes: wasm_bytes, approved_origins, cover_origins, repository_url,
+            prepared,
+            bytes: wasm_bytes,
+            approved_origins,
+            cover_origins,
+            repository_url,
         };
-        self.commit_modules(host, vec![pending], None)?.pop().ok_or_else(|| "source.conflict".into())
+        self.commit_modules(host, vec![pending], None)?
+            .pop()
+            .ok_or_else(|| "source.conflict".into())
     }
 
     /// Build the complete prospective registry without publishing any files.
     fn apply_candidate(
-        &self, host: &WasmSourceHost, reg: &mut RegistryFile, pending: PendingInstall<'_>, strict: bool,
+        &self,
+        host: &WasmSourceHost,
+        reg: &mut RegistryFile,
+        pending: PendingInstall<'_>,
+        strict: bool,
     ) -> Result<(InstalledWasmSource, Option<InstalledWasmSource>), String> {
-        let PendingInstall { prepared, approved_origins, cover_origins, repository_url, .. } = pending;
-        let Prepared { manifest, actual_sha, hints, requirements } = prepared;
+        let PendingInstall {
+            prepared,
+            approved_origins,
+            cover_origins,
+            repository_url,
+            ..
+        } = pending;
+        let Prepared {
+            manifest,
+            actual_sha,
+            hints,
+            requirements,
+        } = prepared;
         // State and binary paths are keyed by ID, including on filesystems
         // with case-insensitive names. Never let a sibling alias those files.
-        if reg.sources.iter().any(|old| old.id != manifest.id && old.id.eq_ignore_ascii_case(&manifest.id)) {
+        if reg
+            .sources
+            .iter()
+            .any(|old| old.id != manifest.id && old.id.eq_ignore_ascii_case(&manifest.id))
+        {
             return Err("source.conflict".into());
         }
         let prior = reg.sources.iter().find(|s| s.id == manifest.id).cloned();
@@ -834,9 +899,12 @@ impl SourceInstaller {
 
         let filename = format!("{}-{}.wasm", manifest.id, &actual_sha[..12]);
         // Never overwrite a live or retained binary on a filename-prefix collision.
-        if reg.sources.iter().chain(&reg.previous).any(|source| {
-            source.wasm_filename == filename && source.sha256 != actual_sha
-        }) {
+        if reg
+            .sources
+            .iter()
+            .chain(&reg.previous)
+            .any(|source| source.wasm_filename == filename && source.sha256 != actual_sha)
+        {
             return Err("source.conflict".into());
         }
         let was_enabled = prior.as_ref().is_none_or(|old| old.enabled);
@@ -847,8 +915,14 @@ impl SourceInstaller {
                     return Err(crate::capabilities::INCOMPATIBLE.into());
                 }
                 Ok(_) => Some(old),
-                Err(_) if strict || hints.extractor_only || reg.profiles.get(&old.id)
-                    .is_some_and(|p| p.digest == old.sha256 && p.hints.extractor_only) => {
+                Err(_)
+                    if strict
+                        || hints.extractor_only
+                        || reg
+                            .profiles
+                            .get(&old.id)
+                            .is_some_and(|p| p.digest == old.sha256 && p.hints.extractor_only) =>
+                {
                     return Err(crate::capabilities::INCOMPATIBLE.into());
                 }
                 Err(_) => None,
@@ -856,9 +930,13 @@ impl SourceInstaller {
         } else {
             None
         };
-        let retired = reg.previous.iter().position(|old| {
-            old.id == manifest.id && (retained.is_some() || old.sha256 == actual_sha)
-        }).map(|i| reg.previous.remove(i));
+        let retired = reg
+            .previous
+            .iter()
+            .position(|old| {
+                old.id == manifest.id && (retained.is_some() || old.sha256 == actual_sha)
+            })
+            .map(|i| reg.previous.remove(i));
         if let Some(previous) = retained {
             reg.previous.push(previous);
         }
@@ -895,7 +973,8 @@ impl SourceInstaller {
         if enabled && !entry.enabled {
             let host = WasmSourceHost::default();
             let (hints, requirements) = self.validate_activation(&host, entry)?;
-            reg.profiles.insert(entry.id.clone(), InstalledFeatures::new(entry, hints));
+            reg.profiles
+                .insert(entry.id.clone(), InstalledFeatures::new(entry, hints));
             entry.enabled = true;
             reg.set_requirements(source_id, requirements);
             self.validate_required_modules(&host, &reg, &[source_id])?;
@@ -918,7 +997,10 @@ impl SourceInstaller {
         reg.profiles.remove(source_id);
         reg.requirements.remove(source_id);
         let retired = reg.retire_groups(&[source_id]);
-        let previous = reg.previous.iter().position(|s| s.id == source_id)
+        let previous = reg
+            .previous
+            .iter()
+            .position(|s| s.id == source_id)
             .map(|i| reg.previous.remove(i));
         self.save_registry(&reg)?;
         self.remove_retired(&reg, retired);

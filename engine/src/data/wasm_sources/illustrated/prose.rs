@@ -1,7 +1,10 @@
 //! Project the readable text once for both the online page and any permitted
 //! offline copy. A failed text projection must not hide otherwise usable images.
-use super::{Segment, download::{Recipe, MAX_TEXT}};
 use super::super::attachments::paragraph;
+use super::{
+    Segment,
+    download::{MAX_TEXT, Recipe},
+};
 
 const BLOCK: usize = 8192;
 const MAX_BLOCKS: usize = 4096;
@@ -26,7 +29,9 @@ impl Passages {
         metadata_only: bool,
         recipe: &mut Option<Recipe>,
     ) -> bool {
-        if self.omitted { return false; }
+        if self.omitted {
+            return false;
+        }
         let remaining = MAX_TEXT.saturating_sub(self.used);
         if metadata_only || segment.text.as_ref().is_none_or(|s| s.len() > remaining) {
             self.omitted = true;
@@ -51,12 +56,16 @@ impl Passages {
             // gets a finite layout block without dropping a Unicode scalar.
             let mut end = rest.len().min(BLOCK);
             if end < rest.len() {
-                while !rest.is_char_boundary(end) { end -= 1; }
+                while !rest.is_char_boundary(end) {
+                    end -= 1;
+                }
                 let sample = &rest[..end];
                 let newline = sample.rfind('\n').filter(|n| *n >= BLOCK / 2);
-                if let Some(at) = newline.or_else(|| sample.rfind(char::is_whitespace)
-                    .filter(|n| *n >= BLOCK / 2))
-                {
+                if let Some(at) = newline.or_else(|| {
+                    sample
+                        .rfind(char::is_whitespace)
+                        .filter(|n| *n >= BLOCK / 2)
+                }) {
                     end = at + sample[at..].chars().next().map_or(0, char::len_utf8);
                 }
             }

@@ -54,11 +54,18 @@ pub(crate) fn run(ctx: &Context, command: IntegrationsCommand) -> CliResult<Valu
     }
     let local_preview = matches!(
         &command,
-        Glossary(RulesCommand::Preview(_)) | Rules(RulesCommand::Preview(_))
+        Glossary(RulesCommand::Preview(_))
+            | Rules(RulesCommand::Preview(_))
             | Translation(translation::TranslationCommand::Find { .. })
     );
     let local_only = match &command {
-        Glossary(cmd) | Rules(cmd) => !matches!(cmd, RulesCommand::List { include_ids: false, .. }),
+        Glossary(cmd) | Rules(cmd) => !matches!(
+            cmd,
+            RulesCommand::List {
+                include_ids: false,
+                ..
+            }
+        ),
         Speech(speech::SpeechCommand::Cache(_)) => true,
         _ => local_preview,
     };

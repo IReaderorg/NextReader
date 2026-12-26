@@ -15,10 +15,11 @@ pub struct BookUpdatePolicy {
 
 impl BookUpdatePolicy {
     pub(crate) fn valid(&self) -> bool {
-        self.book_id > 0 && match self.mode.as_str() {
-            "inherit" | "manual" | "paused" => self.interval_hours == 0,
-            "interval" => (1..=8760).contains(&self.interval_hours),
-            _ => false,
-        }
+        self.book_id > 0
+            && match self.mode.as_str() {
+                "inherit" | "manual" | "paused" => self.interval_hours == 0,
+                "interval" => (1..=8760).contains(&self.interval_hours),
+                _ => false,
+            }
     }
 }

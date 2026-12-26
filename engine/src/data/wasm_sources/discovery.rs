@@ -3,9 +3,10 @@
 mod pending;
 mod projection;
 
+use super::jobs::{self, Job};
 use super::{
-    NetworkPolicy, SourceContext, SourceInstaller, WasmSourceSelection, access, health,
-    host, is_valid_source_id, resolution::book, sha256_hex, source_guard, source_write_guard,
+    NetworkPolicy, SourceContext, SourceInstaller, WasmSourceSelection, access, health, host,
+    is_valid_source_id, resolution::book, sha256_hex, source_guard, source_write_guard,
     verified_marker,
 };
 use crate::{
@@ -17,8 +18,10 @@ use nextreader_source_host::{
     webview::WEBVIEW_REQUIRED_MARKER,
 };
 use pending::Continuation;
-use super::jobs::{self, Job};
-use std::{sync::{Arc, atomic::AtomicBool}, time::{Duration, Instant}};
+use std::{
+    sync::{Arc, atomic::AtomicBool},
+    time::{Duration, Instant},
+};
 
 const INVALID: &str = "source.invalid";
 const STALE: &str = "source.stale";
@@ -26,12 +29,21 @@ const INVALID_REPLY: &str = "source.invalid_response";
 const OPERATION: &str = "source_discovery";
 
 fn check(dir: &str, selection: &WasmSourceSelection) -> Result<(), String> {
-    if dir.is_empty() || dir.len() > 32768 || !is_valid_source_id(&selection.source_id)
+    if dir.is_empty()
+        || dir.len() > 32768
+        || !is_valid_source_id(&selection.source_id)
         || selection.expected_sha256.len() != 64
-        || !selection.expected_sha256.bytes().all(|c| c.is_ascii_hexdigit())
-        || selection.expected_origins.is_empty() || selection.expected_origins.len() > 128
+        || !selection
+            .expected_sha256
+            .bytes()
+            .all(|c| c.is_ascii_hexdigit())
+        || selection.expected_origins.is_empty()
+        || selection.expected_origins.len() > 128
         || selection.expected_cover_origins.len() > 128
-        || selection.expected_origins.iter().chain(&selection.expected_cover_origins)
+        || selection
+            .expected_origins
+            .iter()
+            .chain(&selection.expected_cover_origins)
             .any(|o| o.len() > 4096)
     {
         return Err(INVALID.into());
@@ -44,13 +56,27 @@ fn failure(error: String) -> String {
         "catalog.stale" | "source.disabled" => STALE,
         "catalog.limit" => "source.limit",
         "catalog.storage" => "source.unavailable",
-        "source.invalid" | "source.network" | "source.permission" | "source.verification"
-        | "source.authentication" | "source.rate_limited" | "source.removed"
-        | "source.unavailable" | "source.subscription" | "source.region" | "source.stale"
-        | "source.expired" | "source.unsupported" | "source.incompatible" | "source.capabilities"
-        | "source.limit" | "source.cancelled" | "source.timeout" => return error,
+        "source.invalid"
+        | "source.network"
+        | "source.permission"
+        | "source.verification"
+        | "source.authentication"
+        | "source.rate_limited"
+        | "source.removed"
+        | "source.unavailable"
+        | "source.subscription"
+        | "source.region"
+        | "source.stale"
+        | "source.expired"
+        | "source.unsupported"
+        | "source.incompatible"
+        | "source.capabilities"
+        | "source.limit"
+        | "source.cancelled"
+        | "source.timeout" => return error,
         _ => INVALID_REPLY,
-    }.to_owned()
+    }
+    .to_owned()
 }
 
 fn offline(
@@ -62,7 +88,10 @@ fn offline(
     context.cancelled = cancelled;
     context.limits.max_requests = 0;
     context.limits.deadline = Duration::from_secs(3);
-    match host().for_source(source)?.discovery(wasm, &Request::schema(), &mut context) {
+    match host()
+        .for_source(source)?
+        .discovery(wasm, &Request::schema(), &mut context)
+    {
         Ok(Response::Schema(result)) => Ok(Some(result)),
         Ok(Response::Page(_)) => Err(INVALID_REPLY.into()),
         Err(error) if error == "source.unsupported" => Ok(None),
@@ -70,14 +99,14 @@ fn offline(
     }
 }
 
-pub fn schema(
-    dir: &str,
-    selection: &WasmSourceSelection,
-) -> Result<DiscoverySchema, String> {
+pub fn schema(dir: &str, selection: &WasmSourceSelection) -> Result<DiscoverySchema, String> {
     check(dir, selection)?;
-    let Some(book::Snapshot { grant, wasm: bytes, .. }) =
-        book::inspect(dir, selection, book::Area::Discovery)?
-    else { return Ok(DiscoverySchema::default()) };
+    let Some(book::Snapshot {
+        grant, wasm: bytes, ..
+    }) = book::inspect(dir, selection, book::Area::Discovery)?
+    else {
+        return Ok(DiscoverySchema::default());
+    };
     let result = offline(&grant.source_id, &bytes, Arc::new(AtomicBool::new(false)))?;
     grant.current()?;
     Ok(result.map(DiscoverySchema::from).unwrap_or_default())
@@ -109,7 +138,8 @@ pub fn query(
     let (mut session, bytes, mut context) = {
         let _guard = source_guard();
         job.current()?;
-        installer.catalog_session(source, Some(&selection.expected_sha256), false)
+        installer
+            .catalog_session(source, Some(&selection.expected_sha256), false)
             .map_err(failure)?
     };
     if context.policy.approved_origins != selection.expected_origins
@@ -123,13 +153,24 @@ pub fn query(
 
     let mut query = Query::from(request);
     query.validate(&schema, &context.policy)?;
-    let prioritized = query.sort.is_none() && schema.sections.iter().any(|entry| {
-        entry.key == query.section
-            && !matches!(entry.kind.as_str(), "order" | "calendar" | "ranking" | "schedule")
-    });
-    let preferred = if prioritized { query.preferred_edition.clone() } else { None };
-    let revision = || installer.webview_revision(source, &selection.expected_origins[0])
-        .map_err(|_| STALE.to_owned());
+    let prioritized = query.sort.is_none()
+        && schema.sections.iter().any(|entry| {
+            entry.key == query.section
+                && !matches!(
+                    entry.kind.as_str(),
+                    "order" | "calendar" | "ranking" | "schedule"
+                )
+        });
+    let preferred = if prioritized {
+        query.preferred_edition.clone()
+    } else {
+        None
+    };
+    let revision = || {
+        installer
+            .webview_revision(source, &selection.expected_origins[0])
+            .map_err(|_| STALE.to_owned())
+    };
     let continuation = {
         let _guard = source_guard();
         session.verify(&installer, false).map_err(failure)?;
@@ -143,11 +184,14 @@ pub fn query(
     if quick {
         context.limits.max_response_bytes = context.limits.max_response_bytes.min(512 * 1024);
     }
-    let runtime = access::foreground(dir).for_source(source).map_err(failure)?;
+    let runtime = access::foreground(dir)
+        .for_source(source)
+        .map_err(failure)?;
     job.current()?;
     let started = Instant::now();
     let result = trace_scope::measure(dir, Layer::Source, OPERATION, || {
-        runtime.discovery(&bytes, &command, &mut context)
+        runtime
+            .discovery(&bytes, &command, &mut context)
             .map_err(|error| {
                 verified_marker(&error, session.origins().iter().map(String::as_str))
                     .unwrap_or_else(|| failure(error))
@@ -160,8 +204,16 @@ pub fn query(
     let elapsed = started.elapsed();
     let _guard = source_write_guard();
     job.current()?;
-    let result = if elapsed > deadline { Err("source.timeout".into()) } else { result };
-    if result.is_ok() || result.as_ref().is_err_and(|e| e.starts_with(WEBVIEW_REQUIRED_MARKER)) {
+    let result = if elapsed > deadline {
+        Err("source.timeout".into())
+    } else {
+        result
+    };
+    if result.is_ok()
+        || result
+            .as_ref()
+            .is_err_and(|e| e.starts_with(WEBVIEW_REQUIRED_MARKER))
+    {
         session.finish(&installer, &context).map_err(failure)?;
     } else {
         session.verify(&installer, true).map_err(failure)?;
@@ -171,14 +223,23 @@ pub fn query(
             response.next_cursor = Some(continuation.issue(cursor, revision()?)?);
         }
         let mut page = DiscoveryPage::from(response);
-        if let Some(key) = preferred && page.items.iter().all(|item| item.position.is_none()) {
+        if let Some(key) = preferred
+            && page.items.iter().all(|item| item.position.is_none())
+        {
             // Stable: retain source order within each edition preference group.
-            page.items.sort_by_key(|item| item.edition.as_ref() != Some(&key));
+            page.items
+                .sort_by_key(|item| item.edition.as_ref() != Some(&key));
         }
         Ok(page)
     });
     job.current()?;
-    health::record(dir, source, &selection.expected_sha256, OPERATION,
-        result.as_ref().err().map(String::as_str), elapsed);
+    health::record(
+        dir,
+        source,
+        &selection.expected_sha256,
+        OPERATION,
+        result.as_ref().err().map(String::as_str),
+        elapsed,
+    );
     result
 }

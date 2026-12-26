@@ -151,7 +151,8 @@ pub(super) struct RecoveryBook {
     pub(super) source: RecoverySource,
     pub(super) key: String,
     pub(super) chapters: Vec<Option<RecoveryChapter>>,
-    pub(super) images: std::collections::BTreeMap<u32, Vec<super::wasm_sources::parts::ChapterImage>>,
+    pub(super) images:
+        std::collections::BTreeMap<u32, Vec<super::wasm_sources::parts::ChapterImage>>,
 }
 
 pub(super) struct RecoveryChapter {

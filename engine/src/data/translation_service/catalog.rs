@@ -61,7 +61,15 @@ pub fn approve(
     descriptions: bool,
     api_key: String,
 ) -> Result<String, String> {
-    issue(db, revision, Purpose::Catalog { titles, descriptions }, api_key)
+    issue(
+        db,
+        revision,
+        Purpose::Catalog {
+            titles,
+            descriptions,
+        },
+        api_key,
+    )
 }
 
 pub fn approve_subtitles(db: &str, revision: i64, api_key: String) -> Result<String, String> {
@@ -71,7 +79,13 @@ pub fn approve_subtitles(db: &str, revision: i64, api_key: String) -> Result<Str
 fn issue(db: &str, revision: i64, purpose: Purpose, api_key: String) -> Result<String, String> {
     let key = secret(api_key).map_err(Issue::public)?;
     access(db, |conn, _, local| {
-        if matches!(purpose, Purpose::Catalog { titles: false, descriptions: false }) {
+        if matches!(
+            purpose,
+            Purpose::Catalog {
+                titles: false,
+                descriptions: false
+            }
+        ) {
             return Err(Issue::Rejected);
         }
         if local.catalog.len() >= MAX_GRANTS {
@@ -115,7 +129,11 @@ pub fn translate(
     description: bool,
     texts: Vec<String>,
 ) -> Result<Vec<String>, String> {
-    let field = if description { Field::Description } else { Field::Title };
+    let field = if description {
+        Field::Description
+    } else {
+        Field::Title
+    };
     translate_field(db, token, field, texts)
 }
 

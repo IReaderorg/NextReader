@@ -1,8 +1,8 @@
 //! Explicit missing-chapter recovery, independent of ordinary duplicate imports.
 use super::{
     Archive, Guard, LegacyRecoveryBook, LegacyRecoveryOptions, LegacyRecoveryReview,
-    PortableRecovery, PreparedRestore, RecoveryBook, RecoveryChapter, RecoverySource, SqliteLibrary, db_error,
-    inspect_target, legacy_digest, table_exists, validate_preview_id,
+    PortableRecovery, PreparedRestore, RecoveryBook, RecoveryChapter, RecoverySource,
+    SqliteLibrary, db_error, inspect_target, legacy_digest, table_exists, validate_preview_id,
 };
 use crate::data::{
     chapter_images, diagnostics, linked::linked_digest, sqlite, wasm_sources::parts::ChapterImage,
@@ -37,8 +37,12 @@ fn lookup(
         };
         ("linked", "book_url", "chapter_url", exclusive)
     } else {
-        ("legacy", "book_key", "chapter_key",
-         "AND NOT EXISTS(SELECT 1 FROM linked_books WHERE book_id=b.id)")
+        (
+            "legacy",
+            "book_key",
+            "chapter_key",
+            "AND NOT EXISTS(SELECT 1 FROM linked_books WHERE book_id=b.id)",
+        )
     };
     let labels = if labeled {
         format!(
@@ -66,20 +70,24 @@ fn lookup(
     } else {
         ("", "")
     };
-    let book = conn.prepare(&format!(
-        "SELECT b.id{labels} FROM {owner}_books old JOIN books b ON b.id=old.book_id
+    let book = conn
+        .prepare(&format!(
+            "SELECT b.id{labels} FROM {owner}_books old JOIN books b ON b.id=old.book_id
          WHERE old.source_id=?1 AND old.{book_key}=?2 AND b.digest=?3 AND b.link_revision=0
            {exclusive} {book_guard}
            AND NOT EXISTS(SELECT 1 FROM migration_undo WHERE book_id=b.id)
            AND NOT EXISTS(SELECT 1 FROM download_jobs WHERE book_id=b.id)"
-    )).map_err(db_error)?;
-    let chapter = conn.prepare(&format!(
-        "SELECT c.ordinal FROM {owner}_chapters old JOIN chapters c USING(book_id,ordinal)
+        ))
+        .map_err(db_error)?;
+    let chapter = conn
+        .prepare(&format!(
+            "SELECT c.ordinal FROM {owner}_chapters old JOIN chapters c USING(book_id,ordinal)
          WHERE old.book_id=?1 AND old.{chapter_key}=?2 AND c.available=0 AND c.body=''
            {chapter_guard}
            AND NOT EXISTS(SELECT 1 FROM chapter_image_sets i
                           WHERE i.book_id=c.book_id AND i.ordinal=c.ordinal)"
-    )).map_err(db_error)?;
+        ))
+        .map_err(db_error)?;
     Ok(Lookup { book, chapter })
 }
 
@@ -125,18 +133,33 @@ impl PreparedRestore {
         let Archive::Legacy(input) = self.archive else {
             return Err("restore.invalid".into());
         };
-        let books = input.into_recoverable_books()?.into_iter().map(|book| {
-            let chapters = book.chapters.into_iter().map(|chapter| {
-                Some(RecoveryChapter { key: chapter.key, text: chapter.text? })
-            }).collect();
-            Some(RecoveryBook {
-                source: RecoverySource::Legacy(book.source_id),
-                key: book.key,
-                chapters,
-                images: Default::default(),
+        let books = input
+            .into_recoverable_books()?
+            .into_iter()
+            .map(|book| {
+                let chapters = book
+                    .chapters
+                    .into_iter()
+                    .map(|chapter| {
+                        Some(RecoveryChapter {
+                            key: chapter.key,
+                            text: chapter.text?,
+                        })
+                    })
+                    .collect();
+                Some(RecoveryBook {
+                    source: RecoverySource::Legacy(book.source_id),
+                    key: book.key,
+                    chapters,
+                    images: Default::default(),
+                })
             })
-        }).collect();
-        Ok(RecoveryInput { digest: self.input, portable: None, books })
+            .collect();
+        Ok(RecoveryInput {
+            digest: self.input,
+            portable: None,
+            books,
+        })
     }
 
     fn into_portable_recovery(self, mode: PortableRecovery) -> Result<RecoveryInput, String> {
@@ -159,11 +182,13 @@ impl PreparedRestore {
     }
 
     pub fn portable_missing_options(self, db: &str) -> Result<LegacyRecoveryOptions, String> {
-        self.into_portable_recovery(PortableRecovery::Text)?.options(db)
+        self.into_portable_recovery(PortableRecovery::Text)?
+            .options(db)
     }
 
     pub fn portable_illustrated_options(self, db: &str) -> Result<LegacyRecoveryOptions, String> {
-        self.into_portable_recovery(PortableRecovery::Illustrated)?.options(db)
+        self.into_portable_recovery(PortableRecovery::Illustrated)?
+            .options(db)
     }
 
     pub fn confirm_missing(self, db: &str, expected: &str) -> Result<ApprovedRecovery, String> {
@@ -185,7 +210,8 @@ impl PreparedRestore {
         expected: &str,
         slots: Vec<u32>,
     ) -> Result<ApprovedRecovery, String> {
-        self.into_portable_recovery(PortableRecovery::Text)?.confirm(db, expected, Some(slots))
+        self.into_portable_recovery(PortableRecovery::Text)?
+            .confirm(db, expected, Some(slots))
     }
 
     pub fn confirm_portable_illustrated_selected(
@@ -224,7 +250,8 @@ impl RecoveryInput {
         validate_preview_id(expected)?;
         let review = if let Some(picks) = &mut slots {
             let count = self.books.len();
-            if picks.is_empty() || picks.len() > count || picks.iter().any(|&s| s as usize >= count) {
+            if picks.is_empty() || picks.len() > count || picks.iter().any(|&s| s as usize >= count)
+            {
                 return Err("restore.invalid".into());
             }
             picks.sort_unstable();
@@ -238,7 +265,12 @@ impl RecoveryInput {
         if review.preview_id != expected {
             return Err("restore.stale".into());
         }
-        Ok(ApprovedRecovery { input: self, db: db.to_owned(), review, slots })
+        Ok(ApprovedRecovery {
+            input: self,
+            db: db.to_owned(),
+            review,
+            slots,
+        })
     }
 
     fn review(&self, db: &str) -> Result<LegacyRecoveryReview, String> {
@@ -272,16 +304,21 @@ impl RecoveryInput {
             return Err("profile.damaged".into());
         }
         let illustrated = self.portable == Some(PortableRecovery::Illustrated);
-        if has_legacy || (self.portable.is_some() && table_exists(conn, "books").map_err(db_error)?) {
+        if has_legacy
+            || (self.portable.is_some() && table_exists(conn, "books").map_err(db_error)?)
+        {
             // Foreground startup owns schema upgrades. A delayed recovery
             // never creates a database or migrates one to make it eligible.
             if sqlite::schema_version(conn, false)? != sqlite::SCHEMA_VERSION {
                 return Err("profile.storage".into());
             }
             let mut legacy = (has_legacy && !illustrated)
-                .then(|| lookup(conn, None, true, labeled)).transpose()?;
-            let mut linked = self.portable
-                .map(|mode| lookup(conn, Some(mode), has_legacy, true)).transpose()?;
+                .then(|| lookup(conn, None, true, labeled))
+                .transpose()?;
+            let mut linked = self
+                .portable
+                .map(|mode| lookup(conn, Some(mode), has_legacy, true))
+                .transpose()?;
             // Both archive decoders cap input at 10,000 books and 100,000
             // chapters. The input owns the only copy of each recoverable body.
             for (book_index, book) in self.books.iter().enumerate() {
@@ -295,7 +332,8 @@ impl RecoveryInput {
                     }
                 };
                 let Some(query) = query else { continue };
-                let mut rows = query.book
+                let mut rows = query
+                    .book
                     .query(params![source, book.key, &digest[..]])
                     .map_err(db_error)?;
                 let Some(row) = rows.next().map_err(db_error)? else {
@@ -313,13 +351,17 @@ impl RecoveryInput {
                 for (index, chapter) in book.chapters.iter().enumerate() {
                     let Some(chapter) = chapter else { continue };
                     let images = if illustrated {
-                        let pages = book.images.get(&(index as u32))
-                            .filter(|pages| !pages.is_empty()).ok_or("restore.invalid")?;
+                        let pages = book
+                            .images
+                            .get(&(index as u32))
+                            .filter(|pages| !pages.is_empty())
+                            .ok_or("restore.invalid")?;
                         Some(pages.as_slice())
                     } else {
                         None
                     };
-                    let Some(ordinal) = query.chapter
+                    let Some(ordinal) = query
+                        .chapter
                         .query_row(params![id, chapter.key], |r| r.get::<_, u32>(0))
                         .optional()
                         .map_err(db_error)?
@@ -336,7 +378,12 @@ impl RecoveryInput {
                         identity.update(value.to_be_bytes());
                     }
                     if include {
-                        visit(Target { id, ordinal, text: &chapter.text, images });
+                        visit(Target {
+                            id,
+                            ordinal,
+                            text: &chapter.text,
+                            images,
+                        });
                     }
                     eligible += 1;
                 }
@@ -364,7 +411,8 @@ impl RecoveryInput {
                             chapters: eligible,
                         };
                         encoded.clear();
-                        serde_json::to_writer(&mut encoded, &choice).map_err(|_| "restore.invalid")?;
+                        serde_json::to_writer(&mut encoded, &choice)
+                            .map_err(|_| "restore.invalid")?;
                         remaining = remaining
                             .checked_sub(encoded.len() + 1)
                             .ok_or("restore.limit")?;

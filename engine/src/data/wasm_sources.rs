@@ -20,33 +20,35 @@ mod browser_tests;
 pub(super) mod catalog;
 mod cover_preview;
 pub use cover_preview::cover_cache_size;
-mod pagination;
-mod filters;
 pub mod attachments;
-pub mod illustrated;
-mod icons;
-pub mod health;
 pub mod discovery;
+mod filters;
+pub mod health;
+mod icons;
 pub mod identity;
-pub mod saved;
-pub mod repositories;
-pub mod preferences;
-mod resolution;
+pub mod illustrated;
 pub(in crate::data) mod jobs;
+mod pagination;
 pub(crate) mod parts;
+pub mod preferences;
+pub mod repositories;
+mod resolution;
+pub mod saved;
 pub mod video;
 
 pub use browser::{source_begin_webview, source_cache_webview_checked};
 pub(super) use catalog::{check_linked_origin, refresh_target_checked};
 pub use catalog::{refresh_target, source_catalog_checked, source_catalog_reviewed};
-pub use filters::{check_filter_values, source_filter_fields, source_filtered_books, source_filters};
+pub use filters::{
+    check_filter_values, source_filter_fields, source_filtered_books, source_filters,
+};
+pub use icons::{repository_icon, source_icon};
 #[cfg(feature = "cli-dev")]
 pub use {
     catalog::reader_catalog,
     filters::reader_filters,
     parts::{ChapterImagePlacement, reader_chapter},
 };
-pub use icons::{repository_icon, source_icon};
 
 const MAX_REPO_INDEX_BYTES: usize = 2 * 1024 * 1024;
 const MAX_WASM_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
@@ -489,9 +491,17 @@ fn with_source<T>(
         return Err("downloads.stale".into());
     }
     session.finish(&SourceInstaller::new(dir), &ctx)?;
-    if result.is_ok() { pagination::finish(pages, &mut ctx); }
-    health::record(dir, source_id, session.sha256(), operation,
-        result.as_ref().err().map(String::as_str), started.elapsed());
+    if result.is_ok() {
+        pagination::finish(pages, &mut ctx);
+    }
+    health::record(
+        dir,
+        source_id,
+        session.sha256(),
+        operation,
+        result.as_ref().err().map(String::as_str),
+        started.elapsed(),
+    );
     result
 }
 
@@ -572,23 +582,42 @@ pub fn legacy_match(
     if original.source_id.is_some() || original.book_url.is_some() {
         return Ok(None);
     }
-    let Some(id) = original.legacy_source_id.and_then(|s| s.parse::<i64>().ok()).filter(|id| *id > 0)
-    else { return Ok(None) };
-    let Some(book_url) = original.legacy_book_key else { return Ok(None) };
-    let Ok(url) = validate_public_https_url(&book_url) else { return Ok(None) };
-    if url.as_str() != book_url || url.path() == "/" || url.query().is_some() || url.fragment().is_some() {
+    let Some(id) = original
+        .legacy_source_id
+        .and_then(|s| s.parse::<i64>().ok())
+        .filter(|id| *id > 0)
+    else {
+        return Ok(None);
+    };
+    let Some(book_url) = original.legacy_book_key else {
+        return Ok(None);
+    };
+    let Ok(url) = validate_public_https_url(&book_url) else {
+        return Ok(None);
+    };
+    if url.as_str() != book_url
+        || url.path() == "/"
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
         return Ok(None);
     }
     let origin = url.origin().ascii_serialization();
     let mut matched = None;
     for (row, hints) in SourceInstaller::new(dir).list_extensions()? {
-        if row.nsfw || !row.enabled
+        if row.nsfw
+            || !row.enabled
             || !hints.is_some_and(|p| !p.extractor_only && p.ireader_ids.contains(&id))
-            || row.approved_origins.first().is_none_or(|o| o.trim_end_matches('/') != origin)
+            || row
+                .approved_origins
+                .first()
+                .is_none_or(|o| o.trim_end_matches('/') != origin)
         {
             continue;
         }
-        if matched.is_some() { return Ok(None); }
+        if matched.is_some() {
+            return Ok(None);
+        }
         matched = Some(WasmSourceSelection {
             source_id: row.id,
             expected_sha256: row.sha256,
@@ -596,12 +625,17 @@ pub fn legacy_match(
             expected_cover_origins: row.cover_origins,
         });
     }
-    Ok(matched.map(|selection| WasmLegacyMatch { selection, book_url }))
+    Ok(matched.map(|selection| WasmLegacyMatch {
+        selection,
+        book_url,
+    }))
 }
 
 pub fn list_source_profiles(dir: &str) -> Result<Vec<WasmSourceProfile>, String> {
-    Ok(SourceInstaller::new(dir).list_extensions()?.into_iter().map(|(row, hints)| {
-        WasmSourceProfile {
+    Ok(SourceInstaller::new(dir)
+        .list_extensions()?
+        .into_iter()
+        .map(|(row, hints)| WasmSourceProfile {
             source: map_installed(row),
             extractor: hints.as_ref().is_some_and(|p| p.extractor),
             extractor_only: hints.as_ref().is_some_and(|p| p.extractor_only),
@@ -609,10 +643,16 @@ pub fn list_source_profiles(dir: &str) -> Result<Vec<WasmSourceProfile>, String>
             content: hints.as_ref().map(|p| p.content),
             playback: hints.as_ref().map(|p| p.playback),
             discovery: hints.as_ref().map(|p| p.discovery),
-            listings: hints.and_then(|p| p.listings).map(|rows| rows.into_iter()
-                .map(|r| WasmListing { id: r.id, label: r.label }).collect()),
-        }
-    }).collect())
+            listings: hints.and_then(|p| p.listings).map(|rows| {
+                rows.into_iter()
+                    .map(|r| WasmListing {
+                        id: r.id,
+                        label: r.label,
+                    })
+                    .collect()
+            }),
+        })
+        .collect())
 }
 
 pub fn list_sources(dir: &str) -> Result<Vec<WasmInstalledSource>, String> {
@@ -645,7 +685,10 @@ pub fn inspect_variants(wasm_bytes: &[u8]) -> Result<Vec<WasmSourceInspect>, Str
         return inspect_bytes(wasm_bytes).map(|preview| vec![preview]);
     }
     let digest = sha256_hex(wasm_bytes);
-    Ok(variants.into_iter().map(|m| inspection(m, digest.clone())).collect())
+    Ok(variants
+        .into_iter()
+        .map(|m| inspection(m, digest.clone()))
+        .collect())
 }
 
 fn inspection(
@@ -766,7 +809,14 @@ pub fn install_from_bytes(
     approved_origins: Vec<String>,
     cover_origins: Vec<String>,
 ) -> Result<WasmInstalledSource, String> {
-    install_local(host(), dir, wasm_bytes, None, approved_origins, cover_origins)
+    install_local(
+        host(),
+        dir,
+        wasm_bytes,
+        None,
+        approved_origins,
+        cover_origins,
+    )
 }
 
 pub fn install_variant(
@@ -778,7 +828,14 @@ pub fn install_variant(
     cover_origins: Vec<String>,
 ) -> Result<WasmInstalledSource, String> {
     let source = host().for_source(source_id)?;
-    install_local(&source, dir, wasm_bytes, Some(digest), approved_origins, cover_origins)
+    install_local(
+        &source,
+        dir,
+        wasm_bytes,
+        Some(digest),
+        approved_origins,
+        cover_origins,
+    )
 }
 
 fn install_local(
@@ -844,14 +901,17 @@ fn rollback_pair(
 fn recovery_rows(
     plan: &[nextreader_source_host::repository::SourceRecovery],
 ) -> Vec<WasmSourceRecovery> {
-    plan.iter().map(|item| WasmSourceRecovery {
-        current: map_installed(item.current.clone()),
-        previous: item.previous.clone().map(map_installed),
-    }).collect()
+    plan.iter()
+        .map(|item| WasmSourceRecovery {
+            current: map_installed(item.current.clone()),
+            previous: item.previous.clone().map(map_installed),
+        })
+        .collect()
 }
 
 pub fn recovery_set(
-    dir: &str, selected: &WasmSourceSelection,
+    dir: &str,
+    selected: &WasmSourceSelection,
 ) -> Result<Vec<WasmSourceRecovery>, String> {
     let _guard = source_guard();
     let installer = SourceInstaller::new(dir);
@@ -860,7 +920,10 @@ pub fn recovery_set(
 }
 
 pub fn rollback_set(
-    dir: &str, selected: &WasmSourceSelection, reviewed: &[WasmSourceRecovery], consent: bool,
+    dir: &str,
+    selected: &WasmSourceSelection,
+    reviewed: &[WasmSourceRecovery],
+    consent: bool,
 ) -> Result<(), String> {
     if !consent || !(2..=32).contains(&reviewed.len()) {
         return Err("source.permission".into());
@@ -868,7 +931,9 @@ pub fn rollback_set(
     let _guard = source_write_guard();
     let installer = SourceInstaller::new(dir);
     let current = selected_install(&installer, selected)?;
-    installer.rollback_set(host(), &current.id, |actual| recovery_rows(actual) == reviewed)?;
+    installer.rollback_set(host(), &current.id, |actual| {
+        recovery_rows(actual) == reviewed
+    })?;
     for item in reviewed {
         icons::remove(dir, &item.current.id);
         source_changed(dir, &item.current.id);
@@ -922,7 +987,11 @@ pub fn source_listings(dir: &str, source_id: &str) -> Result<Vec<WasmListing>, S
         source_id,
         "source_listings",
         || true,
-        |wasm, ctx| access::foreground(dir).for_source(source_id)?.listings(wasm, ctx),
+        |wasm, ctx| {
+            access::foreground(dir)
+                .for_source(source_id)?
+                .listings(wasm, ctx)
+        },
     )?;
     Ok(listings
         .into_iter()
@@ -944,7 +1013,15 @@ pub fn source_book_list(
         source_id,
         "source_book_list",
         || true,
-        |wasm, ctx| access::foreground(dir).for_source(source_id)?.book_list(wasm, listing_id, page, Vec::new(), ctx),
+        |wasm, ctx| {
+            access::foreground(dir).for_source(source_id)?.book_list(
+                wasm,
+                listing_id,
+                page,
+                Vec::new(),
+                ctx,
+            )
+        },
     )
     .map(map_book_page)
 }
@@ -960,7 +1037,15 @@ pub fn source_search(
         source_id,
         "source_search",
         || true,
-        |wasm, ctx| access::foreground(dir).for_source(source_id)?.search(wasm, query, page, Vec::new(), ctx),
+        |wasm, ctx| {
+            access::foreground(dir).for_source(source_id)?.search(
+                wasm,
+                query,
+                page,
+                Vec::new(),
+                ctx,
+            )
+        },
     )
     .map(map_book_page)
 }
@@ -975,7 +1060,11 @@ pub fn source_book_details(
         source_id,
         "source_book_details",
         || true,
-        |wasm, ctx| access::foreground(dir).for_source(source_id)?.book_details(wasm, book_key, ctx),
+        |wasm, ctx| {
+            access::foreground(dir)
+                .for_source(source_id)?
+                .book_details(wasm, book_key, ctx)
+        },
     )
     .map(Into::into)
 }
@@ -991,7 +1080,11 @@ pub fn source_chapters(
         source_id,
         "source_chapters",
         || true,
-        |wasm, ctx| access::foreground(dir).for_source(source_id)?.chapters(wasm, book_key, page, ctx),
+        |wasm, ctx| {
+            access::foreground(dir)
+                .for_source(source_id)?
+                .chapters(wasm, book_key, page, ctx)
+        },
     )?;
     Ok(WasmChapterPage {
         chapters: result
@@ -1013,7 +1106,14 @@ pub fn source_chapter_content(
     source_id: &str,
     chapter_key: &str,
 ) -> Result<Vec<WasmChapterPageContent>, String> {
-    source_chapter_content_checked(&access::foreground(dir), dir, source_id, chapter_key, None, || true)
+    source_chapter_content_checked(
+        &access::foreground(dir),
+        dir,
+        source_id,
+        chapter_key,
+        None,
+        || true,
+    )
 }
 
 pub(super) fn source_chapter_content_checked(
@@ -1033,7 +1133,9 @@ pub(super) fn source_chapter_content_checked(
             if let Some(token) = cancellation {
                 ctx.cancelled = token;
             }
-            runtime.for_source(source_id)?.chapter_content(wasm, chapter_key, ctx)
+            runtime
+                .for_source(source_id)?
+                .chapter_content(wasm, chapter_key, ctx)
         },
     )
     .map(chapter_pages)
@@ -1100,12 +1202,17 @@ pub fn source_set_setting(
 ) -> Result<(), String> {
     let _guard = source_write_guard();
     let installer = SourceInstaller::new(dir);
-    if key.is_empty() || key.len() > 128 || value.len() > 4096
-        || nextreader_source_host::preferences::reserved(&key) {
+    if key.is_empty()
+        || key.len() > 128
+        || value.len() > 4096
+        || nextreader_source_host::preferences::reserved(&key)
+    {
         return Err("source.preference.invalid".into());
     }
     let mut map = preferences::legacy(&installer, source_id)?;
-    if map.len() >= 128 && !map.contains_key(&key) { return Err("source.limit".into()); }
+    if map.len() >= 128 && !map.contains_key(&key) {
+        return Err("source.limit".into());
+    }
     map.insert(key, value);
     installer.save_settings(source_id, &map)?;
     access::revoke(dir, Some(source_id));

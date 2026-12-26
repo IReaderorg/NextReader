@@ -142,7 +142,9 @@ pub fn reader_chapter(
     }
     let mut images = Vec::with_capacity(references.len());
     for image in references {
-        policy.validate_cached_response(&image.url, "").map_err(|_| "source.permission")?;
+        policy
+            .validate_cached_response(&image.url, "")
+            .map_err(|_| "source.permission")?;
         images.push(ChapterImagePlacement {
             sequence: image.sequence,
             text_offset: image.text_offset,

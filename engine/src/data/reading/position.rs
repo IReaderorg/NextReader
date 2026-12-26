@@ -21,37 +21,34 @@ pub(super) fn current(conn: &Connection, id: u32) -> Result<ReaderPosition, Stri
          WHERE b.id=? AND length(b.digest)=32",
         )
         .map_err(storage)?
-        .query_row(
-            [id],
-            |row| {
-                let digest = row.get_ref(0)?.as_blob()?;
-                let link_revision: u32 = row.get(1)?;
-                let chapter_count = row.get(2)?;
-                let chapter: u32 = row.get(3)?;
-                let progress: f64 = row.get(4)?;
-                let last_read: f64 = row.get(5)?;
-                let visited_at: f64 = row.get(6)?;
-                let was_read: bool = row.get(7)?;
-                let stamp = Sha256::new()
-                    .chain_update(b"nextreader/position/v1\0")
-                    .chain_update(id.to_be_bytes())
-                    .chain_update(digest)
-                    .chain_update(link_revision.to_be_bytes())
-                    .chain_update(chapter.to_be_bytes())
-                    .chain_update(progress.to_be_bytes())
-                    .chain_update(last_read.to_be_bytes())
-                    .chain_update(visited_at.to_be_bytes())
-                    .chain_update([u8::from(was_read)])
-                    .finalize();
-                Ok(ReaderPosition {
-                    chapter,
-                    chapter_count,
-                    progress,
-                    last_read,
-                    revision: hex_digest(&stamp),
-                })
-            },
-        )
+        .query_row([id], |row| {
+            let digest = row.get_ref(0)?.as_blob()?;
+            let link_revision: u32 = row.get(1)?;
+            let chapter_count = row.get(2)?;
+            let chapter: u32 = row.get(3)?;
+            let progress: f64 = row.get(4)?;
+            let last_read: f64 = row.get(5)?;
+            let visited_at: f64 = row.get(6)?;
+            let was_read: bool = row.get(7)?;
+            let stamp = Sha256::new()
+                .chain_update(b"nextreader/position/v1\0")
+                .chain_update(id.to_be_bytes())
+                .chain_update(digest)
+                .chain_update(link_revision.to_be_bytes())
+                .chain_update(chapter.to_be_bytes())
+                .chain_update(progress.to_be_bytes())
+                .chain_update(last_read.to_be_bytes())
+                .chain_update(visited_at.to_be_bytes())
+                .chain_update([u8::from(was_read)])
+                .finalize();
+            Ok(ReaderPosition {
+                chapter,
+                chapter_count,
+                progress,
+                last_read,
+                revision: hex_digest(&stamp),
+            })
+        })
         .optional()
         .map_err(storage)?
         .ok_or(MISSING)?;

@@ -1,13 +1,18 @@
 //! A network lookup is a separate, reviewed operation. Discovery, ordinary
 //! previews, playback and downloads can consume a result but cannot initiate it.
-use super::{DENIED, EXPIRED, INVALID, LIMIT, STALE, Grant, WasmSourceSelection, resolve, sha256_hex};
 use super::super::{health, jobs};
+use super::{
+    DENIED, EXPIRED, Grant, INVALID, LIMIT, STALE, WasmSourceSelection, resolve, sha256_hex,
+};
 use crate::domain::video::{VideoCatalog, VideoEpisode, VideoQualityPage, VideoResolutionReview};
-use nextreader_source_host::content::{Request, Work};
 use nextreader_source_host::content::Response;
+use nextreader_source_host::content::{Request, Work};
 use std::{
     collections::VecDeque,
-    sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -33,32 +38,56 @@ fn cached_bytes(key: &str) -> Result<Option<Arc<[u8]>>, String> {
     let bytes = {
         let mut pages = PAGES.lock().map_err(|_| STALE)?;
         pages.retain(|entry| entry.when.elapsed() < TTL);
-        pages.iter().find(|entry| entry.key == key).map(|p| Arc::clone(&p.bytes))
+        pages
+            .iter()
+            .find(|entry| entry.key == key)
+            .map(|p| Arc::clone(&p.bytes))
     };
     Ok(bytes)
 }
 
 fn cached(key: &str) -> Result<Option<Response>, String> {
-    cached_bytes(key)?.map(|b| serde_json::from_slice(&b).map_err(|_| INVALID.to_owned())).transpose()
+    cached_bytes(key)?
+        .map(|b| serde_json::from_slice(&b).map_err(|_| INVALID.to_owned()))
+        .transpose()
 }
 
-fn remember(binding: &str, key: String, result: &Response, cancelled: &AtomicBool) -> Result<(), String> {
+fn remember(
+    binding: &str,
+    key: String,
+    result: &Response,
+    cancelled: &AtomicBool,
+) -> Result<(), String> {
     let bytes: Arc<[u8]> = serde_json::to_vec(result).map_err(|_| INVALID)?.into();
     remember_bytes(binding, key, bytes, cancelled)
 }
 
-fn remember_bytes(binding: &str, key: String, bytes: Arc<[u8]>, cancelled: &AtomicBool) -> Result<(), String> {
-    if bytes.len() > MAX_BYTES { return Err(LIMIT.into()); }
+fn remember_bytes(
+    binding: &str,
+    key: String,
+    bytes: Arc<[u8]>,
+    cancelled: &AtomicBool,
+) -> Result<(), String> {
+    if bytes.len() > MAX_BYTES {
+        return Err(LIMIT.into());
+    }
     let mut pages = PAGES.lock().map_err(|_| STALE)?;
     // Revocation signals the job before clearing this cache. Test the
     // signal inside the same lock so a late response cannot refill it.
-    if cancelled.load(Ordering::Acquire) { return Err("source.cancelled".into()); }
+    if cancelled.load(Ordering::Acquire) {
+        return Err("source.cancelled".into());
+    }
     pages.retain(|entry| entry.when.elapsed() < TTL && entry.key != key);
     let mut bytes_used = bytes.len() + pages.iter().map(|p| p.bytes.len()).sum::<usize>();
     while pages.len() >= 24 || bytes_used > MAX_BYTES {
         bytes_used -= pages.pop_front().ok_or(LIMIT)?.bytes.len();
     }
-    pages.push_back(Cached { binding: binding.into(), key, when: Instant::now(), bytes });
+    pages.push_back(Cached {
+        binding: binding.into(),
+        key,
+        when: Instant::now(),
+        bytes,
+    });
     Ok(())
 }
 
@@ -99,60 +128,103 @@ pub(super) struct CatalogPages {
 const CATALOG_BYTES: usize = MAX_BYTES / 2;
 
 fn index_pages(
-    grant: &Grant, wasm: &[u8], work: &Work, started: Instant, cancelled: &Arc<AtomicBool>,
+    grant: &Grant,
+    wasm: &[u8],
+    work: &Work,
+    started: Instant,
+    cancelled: &Arc<AtomicBool>,
 ) -> Result<(Vec<Response>, Arc<[u8]>), String> {
     let mut pages = Vec::new();
     let mut body = vec![b'['];
-    let mut request = Request { work_key: work.key.clone(), ..Default::default() };
+    let mut request = Request {
+        work_key: work.key.clone(),
+        ..Default::default()
+    };
     let audio = matches!(work.kind.as_str(), "audiobook" | "podcast");
     let mut seen = std::collections::HashSet::new();
     for _ in 0..4 {
-        if cancelled.load(Ordering::Acquire) { return Err("source.cancelled".into()); }
+        if cancelled.load(Ordering::Acquire) {
+            return Err("source.cancelled".into());
+        }
         // Each anonymous invocation is capped at twelve seconds. Keep room
         // for its whole deadline inside the twenty-four second operation.
         if started.elapsed() > Duration::from_secs(12) {
             return Err("source.timeout".into());
         }
         let page = grant.playback_index_page(wasm, &request, Arc::clone(cancelled))?;
-        if page.work.key != work.key || page.work.kind != work.kind
-            || page.work.title != work.title || page.work.language != work.language
+        if page.work.key != work.key
+            || page.work.kind != work.kind
+            || page.work.title != work.title
+            || page.work.language != work.language
         {
             return Err(STALE.into());
         }
-        if audio && page.work.parts.iter().flat_map(|p| &p.segments).any(|s| s.kind == "video") {
+        if audio
+            && page
+                .work
+                .parts
+                .iter()
+                .flat_map(|p| &p.segments)
+                .any(|s| s.kind == "video")
+        {
             return Err(INVALID.into());
         }
-        if !pages.is_empty() { body.push(b','); }
+        if !pages.is_empty() {
+            body.push(b',');
+        }
         serde_json::to_writer(&mut body, &page).map_err(|_| INVALID)?;
-        if body.len() >= CATALOG_BYTES { return Err(LIMIT.into()); }
+        if body.len() >= CATALOG_BYTES {
+            return Err(LIMIT.into());
+        }
         request.cursor.clone_from(&page.next_cursor);
         pages.push(page);
         let Some(cursor) = &request.cursor else {
             body.push(b']');
             return Ok((pages, body.into()));
         };
-        if !seen.insert(cursor.clone()) { return Err(INVALID.into()); }
+        if !seen.insert(cursor.clone()) {
+            return Err(INVALID.into());
+        }
     }
     Err(LIMIT.into())
 }
 
 impl Lookup {
     pub(super) fn catalog_pages(
-        &mut self, grant: &Grant, wasm: &[u8], work: &Work,
+        &mut self,
+        grant: &Grant,
+        wasm: &[u8],
+        work: &Work,
     ) -> Result<Option<CatalogPages>, String> {
-        let scope = digest(&("playback-index/v1", &work.key, &work.kind, &work.title, &work.language))?;
+        let scope = digest(&(
+            "playback-index/v1",
+            &work.key,
+            &work.kind,
+            &work.title,
+            &work.language,
+        ))?;
         let key = authority(grant, grant, &scope)?;
         let (pages, body) = match self {
             Self::CatalogPlan(review) => {
-                *review = Some((VideoResolutionReview {
-                    source_id: grant.source_id.clone(),
-                    origins: grant.policy.approved_origins.clone(),
-                    token: key,
-                }, matches!(work.kind.as_str(), "audiobook" | "podcast")));
+                *review = Some((
+                    VideoResolutionReview {
+                        source_id: grant.source_id.clone(),
+                        origins: grant.policy.approved_origins.clone(),
+                        token: key,
+                    },
+                    matches!(work.kind.as_str(), "audiobook" | "podcast"),
+                ));
                 return Ok(None);
             }
-            Self::CatalogFetch { token, started, cancelled, pending } => {
-                if token.as_str() != key { return Err(STALE.into()); }
+            Self::CatalogFetch {
+                token,
+                started,
+                cancelled,
+                pending,
+            } => {
+                if token.as_str() != key {
+                    return Err(STALE.into());
+                }
                 let (pages, body) = index_pages(grant, wasm, work, *started, cancelled)?;
                 *pending = Some(Arc::clone(&body));
                 (pages, body)
@@ -172,7 +244,11 @@ impl Lookup {
 
     /// Returns true if this call is only collecting the user's review.
     pub(super) fn inspect(
-        &mut self, owner: &Grant, provider: &Grant, choice: &str, network: bool,
+        &mut self,
+        owner: &Grant,
+        provider: &Grant,
+        choice: &str,
+        network: bool,
     ) -> Result<bool, String> {
         if let Self::Review(result) = self {
             if network {
@@ -193,54 +269,104 @@ impl Lookup {
     }
 
     pub(super) fn load(
-        &self, owner: &Grant, provider: &Grant, choice: &str, index: u32, cursor: Option<&str>,
+        &self,
+        owner: &Grant,
+        provider: &Grant,
+        choice: &str,
+        index: u32,
+        cursor: Option<&str>,
         load: impl FnOnce(Arc<AtomicBool>) -> Result<Response, String>,
     ) -> Result<Response, String> {
         let token = authority(owner, provider, choice)?;
         let key = digest(&(&token, index, cursor))?;
         let refresh = matches!(self, Self::Approved { page, .. } if index == *page);
-        if !refresh && let Some(result) = cached(&key)? { return Ok(result); }
-        let Self::Approved { token: approved, page, started, cancelled } = self else {
+        if !refresh && let Some(result) = cached(&key)? {
+            return Ok(result);
+        }
+        let Self::Approved {
+            token: approved,
+            page,
+            started,
+            cancelled,
+        } = self
+        else {
             return Err(EXPIRED.into());
         };
-        if *approved != token || index > *page { return Err(DENIED.into()); }
-        if started.elapsed() > Duration::from_secs(12) { return Err("source.timeout".into()); }
-        if cancelled.load(Ordering::Acquire) { return Err("source.cancelled".into()); }
+        if *approved != token || index > *page {
+            return Err(DENIED.into());
+        }
+        if started.elapsed() > Duration::from_secs(12) {
+            return Err("source.timeout".into());
+        }
+        if cancelled.load(Ordering::Acquire) {
+            return Err("source.cancelled".into());
+        }
         jobs::using_extractor(cancelled, &provider.source_id)?;
         owner.current()?;
         provider.current()?;
         let result = load(Arc::clone(cancelled))?;
         owner.current()?;
         provider.current()?;
-        if cancelled.load(Ordering::Acquire) { return Err("source.cancelled".into()); }
-        remember(&sha256_hex(owner.profile.as_bytes()), key, &result, cancelled)?;
+        if cancelled.load(Ordering::Acquire) {
+            return Err("source.cancelled".into());
+        }
+        remember(
+            &sha256_hex(owner.profile.as_bytes()),
+            key,
+            &result,
+            cancelled,
+        )?;
         Ok(result)
     }
 }
 
 fn authority(owner: &Grant, provider: &Grant, choice: &str) -> Result<String, String> {
-    digest(&("resolve/v1", &owner.profile, &owner.source_id, &owner.revision, choice,
-        &provider.source_id, &provider.revision, &provider.policy.approved_origins))
+    digest(&(
+        "resolve/v1",
+        &owner.profile,
+        &owner.source_id,
+        &owner.revision,
+        choice,
+        &provider.source_id,
+        &provider.revision,
+        &provider.policy.approved_origins,
+    ))
 }
 
 pub fn catalog(
-    dir: &str, selection: &WasmSourceSelection, book: &str,
+    dir: &str,
+    selection: &WasmSourceSelection,
+    book: &str,
 ) -> Result<VideoCatalog, String> {
     let mut lookup = Lookup::CatalogPlan(None);
     let (episodes, _) = resolve(dir, selection, book, None, None, &mut lookup)?;
-    let Lookup::CatalogPlan(plan) = lookup else { return Err(STALE.into()) };
+    let Lookup::CatalogPlan(plan) = lookup else {
+        return Err(STALE.into());
+    };
     let (review, audio_only) = match plan {
         Some((review, audio)) => (Some(review), audio),
-        None => (None, !episodes.is_empty() && episodes.iter().all(|e| {
-            !e.choices.is_empty() && e.choices.iter().all(|t| t.audio_only)
-        })),
+        None => (
+            None,
+            !episodes.is_empty()
+                && episodes
+                    .iter()
+                    .all(|e| !e.choices.is_empty() && e.choices.iter().all(|t| t.audio_only)),
+        ),
     };
-    Ok(VideoCatalog { episodes, review, audio_only })
+    Ok(VideoCatalog {
+        episodes,
+        review,
+        audio_only,
+    })
 }
 
 pub fn fetch_catalog(
-    dir: &str, selection: &WasmSourceSelection, book: &str, token: &str,
-    operation: &str, consent: bool,
+    dir: &str,
+    selection: &WasmSourceSelection,
+    book: &str,
+    token: &str,
+    operation: &str,
+    consent: bool,
 ) -> Result<Vec<VideoEpisode>, String> {
     if !consent || token.len() != 64 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(DENIED.into());
@@ -248,14 +374,25 @@ pub fn fetch_catalog(
     let job = jobs::Job::start(dir, selection, operation)?;
     let started = Instant::now();
     let mut lookup = Lookup::CatalogFetch {
-        token: token.to_owned(), started, cancelled: Arc::clone(&job.0), pending: None,
+        token: token.to_owned(),
+        started,
+        cancelled: Arc::clone(&job.0),
+        pending: None,
     };
     let (episodes, _) = resolve(dir, selection, book, None, None, &mut lookup)?;
-    let Lookup::CatalogFetch { pending: Some(body), .. } = lookup else {
+    let Lookup::CatalogFetch {
+        pending: Some(body),
+        ..
+    } = lookup
+    else {
         return Err(STALE.into());
     };
-    if episodes.is_empty() { return Err(super::UNSUPPORTED.into()); }
-    if started.elapsed() > Duration::from_secs(24) { return Err("source.timeout".into()); }
+    if episodes.is_empty() {
+        return Err(super::UNSUPPORTED.into());
+    }
+    if started.elapsed() > Duration::from_secs(24) {
+        return Err("source.timeout".into());
+    }
     job.current()?;
     remember_bytes(&sha256_hex(dir.as_bytes()), token.to_owned(), body, &job.0)?;
     job.current()?;
@@ -263,39 +400,72 @@ pub fn fetch_catalog(
 }
 
 pub fn review(
-    dir: &str, selection: &WasmSourceSelection, book: &str, id: &str,
+    dir: &str,
+    selection: &WasmSourceSelection,
+    book: &str,
+    id: &str,
 ) -> Result<Option<VideoResolutionReview>, String> {
-    if id.len() != 64 || !id.bytes().all(|b| b.is_ascii_hexdigit()) { return Err(INVALID.into()); }
+    if id.len() != 64 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(INVALID.into());
+    }
     let mut lookup = Lookup::Review(None);
     resolve(dir, selection, book, Some(id), None, &mut lookup)?;
-    let Lookup::Review(review) = lookup else { return Err(STALE.into()) };
+    let Lookup::Review(review) = lookup else {
+        return Err(STALE.into());
+    };
     Ok(review)
 }
 
 pub fn fetch(
-    dir: &str, selection: &WasmSourceSelection, book: &str, id: &str, page: u32,
-    token: &str, operation: &str, consent: bool,
+    dir: &str,
+    selection: &WasmSourceSelection,
+    book: &str,
+    id: &str,
+    page: u32,
+    token: &str,
+    operation: &str,
+    consent: bool,
 ) -> Result<VideoQualityPage, String> {
-    if !consent || token.len() != 64 { return Err(DENIED.into()); }
+    if !consent || token.len() != 64 {
+        return Err(DENIED.into());
+    }
     if !matches!(id.len(), 64 | 128) || !id.bytes().all(|b| b.is_ascii_hexdigit()) || page >= 8 {
         return Err(INVALID.into());
     }
     let job = jobs::Job::start(dir, selection, operation)?;
     let started = Instant::now();
     let mut lookup = Lookup::Approved {
-        token: token.to_owned(), page, started, cancelled: Arc::clone(&job.0),
+        token: token.to_owned(),
+        page,
+        started,
+        cancelled: Arc::clone(&job.0),
     };
     let mut result = VideoQualityPage::default();
-    let output = resolve(dir, selection, book, Some(id), Some((page, &mut result)), &mut lookup)
-        .and_then(|(_, asset)| {
-            job.current()?;
-            if result.choices.is_empty() {
-                result.choices.push(asset.filter(|_| page == 0).ok_or(STALE)?.quality);
-            }
-            Ok(result)
-        });
-    health::record(dir, &selection.source_id, &selection.expected_sha256, "source_playback",
-        output.as_ref().err().map(String::as_str), started.elapsed());
+    let output = resolve(
+        dir,
+        selection,
+        book,
+        Some(id),
+        Some((page, &mut result)),
+        &mut lookup,
+    )
+    .and_then(|(_, asset)| {
+        job.current()?;
+        if result.choices.is_empty() {
+            result
+                .choices
+                .push(asset.filter(|_| page == 0).ok_or(STALE)?.quality);
+        }
+        Ok(result)
+    });
+    health::record(
+        dir,
+        &selection.source_id,
+        &selection.expected_sha256,
+        "source_playback",
+        output.as_ref().err().map(String::as_str),
+        started.elapsed(),
+    );
     output
 }
 

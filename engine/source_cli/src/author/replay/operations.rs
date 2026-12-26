@@ -38,32 +38,57 @@ impl Command {
     pub(super) fn parse(value: &Value) -> Result<Self> {
         let version = value["version"].as_u64();
         match value["op"].as_str().ok_or(BAD)? {
-            "reader_catalog" if version == Some(1) && fields(value, &["op", "version", "book_key"]) => {
-                Ok(Self::ReaderCatalog(value["book_key"].as_str().ok_or(BAD)?.to_owned()))
+            "reader_catalog"
+                if version == Some(1) && fields(value, &["op", "version", "book_key"]) =>
+            {
+                Ok(Self::ReaderCatalog(
+                    value["book_key"].as_str().ok_or(BAD)?.to_owned(),
+                ))
             }
-            "reader_filters" if version == Some(1) && fields(value, &["op", "version", "selected"]) => {
-                let selected = value.get("selected")
+            "reader_filters"
+                if version == Some(1) && fields(value, &["op", "version", "selected"]) =>
+            {
+                let selected = value
+                    .get("selected")
                     .map(|v| serde_json::from_value(v.clone()).map_err(|_| BAD))
                     .transpose()?;
                 Ok(Self::ReaderFilters(selected))
             }
-            "reader_chapter" if version == Some(1) && fields(value, &["op", "version", "chapter_key"]) => {
-                let key = value["chapter_key"].as_str()
-                    .filter(|s| !s.trim().is_empty() && s.len() <= 4096).ok_or(BAD)?;
+            "reader_chapter"
+                if version == Some(1) && fields(value, &["op", "version", "chapter_key"]) =>
+            {
+                let key = value["chapter_key"]
+                    .as_str()
+                    .filter(|s| !s.trim().is_empty() && s.len() <= 4096)
+                    .ok_or(BAD)?;
                 Ok(Self::ReaderChapter(key.to_owned()))
             }
             "resolve" if value.get("role").is_some() => {
-                if version != Some(1) || value["role"] != "playback_index"
+                if version != Some(1)
+                    || value["role"] != "playback_index"
                     || !fields(value, &["op", "version", "role", "work_key", "cursor"])
                 {
-                    return Err("use resolve v1 with role playback_index, work_key and optional cursor only");
+                    return Err(
+                        "use resolve v1 with role playback_index, work_key and optional cursor only",
+                    );
                 }
                 let request = serde_json::from_value(value.clone()).map_err(|_| BAD)?;
                 Ok(Self::Resolve(Resolution::PlaybackIndex(request)))
             }
-            "content" | "resolve" if version == Some(1) && fields(value, &[
-                "op", "version", "work_key", "cursor", "part_key", "asset_key",
-            ]) => {
+            "content" | "resolve"
+                if version == Some(1)
+                    && fields(
+                        value,
+                        &[
+                            "op",
+                            "version",
+                            "work_key",
+                            "cursor",
+                            "part_key",
+                            "asset_key",
+                        ],
+                    ) =>
+            {
                 let request = serde_json::from_value(value.clone()).map_err(|_| BAD)?;
                 Ok(if value["op"] == "resolve" {
                     Self::Resolve(Resolution::Automatic(request))
@@ -71,35 +96,56 @@ impl Command {
                     Self::Content(request)
                 })
             }
-            "media" if version == Some(1)
-                && fields(value, &["op", "version", "work_key", "media_kind"])
-                && value["work_key"].is_string() && value["media_kind"].is_string() => {
+            "media"
+                if version == Some(1)
+                    && fields(value, &["op", "version", "work_key", "media_kind"])
+                    && value["work_key"].is_string()
+                    && value["media_kind"].is_string() =>
+            {
                 Ok(Self::Media(value.clone()))
             }
-            "page" if version == Some(1)
-                && fields(value, &["op", "version", "url", "html", "action", "book_key"])
-                && ["url", "html", "book_key"].iter().all(|key| value[*key].is_string())
-                && matches!(value["action"].as_str(), Some("book_details" | "chapters")) => {
+            "page"
+                if version == Some(1)
+                    && fields(
+                        value,
+                        &["op", "version", "url", "html", "action", "book_key"],
+                    )
+                    && ["url", "html", "book_key"]
+                        .iter()
+                        .all(|key| value[*key].is_string())
+                    && matches!(value["action"].as_str(), Some("book_details" | "chapters")) =>
+            {
                 Ok(Self::Page(value.clone()))
             }
             "discovery" if version == Some(1) => match value["operation"].as_str() {
-                Some("schema") if fields(value, &["op", "version", "operation"]) => Ok(Self::Discovery(None)),
+                Some("schema") if fields(value, &["op", "version", "operation"]) => {
+                    Ok(Self::Discovery(None))
+                }
                 Some("query") if fields(value, &["op", "version", "operation", "query"]) => {
                     let query = serde_json::from_value(value["query"].clone()).map_err(|_| BAD)?;
                     Ok(Self::Discovery(Some(query)))
                 }
                 _ => Err(BAD),
             },
-            "accounts" if version == Some(1) && fields(value, &["op", "version"]) => Ok(Self::Accounts),
-            "preferences" if version == Some(1) && fields(value, &["op", "version"]) => Ok(Self::Preferences),
-            "updates" if version == Some(1) && fields(value, &["op", "version", "book_key", "cursor", "limit"]) => {
+            "accounts" if version == Some(1) && fields(value, &["op", "version"]) => {
+                Ok(Self::Accounts)
+            }
+            "preferences" if version == Some(1) && fields(value, &["op", "version"]) => {
+                Ok(Self::Preferences)
+            }
+            "updates"
+                if version == Some(1)
+                    && fields(value, &["op", "version", "book_key", "cursor", "limit"]) =>
+            {
                 let request = serde_json::from_value(json!({
                     "book_key":value["book_key"],"cursor":value["cursor"],"limit":value["limit"],
-                })).map_err(|_| BAD)?;
+                }))
+                .map_err(|_| BAD)?;
                 Ok(Self::Updates(request))
             }
             _ => {
-                let request: SourceRequest = serde_json::from_value(value.clone()).map_err(|_| BAD)?;
+                let request: SourceRequest =
+                    serde_json::from_value(value.clone()).map_err(|_| BAD)?;
                 if !matches_value(value, &json!(request)) {
                     return Err(BAD);
                 }
@@ -158,20 +204,29 @@ impl Command {
             Self::ReaderFilters(selected) => {
                 // Filter metadata is always inspected without a user session.
                 let mut isolated = SourceContext::new(NetworkPolicy::strict(Vec::new()));
-                let definitions = host.filters(wasm, &mut isolated).map_err(|_| "source.invalid")?;
-                let (filters, selected) = wasm_sources::reader_filters(definitions, selected.clone())?;
+                let definitions = host
+                    .filters(wasm, &mut isolated)
+                    .map_err(|_| "source.invalid")?;
+                let (filters, selected) =
+                    wasm_sources::reader_filters(definitions, selected.clone())?;
                 json!({"kind":"reader_filters", "version":1, "filters":filters, "selected":selected})
             }
             Self::ReaderChapter(key) => {
-                let request = SourceRequest::ChapterContent { chapter_key: key.clone() };
-                let SourceResponse::ChapterContent { pages } = host.execute_prepared(compiled, &request, ctx)? else {
+                let request = SourceRequest::ChapterContent {
+                    chapter_key: key.clone(),
+                };
+                let SourceResponse::ChapterContent { pages } =
+                    host.execute_prepared(compiled, &request, ctx)?
+                else {
                     return Err("source.invalid_response".into());
                 };
                 let (text, images) = wasm_sources::reader_chapter(pages, &ctx.policy)?;
                 json!({"kind":"reader_chapter", "version":1, "text":text, "images":images})
             }
             Self::Content(request) => json!(host.content(wasm, request, ctx)?),
-            Self::Resolve(Resolution::Automatic(request)) => json!(host.resolve_content(wasm, request, ctx)?),
+            Self::Resolve(Resolution::Automatic(request)) => {
+                json!(host.resolve_content(wasm, request, ctx)?)
+            }
             Self::Resolve(Resolution::PlaybackIndex(request)) => {
                 json!(host.resolve_playback_index(wasm, request, ctx)?)
             }
@@ -211,7 +266,8 @@ impl Command {
                 };
                 if let Some(query) = query {
                     let request = discovery::Request::query(schema, query.clone(), &ctx.policy)?;
-                    let discovery::Response::Page(page) = host.discovery(wasm, &request, ctx)? else {
+                    let discovery::Response::Page(page) = host.discovery(wasm, &request, ctx)?
+                    else {
                         return Err("source.invalid_response".into());
                     };
                     json!({"kind":"discovery","version":discovery::VERSION,"page":page})
@@ -238,8 +294,10 @@ fn reader_catalog(
     // wall-clock budget. The engine owns pagination and deduplication.
     let catalog = wasm_sources::reader_catalog(key, |request| {
         *remaining = remaining.checked_sub(1).ok_or(CATALOG_BUDGET)?;
-        ctx.limits.deadline = budget.checked_sub(started.elapsed())
-            .filter(|time| !time.is_zero()).ok_or("source.timeout")?;
+        ctx.limits.deadline = budget
+            .checked_sub(started.elapsed())
+            .filter(|time| !time.is_zero())
+            .ok_or("source.timeout")?;
         if matches!(request, SourceRequest::Chapters { .. }) {
             pages += 1;
         }

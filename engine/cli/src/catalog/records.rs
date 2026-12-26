@@ -35,8 +35,7 @@ pub(crate) struct UpdatesPage {
 impl UpdatesPage {
     fn query(self, ctx: &Context) -> CliResult<ActivityQuery> {
         // JSON would encode non-finite bounds as null, dropping the filter.
-        if self.since.is_some_and(|t| !t.is_finite())
-            || self.until.is_some_and(|t| !t.is_finite())
+        if self.since.is_some_and(|t| !t.is_finite()) || self.until.is_some_and(|t| !t.is_finite())
         {
             return Err(invalid());
         }
@@ -70,7 +69,11 @@ pub(crate) enum UpdatesCommand {
         page: UpdatesPage,
         /// Repeat BOOK:CHAPTER (1-based) with --dry-run. Pass each returned
         /// BOOK:CHAPTER:REVISION with --yes and the same page filters.
-        #[arg(long = "entry", required = true, value_name = "BOOK:CHAPTER[:REVISION]")]
+        #[arg(
+            long = "entry",
+            required = true,
+            value_name = "BOOK:CHAPTER[:REVISION]"
+        )]
         entries: Vec<String>,
     },
     /// Clear the Updates feed while keeping books, chapters and Date Fetched. Requires --yes.

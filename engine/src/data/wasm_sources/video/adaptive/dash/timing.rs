@@ -1,8 +1,12 @@
-use super::{INVALID, LIMIT, MAX_SEGMENTS, Node, Presentation, UNSUPPORTED, attribute, children, one};
+use super::{
+    INVALID, LIMIT, MAX_SEGMENTS, Node, Presentation, UNSUPPORTED, attribute, children, one,
+};
 
 pub(super) fn duration(raw: &str) -> Result<u64, String> {
     let mut rest = raw.strip_prefix("PT").ok_or(UNSUPPORTED)?;
-    if rest.is_empty() || rest.len() > 64 { return Err(INVALID.into()); }
+    if rest.is_empty() || rest.len() > 64 {
+        return Err(INVALID.into());
+    }
     let mut seconds = 0.0;
     for (unit, multiplier) in [('H', 3600.0), ('M', 60.0), ('S', 1.0)] {
         if let Some((number, tail)) = rest.split_once(unit) {
@@ -50,18 +54,30 @@ struct Times {
 
 impl Times {
     fn push(&mut self, time: u64, duration: u64, i: u64) -> Result<(), String> {
-        if self.stamps.len() >= MAX_SEGMENTS || time < self.offset { return Err(LIMIT.into()); }
+        if self.stamps.len() >= MAX_SEGMENTS || time < self.offset {
+            return Err(LIMIT.into());
+        }
         let relative = time - self.offset;
         let start = scale(relative, 1000, self.scale)?;
-        let end = scale(relative.checked_add(duration).ok_or(LIMIT)?, 1000, self.scale)?;
-        if end > 9_007_199_254_740_991 || !(1..=3_600_000).contains(&(end - start))
-            || self.stamps.last().is_some_and(|p| p.start + p.length > start)
+        let end = scale(
+            relative.checked_add(duration).ok_or(LIMIT)?,
+            1000,
+            self.scale,
+        )?;
+        if end > 9_007_199_254_740_991
+            || !(1..=3_600_000).contains(&(end - start))
+            || self
+                .stamps
+                .last()
+                .is_some_and(|p| p.start + p.length > start)
         {
             return Err(INVALID.into());
         }
         self.stamps.push(Stamp {
             number: self.first.checked_add(i).ok_or(LIMIT)?,
-            time, start, length: end - start,
+            time,
+            start,
+            length: end - start,
         });
         Ok(())
     }
@@ -78,10 +94,17 @@ pub(super) fn timeline(
         first: integer(attribute(nodes, "startNumber").unwrap_or("1"))?,
         stamps: Vec::new(),
     };
-    if !(1..=1_000_000_000).contains(&times.scale) { return Err(LIMIT.into()); }
+    if !(1..=1_000_000_000).contains(&times.scale) {
+        return Err(LIMIT.into());
+    }
     let offset_ms = scale(times.offset, 1000, times.scale)?;
-    if offset_ms > 9_007_199_254_740_991 { return Err(LIMIT.into()); }
-    let end = period.duration_ms.map(|n| scale(n, times.scale, 1000)).transpose()?;
+    if offset_ms > 9_007_199_254_740_991 {
+        return Err(LIMIT.into());
+    }
+    let end = period
+        .duration_ms
+        .map(|n| scale(n, times.scale, 1000))
+        .transpose()?;
     let window = scale(period.window_ms, times.scale, 1000)?;
     let mut timeline = None;
     for node in nodes.iter().rev() {
@@ -99,7 +122,9 @@ pub(super) fn timeline(
                 time = integer(start)?;
             }
             let d = integer(span.attribute("d").ok_or(INVALID)?)?;
-            if d == 0 { return Err(INVALID.into()); }
+            if d == 0 {
+                return Err(INVALID.into());
+            }
             let repeat = span.attribute("r").unwrap_or("0");
             let count = if repeat == "-1" {
                 if let Some(next) = spans.peek() {
@@ -108,20 +133,35 @@ pub(super) fn timeline(
                 } else if let Some(count) = explicit {
                     (count as u64).checked_sub(index).ok_or(INVALID)?
                 } else {
-                    let stop = times.offset.checked_add(end.ok_or(UNSUPPORTED)?).ok_or(LIMIT)?;
+                    let stop = times
+                        .offset
+                        .checked_add(end.ok_or(UNSUPPORTED)?)
+                        .ok_or(LIMIT)?;
                     let ticks = stop.checked_sub(time).ok_or(INVALID)?;
-                    if period.live { ticks / d } else { ticks.div_ceil(d) }
+                    if period.live {
+                        ticks / d
+                    } else {
+                        ticks.div_ceil(d)
+                    }
                 }
             } else {
                 integer(repeat)?.checked_add(1).ok_or(LIMIT)?
             };
-            if count == 0 { return Err(INVALID.into()); }
+            if count == 0 {
+                return Err(INVALID.into());
+            }
             // A live repeat may start years ago. Compute only its active tail.
             let skip = if period.live && explicit.is_none() && repeat == "-1" {
                 count.saturating_sub(window.div_ceil(d))
-            } else { 0 };
-            if count - skip > MAX_SEGMENTS as u64 { return Err(LIMIT.into()); }
-            time = time.checked_add(skip.checked_mul(d).ok_or(LIMIT)?).ok_or(LIMIT)?;
+            } else {
+                0
+            };
+            if count - skip > MAX_SEGMENTS as u64 {
+                return Err(LIMIT.into());
+            }
+            time = time
+                .checked_add(skip.checked_mul(d).ok_or(LIMIT)?)
+                .ok_or(LIMIT)?;
             index = index.checked_add(skip).ok_or(LIMIT)?;
             for _ in skip..count {
                 times.push(time, d, index)?;
@@ -131,7 +171,9 @@ pub(super) fn timeline(
         }
     } else {
         let duration = integer(attribute(nodes, "duration").ok_or(UNSUPPORTED)?)?;
-        if duration == 0 { return Err(INVALID.into()); }
+        if duration == 0 {
+            return Err(INVALID.into());
+        }
         let count = match explicit {
             Some(n) => n as u64,
             None if period.live => end.ok_or(UNSUPPORTED)? / duration,
@@ -139,19 +181,28 @@ pub(super) fn timeline(
         };
         let first = if period.live && explicit.is_none() {
             count.saturating_sub(window.div_ceil(duration))
-        } else { 0 };
-        if count - first > MAX_SEGMENTS as u64 { return Err(LIMIT.into()); }
+        } else {
+            0
+        };
+        if count - first > MAX_SEGMENTS as u64 {
+            return Err(LIMIT.into());
+        }
         for i in first..count {
             let ticks = i.checked_mul(duration).ok_or(LIMIT)?;
             let time = times.offset.checked_add(ticks).ok_or(LIMIT)?;
             let length = if !period.live && explicit.is_none() {
                 duration.min(end.ok_or(INVALID)?.checked_sub(ticks).ok_or(INVALID)?)
-            } else { duration };
+            } else {
+                duration
+            };
             times.push(time, length, i)?;
         }
     }
     if times.stamps.is_empty() || explicit.is_some_and(|n| n != times.stamps.len()) {
         return Err(INVALID.into());
     }
-    Ok(Timeline { offset_ms, stamps: times.stamps })
+    Ok(Timeline {
+        offset_ms,
+        stamps: times.stamps,
+    })
 }

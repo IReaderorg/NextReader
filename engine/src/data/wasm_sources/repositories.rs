@@ -2,12 +2,13 @@
 //! explicit release reviews. Repository claims never mint network grants.
 use super::{
     HttpTransport, NetworkPolicy, SourceContext, SourceInstaller, WasmInstalledSource,
-    WasmRepoIndex, WasmSourceHost, WasmVerification, host, icons, is_valid_source_id,
-    sha256_hex, source_guard, source_write_guard, validate_public_https_url,
+    WasmRepoIndex, WasmSourceHost, WasmVerification, host, icons, is_valid_source_id, sha256_hex,
+    source_guard, source_write_guard, validate_public_https_url,
 };
 use crate::domain::repositories::{RepositoryPolicy, RepositoryRelease, RepositoryReview};
 use nextreader_source_host::repository::{
-    InstalledWasmSource, releases::{self, Release, channel_level},
+    InstalledWasmSource,
+    releases::{self, Release, channel_level},
 };
 use serde::{Deserialize, Serialize};
 
@@ -30,7 +31,10 @@ const LIMIT: &str = "repository.limit";
 const INCOMPATIBLE: &str = "repository.incompatible";
 
 fn address(raw: &str) -> Result<String, String> {
-    if raw.len() > 4096 || raw.contains('\\') || raw.chars().any(|c| c.is_control() || c.is_whitespace()) {
+    if raw.len() > 4096
+        || raw.contains('\\')
+        || raw.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
         return Err(INVALID.into());
     }
     let url = validate_public_https_url(raw).map_err(|_| INVALID)?;

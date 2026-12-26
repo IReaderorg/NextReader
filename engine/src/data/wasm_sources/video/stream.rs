@@ -74,7 +74,10 @@ impl Read for Broadcast {
         if count == 0 {
             return Err(io::Error::new(io::ErrorKind::InvalidData, LIMIT));
         }
-        let n = self.body.read(&mut bytes[..count]).map_err(|e| io::Error::new(e.kind(), NETWORK))?;
+        let n = self
+            .body
+            .read(&mut bytes[..count])
+            .map_err(|e| io::Error::new(e.kind(), NETWORK))?;
         self.received += n;
         Ok(n)
     }
@@ -117,7 +120,11 @@ impl Requested {
     }
 
     fn checked_reply(
-        &self, value: &str, length: u64, limit: u64, window: Option<Window>,
+        &self,
+        value: &str,
+        length: u64,
+        limit: u64,
+        window: Option<Window>,
     ) -> Result<String, &'static str> {
         let (bounds, size) = value
             .strip_prefix("bytes ")
@@ -191,7 +198,11 @@ pub(super) fn open(
     live: bool,
 ) -> Result<VideoStream, String> {
     let suffix = extension(&url);
-    let kind = if subtitle { suffix.as_str() } else { format(&url, hint, audio).ok_or(UNSUPPORTED)? };
+    let kind = if subtitle {
+        suffix.as_str()
+    } else {
+        format(&url, hint, audio).ok_or(UNSUPPORTED)?
+    };
     let (mime, limit) = if subtitle {
         let mime = match kind {
             "vtt" => "text/vtt",
@@ -201,7 +212,10 @@ pub(super) fn open(
         };
         (mime, CAPTION_BYTES)
     } else {
-        (VideoStream::progressive_mime(kind).ok_or(UNSUPPORTED)?, VIDEO_BYTES)
+        (
+            VideoStream::progressive_mime(kind).ok_or(UNSUPPORTED)?,
+            VIDEO_BYTES,
+        )
     };
     if live && !subtitle {
         return broadcast(url, mime, range);
@@ -222,9 +236,12 @@ pub(super) fn open(
     let headers = response.headers();
     let supplied = content_type(headers)?;
     if headers.contains_key(TRANSFER_ENCODING)
-        || !(supplied == mime || (subtitle && matches!(
-            supplied.as_str(), "text/plain" | "text/x-ass" | "text/x-ssa" | "application/octet-stream"
-        )))
+        || !(supplied == mime
+            || (subtitle
+                && matches!(
+                    supplied.as_str(),
+                    "text/plain" | "text/x-ass" | "text/x-ssa" | "application/octet-stream"
+                )))
     {
         return Err(UNSUPPORTED.into());
     }
@@ -268,9 +285,16 @@ fn broadcast(url: Url, mime: &str, range: Option<&str>) -> Result<VideoStream, S
     let budget = if mime.starts_with("audio/") { 4 } else { 48 } * 1024 * 1024;
     Ok(VideoStream {
         body: Box::new(Broadcast {
-            body: response.take(length), started: Instant::now(), budget, received: 0,
+            body: response.take(length),
+            started: Instant::now(),
+            budget,
+            received: 0,
         }),
-        mime: mime.into(), length, content_range: None, live: true, validator: None,
+        mime: mime.into(),
+        length,
+        content_range: None,
+        live: true,
+        validator: None,
     })
 }
 
@@ -299,11 +323,20 @@ fn transport(timeout: Duration) -> Result<Client, String> {
         .map_err(|_| NETWORK.into())
 }
 
-fn get(client: &Client, url: Url, accept: &str, range: Option<&str>, timeout: Option<Duration>) -> Result<Response, String> {
+fn get(
+    client: &Client,
+    url: Url,
+    accept: &str,
+    range: Option<&str>,
+    timeout: Option<Duration>,
+) -> Result<Response, String> {
     if let Some(value) = range {
         Requested::parse(value, VIDEO_BYTES)?;
     }
-    let mut request = client.get(url).header(ACCEPT, accept).header(ACCEPT_ENCODING, "identity");
+    let mut request = client
+        .get(url)
+        .header(ACCEPT, accept)
+        .header(ACCEPT_ENCODING, "identity");
     if let Some(timeout) = timeout {
         request = request.timeout(timeout);
     }
@@ -319,7 +352,9 @@ fn get(client: &Client, url: Url, accept: &str, range: Option<&str>, timeout: Op
             return Err(BAD_RANGE.into());
         }
         status if status.is_redirection() => return Err(DENIED.into()),
-        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN | StatusCode::GONE => return Err(super::EXPIRED.into()),
+        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN | StatusCode::GONE => {
+            return Err(super::EXPIRED.into());
+        }
         _ => return Err(NETWORK.into()),
     }
     if headers.contains_key(CONTENT_ENCODING)
@@ -331,13 +366,24 @@ fn get(client: &Client, url: Url, accept: &str, range: Option<&str>, timeout: Op
 }
 
 fn content_type(headers: &HeaderMap) -> Result<String, String> {
-    Ok(single(headers, CONTENT_TYPE)?.split(';').next().ok_or(INVALID)?.trim().to_ascii_lowercase())
+    Ok(single(headers, CONTENT_TYPE)?
+        .split(';')
+        .next()
+        .ok_or(INVALID)?
+        .trim()
+        .to_ascii_lowercase())
 }
 
 fn bounded_stream(
-    response: Response, mime: &str, limit: u64, range: Option<&str>, window: Option<Window>,
+    response: Response,
+    mime: &str,
+    limit: u64,
+    range: Option<&str>,
+    window: Option<Window>,
 ) -> Result<VideoStream, String> {
-    let requested = range.map(|value| Requested::parse(value, limit)).transpose()?;
+    let requested = range
+        .map(|value| Requested::parse(value, limit))
+        .transpose()?;
     let headers = response.headers();
     let length = number(single(headers, CONTENT_LENGTH)?).map_err(|_| INVALID)?;
     if length == 0 || length > limit {
@@ -346,11 +392,17 @@ fn bounded_stream(
     let content_range = requested
         .map(|r| r.checked_reply(single(headers, CONTENT_RANGE)?, length, limit, window))
         .transpose()?;
-    let validator = single(headers, ETAG).ok().filter(|value| {
-        (3..=1024).contains(&value.len()) && value.starts_with('"') && value.ends_with('"')
-            && value.as_bytes()[1..value.len() - 1].iter()
-                .all(|b| b.is_ascii_graphic() && *b != b'"')
-    }).map(|value| super::sha256_hex(value.as_bytes()));
+    let validator = single(headers, ETAG)
+        .ok()
+        .filter(|value| {
+            (3..=1024).contains(&value.len())
+                && value.starts_with('"')
+                && value.ends_with('"')
+                && value.as_bytes()[1..value.len() - 1]
+                    .iter()
+                    .all(|b| b.is_ascii_graphic() && *b != b'"')
+        })
+        .map(|value| super::sha256_hex(value.as_bytes()));
     Ok(VideoStream {
         body: Box::new(Body(response.take(length))),
         mime: mime.into(),
@@ -361,7 +413,11 @@ fn bounded_stream(
     })
 }
 
-fn collect(mut response: Response, limit: usize, active: &dyn Fn() -> bool) -> Result<Vec<u8>, String> {
+fn collect(
+    mut response: Response,
+    limit: usize,
+    active: &dyn Fn() -> bool,
+) -> Result<Vec<u8>, String> {
     let length = response.content_length();
     if length.is_some_and(|n| n > limit as u64) {
         return Err(LIMIT.into());
@@ -373,7 +429,9 @@ fn collect(mut response: Response, limit: usize, active: &dyn Fn() -> bool) -> R
             return Err(super::STALE.into());
         }
         let n = response.read(&mut buffer).map_err(|_| NETWORK)?;
-        if n == 0 { break; }
+        if n == 0 {
+            break;
+        }
         if n > limit.saturating_sub(bytes.len()) {
             return Err(LIMIT.into());
         }
@@ -392,11 +450,17 @@ pub(super) fn webvtt(
     timeout: Duration,
     active: &dyn Fn() -> bool,
 ) -> Result<String, String> {
-    if !active() { return Err(super::STALE.into()); }
-    if limit == 0 || timeout.is_zero() { return Err(LIMIT.into()); }
+    if !active() {
+        return Err(super::STALE.into());
+    }
+    if limit == 0 || timeout.is_zero() {
+        return Err(LIMIT.into());
+    }
     let response = get(client, url, "text/vtt, text/plain", None, Some(timeout))?;
-    if !matches!(content_type(response.headers())?.as_str(),
-        "text/vtt" | "text/plain" | "application/octet-stream") {
+    if !matches!(
+        content_type(response.headers())?.as_str(),
+        "text/vtt" | "text/plain" | "application/octet-stream"
+    ) {
         return Err(UNSUPPORTED.into());
     }
     let bytes = collect(response, limit.min(CAPTION_BYTES as usize), active)?;
@@ -418,12 +482,17 @@ pub(super) fn manifest(
     let response = get(client, url, accept, None, Some(timeout))?;
     let mime = content_type(response.headers())?;
     let supported = match mime.as_str() {
-        "application/vnd.apple.mpegurl" | "application/x-mpegurl" | "audio/mpegurl" | "audio/x-mpegurl" => hls,
+        "application/vnd.apple.mpegurl"
+        | "application/x-mpegurl"
+        | "audio/mpegurl"
+        | "audio/x-mpegurl" => hls,
         "application/dash+xml" | "application/xml" | "text/xml" => !hls,
         "text/plain" | "application/octet-stream" => true,
         _ => false,
     };
-    if !supported { return Err(UNSUPPORTED.into()); }
+    if !supported {
+        return Err(UNSUPPORTED.into());
+    }
     let data = collect(response, MANIFEST_BYTES, active)?;
     String::from_utf8(data).map_err(|_| INVALID.into())
 }
@@ -437,14 +506,22 @@ fn portion(range: Option<&str>, total: u64) -> Result<(u64, u64, Option<String>)
     }
 }
 
-pub(super) fn memory(data: Vec<u8>, mime: &str, range: Option<&str>) -> Result<VideoStream, String> {
+pub(super) fn memory(
+    data: Vec<u8>,
+    mime: &str,
+    range: Option<&str>,
+) -> Result<VideoStream, String> {
     let (first, last, content_range) = portion(range, data.len() as u64)?;
     let mut cursor = Cursor::new(data);
     cursor.set_position(first);
     let length = last - first + 1;
     Ok(VideoStream {
-        body: Box::new(cursor.take(length)), length, mime: mime.to_owned(), content_range,
-        live: false, validator: None,
+        body: Box::new(cursor.take(length)),
+        length,
+        mime: mime.to_owned(),
+        content_range,
+        live: false,
+        validator: None,
     })
 }
 
@@ -472,15 +549,23 @@ impl VideoStream {
         range: Option<&str>,
     ) -> Result<Self, String> {
         use std::io::{Seek, SeekFrom};
-        if total == 0 || total > VIDEO_BYTES || file.metadata().map_err(|_| "video.storage")?.len() != total {
+        if total == 0
+            || total > VIDEO_BYTES
+            || file.metadata().map_err(|_| "video.storage")?.len() != total
+        {
             return Err(super::STALE.into());
         }
         let (first, last, content_range) = portion(range, total)?;
-        file.seek(SeekFrom::Start(first)).map_err(|_| "video.storage")?;
+        file.seek(SeekFrom::Start(first))
+            .map_err(|_| "video.storage")?;
         let length = last - first + 1;
         Ok(Self {
-            body: Box::new(file.take(length)), length, mime: mime.into(), content_range,
-            live: false, validator: None,
+            body: Box::new(file.take(length)),
+            length,
+            mime: mime.into(),
+            content_range,
+            live: false,
+            validator: None,
         })
     }
 }
@@ -512,7 +597,14 @@ pub(super) fn fragment(
 ) -> Result<VideoStream, String> {
     let (upstream, local_range) = if let Some(span) = window {
         let (first, last, local) = portion(range, span.length)?;
-        (Some(format!("bytes={}-{}", span.offset + first, span.offset + last)), local)
+        (
+            Some(format!(
+                "bytes={}-{}",
+                span.offset + first,
+                span.offset + last
+            )),
+            local,
+        )
     } else {
         if let Some(spec) = range {
             Requested::parse(spec, FRAGMENT_BYTES)?;
@@ -520,8 +612,16 @@ pub(super) fn fragment(
         (range.map(str::to_owned), None)
     };
     let extension = extension(&url);
-    if !active() { return Err(super::STALE.into()); }
-    let response = get(client, url, "*/*", upstream.as_deref(), Some(Duration::from_secs(30)))?;
+    if !active() {
+        return Err(super::STALE.into());
+    }
+    let response = get(
+        client,
+        url,
+        "*/*",
+        upstream.as_deref(),
+        Some(Duration::from_secs(30)),
+    )?;
     let mime = match content_type(response.headers())?.as_str() {
         "video/mp2t" => "video/mp2t",
         "audio/aac" | "audio/aacp" => "audio/aac",
@@ -544,7 +644,11 @@ pub(super) fn fragment(
         }
         memory(collect(response, BUFFERED_BYTES, active)?, mime, None)?
     } else {
-        let limit = if window.is_some() { VIDEO_BYTES } else { FRAGMENT_BYTES };
+        let limit = if window.is_some() {
+            VIDEO_BYTES
+        } else {
+            FRAGMENT_BYTES
+        };
         bounded_stream(response, mime, limit, upstream.as_deref(), window)?
     };
     if window.is_some() {
@@ -552,16 +656,34 @@ pub(super) fn fragment(
     }
     // A login page or another playlist mislabeled as binary media must not
     // escape the manifest rewriter. Preserve the prefix for the decoder.
-    if result.length >= 8 && result.content_range.as_deref().is_none_or(|s| s.starts_with("bytes 0-")) {
+    if result.length >= 8
+        && result
+            .content_range
+            .as_deref()
+            .is_none_or(|s| s.starts_with("bytes 0-"))
+    {
         let mut prefix = [0; 8];
         result.body.read_exact(&mut prefix).map_err(|_| NETWORK)?;
         let valid = match mime {
             "video/mp2t" => prefix[0] == 0x47 || prefix.starts_with(b"ID3"),
             "audio/aac" | "audio/mpeg" => prefix[0] == 0xff || prefix.starts_with(b"ID3"),
-            _ => matches!(&prefix[4..], b"ftyp" | b"styp" | b"moov" | b"moof"
-                | b"sidx" | b"free" | b"skip" | b"emsg" | b"prft" | b"mdat"),
+            _ => matches!(
+                &prefix[4..],
+                b"ftyp"
+                    | b"styp"
+                    | b"moov"
+                    | b"moof"
+                    | b"sidx"
+                    | b"free"
+                    | b"skip"
+                    | b"emsg"
+                    | b"prft"
+                    | b"mdat"
+            ),
         };
-        if !valid { return Err(UNSUPPORTED.into()); }
+        if !valid {
+            return Err(UNSUPPORTED.into());
+        }
         result.body = Box::new(Cursor::new(prefix).chain(result.body));
     }
     Ok(result)

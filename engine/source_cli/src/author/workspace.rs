@@ -29,7 +29,13 @@ fn linked(info: &Metadata) -> bool {
 
 fn require(path: &Path, directory: bool) -> Result<()> {
     let info = path.symlink_metadata().map_err(|_| ROOT)?;
-    if linked(&info) || if directory { !info.is_dir() } else { !info.is_file() } {
+    if linked(&info)
+        || if directory {
+            !info.is_dir()
+        } else {
+            !info.is_file()
+        }
+    {
         return Err(ROOT);
     }
     Ok(())
@@ -48,7 +54,9 @@ fn workspace() -> Result<()> {
 fn reserved(value: &str) -> bool {
     matches!(value, "con" | "aux" | "prn" | "nul")
         || ["com", "lpt"].iter().any(|prefix| {
-            value.strip_prefix(*prefix).is_some_and(|s| s.len() == 1 && s.as_bytes()[0].is_ascii_digit())
+            value
+                .strip_prefix(*prefix)
+                .is_some_and(|s| s.len() == 1 && s.as_bytes()[0].is_ascii_digit())
         })
 }
 
@@ -75,7 +83,9 @@ fn template(kind: &str, values: [(&str, &str); 5]) -> Result<String> {
     while let Some(index) = remaining.find('@') {
         output.push_str(&remaining[..index]);
         remaining = &remaining[index..];
-        if let Some((i, (token, value))) = values.iter().enumerate()
+        if let Some((i, (token, value))) = values
+            .iter()
+            .enumerate()
             .find(|(_, (token, _))| remaining.starts_with(*token))
         {
             output.push_str(value);
@@ -98,7 +108,9 @@ fn template(kind: &str, values: [(&str, &str); 5]) -> Result<String> {
 
 fn create(path: &Path, text: &str) -> Result<()> {
     let mut file = File::create_new(path).map_err(|_| CREATE)?;
-    file.write_all(text.as_bytes()).and_then(|_| file.sync_all()).map_err(|_| CREATE)
+    file.write_all(text.as_bytes())
+        .and_then(|_| file.sync_all())
+        .map_err(|_| CREATE)
 }
 
 pub(super) fn scaffold(options: &Options<'_>) -> Result<()> {
@@ -106,12 +118,19 @@ pub(super) fn scaffold(options: &Options<'_>) -> Result<()> {
         return Err(USAGE);
     };
     let (lang, slug) = (lang.to_ascii_lowercase(), slug.to_ascii_lowercase());
-    if !(2..=3).contains(&lang.len()) || !lang.bytes().all(|b| b.is_ascii_lowercase())
-        || reserved(&lang) || !(2..=41).contains(&slug.len())
-        || !slug.as_bytes()[0].is_ascii_lowercase() || reserved(&slug)
-        || !slug.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    if !(2..=3).contains(&lang.len())
+        || !lang.bytes().all(|b| b.is_ascii_lowercase())
+        || reserved(&lang)
+        || !(2..=41).contains(&slug.len())
+        || !slug.as_bytes()[0].is_ascii_lowercase()
+        || reserved(&slug)
+        || !slug
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
     {
-        return Err("use a 2–3 letter language and a 2–41 character slug beginning with a letter, using a-z, digits or _");
+        return Err(
+            "use a 2–3 letter language and a 2–41 character slug beginning with a letter, using a-z, digits or _",
+        );
     }
     if name.is_empty() || name.trim() != *name || name.len() > 120 || name.chars().any(|c| {
         c.is_control() || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
@@ -122,7 +141,9 @@ pub(super) fn scaffold(options: &Options<'_>) -> Result<()> {
         .and_then(|url| NetworkPolicy::canonical_origin(&url))
         .map_err(|_| "provide a public HTTPS origin")?;
     if canonical != *origin {
-        return Err("use a canonical https://host[:port] origin without a trailing slash, credentials, query or path");
+        return Err(
+            "use a canonical https://host[:port] origin without a trailing slash, credentials, query or path",
+        );
     }
 
     workspace()?;
@@ -130,16 +151,22 @@ pub(super) fn scaffold(options: &Options<'_>) -> Result<()> {
     let id = format!("org.nextreader.{lang}.{slug}");
     let package = format!("source_{lang}_{slug}");
     let nsfw = options.get("--nsfw").is_some();
-    let code = template(kind, [
-        ("@ID@", &json!(id).to_string()),
-        ("@NAME@", &json!(name).to_string()),
-        ("@LANG@", &json!(lang).to_string()),
-        ("@ORIGIN@", &json!(origin).to_string()),
-        ("@NSFW@", if nsfw { "true" } else { "false" }),
-    ])?;
+    let code = template(
+        kind,
+        [
+            ("@ID@", &json!(id).to_string()),
+            ("@NAME@", &json!(name).to_string()),
+            ("@LANG@", &json!(lang).to_string()),
+            ("@ORIGIN@", &json!(origin).to_string()),
+            ("@NSFW@", if nsfw { "true" } else { "false" }),
+        ],
+    )?;
     let metadata = format!(
         "id = {}\nname = {}\nlang = {}\nversion = 1\nabi = {ABI_VERSION}\nnsfw = {nsfw}\norigins = [{}]\ncover_origins = []\ndescription = \"\"\n",
-        json!(id), json!(name), json!(lang), json!(origin),
+        json!(id),
+        json!(name),
+        json!(lang),
+        json!(origin),
     );
     let dependency = if kind == "simple_html" {
         "nextreader_template_simple_html = { path = \"../../../templates/simple_html\" }\n"
@@ -165,27 +192,47 @@ pub(super) fn scaffold(options: &Options<'_>) -> Result<()> {
     create(&directory.join("source.toml"), &metadata)?;
     create(&directory.join("Cargo.toml"), &cargo)?;
     println!("{}", json!({"id":id,"package":package,"template":kind}));
-    eprintln!("For this new local package, refresh Cargo.lock with cargo metadata --offline --format-version 1");
+    eprintln!(
+        "For this new local package, refresh Cargo.lock with cargo metadata --offline --format-version 1"
+    );
     Ok(())
 }
 
 pub(super) fn build(options: &Options<'_>) -> Result<()> {
     workspace()?;
     let package = options.single()?;
-    if package.len() > 96 || !package.as_bytes()[0].is_ascii_alphabetic()
-        || !package.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+    if package.len() > 96
+        || !package.as_bytes()[0].is_ascii_alphabetic()
+        || !package
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
     {
         return Err("provide a Cargo package name from this source workspace");
     }
     let cases = options.get("--cases");
-    if cases.is_none() && ["--source", "--case", "--trace"].iter().any(|flag| options.get(flag).is_some()) {
+    if cases.is_none()
+        && ["--source", "--case", "--trace"]
+            .iter()
+            .any(|flag| options.get(flag).is_some())
+    {
         return Err("build requires --cases FILE for replay options");
     }
     let compile = || {
-        let mut cargo = Command::new("cargo").args([
-            "build", "--locked", "--offline", "--release", "--target", "wasm32-unknown-unknown",
-            "--package", package, "--message-format=json-render-diagnostics",
-        ]).stdout(Stdio::piped()).spawn().map_err(|_| "install Cargo and the wasm32-unknown-unknown target on PATH")?;
+        let mut cargo = Command::new("cargo")
+            .args([
+                "build",
+                "--locked",
+                "--offline",
+                "--release",
+                "--target",
+                "wasm32-unknown-unknown",
+                "--package",
+                package,
+                "--message-format=json-render-diagnostics",
+            ])
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(|_| "install Cargo and the wasm32-unknown-unknown target on PATH")?;
         let output = cargo.stdout.take().ok_or("cannot read Cargo output")?;
         let artifact = built_module(BufReader::new(output), package);
         if artifact.is_err() {
@@ -195,12 +242,16 @@ pub(super) fn build(options: &Options<'_>) -> Result<()> {
         if !status.success() {
             return Err("locked, offline WASM build failed. See the Cargo diagnostics above");
         }
-        let artifact = artifact?.ok_or("Cargo reported no matching WASM cdylib for this package")?;
+        let artifact =
+            artifact?.ok_or("Cargo reported no matching WASM cdylib for this package")?;
         let bytes = super::module(&artifact)?;
-        println!("{}", json!({
-            "built":package,"target":"wasm32-unknown-unknown","profile":"release",
-            "bytes":bytes.len(),"sha256":nextreader_source_host::runtime::sha256_hex(&bytes),
-        }));
+        println!(
+            "{}",
+            json!({
+                "built":package,"target":"wasm32-unknown-unknown","profile":"release",
+                "bytes":bytes.len(),"sha256":nextreader_source_host::runtime::sha256_hex(&bytes),
+            })
+        );
         if cases.is_some() {
             super::replay::run(&bytes, options, true)?;
         }
@@ -223,7 +274,11 @@ fn built_module(mut stream: impl BufRead, package: &str) -> Result<Option<String
     let mut remaining = 16 * 1024 * 1024usize;
     loop {
         line.clear();
-        let len = stream.by_ref().take(1024 * 1024 + 1).read_until(b'\n', &mut line).map_err(|_| problem)?;
+        let len = stream
+            .by_ref()
+            .take(1024 * 1024 + 1)
+            .read_until(b'\n', &mut line)
+            .map_err(|_| problem)?;
         if len == 0 {
             return Ok(result);
         }
@@ -232,12 +287,20 @@ fn built_module(mut stream: impl BufRead, package: &str) -> Result<Option<String
             return Err(problem);
         }
         let message: Value = serde_json::from_slice(&line).map_err(|_| problem)?;
-        if message["reason"] != "compiler-artifact" || message["target"]["name"] != name
-            || !message["target"]["crate_types"].as_array().is_some_and(|types| types.iter().any(|kind| kind == "cdylib"))
+        if message["reason"] != "compiler-artifact"
+            || message["target"]["name"] != name
+            || !message["target"]["crate_types"]
+                .as_array()
+                .is_some_and(|types| types.iter().any(|kind| kind == "cdylib"))
         {
             continue;
         }
-        for path in message["filenames"].as_array().ok_or(problem)?.iter().filter_map(Value::as_str) {
+        for path in message["filenames"]
+            .as_array()
+            .ok_or(problem)?
+            .iter()
+            .filter_map(Value::as_str)
+        {
             if path.ends_with(".wasm") && result.replace(path.to_owned()).is_some() {
                 return Err("multiple WASM files returned for this package");
             }
@@ -279,8 +342,20 @@ fn collect(path: &Path, depth: u8, budget: &mut usize, output: &mut Snapshot) ->
         return Err(problem);
     }
     if info.is_file() {
-        if depth == 0 || matches!(path.extension().and_then(|s| s.to_str()), Some("rs" | "toml" | "lock")) {
-            output.insert(path.to_owned(), (info.modified().map_err(|_| problem)?, info.len(), identity(&info)));
+        if depth == 0
+            || matches!(
+                path.extension().and_then(|s| s.to_str()),
+                Some("rs" | "toml" | "lock")
+            )
+        {
+            output.insert(
+                path.to_owned(),
+                (
+                    info.modified().map_err(|_| problem)?,
+                    info.len(),
+                    identity(&info),
+                ),
+            );
         }
     } else if info.is_dir() {
         if depth >= 16 {

@@ -45,7 +45,9 @@ pub(super) fn dispatch(
                 .map_err(|_| REJECTED)?
                 .unwrap_or_default(),
         )?),
-        "translation_subtitle_approve" | "translation_subtitle_revoke" | "translation_subtitle_text"
+        "translation_subtitle_approve"
+        | "translation_subtitle_revoke"
+        | "translation_subtitle_text"
             if state.lan_tls.is_some() =>
         {
             Err(REJECTED.into())
@@ -124,7 +126,9 @@ pub(super) fn dispatch(
         "translation_state" => encode(api::translation_state(db)?),
         "translation_clear_reviewed" => {
             if params.len() != 1
-                || !params.get("tasks").and_then(Value::as_array)
+                || !params
+                    .get("tasks")
+                    .and_then(Value::as_array)
                     .is_some_and(|rows| (1..=256).contains(&rows.len()))
             {
                 return Err(REJECTED.into());

@@ -24,17 +24,32 @@ fn catalog(raw: &str) -> Result<String, String> {
         || raw.contains(char::is_whitespace)
         || path.split('/').any(|part| {
             matches!(part, "." | "..")
-                || !part.bytes().all(|c| {
-                    c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'.' | b'~')
-                })
-                || part.to_ascii_lowercase().split(['_', '-', '.']).any(|word| {
-                    matches!(
-                        word,
-                        "auth" | "authorization" | "bearer" | "key" | "apikey" | "token"
-                            | "accesstoken" | "password" | "secret" | "signature" | "session"
-                            | "sessionid" | "jsessionid" | "sid" | "credential"
-                    )
-                })
+                || !part
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'.' | b'~'))
+                || part
+                    .to_ascii_lowercase()
+                    .split(['_', '-', '.'])
+                    .any(|word| {
+                        matches!(
+                            word,
+                            "auth"
+                                | "authorization"
+                                | "bearer"
+                                | "key"
+                                | "apikey"
+                                | "token"
+                                | "accesstoken"
+                                | "password"
+                                | "secret"
+                                | "signature"
+                                | "session"
+                                | "sessionid"
+                                | "jsessionid"
+                                | "sid"
+                                | "credential"
+                        )
+                    })
         })
     {
         return Err(INVALID.into());
@@ -47,7 +62,10 @@ fn catalog(raw: &str) -> Result<String, String> {
 }
 
 fn valid_revision(value: &str) -> bool {
-    value.len() == 32 && value.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+    value.len() == 32
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
 }
 
 // The stored nonce changes even after removing the last address. Bind the
@@ -72,14 +90,14 @@ fn read(conn: &Connection, db: &str) -> Result<OpdsSaved, String> {
         .optional()
         .map_err(|_| STORAGE)?;
     let Some(raw) = raw else {
-        return Ok(OpdsSaved { revision: review(db, ""), urls: vec![] });
+        return Ok(OpdsSaved {
+            revision: review(db, ""),
+            urls: vec![],
+        });
     };
     let json: String = serde_json::from_str(&raw).map_err(|_| STORAGE)?;
     let mut state: OpdsSaved = serde_json::from_str(&json).map_err(|_| STORAGE)?;
-    if !valid_revision(&state.revision)
-        || state.urls.len() > MAX_SAVED
-        || encode(&state)? != raw
-    {
+    if !valid_revision(&state.revision) || state.urls.len() > MAX_SAVED || encode(&state)? != raw {
         return Err(STORAGE.into());
     }
     for (i, url) in state.urls.iter().enumerate() {

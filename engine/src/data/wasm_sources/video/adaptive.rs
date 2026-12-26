@@ -4,7 +4,9 @@
 mod dash;
 mod hls;
 
-use super::{DENIED, INVALID, LIMIT, STALE, UNSUPPORTED, VideoAsset, VideoStream, sha256_hex, stream};
+use super::{
+    DENIED, INVALID, LIMIT, STALE, UNSUPPORTED, VideoAsset, VideoStream, sha256_hex, stream,
+};
 use crate::domain::{attachments::AttachmentItem, video::VideoCue};
 use nextreader_source_host::policy::validate_public_https_url;
 use reqwest::blocking::Client;
@@ -58,39 +60,62 @@ pub(crate) struct Session {
 impl Session {
     pub(crate) fn new(asset: &VideoAsset, ticket: &str) -> Result<Option<Self>, String> {
         let root = validate_public_https_url(&asset.choice.url).map_err(|_| DENIED)?;
-        let hls = match stream::format(&root, asset.quality.format.as_deref(), asset.quality.audio_only) {
+        let hls = match stream::format(
+            &root,
+            asset.quality.format.as_deref(),
+            asset.quality.audio_only,
+        ) {
             Some("hls") => true,
             Some("dash") => false,
             _ => return Ok(None),
         };
         asset.check()?;
-        asset.policy().validate_cached_response(root.as_str(), "").map_err(|_| DENIED)?;
+        asset
+            .policy()
+            .validate_cached_response(root.as_str(), "")
+            .map_err(|_| DENIED)?;
         Ok(Some(Self {
-            root, hls, ticket: ticket.into(), client: OnceLock::new(),
-            files: Mutex::new(HashMap::new()), clocks: Mutex::new(HashMap::new()),
-            captions: Mutex::new(Vec::new()), caption_reader: Mutex::new(()),
+            root,
+            hls,
+            ticket: ticket.into(),
+            client: OnceLock::new(),
+            files: Mutex::new(HashMap::new()),
+            clocks: Mutex::new(HashMap::new()),
+            captions: Mutex::new(Vec::new()),
+            caption_reader: Mutex::new(()),
         }))
     }
 
     fn client(&self) -> Result<&Client, String> {
-        self.client.get_or_init(stream::client).as_ref().map_err(Clone::clone)
+        self.client
+            .get_or_init(stream::client)
+            .as_ref()
+            .map_err(Clone::clone)
     }
 
     pub(crate) fn accepts(&self, path: &str) -> bool {
         matches!(path, "/video" | "/stream.json")
             || (self.hls && hls::selection(path).is_some())
-            || (self.hls && path == "/video.m3u8") || (!self.hls && path == "/video.mpd")
-            || path.strip_prefix("/r/").and_then(|s| s.split_once('.')).is_some_and(|(key, ext)| {
-                key.len() == 64 && key.bytes().all(|c| c.is_ascii_hexdigit())
-                    && matches!(ext, "m3u8" | "m4s" | "ts" | "aac" | "mp3")
-            })
+            || (self.hls && path == "/video.m3u8")
+            || (!self.hls && path == "/video.mpd")
+            || path
+                .strip_prefix("/r/")
+                .and_then(|s| s.split_once('.'))
+                .is_some_and(|(key, ext)| {
+                    key.len() == 64
+                        && key.bytes().all(|c| c.is_ascii_hexdigit())
+                        && matches!(ext, "m3u8" | "m4s" | "ts" | "aac" | "mp3")
+                })
     }
 
     fn authorize(&self, asset: &VideoAsset, url: &Url) -> Result<(), String> {
         if self.root.origin() != url.origin() {
             return Err(DENIED.into());
         }
-        asset.policy().validate_cached_response(url.as_str(), "").map_err(|_| DENIED.into())
+        asset
+            .policy()
+            .validate_cached_response(url.as_str(), "")
+            .map_err(|_| DENIED.into())
     }
 
     /// Only manifests already opened for playback can contribute choices.
@@ -106,25 +131,49 @@ impl Session {
     }
 
     pub(crate) fn caption_cues(
-        &self, asset: &VideoAsset, id: &str, origins: &[String], active: &dyn Fn() -> bool,
+        &self,
+        asset: &VideoAsset,
+        id: &str,
+        origins: &[String],
+        active: &dyn Fn() -> bool,
     ) -> Result<Vec<VideoCue>, String> {
-        if !self.hls || asset.quality.live || asset.quality.replay
-            || id.len() != 68 || !id.starts_with("hls.")
-            || origins.len() != 1 || origins[0].len() > 4096
+        if !self.hls
+            || asset.quality.live
+            || asset.quality.replay
+            || id.len() != 68
+            || !id.starts_with("hls.")
+            || origins.len() != 1
+            || origins[0].len() > 4096
         {
             return Err(DENIED.into());
         }
         let _reader = self.caption_reader.try_lock().map_err(|_| "video.busy")?;
-        let row = self.captions.lock().map_err(|_| STALE)?.iter()
-            .find(|row| row.item.id == id).cloned().ok_or(STALE)?;
-        if !active() { return Err(STALE.into()); }
-        if row.item.origins.as_slice() != origins { return Err(DENIED.into()); }
-        let current = || active() && self.captions.lock().is_ok_and(|rows| {
-            rows.iter().any(|entry| entry.item.id == id)
-        });
+        let row = self
+            .captions
+            .lock()
+            .map_err(|_| STALE)?
+            .iter()
+            .find(|row| row.item.id == id)
+            .cloned()
+            .ok_or(STALE)?;
+        if !active() {
+            return Err(STALE.into());
+        }
+        if row.item.origins.as_slice() != origins {
+            return Err(DENIED.into());
+        }
+        let current = || {
+            active()
+                && self
+                    .captions
+                    .lock()
+                    .is_ok_and(|rows| rows.iter().any(|entry| entry.item.id == id))
+        };
         let mut build = Build::new(self, asset, &current);
         let cues = hls::caption_cues(&mut build, &row)?;
-        if !current() { return Err(STALE.into()); }
+        if !current() {
+            return Err(STALE.into());
+        }
         asset.check()?;
         Ok(cues)
     }
@@ -155,9 +204,16 @@ impl Session {
                 Kind::Playlist(depth) => (resource.url, resource.audio, depth),
                 Kind::Fragment(window) => {
                     let result = stream::fragment(
-                        self.client()?, resource.url, resource.audio, window, range, active,
+                        self.client()?,
+                        resource.url,
+                        resource.audio,
+                        window,
+                        range,
+                        active,
                     )?;
-                    if !active() { return Err(STALE.into()); }
+                    if !active() {
+                        return Err(STALE.into());
+                    }
                     asset.check()?;
                     return Ok(result);
                 }
@@ -177,9 +233,15 @@ impl Session {
         } else {
             dash::render(&mut build, &url, &source, index)?
         };
-        if output.live && !asset.quality.live { return Err(DENIED.into()); }
-        if output.data.len() > MAX_OUTPUT { return Err(LIMIT.into()); }
-        if !active() { return Err(STALE.into()); }
+        if output.live && !asset.quality.live {
+            return Err(DENIED.into());
+        }
+        if output.data.len() > MAX_OUTPUT {
+            return Err(LIMIT.into());
+        }
+        if !active() {
+            return Err(STALE.into());
+        }
         asset.check()?;
         build.publish(output.live)?;
         stream::memory(output.data, output.mime, range)
@@ -201,35 +263,59 @@ struct Build<'a> {
 impl<'a> Build<'a> {
     fn new(session: &'a Session, asset: &'a VideoAsset, active: &'a dyn Fn() -> bool) -> Self {
         Self {
-            session, asset, active, files: HashMap::new(), bytes: 0,
-            deadline: Instant::now() + Duration::from_secs(20), documents: 0, input_bytes: 0,
+            session,
+            asset,
+            active,
+            files: HashMap::new(),
+            bytes: 0,
+            deadline: Instant::now() + Duration::from_secs(20),
+            documents: 0,
+            input_bytes: 0,
             captions: None,
         }
     }
 
     fn load(&mut self, url: &Url) -> Result<String, String> {
-        if !(self.active)() { return Err(STALE.into()); }
-        if self.documents > MAX_TRACKS { return Err(LIMIT.into()); }
+        if !(self.active)() {
+            return Err(STALE.into());
+        }
+        if self.documents > MAX_TRACKS {
+            return Err(LIMIT.into());
+        }
         self.documents += 1;
         self.asset.check()?;
         self.session.authorize(self.asset, url)?;
         let timeout = self.deadline.saturating_duration_since(Instant::now());
-        if timeout.is_zero() { return Err("video.network".into()); }
+        if timeout.is_zero() {
+            return Err("video.network".into());
+        }
         let text = stream::manifest(
-            self.session.client()?, url.clone(), self.session.hls,
-            timeout.min(Duration::from_secs(10)), self.active,
+            self.session.client()?,
+            url.clone(),
+            self.session.hls,
+            timeout.min(Duration::from_secs(10)),
+            self.active,
         )?;
         self.input_bytes += text.len();
-        if self.input_bytes > MAX_OUTPUT { return Err(LIMIT.into()); }
-        if text.chars().any(|c| c.is_control() && !matches!(c, '\r' | '\n' | '\t')) {
+        if self.input_bytes > MAX_OUTPUT {
+            return Err(LIMIT.into());
+        }
+        if text
+            .chars()
+            .any(|c| c.is_control() && !matches!(c, '\r' | '\n' | '\t'))
+        {
             return Err(INVALID.into());
         }
         Ok(text)
     }
 
     fn resolve(&self, base: &Url, reference: &str) -> Result<Url, String> {
-        if reference.is_empty() || reference.len() > 4096 || reference.contains(['\\', '#'])
-            || reference.chars().any(|c| c.is_control() || c.is_whitespace())
+        if reference.is_empty()
+            || reference.len() > 4096
+            || reference.contains(['\\', '#'])
+            || reference
+                .chars()
+                .any(|c| c.is_control() || c.is_whitespace())
         {
             return Err(DENIED.into());
         }
@@ -240,26 +326,42 @@ impl<'a> Build<'a> {
     }
 
     fn register(&mut self, url: Url, audio: bool, kind: Kind) -> Result<String, String> {
-        if !(self.active)() { return Err(STALE.into()); }
+        if !(self.active)() {
+            return Err(STALE.into());
+        }
         let (tag, start, length, suffix) = match kind {
             Kind::Playlist(depth) if depth <= MAX_DEPTH => (depth, 0, 0, "m3u8"),
             Kind::Playlist(_) => return Err(LIMIT.into()),
             Kind::Fragment(window) => {
                 let suffix = match super::extension(&url).as_str() {
-                    "ts" => "ts", "aac" => "aac", "mp3" => "mp3", _ => "m4s",
+                    "ts" => "ts",
+                    "aac" => "aac",
+                    "mp3" => "mp3",
+                    _ => "m4s",
                 };
                 let (offset, len) = window.map_or((0, 0), |w| (w.offset, w.length));
                 (0, offset, len, suffix)
             }
         };
-        let binding = format!("{}|{tag}|{audio}|{start}|{length}|{url}", self.session.ticket);
+        let binding = format!(
+            "{}|{tag}|{audio}|{start}|{length}|{url}",
+            self.session.ticket
+        );
         let path = format!("/r/{}.{suffix}", sha256_hex(binding.as_bytes()));
         if !self.files.contains_key(&path) {
             self.bytes += url.as_str().len();
             if self.files.len() >= MAX_FILES || self.bytes > MAX_URL_BYTES {
                 return Err(LIMIT.into());
             }
-            self.files.insert(path.clone(), Resource { url, audio, kind, expires: None });
+            self.files.insert(
+                path.clone(),
+                Resource {
+                    url,
+                    audio,
+                    kind,
+                    expires: None,
+                },
+            );
         }
         Ok(format!("{}{path}", self.session.ticket))
     }
@@ -278,24 +380,34 @@ impl<'a> Build<'a> {
         // A live provider may rotate signatures on every refresh. Keep the
         // new window and discard the oldest unreferenced live spans first.
         if live && (count > MAX_FILES || bytes > MAX_URL_BYTES) {
-            let mut older: Vec<_> = active.iter().filter_map(|(path, entry)| {
-                let expires = entry.expires?;
-                (!self.files.contains_key(path)).then(|| (expires, path.clone(), entry.url.as_str().len()))
-            }).collect();
+            let mut older: Vec<_> = active
+                .iter()
+                .filter_map(|(path, entry)| {
+                    let expires = entry.expires?;
+                    (!self.files.contains_key(path))
+                        .then(|| (expires, path.clone(), entry.url.as_str().len()))
+                })
+                .collect();
             older.sort_unstable_by_key(|(expires, _, _)| *expires);
             let mut retired = 0;
             for (_, _, size) in &older {
-                if count <= MAX_FILES && bytes <= MAX_URL_BYTES { break; }
+                if count <= MAX_FILES && bytes <= MAX_URL_BYTES {
+                    break;
+                }
                 count -= 1;
                 bytes -= size;
                 retired += 1;
             }
-            if count > MAX_FILES || bytes > MAX_URL_BYTES { return Err(LIMIT.into()); }
+            if count > MAX_FILES || bytes > MAX_URL_BYTES {
+                return Err(LIMIT.into());
+            }
             for (_, path, _) in older.into_iter().take(retired) {
                 active.remove(&path);
             }
         }
-        if count > MAX_FILES || bytes > MAX_URL_BYTES { return Err(LIMIT.into()); }
+        if count > MAX_FILES || bytes > MAX_URL_BYTES {
+            return Err(LIMIT.into());
+        }
         for (path, mut resource) in self.files {
             if live {
                 let seconds = match resource.kind {
@@ -306,7 +418,9 @@ impl<'a> Build<'a> {
             }
             active.insert(path, resource);
         }
-        if let Some(rows) = self.captions && let Ok(mut captions) = self.session.captions.lock() {
+        if let Some(rows) = self.captions
+            && let Ok(mut captions) = self.session.captions.lock()
+        {
             *captions = rows;
         }
         Ok(())
@@ -330,7 +444,10 @@ struct Info {
 }
 
 fn token(s: &str) -> bool {
-    !s.is_empty() && s.len() <= 128 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+    !s.is_empty()
+        && s.len() <= 128
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
 }
 
 #[derive(Serialize)]
@@ -347,10 +464,18 @@ struct Track {
 }
 
 impl Track {
-    fn new(id: String, audio: bool, info: Info, init: String, segments: Vec<Piece>) -> Result<Self, String> {
+    fn new(
+        id: String,
+        audio: bool,
+        info: Info,
+        init: String,
+        segments: Vec<Piece>,
+    ) -> Result<Self, String> {
         if info.language.as_deref().is_some_and(|s| !token(s))
-            || !info.codecs.is_empty() && (info.codecs.len() > 128 || !info.codecs.split(',').all(|c| token(c.trim())))
-            || segments.is_empty() || init.is_empty()
+            || !info.codecs.is_empty()
+                && (info.codecs.len() > 128 || !info.codecs.split(',').all(|c| token(c.trim())))
+            || segments.is_empty()
+            || init.is_empty()
         {
             return Err(INVALID.into());
         }
@@ -359,11 +484,22 @@ impl Track {
         if !info.codecs.is_empty() {
             mime.push_str(&format!("; codecs=\"{}\"", info.codecs));
         }
-        let label = info.height.map(|n| format!("{n}p"))
+        let label = info
+            .height
+            .map(|n| format!("{n}p"))
             .or_else(|| info.language.clone())
             .or_else(|| info.bandwidth.map(|n| format!("{} kbps", n / 1000)))
             .unwrap_or_else(|| id.clone());
-        Ok(Self { id, kind, label, mime, init, timestamp_offset_ms: 0, info, segments })
+        Ok(Self {
+            id,
+            kind,
+            label,
+            mime,
+            init,
+            timestamp_offset_ms: 0,
+            info,
+            segments,
+        })
     }
 }
 
@@ -376,7 +512,11 @@ struct Piece {
 }
 
 fn index(
-    tracks: Vec<Track>, live: bool, refresh_ms: u32, selective_hls: bool, seekable: bool,
+    tracks: Vec<Track>,
+    live: bool,
+    refresh_ms: u32,
+    selective_hls: bool,
+    seekable: bool,
 ) -> Result<Output, String> {
     #[derive(Serialize)]
     struct Index {
@@ -386,10 +526,25 @@ fn index(
         seekable: bool,
         tracks: Vec<Track>,
     }
-    if tracks.is_empty() { return Err(UNSUPPORTED.into()); }
-    let refresh_ms = if live { refresh_ms.clamp(1_000, 30_000) } else { 0 };
+    if tracks.is_empty() {
+        return Err(UNSUPPORTED.into());
+    }
+    let refresh_ms = if live {
+        refresh_ms.clamp(1_000, 30_000)
+    } else {
+        0
+    };
     let data = serde_json::to_vec(&Index {
-        live, refresh_ms, selective_hls, seekable, tracks,
-    }).map_err(|_| INVALID)?;
-    Ok(Output { data, mime: "application/json", live })
+        live,
+        refresh_ms,
+        selective_hls,
+        seekable,
+        tracks,
+    })
+    .map_err(|_| INVALID)?;
+    Ok(Output {
+        data,
+        mime: "application/json",
+        live,
+    })
 }

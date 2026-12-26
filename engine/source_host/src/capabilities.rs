@@ -65,15 +65,27 @@ pub struct Negotiation {
 /// and the host recognizes all of them at the requested versions.
 pub fn prerequisites(id: &str, version: u32) -> &'static [(&'static str, u32)] {
     match (id, version) {
-        ("host.http.write" | "host.http.cookies" | "host.http.bearer" |
-            "host.http.sse" | "host.http.websocket", 1) => &[("host.http", 2)],
+        (
+            "host.http.write"
+            | "host.http.cookies"
+            | "host.http.bearer"
+            | "host.http.sse"
+            | "host.http.websocket",
+            1,
+        ) => &[("host.http", 2)],
         (crate::accounts::ID, 1) => &[("host.http", 2), ("host.http.bearer", 1)],
         (crate::content::ILLUSTRATED_ID | crate::content::PLAYBACK_INDEX_ID, 1) => {
             &[(crate::content::RESOLVE_ID, 1)]
         }
         (crate::content::EXTRACTOR_ONLY_ID, 1) => &[("source.extractor", 1)],
-        ("source.extractor" | "source.metadata" | crate::broadcast::ID
-            | crate::content::RESOLVE_ID | crate::storyboard::ID, 1) => &[(crate::content::ID, 1)],
+        (
+            "source.extractor"
+            | "source.metadata"
+            | crate::broadcast::ID
+            | crate::content::RESOLVE_ID
+            | crate::storyboard::ID,
+            1,
+        ) => &[(crate::content::ID, 1)],
         _ => &[],
     }
 }
@@ -83,14 +95,18 @@ impl Negotiation {
     /// authority to resolve a reference, open a connection or reuse a session.
     pub fn extractor_only(&self) -> bool {
         self.enabled.iter().any(|entry| {
-            entry.id == crate::content::EXTRACTOR_ONLY_ID && entry.version == crate::content::VERSION
+            entry.id == crate::content::EXTRACTOR_ONLY_ID
+                && entry.version == crate::content::VERSION
         })
     }
 
     /// A target report can remove support, never enable a declaration this
     /// runtime skipped. Required entries in `skipped` block activation.
     pub fn restricted_to(&self, advertised: impl Fn(&str, u32) -> bool) -> Self {
-        let mut report = Self { enabled: Vec::new(), skipped: self.skipped.clone() };
+        let mut report = Self {
+            enabled: Vec::new(),
+            skipped: self.skipped.clone(),
+        };
         for feature in &self.enabled {
             if advertised(&feature.id, feature.version) {
                 report.enabled.push(feature.clone());
@@ -105,10 +121,17 @@ impl Negotiation {
     fn resolve_dependencies(&mut self) {
         loop {
             let Some(missing) = self.enabled.iter().position(|feature| {
-                prerequisites(&feature.id, feature.version).iter().any(|(id, version)| {
-                    !self.enabled.iter().any(|entry| entry.id == *id && entry.version == *version)
-                })
-            }) else { return };
+                prerequisites(&feature.id, feature.version)
+                    .iter()
+                    .any(|(id, version)| {
+                        !self
+                            .enabled
+                            .iter()
+                            .any(|entry| entry.id == *id && entry.version == *version)
+                    })
+            }) else {
+                return;
+            };
             self.skipped.push(self.enabled.remove(missing));
         }
     }
@@ -147,17 +170,28 @@ pub fn negotiate(
         }
     }
     report.resolve_dependencies();
-    if !report.compatible() { return Err(INCOMPATIBLE.into()); }
+    if !report.compatible() {
+        return Err(INCOMPATIBLE.into());
+    }
     // A known role with missing prerequisites must never silently become
     // a regular source. Unknown optional versions retain ABI 1 skip behavior.
     if report.skipped.iter().any(|entry| {
         entry.id == crate::content::EXTRACTOR_ONLY_ID && entry.version == crate::content::VERSION
-    }) || report.extractor_only() && report.enabled.iter().any(|entry| matches!(
-        entry.id.as_str(),
-        "source.filters" | "source.page" | "source.media" | "source.metadata"
-            | crate::content::ILLUSTRATED_ID | crate::content::PLAYBACK_INDEX_ID
-            | crate::discovery::ID | crate::updates::ID
-    )) {
+    }) || report.extractor_only()
+        && report.enabled.iter().any(|entry| {
+            matches!(
+                entry.id.as_str(),
+                "source.filters"
+                    | "source.page"
+                    | "source.media"
+                    | "source.metadata"
+                    | crate::content::ILLUSTRATED_ID
+                    | crate::content::PLAYBACK_INDEX_ID
+                    | crate::discovery::ID
+                    | crate::updates::ID
+            )
+        })
+    {
         return Err(INCOMPATIBLE.into());
     }
     Ok(report)
@@ -174,12 +208,13 @@ pub(crate) fn probe(input: &[u8]) -> Result<bool, String> {
         id: Option<&'a str>,
         revision: Option<u32>,
     }
-    if input.len() > 256 { return Err(INVALID.into()); }
+    if input.len() > 256 {
+        return Err(INVALID.into());
+    }
     let probe: Probe<'_> = serde_json::from_slice(input).map_err(|_| INVALID)?;
     match (probe.op, probe.version, probe.id, probe.revision) {
         ("contract", 1, None, None) => Ok(true),
-        ("contract", 1, Some(id), Some(revision)) =>
-            Ok(SUPPORTED.contains(&(id, revision))),
+        ("contract", 1, Some(id), Some(revision)) => Ok(SUPPORTED.contains(&(id, revision))),
         _ => Err(INVALID.into()),
     }
 }

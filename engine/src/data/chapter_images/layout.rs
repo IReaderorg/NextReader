@@ -46,11 +46,7 @@ pub(in crate::data) fn initial_rtl_layout(conn: &Connection, id: i64) -> Result<
     Ok(())
 }
 
-fn current(
-    conn: &Connection,
-    db: &str,
-    id: u32,
-) -> Result<(u32, ImageBookLayoutState), String> {
+fn current(conn: &Connection, db: &str, id: u32) -> Result<(u32, ImageBookLayoutState), String> {
     // Start from the book's indexed image sets. No text, cover or page bytes
     // are needed, even for books with tens of thousands of text chapters.
     let (version, stored, mut digest) = conn
@@ -104,8 +100,7 @@ pub(crate) fn book_layout(db: &str, id: u32) -> Result<ImageBookLayoutState, Str
     if db.is_empty() || id == 0 {
         return Err(INVALID.into());
     }
-    read(db, |conn| current(conn, db, id).map(|(_, state)| state))
-        .map_err(|_| UNAVAILABLE.into())
+    read(db, |conn| current(conn, db, id).map(|(_, state)| state)).map_err(|_| UNAVAILABLE.into())
 }
 
 pub(crate) fn save_book_layout(
@@ -132,7 +127,11 @@ pub(crate) fn save_book_layout(
     }
     if layout != state.layout {
         let version = version.checked_add(1).ok_or(UNAVAILABLE)?;
-        let stored = layout.as_ref().map(serde_json::to_string).transpose().map_err(|_| INVALID)?;
+        let stored = layout
+            .as_ref()
+            .map(serde_json::to_string)
+            .transpose()
+            .map_err(|_| INVALID)?;
         tx.execute(
             "INSERT INTO image_book_layout(book_id,version,layout) VALUES(?1,?2,?3)
              ON CONFLICT(book_id) DO UPDATE SET version=excluded.version,layout=excluded.layout",
