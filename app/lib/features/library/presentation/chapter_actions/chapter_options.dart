@@ -264,7 +264,13 @@ class ChapterTools extends StatelessWidget {
             Wrap(
               children: [
                 if (onDownload != null)
-                  tool(strings.downloadChapters, Icons.download_outlined, onDownload),
+                  tool(
+                    customOrder || search != null || view.filters.isNotEmpty
+                        ? '${strings.downloadChapters}\n${strings.bookFlowTransferScope}'
+                        : strings.downloadChapters,
+                    Icons.download_outlined,
+                    onDownload,
+                  ),
                 if (onLocate != null)
                   tool(strings.findCurrentChapter, Icons.my_location_rounded, onLocate),
                 if (onFirstUnread != null)

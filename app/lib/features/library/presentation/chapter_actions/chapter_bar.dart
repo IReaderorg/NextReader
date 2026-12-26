@@ -1,10 +1,14 @@
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/controls.dart' show notify;
 import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
+import '../../../security/security_controller.dart';
 import '../../domain/library.dart';
 import '../selection_shortcut.dart';
+import 'chapter_transfers.dart';
 import 'chapter_view.dart';
 
 enum ChapterAction {
@@ -146,6 +150,44 @@ class _ChapterActionBarState extends State<ChapterActionBar> {
   int _offline = 0;
   int _downloadable = 0;
   int _removable = 0;
+  bool _reviewing = false;
+
+  Future<void> _reviewDownload() async {
+    final before = widget;
+    final submit = before.onAction;
+    if (_reviewing || submit == null || ModalRoute.isCurrentOf(context) != true) return;
+    final security = SecurityScope.maybeOf(context);
+    if (security?.sealed == true || security?.busy == true) return;
+    final session = security?.coverSession;
+    final access = security?.artRevision;
+    // Book Details supplies a revision for its mutable selection. Only other
+    // callers without that guard need a snapshot of the actual ordinals.
+    final snapshot = before.selectionRevision == null ? before.selected.toSet() : null;
+    final s = context.l10n;
+    _reviewing = true;
+    try {
+      final approved = await reviewLargeChapterDownload(
+        context,
+        s.downloadChapters,
+        s.bookFlowSelectedDownload(_downloadable, _count),
+      );
+      if (!approved || !mounted || ModalRoute.isCurrentOf(context) != true ||
+          !identical(security, SecurityScope.maybeOf(context)) ||
+          security?.coverSession != session || security?.artRevision != access ||
+          security?.sealed == true || security?.busy == true) return;
+      if (widget.onAction == null ||
+          before.selectionRevision != widget.selectionRevision ||
+          !identical(before.rows, widget.rows) || !identical(before.mapped, widget.mapped) ||
+          snapshot != null && !setEquals(snapshot, widget.selected)) {
+        notify(context, context.l10n.downloadChanged);
+        return;
+      }
+      // The original callback also guards the query and catalog generation.
+      submit(ChapterAction.download);
+    } finally {
+      _reviewing = false;
+    }
+  }
 
   void _adjust(int index, int delta) {
     final row = widget.rows[index];
@@ -216,7 +258,11 @@ class _ChapterActionBarState extends State<ChapterActionBar> {
                 ? Theme.of(context).colorScheme.error
                 : null,
           ),
-          onPressed: onAction == null ? null : () => onAction(item),
+          onPressed: onAction == null
+              ? null
+              : item == ChapterAction.download && _downloadable >= largeChapterDownload
+              ? _reviewDownload
+              : () => onAction(item),
         );
     return Material(
       color: Theme.of(context).colorScheme.surfaceContainer,
@@ -235,7 +281,9 @@ class _ChapterActionBarState extends State<ChapterActionBar> {
                 action(
                   ChapterAction.download,
                   Icons.download_outlined,
-                  strings.download,
+                  _count == 1
+                      ? strings.download
+                      : '${strings.download}\n${strings.bookFlowSelectedDownload(_downloadable, _count)}',
                 ),
               if (_bookmarked < _count)
                 action(
@@ -283,7 +331,9 @@ class _ChapterActionBarState extends State<ChapterActionBar> {
                 action(
                   ChapterAction.remove,
                   Icons.delete_outline_rounded,
-                  strings.deleteContent,
+                  _count == 1
+                      ? strings.deleteContent
+                      : strings.bookFlowSelectedRemoval(_removable, _count),
                 ),
                 ],
               ),

@@ -926,6 +926,28 @@ extension BookFlowStrings on AppStrings {
     [NumberFormat.decimalPattern(locale.toString()).format(hundredths / 100)],
   );
 
+  String get bookFlowTransferScope => _text(
+    'bookFlow.transferScope',
+    'These options use the whole book in source order. To download filtered results, select chapters in the list.',
+  );
+
+  String bookFlowSelectedDownload(int count, int total) => _text(
+    'bookFlow.selectedDownload',
+    'Linked and missing from this device: {0} of {1} selected. The queue skips chapters already pending.',
+    [formatNumber(count), formatNumber(total)],
+  );
+
+  String bookFlowSelectedRemoval(int count, int total) => _text(
+    'bookFlow.selectedRemoval',
+    'Remove offline copies for {0} of {1} selected chapters',
+    [formatNumber(count), formatNumber(total)],
+  );
+
+  String get bookFlowLargeDownload => _text(
+    'bookFlow.largeDownload',
+    'This download may use considerable data and storage.',
+  );
+
   String get bookFlowFlagsUnavailable => _text(
     'bookFlow.flagsUnavailable',
     'Could not update chapter flags. Reload the book and try again.',

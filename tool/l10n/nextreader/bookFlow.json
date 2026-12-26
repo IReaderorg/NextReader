@@ -1061,6 +1061,30 @@
     "fa": "{0} em",
     "ar": "{0} em"
   },
+  "bookFlow.transferScope": {
+    "en": "These options use the whole book in source order. To download filtered results, select chapters in the list.",
+    "es": "Estas opciones se aplican al libro completo en el orden de la fuente. Para descargar los resultados filtrados, selecciona los capítulos en la lista.",
+    "fa": "این گزینه‌ها کل کتاب را به ترتیب فصل‌ها در منبع در نظر می‌گیرند. برای دانلود نتایج فیلترشده، فصل‌ها را از فهرست انتخاب کنید.",
+    "ar": "تنطبق هذه الخيارات على الكتاب بأكمله بترتيب الفصول في المصدر. لتنزيل النتائج بعد التصفية، حدّد الفصول من القائمة."
+  },
+  "bookFlow.selectedDownload": {
+    "en": "Linked and missing from this device: {0} of {1} selected. The queue skips chapters already pending.",
+    "es": "Capítulos vinculados a la fuente que faltan en este dispositivo: {0} de {1} seleccionados. Se omiten los que ya están en la cola de descarga.",
+    "fa": "فصل‌های مرتبط با منبع که روی این دستگاه نیستند: {0} از {1} فصل انتخاب‌شده. فصل‌هایی که در صف دانلود هستند دوباره به صف اضافه نمی‌شوند.",
+    "ar": "الفصول المرتبطة بالمصدر وغير المحفوظة على هذا الجهاز: {0} من أصل {1} من الفصول المحددة. تُتخطّى الفصول الموجودة بالفعل في قائمة الانتظار."
+  },
+  "bookFlow.selectedRemoval": {
+    "en": "Remove offline copies for {0} of {1} selected chapters",
+    "es": "Eliminar las copias sin conexión de {0} de los {1} capítulos seleccionados",
+    "fa": "حذف نسخهٔ آفلاین {0} فصل از {1} فصل انتخاب‌شده",
+    "ar": "إزالة النسخ المحفوظة بلا اتصال لـ {0} من أصل {1} من الفصول المحددة"
+  },
+  "bookFlow.largeDownload": {
+    "en": "This download may use considerable data and storage.",
+    "es": "Esta descarga puede consumir muchos datos y ocupar bastante espacio de almacenamiento.",
+    "fa": "این دانلود ممکن است حجم زیادی از اینترنت و فضای ذخیره‌سازی را مصرف کند.",
+    "ar": "قد يستهلك هذا التنزيل الكثير من البيانات ومساحة التخزين."
+  },
   "bookFlow.flagsUnavailable": {
     "en": "Could not update chapter flags. Reload the book and try again.",
     "es": "No se pudieron actualizar las marcas de los capítulos. Vuelve a cargar el libro e inténtalo de nuevo.",

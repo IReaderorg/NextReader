@@ -8,6 +8,23 @@ import 'chapter_view.dart';
 
 enum _Transfer { all, unread, next1, next5, next10, range, next }
 
+// A review threshold only. The queue owns capacity and admission.
+const largeChapterDownload = 100;
+
+Future<bool> reviewLargeChapterDownload(
+  BuildContext context,
+  String title,
+  String scope,
+) {
+  final s = context.l10n;
+  return confirmReaderAction(
+    context,
+    title,
+    '$scope\n\n${s.bookFlowLargeDownload}',
+    action: s.download,
+  );
+}
+
 /// Returns up to [count] valid chapter indices starting at [startIndex].
 List<int> nextChapterIndices(
   List<ChapterInfo> rows, {
@@ -35,13 +52,13 @@ Future<List<int>?> chapterDownloads(
       ? null
       : transferTargets(rows, mapped, mapped, remove: false);
   if (pending != null) eligible?.removeAll(pending);
-  final unread = [
-    for (final (i, row) in rows.indexed)
-      if (!row.wasRead) i,
-  ];
-  final unreadCount = eligible == null
-      ? unread.length
-      : unread.where(eligible.contains).length;
+  var unreadTotal = 0;
+  var unreadCount = 0;
+  for (var i = 0; i < rows.length; i++) {
+    if (rows[i].wasRead) continue;
+    unreadTotal++;
+    if (eligible == null || eligible.contains(i)) unreadCount++;
+  }
   final picked = await sheet<_Transfer>(
     context,
     Builder(
@@ -58,7 +75,11 @@ Future<List<int>?> chapterDownloads(
           subtitle: eligible != null && count != null && total != null
               ? strings.bookFlowEligible(count, total)
               : null,
-          onTap: count == 0 ? null : () => Navigator.pop(dialog, choice),
+          onTap: count == 0 ? null : () {
+            if (ModalRoute.isCurrentOf(dialog) == true) {
+              Navigator.pop(dialog, choice);
+            }
+          },
         );
         Widget quick(_Transfer choice, IconData icon, int size) {
           final range = nextChapterIndices(rows, startIndex: start, count: size);
@@ -81,6 +102,7 @@ Future<List<int>?> chapterDownloads(
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: Space.sm),
+              Text(strings.bookFlowTransferScope),
               if (eligible != null)
                 Text(
                   pending == null
@@ -99,25 +121,25 @@ Future<List<int>?> chapterDownloads(
                 Icons.mark_email_unread_outlined,
                 strings.downloadUnread,
                 count: unreadCount,
-                total: unread.length,
+                total: unreadTotal,
               ),
               action(
                 _Transfer.range,
                 Icons.linear_scale,
                 strings.downloadChapterRange,
-                count: eligible?.length,
+                count: eligible?.length ?? rows.length,
               ),
               action(
                 _Transfer.next,
                 Icons.skip_next_outlined,
                 strings.downloadNextChapters,
-                count: eligible?.length,
+                count: eligible?.length ?? rows.length,
               ),
               action(
                 _Transfer.all,
                 Icons.download_rounded,
                 strings.downloadAll,
-                count: eligible?.length,
+                count: eligible?.length ?? rows.length,
                 total: rows.length,
               ),
             ],
@@ -130,20 +152,44 @@ Future<List<int>?> chapterDownloads(
     return null;
   }
   if (picked == _Transfer.next || picked == _Transfer.range) {
-    return chooseChapterRange(
+    final chosen = await chooseChapterRange(
       context,
       rows.length,
       next: picked == _Transfer.next,
       startIndex: picked == _Transfer.next && remaining > 0 ? start : null,
       eligible: eligible,
     );
+    if (chosen == null || !context.mounted || stillCurrent?.call() == false) {
+      return null;
+    }
+    return chosen;
+  }
+  if (picked == _Transfer.all || picked == _Transfer.unread) {
+    final unread = picked == _Transfer.unread;
+    final total = unread ? unreadTotal : rows.length;
+    final count = unread ? unreadCount : (eligible?.length ?? total);
+    if (count >= largeChapterDownload) {
+      final approved = await reviewLargeChapterDownload(
+        context,
+        unread ? strings.downloadUnread : strings.downloadAll,
+        '${strings.bookFlowEligible(count, total)}\n\n${strings.bookFlowTransferScope}',
+      );
+      if (!approved || !context.mounted || stillCurrent?.call() == false) {
+        return null;
+      }
+    }
+    // Keep source order even for sparse or reordered provider mappings.
+    return [
+      for (var i = 0; i < rows.length; i++)
+        if ((!unread || !rows[i].wasRead) &&
+            (eligible == null || eligible.contains(i))) i,
+    ];
   }
   final indices = switch (picked) {
     _Transfer.next1 => nextChapterIndices(rows, startIndex: start, count: 1),
     _Transfer.next5 => nextChapterIndices(rows, startIndex: start, count: 5),
     _Transfer.next10 => nextChapterIndices(rows, startIndex: start, count: 10),
-    _Transfer.unread => unread,
-    _ => List.generate(rows.length, (i) => i, growable: false),
+    _ => const <int>[],
   };
   return _selected(indices, eligible);
 }
@@ -178,6 +224,27 @@ class _RangeState extends State<_Range> {
     text: widget.startIndex == null ? '' : (widget.startIndex! + 1).toString(),
   );
   late final _end = TextEditingController(text: widget.next ? '10' : '');
+  late String _from, _to;
+  late List<int> _range;
+  late int _count;
+
+  @override
+  void initState() {
+    super.initState();
+    _preview();
+  }
+
+  void _preview() {
+    _from = _start.text;
+    _to = _end.text;
+    // Clearing the quantity while editing must not select the rest of the book.
+    _range = _to.trim().isEmpty
+        ? const []
+        : chapterRange(widget.total, _from, _to, next: widget.next);
+    final eligible = widget.eligible;
+    _count = eligible == null ? _range.length : _range.where(eligible.contains).length;
+  }
+
   @override
   void dispose() {
     _start.dispose();
@@ -188,22 +255,15 @@ class _RangeState extends State<_Range> {
   @override
   Widget build(BuildContext context) {
     final strings = context.l10n;
-    List<int> currentRange() => chapterRange(
-      widget.total,
-      _start.text,
-      _end.text,
-      next: widget.next,
-    );
-    final range = currentRange();
+    final range = _range;
     final eligible = widget.eligible;
-    final count = eligible == null
-        ? range.length
-        : range.where(eligible.contains).length;
+    final count = _count;
 
     void submit() {
-      final selection = _selected(currentRange(), eligible);
-      if (selection.isEmpty) return;
-      Navigator.pop(context, selection);
+      if (count == 0 || !identical(range, _range) ||
+          _start.text != _from || _end.text != _to ||
+          ModalRoute.isCurrentOf(context) != true) return;
+      Navigator.pop(context, _selected(range, eligible));
     }
 
     Widget input(TextEditingController controller, String label) => TextField(
@@ -220,7 +280,7 @@ class _RangeState extends State<_Range> {
         labelText: label,
         border: const OutlineInputBorder(),
       ),
-      onChanged: (_) => setState(() {}),
+      onChanged: (_) => setState(_preview),
     );
     return AlertDialog(
       scrollable: true,
@@ -260,6 +320,8 @@ class _RangeState extends State<_Range> {
                 liveRegion: true,
                 child: Text(strings.bookFlowEligible(count, range.length)),
               ),
+            if (count >= largeChapterDownload)
+              Text(strings.bookFlowLargeDownload),
           ],
         ],
       ),
@@ -270,7 +332,9 @@ class _RangeState extends State<_Range> {
         ),
         FilledButton(
           onPressed: count == 0 ? null : submit,
-          child: Text(strings.download),
+          child: Text(count >= largeChapterDownload
+              ? strings.catalogDownload(count)
+              : strings.download),
         ),
       ],
     );
