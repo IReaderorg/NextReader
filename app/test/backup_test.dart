@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/app.dart';
+import 'package:nextreader/design/navigation.dart';
 import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/library/presentation/backup_page.dart';
 import 'package:nextreader/features/library/presentation/backup_preview.dart';
@@ -57,6 +58,19 @@ class _FolderDelivery extends Fake implements BackupDestination {
       throw const BackupWriteUnconfirmed('private-provider-error');
     }
   }
+}
+
+Future<void> _reveal(WidgetTester tester, Type page, Finder target) async {
+  await tester.scrollUntilVisible(
+    target,
+    180,
+    scrollable: find.descendant(
+      of: find.byType(page),
+      matching: find.byType(Scrollable),
+    ),
+  );
+  await tester.pumpAndSettle();
+  expect(target, findsOneWidget);
 }
 
 void main() {
@@ -200,8 +214,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       final review = find.text('Restaurar copia de seguridad');
-      await tester.ensureVisible(review);
-      await tester.pumpAndSettle();
+      await _reveal(tester, BackupPage, review);
       await tester.tap(review);
       await tester.pumpAndSettle();
       expect(find.text('Revisar copia de seguridad'), findsOneWidget);
@@ -243,8 +256,16 @@ void main() {
     expect(find.text('۱۲ نقل‌قول ذخیره‌شده'), findsOneWidget);
     expect(find.text('۱ نقد محلی'), findsOneWidget);
     expect(find.text('۲ ترجمهٔ ذخیره‌شده'), findsOneWidget);
-    expect(find.textContaining('۲ قانون دسته‌بندی'), findsOneWidget);
-    expect(find.text('هدف‌های فعلی مطالعه حفظ می‌شوند.'), findsOneWidget);
+    await _reveal(
+      tester,
+      AlertDialog,
+      find.textContaining('۲ قانون دسته‌بندی'),
+    );
+    await _reveal(
+      tester,
+      AlertDialog,
+      find.text('هدف‌های فعلی مطالعه حفظ می‌شوند.'),
+    );
     expect(find.textContaining('Existing'), findsNothing);
     final dialog = tester.element(find.byType(AlertDialog));
     expect(Directionality.of(dialog), TextDirection.rtl);
@@ -259,42 +280,55 @@ void main() {
       final library = ReviewLibrary();
       await tester.pumpWidget(NextReader(library: library));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('More').last);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(ReaderNavigation),
+          matching: find.byIcon(ReaderTab.more.icon),
+        ),
+      );
       await tester.pumpAndSettle();
       Future<void> review() async {
+        expect(find.byType(MorePage), findsOneWidget);
         final backup = find.text('Backup and restore');
-        await tester.scrollUntilVisible(
-          backup,
-          200,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.pumpAndSettle();
+        await _reveal(tester, MorePage, backup);
         await tester.tap(backup);
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Restore Backup'));
+        final restore = find.text('Restore Backup');
+        await _reveal(tester, BackupPage, restore);
+        await tester.tap(restore);
         await tester.pumpAndSettle();
-        expect(find.textContaining('2 category rules'), findsOneWidget);
-        expect(
-          find.text('Your current reading goals will be kept.'),
-          findsOneWidget,
-        );
-        expect(find.textContaining('3 chapters'), findsWidgets);
+        expect(find.text('3 chapters have no offline text.'), findsOneWidget);
         expect(find.text('12 saved quotes'), findsOneWidget);
         expect(find.text('1 local review'), findsOneWidget);
         expect(find.text('2 saved translations'), findsOneWidget);
+        await _reveal(
+          tester,
+          AlertDialog,
+          find.textContaining('2 category rules'),
+        );
+        await _reveal(
+          tester,
+          AlertDialog,
+          find.text('Your current reading goals will be kept.'),
+        );
+        expect(library.writes, 0);
       }
 
+      final receipt = find.text('Books restored: 2. Duplicates skipped: 1.');
       await review();
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(library.writes, 0);
+      expect(receipt, findsNothing);
       await tester.pageBack();
       await tester.pumpAndSettle();
       await review();
       await tester.tap(find.text('Restore'));
       await tester.pumpAndSettle();
       expect(library.writes, 1);
-      expect(find.byType(SnackBar), findsOneWidget);
+      expect(receipt, findsOneWidget);
+      expect(tester.getSemantics(receipt), isSemantics(isLiveRegion: true));
+      expect(find.text('3 chapters have no offline text.'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
       final more = find.byType(MorePage);
@@ -314,6 +348,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(settings.hitTestable());
       await tester.pumpAndSettle();
+      expect(receipt, findsNothing);
       expect(find.byType(SnackBar), findsNothing);
     },
   );

@@ -35,6 +35,8 @@ void main() {
     String language = 'es',
     double scale = 1,
   }) async {
+    // Scheduling requires a foreground route before it can request consent.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     policy = {'state': 'off'};
     calls.clear();
     final messenger = tester.binding.defaultBinaryMessenger;
@@ -100,10 +102,17 @@ void main() {
       final s = await mount(tester);
       final tile = find.byKey(schedule);
       expect(tester.widget<SwitchListTile>(tile).value, isFalse);
+      expect(tester.widget<SwitchListTile>(tile).onChanged, isNotNull);
       expect(calls, isEmpty);
       await _press(tester, tile);
       expect(find.text(s.cloudScheduleConsent), findsOneWidget);
-      expect(find.textContaining('Download/NextReader Backups'), findsWidgets);
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.textContaining('Download/NextReader Backups'),
+        ),
+        findsOneWidget,
+      );
       await _press(tester, find.text(s.cancel).last);
       expect(calls, isEmpty);
       await _press(tester, tile);

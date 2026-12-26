@@ -84,14 +84,39 @@ Future<AppStrings> _mount(
   return tester.element(find.byType(BackupPage)).l10n;
 }
 
-Future<void> _tap(WidgetTester tester, String label) async {
+Future<double> _reveal(
+  WidgetTester tester,
+  String label, {
+  double delta = 200,
+}) async {
   final target = find.text(label);
-  expect(target, findsOneWidget);
-  await tester.ensureVisible(target);
+  final scrollable = find.descendant(
+    of: find.byType(BackupPage),
+    matching: find.byType(Scrollable),
+  );
+  await tester.scrollUntilVisible(target, delta, scrollable: scrollable);
   await tester.pumpAndSettle();
-  await tester.tap(target);
+  expect(target, findsOneWidget);
+  return tester.getTopLeft(target).dy +
+      tester.state<ScrollableState>(scrollable).position.pixels;
+}
+
+Future<void> _tap(
+  WidgetTester tester,
+  String label, {
+  double delta = 200,
+}) async {
+  await _reveal(tester, label, delta: delta);
+  await tester.tap(find.text(label));
   await tester.pump();
 }
+
+Finder _approvalDetail(AppStrings s, int chapters, int books) => find.text(
+  [
+    s.libraryCareArchiveAll,
+    s.backupRecoverDetail(chapters, books),
+  ].join('\n\n'),
+);
 
 void main() {
   testWidgets('manual restore stays separate when recovery is unavailable', (
@@ -112,11 +137,11 @@ void main() {
       final library = _Recovery();
       final s = await _mount(tester, library, narrow: true);
       expect(s.backupRecoverText, 'Recuperar texto faltante');
+      // The lazy list can evict the previous tile at double text scale.
+      final restoreTop = await _reveal(tester, s.restoreBackup);
+      final recoveryTop = await _reveal(tester, s.backupRecoverText);
       expect(find.textContaining('IReader (ZIP o Protobuf)'), findsOneWidget);
-      expect(
-        tester.getTopLeft(find.text(s.backupRecoverText)).dy,
-        greaterThan(tester.getTopLeft(find.text(s.restoreBackup)).dy),
-      );
+      expect(recoveryTop, greaterThan(restoreTop));
       await _tap(tester, s.backupRecoverText);
       await tester.pumpAndSettle();
       expect(library.restores, 0);
@@ -126,7 +151,8 @@ void main() {
         find.byType(LinearProgressIndicator, skipOffstage: false),
         findsNothing,
       );
-      final detail = find.text(s.backupRecoverDetail(12, 2));
+      final detail = _approvalDetail(s, 12, 2);
+      expect(detail, findsOneWidget);
       expect(find.textContaining('Capítulos vacíos · 12'), findsOneWidget);
       expect(find.textContaining('Libros · 2'), findsOneWidget);
       expect(
@@ -221,7 +247,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(SnackBar), findsNothing);
       expect(library.decisions, isEmpty);
-      await _tap(tester, s.restoreBackup);
+      await _tap(tester, s.restoreBackup, delta: -200);
       await tester.pumpAndSettle();
       expect(library.restores, 1);
       expect(library.picks, 1);
@@ -252,7 +278,7 @@ void main() {
     library.plan = (books: 1, chapters: 2);
     await _tap(tester, s.backupRecoverText);
     await tester.pumpAndSettle();
-    expect(find.text(s.backupRecoverDetail(2, 1)), findsOneWidget);
+    expect(_approvalDetail(s, 2, 1), findsOneWidget);
     expect(library.picks, 2);
     expect(library.changes, 0);
     await tester.tap(find.text(s.backupRecoverConfirm));

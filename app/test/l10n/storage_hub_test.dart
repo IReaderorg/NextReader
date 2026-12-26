@@ -194,7 +194,12 @@ void main() {
     await _press(tester, find.text('Cancelar'));
     expect((await library.contents(id)).every((c) => c.available), isTrue);
     await _press(tester, clean);
-    await _press(tester, find.text('Eliminar'));
+    final approve = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: clean,
+    );
+    expect(approve, findsOneWidget);
+    await _press(tester, approve);
     expect(find.text('Se eliminó 1 capítulo descargado.'), findsOneWidget);
     expect(find.text('1/2 sin conexión · Fuente en línea'), findsOneWidget);
     final chapters = await library.contents(id);
@@ -326,7 +331,12 @@ void main() {
     expect(library.commits, 0);
     library.issue = DownloadIssue.stale;
     await _press(tester, clean);
-    await _press(tester, find.text('Eliminar'));
+    final approve = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: clean,
+    );
+    expect(approve, findsOneWidget);
+    await _press(tester, approve);
     expect(library.previews, 2);
     expect(library.commits, 1);
     expect(find.textContaining('Han cambiado las descargas'), findsOneWidget);

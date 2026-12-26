@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nextreader/app.dart';
+import 'package:nextreader/design/navigation.dart';
+import 'package:nextreader/features/more/presentation/more_page.dart';
 import 'package:nextreader/preview.dart';
 import 'package:nextreader/features/storage/data/device_setup.dart';
 import 'package:nextreader/features/storage/domain/destination.dart';
@@ -77,7 +79,23 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await start();
       expect(find.text('Get Started'), findsNothing);
-      await tap('More');
+      await tester.tap(
+        find.descendant(
+          of: find.byType(ReaderNavigation),
+          matching: find.byIcon(ReaderTab.more.icon),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(MorePage), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Backup and restore'),
+        200,
+        scrollable: find.descendant(
+          of: find.byType(MorePage),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.pumpAndSettle();
       await tap('Backup and restore');
       expect(find.text('My backups'), findsOneWidget);
       await tap('Create Backup');

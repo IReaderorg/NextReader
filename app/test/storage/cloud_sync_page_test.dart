@@ -94,15 +94,35 @@ void main() {
   testWidgets(
     'unbound legacy updates require a new snapshot or a confirmed reset',
     (tester) async {
-      final cloud = CloudFixture();
+      const legacy = CloudSyncState(
+        queue: [CloudMutation(title: 'Legacy', chapter: 2, progress: .5)],
+      );
+      final cloud = CloudFixture(state: legacy);
       await _show(tester, cloud);
+      final s = tester.element(find.byType(SyncAndBackupPage)).l10n;
       cloud.failure = const CloudException(CloudIssue.requeue);
       await _press(tester, find.byKey(const ValueKey('cloud-sync-queue')));
+      expect(cloud.requested, 0);
       await _press(tester, find.byKey(const ValueKey('cloud-confirm')));
+      expect(cloud.requested, 1);
       expect(find.textContaining('Queue a new snapshot'), findsOneWidget);
       expect(find.text('Reset sync queue'), findsOneWidget);
       expect(cloud.resetRevision, isNull);
       await _press(tester, find.text('Queue snapshot'));
+      expect(cloud.state, same(legacy));
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text(
+            [s.cloudQueueTotals(1, 0), s.libraryCareReplaceQueue].join('\n\n'),
+          ),
+        ),
+        findsOneWidget,
+      );
+      await _press(tester, find.byKey(const ValueKey('cloud-confirm')));
+      expect(cloud.state.queue.single.title, 'Redwood');
+      expect(cloud.resetRevision, isNull);
+      expect(cloud.requested, 1);
       expect(find.text('Reset sync queue'), findsNothing);
       expect(find.textContaining('1 queued'), findsOneWidget);
     },
@@ -197,13 +217,36 @@ void main() {
     expect(cloud.uploaded, 1);
     await _press(tester, find.byKey(const ValueKey('drive-list-nrb-btn')));
     expect(find.text(CloudFixture.file.name), findsOneWidget);
-    await _press(tester, find.text('Restore').first);
-    expect(find.text('Restore Google Drive backup?'), findsOneWidget);
-    expect(find.textContaining('4 reading rules'), findsOneWidget);
+    final s = tester.element(find.byType(SyncAndBackupPage)).l10n;
+    Future<void> preview() async {
+      await _press(tester, find.text(s.backupPreview));
+      final dialog = find.byType(AlertDialog);
+      expect(
+        find.descendant(
+          of: dialog,
+          matching: find.textContaining(CloudFixture.file.name),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: dialog,
+          matching: find.textContaining(CloudFixture.file.id),
+        ),
+        findsOneWidget,
+      );
+      await _press(tester, find.byKey(const ValueKey('cloud-confirm')));
+      expect(find.text('Restore Google Drive backup?'), findsOneWidget);
+      expect(find.textContaining('4 reading rules'), findsOneWidget);
+      expect(cloud.applied, 0);
+      expect(changed, 0);
+    }
+
+    await preview();
     await _press(tester, find.text('Cancel').last);
     expect(cloud.discarded, 1);
     expect(changed, 0);
-    await _press(tester, find.text('Restore').first);
+    await preview();
     await _press(tester, find.text('Restore').last);
     expect(cloud.applied, 1);
     expect(changed, 1);
@@ -213,8 +256,19 @@ void main() {
           .selected,
       isTrue,
     );
+    // Applying a restore changes the revision and invalidates the old listing.
+    expect(find.byTooltip('Delete backup'), findsNothing);
+    await _press(tester, find.byKey(const ValueKey('drive-list-nrb-btn')));
+    expect(find.text(CloudFixture.file.name), findsOneWidget);
     await _press(tester, find.byTooltip('Delete backup'));
     expect(cloud.deleted, isFalse);
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.textContaining(s.libraryCareDriveOnlyCopy),
+      ),
+      findsOneWidget,
+    );
     await _press(tester, find.text('Delete').last);
     expect(cloud.deleted, isTrue);
     expect(find.text(CloudFixture.file.name), findsNothing);

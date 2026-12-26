@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/library/presentation/backup_page.dart';
 import 'package:nextreader/features/storage/domain/sync_config.dart';
+import 'package:nextreader/features/storage/presentation/community_server.dart';
 import 'package:nextreader/features/storage/presentation/sync_backup_page.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
@@ -304,7 +305,24 @@ void main() {
         state: const SyncConfig(revision: 4, requiresReview: true),
       );
       final labels = await _mount(tester, store, language: 'ar', scale: 1.2);
-      expect(find.textContaining('بعض إعدادات المشاريع'), findsOneWidget);
+      // The project editor and the blocked sync queue each explain the issue.
+      final warning = find.textContaining('بعض إعدادات المشاريع');
+      expect(
+        find.descendant(
+          of: find.byType(CommunityServerEditor),
+          matching: warning,
+        ),
+        findsOneWidget,
+      );
+      expect(warning, findsNWidgets(2));
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.byKey(const ValueKey('cloud-sync-queue')),
+            )
+            .onPressed,
+        isNull,
+      );
       expect(find.text(labels.cloudExportConfig), findsNothing);
       expect(tester.widget<TextField>(_url).textDirection, TextDirection.ltr);
       await _press(tester, find.text(labels.clear).first);

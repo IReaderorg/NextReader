@@ -176,16 +176,30 @@ void main() {
     ) async {
       final f = _Flow(tester, legacy);
       await f.start();
+      final list = find.descendant(
+        of: find.byType(BackupPage),
+        matching: find.byType(Scrollable),
+      );
       for (final entry in [
         f.strings.createBackup,
         f.strings.restoreBackup,
         f.strings.backupRecoverText,
       ]) {
+        // The busy page is still scrollable. Inspect each action on screen
+        // while the picker is pending, including tiles evicted above it.
+        final label = find.text(entry);
+        await tester.scrollUntilVisible(
+          label,
+          entry == f.strings.createBackup ? -200 : 200,
+          scrollable: list,
+        );
+        await tester.pump();
         expect(
-          tester.getSemantics(find.text(entry)),
+          tester.getSemantics(label),
           isSemantics(isEnabled: false, hasTapAction: false),
         );
       }
+      expect(f.archive.decisions, isEmpty);
       f.navigator.pop();
       await tester.pump();
       expect(find.byType(BackupPage), findsOneWidget);
