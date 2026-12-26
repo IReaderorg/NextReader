@@ -97,6 +97,7 @@ final class HttpApiClient {
     'cover': 8 * _mib,
     'cover_thumbnail': 4 * _mib,
     'read_chapter_image': 4 * _mib,
+    'read_trimmed_chapter_image': 4 * _mib,
     'wasm_illustrated_read_page': 4 * _mib,
     'wasm_illustrated_image': 4 * _mib,
     'export_notebook': 2 * _mib,
@@ -655,6 +656,21 @@ Future<Uint8List> readChapterImage({
   required String revision,
 }) async => _unb64(
   await httpApiClient.call('read_chapter_image', {
+    'id': id,
+    'index': index,
+    'sequence': sequence,
+    'revision': revision,
+  }),
+);
+
+Future<Uint8List> readTrimmedChapterImage({
+  required String db,
+  required int id,
+  required int index,
+  required int sequence,
+  required String revision,
+}) async => _unb64(
+  await httpApiClient.call('read_trimmed_chapter_image', {
     'id': id,
     'index': index,
     'sequence': sequence,

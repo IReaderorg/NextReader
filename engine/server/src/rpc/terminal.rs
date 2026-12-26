@@ -149,6 +149,7 @@ fn dispatch_checked(
         | "chapter_page"
         | "chapter_text"
         | "read_chapter_image"
+        | "read_trimmed_chapter_image"
         | "category_page"
         | "category_rule_page"
         | "preview_category_rules"

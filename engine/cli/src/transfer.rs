@@ -206,16 +206,17 @@ pub(crate) fn chapter_image(
     sequence: u32,
     revision: &str,
     path: &Path,
+    trim_borders: bool,
 ) -> CliResult<Value> {
     use nextreader_source_host::http::DEFAULT_MAX_COVER_BYTES as MAX_PNG;
 
     output_path(path, "png")?;
-    let result = ctx.rpc(
-        "read_chapter_image",
-        json!({
-            "id":id,"index":index,"sequence":sequence,"revision":revision
-        }),
-    )?;
+    let params = json!({"id":id,"index":index,"sequence":sequence,"revision":revision});
+    let result = if trim_borders {
+        ctx.rpc("read_trimmed_chapter_image", params)?
+    } else {
+        ctx.rpc("read_chapter_image", params)?
+    };
     let encoded = result.as_str().ok_or_else(|| CliError::new("contract"))?;
     if encoded.len() > MAX_PNG.div_ceil(3) * 4 {
         return Err(CliError::new("limit"));

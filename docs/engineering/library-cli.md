@@ -52,6 +52,12 @@ Chapter numbers start at 1. JSON also preserves the engine's zero-based `index`.
 
 For an illustrated chapter, add `--images` to list sequence numbers, UTF-16 text offsets, dimensions and byte counts. Pages use an item offset and `--page-size`. Save one picture with `book read ID --chapter N --image-sequence SEQUENCE --if-images REVISION -o page.png` using the exact sequence and revision from the listing. Sequences can start at zero and skip numbers. Use a new destination. Exit 5 means the image set changed or the destination already exists. Neither command changes progress.
 
+Add `--trim-borders` to that single-image command to save a losslessly
+trimmed preview. It removes only plain outer whitespace when safe and leaves
+the stored page untouched. If no suitable crop exists, the output uses the
+original bytes. The reported `sizeBytes` describes the output PNG. Older
+servers do not support this option.
+
 Saving `--progress` accepts a fraction from 0 to 1 within the selected chapter and updates visit history. Completing a chapter marks it read. Use `stats --day N` to specify a date as days since 1970-01-01. The default is today's UTC date. `library stats` shows inventory counts and `stats` shows reading activity and goals.
 
 Add `--hours` to include an `hours` array for the selected day. Each session counts in full toward its recorded local start hour. Rows report `sessions`, visual reading time in `readingMs` and listening time in `listeningMs`, both in raw milliseconds. Only populated hours appear, in ascending order from 0 through 23. Older sessions without a recorded hour appear together in a final row with `localHour` set to `null`.

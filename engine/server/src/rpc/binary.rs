@@ -25,6 +25,16 @@ pub(super) fn handler(method: &str) -> Option<Handler> {
             )
             .map(Some)
         },
+        "read_trimmed_chapter_image" => |state, params| {
+            api::read_trimmed_chapter_image(
+                state.db_path(),
+                u32_of(params, "id")?,
+                u32_of(params, "index")?,
+                u32_of(params, "sequence")?,
+                string(params, "revision")?,
+            )
+            .map(Some)
+        },
         "wasm_illustrated_read_page" => |state, params| {
             api::wasm_illustrated_read_page(
                 state.sources_dir(),

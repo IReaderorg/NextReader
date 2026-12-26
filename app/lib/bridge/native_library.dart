@@ -77,6 +77,7 @@ class NativeLibrary
         LocalIssueStore,
         BookImageLayouts,
         ChapterImageReader,
+        ChapterImagePreviewReader,
         PreparedChapterReader,
         ReaderPreloader,
         ChapterHeadingReader,
@@ -938,6 +939,37 @@ class NativeLibrary
     sequence: sequence,
     revision: revision,
   );
+
+  bool _trimSupported = true;
+
+  @override
+  Future<Uint8List?> readTrimmedChapterImage(
+    int id,
+    int index,
+    int sequence,
+    String revision,
+  ) async {
+    if (!_trimSupported) return null;
+    try {
+      final result = await api.readTrimmedChapterImage(
+        db: await _db,
+        id: id,
+        index: index,
+        sequence: sequence,
+        revision: revision,
+      );
+      if (result.isEmpty || result.length > 4 * 1024 * 1024) {
+        throw ImageLayoutIssue.invalid;
+      }
+      return result;
+    } catch (error) {
+      if (error.toString() != "unknown RPC method 'read_trimmed_chapter_image'") {
+        rethrow;
+      }
+      _trimSupported = false;
+      return null;
+    }
+  }
 
   @override
   Future<Chapter> read(int id, int chapter) async {

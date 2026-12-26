@@ -127,6 +127,17 @@ abstract interface class ChapterImageReader {
   );
 }
 
+/// Optional reader-only crop. A null result means an older host. Fetch the
+/// original only in that case, never on a failed revision or transport error.
+abstract interface class ChapterImagePreviewReader {
+  Future<Uint8List?> readTrimmedChapterImage(
+    int id,
+    int index,
+    int sequence,
+    String revision,
+  );
+}
+
 typedef ReaderPosition = ({
   int chapter,
   double progress,

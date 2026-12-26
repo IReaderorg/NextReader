@@ -3434,6 +3434,21 @@ Future<Uint8List> readChapterImage({
   revision: revision,
 );
 
+/// Optional lossless reader preview. The revision always names the original.
+Future<Uint8List> readTrimmedChapterImage({
+  required String db,
+  required int id,
+  required int index,
+  required int sequence,
+  required String revision,
+}) => RustLib.instance.api.crateApiReadTrimmedChapterImage(
+  db: db,
+  id: id,
+  index: index,
+  sequence: sequence,
+  revision: revision,
+);
+
 Future<String> prepareText({
   required String db,
   required int bookId,

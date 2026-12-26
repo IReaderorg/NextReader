@@ -2923,6 +2923,17 @@ pub fn read_chapter_image(
     crate::data::chapter_images::page(&db, id, index, sequence, &revision)
 }
 
+/// Optional lossless reader preview. The revision always names the original.
+pub fn read_trimmed_chapter_image(
+    db: String,
+    id: u32,
+    index: u32,
+    sequence: u32,
+    revision: String,
+) -> Result<Vec<u8>, String> {
+    crate::data::chapter_images::trimmed_page(&db, id, index, sequence, &revision)
+}
+
 pub fn prepare_text(
     db: String,
     book_id: u32,

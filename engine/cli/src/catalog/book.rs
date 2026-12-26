@@ -46,6 +46,9 @@ pub(crate) enum BookCommand {
         /// Save one PNG by its exact sequence from --images, including zero.
         #[arg(long, requires_all = ["if_images", "output"])]
         image_sequence: Option<u32>,
+        /// Remove plain outer whitespace from this PNG when safe. Keep the stored page intact.
+        #[arg(long, requires = "image_sequence")]
+        trim_borders: bool,
         /// Require the image revision returned by --images.
         #[arg(long, requires = "image_sequence")]
         if_images: Option<String>,
@@ -349,6 +352,7 @@ pub(super) fn run(ctx: &Context, command: BookCommand) -> CliResult<Value> {
             limit,
             images,
             image_sequence,
+            trim_borders,
             if_images,
             output,
         } => {
@@ -371,6 +375,7 @@ pub(super) fn run(ctx: &Context, command: BookCommand) -> CliResult<Value> {
                     sequence,
                     revision,
                     output.as_deref().ok_or_else(invalid)?,
+                    trim_borders,
                 );
             }
             let mut result = ctx.rpc(

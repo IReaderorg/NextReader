@@ -11,6 +11,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
 mod layout;
+mod trim;
 pub(super) use layout::{SCHEMA as LAYOUT_SCHEMA, initial_rtl_layout};
 pub(crate) use layout::{book_layout, save_book_layout};
 
@@ -288,6 +289,18 @@ pub(crate) fn page(
         return Err(INVALID.into());
     }
     read(db, |conn| page_in(conn, id, index, sequence, revision))
+}
+
+/// Render only after the checked page read has released SQLite. All other
+/// consumers (including OCR and exports) keep the original PNG and digest.
+pub(crate) fn trimmed_page(
+    db: &str,
+    id: u32,
+    index: u32,
+    sequence: u32,
+    revision: &str,
+) -> Result<Vec<u8>, String> {
+    page(db, id, index, sequence, revision).map(trim::borders)
 }
 
 pub(super) fn page_in(
