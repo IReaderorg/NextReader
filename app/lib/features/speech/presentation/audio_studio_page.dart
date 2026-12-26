@@ -8,12 +8,14 @@ import '../../plugins/plugin_scope.dart';
 import '../../plugins/presentation/plugin_preset_picker.dart';
 import '../../security/security_controller.dart';
 import '../domain/listening_preferences.dart';
+import '../domain/speech.dart';
 import '../domain/speech_server.dart';
 import '../speech_services.dart';
 import 'listening_appearance.dart';
 import 'audio_cache_page.dart';
 import 'voice_bench.dart';
 import 'server_picker.dart';
+import 'sleep_timer.dart';
 import 'speech_messages.dart';
 
 part 'studio_models.dart';
@@ -669,6 +671,11 @@ class _PlaybackDefaults extends StatefulWidget {
 
 class _PlaybackDefaultsState extends State<_PlaybackDefaults> {
   final _prefs = listeningPreferences;
+  late final _timers = speechRepository.changes.distinct(
+    (a, b) => a.chapterId == b.chapterId &&
+        (a.phase == SpeechPhase.failed) == (b.phase == SpeechPhase.failed) &&
+        sameSleepTimer(a, b),
+  );
   bool _saving = false;
 
   @override
@@ -744,6 +751,41 @@ class _PlaybackDefaultsState extends State<_PlaybackDefaults> {
             options.followSpeech,
             (v) => _prefs.update(followSpeech: v),
           ),
+          if (speechSupported)
+            StreamBuilder<SpeechState>(
+              stream: _timers,
+              builder: (context, snapshot) {
+                final state = snapshot.data;
+                final owner = SecurityScope.maybeOf(context);
+                final session = owner?.coverSession;
+                if (state == null || owner?.sealed == true ||
+                    state.phase == SpeechPhase.failed && state.minutes == 0 &&
+                        state.sleepDeadline == null) {
+                  return const SizedBox.shrink();
+                }
+                final route = ModalRoute.of(context);
+                bool current() => context.mounted && route?.isCurrent == true &&
+                    owner?.sealed != true && owner?.coverSession == session &&
+                    WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+                return SleepTimerTile(
+                  // Retire an open picker's callback on a new chapter, timer
+                  // or security session. Word events keep the same snapshot.
+                  key: ValueKey((owner, session, state)),
+                  minutes: state.minutes,
+                  deadline: state.sleepDeadline,
+                  onChanged: _saving ? null : (minutes) => _save(() async {
+                    if (!current()) return;
+                    try {
+                      await speechRepository.configure(minutes: minutes);
+                    } on Exception {
+                      if (context.mounted && current()) {
+                        notify(context, context.l10n.speechUnavailable);
+                      }
+                    }
+                  }),
+                );
+              },
+            ),
           toggle(
             s.ttsPauseOnExit,
             options.pauseOnExit,

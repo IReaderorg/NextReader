@@ -601,8 +601,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       a.canPrevious == b.canPrevious &&
       a.canNext == b.canNext &&
       a.hasPosition == b.hasPosition &&
-      a.minutes == b.minutes &&
-      a.sleepDeadline == b.sleepDeadline &&
+      sameSleepTimer(a, b) &&
       a.title == b.title &&
       a.engine == b.engine &&
       a.voice == b.voice &&

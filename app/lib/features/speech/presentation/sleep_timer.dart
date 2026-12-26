@@ -6,6 +6,17 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../domain/speech.dart';
+
+// Native events reconstruct the deadline from remaining milliseconds. Small
+// delivery differences should not rebuild the player on every spoken word.
+bool sameSleepTimer(SpeechState a, SpeechState b) {
+  if (a.minutes != b.minutes) return false;
+  final before = a.sleepDeadline;
+  final after = b.sleepDeadline;
+  if (before == null || after == null) return before == after;
+  return before.difference(after).inSeconds == 0;
+}
 
 typedef ChapterStopOption = ({
   bool enabled,
