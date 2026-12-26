@@ -360,6 +360,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
   Future<void> _returnToEpisode(PlaybackEpisode? target) async {
     final lease = _lease;
     if (target == null || lease == null || _episodeLinks == null || !_foreground) return;
+    _captions.pauseTranslation();
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
     final private = _incognito;
@@ -407,6 +408,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
   Future<void> _leaveOffline({bool choose = false}) async {
     if (_leaving || choose && (!widget.canChooseSaved || !_offline ||
         !_foreground || _privacyBlocked || !_selected)) return;
+    _captions.pauseTranslation();
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
     setState(() => _leaving = true);
@@ -432,6 +434,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
   }
 
   Future<void> _release() async {
+    _captions.pauseTranslation();
     try {
       await _lease?.close();
     } catch (_) {
@@ -762,7 +765,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed && mounted) _cancelEdition();
+    if (state != AppLifecycleState.resumed && mounted) {
+      _captions.pauseTranslation();
+      _cancelEdition();
+    }
     if (state == AppLifecycleState.resumed && mounted) _resumeRenewal();
   }
 

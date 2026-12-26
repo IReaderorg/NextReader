@@ -311,6 +311,42 @@
     "fa": "در این تلاش، {0} از {1} بخش صوتی دانلود شد.",
     "ar": "تم تنزيل {0} من أصل {1} مقطعًا في هذه المحاولة."
   },
+  "listeningFlow.pauseCaptions": {
+    "en": "Pause translation",
+    "es": "Pausar la traducción",
+    "fa": "توقف موقت ترجمه",
+    "ar": "إيقاف الترجمة مؤقتًا"
+  },
+  "listeningFlow.resumeCaptions": {
+    "en": "Review and translate missing lines",
+    "es": "Revisar y traducir las líneas pendientes",
+    "fa": "بازبینی و ترجمهٔ سطرهای باقی‌مانده",
+    "ar": "مراجعة السطور المتبقية وترجمتها"
+  },
+  "listeningFlow.showPartialCaptions": {
+    "en": "Show available lines and use originals for the rest",
+    "es": "Mostrar las líneas traducidas y usar el texto original para las demás",
+    "fa": "نمایش سطرهای ترجمه‌شده و متن اصلی بقیهٔ سطرها",
+    "ar": "عرض السطور المترجمة واستخدام النص الأصلي للباقي"
+  },
+  "listeningFlow.applyCaptions": {
+    "en": "Apply completed translation",
+    "es": "Aplicar la traducción completa",
+    "fa": "اعمال ترجمهٔ کامل",
+    "ar": "تطبيق الترجمة المكتملة"
+  },
+  "listeningFlow.captionReviewChanged": {
+    "en": "The translation language or settings changed. Review the new settings to start a separate translation.",
+    "es": "Han cambiado el idioma o los ajustes de traducción. Revisa los nuevos ajustes para iniciar otra traducción por separado.",
+    "fa": "زبان یا تنظیمات ترجمه تغییر کرده است. برای شروع ترجمه‌ای جداگانه، تنظیمات جدید را بررسی کنید.",
+    "ar": "تغيّرت لغة الترجمة أو إعداداتها. راجع الإعدادات الجديدة لبدء ترجمة منفصلة."
+  },
+  "listeningFlow.captionCount": {
+    "en": "{0} · {1} of {2} lines translated",
+    "es": "{0} · {1} de {2} líneas traducidas",
+    "fa": "{0} · {1} از {2} سطر ترجمه شده است",
+    "ar": "{0} · تمت ترجمة {1} من أصل {2} سطرًا"
+  },
   "listeningFlow.returnToSpeech": {
     "en": "Return to spoken text",
     "es": "Volver al texto en lectura",

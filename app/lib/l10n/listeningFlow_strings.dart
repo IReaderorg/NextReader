@@ -173,6 +173,31 @@ extension ListeningFlowStrings on AppStrings {
     '{0} of {1} clips downloaded in this attempt',
     [formatNumber(done), formatNumber(total)],
   );
+  String get listeningPauseCaptions => _text(
+    'listeningFlow.pauseCaptions',
+    'Pause translation',
+  );
+  String get listeningResumeCaptions => _text(
+    'listeningFlow.resumeCaptions',
+    'Review and translate missing lines',
+  );
+  String get listeningShowPartialCaptions => _text(
+    'listeningFlow.showPartialCaptions',
+    'Show available lines and use originals for the rest',
+  );
+  String get listeningApplyCaptions => _text(
+    'listeningFlow.applyCaptions',
+    'Apply completed translation',
+  );
+  String get listeningCaptionReviewChanged => _text(
+    'listeningFlow.captionReviewChanged',
+    'The translation language or settings changed. Review the new settings to start a separate translation.',
+  );
+  String listeningCaptionCount(String target, int done, int total) => _text(
+    'listeningFlow.captionCount',
+    '{0} · {1} of {2} lines translated',
+    ['\u2068$target\u2069', formatNumber(done), formatNumber(total)],
+  );
   String get listeningFlowReturnToSpeech =>
       _text('listeningFlow.returnToSpeech', 'Return to spoken text');
 }
