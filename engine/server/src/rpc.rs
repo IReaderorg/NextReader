@@ -2563,6 +2563,14 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 opt_u32(params, "chapterIndex")?,
             )?)
         }
+        "review_change" => {
+            // Both fields are mandatory. Only an explicit null can create or
+            // delete a record, and parsing errors never include review text.
+            let expected = typed(params, "expected").map_err(|_| "review.invalid")?;
+            let replacement = typed(params, "replacement").map_err(|_| "review.invalid")?;
+            let _guard = collection_lock(state)?;
+            encode(api::review_change(db(), expected, replacement)?)
+        }
         "review_save" => {
             let _guard = collection_lock(state)?;
             encode(api::review_save(db(), typed(params, "entry")?)?)

@@ -68,4 +68,14 @@ extension ImageReaderStrings on AppStrings {
       _text('imageReader.previousSpread', 'Previous spread');
   String get imageReaderNextSpread =>
       _text('imageReader.nextSpread', 'Next spread');
+  String get imageReaderJump =>
+      _text('imageReader.jump', 'Go to page');
+  String get imageReaderNumber =>
+      _text('imageReader.number', 'Page number');
+  String imageReaderRange(int total) =>
+      _text('imageReader.range', 'Enter a page from 1 to {0}.', [formatNumber(total)]);
+  String get imageReaderScreenUp =>
+      _text('imageReader.screenUp', 'Scroll up one screen');
+  String get imageReaderScreenDown =>
+      _text('imageReader.screenDown', 'Scroll down one screen');
 }

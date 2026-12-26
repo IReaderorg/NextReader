@@ -2,6 +2,7 @@
 
 ## Reader and media changes · unverified
 
+- Illustrated chapters support page-number jumps in strips and spreads. Downloads and the command palette open offline media. Category search keeps reorder actions available only for the full list. Review editors retain unsaved text when a book or chapter review has changed in another window.
 - Library can import up to 50 selected files sequentially. Stop takes effect between books. Category assignment stays separate and one book can fail without undoing earlier additions. Locked sessions may require confirmation after the system picker.
 - Library search keeps the previous results visible but inactive while new results load. Updates searches book and chapter titles within a category. History supports a custom date range. Whole-list deletion previews a count and rejects intervening edits. The History menu owns Clear. A jump-to-top action appears on long lists.
 - Speech, the download queue, settings and the reader use more localized updates. Quotes, notes and translation rules protect unsaved edits while mounted. Android interruption handling, downloads, notifications and file picking still need device checks.

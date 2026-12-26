@@ -10,6 +10,7 @@ import '../../library/domain/library.dart';
 import '../../library/domain/shelf/shelf_queries.dart';
 import '../../library/presentation/book_cover.dart';
 import '../../security/security_controller.dart';
+import '../../video/presentation/video_player_page.dart' show showOfflineMedia;
 import '../domain/downloads.dart';
 import '../domain/source_library.dart';
 import '../download_services.dart';
@@ -18,7 +19,7 @@ import 'storage_cleanup_page.dart';
 
 part 'download_queue_window.dart';
 
-enum _QueueAction { retry, clear }
+enum _QueueAction { retry, clear, storage }
 
 Future<void> showDownloads(BuildContext context) => Navigator.push<void>(
   context,
@@ -111,6 +112,10 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
       valueListenable: owner.actions,
       builder: (context, actions, _) {
         final s = context.l10n;
+        final localMedia = ReadingScope.maybeOf(context)?.incognito == false;
+        final compact = localMedia && actions.any &&
+            (MediaQuery.sizeOf(context).width < 460 ||
+                MediaQuery.textScalerOf(context).scale(12) > 18);
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -124,22 +129,36 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
                     ? () => _batch(owner, queue.resumeAll, (s) => s.downloadResumedAll)
                     : null,
               ),
-            IconButton(
-              tooltip: s.downloadStorageCleanup,
-              icon: const Icon(Icons.cleaning_services_outlined),
-              onPressed: () => showStorageCleanup(context),
-            ),
+            if (localMedia)
+              IconButton(
+                tooltip: s.videoOffline,
+                icon: const Icon(Icons.video_library_outlined),
+                onPressed: () => showOfflineMedia(context),
+              ),
+            if (!compact)
+              IconButton(
+                tooltip: s.downloadStorageCleanup,
+                icon: const Icon(Icons.cleaning_services_outlined),
+                onPressed: () => showStorageCleanup(context),
+              ),
             if (actions.any)
               PopupMenuButton<_QueueAction>(
                 tooltip: s.downloadActions,
                 onSelected: (value) {
-                  if (value == _QueueAction.retry) {
+                  if (value == _QueueAction.storage) {
+                    showStorageCleanup(context);
+                  } else if (value == _QueueAction.retry) {
                     unawaited(_batch(owner, queue.retryFailed, (s) => s.downloadRetrying));
                   } else {
                     unawaited(_clearAll(owner));
                   }
                 },
                 itemBuilder: (_) => [
+                  if (compact)
+                    PopupMenuItem(
+                      value: _QueueAction.storage,
+                      child: Text(s.downloadStorageCleanup),
+                    ),
                   if (actions.retry)
                     PopupMenuItem(
                       value: _QueueAction.retry,

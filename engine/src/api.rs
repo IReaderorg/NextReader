@@ -2116,6 +2116,14 @@ pub fn review_get(
     reviews::get(&db, book_id, chapter_index)
 }
 
+pub fn review_change(
+    db: String,
+    expected: Option<ReviewRecord>,
+    replacement: Option<ReviewRecord>,
+) -> Result<(), String> {
+    reviews::change(&db, expected, replacement)
+}
+
 pub fn review_save(db: String, entry: ReviewRecord) -> Result<(), String> {
     reviews::save(&db, entry)
 }

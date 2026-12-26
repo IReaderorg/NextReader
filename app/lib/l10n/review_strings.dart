@@ -107,4 +107,10 @@ extension ReviewStrings on AppStrings {
       formatNumber(5),
     ]);
   }
+  String get reviewChanged =>
+      _text('review.reviewChanged', 'This review changed elsewhere. Copy any edits you want to keep, then reopen the review.');
+  String get reviewDeleteLocalHint =>
+      _text('review.reviewDeleteLocalHint', 'Delete the review from this device? Published reviews are unaffected.');
+  String get reviewServerUpgrade =>
+      _text('review.reviewServerUpgrade', 'Update the reader server before editing reviews. Your draft is still here.');
 }

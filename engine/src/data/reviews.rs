@@ -190,37 +190,83 @@ pub fn upsert_if_newer(conn: &Connection, entry: &ReviewRecord) -> Result<bool, 
     write(conn, entry, false)
 }
 
+enum ReviewGuard<'a> {
+    Legacy,
+    Exact(Option<&'a ReviewRecord>),
+}
+
+/// A single write transaction protects creation against another window,
+/// deletion against an intervening edit, and edits sharing the same clock tick.
+pub fn change(
+    db: &str,
+    expected: Option<ReviewRecord>,
+    replacement: Option<ReviewRecord>,
+) -> Result<(), String> {
+    let identity = expected.as_ref().or(replacement.as_ref()).ok_or("review.invalid")?;
+    if let Some(before) = expected.as_ref() {
+        before.validate()?;
+    }
+    if replacement.as_ref().is_some_and(|after| {
+        after.book_id != identity.book_id || after.chapter_index != identity.chapter_index
+    }) {
+        return Err("review.invalid".into());
+    }
+    edit(
+        db,
+        identity.book_id,
+        identity.chapter_index,
+        replacement.as_ref(),
+        ReviewGuard::Exact(expected.as_ref()),
+    )
+}
+
 pub fn save(db: &str, entry: ReviewRecord) -> Result<(), String> {
-    entry.validate()?;
-    let mut library = SqliteLibrary::open(db)?;
-    let tx = library
-        .connection()
-        .transaction_with_behavior(TransactionBehavior::Immediate)
-        .map_err(db_error)?;
-    if !write(&tx, &entry, true)? {
-        return Err("A newer review is already saved.".into());
-    }
-    if entry.chapter_index.is_some() {
-        check_chapter_limits(&tx, entry.book_id)?;
-    }
-    feature_preferences::mark_active(&tx, FEATURE_KEY)?;
-    tx.commit().map_err(db_error)
+    edit(db, entry.book_id, entry.chapter_index, Some(&entry), ReviewGuard::Legacy)
 }
 
 pub fn delete(db: &str, book_id: u32, chapter_index: Option<u32>) -> Result<(), String> {
+    edit(db, book_id, chapter_index, None, ReviewGuard::Legacy)
+}
+
+fn edit(
+    db: &str,
+    book_id: u32,
+    chapter_index: Option<u32>,
+    replacement: Option<&ReviewRecord>,
+    guard: ReviewGuard<'_>,
+) -> Result<(), String> {
+    if let Some(entry) = replacement {
+        entry.validate()?;
+    }
     let mut library = SqliteLibrary::open(db)?;
     let tx = library
         .connection()
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(db_error)?;
-    match chapter_index {
-        Some(index) => tx.execute(
-            "DELETE FROM chapter_reviews WHERE book_id=?1 AND ordinal=?2",
-            [book_id, index],
-        ),
-        None => tx.execute("DELETE FROM book_reviews WHERE book_id=?1", [book_id]),
+    if let ReviewGuard::Exact(expected) = &guard
+        && load(&tx, book_id, chapter_index)?.as_ref() != *expected
+    {
+        return Err("review.changed".into());
     }
-    .map_err(db_error)?;
+    if let Some(entry) = replacement {
+        if !write(&tx, entry, true)? {
+            return Err(match guard {
+                ReviewGuard::Legacy => "A newer review is already saved.",
+                ReviewGuard::Exact(_) => "review.changed",
+            }.into());
+        }
+        if chapter_index.is_some() {
+            check_chapter_limits(&tx, book_id)?;
+        }
+    } else {
+        match chapter_index {
+            Some(index) => tx.execute(
+                "DELETE FROM chapter_reviews WHERE book_id=?1 AND ordinal=?2",
+                [book_id, index],
+            ),
+            None => tx.execute("DELETE FROM book_reviews WHERE book_id=?1", [book_id]),
+        }.map_err(db_error)?;
+    }
     feature_preferences::mark_active(&tx, FEATURE_KEY)?;
     tx.commit().map_err(db_error)
 }

@@ -22,6 +22,49 @@ import 'video_destinations.dart';
 
 export 'video_player_options.dart' show EditionInfo;
 
+/// Downloads and the player use the same local-only route. Browsing the
+/// collection does not require opening a decoder or contacting a provider.
+Future<void> showOfflineMedia(
+  BuildContext context, {
+  PlaybackLease? current,
+  String? title,
+  String? host,
+  Map<int, String> subtitleDownloads = const {},
+  bool hasTimeline = false,
+  bool Function()? active,
+}) async {
+  bool allowed(BuildContext owner) =>
+      owner.mounted &&
+      SecurityScope.maybeOf(owner)?.sealed != true &&
+      ReadingScope.maybeOf(owner)?.incognito == false &&
+      active?.call() != false &&
+      ModalRoute.isCurrentOf(owner) != false;
+  if (!allowed(context)) return;
+  await Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (shelf) => OfflineMediaPage(
+        current: current,
+        title: title,
+        host: host,
+        hasTimeline: hasTimeline,
+        subtitleDownloads: subtitleDownloads,
+        open: (item, lease) async {
+          if (!allowed(shelf) || lease.closing) return;
+          await Navigator.of(shelf).push<void>(
+            MaterialPageRoute(
+              builder: (_) => VideoPlayerPage.offline(
+                title: item.title,
+                offlineSubtitle: item.subtitle,
+                lease: lease,
+              ),
+            ),
+          );
+        },
+      ),
+    ),
+  );
+}
+
 class VideoPlayerPage extends StatefulWidget {
   const VideoPlayerPage.local({super.key})
     : title = null,
@@ -382,30 +425,15 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
     }
     if (!mounted || _leaving || _sealed || _retired || _switching ||
         ModalRoute.isCurrentOf(context) == false) return;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (context) => OfflineMediaPage(
-          current: save ? _lease : null,
-          title: widget.title,
-          host: save ? _edition?.host : null,
-          hasTimeline: save && (!_timelineKnown ||
-              _timeline.transcript.isNotEmpty || _timeline.markers.isNotEmpty),
-          subtitleDownloads: save ? _edition?.subtitleDownloads ?? const {} : const {},
-          open: (item, lease) async {
-            if (!mounted || !context.mounted || _sealed || _incognito ||
-                _retired || lease.closing || ModalRoute.isCurrentOf(context) == false) return;
-            await Navigator.of(context).push<void>(
-              MaterialPageRoute(
-                builder: (_) => VideoPlayerPage.offline(
-                  title: item.title,
-                  offlineSubtitle: item.subtitle,
-                  lease: lease,
-                ),
-              ),
-            );
-          },
-        ),
-      ),
+    await showOfflineMedia(
+      context,
+      current: save ? _lease : null,
+      title: widget.title,
+      host: save ? _edition?.host : null,
+      hasTimeline: save && (!_timelineKnown ||
+          _timeline.transcript.isNotEmpty || _timeline.markers.isNotEmpty),
+      subtitleDownloads: save ? _edition?.subtitleDownloads ?? const {} : const {},
+      active: () => mounted && !_sealed && !_incognito && !_retired && !_leaving,
     );
     if (mounted && _renewPending) _resumeRenewal();
   }

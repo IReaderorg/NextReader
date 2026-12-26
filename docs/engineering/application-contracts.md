@@ -15,6 +15,11 @@ The reader previews the number of entries affected by clearing History or Update
 The Rust write compares the approved scope again in the same transaction. An
 older server must be updated to clear the whole list from this UI.
 
+Book and chapter review editors use `review_change` to compare the entire
+previous record in the write transaction, even when timestamps match.
+An absent expected record means create. An absent replacement means delete.
+Older servers need an upgrade before this editor can save or delete.
+
 Offline playback can read resume times for ready items in one query. Private
 sessions omit the lookup. A saved download can also hold one user-selected
 subtitle track, timing offset and optional completed translation. Reading and

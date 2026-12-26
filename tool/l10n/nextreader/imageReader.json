@@ -190,5 +190,35 @@
     "es": "Doble página siguiente",
     "fa": "دو صفحهٔ بعدی",
     "ar": "الصفحتان التاليتان"
+  },
+  "imageReader.jump": {
+    "en": "Go to page",
+    "es": "Ir a la página",
+    "fa": "رفتن به صفحه",
+    "ar": "الانتقال إلى صفحة"
+  },
+  "imageReader.number": {
+    "en": "Page number",
+    "es": "Número de página",
+    "fa": "شمارهٔ صفحه",
+    "ar": "رقم الصفحة"
+  },
+  "imageReader.range": {
+    "en": "Enter a page from 1 to {0}.",
+    "es": "Introduce una página del 1 al {0}.",
+    "fa": "شمارهٔ صفحه را بین ۱ و {0} وارد کنید.",
+    "ar": "أدخل رقم صفحة بين ١ و{0}."
+  },
+  "imageReader.screenUp": {
+    "en": "Scroll up one screen",
+    "es": "Subir una pantalla",
+    "fa": "یک صفحه بالاتر",
+    "ar": "التمرير لأعلى بمقدار شاشة"
+  },
+  "imageReader.screenDown": {
+    "en": "Scroll down one screen",
+    "es": "Bajar una pantalla",
+    "fa": "یک صفحه پایین‌تر",
+    "ar": "التمرير لأسفل بمقدار شاشة"
   }
 }

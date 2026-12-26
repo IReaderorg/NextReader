@@ -7,7 +7,7 @@ ReviewStore createReviewStore() =>
     useTestStores ? MemoryReviewStore() : EngineReviewStore();
 
 /// SQLite reviews share their book and chapter identities with the library.
-final class EngineReviewStore implements ReviewStore {
+final class EngineReviewStore implements ReviewStore, ReviewedEdits {
   EngineReviewStore({String? database}) : _location = EngineDatabase(database);
   final EngineDatabase _location;
   Future<String> get _db => _location.path;
@@ -22,6 +22,7 @@ final class EngineReviewStore implements ReviewStore {
       headline: entry.title,
       body: entry.body,
       spoiler: entry.spoiler,
+      storedTimeUs: entry.updatedAtUs,
       updatedAt: DateTime.fromMicrosecondsSinceEpoch(
         entry.updatedAtUs,
         isUtc: true,
@@ -29,19 +30,39 @@ final class EngineReviewStore implements ReviewStore {
     );
   }
 
-  @override
-  Future<void> saveBookReview(BookReview review) async => api.reviewSave(
-    db: await _db,
-    entry: wire.ReviewRecord(
-      bookId: review.bookId,
-      chapterIndex: null,
-      rating: review.rating,
-      title: review.headline,
-      body: review.body,
-      spoiler: review.spoiler,
-      updatedAtUs: review.updatedAt.microsecondsSinceEpoch,
-    ),
+  wire.ReviewRecord _bookRecord(BookReview review) => wire.ReviewRecord(
+    bookId: review.bookId,
+    chapterIndex: null,
+    rating: review.rating,
+    title: review.headline,
+    body: review.body,
+    spoiler: review.spoiler,
+    updatedAtUs: review.versionTimeUs,
   );
+
+  Future<void> _change(wire.ReviewRecord? expected, wire.ReviewRecord? replacement) async {
+    try {
+      await api.reviewChange(db: await _db, expected: expected, replacement: replacement);
+    } catch (error, stack) {
+      final issue = switch (error.toString()) {
+        'review.changed' => ReviewEditIssue.changed,
+        'review.upgrade' => ReviewEditIssue.upgrade,
+        _ => null,
+      };
+      if (issue == null) rethrow;
+      Error.throwWithStackTrace(issue, stack);
+    }
+  }
+
+  @override
+  Future<void> changeBookReview(BookReview? expected, BookReview? replacement) => _change(
+    expected == null ? null : _bookRecord(expected),
+    replacement == null ? null : _bookRecord(replacement),
+  );
+
+  @override
+  Future<void> saveBookReview(BookReview review) async =>
+      api.reviewSave(db: await _db, entry: _bookRecord(review));
 
   @override
   Future<void> deleteBookReview(int bookId) async =>
@@ -57,6 +78,7 @@ final class EngineReviewStore implements ReviewStore {
     chapterTitle: entry.title,
     rating: entry.rating,
     note: entry.body,
+    storedTimeUs: entry.updatedAtUs,
     updatedAt: DateTime.fromMicrosecondsSinceEpoch(
       entry.updatedAtUs,
       isUtc: true,
@@ -79,19 +101,28 @@ final class EngineReviewStore implements ReviewStore {
     return entry == null ? null : _chapter(entry);
   }
 
-  @override
-  Future<void> saveChapterReview(ChapterReview review) async => api.reviewSave(
-    db: await _db,
-    entry: wire.ReviewRecord(
-      bookId: review.bookId,
-      chapterIndex: review.chapterIndex,
-      rating: review.rating,
-      title: review.chapterTitle,
-      body: review.note,
-      spoiler: false,
-      updatedAtUs: review.updatedAt.microsecondsSinceEpoch,
-    ),
+  wire.ReviewRecord _chapterRecord(ChapterReview review) => wire.ReviewRecord(
+    bookId: review.bookId,
+    chapterIndex: review.chapterIndex,
+    rating: review.rating,
+    title: review.chapterTitle,
+    body: review.note,
+    spoiler: false,
+    updatedAtUs: review.versionTimeUs,
   );
+
+  @override
+  Future<void> changeChapterReview(
+    ChapterReview? expected,
+    ChapterReview? replacement,
+  ) => _change(
+    expected == null ? null : _chapterRecord(expected),
+    replacement == null ? null : _chapterRecord(replacement),
+  );
+
+  @override
+  Future<void> saveChapterReview(ChapterReview review) async =>
+      api.reviewSave(db: await _db, entry: _chapterRecord(review));
 
   @override
   Future<void> deleteChapterReview(int bookId, int chapterIndex) async => api

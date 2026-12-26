@@ -286,5 +286,23 @@
     "es": "{0} — {1} ({2}/{3})",
     "fa": "{0} — {1} ({2} از {3})",
     "ar": "{0} — {1} ({2} من {3})"
+  },
+  "review.reviewChanged": {
+    "en": "This review changed elsewhere. Copy any edits you want to keep, then reopen the review.",
+    "es": "La reseña se modificó en otro lugar. Copia los cambios que quieras conservar y vuelve a abrirla.",
+    "fa": "این نقد جای دیگری تغییر کرده است. ویرایش‌های خود را کپی کرده و سپس نقد را دوباره باز کنید.",
+    "ar": "تغيّرت هذه المراجعة في مكان آخر. انسخ تعديلاتك التي تريد الاحتفاظ بها ثم افتح المراجعة مجددًا."
+  },
+  "review.reviewDeleteLocalHint": {
+    "en": "Delete the review from this device? Published reviews are unaffected.",
+    "es": "¿Eliminar la reseña de este dispositivo? Las reseñas publicadas no cambiarán.",
+    "fa": "نقد از این دستگاه حذف شود؟ نقدهای منتشرشده بدون تغییر می‌مانند.",
+    "ar": "هل تريد حذف المراجعة من هذا الجهاز؟ لن تتأثر المراجعات المنشورة."
+  },
+  "review.reviewServerUpgrade": {
+    "en": "Update the reader server before editing reviews. Your draft is still here.",
+    "es": "Actualiza el servidor del lector antes de editar reseñas. Tu borrador sigue aquí.",
+    "fa": "پیش از ویرایش نقدها، سرور کتاب‌خوان را به‌روز کنید. پیش‌نویس شما هنوز اینجاست.",
+    "ar": "حدّث خادم القارئ قبل تعديل المراجعات. ما زالت مسوّدتك هنا."
   }
 }

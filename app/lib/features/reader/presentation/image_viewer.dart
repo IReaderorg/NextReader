@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart' show OrdinalSortKey;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/reading_bottom_bar.dart';
 import 'package:nextreader/design/theme.dart';
@@ -10,6 +11,8 @@ import 'package:nextreader/l10n/app_strings.dart';
 
 import '../domain/reader_options.dart';
 import 'chapter_illustrations.dart';
+
+part 'image_page_jump.dart';
 
 typedef _Location = ({int page, bool start, bool end});
 
@@ -197,6 +200,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   bool _zoomed = false;
   double? _travel;
   bool _beganAtStart = false, _beganAtEnd = false;
+  ModalRoute<dynamic>? _jumpDialog;
   late double _fraction;
 
   int get _count => widget.pictures.images.items.length;
@@ -286,6 +290,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     final old = _scroll;
     old.removeListener(_scrolled);
     if (changed) {
+      _dismissJump();
       _learned.clear();
       _stripPlace = null;
     } else if (switched && _strip != null) {
@@ -379,6 +384,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
 
   @override
   void dispose() {
+    _dismissJump();
     _scroll.dispose();
     _zoomMotion.dispose();
     _zoom.dispose();
@@ -528,6 +534,39 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
         pageStart: exact ? null : page,
       );
     }
+  }
+
+  void _dismissJump() {
+    final dialog = _jumpDialog;
+    _jumpDialog = null;
+    if (dialog == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (dialog.isActive) dialog.navigator?.removeRoute(dialog);
+    });
+  }
+
+  Future<void> _jumpToPage() async {
+    final host = ModalRoute.of(context);
+    if (_count < 2 || !_scroll.hasClients || _drag.value != null ||
+        _jumpDialog?.isActive == true || host == null || !host.isCurrent) return;
+    final pictures = widget.pictures;
+    final count = _count;
+    final number = _location.value.page + 1;
+    final result = await showDialog<int>(
+      context: context,
+      builder: (context) {
+        _jumpDialog = ModalRoute.of(context);
+        if (!mounted || !identical(pictures, widget.pictures)) _dismissJump();
+        return _ImagePageJump(current: number, total: count);
+      },
+    );
+    if (!mounted || !identical(pictures, widget.pictures)) return;
+    _jumpDialog = null;
+    if (result == null || count != _count || !host.isCurrent) return;
+    // Both the slider and dialog target logical pages. In particular, page
+    // N is the top of the last panel, not the bottom of a long strip.
+    seek((result - 1) / (count - 1), startOfPage: true);
+    _queueLayout();
   }
 
   void step(bool forward) {
@@ -692,19 +731,132 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     );
   }
 
+  Widget _pageActions(int page, String label) => LayoutBuilder(
+    builder: (context, box) {
+      final s = context.l10n;
+      final unit = MediaQuery.textScalerOf(context).scale(14);
+      // The bar may be inset in landscape or a narrow desktop pane. Keep
+      // the counter and chapters visible and fold only the tools that don't fit.
+      final counterWidth = math.max(Space.target * 2, unit * 7 + Space.md);
+      final moreZoom = box.maxWidth < Space.target * 3 + counterWidth;
+      final moreSettings = widget.onSettings != null &&
+          box.maxWidth < Space.target * 4 + counterWidth;
+      final overflow = moreZoom || moreSettings;
+      final longLabel = box.maxWidth > 420 && box.maxWidth > Space.target * 4 + unit * 15;
+      final zoom = _zoomed ? s.artDetailResetZoom : s.artDetailZoomIn;
+      final modes = {
+        'ltr': s.imageReaderLtr,
+        'rtl': s.imageReaderRtl,
+        'webtoon': s.imageReaderWebtoon,
+      };
+      final icon = switch (widget.mode) {
+        'rtl' => Icons.swipe_left_rounded,
+        'webtoon' => Icons.view_day_outlined,
+        _ => Icons.swipe_right_rounded,
+      };
+      final counter = Text(
+        longLabel ? label : s.chapterRatio(page, _count),
+        semanticsLabel: label,
+        textAlign: TextAlign.center,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.labelLarge,
+      );
+      return Row(
+        children: [
+          IconButton(
+            key: const Key('reader-chapters'),
+            tooltip: s.chapters,
+            onPressed: widget.onChapters,
+            icon: const Icon(Icons.format_list_bulleted_rounded),
+          ),
+          Expanded(
+            child: _count == 1 ? counter : CallbackShortcuts(
+              // Space normally turns a page in the reader. A focused button
+              // should keep its usual keyboard activation instead.
+              bindings: {const SingleActivator(LogicalKeyboardKey.space): _jumpToPage},
+              child: Tooltip(
+                message: s.imageReaderJump,
+                excludeFromSemantics: true,
+                child: TextButton(
+                  key: const Key('reader-image-jump'),
+                  onPressed: _jumpToPage,
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, Space.target),
+                    padding: const EdgeInsets.symmetric(horizontal: Space.xs),
+                  ),
+                  child: Semantics(
+                    excludeSemantics: true,
+                    label: s.imageReaderJump,
+                    value: s.imageReaderPage(page, _count),
+                    hint: _paired && longLabel ? label : null,
+                    child: counter,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (!moreZoom)
+            IconButton(
+              tooltip: zoom,
+              onPressed: _toggleZoom,
+              icon: Icon(_zoomed ? Icons.zoom_out_map_rounded : Icons.zoom_in_rounded),
+            ),
+          PopupMenuButton<String>(
+            tooltip: overflow ? s.readerActions : s.imageReaderMode,
+            icon: overflow ? const Icon(Icons.more_vert_rounded)
+                : Icon(icon, semanticLabel: modes[widget.mode]),
+            onSelected: (choice) {
+              switch (choice) {
+                case 'two-pages':
+                  _toggleSpreads();
+                case 'zoom':
+                  _toggleZoom();
+                case 'settings':
+                  widget.onSettings?.call();
+                default:
+                  widget.onMode(choice);
+              }
+            },
+            itemBuilder: (_) => [
+              if (widget.followSource case final automatic?)
+                CheckedPopupMenuItem(
+                  value: 'source',
+                  checked: automatic,
+                  child: Text(s.imageReaderSourceLayout),
+                ),
+              for (final entry in modes.entries)
+                CheckedPopupMenuItem(
+                  value: entry.key,
+                  checked: widget.followSource != true && entry.key == widget.mode,
+                  child: Text(entry.value),
+                ),
+              if (_canPair) ...[
+                const PopupMenuDivider(),
+                CheckedPopupMenuItem(
+                  value: 'two-pages',
+                  checked: _paired,
+                  child: Text(s.imageReaderTwoPages),
+                ),
+              ],
+              if (overflow) const PopupMenuDivider(),
+              if (moreZoom) PopupMenuItem(value: 'zoom', child: Text(zoom)),
+              if (moreSettings) PopupMenuItem(value: 'settings', child: Text(s.readerSettings)),
+            ],
+          ),
+          if (!moreSettings && widget.onSettings != null)
+            IconButton(
+              onPressed: widget.onSettings,
+              tooltip: s.readerSettings,
+              icon: const Icon(Icons.tune_rounded),
+            ),
+        ],
+      );
+    },
+  );
+
   Widget _controls(BuildContext context) {
     final s = context.l10n;
-    const spreadChoice = 'two-pages';
-    final modes = {
-      'ltr': s.imageReaderLtr,
-      'rtl': s.imageReaderRtl,
-      'webtoon': s.imageReaderWebtoon,
-    };
-    final icon = switch (widget.mode) {
-      'rtl' => Icons.swipe_left_rounded,
-      'webtoon' => Icons.view_day_outlined,
-      _ => Icons.swipe_right_rounded,
-    };
     final single = _count == 1;
     return ReadingBottomBar(
       child: ListenableBuilder(
@@ -725,7 +877,8 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
               ? s.imageReaderSpread(first + 1, last + 1, _count)
               : s.imageReaderPage(page, _count);
           final next = !current.end
-              ? (_paired ? s.imageReaderNextSpread : s.nextPage)
+              ? (_strip != null ? s.imageReaderScreenDown
+                  : _paired ? s.imageReaderNextSpread : s.nextPage)
               : !widget.lastChapter
               ? s.nextChapter
               : widget.returnToText
@@ -733,6 +886,8 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
               : s.bookFinish;
           final previous = current.start
               ? s.previousChapter
+              : _strip != null
+              ? s.imageReaderScreenUp
               : _paired
               ? s.imageReaderPreviousSpread
               : s.imageReaderPrevious;
@@ -757,75 +912,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
           return Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                children: [
-                  IconButton(
-                    key: const Key('reader-chapters'),
-                    tooltip: s.chapters,
-                    onPressed: widget.onChapters,
-                    icon: const Icon(Icons.format_list_bulleted_rounded),
-                  ),
-                  Expanded(
-                    child: Text(
-                      MediaQuery.sizeOf(context).width > 420
-                          ? label
-                          : s.chapterRatio(page, _count),
-                      semanticsLabel: label,
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelLarge,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: _zoomed ? s.artDetailResetZoom : s.artDetailZoomIn,
-                    onPressed: () => _toggleZoom(),
-                    icon: Icon(
-                      _zoomed ? Icons.zoom_out_map_rounded : Icons.zoom_in_rounded,
-                    ),
-                  ),
-                  PopupMenuButton<String>(
-                    tooltip: s.imageReaderMode,
-                    icon: Icon(icon, semanticLabel: modes[widget.mode]),
-                    onSelected: (choice) {
-                      if (choice == spreadChoice) {
-                        _toggleSpreads();
-                      } else {
-                        widget.onMode(choice);
-                      }
-                    },
-                    itemBuilder: (_) => [
-                      if (widget.followSource case final automatic?)
-                        CheckedPopupMenuItem(
-                          value: 'source',
-                          checked: automatic,
-                          child: Text(s.imageReaderSourceLayout),
-                        ),
-                      for (final entry in modes.entries)
-                        CheckedPopupMenuItem(
-                          value: entry.key,
-                          checked: widget.followSource != true &&
-                              entry.key == widget.mode,
-                          child: Text(entry.value),
-                        ),
-                      if (_canPair) ...[
-                        const PopupMenuDivider(),
-                        CheckedPopupMenuItem(
-                          value: spreadChoice,
-                          checked: _paired,
-                          child: Text(s.imageReaderTwoPages),
-                        ),
-                      ],
-                    ],
-                  ),
-                  if (widget.onSettings != null)
-                    IconButton(
-                      onPressed: widget.onSettings,
-                      tooltip: s.readerSettings,
-                      icon: const Icon(Icons.tune_rounded),
-                    ),
-                ],
-              ),
+              _pageActions(page, label),
               Directionality(
                 textDirection: direction,
                 child: Row(

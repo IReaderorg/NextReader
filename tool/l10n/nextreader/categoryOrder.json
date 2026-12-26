@@ -22,5 +22,29 @@
     "es": "No se pudo confirmar el orden de las categorías. Vuelve a cargar e inténtalo de nuevo.",
     "fa": "ترتیب دسته‌ها تأیید نشد. دوباره بارگیری و تلاش کنید.",
     "ar": "تعذر تأكيد ترتيب الفئات. أعد التحميل وحاول مجددًا."
+  },
+  "categoryOrder.categorySearch": {
+    "en": "Search categories",
+    "es": "Buscar categorías",
+    "fa": "جست‌وجو در دسته‌ها",
+    "ar": "البحث في التصنيفات"
+  },
+  "categoryOrder.categoryOrderFirst": {
+    "en": "Move to top",
+    "es": "Mover al principio",
+    "fa": "انتقال به ابتدا",
+    "ar": "نقل إلى الأعلى"
+  },
+  "categoryOrder.categoryOrderLast": {
+    "en": "Move to bottom",
+    "es": "Mover al final",
+    "fa": "انتقال به انتها",
+    "ar": "نقل إلى الأسفل"
+  },
+  "categoryOrder.categoryOrderFiltered": {
+    "en": "Clear search to reorder categories.",
+    "es": "Borra la búsqueda para reordenar las categorías.",
+    "fa": "برای تغییر ترتیب دسته‌ها جست‌وجو را پاک کنید.",
+    "ar": "امسح البحث لإعادة ترتيب التصنيفات."
   }
 }

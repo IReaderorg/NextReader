@@ -3706,6 +3706,22 @@ Future<ReviewRecord?> reviewGet({
   return value == null ? null : _one(value, ReviewRecord.fromJson);
 }
 
+Future<void> reviewChange({
+  required String db,
+  ReviewRecord? expected,
+  ReviewRecord? replacement,
+}) async {
+  try {
+    await httpApiClient.call('review_change', {
+      'expected': expected?.toJson(),
+      'replacement': replacement?.toJson(),
+    });
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'review_change'") rethrow;
+    throw const RpcFailure('review.upgrade');
+  }
+}
+
 Future<void> reviewSave({
   required String db,
   required ReviewRecord entry,

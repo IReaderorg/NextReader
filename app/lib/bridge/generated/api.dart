@@ -2574,6 +2574,16 @@ Future<ReviewRecord?> reviewGet({
   chapterIndex: chapterIndex,
 );
 
+Future<void> reviewChange({
+  required String db,
+  ReviewRecord? expected,
+  ReviewRecord? replacement,
+}) => RustLib.instance.api.crateApiReviewChange(
+  db: db,
+  expected: expected,
+  replacement: replacement,
+);
+
 Future<void> reviewSave({required String db, required ReviewRecord entry}) =>
     RustLib.instance.api.crateApiReviewSave(db: db, entry: entry);
 

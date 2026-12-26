@@ -13,4 +13,12 @@ extension CategoryOrderStrings on AppStrings {
     'categoryOrder.failed',
     'Could not confirm the category order. Reload and try again.',
   );
+  String get categorySearch =>
+      _text('categoryOrder.categorySearch', 'Search categories');
+  String get categoryOrderFirst =>
+      _text('categoryOrder.categoryOrderFirst', 'Move to top');
+  String get categoryOrderLast =>
+      _text('categoryOrder.categoryOrderLast', 'Move to bottom');
+  String get categoryOrderFiltered =>
+      _text('categoryOrder.categoryOrderFiltered', 'Clear search to reorder categories.');
 }
