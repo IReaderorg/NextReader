@@ -102,6 +102,12 @@ video:not([controls]) {touch-action:pan-y pinch-zoom}
   background:var(--tonal);color:var(--on-tonal);border-radius:24px;
   padding:10px 18px;font-variant-numeric:tabular-nums;pointer-events:none
 }
+#seekPreview[data-side] {
+  padding:8px 12px;font-weight:600;white-space:nowrap;
+  transform:translateY(-50%);left:auto
+}
+#seekPreview[data-side=left] {left:6%}
+#seekPreview[data-side=right] {right:6%}
 video::cue {font-family:system-ui,sans-serif;background:rgba(0,0,0,.76);color:white}
 #tools {background:var(--bg);flex:none;max-height:max(112px,42vh);overflow:auto}
 nav {max-width:1024px;margin:auto;padding:0 12px 8px;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
@@ -194,14 +200,14 @@ input[type=range] {margin:0;min-width:48px;height:48px;accent-color:var(--primar
       </svg>
     </button>
     <input id="volume" type="range" min="0" max="100" step="1" value="100" aria-label="${escape(s.playerVolume)}">
-    <button id="back" class="icon" aria-label="$backward" title="$backward">
+    <button id="back" class="icon" aria-label="$backward" title="$backward" aria-keyshortcuts="ArrowLeft j">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3 6 7l5 4V8h2a6 6 0 1 1-6 6H5a8 8 0 1 0 8-8h-2z"/><text x="9" y="17" font-size="7" font-weight="bold">10</text></svg>
     </button>
     <button id="toggle" class="icon" aria-label="${escape(s.play)}"
       data-play="${escape(s.play)}" data-pause="${escape(s.pause)}" data-replay="${escape(s.videoReplay)}">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path id="playIcon" d="M7 4v16l13-8z"/></svg>
     </button>
-    <button id="forward" class="icon" aria-label="$forward" title="$forward">
+    <button id="forward" class="icon" aria-label="$forward" title="$forward" aria-keyshortcuts="ArrowRight l">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 3 5 4-5 4V8h-2a6 6 0 1 0 6 6h2a8 8 0 1 1-8-8h2z"/><text x="7" y="17" font-size="7" font-weight="bold">10</text></svg>
     </button>
     <button id="fullscreen" class="icon" hidden aria-label="${escape(s.playerFullscreen)}" title="${escape(s.playerFullscreen)}">
@@ -470,22 +476,92 @@ const _mediaScript = r'''
   // Preview locally while dragging. Commit one seek on release, never one per move.
   const previewTime = byId('seekPreview');
   let drag = null, suppressTap = false;
-  function cancelDrag() {
-    drag = null;
-    previewTime.hidden = true;
+  let taps = null, tapTimer, hintTimer;
+  const tapWindow = 300;
+  function canTapSeek() {
+    return current && video.currentSrc === current && !video.controls &&
+      interactive && onStage && !busy && !document.hidden && !scrubbing &&
+      !playback?.live && !adaptive?.restoring() && byId('notice').hidden && !!bounds();
   }
+  function clearTaps() {
+    clearTimeout(tapTimer);
+    clearTimeout(hintTimer);
+    taps = null;
+    if (previewTime.dataset.side) {
+      delete previewTime.dataset.side;
+      previewTime.hidden = true;
+    }
+  }
+  function cancelDrag() {
+    if (drag) suppressTap = true;
+    drag = null;
+    if (!previewTime.dataset.side) previewTime.hidden = true;
+  }
+  function cancelGesture() {
+    cancelDrag();
+    clearTaps();
+  }
+  // The timeline and transport run left to right in every locale. A short
+  // burst previews one destination and commits one seek, even while paused.
+  function sideTap(touch) {
+    suppressTap = true;
+    if (!taps) {
+      taps = {side:touch.side, x:touch.x, y:touch.y, paused:video.paused,
+        generation, delta:0};
+    } else {
+      taps.delta += 10 * touch.side;
+      const target = Math.max(0, Math.min(video.duration, video.currentTime + taps.delta));
+      previewTime.dataset.side = touch.side < 0 ? 'left' : 'right';
+      previewTime.textContent = (touch.side < 0 ? '−' : '+') +
+        clock(Math.round(Math.abs(target - video.currentTime)));
+      previewTime.hidden = false;
+    }
+    taps.at = performance.now();
+    tapTimer = setTimeout(() => {
+      const batch = taps;
+      if (!batch || generation !== batch.generation || !canTapSeek() ||
+          performance.now() - batch.at > 2 * tapWindow) return clearTaps();
+      taps = null;
+      if (batch.delta) {
+        seek(batch.delta);
+        hintTimer = setTimeout(clearTaps, 360);
+      } else if (video.paused === batch.paused) {
+        togglePlay();
+      }
+    }, tapWindow);
+  }
+  document.addEventListener('pointerdown', event => {
+    if (event.target !== video || !event.isPrimary || event.pointerType !== 'touch') {
+      cancelGesture();
+    }
+  }, true);
+  document.addEventListener('click', event => {
+    if (event.target !== video) cancelGesture();
+  }, true);
   video.onpointerdown = event => {
+    if (!event.isPrimary) return;
     cancelDrag();
     suppressTap = false;
-    if (!event.isPrimary || event.pointerType !== 'touch' || video.controls ||
-        !interactive || !onStage || !bounds()) return;
+    if (event.pointerType !== 'touch' || video.controls || busy || scrubbing ||
+        !interactive || !onStage || document.hidden || !bounds()) return cancelGesture();
+    const rect = video.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / Math.max(1, rect.width);
+    const side = !canTapSeek() ? 0 : x < 1/3 ? -1 : x > 2/3 ? 1 : 0;
+    if (taps && side === taps.side && performance.now() - taps.at <= tapWindow &&
+        Math.hypot(event.clientX - taps.x, event.clientY - taps.y) <= 56) {
+      clearTimeout(tapTimer);
+    } else clearTaps();
     drag = {id:event.pointerId, x:event.clientX, y:event.clientY,
-      width:Math.max(1,video.clientWidth), start:video.currentTime, generation};
+      side, at:performance.now(), width:Math.max(1,rect.width),
+      start:video.currentTime, generation};
   };
   video.onpointermove = event => {
     if (!drag || event.pointerId !== drag.id) return;
     const dx = event.clientX - drag.x;
-    if (!suppressTap && (Math.abs(dx) < 14 || Math.abs(dx) < Math.abs(event.clientY - drag.y))) return;
+    const dy = Math.abs(event.clientY - drag.y);
+    if (!suppressTap && dy >= 14 && dy > Math.abs(dx)) return cancelGesture();
+    if (!suppressTap && Math.abs(dx) < 14) return;
+    if (!suppressTap) clearTaps();
     suppressTap = true;
     const range = bounds();
     if (!range || generation !== drag.generation) return cancelDrag();
@@ -494,17 +570,46 @@ const _mediaScript = r'''
     previewTime.textContent = clock(drag.target);
     previewTime.hidden = false;
   };
-  video.onpointercancel = cancelDrag;
+  video.onpointercancel = cancelGesture;
   video.onpointerup = event => {
     if (!drag || event.pointerId !== drag.id) return;
-    if (suppressTap && generation === drag.generation && interactive && onStage &&
-        !document.hidden && !video.controls) goTo(drag.target);
-    cancelDrag();
+    const touch = drag;
+    drag = null;
+    if (generation !== touch.generation || busy || !interactive || !onStage ||
+        document.hidden || video.controls) {
+      suppressTap = true;
+      previewTime.hidden = true;
+      return clearTaps();
+    }
+    if (suppressTap) {
+      previewTime.hidden = true;
+      goTo(touch.target);
+    } else if (touch.side) {
+      if (performance.now() - touch.at <= tapWindow && canTapSeek() &&
+          Math.hypot(event.clientX - touch.x, event.clientY - touch.y) < 14) {
+        sideTap(touch);
+      } else {
+        suppressTap = true;
+        clearTaps();
+      }
+    }
   };
   video.onclick = event => {
-    if (!video.controls && (!suppressTap || event.detail === 0)) togglePlay();
+    const accessibleClick = event.detail === 0 && event.pointerType !== 'touch';
+    if (!video.controls && !busy && (!suppressTap || accessibleClick)) {
+      clearTaps();
+      togglePlay();
+    }
     suppressTap = false;
   };
+  for (const event of ['blur','pagehide','resize','keydown']) {
+    window.addEventListener(event, cancelGesture);
+  }
+  document.addEventListener('visibilitychange', cancelGesture);
+  document.addEventListener('fullscreenchange', cancelGesture);
+  for (const event of ['webkitbeginfullscreen','contextmenu','ended','error','emptied']) {
+    video.addEventListener(event, cancelGesture);
+  }
   mute.onclick = () => {
     if (video.volume === 0) {
       video.volume = lastVolume;
@@ -810,7 +915,9 @@ const _mediaScript = r'''
           nextEpisode.title = episodeLabel;
         }
         document.body.inert = !interactive;
-        if (!interactive || !onStage) cancelDrag();
+        if (!interactive || !onStage || busy || value.theater === byId('collapse').hidden) {
+          cancelGesture();
+        }
         if (value.theater && byId('collapse').hidden) byId('tools').scrollTop = 0;
         byId('collapse').hidden = !value.theater;
         byId('options').hidden = !value.theater || !value.options;
@@ -831,16 +938,20 @@ const _mediaScript = r'''
         } else rememberPlaying();
         break;
       case 'toggle':
+        cancelGesture();
         if (!video.controls) togglePlay();
         break;
       case 'seekBy':
+        cancelGesture();
         if (interactive && onStage && !document.hidden && !video.controls &&
             Number.isFinite(value)) seek(value / 1000);
         break;
       case 'play':
+        cancelGesture();
         if (playback && !pending && onStage) play();
         break;
       case 'pause':
+        cancelGesture();
         intendedPlay = false;
         advancing = false;
         video.pause();
@@ -854,6 +965,7 @@ const _mediaScript = r'''
         if (Number.isInteger(value) && value > 0 && value <= 0xffffffff) progress(value);
         break;
       case 'seek':
+        cancelGesture();
         if (Number.isFinite(value)) goTo(value / 1000);
         break;
       case 'quality':
@@ -1060,6 +1172,7 @@ const _mediaScript = r'''
 
   function load(url, position, shouldPlay, fragments) {
     const rev = ++generation;
+    cancelGesture();
     cancelSeekReport();
     soughtAfterPlaying = false;
     scrubbing = advancing = false;
@@ -1101,6 +1214,7 @@ const _mediaScript = r'''
 
   function changeTrack() {
     if (!adaptive || !playback || pending || restoreTrack || busy || !interactive) return;
+    cancelGesture();
     const selection = {audio:byId('language').value, quality:byId('variant').value};
     if (adaptive.choose(selection)) {
       preferred = selection;

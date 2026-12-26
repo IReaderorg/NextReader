@@ -337,6 +337,9 @@ class _VideoSurfaceState extends State<VideoSurface>
   bool _interactive = true;
   bool _background = false;
 
+  bool get _acceptsInput => _interactive &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
   bool get _canResume => widget.seekable && !widget.live &&
       _ticket.hasMatch(widget.address ?? '');
   bool get _trackable => widget.onProgress != null && _canResume;
@@ -408,7 +411,7 @@ class _VideoSurfaceState extends State<VideoSurface>
           ? null : widget.nextEpisodeLabel,
       'captions': widget.hasCaptions,
       'busy': widget.busy,
-      'active': _interactive,
+      'active': _acceptsInput,
       'onStage': _onStage && !_background,
       'progress': _trackable,
     }).catchError((Object _) {}));
@@ -450,11 +453,13 @@ class _VideoSurfaceState extends State<VideoSurface>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Cancel pending touches as soon as the player loses input focus.
+    // Playback itself keeps the existing background policy.
     if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused ||
         state == AppLifecycleState.resumed) {
       _background = state != AppLifecycleState.resumed;
-      _syncView();
     }
+    _syncView();
   }
 
   @override
@@ -486,7 +491,7 @@ class _VideoSurfaceState extends State<VideoSurface>
     onAction: (action) {
       if (action == 'nextEpisode' && (widget.live || widget.busy ||
           widget.nextEpisodeLabel?.trim().isNotEmpty != true)) return;
-      if (mounted && !_background && _onStage && _interactive) {
+      if (mounted && !_background && _onStage && _acceptsInput) {
         widget.onAction?.call(action);
       }
     },
