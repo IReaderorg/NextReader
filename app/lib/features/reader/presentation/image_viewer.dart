@@ -349,6 +349,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   }
   bool _manualZoom = false;
   bool _fitPending = false;
+  bool _enteredBackwards = false;
   bool _secondHalf = false;
   PointerDownEvent? _halfSwipe;
   bool get _split => this._splitPage(_location.value.page, widget.size);
@@ -382,6 +383,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   Matrix4Tween? _zoomPath;
   bool _tapMotion = false;
   final _pointers = <int>{};
+  bool _controlsOnly = false;
   Offset? _doubleTap;
   bool get _doubleTapEnabled => _strip == null || widget.options.stripDoubleTapZoom;
   // Share one immutable filter across panels, page turns and zoom changes.
@@ -727,6 +729,8 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   void _configure(double saved, {int? page}) {
     _fraction = saved.clamp(0.0, 1.0);
     _scrolledToEnd = false;
+    _controlsOnly = true;
+    _enteredBackwards = false;
     if (widget.mode == 'webtoon') {
       final strip = _measureStrip();
       _strip = strip;
@@ -1057,40 +1061,30 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   }
 
   void _selectPage(int page, {bool defer = false, bool jump = false}) {
-    final backward = page < _location.value.page;
-    final leavingSplit = _split;
+    // A manual crop belongs to the old artwork. Remember the entry edge
+    // instead, including when dimensions arrive after the turn settles.
+    _enteredBackwards = !jump && page < _location.value.page;
+    _secondHalf = _splitMode && _enteredBackwards;
     _halfSwipe = null;
-    // Keep the entry direction even when a cropped page's aspect arrives
-    // after the turn. A direct seek always starts in reading order.
-    _secondHalf = _splitMode && backward && !jump;
+    _manualZoom = false;
     _recordPage(page);
-    if (leavingSplit || _split || _splitMode && this._pageRatio(page) == null) {
-      _manualZoom = false;
-    }
     _fitPending = defer;
-    if (defer) return;
-    final spread = _spread(page);
-    final lastPanel = _first(spread) != page;
-    _applyFit(
-      end: _turnTarget != null ? backward : lastPanel,
-      manualScale: _manualZoom ? _zoom.value.getMaxScaleOnAxis() : null,
-    );
+    if (!defer) _applyFit();
   }
 
-  void _applyFit({bool? end, double? manualScale}) {
+  void _applyFit() {
     if (_strip != null) return;
     _fitPending = false;
     _zoomMotion.stop();
-    _manualZoom = manualScale != null;
+    _manualZoom = false;
     final page = _location.value.page;
-    if (_split && !_manualZoom) {
+    if (_split) {
       _zoom.value = this._halfTransform(_secondHalf);
       return;
     }
     _zoom.value = this._fitTransform(
       _fit,
-      end: end ?? (_fit == _PageFit.height && page != _first(_spread(page))),
-      manualScale: manualScale,
+      end: _enteredBackwards || (_fit == _PageFit.height && page != _first(_spread(page))),
     );
   }
 
@@ -1103,6 +1097,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     }
     setState(() {
       _fit = fit;
+      _enteredBackwards = false;
       if (doubleTap) {
         _manualZoom = false;
         _fitPending = false;
@@ -1153,7 +1148,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     final limits = this._panLimits(scale);
     final x = _zoom.value.storage[12];
     final y = _zoom.value.storage[13];
-    if (active && (strip == null || widget.options.stripSidePadding > 0)) {
+    if (active) {
       final left = x.clamp(limits.minX, limits.maxX);
       final top = y.clamp(limits.minY, limits.maxY);
       if ((left - x).abs() > .001 || (top - y).abs() > .001) {
@@ -1269,6 +1264,11 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   void _pointer(int id, bool down) {
     final locked = _locked;
     if (down) {
+      // Tap recognition may finish after a zoom-out or a pinch has already
+      // unlocked the list. That contact must not also turn a page.
+      _controlsOnly = _pointers.isNotEmpty || _zoomMotion.isAnimating ||
+          _fitPending || _turnTarget != null || _zoomed && (!_halfStops || _manualZoom);
+      if (_controlsOnly) _halfSwipe = null;
       _zoomMotion.stop();
       _tapMotion = false;
       _pointers.add(id);
@@ -1302,9 +1302,10 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   }
 
   void _tap(TapUpDetails details) {
+    if (_jumpDialog.active || ModalRoute.isCurrentOf(context) != true) return;
     _readingFocus.requestFocus();
     final size = widget.size;
-    if (_zoomed && (!_halfStops || _manualZoom) || size.isEmpty) {
+    if (_controlsOnly || _zoomed && (!_halfStops || _manualZoom) || size.isEmpty) {
       widget.onAction(ReadingAction.controls);
       return;
     }
@@ -1325,12 +1326,19 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     if (strip == null) {
       seek(fraction);
     } else {
-      _resetZoom();
       _jumpInStrip(strip, fraction.clamp(0.0, 1.0));
     }
   }
 
+  void _beginSeek() {
+    _controlsOnly = true;
+    _halfSwipe = null;
+    _travel = null;
+    _cancelDoubleTap();
+  }
+
   void _jumpInStrip(_Strip strip, double fraction, {int? pageStart}) {
+    _beginSeek();
     _scrolledToEnd = false;
     final offset = pageStart == null
         ? strip.resume(fraction)
@@ -1346,6 +1354,9 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       scroll.addListener(_scrolled);
     }
     _location.value = strip.location(offset, target: fraction);
+    // Reset only after moving the list. The transform listener can now
+    // publish the destination window without exposing old hidden panels.
+    _resetZoom();
     _visible.value = strip.visible(offset, widget.size.height);
     _record(fraction);
   }
@@ -1356,12 +1367,12 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     final page = (value * (_count - 1)).round().clamp(0, _count - 1);
     final strip = _strip;
     if (strip == null) {
-      if (_splitMode || _paired && page != _location.value.page) {
-        _selectPage(page, jump: true);
-      }
+      _beginSeek();
+      // Even a seek to the current spread is an explicit page destination.
+      // PageView won't emit onPageChanged for that case.
+      _selectPage(page, jump: true);
       (_scroll as PageController).jumpToPage(_spread(page));
     } else {
-      _resetZoom();
       final exact = _count == 1 || (!startOfPage && value == 1);
       _jumpInStrip(
         strip,
@@ -1390,7 +1401,8 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   }
 
   void step(bool forward) {
-    if (!_scroll.hasClients || _pointers.length > 1 || _jumpDialog.active) return;
+    if (!_scroll.hasClients || _pointers.length > 1 || _jumpDialog.active ||
+        _drag.value != null || _pointers.isNotEmpty && _controlsOnly) return;
     final strip = _strip;
     if (_split) {
       if (_fitPending) return;
@@ -1476,7 +1488,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
         });
       }
     }
-    if (event.depth != 0 || _locked) {
+    if (event.depth != 0 || _locked || _controlsOnly) {
       _travel = null;
       return false;
     }
@@ -1503,7 +1515,12 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       if (distance.abs() >= 72 && stillAtEdge) {
         final active = _scroll;
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && active == _scroll && !_locked) step(forward);
+          if (!mounted || active != _scroll || _locked || _controlsOnly || _pointers.isNotEmpty ||
+              _turnTarget != null || _zoomMotion.isAnimating || _fitPending ||
+              !active.hasClients || active.position.isScrollingNotifier.value ||
+              ModalRoute.isCurrentOf(context) != true) return;
+          final edge = forward ? active.position.extentAfter : active.position.extentBefore;
+          if (edge < .5) step(forward);
         });
       }
     }
@@ -2192,6 +2209,8 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
           onDoubleTap: _doubleTapEnabled ? _finishDoubleTap : null,
           onDoubleTapCancel: _doubleTapEnabled ? _cancelDoubleTap : null,
           child: InteractiveViewer(
+            // A previous chapter's inertial pan must end with its controller.
+            key: ObjectKey(_scroll),
             transformationController: _zoom,
             minScale: 1,
             maxScale: 4,

@@ -52,10 +52,17 @@ extension _PageGeometry on ImageChapterViewerState {
     final size = widget.size;
     final viewport = Offset.zero & size;
     final strip = _strip;
-    if (strip != null && widget.options.stripSidePadding > 0) {
-      return Rect.fromCenter(center: viewport.center, width: strip.width, height: size.height);
+    if (strip != null) {
+      // The grid is centered horizontally (including its tablet width cap)
+      // and starts at the top even when the entire strip fits on screen.
+      return Rect.fromLTWH(
+        (size.width - strip.width) / 2,
+        0,
+        strip.width,
+        math.min(size.height, strip.offsets.last),
+      );
     }
-    if (size.isEmpty || _strip != null || page < 0 || page >= _count) {
+    if (size.isEmpty || page < 0 || page >= _count) {
       return viewport;
     }
 
