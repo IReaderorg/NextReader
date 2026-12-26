@@ -148,32 +148,56 @@ impl ShelfQuery {
     }
 }
 
-/// Signed IReader IDs compare numerically, without losing 64-bit precision.
-/// Named sources and book labels retain the existing UTF-16 order.
-#[derive(Eq, Ord, PartialEq, PartialOrd)]
-enum SortLabel {
-    None,
+// All candidates for one shelf share an order. Only Source can mix
+// signed numeric IDs and named labels. Text keeps the client's UTF-16 order.
+enum SortKey {
+    Number(f64),
     SourceId(i64),
-    Text(Vec<u16>),
+    Text(std::ops::Range<usize>),
 }
 
-impl SortLabel {
-    fn source(info: Option<&ShelfInfo>) -> Self {
+impl SortKey {
+    fn text(labels: &mut Vec<u16>, value: &str) -> Self {
+        let start = labels.len();
+        labels.extend(value.encode_utf16());
+        Self::Text(start..labels.len())
+    }
+
+    fn source(labels: &mut Vec<u16>, info: Option<&ShelfInfo>) -> Self {
         let Some(id) = info.and_then(|s| s.source_id.as_deref()) else {
             return Self::SourceId(LOCAL_SOURCE);
         };
         match id.parse() {
             Ok(value) => Self::SourceId(value),
-            Err(_) => Self::Text(id.encode_utf16().collect()),
+            Err(_) => Self::text(labels, id),
         }
+    }
+
+    fn compare(&self, other: &Self, labels: &[u16]) -> std::cmp::Ordering {
+        use std::cmp::Ordering;
+        match (self, other) {
+            (Self::Number(a), Self::Number(b)) => a.total_cmp(b),
+            (Self::SourceId(a), Self::SourceId(b)) => a.cmp(b),
+            (Self::Text(a), Self::Text(b)) => labels[a.clone()].cmp(&labels[b.clone()]),
+            (Self::Number(_), _) | (_, Self::Text(_)) => Ordering::Less,
+            _ => Ordering::Greater,
+        }
+    }
+}
+
+fn lowercase(mut value: String) -> String {
+    if value.is_ascii() {
+        value.make_ascii_lowercase();
+        value
+    } else {
+        value.to_lowercase()
     }
 }
 
 struct Candidate {
     id: u32,
     pin_order: u64,
-    text: SortLabel,
-    number: f64,
+    key: SortKey,
     resume_time: f64,
 }
 
@@ -184,6 +208,9 @@ pub(crate) struct ShelfScope {
     builtins: usize,
     indices: HashMap<u32, usize>,
     library_count: u32,
+    // Retain one contiguous label buffer for the scan instead of a separate
+    // allocation per title. Non-text sorts keep this empty.
+    labels: Vec<u16>,
     candidates: Vec<Candidate>,
 }
 
@@ -240,6 +267,7 @@ impl ShelfScope {
             tabs,
             indices,
             library_count: 0,
+            labels: Vec::new(),
             candidates: Vec::new(),
         }
     }
@@ -300,13 +328,13 @@ impl ShelfScope {
         // for titles outside the active tab. Search has no category tabs.
         let search = query.search.as_deref().unwrap_or_default();
         let title = if query.order == ShelfOrder::Title || !search.is_empty() {
-            book.title.to_lowercase()
+            lowercase(book.title)
         } else {
             String::new()
         };
         let check_author = !search.is_empty() && !title.contains(search);
         let author = if query.order == ShelfOrder::Author || check_author {
-            book.author.to_lowercase()
+            lowercase(book.author)
         } else {
             String::new()
         };
@@ -318,23 +346,21 @@ impl ShelfScope {
         } else {
             (f64::from(book.chapter) + book.progress) / f64::from(book.chapter_count)
         };
-        let (text, number) = match query.order {
-            ShelfOrder::Title => (SortLabel::Text(title.encode_utf16().collect()), 0.0),
-            ShelfOrder::Author => (SortLabel::Text(author.encode_utf16().collect()), 0.0),
-            ShelfOrder::Unread => (SortLabel::None, f64::from(book.unread)),
-            ShelfOrder::Total => (SortLabel::None, f64::from(book.chapter_count)),
-            ShelfOrder::LastRead => (SortLabel::None, book.last_read),
-            ShelfOrder::Progress => (SortLabel::None, progress),
-            ShelfOrder::DateAdded => (SortLabel::None, f64::from(book.id)),
-            ShelfOrder::Source => (SortLabel::source(book.shelf.as_ref()), 0.0),
-            ShelfOrder::DateFetched => (
-                SortLabel::None,
-                book.shelf.as_ref().map_or(0.0, |info| info.fetched_at),
-            ),
-            ShelfOrder::LastUpdated => (
-                SortLabel::None,
-                book.shelf.as_ref().map_or(0.0, |info| info.last_updated),
-            ),
+        let key = match query.order {
+            ShelfOrder::Title => SortKey::text(&mut self.labels, &title),
+            ShelfOrder::Author => SortKey::text(&mut self.labels, &author),
+            ShelfOrder::Unread => SortKey::Number(f64::from(book.unread)),
+            ShelfOrder::Total => SortKey::Number(f64::from(book.chapter_count)),
+            ShelfOrder::LastRead => SortKey::Number(book.last_read),
+            ShelfOrder::Progress => SortKey::Number(progress),
+            ShelfOrder::DateAdded => SortKey::Number(f64::from(book.id)),
+            ShelfOrder::Source => SortKey::source(&mut self.labels, book.shelf.as_ref()),
+            ShelfOrder::DateFetched => {
+                SortKey::Number(book.shelf.as_ref().map_or(0.0, |info| info.fetched_at))
+            }
+            ShelfOrder::LastUpdated => {
+                SortKey::Number(book.shelf.as_ref().map_or(0.0, |info| info.last_updated))
+            }
         };
         // Resume uses the saved position even when individual read flags differ.
         let resume_time = if query.search.is_none() && progress < 1.0 {
@@ -349,28 +375,23 @@ impl ShelfScope {
             } else {
                 pinned_order
             },
-            text,
-            number,
+            key,
             resume_time,
         });
     }
 
     pub fn finish(mut self) -> (ShelfSnapshot, Option<u32>) {
+        let labels = self.labels;
         self.candidates.sort_unstable_by(|a, b| {
-            let primary = a
-                .text
-                .cmp(&b.text)
-                .then_with(|| a.number.total_cmp(&b.number));
-            let ordered = if self.query.ascending {
-                primary
-            } else {
-                primary.reverse()
-            };
             a.pin_order
                 .cmp(&b.pin_order)
-                .then(ordered)
+                .then_with(|| {
+                    let primary = a.key.compare(&b.key, &labels);
+                    if self.query.ascending { primary } else { primary.reverse() }
+                })
                 .then_with(|| a.id.cmp(&b.id))
         });
+        drop(labels);
         // max_by returns the last equal element. Reverse to prefer the first
         // visible book when two saved positions have identical timestamps.
         let recent = self
