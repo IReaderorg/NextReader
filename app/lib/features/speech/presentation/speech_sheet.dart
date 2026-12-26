@@ -414,6 +414,22 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
   bool _streamFailed = false;
   // Back can arrive after a playback event but before the next frame.
   SpeechState? _latest;
+
+  // The shared device feed publishes its snapshot before delivering it to
+  // route subscribers. A queue snapshot alone misses single-chapter sessions.
+  SpeechState? get _reportedSpeech {
+    final device = widget.repository;
+    return device is LocalSpeechQueue ? device.latestSpeech ?? _latest : _latest;
+  }
+
+  bool _samePlaybackReport(SpeechState shown) {
+    final live = _reportedSpeech;
+    return live != null && live.chapterId == shown.chapterId &&
+        live.phase == shown.phase && live.resumeOnFocus == shown.resumeOnFocus &&
+        live.engine == shown.engine && live.voice == shown.voice &&
+        live.online == shown.online;
+  }
+
   late bool _fromReader = widget.listenFrom != null;
   Completer<bool>? _startingPoint;
   _ReadPoint? _restored;
@@ -669,7 +685,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     _updates = _controls.sequence.updates.listen((_) {
       if (_present) setState(() {});
     });
-    if (!_fromReader) _latest = _controls.sequence.latest;
+    if (!_fromReader) _latest = _reportedSpeech ?? _controls.sequence.latest;
     _speech = widget.repository.changes.listen(
       _onSpeech,
       onError: (Object _) {
@@ -864,7 +880,8 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
           // A word callback can advance the cursor. A new session, voice,
           // pause state or text variant invalidates this exact destination.
           bool unchanged() =>
-              current() && !_streamFailed && version == _cacheRevision.value &&
+              current() && !_streamFailed && _samePlaybackReport(before) &&
+              version == _cacheRevision.value &&
               identical(anchor, _controls.selected) && identical(server, _server) &&
               _controls.translated == translated &&
               _latest?.chapterId == before.chapterId &&
@@ -923,7 +940,8 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         ModalRoute.of(context)?.isCurrent != false &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
         identical(chapter, _controls.selected) && identical(target, _server);
-    bool unchanged() => current() && revision == _cacheRevision.value &&
+    bool unchanged() => current() && _samePlaybackReport(before) &&
+        revision == _cacheRevision.value &&
         _controls.action == SpeechAction.start && _latest?.chapterId == before.chapterId &&
         _latest?.engine == before.engine && _latest?.voice == before.voice &&
         _latest?.online == before.online && _latest?.resumeOnFocus == before.resumeOnFocus;
@@ -977,7 +995,8 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         ModalRoute.isCurrentOf(context) == true &&
         identical(_server, target) && identical(chapter, _controls.selected) &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-    bool unchanged() => _latest?.chapterId == before.chapterId &&
+    bool unchanged() => _samePlaybackReport(before) &&
+        _latest?.chapterId == before.chapterId &&
         _latest?.phase == before.phase && _latest?.voice == before.voice &&
         _latest?.engine == before.engine && _latest?.online == before.online;
     if (!allowed() || !unchanged()) throw PlaybackFailure.stale;
@@ -1318,10 +1337,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                   ? labels.speechUnsupported
                   : labels.speechUnavailable
             : null);
-    final other = !active && (_fromReader
-        ? state.playWhenReady || state.phase == SpeechPhase.paused
-        : state.title.isNotEmpty && (state.phase == SpeechPhase.speaking ||
-            state.phase == SpeechPhase.paused));
+    final other = !active && (state.playWhenReady || state.phase == SpeechPhase.paused);
     // A reader opened elsewhere in this book can rejoin a confirmed
     // narration without issuing Play or replacing a paused session.
     final spoken = other && !_fromReader ? _controls.sequence.playing(state.chapterId) : null;
@@ -1349,6 +1365,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         selection == _selection &&
         !_streamFailed &&
         identical(selected, _controls.selected) &&
+        _samePlaybackReport(state) &&
         _latest?.chapterId == state.chapterId &&
         _controls.action == action;
 
@@ -1499,14 +1516,15 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         if (!popped || _leaving) return;
         _leaving = true;
         _cacheRevision.value++;
-        final latest = _latest ?? state;
+        final latest = _reportedSpeech ?? state;
         final ownsPlayback = !_fromReader || _startingPoint != null &&
             latest.chapterId == widget.chapter.id;
         if (ownsPlayback) _controls.update(latest);
         _finishStartWait();
         _controls.detach();
         unawaited(
-          prefs?.leave(widget.repository, latest, matches: ownsPlayback && _controls.active),
+          prefs?.leave(widget.repository, latest,
+              matches: ownsPlayback && !_streamFailed && _controls.active),
         );
       },
       child: Scaffold(
@@ -1529,7 +1547,16 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         endDrawer: _fromReader ? null : ListeningSettings(
           state: state,
           repository: widget.repository,
-          run: _run,
+          // Stop is a global device command. Never send a stale drawer
+          // action to a session that took over before the next frame.
+          run: (command) async {
+            if (permitted() && !_streamFailed && selection == _selection &&
+                _samePlaybackReport(state) &&
+                ModalRoute.isCurrentOf(context) != false &&
+                WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+              await _run(command);
+            }
+          },
           rateShortcut: targetRate == null ? null : (
             rate: targetRate,
             apply: () {
@@ -1767,7 +1794,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
               Semantics(
                 liveRegion: true,
                 child: Text(
-                  issue ?? (_fromReader
+                  issue ?? (_fromReader || state.title.trim().isEmpty
                       ? labels.listeningReplaceCurrent
                       : labels.speechReplacePlaying(state.title)),
                   textAlign: TextAlign.center,
