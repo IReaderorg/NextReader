@@ -65,7 +65,9 @@ class _ShelfTabsState extends State<ShelfTabs> with TickerProviderStateMixin {
   @override
   void didUpdateWidget(ShelfTabs old) {
     super.didUpdateWidget(old);
-    if (old.tabs != widget.tabs || old.view.category != widget.view.category) {
+    if (old.tabs != widget.tabs ||
+        old.view.category != widget.view.category ||
+        old.selecting != widget.selecting) {
       _sync();
     }
   }
@@ -91,7 +93,9 @@ class _ShelfTabsState extends State<ShelfTabs> with TickerProviderStateMixin {
           child: Row(
             children: [
               Expanded(
-                child: ReaderTabs(
+                child: ExcludeFocus(
+                  excluding: widget.selecting,
+                  child: ReaderTabs(
                   controller: _controller,
                   tabs: [
                     for (final row in widget.tabs)
@@ -111,11 +115,12 @@ class _ShelfTabsState extends State<ShelfTabs> with TickerProviderStateMixin {
                         ),
                       ),
                   ],
+                  ),
                 ),
               ),
               IconButton(
                 tooltip: context.l10n.categories,
-                onPressed: widget.onManage,
+                onPressed: widget.selecting ? null : widget.onManage,
                 icon: const Icon(Icons.category_outlined, size: 20),
               ),
             ],

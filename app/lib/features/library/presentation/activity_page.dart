@@ -103,6 +103,7 @@ class ActivityPageState extends State<ActivityPage> {
   final _showTop = ValueNotifier(false);
   bool _canRemember = false;
   int? _session;
+  ({double pixels, int count, int revision, int? session})? _beforeSearch;
 
   int _startScroll() {
     final saved = widget.scrollMemory?._saved;
@@ -223,7 +224,7 @@ class ActivityPageState extends State<ActivityPage> {
               ? s.activityUnselectDay(label)
               : s.activitySelectDay(label),
           icon: Icon(all ? Icons.deselect_rounded : Icons.select_all_rounded),
-          onPressed: _busy || _replacing || rows.isEmpty
+          onPressed: _busy || _replacing || rows.isEmpty || _searchDebounce?.isActive == true
               ? null
               : () {
                   if (_selected.isEmpty) triggerHaptic(context);
@@ -301,7 +302,10 @@ class ActivityPageState extends State<ActivityPage> {
     final security = SecurityScope.maybeOf(context);
     _session = security?.coverSession;
     _canRemember = prefs?.incognito != true && security?.sealed != true;
-    if (!_canRemember) widget.scrollMemory?.clear();
+    if (!_canRemember || _beforeSearch?.session != _session) {
+      _beforeSearch = null;
+      if (!_canRemember) widget.scrollMemory?.clear();
+    }
     if (_prefs != prefs) {
       _prefs = prefs;
       if (widget.history) {
@@ -319,6 +323,7 @@ class ActivityPageState extends State<ActivityPage> {
     final replaced =
         old.history != widget.history || old.library != widget.library;
     if (replaced) {
+      _beforeSearch = null;
       widget.scrollMemory?.clear();
       _scroll?.dispose();
       _scroll = ScrollController(keepScrollOffset: false);
@@ -404,7 +409,8 @@ class ActivityPageState extends State<ActivityPage> {
   }
 
   void _toggleSelection((int, int) row) {
-    if (_busy || (widget.history && !_pickingHistory)) return;
+    if (_busy || _replacing || _searchDebounce?.isActive == true ||
+        (widget.history && !_pickingHistory)) return;
     if (_selected.isEmpty) triggerHaptic(context);
     _changeSelection(() {
       if (!_selected.add(row)) _selected.remove(row);
@@ -764,6 +770,7 @@ class ActivityPageState extends State<ActivityPage> {
 
   void _selectFilter(ActivityFilter next) {
     if (_busy || next == _filter) return;
+    _beforeSearch = null;
     _changeSelection(() {
       _selected.clear();
       _filter = next;
@@ -792,7 +799,13 @@ class ActivityPageState extends State<ActivityPage> {
   }
 
   void _onSearchChanged(String value) {
+    final pending = _searchDebounce?.isActive == true;
     _searchDebounce?.cancel();
+    if (value.trim() == _appliedSearch) {
+      if (pending) setState(() {});
+      return;
+    }
+    if (!pending) setState(() {});
     _searchDebounce = Timer(const Duration(milliseconds: 180), () {
       if (!mounted || !_searching || _selecting) return;
       _applySearchNow(value);
@@ -807,13 +820,48 @@ class ActivityPageState extends State<ActivityPage> {
   void _applySearchNow(String value) {
     _searchDebounce?.cancel();
     final normalized = value.trim();
-    if (normalized == _appliedSearch) return;
+    if (normalized == _appliedSearch) {
+      setState(() {});
+      return;
+    }
+    final scroll = _scroll;
+    if (_appliedSearch.isEmpty && _canRemember && !_replacing &&
+        scroll != null && scroll.hasClients && scroll.offset > 0 &&
+        _offset <= pageSize * 2) {
+      _beforeSearch = (
+        pixels: scroll.offset,
+        count: _offset > pageSize ? pageSize * 2 : pageSize,
+        revision: widget.revision,
+        session: _session,
+      );
+    }
     _appliedSearch = normalized;
     // The Rust limit is in UTF-8 bytes. Keep pasted text editable without
     // issuing a failing query or acting on results from the previous search.
     _invalidSearch = normalized.contains('\u0000') ||
         normalized.length > 256 || utf8.encode(normalized).length > 256;
-    _restartList();
+    final saved = _beforeSearch;
+    if (normalized.isEmpty) _beforeSearch = null;
+    if (normalized.isEmpty && saved != null && _canRemember &&
+        saved.revision == widget.revision && saved.session == _session) {
+      unawaited(_restoreSearchPosition(saved.pixels, saved.count));
+    } else {
+      _restartList();
+    }
+  }
+
+  Future<void> _restoreSearchPosition(double pixels, int count) async {
+    final session = _session;
+    final load = _load(reset: true, count: count);
+    final ticket = generation;
+    await load;
+    if (!mounted || failed || ticket != generation) return;
+    await WidgetsBinding.instance.endOfFrame;
+    final scroll = _scroll;
+    if (!mounted || !_canRemember || session != _session ||
+        ticket != generation || scroll == null || !scroll.hasClients ||
+        scroll.position.isScrollingNotifier.value) return;
+    scroll.jumpTo(pixels.clamp(0.0, scroll.position.maxScrollExtent).toDouble());
   }
 
   void _clearSearchText() {
@@ -851,12 +899,14 @@ class ActivityPageState extends State<ActivityPage> {
       }
     }
     if (next == _dateFilter && range == _dateRange) return;
+    _beforeSearch = null;
     _dateRange = range;
     _dateFilter = next;
     _restartList();
   }
 
   void _resetHistoryFilters() {
+    _beforeSearch = null;
     _searchDebounce?.cancel();
     _searchController.clear();
     _appliedSearch = '';
@@ -879,6 +929,7 @@ class ActivityPageState extends State<ActivityPage> {
   Future<void> _toggleGroupByNovel() async {
     if (!widget.history || _busy) return;
     final next = !_groupByNovel;
+    _beforeSearch = null;
     _groupByNovel = next;
     _restartList();
     final prefs = _prefs;
@@ -1023,6 +1074,7 @@ class ActivityPageState extends State<ActivityPage> {
     }
     final ticket = generation;
     final byBook = _groupByNovel;
+    final session = _session;
     final s = context.l10n;
     final confirmed = await confirmReaderAction(
       context,
@@ -1032,6 +1084,10 @@ class ActivityPageState extends State<ActivityPage> {
     );
     if (!mounted ||
         !confirmed ||
+        session != _session ||
+        SecurityScope.maybeOf(context)?.sealed == true ||
+        events.length != _selected.length ||
+        events.any((e) => !_selected.contains((e.bookId, e.index))) ||
         ticket != generation ||
         !_pickingHistory ||
         _busy ||
@@ -1202,17 +1258,21 @@ class ActivityPageState extends State<ActivityPage> {
     final s = context.l10n;
     final action = await sheet<String>(
       context,
-      Column(
-        mainAxisSize: MainAxisSize.min,
+      ListView(
+        shrinkWrap: true,
+        padding: EdgeInsets.zero,
         children: [
-          ListTile(
-            leading: const Icon(Icons.menu_book_outlined),
-            title: Text(s.activityGoToChapter),
-            onTap: () => Navigator.pop(context, 'open'),
-          ),
+          if (event.available)
+            ListTile(
+              leading: const Icon(Icons.menu_book_outlined),
+              title: Text(s.activityGoToChapter),
+              subtitle: Text(event.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+              onTap: () => Navigator.pop(context, 'open'),
+            ),
           ListTile(
             leading: const Icon(Icons.info_outline_rounded),
             title: Text(s.activityViewDetails),
+            subtitle: Text(book.title, maxLines: 2, overflow: TextOverflow.ellipsis),
             onTap: () => Navigator.pop(context, 'details'),
           ),
           if (widget.library is HistorySelectionRepository)
@@ -1783,7 +1843,7 @@ class ActivityPageState extends State<ActivityPage> {
                                         date,
                                         _date(items[i - 1]),
                                       );
-                            final locked = _busy || _replacing;
+                            final locked = _busy || _replacing || _searchDebounce?.isActive == true;
                             void details() => unawaited(widget.open(book, null));
                             void resume() => unawaited(widget.open(
                               book, event.available ? event.index : null,
@@ -1794,6 +1854,7 @@ class ActivityPageState extends State<ActivityPage> {
                               event: event,
                               library: widget.library,
                               history: history,
+                              selecting: selecting,
                               selected: isSelected,
                               bookmarked: _updates[row]?.bookmarked ?? false,
                               stamp: !event.available
@@ -1824,8 +1885,10 @@ class ActivityPageState extends State<ActivityPage> {
                                   ),
                                 if (history && !selecting) ...[
                                   IconButton.filled(
-                                    icon: const Icon(Icons.play_arrow_rounded),
-                                    tooltip: s.resume,
+                                    icon: Icon(event.available
+                                        ? Icons.play_arrow_rounded
+                                        : Icons.info_outline_rounded),
+                                    tooltip: event.available ? s.resume : s.activityViewDetails,
                                     onPressed: locked ? null : resume,
                                   ),
                                   IconButton(
@@ -1867,6 +1930,7 @@ class ActivityPageState extends State<ActivityPage> {
                               ],
                             );
                             return Column(
+                              key: ValueKey(row),
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 if (first && !history)
@@ -1895,7 +1959,7 @@ class ActivityPageState extends State<ActivityPage> {
                                 else
                                   SelectionShortcut(
                                     selected: isSelected,
-                                    onSelect: _busy
+                                    onSelect: locked
                                         ? null
                                         : () => _toggleSelection(row),
                                     builder: tile,

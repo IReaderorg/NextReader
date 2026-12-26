@@ -16,6 +16,7 @@ part 'listeningFlow_strings.dart';
 part 'languageFlow_strings.dart';
 part 'libraryCare_strings.dart';
 part 'note_index_strings.dart';
+part 'bookFlow_strings.dart';
 part 'video_strings.dart';
 part 'player_transport_strings.dart';
 part 'offline_caption_strings.dart';

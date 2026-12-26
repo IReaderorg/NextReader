@@ -572,24 +572,7 @@ class _DownloadRow extends StatelessWidget {
         : () => owner.select(job.bookId);
     final paused = job.state == DownloadState.paused || verify;
     final retry = !verify && job.state == DownloadState.failed;
-    final status = switch (job.state) {
-      DownloadState.failed => strings.downloadFailedProgress(
-        job.completed,
-        job.total,
-      ),
-      DownloadState.paused => strings.downloadPausedProgress(
-        job.completed,
-        job.total,
-      ),
-      DownloadState.queued when active => strings.downloadActiveProgress(
-        job.completed,
-        job.total,
-      ),
-      DownloadState.queued => strings.downloadQueuedProgress(
-        job.completed,
-        job.total,
-      ),
-    };
+    final status = strings.jobProgress(job, active: active);
     final compact = !player && (MediaQuery.sizeOf(context).width < 380 ||
         MediaQuery.textScalerOf(context).scale(14) > 20);
     final foreground = player

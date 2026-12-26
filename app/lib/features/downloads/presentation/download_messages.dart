@@ -2,6 +2,15 @@ import '../../../l10n/app_strings.dart';
 import '../domain/downloads.dart';
 
 extension DownloadMessages on AppStrings {
+  String jobProgress(DownloadJob job, {required bool active}) =>
+      switch (job.state) {
+        DownloadState.failed => downloadFailedProgress(job.completed, job.total),
+        DownloadState.paused => downloadPausedProgress(job.completed, job.total),
+        DownloadState.queued when active =>
+          downloadActiveProgress(job.completed, job.total),
+        DownloadState.queued => downloadQueuedProgress(job.completed, job.total),
+      };
+
   String problem(Object? error) => switch (error) {
     DownloadException(:final issue) => queueIssue(issue),
     DownloadIssue issue => queueIssue(issue),

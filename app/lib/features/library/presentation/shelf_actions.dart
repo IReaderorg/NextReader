@@ -101,6 +101,7 @@ Future<bool> confirmUnfile(BuildContext context, int count) async {
   return await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
+          scrollable: true,
           title: Text(strings.shelfUnfile),
           content: Text(strings.shelfUnfileDetails(count)),
           actions: [
@@ -126,42 +127,77 @@ Future<ShelfCategoryEdits?> editShelfCategories(
   final edits = ShelfCategoryEdits(selected, {
     for (final e in memberships.entries) e.key.id: e.value,
   });
+  final groups = memberships.keys.toList(growable: false);
+  var dismissed = false;
   return sheet<ShelfCategoryEdits>(
     context,
     StatefulBuilder(
       builder: (context, rebuild) {
         final s = context.l10n;
-        return ListView(
-          shrinkWrap: true,
-          padding: Space.sheet,
+        void finish(ShelfCategoryEdits? result) {
+          if (dismissed || ModalRoute.of(context)?.isCurrent != true) return;
+          dismissed = true;
+          Navigator.pop(context, result);
+        }
+
+        final actions = Wrap(
+          spacing: Space.sm,
+          alignment: WrapAlignment.end,
           children: [
-            Text(s.editCategory, style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: Space.md),
-            for (final group in memberships.keys)
-              CheckboxListTile(
-                title: MetadataLabel(group.name, maxLines: 2),
-                value: edits.value(group.id),
-                tristate: true,
-                onChanged: (_) => rebuild(() => edits.toggle(group.id)),
-              ),
-            const SizedBox(height: Space.sm),
-            Wrap(
-              spacing: Space.sm,
-              alignment: WrapAlignment.end,
-              children: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: Text(s.cancel),
-                ),
-                FilledButton(
-                  onPressed: edits.changed
-                      ? () => Navigator.pop(context, edits)
-                      : null,
-                  child: Text(s.apply),
-                ),
-              ],
+            TextButton(onPressed: () => finish(null), child: Text(s.cancel)),
+            FilledButton(
+              onPressed: edits.changed ? () => finish(edits) : null,
+              child: Text(s.apply),
             ),
           ],
+        );
+        return Padding(
+          padding: Space.sheet,
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final pinActions = box.maxHeight >=
+                  MediaQuery.textScalerOf(context).scale(16) * 12;
+              final list = ListView.builder(
+                shrinkWrap: true,
+                itemCount: groups.length + (pinActions ? 1 : 2),
+                itemBuilder: (context, index) {
+                  if (index == 0) {
+                    return ListTile(
+                      title: Text(
+                        s.editCategory,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      subtitle: Text(
+                        MaterialLocalizations.of(context)
+                            .selectedRowCountTitle(selected.length),
+                      ),
+                    );
+                  }
+                  if (index > groups.length) return actions;
+                  final group = groups[index - 1];
+                  return CheckboxListTile(
+                    key: ValueKey(group.id),
+                    title: MetadataLabel(group.name, maxLines: 2),
+                    value: edits.value(group.id),
+                    tristate: true,
+                    onChanged: (_) {
+                      if (!dismissed) rebuild(() => edits.toggle(group.id));
+                    },
+                  );
+                },
+              );
+              if (!pinActions) return list;
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Flexible(child: list),
+                  const Divider(),
+                  actions,
+                ],
+              );
+            },
+          ),
         );
       },
     ),

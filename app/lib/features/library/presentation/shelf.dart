@@ -226,13 +226,24 @@ class LibraryShelfState extends State<LibraryShelf> {
   @override
   void didUpdateWidget(LibraryShelf oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(widget.library, oldWidget.library)) {
+      _tabs = const [];
+      scope = const [];
+      _downloadIssue = null;
+      if (selection.active) {
+        selection.clear();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !selection.active) widget.onSelectionChanged?.call(false);
+        });
+      }
+    }
     final changed = _savedView != widget.settings.shelfView;
     if (changed) {
       _savedView = widget.settings.shelfView;
       view = ShelfView.decode(_savedView);
     }
     if (changed ||
-        widget.library != oldWidget.library ||
+        !identical(widget.library, oldWidget.library) ||
         widget.revision != oldWidget.revision) {
       _reload();
     }
@@ -388,7 +399,9 @@ class LibraryShelfState extends State<LibraryShelf> {
   }
 
   void _setCategory(int id) {
-    if (id == view.category) return;
+    if (busy || selection.active || searching || _archiveOpen || id == view.category) {
+      return;
+    }
     setState(() {
       view = view.inCategory(id);
       _reload();
@@ -400,6 +413,7 @@ class LibraryShelfState extends State<LibraryShelf> {
   }
 
   Future<void> _categories({int? bookId}) async {
+    final library = widget.library;
     final selected = await sheet<Collection>(
       context,
       CollectionsSheet(
@@ -408,7 +422,7 @@ class LibraryShelfState extends State<LibraryShelf> {
         selectedCategoryId: view.category,
       ),
     );
-    if (!mounted) return;
+    if (!mounted || !identical(library, widget.library)) return;
     if (selected != null && selected.id != view.category && !selection.active) {
       _setCategory(selected.id);
     } else {
@@ -444,8 +458,8 @@ class LibraryShelfState extends State<LibraryShelf> {
     }
   }
 
-  void _toggle(Book book) {
-    if (busy) return;
+  void _toggle(Book book, ShelfWindow origin) {
+    if (busy || !identical(origin, _pages)) return;
     if (widget.library is! ShelfMutations) {
       _categories(bookId: book.id);
       return;
@@ -481,8 +495,9 @@ class LibraryShelfState extends State<LibraryShelf> {
   }
 
   Future<void> _edit(ShelfAction action) async {
-    if (busy || !selection.active) return;
+    if (busy || !selection.active || _pages == null) return;
     final ids = selection.ids;
+    final initialView = view.encode();
     final repo = widget.library as ShelfMutations;
     final revision = widget.revision;
     final route = ModalRoute.of(context);
@@ -501,6 +516,7 @@ class LibraryShelfState extends State<LibraryShelf> {
     bool current({bool submitting = false}) {
       if (!visible()) return false;
       if (revision == widget.revision &&
+          initialView == view.encode() &&
           selection.count == ids.length &&
           ids.every(selection.contains) &&
           (!submitting || _pages != null)) {
@@ -724,6 +740,14 @@ class LibraryShelfState extends State<LibraryShelf> {
   );
 
   Widget _shelf(BuildContext context) {
+    final request = _request;
+    void selectVisible(void Function(List<int>) change) {
+      if (request != _request || busy || _pages == null || !selection.active) {
+        return;
+      }
+      _changeSelection(() => change(scope));
+    }
+
     final theme = Theme.of(context);
     final strings = context.l10n;
     final showMedia = SavedMediaShelf.available(context);
@@ -748,10 +772,11 @@ class LibraryShelfState extends State<LibraryShelf> {
                 context,
                 count: selection.count,
                 busy: busy,
+                loading: _pages == null,
                 close: () => _changeSelection(selection.clear),
-                selectAll: () => _changeSelection(() => selection.all(scope)),
-                invert: () => _changeSelection(() => selection.invert(scope)),
-                between: () => _changeSelection(() => selection.between(scope)),
+                selectAll: () => selectVisible(selection.all),
+                invert: () => selectVisible(selection.invert),
+                between: () => selectVisible(selection.between),
               ),
             ),
           Offstage(
@@ -960,7 +985,11 @@ class LibraryShelfState extends State<LibraryShelf> {
               canDownload: downloads != null,
               canOrganize: widget.library is BookOrganizer,
               archived: _archived,
-              onAction: busy || _pages == null ? null : _edit,
+              onAction: busy || _pages == null
+                  ? null
+                  : (action) {
+                      if (request == _request) _edit(action);
+                    },
             ),
         ],
       ),
@@ -1004,7 +1033,7 @@ class LibraryShelfState extends State<LibraryShelf> {
     return ShelfTabs(
       tabs: tabs,
       view: view,
-      selecting: selection.active,
+      selecting: selection.active || busy,
       onChoose: _setCategory,
       onManage: () => _categories(),
       page: page,
@@ -1116,6 +1145,7 @@ class LibraryShelfState extends State<LibraryShelf> {
             : PageStorageKey((
                 _archiveOpen ? 'archive' : 'library',
                 page,
+                (_archiveOpen ? view.archive : view).encode(),
                 widget.settings.layout,
               )),
         layout: widget.settings.layout,
@@ -1132,14 +1162,19 @@ class LibraryShelfState extends State<LibraryShelf> {
             selecting: selection.active,
             selected: selection.contains(b.id),
             open: () {
+              if (!identical(pages, _pages)) return;
               if (selection.active) {
-                _toggle(b);
+                _toggle(b, pages);
               } else if (!busy) {
                 widget.open(b, null);
               }
             },
-            resume: () => widget.open(b, b.chapter),
-            onLongPress: () => _toggle(b),
+            resume: () {
+              if (!busy && !selection.active && identical(pages, _pages)) {
+                widget.open(b, b.chapter);
+              }
+            },
+            onLongPress: () => _toggle(b, pages),
           );
           final book = pages.at(i);
           if (book != null) return tile(book);

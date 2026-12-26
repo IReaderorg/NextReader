@@ -9,6 +9,7 @@ class _ActivityTile extends StatelessWidget {
     required this.library,
     required this.stamp,
     required this.history,
+    required this.selecting,
     required this.selected,
     required this.bookmarked,
     required this.actions,
@@ -22,7 +23,7 @@ class _ActivityTile extends StatelessWidget {
   final ChapterActivity event;
   final LibraryRepository library;
   final String stamp;
-  final bool history, selected, bookmarked;
+  final bool history, selecting, selected, bookmarked;
   final List<Widget> actions;
   final FocusNode? focusNode;
   final VoidCallback? onTap, onDetails, onLongPress;
@@ -31,6 +32,11 @@ class _ActivityTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final type = Theme.of(context).textTheme;
+    final strings = context.l10n;
+    final selectionLabel = selected
+        ? strings.selectionRemoveItem
+        : strings.selectionAddItem;
+    final detailsLabel = selecting ? selectionLabel : strings.activityViewDetails;
     final muted = !history && event.wasRead && !selected;
     final emphasis = selected ? colors.onSecondaryContainer : colors.primary;
     final scaled = MediaQuery.textScalerOf(context).scale(16);
@@ -87,7 +93,12 @@ class _ActivityTile extends StatelessWidget {
     );
     return Ink(
       color: selected ? colors.secondaryContainer : Colors.transparent,
-      child: InkWell(
+      child: Semantics(
+        selected: selecting ? selected : null,
+        onTapHint: selecting || !event.available
+            ? detailsLabel
+            : strings.activityGoToChapter,
+        child: InkWell(
         focusNode: focusNode,
         onTap: onTap,
         onLongPress: onLongPress,
@@ -97,16 +108,23 @@ class _ActivityTile extends StatelessWidget {
           ),
           child: LayoutBuilder(builder: (context, constraints) {
             final stacked = constraints.maxWidth <
-                46 + Space.md + actions.length * Space.target + scaled * 10;
+                Space.target + Space.md + actions.length * Space.target + scaled * 10;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
                   children: [
                     if (constraints.maxWidth >= 164) ...[
-                      InkWell(
-                        onTap: onDetails,
-                        child: BookCover(book: book, library: library, width: 46),
+                      Tooltip(
+                        message: detailsLabel,
+                        child: InkWell(
+                          onTap: onDetails,
+                          child: BookCover(
+                            book: book,
+                            library: library,
+                            width: Space.target,
+                          ),
+                        ),
                       ),
                       const SizedBox(width: Space.md),
                     ],
@@ -118,6 +136,7 @@ class _ActivityTile extends StatelessWidget {
               ],
             );
           }),
+        ),
         ),
       ),
     );

@@ -1,0 +1,20 @@
+{
+  "bookFlow.repairWarning": {
+    "en": "Re-downloading contacts the source and replaces the selected offline copies when the downloads succeed. Missing chapters are not included.",
+    "es": "Al volver a descargar, se contacta con la fuente y se reemplazan las copias sin conexión seleccionadas cuando la descarga termina correctamente. No se incluyen los capítulos que faltan.",
+    "fa": "برای دانلود دوباره به منبع متصل می‌شوید. پس از دانلود موفق، نسخه‌های آفلاین انتخاب‌شده جایگزین می‌شوند. فصل‌های دانلودنشده در این عملیات نیستند.",
+    "ar": "تتصل إعادة التنزيل بالمصدر وتستبدل النسخ المحددة المحفوظة على الجهاز عند نجاح التنزيل. لا تشمل الفصول غير المنزّلة."
+  },
+  "bookFlow.downloadHint": {
+    "en": "Only linked chapters that aren’t already saved on this device will download. Existing copies stay unchanged.",
+    "es": "Solo se incluyen capítulos vinculados a la fuente que aún no están disponibles sin conexión. Se conservan las copias existentes.",
+    "fa": "فقط فصل‌های مرتبط با منبع که هنوز آفلاین نیستند دانلود می‌شوند. نسخه‌های موجود تغییر نمی‌کنند.",
+    "ar": "يشمل التنزيل الفصول المرتبطة بالمصدر التي لم تُحفظ على الجهاز فقط. تبقى النسخ الحالية دون تغيير."
+  },
+  "bookFlow.eligible": {
+    "en": "Eligible for download: {0} of {1}",
+    "es": "Disponibles para descargar: {0} de {1}",
+    "fa": "قابل دانلود: {0} از {1}",
+    "ar": "متاح للتنزيل: {0} من {1}"
+  }
+}

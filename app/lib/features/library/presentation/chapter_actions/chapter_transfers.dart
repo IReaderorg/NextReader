@@ -24,20 +24,49 @@ Future<List<int>?> chapterDownloads(
   BuildContext context,
   List<ChapterInfo> rows, {
   int startIndex = 0,
+  Set<int>? mapped,
 }) async {
   final strings = context.l10n;
   final start = startIndex.clamp(0, rows.length);
   final remaining = rows.length - start;
+  final eligible = mapped == null
+      ? null
+      : transferTargets(rows, mapped, mapped, remove: false);
+  final unread = [
+    for (final (i, row) in rows.indexed)
+      if (!row.wasRead) i,
+  ];
+  final unreadCount = eligible == null
+      ? unread.length
+      : unread.where(eligible.contains).length;
   final picked = await sheet<_Transfer>(
     context,
     Builder(
       builder: (dialog) {
-        Widget action(_Transfer choice, IconData icon, String label) =>
-            ActionTile(
-              icon: icon,
-              title: label,
-              onTap: () => Navigator.pop(dialog, choice),
-            );
+        Widget action(
+          _Transfer choice,
+          IconData icon,
+          String label, {
+          int? count,
+          int? total,
+        }) => ActionTile(
+          icon: icon,
+          title: label,
+          subtitle: eligible != null && count != null && total != null
+              ? strings.bookFlowEligible(count, total)
+              : null,
+          onTap: count == 0 ? null : () => Navigator.pop(dialog, choice),
+        );
+        Widget quick(_Transfer choice, IconData icon, int size) {
+          final range = nextChapterIndices(rows, startIndex: start, count: size);
+          return action(
+            choice,
+            icon,
+            strings.downloadNextCount(range.length),
+            count: eligible == null ? null : range.where(eligible.contains).length,
+            total: range.length,
+          );
+        }
         return SingleChildScrollView(
           padding: Space.sheet,
           child: Column(
@@ -49,28 +78,23 @@ Future<List<int>?> chapterDownloads(
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: Space.sm),
+              if (eligible != null)
+                Text(
+                  strings.bookFlowDownloadHint,
+                  style: Theme.of(dialog).textTheme.bodyMedium,
+                ),
               if (remaining >= 1)
-                action(
-                  _Transfer.next1,
-                  Icons.looks_one_outlined,
-                  strings.downloadNextCount(1),
-                ),
+                quick(_Transfer.next1, Icons.looks_one_outlined, 1),
               if (remaining >= 2)
-                action(
-                  _Transfer.next5,
-                  Icons.looks_5_outlined,
-                  strings.downloadNextCount(remaining.clamp(2, 5)),
-                ),
+                quick(_Transfer.next5, Icons.looks_5_outlined, 5),
               if (remaining >= 6)
-                action(
-                  _Transfer.next10,
-                  Icons.playlist_play_rounded,
-                  strings.downloadNextCount(remaining.clamp(6, 10)),
-                ),
+                quick(_Transfer.next10, Icons.playlist_play_rounded, 10),
               action(
                 _Transfer.unread,
                 Icons.mark_email_unread_outlined,
                 strings.downloadUnread,
+                count: unreadCount,
+                total: unread.length,
               ),
               action(
                 _Transfer.range,
@@ -86,6 +110,8 @@ Future<List<int>?> chapterDownloads(
                 _Transfer.all,
                 Icons.download_rounded,
                 strings.downloadAll,
+                count: eligible?.length,
+                total: rows.length,
               ),
             ],
           ),
@@ -109,12 +135,11 @@ Future<List<int>?> chapterDownloads(
       rows.length,
       next: picked == _Transfer.next,
       startIndex: picked == _Transfer.next && remaining > 0 ? start : null,
+      eligible: eligible,
     );
   }
-  return [
-    for (final (i, row) in rows.indexed)
-      if (picked == _Transfer.all || !row.wasRead) i,
-  ];
+  if (picked == _Transfer.unread) return unread;
+  return List.generate(rows.length, (i) => i, growable: false);
 }
 
 Future<List<int>?> chooseChapterRange(
@@ -122,16 +147,18 @@ Future<List<int>?> chooseChapterRange(
   int total, {
   required bool next,
   int? startIndex,
+  Set<int>? eligible,
 }) => showDialog<List<int>>(
   context: context,
-  builder: (_) => _Range(total, next, startIndex),
+  builder: (_) => _Range(total, next, startIndex, eligible),
 );
 
 class _Range extends StatefulWidget {
-  const _Range(this.total, this.next, this.startIndex);
+  const _Range(this.total, this.next, this.startIndex, this.eligible);
   final int total;
   final bool next;
   final int? startIndex;
+  final Set<int>? eligible;
   @override
   State<_Range> createState() => _RangeState();
 }
@@ -158,10 +185,18 @@ class _RangeState extends State<_Range> {
       next: widget.next,
     );
     final range = currentRange();
+    final eligible = widget.eligible;
+    final count = eligible == null
+        ? range.length
+        : range.where(eligible.contains).length;
 
     void submit() {
       final selection = currentRange();
-      if (selection.isNotEmpty) Navigator.pop(context, selection);
+      if (selection.isEmpty ||
+          eligible != null && !selection.any(eligible.contains)) {
+        return;
+      }
+      Navigator.pop(context, selection);
     }
 
     Widget input(TextEditingController controller, String label) => TextField(
@@ -213,6 +248,11 @@ class _RangeState extends State<_Range> {
                 style: Theme.of(context).textTheme.titleSmall,
               ),
             ),
+            if (eligible != null)
+              Semantics(
+                liveRegion: true,
+                child: Text(strings.bookFlowEligible(count, range.length)),
+              ),
           ],
         ],
       ),
@@ -222,7 +262,7 @@ class _RangeState extends State<_Range> {
           child: Text(strings.cancel),
         ),
         FilledButton(
-          onPressed: range.isEmpty ? null : submit,
+          onPressed: count == 0 ? null : submit,
           child: Text(strings.download),
         ),
       ],

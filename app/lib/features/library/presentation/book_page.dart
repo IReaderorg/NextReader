@@ -23,6 +23,7 @@ import '../../security/security_controller.dart';
 import '../../translation/translation.dart';
 import '../../video/presentation/source_video_action.dart';
 import '../../downloads/domain/source_library.dart';
+import '../../downloads/domain/downloads.dart';
 import '../../migration/domain/migration.dart';
 import '../../migration/presentation/migration_dialog.dart';
 import '../domain/library.dart';
@@ -61,6 +62,8 @@ typedef _BookData = ({
   List<String> categories,
 });
 
+typedef _BookDownload = ({DownloadJob job, bool active, DownloadIssue? issue});
+
 int _startChapter(Book book, _BookData data) {
   final resume = book.finished ? 0 : book.chapter;
   bool readable(int index) =>
@@ -97,7 +100,24 @@ class _BookPageState extends State<BookPage> {
   late final _providers = providerLinksFor(widget.library);
   late Future<_BookData> data = _load();
   late final StreamSubscription<void> _subscription;
-  bool downloading = false;
+  final _download = ValueNotifier<_BookDownload?>(null);
+  bool get downloading => _download.value != null;
+  _BookDownload? get _currentDownload {
+    final queue = service.queue;
+    var firstQueued = true;
+    for (final job in queue.jobs) {
+      if (job.bookId == book.id) {
+        return (
+          job: job,
+          active: firstQueued && queue.issue == null &&
+              job.state == DownloadState.queued,
+          issue: queue.issue,
+        );
+      }
+      if (job.state == DownloadState.queued) firstQueued = false;
+    }
+    return null;
+  }
   late Future<bool> tracked;
 
   void _checkTracking() {
@@ -189,13 +209,17 @@ class _BookPageState extends State<BookPage> {
     _scroll.addListener(_sizeResumeButton);
     tracked = isTracked(book.id);
     trackingChanges.addListener(_checkTracking);
-    downloading = service.queue.jobs.any((j) => j.bookId == book.id);
+    _download.value = _currentDownload;
     _subscription = service.queue.changes.listen((_) {
       if (!mounted) return;
-      final active = service.queue.jobs.any((j) => j.bookId == book.id);
-      if (downloading != active) {
-        setState(() => downloading = active);
-        if (!active) _refresh();
+      final previous = _download.value?.job;
+      _download.value = _currentDownload;
+      final next = _download.value?.job;
+      // Re-read partial offline results when work stops, never per chapter.
+      if (previous != null &&
+          (next == null ||
+              next.state != previous.state && next.state != DownloadState.queued)) {
+        _refresh();
       }
     });
     unawaited(
@@ -213,6 +237,7 @@ class _BookPageState extends State<BookPage> {
     _searchFocus.dispose();
     _scroll.dispose();
     _compactResume.dispose();
+    _download.dispose();
     trackingChanges.removeListener(_checkTracking);
     unawaited(_subscription.cancel());
     super.dispose();
@@ -428,8 +453,9 @@ class _BookPageState extends State<BookPage> {
           if (await confirmRemoval(context, valid.length) != true || !mounted) {
             return;
           }
+          if (!_canTransfer) return;
           if (request != _refreshRequest) {
-            notify(context, context.l10n.bookRetry);
+            notify(context, context.l10n.downloadChanged);
             return;
           }
           await service.evictMany(book.id, valid);
@@ -463,10 +489,30 @@ class _BookPageState extends State<BookPage> {
       if (action != ChapterAction.download) _refresh();
     } catch (error) {
       if (mounted) {
-        final message = error is SourceFailure
-            ? error.issue.label(context.l10n)
-            : context.l10n.error;
-        if (targets != null || request != _refreshRequest) {
+        final message = switch (error) {
+          SourceFailure(:final issue) => issue.label(context.l10n),
+          DownloadException(:final issue) => context.l10n.queueIssue(issue),
+          _ => context.l10n.error,
+        };
+        final transfer = action == ChapterAction.download;
+        if (transfer && error is DownloadException &&
+            (error.issue == DownloadIssue.paused ||
+                error.issue == DownloadIssue.limit ||
+                service.queue.issue != null)) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(message),
+              action: SnackBarAction(
+                label: context.l10n.downloads,
+                onPressed: () {
+                  if (mounted && _canTransfer) unawaited(_action('queue'));
+                },
+              ),
+            ),
+          );
+          return;
+        }
+        if (targets != null && !transfer || request != _refreshRequest) {
           notify(context, message);
           return;
         }
@@ -476,14 +522,22 @@ class _BookPageState extends State<BookPage> {
             action: SnackBarAction(
               label: context.l10n.retry,
               onPressed: () {
-                if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
+                if (!mounted || !_canTransfer) return;
                 if (busy ||
                     request != _refreshRequest ||
-                    !listEquals(selected, _selection.indices.toList())) {
-                  notify(context, context.l10n.bookRetry);
+                    (targets == null
+                        ? !listEquals(selected, _selection.indices.toList())
+                        : _selection.active)) {
+                  notify(context, transfer
+                      ? context.l10n.downloadChanged
+                      : context.l10n.bookRetry);
                   return;
                 }
-                unawaited(_change(current, action));
+                unawaited(_change(
+                  current,
+                  action,
+                  targets: targets == null ? null : selected,
+                ));
               },
             ),
           ),
@@ -494,17 +548,44 @@ class _BookPageState extends State<BookPage> {
     }
   }
 
+  bool get _canTransfer =>
+      ModalRoute.isCurrentOf(context) == true &&
+      SecurityScope.maybeOf(context)?.sealed != true;
+
+  Future<void> _resumeDownload(DownloadJob displayed) async {
+    if (busy || _selection.active || !_canTransfer) return;
+    final latest = _currentDownload?.job;
+    if (latest == null ||
+        latest.state != displayed.state ||
+        latest.failure != displayed.failure ||
+        latest.failure == DownloadFailure.verification ||
+        latest.state == DownloadState.queued) {
+      notify(context, context.l10n.downloadChanged);
+      return;
+    }
+    setState(() => _applying = true);
+    try {
+      await service.queue.resume(displayed.bookId);
+    } catch (error) {
+      if (mounted && _canTransfer) notify(context, context.l10n.problem(error));
+    } finally {
+      if (mounted) setState(() => _applying = false);
+    }
+  }
+
   Future<void> _chooseDownloads(_BookData current) async {
+    if (busy || _selection.active || !_canTransfer) return;
     final request = _refreshRequest;
     final start = _startChapter(book, current);
     final indices = await chapterDownloads(
       context,
       current.rows,
       startIndex: start >= 0 ? start : 0,
+      mapped: current.mapped,
     );
-    if (mounted && indices != null) {
+    if (mounted && indices != null && _canTransfer && !_selection.active) {
       if (request != _refreshRequest) {
-        notify(context, context.l10n.bookRetry);
+        notify(context, context.l10n.downloadChanged);
         return;
       }
       await _change(current, ChapterAction.download, targets: indices);
@@ -1432,6 +1513,37 @@ class _BookPageState extends State<BookPage> {
     );
   }
 
+  Widget _downloadStatus(BuildContext context, _BookDownload status) {
+    final s = context.l10n;
+    final job = status.job;
+    final enabled = !busy && !_selection.active;
+    final retry = job.state == DownloadState.failed;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ActionTile(
+          icon: Icons.downloading_rounded,
+          title: s.downloads,
+          subtitle: [
+            s.jobProgress(job, active: status.active),
+            if (job.failure case final reason?) s.failure(reason),
+            if (status.issue case final issue?) s.queueIssue(issue),
+          ].join('\n'),
+          onTap: enabled ? () => _action('queue') : null,
+        ),
+        // Verification remains an explicit one-book action in Downloads.
+        if (job.state != DownloadState.queued &&
+            job.failure != DownloadFailure.verification &&
+            status.issue == null)
+          TextButton.icon(
+            onPressed: enabled ? () => _resumeDownload(job) : null,
+            icon: Icon(retry ? Icons.refresh_rounded : Icons.play_arrow_rounded),
+            label: Text(retry ? s.retry : s.resume),
+          ),
+      ],
+    );
+  }
+
   Widget _header(
     BuildContext context,
     _BookData current,
@@ -1501,15 +1613,12 @@ class _BookPageState extends State<BookPage> {
               const SizedBox(height: Space.md),
               if (!wide && !widget.settings.novelInfoFab && start >= 0)
                 _readButton(context, current),
-              if (downloading)
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: TextButton.icon(
-                    onPressed: busy || selecting ? null : () => _action('queue'),
-                    icon: const Icon(Icons.downloading_rounded),
-                    label: Text(s.downloads),
-                  ),
-                ),
+              ValueListenableBuilder<_BookDownload?>(
+                valueListenable: _download,
+                builder: (context, status, _) => status == null
+                    ? const SizedBox.shrink()
+                    : _downloadStatus(context, status),
+              ),
               if (link != null) BookSynopsis(text: link.details.summary),
               if (link?.details.genres case final genres?)
                 BookTagChips(title: s.genres, tags: genres),

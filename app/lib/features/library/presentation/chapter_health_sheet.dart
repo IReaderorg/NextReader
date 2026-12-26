@@ -49,7 +49,7 @@ extension _HealthPresentation on AppStrings {
   ].join('\n');
 }
 
-/// Modal sheet inspecting offline chapter health and offering one-tap repair
+/// Modal sheet inspecting offline chapter health and offering confirmed repair
 /// for linked chapters or navigation to inspect a broken chapter.
 class ChapterHealthSheet extends StatefulWidget {
   const ChapterHealthSheet({
@@ -121,36 +121,65 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
     }
   }
 
-  Future<void> _repairAll(List<ChapterHealthRepair> chapters) async {
+  Future<void> _repair(List<ChapterHealthRepair> chapters) async {
     final repair = widget.onRepair;
     if (repair == null || chapters.isEmpty || _repairing) return;
     final request = _request;
     final route = ModalRoute.of(context);
-    setState(() => _repairing = true);
-    try {
-      await repair(chapters);
-      if (!mounted || request != _request) return;
-      // A dismissed sheet stays mounted until its exit animation finishes.
-      if (route?.isCurrent == true) {
-        Navigator.pop(context);
-      } else if (route?.isActive == true) {
-        setState(() => _repairing = false);
-      }
-    } catch (error) {
-      if (!mounted || request != _request || route?.isActive != true) return;
+    final single = chapters.length == 1
+        ? _report!.issues.firstWhere(
+            (issue) => issue.index == chapters.single.index,
+          )
+        : null;
+    DownloadIssue? failure;
+    var retry = false;
+    while (mounted && request == _request && route?.isCurrent == true) {
       final strings = context.l10n;
-      final issue = error is DownloadException ? error.issue : null;
-      if (issue == DownloadIssue.stale) {
-        notify(context, strings.healthRepairChanged);
-        await _scan();
+      final confirmed = await confirmReaderAction(
+        context,
+        single == null
+            ? strings.healthRepair(chapters.length)
+            : strings.healthChapterTitle(single.index + 1, single.title),
+        [
+          if (retry)
+            switch (failure) {
+              null => strings.healthQueueFailed,
+              DownloadIssue.limit => strings.healthRepairLimit,
+              final DownloadIssue reason => strings.queueIssue(reason),
+            },
+          strings.bookFlowRepairWarning,
+        ].join('\n\n'),
+        action: retry ? strings.retry : strings.healthRepair(chapters.length),
+      );
+      if (!mounted ||
+          request != _request ||
+          route?.isCurrent != true ||
+          !confirmed ||
+          _repairing) {
         return;
       }
-      notify(context, switch (issue) {
-        null => strings.healthQueueFailed,
-        DownloadIssue.limit => strings.healthRepairLimit,
-        final DownloadIssue reason => strings.queueIssue(reason),
-      });
-      setState(() => _repairing = false);
+      setState(() => _repairing = true);
+      try {
+        await repair(chapters);
+        if (!mounted || request != _request) return;
+        // A dismissed sheet stays mounted until its exit animation finishes.
+        if (route?.isCurrent == true) {
+          Navigator.pop(context);
+        } else if (route?.isActive == true) {
+          setState(() => _repairing = false);
+        }
+        return;
+      } catch (error) {
+        if (!mounted || request != _request || route?.isActive != true) return;
+        failure = error is DownloadException ? error.issue : null;
+        if (failure == DownloadIssue.stale) {
+          notify(context, context.l10n.healthRepairChanged);
+          await _scan();
+          return;
+        }
+        setState(() => _repairing = false);
+        retry = true;
+      }
     }
   }
 
@@ -190,6 +219,12 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
                             ),
                             if (report != null)
                               IconButton(
+                                tooltip: strings.healthCheck,
+                                icon: const Icon(Icons.refresh_rounded),
+                                onPressed: _repairing ? null : _scan,
+                              ),
+                            if (report != null)
+                              IconButton(
                                 tooltip: strings.healthCopy,
                                 icon: const Icon(Icons.copy_rounded),
                                 onPressed: () => copyText(
@@ -220,7 +255,12 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
                   if (report != null)
                     _ChapterResults(
                       report: report,
-                      onOpenChapter: widget.onOpenChapter,
+                      onOpenChapter: _repairing ? null : widget.onOpenChapter,
+                      repairs: {
+                        if (widget.onRepair != null && repairable.length > 1)
+                          for (final item in repairable) item.index: item,
+                      },
+                      onRepair: _repairing ? null : _repair,
                     ),
                 ],
               ),
@@ -268,8 +308,8 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
                     FilledButton.icon(
                       onPressed: _repairing
                           ? null
-                          : () => _repairAll(repairable),
-                      icon: const Icon(Icons.refresh_rounded),
+                          : () => _repair(repairable),
+                      icon: const Icon(Icons.download_outlined),
                       label: Text(
                         _repairing
                             ? strings.healthRepairing
@@ -289,10 +329,17 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
 /// The heading, badges and issues share one lazy viewport. Footer actions
 /// remain accessible even when large text makes the heading several lines.
 class _ChapterResults extends StatelessWidget {
-  const _ChapterResults({required this.report, required this.onOpenChapter});
+  const _ChapterResults({
+    required this.report,
+    required this.onOpenChapter,
+    required this.repairs,
+    required this.onRepair,
+  });
 
   final ChapterHealthReport report;
-  final ValueChanged<int> onOpenChapter;
+  final ValueChanged<int>? onOpenChapter;
+  final Map<int, ChapterHealthRepair> repairs;
+  final ValueChanged<List<ChapterHealthRepair>>? onRepair;
 
   @override
   Widget build(BuildContext context) {
@@ -361,26 +408,47 @@ class _ChapterResults extends StatelessWidget {
             separatorBuilder: (_, _) => const Divider(height: 1),
             itemBuilder: (context, i) {
               final issue = report.issues[i];
+              final repair = repairs[issue.index];
               return ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(Icons.warning_amber_rounded, color: colors.error),
                 title: Text(
                   strings.healthChapterTitle(issue.index + 1, issue.title),
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
-                subtitle: Text(
-                  strings.healthIssue(
-                    strings._label(issue.kind),
-                    strings._detail(issue),
-                  ),
-                ),
-                trailing: TextButton(
-                  onPressed: () {
-                    Navigator.pop(context);
-                    onOpenChapter(issue.index);
-                  },
-                  child: Text(strings.open),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      strings.healthIssue(
+                        strings._label(issue.kind),
+                        strings._detail(issue),
+                      ),
+                    ),
+                    Wrap(
+                      spacing: Space.sm,
+                      children: [
+                        TextButton(
+                          onPressed: onOpenChapter == null
+                              ? null
+                              : () {
+                                  Navigator.pop(context);
+                                  onOpenChapter!(issue.index);
+                                },
+                          child: Text(strings.open),
+                        ),
+                        if (repair != null)
+                          TextButton.icon(
+                            onPressed: onRepair == null
+                                ? null
+                                : () => onRepair!([repair]),
+                            icon: const Icon(Icons.download_outlined),
+                            label: Text(strings.healthRepair(1)),
+                          ),
+                      ],
+                    ),
+                  ],
                 ),
               );
             },
