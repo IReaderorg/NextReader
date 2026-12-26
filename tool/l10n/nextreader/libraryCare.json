@@ -1,4 +1,70 @@
 {
+  "libraryCare.ruleMatches": {
+    "en": "Showing {0} of {1} entries in this list",
+    "es": "Se muestran {0} de {1} entradas de esta lista",
+    "fa": "نمایش {0} از {1} مورد این فهرست",
+    "ar": "عرض {0} من أصل {1} من عناصر هذه القائمة"
+  },
+  "libraryCare.libraryCareSavedOutput": {
+    "en": "Saved rules",
+    "es": "Reglas guardadas",
+    "fa": "قواعد ذخیره‌شده",
+    "ar": "القواعد المحفوظة"
+  },
+  "libraryCare.libraryCareDraftOutput": {
+    "en": "With your edits",
+    "es": "Con tus cambios",
+    "fa": "با ویرایش‌های شما",
+    "ar": "مع تعديلاتك"
+  },
+  "libraryCare.libraryCareSameOutput": {
+    "en": "Your edits make no difference to this sample.",
+    "es": "Tus cambios no afectan a este ejemplo.",
+    "fa": "ویرایش‌های شما تغییری در این نمونه ایجاد نمی‌کنند.",
+    "ar": "لا تؤثر تعديلاتك في هذه العينة."
+  },
+  "libraryCare.libraryCareEnterSample": {
+    "en": "Enter some sample text to preview.",
+    "es": "Introduce un texto de ejemplo para ver el resultado.",
+    "fa": "متنی نمونه برای پیش‌نمایش وارد کنید.",
+    "ar": "أدخل نصًا تجريبيًا للمعاينة."
+  },
+  "libraryCare.libraryCareRuleSearch": {
+    "en": "Search text, replacements or notes",
+    "es": "Buscar texto, sustituciones o notas",
+    "fa": "جست‌وجو در متن، جایگزین‌ها یا یادداشت‌ها",
+    "ar": "البحث في النصوص أو البدائل أو الملاحظات"
+  },
+  "libraryCare.libraryCareRuleRemoved": {
+    "en": "This rule is no longer in this list. You can still copy your draft.",
+    "es": "Esta regla ya no está en la lista. Aún puedes copiar tu borrador.",
+    "fa": "این قاعده دیگر در این فهرست نیست. همچنان می‌توانید پیش‌نویس خود را کپی کنید.",
+    "ar": "لم تعد هذه القاعدة في القائمة. ما زال بإمكانك نسخ مسودتك."
+  },
+  "libraryCare.libraryCareRuleResumeHint": {
+    "en": "Compare the latest saved rules with your draft. Continuing keeps your edits. Saving later applies them to the updated list.",
+    "es": "Compara las reglas guardadas más recientes con tu borrador. Al continuar se mantienen tus cambios. Cuando guardes, se aplicarán a la lista actualizada.",
+    "fa": "جدیدترین قواعد ذخیره‌شده را با پیش‌نویس خود مقایسه کنید. با ادامه، ویرایش‌هایتان حفظ می‌شوند و پس از ذخیره در فهرست به‌روزشده اعمال خواهند شد.",
+    "ar": "قارن أحدث القواعد المحفوظة بمسودتك. ستحتفظ المتابعة بتعديلاتك، وسيؤدي الحفظ لاحقًا إلى تطبيقها على القائمة المحدّثة."
+  },
+  "libraryCare.libraryCareSavedRule": {
+    "en": "Saved rule",
+    "es": "Regla guardada",
+    "fa": "قاعدهٔ ذخیره‌شده",
+    "ar": "القاعدة المحفوظة"
+  },
+  "libraryCare.libraryCareRuleDraft": {
+    "en": "Your draft",
+    "es": "Tu borrador",
+    "fa": "پیش‌نویس شما",
+    "ar": "مسودتك"
+  },
+  "libraryCare.libraryCareResumeRule": {
+    "en": "Continue editing",
+    "es": "Seguir editando",
+    "fa": "ادامهٔ ویرایش",
+    "ar": "متابعة التعديل"
+  },
   "libraryCare.libraryCareDavRestart": {
     "en": "Enter the address again",
     "es": "Volver a introducir la dirección",

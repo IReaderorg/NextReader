@@ -1,6 +1,62 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String libraryCareRuleMatches(String shown, String total) => _text(
+    'libraryCare.ruleMatches',
+    'Showing {0} of {1} entries in this list',
+    [shown, total],
+  );
+
+  String get libraryCareSavedOutput => _text(
+    'libraryCare.libraryCareSavedOutput',
+    'Saved rules',
+  );
+
+  String get libraryCareDraftOutput => _text(
+    'libraryCare.libraryCareDraftOutput',
+    'With your edits',
+  );
+
+  String get libraryCareSameOutput => _text(
+    'libraryCare.libraryCareSameOutput',
+    'Your edits make no difference to this sample.',
+  );
+
+  String get libraryCareEnterSample => _text(
+    'libraryCare.libraryCareEnterSample',
+    'Enter some sample text to preview.',
+  );
+
+  String get libraryCareRuleSearch => _text(
+    'libraryCare.libraryCareRuleSearch',
+    'Search text, replacements or notes',
+  );
+
+  String get libraryCareRuleRemoved => _text(
+    'libraryCare.libraryCareRuleRemoved',
+    'This rule is no longer in this list. You can still copy your draft.',
+  );
+
+  String get libraryCareRuleResumeHint => _text(
+    'libraryCare.libraryCareRuleResumeHint',
+    'Compare the latest saved rules with your draft. Continuing keeps your edits. Saving later applies them to the updated list.',
+  );
+
+  String get libraryCareSavedRule => _text(
+    'libraryCare.libraryCareSavedRule',
+    'Saved rule',
+  );
+
+  String get libraryCareRuleDraft => _text(
+    'libraryCare.libraryCareRuleDraft',
+    'Your draft',
+  );
+
+  String get libraryCareResumeRule => _text(
+    'libraryCare.libraryCareResumeRule',
+    'Continue editing',
+  );
+
   String get libraryCareDavRestart => _text(
     'libraryCare.libraryCareDavRestart',
     'Enter the address again',

@@ -609,10 +609,12 @@ class _ReadingRuleListState extends State<ReadingRuleList>
   Future<void> _reload() async {
     if (!mounted) return;
     final previous = rules.revision;
+    final repository = widget.repository;
     setState(() => _busy = true);
     try {
-      final updated = await widget.repository.load();
-      if (mounted && updated.rules.revision >= rules.revision) {
+      final updated = await repository.load();
+      if (mounted && identical(repository, widget.repository) &&
+          updated.rules.revision >= rules.revision) {
         setState(() {
           rules = updated.rules;
           _reloadFailed = false;
@@ -620,7 +622,8 @@ class _ReadingRuleListState extends State<ReadingRuleList>
         widget.onUpdated?.call(updated);
       }
     } catch (_) {
-      if (mounted && previous == rules.revision) {
+      if (mounted && identical(repository, widget.repository) &&
+          previous == rules.revision) {
         setState(() => _reloadFailed = true);
       }
     } finally {
@@ -630,6 +633,10 @@ class _ReadingRuleListState extends State<ReadingRuleList>
 
   Future<void> _edit([TextRule? entry]) async {
     if (_busy || _reloadFailed) return;
+    if (entry != null && (entry.bookId != scope || entry.kind != widget.kind ||
+        !rules.entries.contains(entry))) return;
+    final generation = _sampleGeneration;
+    bool current() => mounted && generation == _sampleGeneration;
     final changed = await sheet<bool>(
       context,
       RuleEditor(
@@ -641,11 +648,14 @@ class _ReadingRuleListState extends State<ReadingRuleList>
         sample: _sample,
         onSample: _onSample,
         revision: rules.revision,
-        onConflict: _reload,
+        onConflict: () async {
+          if (current()) await _reload();
+        },
+        currentRules: () => current() && !_reloadFailed ? rules : null,
       ),
       enableDrag: false,
     );
-    if (changed == true) await _reload();
+    if (changed == true && current()) await _reload();
   }
 
   Future<void> _change(int revision, Future<void> Function() save) async {
@@ -947,7 +957,7 @@ class _ReadingRuleListState extends State<ReadingRuleList>
             spacing: Space.sm,
             children: [
               ChoiceChip(
-                label: Text(s.categoryRuleAllBooks),
+                label: Text(s.libraryCareGlobalRules),
                 selected: scope == null,
                 onSelected: _busy
                     ? null
@@ -975,8 +985,8 @@ class _ReadingRuleListState extends State<ReadingRuleList>
                 ),
             ],
           ),
-          if (scope != null && scopeTitle != null)
-            MetadataLabel(scopeTitle!, maxLines: 2),
+          if (scope case final bookId?)
+            MetadataLabel(scopeTitle ?? s.readingRuleBook(bookId), maxLines: 2),
           const SizedBox(height: Space.md),
         ],
         if (widget.repository case final RuleSetPreview preview) ...[
@@ -998,7 +1008,6 @@ class _ReadingRuleListState extends State<ReadingRuleList>
           ),
           const SizedBox(height: Space.md),
         ],
-        if (_presets case final presets?) _presetGroup(presets),
         _RuleSearchField(
           controller: _query,
           onChanged: _search,
@@ -1037,12 +1046,18 @@ class _ReadingRuleListState extends State<ReadingRuleList>
           Semantics(
             liveRegion: true,
             child: Text(
-              s.cleanupCount(s.formatNumber(count)),
+              _filtered
+                  ? s.libraryCareRuleMatches(
+                      s.formatNumber(count),
+                      s.formatNumber(_scoped.length),
+                    )
+                  : s.cleanupCount(s.formatNumber(count)),
               style: Theme.of(context).textTheme.labelMedium,
             ),
           ),
         ],
         const SizedBox(height: Space.md),
+        if (_presets case final presets? when !_filtered) _presetGroup(presets),
         Text(switch (widget.kind) {
           RuleKind.glossary => s.readingRuleGlossaryInfo,
           RuleKind.replacement => s.readingRuleReplacementsInfo,
@@ -1098,6 +1113,7 @@ class _RuleSearchField extends StatelessWidget {
       onChanged: onChanged,
       onSubmitted: onSubmitted,
       autocorrect: false,
+      enableSuggestions: false,
       enableIMEPersonalizedLearning: false,
       maxLength: books ? 128 : null,
       decoration: InputDecoration(
@@ -1109,7 +1125,7 @@ class _RuleSearchField extends StatelessWidget {
                 onPressed: () => onSubmitted(controller.text),
               )
             : const Icon(Icons.search_rounded),
-        labelText: s.search,
+        labelText: books ? s.communitySearchStories : s.libraryCareRuleSearch,
         suffixIcon: ValueListenableBuilder<TextEditingValue>(
           valueListenable: controller,
           builder: (context, value, _) => value.text.isEmpty

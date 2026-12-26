@@ -102,6 +102,7 @@ void showRulePreview(
   TextRule entry, {
   int? revision,
   String? bookTitle,
+  bool startInContext = false,
   String sample = '',
   ValueChanged<String>? onSample,
 }) {
@@ -111,6 +112,7 @@ void showRulePreview(
     _RulePreview(
       tools: tools,
       entry: entry,
+      startInContext: startInContext,
       scope: revision != null && capability is RuleSetPreview
           ? (
               store: capability,
@@ -130,12 +132,14 @@ class _RulePreview extends StatefulWidget {
   const _RulePreview({
     this.tools,
     this.entry,
+    this.startInContext = false,
     required this.scope,
     required this.sample,
     required this.onSample,
   });
   final RuleTools? tools;
   final TextRule? entry;
+  final bool startInContext;
   final _RuleSetScope? scope;
   final String sample;
   final ValueChanged<String>? onSample;
@@ -144,13 +148,21 @@ class _RulePreview extends StatefulWidget {
   State<_RulePreview> createState() => _RulePreviewState();
 }
 
-typedef _PreviewResult = ({String? output, RuleIssue? error});
+typedef _PreviewResult = ({String? saved, String? output, RuleIssue? error});
 
 class _RulePreviewState extends State<_RulePreview> {
   late final _text = TextEditingController(text: widget.sample);
-  late bool _inContext = widget.entry == null;
+  late bool _inContext =
+      widget.entry == null || widget.startInContext && widget.scope != null;
   bool _tooLong = false;
-  Future<_PreviewResult>? _result;
+  bool _busy = false;
+  int _revision = 0;
+  _PreviewResult? _result;
+
+  void _invalidate() {
+    _revision++;
+    _result = null;
+  }
 
   // Reject the whole edit rather than previewing a truncated sample.
   static bool _fits(String text) =>
@@ -160,46 +172,67 @@ class _RulePreviewState extends State<_RulePreview> {
     if (_inContext == inContext) return;
     setState(() {
       _inContext = inContext;
-      _result = null;
+      _invalidate();
     });
   }
 
-  void _preview() {
+  Future<void> _preview() async {
+    if (_busy || _tooLong || ModalRoute.isCurrentOf(context) != true) return;
     final sample = _text.text;
+    if (sample.isEmpty) return;
     if (!_fits(sample)) {
       setState(() => _tooLong = true);
       return;
     }
     FocusScope.of(context).unfocus();
     final entry = widget.entry;
-    final scope = widget.scope;
-    final task = Future<String>.sync(() {
-      if (_inContext && scope != null) {
-        return scope.store.previewRuleSet(
+    final scope = _inContext ? widget.scope : null;
+    setState(() {
+      _invalidate();
+      _busy = true;
+    });
+    final revision = _revision;
+    bool current() =>
+        mounted &&
+        revision == _revision &&
+        sample == _text.text &&
+        ModalRoute.isCurrentOf(context) == true;
+    String? saved;
+    try {
+      final String output;
+      if (scope != null) {
+        Future<String> run(TextRule? draft) => scope.store.previewRuleSet(
           sample,
           bookId: scope.bookId,
           glossary: scope.glossary,
-          draft: entry,
+          draft: draft,
           revision: scope.revision,
         );
+        if (entry != null) {
+          saved = await run(null);
+          if (!current()) return;
+        }
+        output = await run(entry);
+      } else {
+        // Single-rule preview tests even a disabled rule in isolation.
+        final single = entry!;
+        output = await widget.tools!.previewRule(
+          single.enabled ? single : single.toggle(),
+          sample,
+        );
       }
-      // Single-rule preview intentionally tests a disabled rule in isolation.
-      final single = entry!;
-      return widget.tools!.previewRule(
-        single.enabled ? single : single.toggle(),
-        sample,
-      );
-    });
-    // Capture validation failures immediately, even before the next frame
-    // attaches the result builder to the new request.
-    final result = task.then<_PreviewResult>(
-      (output) => (output: output, error: null),
-      onError: (Object error) => (
+      if (current()) _result = (saved: saved, output: output, error: null);
+    } catch (error) {
+      if (!current()) return;
+      final issue = error is RuleFailure ? error.issue : RuleIssue.storage;
+      _result = (
+        saved: issue == RuleIssue.stale ? null : saved,
         output: null,
-        error: error is RuleFailure ? error.issue : RuleIssue.storage,
-      ),
-    );
-    setState(() => _result = result);
+        error: issue,
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -214,6 +247,17 @@ class _RulePreviewState extends State<_RulePreview> {
     final entry = widget.entry;
     final scope = widget.scope;
     final action = _inContext ? s.libraryCarePreviewEnabled : s.cleanupPreview;
+    final result = _result;
+    final saved = result?.saved;
+    Widget heading(String label) => Semantics(
+      header: true,
+      child: Text(label, style: Theme.of(context).textTheme.titleSmall),
+    );
+    Widget output(String text) => text.isEmpty
+        ? Text(s.cleanupEmpty)
+        : text == _text.text
+        ? Text(s.cleanupUnchanged)
+        : SelectableText(text);
     return SingleChildScrollView(
       padding: Space.sheet,
       child: Column(
@@ -284,7 +328,7 @@ class _RulePreviewState extends State<_RulePreview> {
                 if (rejected != _tooLong) {
                   setState(() {
                     _tooLong = rejected;
-                    _result = null;
+                    _invalidate();
                   });
                 }
                 return rejected ? oldValue : next;
@@ -304,44 +348,42 @@ class _RulePreviewState extends State<_RulePreview> {
             ),
             onChanged: (value) {
               widget.onSample?.call(value);
-              if (_result != null) setState(() => _result = null);
+              setState(_invalidate);
             },
           ),
-          FutureBuilder<_PreviewResult>(
-            future: _result,
-            builder: (context, result) {
-              final busy = result.connectionState == ConnectionState.waiting;
-              final output = result.data?.output;
-              final error = result.data?.error;
-              return Column(
+          FilledButton(
+            onPressed: _busy || _tooLong || _text.text.isEmpty ? null : _preview,
+            child: Text(action),
+          ),
+          const SizedBox(height: Space.md),
+          if (_busy)
+            const LinearProgressIndicator()
+          else if (_text.text.isEmpty && !_tooLong)
+            Text(s.libraryCareEnterSample)
+          else if (result != null)
+            Semantics(
+              liveRegion: true,
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  FilledButton(
-                    onPressed: busy || _tooLong ? null : _preview,
-                    child: Text(action),
-                  ),
-                  const SizedBox(height: Space.md),
-                  if (busy) const LinearProgressIndicator(),
-                  if (_result != null && !busy)
-                    Semantics(
-                      liveRegion: true,
-                      child: error != null
-                          ? Text(
-                              error.message(s),
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.error,
-                              ),
-                            )
-                          : output == null || output == _text.text
-                          ? Text(s.cleanupUnchanged)
-                          : output.isEmpty
-                          ? Text(s.cleanupEmpty)
-                          : SelectableText(output),
-                    ),
+                  if (saved != null) ...[
+                    heading(s.libraryCareSavedOutput),
+                    output(saved),
+                    const Divider(height: Space.section),
+                    heading(s.libraryCareDraftOutput),
+                  ],
+                  if (result.error case final issue?)
+                    Text(
+                      issue.message(s),
+                      style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    )
+                  else if (saved != null && saved == result.output)
+                    Text(s.libraryCareSameOutput)
+                  else if (result.output case final text?)
+                    output(text),
                 ],
-              );
-            },
-          ),
+              ),
+            ),
         ],
       ),
     );

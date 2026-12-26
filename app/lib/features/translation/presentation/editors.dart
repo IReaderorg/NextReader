@@ -586,6 +586,7 @@ class RuleEditor extends StatefulWidget {
     required this.bookId,
     required this.revision,
     required this.onConflict,
+    this.currentRules,
     this.entry,
     this.bookTitle,
     this.sample = '',
@@ -596,6 +597,7 @@ class RuleEditor extends StatefulWidget {
   final int? bookId;
   final int revision;
   final Future<void> Function() onConflict;
+  final ReadingRules? Function()? currentRules;
   final TextRule? entry;
   final String? bookTitle;
   final String sample;
@@ -607,6 +609,9 @@ class RuleEditor extends StatefulWidget {
 
 class _RuleEditorState extends State<RuleEditor> {
   late String _sample = widget.sample;
+  late int _revision = widget.revision;
+  late bool _enabled = widget.entry?.enabled ?? true;
+  bool _sampleEdited = false;
   late final source = TextEditingController(text: widget.entry?.source);
   late final target = TextEditingController(text: widget.entry?.target);
   late final note = TextEditingController(text: widget.entry?.note);
@@ -632,11 +637,126 @@ class _RuleEditorState extends State<RuleEditor> {
     isRegex: isRegex,
     type: type,
     note: note.text,
-    enabled: widget.entry?.enabled ?? true,
+    enabled: _enabled,
   );
 
+  int _checkedRevision() {
+    if (widget.currentRules != null &&
+        widget.currentRules!()?.revision != _revision) {
+      throw const RuleFailure(RuleIssue.stale);
+    }
+    return _revision;
+  }
+
   Future<void> _save() =>
-      widget.repository.putRule(_draft(), revision: widget.revision);
+      widget.repository.putRule(_draft(), revision: _checkedRevision());
+
+  String _describe(AppStrings s, TextRule rule) => [
+    s.communityPair(switch (rule.kind) {
+      RuleKind.glossary => s.readingRuleTerm,
+      RuleKind.replacement => s.readingRuleFind,
+      RuleKind.filter => s.readingRulePattern,
+    }, rule.source),
+    if (rule.kind == RuleKind.filter)
+      s.readingRuleRemoveLines
+    else if (rule.target.isEmpty)
+      s.readingRuleRemoveMatches
+    else
+      s.communityPair(
+        rule.kind == RuleKind.glossary ? s.translation : s.readingRuleReplace,
+        rule.target,
+      ),
+    if (rule.kind == RuleKind.glossary) rule.type.label(s),
+    if (rule.matchCase) s.readingRuleMatchCase,
+    if (rule.isRegex) s.readingRuleRegex,
+    rule.enabled ? s.enabled : s.disabled,
+    if (rule.note.isNotEmpty) s.communityPair(s.readingRuleNotes, rule.note),
+  ].join('\n');
+
+  Future<bool> _reviewIssue(RuleIssue issue) async {
+    final stale = issue == RuleIssue.stale;
+    final read = widget.currentRules!;
+    final loaded = read();
+    if (loaded == null || stale && loaded.revision == _revision) {
+      await widget.onConflict();
+    }
+    if (!mounted || ModalRoute.isCurrentOf(context) != true) return false;
+    final s = context.l10n;
+    final latest = read();
+    if (latest == null || stale && latest.revision <= _revision) {
+      notify(context, s.readingRuleReloadFailed);
+      return false;
+    }
+    final draft = _draft();
+    // Rust reports duplicate without a conflicting ID. Show same-text
+    // candidates in this list, without treating any one as the edit target.
+    final sourceText = draft.source.toLowerCase();
+    final matches = latest.entries.where((rule) =>
+        rule.kind == draft.kind && rule.bookId == draft.bookId &&
+        (stale
+            ? rule.id == draft.id
+            : rule.id != draft.id && rule.source.toLowerCase() == sourceText));
+    final current = stale ? matches.firstOrNull : null;
+    final missing = stale && widget.entry != null && current == null;
+    final proposed = current != null && current.enabled != draft.enabled
+        ? draft.toggle()
+        : draft;
+    final resume = await showDialog<bool>(
+      context: context,
+      builder: (dialog) {
+        final labels = dialog.l10n;
+        return AlertDialog(
+          scrollable: true,
+          title: Text(labels.readingRuleReviewRules),
+          content: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(widget.bookId == null
+                  ? labels.libraryCareGlobalRules
+                  : widget.bookTitle ?? labels.readingRuleBook(widget.bookId!)),
+              if (missing)
+                Text(labels.libraryCareRuleRemoved)
+              else if (stale)
+                Text(labels.libraryCareRuleResumeHint)
+              else
+                Text(labels.readingRuleDuplicate),
+              for (final rule in matches) ...[
+                const Divider(),
+                Text(labels.libraryCareSavedRule,
+                    style: Theme.of(dialog).textTheme.titleSmall),
+                SelectableText(_describe(labels, rule)),
+              ],
+              const Divider(),
+              Text(labels.libraryCareRuleDraft,
+                  style: Theme.of(dialog).textTheme.titleSmall),
+              SelectableText(_describe(labels, proposed)),
+            ],
+          ),
+          actions: [
+            TextButton(
+              autofocus: true,
+              onPressed: () => Navigator.pop(dialog, false),
+              child: Text(labels.close),
+            ),
+            if (stale && !missing)
+              FilledButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: Text(labels.libraryCareResumeRule),
+              ),
+          ],
+        );
+      },
+    );
+    if (!mounted || resume != true || ModalRoute.isCurrentOf(context) != true ||
+        read()?.revision != latest.revision) return false;
+    // Only the explicit Save action may submit this draft. Preserve the
+    // current enabled flag, which is controlled outside the editor.
+    setState(() {
+      _revision = latest.revision;
+      _enabled = proposed.enabled;
+    });
+    return true;
+  }
 
   Future<void> _presets(RuleTools tools) async {
     final preset = await sheet<TextRule>(
@@ -689,11 +809,12 @@ class _RuleEditorState extends State<RuleEditor> {
           (source.text, target.text, note.text, matchCase, isRegex, type),
       save: _save,
       onConflict: widget.onConflict,
+      reviewRule: widget.currentRules == null ? null : _reviewIssue,
       remove: entry == null
           ? null
           : () => widget.repository.removeRule(
               entry.id,
-              revision: widget.revision,
+              revision: _checkedRevision(),
             ),
       children: [
         Text(
@@ -701,8 +822,8 @@ class _RuleEditorState extends State<RuleEditor> {
               ? s.categoryRuleAllBooks
               : s.readingRuleBookOnly,
         ),
-        if (widget.bookId != null && widget.bookTitle != null)
-          MetadataLabel(widget.bookTitle!, maxLines: 3),
+        if (widget.bookId case final bookId?)
+          MetadataLabel(widget.bookTitle ?? s.readingRuleBook(bookId), maxLines: 3),
         TextField(
           key: const ValueKey('rule-source'),
           controller: source,
@@ -810,10 +931,14 @@ class _RuleEditorState extends State<RuleEditor> {
               context,
               tools,
               _draft(),
-              revision: widget.revision,
+              revision: _revision,
               bookTitle: widget.bookTitle,
-              sample: _sample,
+              startInContext: _enabled && entry != null,
+              sample: _sample.isEmpty && !_sampleEdited && !isRegex
+                  ? source.text
+                  : _sample,
               onSample: (text) {
+                _sampleEdited = true;
                 _sample = text;
                 widget.onSample?.call(text);
               },
@@ -843,6 +968,7 @@ class _EditorFrame extends StatefulWidget {
     required this.remove,
     required this.children,
     required this.onConflict,
+    this.reviewRule,
     this.isServer = false,
     this.panels,
     this.styleFields = const [],
@@ -854,6 +980,7 @@ class _EditorFrame extends StatefulWidget {
   final Future<void> Function() save;
   final Future<void> Function()? remove;
   final Future<void> Function()? onConflict;
+  final Future<bool> Function(RuleIssue)? reviewRule;
   final bool isServer;
   final SuitePanels? panels;
   final List<Widget> styleFields;
@@ -866,6 +993,7 @@ class _EditorFrame extends StatefulWidget {
 class _EditorFrameState extends State<_EditorFrame> {
   bool saving = false;
   RuleIssue? issue;
+  Object? _duplicateDraft;
   bool get conflict => widget.stale || issue == RuleIssue.stale;
   late final Object _opened;
   late final Listenable _inputs;
@@ -884,11 +1012,32 @@ class _EditorFrameState extends State<_EditorFrame> {
     super.didUpdateWidget(oldWidget);
     // Chips and switches rebuild the parent, text and sliders notify directly.
     _dirty = widget.snapshot() != _opened;
+    if (issue == RuleIssue.duplicate && widget.snapshot() != _duplicateDraft) {
+      issue = null;
+    }
   }
 
   void _edited() {
     final changed = widget.snapshot() != _opened;
-    if (_dirty != changed) setState(() => _dirty = changed);
+    final clear = issue == RuleIssue.duplicate && widget.snapshot() != _duplicateDraft;
+    if (_dirty != changed || clear) {
+      setState(() {
+        _dirty = changed;
+        if (clear) issue = null;
+      });
+    }
+  }
+
+  Future<void> _reviewRule() async {
+    final reason = issue;
+    if (_confirming || saving || reason == null || widget.reviewRule == null) return;
+    setState(() => saving = true);
+    try {
+      final resumed = await widget.reviewRule!(reason);
+      if (mounted && resumed) issue = null;
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
   }
 
   @override
@@ -965,7 +1114,8 @@ class _EditorFrameState extends State<_EditorFrame> {
       if (mounted) _done(saved: true);
     } on RuleFailure catch (failure) {
       issue = failure.issue;
-      // Keep the draft open for copying. Never retry against a newer revision.
+      if (issue == RuleIssue.duplicate) _duplicateDraft = widget.snapshot();
+      // Reload the list without retrying a write or closing the draft.
       if (mounted && conflict) await widget.onConflict?.call();
     } on FormatException {
       issue = RuleIssue.invalid;
@@ -984,7 +1134,7 @@ class _EditorFrameState extends State<_EditorFrame> {
       RuleIssue.stale =>
         widget.isServer
             ? s.readingRuleServerConflict
-            : s.readingRuleDraftConflict,
+            : widget.reviewRule != null ? s.readingRuleStale : s.readingRuleDraftConflict,
       RuleIssue.invalid when widget.isServer => s.readingRuleServerInvalid,
       final RuleIssue value => value.message(s),
     };
@@ -1021,11 +1171,19 @@ class _EditorFrameState extends State<_EditorFrame> {
                 spacing: Space.sm,
                 runSpacing: Space.xs,
                 children: [
+                  if (widget.reviewRule != null &&
+                      (conflict || issue == RuleIssue.duplicate))
+                    OutlinedButton(
+                      onPressed: saving ? null : _reviewRule,
+                      child: Text(s.readingRuleReviewRules),
+                    ),
                   if (conflict)
                     FilledButton(
                       onPressed: saving ? null : () => _leave(),
                       child: Text(
-                        widget.isServer ? s.close : s.readingRuleReviewRules,
+                        widget.isServer || widget.reviewRule != null
+                            ? s.close
+                            : s.readingRuleReviewRules,
                       ),
                     )
                   else ...[
