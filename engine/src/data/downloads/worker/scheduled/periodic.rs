@@ -274,25 +274,36 @@ pub(super) fn step(
         session.verify(&installer, true).ok()?;
         Some(details)
     });
-    let outcome = write(db, |tx| {
-        if next(tx, epoch)?.as_ref() != Some(&target) || stop.cancelled.load(Ordering::Acquire) {
+    let outcome = publish(db, &target, details.as_ref(), stop)?;
+    if target.queue {
+        registry::notify(db);
+    }
+    Ok(outcome)
+}
+
+fn publish(
+    db: &str,
+    target: &Target,
+    details: Option<&refresh::Snapshot>,
+    stop: &Stop,
+) -> Result<Step, String> {
+    write(db, |tx| {
+        if next(tx, target.epoch)?.as_ref() != Some(target)
+            || stop.cancelled.load(Ordering::Acquire)
+        {
             return Ok(Step::Deferred);
         }
         if let Some(details) = details {
-            refresh::commit(tx, &target, &details)?;
+            refresh::commit(tx, target, details)?;
         }
         if stop.cancelled.load(Ordering::Acquire) {
             return Err("downloads.stale".into());
         }
         tx.execute(
             "UPDATE periodic_library SET cursor=?1 WHERE epoch=?2 AND cursor=?3 AND upper_id=?4",
-            params![target.id, epoch, target.cursor, target.upper],
+            params![target.id, target.epoch, target.cursor, target.upper],
         )
         .map_err(|_| STORAGE)?;
         Ok(Step::More)
-    })?;
-    if target.queue {
-        registry::notify(db);
-    }
-    Ok(outcome)
+    })
 }

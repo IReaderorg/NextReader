@@ -34,7 +34,7 @@ const MAX_PAGES: usize = 4;
 
 pub(crate) enum Mode<'a> {
     Manual(&'a str),
-    #[cfg(target_os = "android")]
+    #[cfg(any(test, target_os = "android"))]
     Scheduled(&'a Connection),
 }
 
@@ -90,6 +90,18 @@ pub(crate) struct Checkpoint {
 }
 
 impl Checkpoint {
+    #[cfg(test)]
+    pub(in crate::data) fn for_scheduled_test(conn: &Connection, id: u32) -> Self {
+        Self {
+            id,
+            background: true,
+            previous: prior(conn, id, true).expect("current catalog"),
+            binding: [1; 32],
+            next: Some("new-page".into()),
+            incremental: true,
+        }
+    }
+
     pub(crate) fn has_cursor(&self) -> bool {
         self.next.is_some()
     }
@@ -121,9 +133,7 @@ impl Checkpoint {
         tx: &Connection,
         details: &LinkedDetails,
     ) -> Result<RefreshResult, String> {
-        if prior(tx, self.id, self.background)? != self.previous {
-            return Err(STALE.into());
-        }
+        self.require_current(tx)?;
         let receipt = super::save_link(tx, details, Some(self.id)).map_err(|error| {
             if error == super::CHANGED_SOURCE {
                 STALE
@@ -131,6 +141,18 @@ impl Checkpoint {
                 STORAGE
             }
         })?;
+        self.advance(tx)?;
+        Ok(receipt)
+    }
+
+    fn require_current(&self, tx: &Connection) -> Result<(), String> {
+        if prior(tx, self.id, self.background)? != self.previous {
+            return Err(STALE.into());
+        }
+        Ok(())
+    }
+
+    fn advance(&self, tx: &Connection) -> Result<(), String> {
         match &self.next {
             Some(cursor) => {
                 tx.execute(
@@ -151,8 +173,36 @@ impl Checkpoint {
                 .map_err(|_| STORAGE)?;
             }
         }
-        Ok(receipt)
+        Ok(())
     }
+}
+
+/// A rolling catalog can fit on its own but overflow once local chapters
+/// are retained. Skip only that book, without changing its update cursor.
+#[cfg(any(test, target_os = "android"))]
+pub(in crate::data) fn save_scheduled(
+    tx: &Connection,
+    id: u32,
+    details: &LinkedDetails,
+    checkpoint: Option<&Checkpoint>,
+) -> Result<Option<RefreshResult>, String> {
+    use crate::domain::linked::MAX_CHAPTERS;
+
+    if let Some(checkpoint) = checkpoint {
+        if checkpoint.id != id || !checkpoint.background {
+            return Err(STALE.into());
+        }
+        checkpoint.require_current(tx)?;
+    }
+    let merge = super::plan_link(tx, details, Some(id))?.ok_or(STALE)?;
+    if (1..=MAX_CHAPTERS).contains(&(merge.occupied as usize)) && merge.count > MAX_CHAPTERS {
+        return Ok(None);
+    }
+    let receipt = super::write_link(tx, details, Some(merge))?;
+    if let Some(checkpoint) = checkpoint {
+        checkpoint.advance(tx)?;
+    }
+    Ok(Some(receipt))
 }
 
 #[derive(Default)]
@@ -182,7 +232,7 @@ fn checkpoint(target: &Target<'_>, session: &CatalogSession) -> Result<Option<Ch
             library = preview_library(db).map_err(|_| STORAGE)?;
             (&library, false)
         }
-        #[cfg(target_os = "android")]
+        #[cfg(any(test, target_os = "android"))]
         Mode::Scheduled(reader) => (*reader, true),
     };
     // A read against an older library must never upgrade it as a side effect.

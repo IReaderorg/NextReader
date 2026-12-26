@@ -23,15 +23,15 @@ impl From<&str> for ChapterParts {
 }
 
 // These tests deliberately occupy the process-wide worker budget.
-struct Library {
+pub(super) struct Library {
     _guard: MutexGuard<'static, ()>,
     _tmp: tempfile::TempDir,
-    db: String,
-    dir: String,
+    pub(super) db: String,
+    pub(super) dir: String,
 }
 
 impl Library {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         static ONLY: Mutex<()> = Mutex::new(());
         let guard = ONLY.lock().unwrap_or_else(|e| e.into_inner());
         let root = tempfile::tempdir().expect("temporary library");

@@ -1,10 +1,6 @@
 use super::{STORAGE, Stop, Target, fingerprint, mature_genres, wasm_sources};
 use crate::{
-    data::{
-        downloads::queue,
-        linked::{self, updates},
-        migration,
-    },
+    data::{downloads::queue, linked::updates, migration},
     domain::{
         linked::{LinkedDetails, canonical_book},
         similar_titles::valid_genres,
@@ -128,9 +124,14 @@ pub(super) fn commit(
     snapshot: &Snapshot,
 ) -> Result<(), String> {
     migration::require_revision(conn, target.id, target.revision)?;
-    let saved = match &snapshot.checkpoint {
-        Some(checkpoint) => checkpoint.save(conn, &snapshot.details)?,
-        None => linked::save_link(conn, &snapshot.details, Some(target.id))?,
+    let Some(saved) = updates::save_scheduled(
+        conn,
+        target.id,
+        &snapshot.details,
+        snapshot.checkpoint.as_ref(),
+    )?
+    else {
+        return Ok(());
     };
     if !target.queue || saved.added == 0 {
         return Ok(());
@@ -157,4 +158,145 @@ pub(super) fn commit(
     let end = saved.book.chapter_count;
     let start = end.checked_sub(saved.added).ok_or(STORAGE)?;
     queue::restore_pending(conn, target.id, &(start..end).collect::<Vec<_>>())
+}
+
+#[test]
+fn overfull_catalog_keeps_its_checkpoint_and_does_not_starve_the_next_book() {
+    use super::{Policy, Step, control, next, publish, step};
+    use crate::data::{
+        downloads::{load, worker::tests::Library},
+        linked,
+    };
+    use crate::domain::{
+        downloads::DownloadState,
+        linked::{LinkedChapter, MAX_CHAPTERS, link_book},
+    };
+
+    let lib = Library::new();
+    let db = &lib.db;
+    let catalog = |slug: &str, count: usize| LinkedDetails {
+        source_id: "sample.example".into(),
+        book_url: format!("https://books.example/{slug}"),
+        title: slug.into(),
+        author: String::new(),
+        synopsis: String::new(),
+        genres: None,
+        publication_status: None,
+        chapters: (0..count)
+            .map(|n| LinkedChapter {
+                title: format!("Chapter {n}"),
+                url: format!("https://books.example/{slug}/{n}"),
+                uploaded_at_ms: None,
+            })
+            .collect(),
+    };
+    let mut repo = linked::open(db).expect("library");
+    let full = link_book(&mut repo, catalog("full", MAX_CHAPTERS)).expect("full book");
+    let later = link_book(&mut repo, catalog("later", 1)).expect("later book");
+    drop(repo);
+    let conn = Connection::open(db).expect("reader");
+    conn.execute_batch(
+        "UPDATE books SET favorite=1;
+         INSERT INTO periodic_library(singleton,epoch,completion,skip_empty,queue_new,upper_id)
+           SELECT 1,37,0,0,1,max(id) FROM books;
+         INSERT INTO periodic_library_sources VALUES(37,'sample.example',hex(zeroblob(32)));",
+    )
+    .expect("enrolled library");
+    conn.execute(
+        "INSERT INTO linked_update_cursors VALUES(?1,1,zeroblob(32),'old-page')",
+        [full.id],
+    )
+    .expect("prior cursor");
+    let policy = Policy {
+        epoch: 37,
+        filter: 0,
+        skip_empty: false,
+        queue_new: true,
+    };
+    assert_eq!(control(db, &lib.dir, &conn, 3, policy).expect("grant"), 1);
+    let current = || next(&conn, 37).expect("query").expect("pending book");
+    let stop = Stop::default();
+    let first = current();
+    assert_eq!(first.id, full.id);
+    let mut rolling = catalog("full", 2);
+    rolling.title = "Replacement".into();
+    rolling.chapters[0].title = "Renamed".into();
+    rolling.chapters[1].url = "https://books.example/full/new".into();
+    for incremental in [false, true] {
+        let snapshot = Snapshot {
+            details: rolling.clone(),
+            checkpoint: incremental
+                .then(|| updates::Checkpoint::for_scheduled_test(&conn, full.id)),
+        };
+        assert_eq!(publish(db, &first, Some(&snapshot), &stop), Ok(Step::More));
+        assert_eq!(current().id, later.id);
+        assert_eq!(
+            publish(db, &first, Some(&snapshot), &stop),
+            Ok(Step::Deferred)
+        );
+        assert!(load(db).expect("queue").jobs.is_empty());
+        if !incremental {
+            conn.execute("UPDATE periodic_library SET cursor=0", [])
+                .expect("next cycle");
+            assert!(current() == first);
+        }
+    }
+    let unchanged: (String, u32, String, String) = conn
+        .query_row(
+            "SELECT b.title,b.chapter_count,c.title,u.cursor
+             FROM books b JOIN chapters c ON c.book_id=b.id AND c.ordinal=0
+             JOIN linked_update_cursors u ON u.book_id=b.id AND u.background=1 WHERE b.id=?1",
+            [full.id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+        .expect("preserved book");
+    assert_eq!(
+        unchanged,
+        (
+            "full".into(),
+            MAX_CHAPTERS as u32,
+            "Chapter 0".into(),
+            "old-page".into()
+        )
+    );
+
+    let second = current();
+    let incoming = Snapshot {
+        details: catalog("later", 2),
+        checkpoint: None,
+    };
+    conn.execute_batch(
+        "CREATE TRIGGER fail_append BEFORE INSERT ON linked_chapters
+         BEGIN SELECT RAISE(ABORT,'storage failure'); END;",
+    )
+    .expect("inject write failure");
+    assert!(publish(db, &second, Some(&incoming), &stop).is_err());
+    assert!(current() == second);
+    assert!(load(db).expect("no partial queue").jobs.is_empty());
+    conn.execute_batch("DROP TRIGGER fail_append;")
+        .expect("restore storage");
+    assert_eq!(publish(db, &second, Some(&incoming), &stop), Ok(Step::More));
+    let jobs = load(db).expect("queue").jobs;
+    assert_eq!(jobs.len(), 1);
+    assert_eq!(jobs[0].book_id, later.id);
+    assert_eq!((jobs[0].state, jobs[0].total), (DownloadState::Paused, 1));
+    assert!(next(&conn, 37).expect("exhausted").is_none());
+    assert_eq!(
+        step(
+            db,
+            &lib.dir,
+            &conn,
+            37,
+            &WasmSourceHost::default(),
+            &stop,
+            || true
+        ),
+        Ok(Step::Complete)
+    );
+    let reset: (u32, u32) = conn
+        .query_row("SELECT cursor,upper_id FROM periodic_library", [], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .expect("cycle reset");
+    assert_eq!(reset, (0, 0));
 }

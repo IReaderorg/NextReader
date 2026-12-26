@@ -3,7 +3,6 @@
 //! can move a current UI selection into a restartable plan.
 #[cfg(target_os = "android")]
 mod android;
-#[cfg(target_os = "android")]
 mod periodic;
 mod slice;
 

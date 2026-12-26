@@ -87,12 +87,18 @@ fn changes(
     Ok(matches)
 }
 
-pub(super) fn append_chapters(
+struct ChapterMerge {
+    id: u32,
+    occupied: u32,
+    existing: Vec<Option<ExistingChapter>>,
+    count: usize,
+}
+
+fn plan_chapters(
     conn: &Connection,
     id: u32,
     chapters: &[LinkedChapter],
-    refresh_titles: bool,
-) -> Result<u32, String> {
+) -> Result<ChapterMerge, String> {
     // Sparse mappings retain local-only chapters, so linked row count is
     // not the next available ordinal.
     let occupied: u32 = conn
@@ -106,6 +112,36 @@ pub(super) fn append_chapters(
         changes(conn, id, chapters)?
     };
     let count = occupied as usize + existing.iter().filter(|row| row.is_none()).count();
+    Ok(ChapterMerge {
+        id,
+        occupied,
+        existing,
+        count,
+    })
+}
+
+pub(super) fn append_chapters(
+    conn: &Connection,
+    id: u32,
+    chapters: &[LinkedChapter],
+    refresh_titles: bool,
+) -> Result<u32, String> {
+    let merge = plan_chapters(conn, id, chapters)?;
+    apply_chapters(conn, chapters, refresh_titles, merge)
+}
+
+fn apply_chapters(
+    conn: &Connection,
+    chapters: &[LinkedChapter],
+    refresh_titles: bool,
+    merge: ChapterMerge,
+) -> Result<u32, String> {
+    let ChapterMerge {
+        id,
+        occupied,
+        existing,
+        count,
+    } = merge;
     check_count(count)?;
     let mut update = conn
         .prepare("UPDATE chapters SET title=?1 WHERE book_id=?2 AND ordinal=?3 AND title<>?1")
@@ -176,20 +212,32 @@ pub(super) fn save_link(
     details: &LinkedDetails,
     expected: Option<u32>,
 ) -> Result<RefreshResult, String> {
+    let existing = plan_link(tx, details, expected)?;
+    write_link(tx, details, existing)
+}
+
+fn plan_link(
+    tx: &Connection,
+    details: &LinkedDetails,
+    expected: Option<u32>,
+) -> Result<Option<ChapterMerge>, String> {
     let existing = linked_id(tx, details)?;
     if expected.is_some() && expected != existing {
         return Err(CHANGED_SOURCE.into());
     }
-    write_link(tx, details, existing)
+    existing
+        .map(|id| plan_chapters(tx, id, &details.chapters))
+        .transpose()
 }
 
 fn write_link(
     tx: &Connection,
     details: &LinkedDetails,
-    existing: Option<u32>,
+    existing: Option<ChapterMerge>,
 ) -> Result<RefreshResult, String> {
     let digest = linked_digest(&details.source_id, &details.book_url);
-    let id = if let Some(id) = existing {
+    let id = if let Some(merge) = &existing {
+        let id = merge.id;
         // A successful no-change refresh advances the existing clock without
         // firing personal sync's UPDATE OF title,author trigger.
         let changed = tx.execute(
@@ -228,8 +276,12 @@ fn write_link(
     };
     super::similar_titles::save_genres(tx, id, details.genres.as_deref())?;
     // Ordinary catalog refresh continues to update existing headings.
-    let added = append_chapters(tx, id, &details.chapters, true)?;
-    if existing.is_some() && added > 0 {
+    let refreshing = existing.is_some();
+    let added = match existing {
+        Some(merge) => apply_chapters(tx, &details.chapters, true, merge)?,
+        None => append_chapters(tx, id, &details.chapters, true)?,
+    };
+    if refreshing && added > 0 {
         super::statistics::pending::attach(tx, id).map_err(db_error)?;
     }
     let book = by_digest(tx, &digest).map_err(db_error)?;
