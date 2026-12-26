@@ -25,8 +25,16 @@ final class EngineDatabase {
         });
 
   static final _default = EngineDatabase.withResolver(() async {
-    await ensureEngine();
-    return libraryDatabasePath();
+    // The native directory lookup does not depend on loading the engine.
+    // Await both before exposing a usable database path to any caller.
+    late String database;
+    await Future.wait<void>([
+      ensureEngine(),
+      libraryDatabasePath().then<void>((path) {
+        database = path;
+      }),
+    ], eagerError: true);
+    return database;
   });
 
   EngineDatabase.withResolver(this._resolve);
