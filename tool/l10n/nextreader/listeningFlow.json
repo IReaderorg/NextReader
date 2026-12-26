@@ -497,6 +497,24 @@
     "fa": "جست‌وجو در این متن ممکن نشد. دوباره تلاش کنید.",
     "ar": "تعذّر البحث في هذا النص. حاول مرة أخرى."
   },
+  "listeningFlow.skipIntro": {
+    "en": "Skip intro",
+    "es": "Saltar introducción",
+    "fa": "رد کردن مقدمه",
+    "ar": "تخطي المقدمة"
+  },
+  "listeningFlow.skipRecap": {
+    "en": "Skip recap",
+    "es": "Saltar resumen",
+    "fa": "رد کردن خلاصه",
+    "ar": "تخطي الملخص"
+  },
+  "listeningFlow.skipOutro": {
+    "en": "Skip credits",
+    "es": "Saltar créditos",
+    "fa": "رد کردن تیتراژ پایانی",
+    "ar": "تخطي شارة النهاية"
+  },
   "listeningFlow.returnToSpeech": {
     "en": "Return to spoken text",
     "es": "Volver al texto en lectura",

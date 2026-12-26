@@ -108,6 +108,13 @@ p {color:var(--detail);font-size:.94rem;margin:12px auto 24px;text-wrap:pretty}
 #stage {display:flex;flex:1;min-height:72px;position:relative;background:black}
 video {width:100%;height:100%;position:absolute;inset:0;object-fit:contain}
 video:not([controls]) {touch-action:pan-y pinch-zoom}
+#skipSection {
+  position:absolute;top:10px;inset-inline-end:12px;max-width:calc(100% - 24px);
+  top:max(10px,env(safe-area-inset-top));
+  background:var(--tonal);color:var(--on-tonal);padding:0 16px;
+}
+#skipSection span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+@media (max-height:240px) {#skipSection {display:none}}
 #seekPreview {
   position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
   background:var(--tonal);color:var(--on-tonal);border-radius:24px;
@@ -191,6 +198,11 @@ input[type=range] {margin:0;min-width:48px;height:48px;accent-color:var(--primar
   <video id="video" aria-label="$title" controls tabindex="0" playsinline preload="metadata"
     controlslist="nodownload noremoteplayback" disablepictureinpicture></video>
   <span id="seekPreview" dir="ltr" hidden aria-hidden="true"></span>
+  <button type="button" id="skipSection" hidden data-intro="${escape(s.listeningSkipIntro)}"
+    data-recap="${escape(s.listeningSkipRecap)}" data-outro="${escape(s.listeningSkipOutro)}">
+    <span></span>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14l11-7zM17 5h2v14h-2z"/></svg>
+  </button>
 </main>
 <div id="notice" role="alert" hidden>
   <span id="format">${escape(s.videoNotPlayable)}</span>
@@ -310,6 +322,8 @@ const _mediaScript = r'''
   const toggle = byId('toggle');
   const episodeAction = byId('episodeAction');
   const nextEpisode = byId('nextEpisode');
+  const skipSection = byId('skipSection');
+  let sections = [], sectionSequence = -1, shownSection = null, pressedSection = null;
   let nextEpisodeLabel = '';
   const mute = byId('mute');
   const volume = byId('volume');
@@ -418,6 +432,7 @@ const _mediaScript = r'''
       !busy && interactive && onStage && !document.hidden;
   }
   function updateEpisode() {
+    updateSkip();
     const show = !!canAdvanceEpisode();
     if (show === !episodeAction.hidden) return;
     if (!show && document.activeElement === nextEpisode && interactive && onStage) {
@@ -469,6 +484,7 @@ const _mediaScript = r'''
   }
   let clockStamp = '';
   function timeline() {
+    updateSkip();
     if (scrubbing) return;
     const range = bounds();
     const at = Number.isFinite(video.currentTime) ? video.currentTime : 0;
@@ -509,6 +525,7 @@ const _mediaScript = r'''
   }
   scrub.oninput = () => {
     scrubbing = true;
+    updateSkip();
     const preview = clock(Number(scrub.value));
     byId('time').textContent = preview;
     scrub.setAttribute('aria-valuetext', preview);
@@ -533,6 +550,61 @@ const _mediaScript = r'''
       interactive && onStage && !busy && !document.hidden && !scrubbing &&
       !playback?.live && !adaptive?.restoring() && byId('notice').hidden && !!bounds();
   }
+  // Use the decoder clock, including while paused. Never enable reporting
+  // to discover a marker, and never infer an end from the next chapter.
+  function currentSection() {
+    if (!sections.length || !remote || !playback?.seekable ||
+        playback.sequence !== sectionSequence || video.seeking || video.ended ||
+        video.readyState < 2 || encrypted || video.mediaKeys || !canTapSeek()) return null;
+    const now = video.currentTime;
+    if (!Number.isFinite(now)) return null;
+    let active = null;
+    for (const section of sections) {
+      if (now < section[1] / 1000 || now >= section[2] / 1000) continue;
+      if (active) return null; // Overlapping spans have no unique target.
+      active = section;
+    }
+    if (!active) return null;
+    const end = active[2] / 1000;
+    if (end > video.duration) return null;
+    const ranges = video.seekable;
+    for (let i = 0; i < ranges.length; i++) {
+      if (ranges.start(i) <= end && end <= ranges.end(i)) return active;
+    }
+    return null;
+  }
+  function updateSkip() {
+    const section = currentSection();
+    if (section === shownSection) return;
+    shownSection = section;
+    if (section) {
+      skipSection.querySelector('span').textContent = skipSection.dataset[section[0]];
+    } else if (document.activeElement === skipSection && interactive && onStage) {
+      video.focus({preventScroll:true});
+    }
+    skipSection.hidden = !section;
+  }
+  function pressSkip() {
+    pressedSection = {section:shownSection, generation};
+  }
+  skipSection.onpointerdown = pressSkip;
+  skipSection.onpointercancel = () => { pressedSection = null; };
+  skipSection.onkeydown = event => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    if (event.repeat) event.preventDefault();
+    else pressSkip();
+  };
+  skipSection.onclick = () => {
+    const section = currentSection();
+    const pressed = pressedSection;
+    pressedSection = null;
+    if (drag || !section || section !== shownSection ||
+        (pressed && (pressed.section !== section || pressed.generation !== generation))) {
+      return updateSkip();
+    }
+    cancelGesture();
+    goTo(section[2] / 1000);
+  };
   function clearTaps() {
     clearTimeout(tapTimer);
     clearTimeout(hintTimer);
@@ -678,15 +750,17 @@ const _mediaScript = r'''
     // Native controls stay available in native fullscreen and as a fallback
     // before this document is initialized. Inline there is one control set.
     video.controls = true;
+    updateSkip();
     try {
       if (document.fullscreenEnabled && video.requestFullscreen) await video.requestFullscreen();
       else video.webkitEnterFullscreen();
-    } catch (_) { video.controls = false; }
+    } catch (_) { video.controls = false; updateSkip(); }
   };
   document.addEventListener('fullscreenchange', () => {
     video.controls = document.fullscreenElement === video;
+    updateSkip();
   });
-  video.addEventListener('webkitendfullscreen', () => { video.controls = false; });
+  video.addEventListener('webkitendfullscreen', () => { video.controls = false; updateSkip(); });
   byId('collapse').onclick = () => notify('action', 'back');
   byId('options').onclick = () => notify('action', 'options');
   byId('captions').onclick = () => notify('action', 'captions');
@@ -959,6 +1033,16 @@ const _mediaScript = r'''
         interactive = value.active === true;
         onStage = value.onStage === true;
         busy = value.busy === true;
+        const guide = value.sections;
+        if (guide && Number.isInteger(guide.sequence) && guide.sequence >= sectionSequence &&
+            guide.sequence <= 0xffffffff && Array.isArray(guide.spans)) {
+          sectionSequence = guide.sequence;
+          sections = guide.spans.length > 256 ? [] : guide.spans.filter(row =>
+            Array.isArray(row) && row.length === 3 &&
+            (row[0] === 'intro' || row[0] === 'recap' || row[0] === 'outro') &&
+            Number.isInteger(row[1]) && Number.isInteger(row[2]) &&
+            row[1] >= 0 && row[1] < row[2] && row[2] <= 0xffffffff);
+        }
         const episodeLabel = typeof value.nextEpisodeLabel === 'string'
           ? value.nextEpisodeLabel.trim() : '';
         if (nextEpisodeLabel !== episodeLabel) {
@@ -1353,6 +1437,7 @@ const _mediaScript = r'''
       qualityHint:audioChange ? preferred.qualityHint : null};
     if (adaptive.choose(selection)) {
       preferred = selection;
+      updateSkip();
       return;
     }
     // Alternate audio or a new codec may require a new decoder. Retain the
@@ -1577,6 +1662,7 @@ const _mediaScript = r'''
   video.addEventListener('encrypted', () => {
     if (video.currentSrc !== current) return;
     encrypted = true;
+    updateSkip();
     syncSpeed();
   });
   for (const event of ['durationchange','canplay','ratechange','seeking','error',

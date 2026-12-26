@@ -1199,6 +1199,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
               else
                 VideoSurface(
                   address: _lease?.address,
+                  markers: _lease?.closing == false && !_privacyBlocked
+                      ? _timeline.markers : const [],
                   nextEpisodeLabel: widget.canChooseSaved ? s.listeningChooseSaved
                       : nextEpisode == null ? null : s.readerOptionValue(
                     s.listeningNextEpisode, _episodeLabel(s, nextEpisode),

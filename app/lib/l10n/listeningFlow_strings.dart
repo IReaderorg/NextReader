@@ -300,6 +300,12 @@ extension ListeningFlowStrings on AppStrings {
     'listeningFlow.findFailed',
     'Couldn’t search this text. Try again.',
   );
+  String get listeningSkipIntro =>
+      _text('listeningFlow.skipIntro', 'Skip intro');
+  String get listeningSkipRecap =>
+      _text('listeningFlow.skipRecap', 'Skip recap');
+  String get listeningSkipOutro =>
+      _text('listeningFlow.skipOutro', 'Skip credits');
   String get listeningFlowReturnToSpeech =>
       _text('listeningFlow.returnToSpeech', 'Return to spoken text');
 }

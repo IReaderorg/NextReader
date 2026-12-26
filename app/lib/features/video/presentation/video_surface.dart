@@ -343,6 +343,7 @@ class VideoSurface extends StatefulWidget {
     this.theater = false,
     this.hasOptions = false,
     this.nextEpisodeLabel,
+    this.markers = const [],
     this.hasCaptions = false,
     this.busy = false,
     this.onAction,
@@ -362,6 +363,7 @@ class VideoSurface extends StatefulWidget {
   final bool theater;
   final bool hasOptions;
   final String? nextEpisodeLabel;
+  final List<PlaybackMarker> markers;
   final bool hasCaptions;
   final bool busy;
   final ValueChanged<String>? onAction;
@@ -378,6 +380,7 @@ class VideoSurface extends StatefulWidget {
 class _VideoSurfaceState extends State<VideoSurface>
     with WidgetsBindingObserver {
   String? _document;
+  late final _documentAddress = widget.address;
   static final _ticket = RegExp(r'^http://127\.0\.0\.1:[1-9]\d{0,4}/[0-9a-f]{64}$');
   int _request = 0;
   Completer<void>? _sample;
@@ -450,9 +453,23 @@ class _VideoSurfaceState extends State<VideoSurface>
     _background = state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
   }
 
-  void _syncView() {
+  void _syncView({bool sections = false}) {
     if (!widget.controls.ready) return;
+    final sequence = widget.controls._playingSequence;
     unawaited(widget.controls._command('view', {
+      // Only the confirmed decoder gets its timeline. No transcript, URLs
+      // or position reports are needed to drive the inline action.
+      if (sections) 'sections': {
+        'sequence': sequence,
+        'spans': [
+          if (_canResume && (sequence != 0 || widget.address == _documentAddress) &&
+              widget.markers.length <= 256)
+            for (final m in widget.markers)
+              if ((m.kind == 'intro' || m.kind == 'recap' || m.kind == 'outro') &&
+                  m.startMs >= 0 && m.endMs > m.startMs && m.endMs <= 0xffffffff)
+                [m.kind, m.startMs, m.endMs],
+        ],
+      },
       'theater': widget.theater,
       'options': widget.hasOptions,
       'nextEpisodeLabel': widget.live || widget.onAction == null
@@ -468,13 +485,15 @@ class _VideoSurfaceState extends State<VideoSurface>
   @override
   void didUpdateWidget(VideoSurface oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.theater != oldWidget.theater || widget.hasOptions != oldWidget.hasOptions ||
+    final sections = !identical(widget.markers, oldWidget.markers) ||
+        widget.address != oldWidget.address || widget.seekable != oldWidget.seekable ||
+        widget.live != oldWidget.live;
+    if (sections || widget.theater != oldWidget.theater || widget.hasOptions != oldWidget.hasOptions ||
         widget.nextEpisodeLabel != oldWidget.nextEpisodeLabel ||
         (widget.onAction == null) != (oldWidget.onAction == null) ||
         widget.hasCaptions != oldWidget.hasCaptions || widget.busy != oldWidget.busy ||
-        widget.onProgress != oldWidget.onProgress || widget.seekable != oldWidget.seekable ||
-        widget.live != oldWidget.live) {
-      _syncView();
+        widget.onProgress != oldWidget.onProgress) {
+      _syncView(sections: sections);
     }
   }
 
@@ -493,7 +512,7 @@ class _VideoSurfaceState extends State<VideoSurface>
     // Preserve the decoder, selected local files, seek position and tracks
     // when the app bar, keyboard, viewport or screen orientation changes.
     _document ??= playerDocument(
-      context, widget.address, format: widget.format, seekable: widget.seekable,
+      context, _documentAddress, format: widget.format, seekable: widget.seekable,
       live: widget.live, resumeMs: _canResume ? widget.resumeMs : 0,
       progress: widget.onProgress != null,
     );
@@ -560,7 +579,7 @@ class _VideoSurfaceState extends State<VideoSurface>
       } else {
         controls._styling.value = false;
       }
-      _syncView();
+      _syncView(sections: widget.markers.isNotEmpty);
       if (widget.address != null) widget.onItem();
     },
     onAction: (action) {
