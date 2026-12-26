@@ -14,6 +14,8 @@ import 'package:nextreader/preview.dart';
 import 'package:nextreader/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../statistics/statistics_fixture.dart' show revealHub;
+
 class _FakeStats implements StatisticsRepository {
   _FakeStats({required this.totalSeconds, required this.activeDays});
   final int totalSeconds;
@@ -159,6 +161,19 @@ void main() {
   testWidgets(
     'ReadingHub displays Daily average (including 0 active days) and Preferred reading speed',
     (tester) async {
+      Future<void> expectMetric(String label, String value) async {
+        final caption = find.text(label);
+        await revealHub(tester, caption);
+        expect(caption, findsOneWidget);
+        final row = find
+            .ancestor(of: caption, matching: find.byType(MergeSemantics))
+            .first;
+        expect(
+          find.descendant(of: row, matching: find.text(value)),
+          findsOneWidget,
+        );
+      }
+
       SharedPreferences.setMockInitialValues({});
       final settings = ReadingPreferences(
         await SharedPreferences.getInstance(),
@@ -180,15 +195,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.dragUntilVisible(
-        find.text('Daily average'),
-        find.byType(ListView).first,
-        const Offset(0, -240),
-      );
-      expect(find.text('Daily average'), findsOneWidget);
-      expect(find.text('10m'), findsOneWidget);
-      expect(find.text('Preferred reading speed'), findsOneWidget);
-      expect(find.text('300 WPM'), findsOneWidget);
+      await expectMetric('Preferred reading speed', '300 WPM');
+      await expectMetric('Per active day', '10m');
 
       await tester.pumpWidget(
         ReadingScope(
@@ -213,22 +221,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       final labels = tester.element(find.byType(ReadingHub)).l10n;
-      final average = find.text(labels.insightDailyAverage);
-      await tester.dragUntilVisible(
-        average,
-        find.byType(ListView).first,
-        const Offset(0, -240),
-      );
-      final row = find
-          .ancestor(of: average, matching: find.byType(MergeSemantics))
-          .first;
-      expect(
-        find.descendant(
-          of: row,
-          matching: find.text(labels.insightDuration(0)),
-        ),
-        findsOneWidget,
-      );
+      expect(labels.locale.languageCode, 'ar');
+      await expectMetric(labels.insightPreferredSpeed, labels.optionsWpmValue(300));
+      await expectMetric(labels.insightPerDay, labels.insightDuration(0));
       expect(tester.takeException(), isNull);
     },
   );

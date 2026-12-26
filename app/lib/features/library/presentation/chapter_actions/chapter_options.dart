@@ -347,8 +347,12 @@ class ChapterTools extends StatelessWidget {
                     ? null
                     : const Icon(Icons.search_rounded),
                 label: Text(strings.searchChapters, maxLines: 3),
-                hintText: strings.bookFlowChapterSearchHint,
-                hintMaxLines: 6,
+                hint: Text(
+                  strings.bookFlowChapterSearchHint,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                  softWrap: true,
+                  maxLines: 8,
+                ),
                 suffixIcon: ValueListenableBuilder<TextEditingValue>(
                   valueListenable: search!,
                   builder: (_, value, _) => IconButton(
