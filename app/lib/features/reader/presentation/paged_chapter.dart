@@ -93,7 +93,10 @@ class PagedChapterState extends State<PagedChapter> {
   int? _offset, _picture;
   double? _anchor;
   int _shownCount = 0;
-  bool _pendingSeek = false;
+  // A distant match can take several layout batches to reach. Keep the
+  // visible anchor intact if the query changes or a drag cancels the seek.
+  ({int? offset, double fraction})? _seekTarget;
+  bool get _pendingSeek => _seekTarget != null;
   int? _queuedPage;
   int _remainingTurns = 0;
   int? _publishRevision;
@@ -154,19 +157,16 @@ class PagedChapterState extends State<PagedChapter> {
   void _follow(int offset) {
     _cancelPageJump();
     _clearTurns();
-    _offset = offset;
-    _picture = null;
-    _anchor = _focusFraction(offset);
-    _pendingSeek = true;
+    _seekTarget = (offset: offset, fraction: _focusFraction(offset));
   }
 
-  void _cancelSeek() {
-    if (!_pendingSeek) return;
-    _pendingSeek = false;
-    final pages = _controller == null ? null : _pages;
-    _offset = pages?.prose?.range(_page).start;
-    _picture = pages?.prose?.imageAt(_page);
-    _anchor = pages?.pairs?[_page].fraction ?? widget.initialFraction;
+  void _commitSeek() {
+    final target = _seekTarget;
+    if (target == null) return;
+    _offset = target.offset;
+    _picture = null;
+    _anchor = target.fraction;
+    _seekTarget = null;
   }
 
   @override
@@ -175,10 +175,7 @@ class PagedChapterState extends State<PagedChapter> {
     if (_jumpCurrent?.call() == false) _cancelPageJump();
     if (!identical(widget.content, oldWidget.content)) _windows.clear();
     final offset = _followOffset;
-    if (_pendingSeek && _offset != null && offset == null) {
-      // Speech stopped following before the requested page was measured.
-      _cancelSeek();
-    }
+    if (offset == null && _seekTarget?.offset != null) _seekTarget = null;
     if (offset == null ||
         (oldWidget.content.followFocus &&
             widget.content.focus == oldWidget.content.focus) ||
@@ -188,7 +185,7 @@ class PagedChapterState extends State<PagedChapter> {
     // A new spoken passage changes the target, not the measured typography.
     _follow(offset);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _followOffset != offset || _offset != offset) return;
+      if (!mounted || _followOffset != offset || _seekTarget?.offset != offset) return;
       _applySeek();
     });
   }
@@ -239,14 +236,17 @@ class PagedChapterState extends State<PagedChapter> {
 
   int? _target(_PageLayout layout) {
     final pages = layout.prose;
-    if (pages == null) return layout.pairAt(_anchor ?? widget.initialFraction);
-    if (_picture case final ordinal?) {
+    final seek = _seekTarget;
+    final fraction = seek?.fraction ?? _anchor ?? widget.initialFraction;
+    if (pages == null) return layout.pairAt(fraction);
+    final ordinal = _picture;
+    if (seek == null && ordinal != null) {
       return pages.includesImage(ordinal) ? pages.pageForImage(ordinal) : null;
     }
-    if (_offset case final position?) {
-      return pages.includesOffset(position) ? pages.pageAt(position) : null;
+    final offset = seek == null ? _offset : seek.offset;
+    if (offset != null) {
+      return pages.includesOffset(offset) ? pages.pageAt(offset) : null;
     }
-    final fraction = _anchor ?? widget.initialFraction;
     if (widget.pictures != null) {
       return pages.includesIllustratedFraction(fraction)
           ? pages.illustratedPage(fraction)
@@ -259,9 +259,7 @@ class PagedChapterState extends State<PagedChapter> {
   void seek(double value) {
     _cancelPageJump();
     _clearTurns();
-    _offset = _picture = null;
-    _anchor = value.clamp(0, 1);
-    _pendingSeek = true;
+    _seekTarget = (offset: null, fraction: value.clamp(0.0, 1.0).toDouble());
     _applySeek();
   }
 
@@ -277,7 +275,7 @@ class PagedChapterState extends State<PagedChapter> {
     }
     if (_controller!.positions.length != 1 ||
         !_controller!.position.hasContentDimensions) return;
-    _pendingSeek = false;
+    _commitSeek();
     final interrupt = _turnTarget != null ||
         _controller!.position.isScrollingNotifier.value ||
         _controller!.page != target;
@@ -384,7 +382,7 @@ class PagedChapterState extends State<PagedChapter> {
     final pages = _pages;
     final controller = _controller;
     if (pages == null || controller == null || controller.positions.length != 1) return;
-    _cancelSeek();
+    _seekTarget = null;
     final turning = _turnTarget;
     final queued = _queuedPage;
     final target = (queued ?? turning ?? _page) + (forward ? 1 : -1);
@@ -482,15 +480,11 @@ class PagedChapterState extends State<PagedChapter> {
         : null;
     if (!sameContent) {
       _previous = null;
-      _picture = null;
+      _offset = _picture = null;
+      _anchor = widget.initialFraction;
+      _seekTarget = null;
       final offset = _followOffset;
-      if (offset == null) {
-        _offset = null;
-        _anchor = widget.initialFraction;
-        _pendingSeek = false;
-      } else {
-        _follow(offset);
-      }
+      if (offset != null) _follow(offset);
     } else if (pages != null && pages.complete) {
       // One reversible rotation or typography change. Keep only the measured
       // edges of this chapter, never widgets, painters or unfinished prefixes.
@@ -578,7 +572,7 @@ class PagedChapterState extends State<PagedChapter> {
       final target = _target(pages);
       if (target == null) return;
       _page = target;
-      _pendingSeek = false;
+      _commitSeek();
       if (_remainingTurns > 0) {
         _queuedPage = target + _remainingTurns;
         _remainingTurns = 0;
@@ -690,7 +684,7 @@ class PagedChapterState extends State<PagedChapter> {
       _edgePage = null;
       if (notification.dragDetails != null && widget.canTurn?.call() != false) {
         _queuedPage = null;
-        _cancelSeek();
+        _seekTarget = null;
         if (_finger == null) _beganAtEnd = _atLastPage;
         if (_page == 0 || _page == _shownCount - 1) _edgePage = _page;
       }
