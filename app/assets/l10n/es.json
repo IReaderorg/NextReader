@@ -2141,6 +2141,7 @@
   "leaderboardExtra.badges": "Insignias obtenidas",
   "leaderboardExtra.rarity": "Mayor rareza de insignia",
   "leaderboardExtra.unranked": "Tu puesto no está disponible.",
+  "libraryCare.libraryCareModelUnlisted": "Tu modelo actual no aparece en esta lista. Se conserva su ID.",
   "libraryCare.libraryCarePeerOutsideFilters": "Los filtros anteriores ocultaban este libro",
   "libraryCare.libraryCarePeerHiddenEarlier": "Selecciones ocultas que te harán retroceder · {0}",
   "libraryCare.libraryCarePeerDeselectHidden": "Deseleccionar posiciones ocultas ({0})",

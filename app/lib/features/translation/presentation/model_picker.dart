@@ -23,6 +23,8 @@ class _ModelPickerState extends State<_ModelPicker> with WidgetsBindingObserver 
   int revision = 0;
   bool loading = false;
   bool _dialogOpen = false;
+  ModalRoute<dynamic>? _dialog;
+  Object? _session;
   bool _previous = false;
   bool _empty = false;
   late String endpoint;
@@ -48,8 +50,51 @@ class _ModelPickerState extends State<_ModelPicker> with WidgetsBindingObserver 
     setState(_invalidate);
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final security = SecurityScope.maybeOf(context);
+    final reading = ReadingScope.maybeOf(context);
+    final session = (security, security?.coverSession, security?.sealed,
+        reading, reading?.incognito);
+    if (_session != null && _session != session) _invalidate();
+    _session = session;
+  }
+
+  void _dismissDialog() {
+    final route = _dialog;
+    _dialog = null;
+    if (route == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (route.isActive) route.navigator?.removeRoute(route);
+    });
+  }
+
+  // The dialog lives above the editor. Retire only that route if the
+  // provider, endpoint, profile or privacy session changes underneath it.
+  Future<String?> _show(int request, Widget child) async {
+    _dialogOpen = true;
+    try {
+      return await showDialog<String>(
+        context: context,
+        builder: (dialog) {
+          _dialog = ModalRoute.of(dialog);
+          if (!mounted || request != revision) {
+            _dismissDialog();
+            return const SizedBox.shrink();
+          }
+          return child;
+        },
+      );
+    } finally {
+      _dialog = null;
+      _dialogOpen = false;
+    }
+  }
+
   void _invalidate() {
     revision++;
+    _dismissDialog();
     endpoint = widget.address.text;
     models = const [];
     loading = false;
@@ -85,6 +130,7 @@ class _ModelPickerState extends State<_ModelPicker> with WidgetsBindingObserver 
 
   @override
   void dispose() {
+    _dismissDialog();
     WidgetsBinding.instance.removeObserver(this);
     widget.address.removeListener(_addressChanged);
     super.dispose();
@@ -112,20 +158,11 @@ class _ModelPickerState extends State<_ModelPicker> with WidgetsBindingObserver 
         request == revision &&
         identical(catalog, widget.catalog) &&
         ModalRoute.of(context)?.isCurrent == true;
-    _dialogOpen = true;
-    final String? key;
-    try {
-      key = await showDialog<String>(
-        context: context,
-        builder: (_) => _ModelConsent(
-          destination: uri.origin,
-          provider: provider,
-          requiresKey: requiresKey,
-        ),
-      );
-    } finally {
-      _dialogOpen = false;
-    }
+    final key = await _show(request, _ModelConsent(
+      destination: uri.origin,
+      provider: provider,
+      requiresKey: requiresKey,
+    ));
     if (key == null || !current()) return;
     setState(() => loading = true);
     try {
@@ -165,24 +202,16 @@ class _ModelPickerState extends State<_ModelPicker> with WidgetsBindingObserver 
     final choices = models;
     final provider = widget.provider;
     final previous = _previous;
-    _dialogOpen = true;
-    final String? id;
-    try {
-      id = await showDialog<String>(
-        context: context,
-        builder: (_) => _ModelSearch(
-          models: choices,
-          current: current,
-          provider: provider,
-          previous: previous,
-        ),
-      );
-    } finally {
-      _dialogOpen = false;
-    }
+    final id = await _show(request, _ModelSearch(
+      models: choices,
+      current: current,
+      provider: provider,
+      previous: previous,
+    ));
     if (!mounted ||
         id == null ||
         revision != request ||
+        !identical(models, choices) ||
         widget.model.text != current ||
         ModalRoute.of(context)?.isCurrent != true) {
       return;
@@ -351,8 +380,18 @@ class _ModelSearch extends StatefulWidget {
 }
 
 class _ModelSearchState extends State<_ModelSearch> {
-  late List<TranslationModel> visible = widget.models;
-  final scroll = ScrollController();
+  // Keep the exact draft ID first, preserving provider order for the rest.
+  // An absent choice is informational and never becomes a catalog result.
+  late final _current = widget.current.isEmpty
+      ? -1
+      : widget.models.indexWhere((model) => model.id == widget.current);
+  late final _ordered = _current <= 0 ? widget.models : [
+    widget.models[_current],
+    ...widget.models.take(_current),
+    ...widget.models.skip(_current + 1),
+  ];
+  late List<TranslationModel> visible = _ordered;
+  final scroll = ScrollController(keepScrollOffset: false);
   final queryController = TextEditingController();
 
   @override
@@ -367,8 +406,8 @@ class _ModelSearchState extends State<_ModelSearch> {
     if (scroll.hasClients) scroll.jumpTo(0);
     setState(() {
       visible = query.isEmpty
-          ? widget.models
-          : widget.models
+          ? _ordered
+          : _ordered
                 .where(
                   (entry) =>
                       entry.name.toLowerCase().contains(query) ||
@@ -381,6 +420,14 @@ class _ModelSearchState extends State<_ModelSearch> {
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
+    final matches = visible;
+    final unlisted = widget.current.isNotEmpty && _current < 0;
+    void choose(TranslationModel entry) {
+      if (!mounted || !identical(matches, visible) ||
+          ModalRoute.isCurrentOf(context) != true) return;
+      Navigator.pop(context, entry.id);
+    }
+
     return Dialog.fullscreen(
       child: Scaffold(
         appBar: AppBar(
@@ -398,13 +445,14 @@ class _ModelSearchState extends State<_ModelSearch> {
                   autofocus: true,
                   onChanged: _filter,
                   textInputAction: TextInputAction.search,
-                  onSubmitted: (_) {
-                    if (visible.length == 1 && ModalRoute.isCurrentOf(context) == true) {
-                      Navigator.pop(context, visible.single.id);
+                  onSubmitted: (value) {
+                    if (value.trim().isNotEmpty && matches.length == 1) {
+                      choose(matches.single);
                     }
                   },
                   autocorrect: false,
                   enableSuggestions: false,
+                  enableIMEPersonalizedLearning: false,
                   decoration: InputDecoration(
                     prefixIcon: const Icon(Icons.search),
                     suffixIcon: queryController.text.isEmpty
@@ -421,21 +469,35 @@ class _ModelSearchState extends State<_ModelSearch> {
                   ),
                 ),
               ),
-              if (widget.previous)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: Space.md),
-                  child: Text(s.libraryCarePreviousModels),
-                ),
               Expanded(
-                child: visible.isEmpty
-                    ? Center(child: Text(s.noResultsFound))
-                    : ListView.builder(
-                        controller: scroll,
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        itemCount: visible.length,
+                child: CustomScrollView(
+                  controller: scroll,
+                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                  slivers: [
+                    if (widget.previous)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: Space.md),
+                          child: Text(s.libraryCarePreviousModels),
+                        ),
+                      ),
+                    if (unlisted)
+                      SliverToBoxAdapter(
+                        child: ListTile(
+                          title: Text(s.libraryCareModelUnlisted),
+                          subtitle: Text(widget.current, textDirection: TextDirection.ltr),
+                        ),
+                      ),
+                    if (matches.isEmpty)
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Center(child: Text(s.noResultsFound)),
+                      )
+                    else
+                      SliverList.builder(
+                        itemCount: matches.length,
                         itemBuilder: (context, index) {
-                          final entry = visible[index];
+                          final entry = matches[index];
                           final selected = widget.current == entry.id;
                           return ListTile(
                             title: Text(
@@ -452,15 +514,15 @@ class _ModelSearchState extends State<_ModelSearch> {
                                     textDirection: TextDirection.ltr,
                                   ),
                             selected: selected,
-                            trailing: selected ? const Icon(Icons.check) : null,
-                            onTap: () {
-                              if (ModalRoute.isCurrentOf(context) == true) {
-                                Navigator.pop(context, entry.id);
-                              }
-                            },
+                            trailing: selected
+                                ? Icon(Icons.check, semanticLabel: s.selected)
+                                : null,
+                            onTap: () => choose(entry),
                           );
                         },
                       ),
+                  ],
+                ),
               ),
             ],
           ),

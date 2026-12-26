@@ -2172,6 +2172,7 @@
   "leaderboardExtra.badges": "الشارات المملوكة",
   "leaderboardExtra.rarity": "أعلى ندرة للشارات",
   "leaderboardExtra.unranked": "ترتيبك غير متاح.",
+  "libraryCare.libraryCareModelUnlisted": "احتُفظ بمعرّف النموذج الحالي وهو غير مدرج في هذه القائمة",
   "libraryCare.libraryCarePeerOutsideFilters": "أخفت عوامل التصفية السابقة هذا الكتاب",
   "libraryCare.libraryCarePeerHiddenEarlier": "التحديدات المخفية التي تعيدك إلى موضع سابق · {0}",
   "libraryCare.libraryCarePeerDeselectHidden": "إلغاء تحديد المواضع المخفية ({0})",

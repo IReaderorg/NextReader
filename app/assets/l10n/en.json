@@ -2141,6 +2141,7 @@
   "leaderboardExtra.badges": "Badges owned",
   "leaderboardExtra.rarity": "Highest badge rarity",
   "leaderboardExtra.unranked": "Your rank is unavailable.",
+  "libraryCare.libraryCareModelUnlisted": "Your current model is missing from this list. Its ID is unchanged.",
   "libraryCare.libraryCarePeerOutsideFilters": "Hidden by the previous filters",
   "libraryCare.libraryCarePeerHiddenEarlier": "Hidden selections that move you back · {0}",
   "libraryCare.libraryCarePeerDeselectHidden": "Deselect hidden positions ({0})",

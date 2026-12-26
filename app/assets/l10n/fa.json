@@ -2102,6 +2102,7 @@
   "leaderboardExtra.badges": "نشان‌های من",
   "leaderboardExtra.rarity": "کمیاب‌ترین نشان",
   "leaderboardExtra.unranked": "رتبهٔ شما در دسترس نیست.",
+  "libraryCare.libraryCareModelUnlisted": "شناسهٔ مدل فعلی حفظ شده است و در این فهرست نیست",
   "libraryCare.libraryCarePeerOutsideFilters": "فیلترهای قبلی این کتاب را پنهان کرده بودند",
   "libraryCare.libraryCarePeerHiddenEarlier": "انتخاب‌های پنهانی که شما را به عقب می‌برند · {0}",
   "libraryCare.libraryCarePeerDeselectHidden": "لغو انتخاب موقعیت‌های پنهان ({0})",

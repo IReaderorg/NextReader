@@ -1,6 +1,11 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCareModelUnlisted => _text(
+    'libraryCare.libraryCareModelUnlisted',
+    'Your current model is missing from this list. Its ID is unchanged.',
+  );
+
   String get libraryCarePeerOutsideFilters => _text(
     'libraryCare.libraryCarePeerOutsideFilters',
     'Hidden by the previous filters',

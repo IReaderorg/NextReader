@@ -1,4 +1,10 @@
 {
+  "libraryCare.libraryCareModelUnlisted": {
+    "en": "Your current model is missing from this list. Its ID is unchanged.",
+    "es": "Tu modelo actual no aparece en esta lista. Se conserva su ID.",
+    "fa": "شناسهٔ مدل فعلی حفظ شده است و در این فهرست نیست",
+    "ar": "احتُفظ بمعرّف النموذج الحالي وهو غير مدرج في هذه القائمة"
+  },
   "libraryCare.libraryCarePeerOutsideFilters": {
     "en": "Hidden by the previous filters",
     "es": "Los filtros anteriores ocultaban este libro",
