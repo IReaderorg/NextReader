@@ -8,6 +8,7 @@ use lopdf::{Dictionary, Document, Object, ObjectId, Stream, content::Content};
 use std::borrow::Cow;
 
 const MAX_COMMANDS: usize = 8 * 1024;
+const MAX_COMMAND_STREAMS: usize = 16;
 
 fn get<'a>(doc: &'a Document, dict: &'a Dictionary, key: &[u8]) -> Result<&'a Object, String> {
     dict.get_deref(key, doc).map_err(|_| INVALID.into())
@@ -50,35 +51,95 @@ fn filter<'a>(doc: &'a Document, stream: &'a Stream) -> Result<Option<&'a [u8]>,
 
 // Partial decompression can conceal a later painting command or a damaged
 // scan. Leave one sentinel byte to distinguish an exact fit from overflow.
-fn inflate(input: &[u8], limit: usize) -> Result<Vec<u8>, String> {
-    let mut plain = vec![0; limit + 1];
+fn inflate_into(input: &[u8], output: &mut [u8]) -> Result<usize, String> {
     let mut decoder = Decompress::new(true);
     let status = decoder
-        .decompress(input, &mut plain, FlushDecompress::Finish)
+        .decompress(input, output, FlushDecompress::Finish)
         .map_err(|_| INVALID)?;
-    if decoder.total_out() > limit as u64 {
+    if decoder.total_out() >= output.len() as u64 {
         return Err(LIMIT.into());
     }
     if status != Status::StreamEnd || decoder.total_in() != input.len() as u64 {
         return Err(INVALID.into());
     }
-    plain.truncate(decoder.total_out() as usize);
+    Ok(decoder.total_out() as usize)
+}
+
+fn inflate(input: &[u8], limit: usize) -> Result<Vec<u8>, String> {
+    let mut plain = vec![0; limit + 1];
+    let size = inflate_into(input, &mut plain)?;
+    plain.truncate(size);
     Ok(plain)
 }
 
-fn commands<'a>(doc: &'a Document, page: &'a Dictionary) -> Result<Cow<'a, [u8]>, String> {
-    let stream = single(doc, get(doc, page, b"Contents")?)?
-        .as_stream()
-        .map_err(|_| INVALID)?;
+fn command_stream<'a>(doc: &Document, object: &'a Object) -> Result<(&'a [u8], bool), String> {
+    let stream = object.as_stream().map_err(|_| INVALID)?;
     exclude(&stream.dict, &[b"OC", b"Subtype", b"DecodeParms"])?;
     if stream.content.len() > MAX_COMMANDS {
         return Err(LIMIT.into());
     }
     match filter(doc, stream)? {
-        None => Ok(Cow::Borrowed(&stream.content)),
-        Some(b"FlateDecode") => inflate(&stream.content, MAX_COMMANDS).map(Cow::Owned),
+        None => Ok((&stream.content, false)),
+        Some(b"FlateDecode") => Ok((&stream.content, true)),
         _ => Err(UNSUPPORTED_SCAN.into()),
     }
+}
+
+fn commands<'a>(doc: &'a Document, page: &'a Dictionary) -> Result<Cow<'a, [u8]>, String> {
+    let contents = get(doc, page, b"Contents")?;
+    let streams = match contents {
+        Object::Array(items) if items.len() > 1 => items,
+        _ => {
+            let (raw, compressed) = command_stream(doc, single(doc, contents)?)?;
+            return if compressed {
+                inflate(raw, MAX_COMMANDS).map(Cow::Owned)
+            } else {
+                Ok(Cow::Borrowed(raw))
+            };
+        }
+    };
+    if streams.len() > MAX_COMMAND_STREAMS {
+        return Err(LIMIT.into());
+    }
+
+    // Contents is one byte sequence. Keep the final sentinel available for
+    // every decode and parse the combined graphics state and operations once.
+    let mut plain = vec![0; MAX_COMMANDS + 1];
+    let mut seen = std::collections::HashSet::with_capacity(streams.len());
+    let mut raw_left = MAX_COMMANDS;
+    let mut used = 0;
+    for (index, item) in streams.iter().enumerate() {
+        let (id, object) = doc.dereference(item).map_err(|_| INVALID)?;
+        if !seen.insert(id.ok_or(INVALID)?) {
+            return Err(UNSUPPORTED_SCAN.into());
+        }
+        let (raw, compressed) = command_stream(doc, object)?;
+        raw_left = raw_left.checked_sub(raw.len()).ok_or(LIMIT)?;
+        let size = if compressed {
+            inflate_into(raw, &mut plain[used..])?
+        } else {
+            if raw.len() > MAX_COMMANDS - used {
+                return Err(LIMIT.into());
+            }
+            plain[used..used + raw.len()].copy_from_slice(raw);
+            raw.len()
+        };
+        // Never insert separators to repair a split token or terminate a
+        // comment. Reject joins that can change how a drawing command reads.
+        if size == 0
+            || (used != 0 && !plain[used - 1].is_ascii_whitespace()
+                && !plain[used].is_ascii_whitespace() && plain[used] != b'/')
+            || (index + 1 < streams.len() && plain[used..used + size]
+                .rsplit(|&b| matches!(b, b'\r' | b'\n'))
+                .next()
+                .is_some_and(|line| line.contains(&b'%')))
+        {
+            return Err(UNSUPPORTED_SCAN.into());
+        }
+        used += size;
+    }
+    plain.truncate(used);
+    Ok(Cow::Owned(plain))
 }
 
 fn number(value: &Object) -> Result<f64, String> {
