@@ -133,7 +133,7 @@ class _BadgesSection extends StatelessWidget {
     return _Section(
       title: strings.insightBadges,
       action: Text(
-        strings.insightBadgeCount(profile.unlockedBadges, profile.badges.length),
+        strings.insightBadgeCount(earned.length, main.length),
         style: theme.textTheme.labelLarge?.copyWith(
           color: theme.colorScheme.primary,
         ),
@@ -142,81 +142,13 @@ class _BadgesSection extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (earned.isNotEmpty) ...[
-            SizedBox(
-              height: 66 + scale * 42,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: earned.length,
-                separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
-                itemBuilder: (context, index) {
-                  final badge = earned[index];
-                  final (title, _) = strings.badgeLabels(badge);
-                  return SizedBox(
-                    width: 106 * scale,
-                    child: Material(
-                      color: theme.colorScheme.secondaryContainer,
-                      borderRadius: Space.control,
-                      child: InkWell(
-                        borderRadius: Space.control,
-                        onTap: () => showDialog<void>(
-                          context: context,
-                          builder: (context) => AlertDialog(
-                            scrollable: true,
-                            content: _BadgeCard(badge),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(context),
-                                child: Text(
-                                  MaterialLocalizations.of(context)
-                                      .closeButtonLabel,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              switch (badge.id) {
-                                'night_owl' => Icons.nights_stay_rounded,
-                                'early_bird' => Icons.wb_sunny_rounded,
-                                'streak_3' || 'streak_7' || 'streak_30' =>
-                                  Icons.local_fire_department_rounded,
-                                'first_chapter' ||
-                                'first_book' => Icons.menu_book_rounded,
-                                _ => Icons.workspace_premium_rounded,
-                              },
-                              size: 36,
-                              color: theme.colorScheme.onSecondaryContainer,
-                              semanticLabel: strings.insightUnlocked,
-                            ),
-                            const SizedBox(height: Space.xs),
-                            Text(
-                              title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.labelMedium,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
+            _BadgeStrip(earned),
             const SizedBox(height: Space.md),
           ],
           if (pending.isNotEmpty) ...[
             Text(strings.statsNext, style: theme.textTheme.titleSmall),
             const SizedBox(height: Space.sm),
-            for (final badge in pending.take(3))
-              Padding(
-                padding: const EdgeInsets.only(bottom: Space.xs),
-                child: _BadgeCard(badge),
-              ),
+            _BadgeStrip(pending.take(3).toList(growable: false)),
             const SizedBox(height: Space.md),
           ],
           if (pending.length > 3)
@@ -240,6 +172,119 @@ class _BadgesSection extends StatelessWidget {
               children: [cards(bonus)],
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _BadgeStrip extends StatelessWidget {
+  const _BadgeStrip(this.badges);
+  final List<ReadingBadge> badges;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final strings = context.l10n;
+    final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
+    final earned = badges.first.unlocked;
+    return SizedBox(
+      height: 66 + scale * (earned ? 42 : 62),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = ((constraints.maxWidth - 2 * Space.sm) / 3)
+              .clamp(88 * scale, 112 * scale)
+              .toDouble();
+          return ListView.separated(
+            key: PageStorageKey(earned ? 'reading-earned' : 'reading-next'),
+            scrollDirection: Axis.horizontal,
+            itemCount: badges.length,
+            separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
+            itemBuilder: (context, index) {
+              final badge = badges[index];
+              final (title, _) = strings.badgeLabels(badge);
+              final foreground = earned
+                  ? colors.onSecondaryContainer
+                  : colors.onSurfaceVariant;
+              return SizedBox(
+                width: width,
+                child: Material(
+                  color: earned
+                      ? colors.secondaryContainer
+                      : colors.surfaceContainerHighest,
+                  borderRadius: Space.control,
+                  child: InkWell(
+                    borderRadius: Space.control,
+                    onTap: () => showDialog<void>(
+                      context: context,
+                      builder: (context) => AlertDialog(
+                        scrollable: true,
+                        content: _BadgeCard(badge),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(context),
+                            child: Text(
+                              MaterialLocalizations.of(context).closeButtonLabel,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: Space.xs),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            switch (badge.id) {
+                              'night_owl' => Icons.nights_stay_rounded,
+                              'early_bird' => Icons.wb_sunny_rounded,
+                              _ => switch (badge.unit) {
+                                BadgeUnit.day => Icons.local_fire_department_rounded,
+                                BadgeUnit.chapter || BadgeUnit.book =>
+                                  Icons.menu_book_rounded,
+                                BadgeUnit.quote => Icons.format_quote_rounded,
+                                BadgeUnit.minute => Icons.timer_rounded,
+                                _ => Icons.workspace_premium_rounded,
+                              },
+                            },
+                            size: 36,
+                            color: foreground,
+                            semanticLabel: earned
+                                ? strings.insightUnlocked
+                                : strings.insightLocked,
+                          ),
+                          const SizedBox(height: Space.xs),
+                          Text(
+                            title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: foreground,
+                            ),
+                          ),
+                          if (!earned) ...[
+                            const SizedBox(height: Space.xs),
+                            Text(
+                              strings.statsProgress(badge.current, badge.target),
+                              semanticsLabel: strings.badgeAmount(badge),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: foreground,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          );
+        },
       ),
     );
   }
