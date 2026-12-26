@@ -73,11 +73,22 @@ class _ListeningTextState extends State<ListeningText> {
   Offset? _down;
   bool _browsing = false;
   bool _stopped = false;
-  int? _returnAt;
+  TextRange? _returned;
   TextRange? _match;
 
   bool get _following => !_stopped && !_browsing && !_choosingPage &&
-      (widget.followSpeech || _returnAt != null || _match != null);
+      (widget.followSpeech || _returned != null || _match != null);
+
+  bool get _canReturn {
+    if (_choosingPage || !widget.speechActive) return false;
+    if (_browsing) return true;
+    final match = _match;
+    if (match != null) {
+      final cursor = widget.position?.value ?? widget.offset;
+      return cursor < match.start || cursor >= match.end;
+    }
+    return !_following && widget.focus != null && widget.focus != widget.passages.first;
+  }
 
   @override
   void initState() {
@@ -123,7 +134,7 @@ class _ListeningTextState extends State<ListeningText> {
         widget.followSpeech != oldWidget.followSpeech ||
         widget.paged != oldWidget.paged) {
       _browsing = false;
-      _returnAt = null;
+      _returned = null;
       _down = null;
       _body = null;
     }
@@ -138,9 +149,9 @@ class _ListeningTextState extends State<ListeningText> {
       _stopped = true;
       _body = null;
     }
-    if (_returnAt != null &&
+    if (_returned != null &&
         (widget.focus != oldWidget.focus || !widget.speechActive)) {
-      _returnAt = null;
+      _returned = null;
       _body = null;
     }
     if (((widget.highlight || _following) &&
@@ -156,7 +167,7 @@ class _ListeningTextState extends State<ListeningText> {
   void _browse() {
     _browsing = true;
     _match = null;
-    _returnAt = null;
+    _returned = null;
     _body = null;
   }
 
@@ -212,27 +223,31 @@ class _ListeningTextState extends State<ListeningText> {
   }
 
   void _returnToSpeech() {
-    final focus = widget.focus;
-    if (!widget.speechActive || focus == null) return;
+    if (!_canReturn || ModalRoute.isCurrentOf(context) == false) return;
+    final at = widget.position?.value ?? widget.offset;
+    // Pausing on a paragraph separator can leave no highlighted range.
+    // Resolve the nearest spoken passage only for this explicit return.
+    final focus = widget.focus ?? widget.passages.atOrNear(at);
+    if (focus == null) return;
     // The live cursor can be many lines beyond the last passage rebuild.
     // Reveal the remaining part of this passage without issuing a seek.
-    final cursor = (widget.position?.value ?? widget.offset)
-        .clamp(focus.start, focus.end - 1);
+    final cursor = at.clamp(focus.start, focus.end - 1);
     final start = CharacterRange.at(widget.passages.text, cursor, cursor + 1)
         .stringBeforeLength;
     setState(() {
       _browsing = false;
-      _returnAt = start;
+      _match = null;
+      _returned = TextRange(start: start, end: focus.end);
       _body = null;
     });
   }
 
   void _seek(int offset) {
-    if (_browsing || _stopped || _returnAt != null || _match != null) {
+    if (_browsing || _stopped || _returned != null || _match != null) {
       setState(() {
         _match = null;
         _stopped = false;
-        _returnAt = null;
+        _returned = null;
         _browsing = false;
         _body = null;
       });
@@ -255,9 +270,9 @@ class _ListeningTextState extends State<ListeningText> {
     final mark = listeningMark(widget.style, colors);
     return ChapterBody(
       text: text,
-      focus: _match ?? (range == null
+      focus: _match ?? _returned ?? (range == null
           ? null
-          : TextRange(start: _returnAt ?? range.start, end: range.end)),
+          : TextRange(start: range.start, end: range.end)),
       followFocus: _following,
       focusStyle: widget.highlight ? mark : null,
       onTapOffset: _seekParagraph,
@@ -272,7 +287,7 @@ class _ListeningTextState extends State<ListeningText> {
     if (widget.passages.first == null) {
       return Center(child: Text(labels.noContentAvailable));
     }
-    final cursor = _match?.start ?? _returnAt ?? widget.position?.value ?? widget.offset;
+    final cursor = _match?.start ?? _returned?.start ?? widget.position?.value ?? widget.offset;
     final fraction = (cursor / text.length).clamp(0.0, 1.0);
     final padding = EdgeInsets.symmetric(
       horizontal: MediaQuery.sizeOf(context).width >= Space.rail
@@ -334,8 +349,7 @@ class _ListeningTextState extends State<ListeningText> {
                       child: SizedBox.expand(child: content),
                     ),
                   ),
-                  if (!_choosingPage && widget.speechActive && widget.focus != null &&
-                      !_following && (_browsing || widget.focus != widget.passages.first))
+                  if (_canReturn)
                     PositionedDirectional(
                       end: Space.lg,
                       bottom: Space.sm,

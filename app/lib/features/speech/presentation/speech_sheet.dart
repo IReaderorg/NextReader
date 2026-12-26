@@ -382,7 +382,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
   TextWindows? _follow, _windows;
   ({int cursor, int? end, bool sentence})? _lastHighlight;
   final _position = ValueNotifier<int>(0);
-  final _marker = ValueNotifier<({SpokenRange? focus, int window})?>(
+  final _marker = ValueNotifier<({SpokenRange? focus, int window, bool inMatch})?>(
     null,
   );
   bool _fullscreen = false;
@@ -583,7 +583,14 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     final target = passages.highlightAt(cursor, end, sentence: sentence);
     final focus = _follow!.focus(cursor, target);
     _position.value = cursor;
-    _marker.value = (focus: focus, window: _windows!.indexOf(cursor));
+    // A Find hit may occupy only a few words of an otherwise unchanged
+    // paragraph. Wake the transcript at its boundaries, not on each word.
+    final match = _findRange;
+    _marker.value = (
+      focus: focus,
+      window: _windows!.indexOf(cursor),
+      inMatch: match != null && cursor >= match.start && cursor < match.end,
+    );
   }
 
   @override
@@ -1015,6 +1022,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         await _controls.seek(hit.start);
         if (permitted() && selection == _selection && identical(narration, _controls.selected)) {
           _findRange = TextRange(start: hit.start, end: hit.end);
+          _lastHighlight = null;
           _revealRequest++;
         }
       });
