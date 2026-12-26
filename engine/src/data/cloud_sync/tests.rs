@@ -24,7 +24,7 @@ use std::{
 const ORIGIN: &str = "https://project.supabase.co";
 const PLATFORM: &str = "windows";
 
-fn library() -> (tempfile::TempDir, String, u32) {
+pub(super) fn library() -> (tempfile::TempDir, String, u32) {
     let dir = tempfile::tempdir().expect("library");
     let db = dir.path().join("cloud.db").display().to_string();
     let id = api::save_book(
@@ -184,6 +184,7 @@ fn real_supabase_adapter_preserves_failed_work_and_retries_without_leaking_book_
 fn remote_requires_a_matching_offline_chapter_before_acceptance_and_local_resolution_requeues() {
     for choice in [CloudChoice::Local, CloudChoice::Remote] {
         let (_tmp, db, _) = library();
+        configure(&db, ORIGIN);
         let original = snapshot(&db);
         let key = original.queue[0].entity_id.clone();
         let slug = Connection::open(&db)
@@ -435,6 +436,100 @@ fn configure(db: &str, url: &str) {
     let config = sync_config::load(db, None).expect("settings");
     sync_config::project(db, config.revision, url.into(), Some("test-key".into()))
         .expect("configure");
+}
+
+fn pending_conflict(db: &str) -> (String, i64) {
+    let queued = snapshot(db);
+    let id = queued.queue[0].id.clone();
+    let conn = Connection::open(db).expect("open");
+    // Keep the real capture's book, chapter and subject binding.
+    conn.execute(
+        "UPDATE cloud_changes SET remote_summary=local_summary,remote_chapter=local_chapter,
+         remote_updated=local_updated+1000,remote_progress=0.75 WHERE id=?1",
+        [&id],
+    )
+    .expect("record conflict");
+    let review = load(db, PLATFORM.into()).expect("review");
+    assert_eq!(review.conflicts[0].id, id);
+    (id, review.revision)
+}
+
+fn assert_conflict_held(db: &str, id: &str, revision: i64) {
+    for choice in [CloudChoice::Local, CloudChoice::Remote] {
+        assert_eq!(
+            resolve(db, id.into(), choice, revision).expect_err("wrong subject"),
+            ACCOUNT
+        );
+    }
+    let state = load(db, PLATFORM.into()).expect("other subject");
+    assert!(state.conflicts.is_empty() && state.queue.is_empty());
+    let (progress, pending): (f64, bool) = Connection::open(db)
+        .expect("open")
+        .query_row(
+            "SELECT progress,keep_local=0 AND remote_progress=0.75
+             FROM books b JOIN cloud_changes c ON b.id=c.book_id WHERE c.id=?1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .expect("retained conflict");
+    assert_eq!(progress, 0.25);
+    assert!(pending);
+}
+
+#[test]
+fn conflict_resolution_requires_the_original_reading_project() {
+    let (_dir, db, _) = library();
+    configure(&db, ORIGIN);
+    let (id, revision) = pending_conflict(&db);
+    configure(&db, "https://other.supabase.co");
+    assert_conflict_held(&db, &id, revision);
+    let profile = crate::data::sync_config::load(&db, None).expect("settings");
+    crate::data::sync_config::clear(&db, profile.revision).expect("clear project");
+    assert_conflict_held(&db, &id, revision);
+    configure(&db, ORIGIN);
+    let current = load(&db, PLATFORM.into()).expect("original project");
+    assert_eq!(current.conflicts[0].id, id);
+    let resolved = resolve(&db, id, CloudChoice::Remote, current.revision).expect("same guest");
+    assert!(resolved.conflicts.is_empty());
+}
+
+#[test]
+fn unbound_progress_never_becomes_a_decision_for_the_current_guest() {
+    let (_dir, db, _) = library();
+    configure(&db, ORIGIN);
+    let (id, revision) = pending_conflict(&db);
+    let conn = Connection::open(&db).expect("open");
+    for binding in [None, Some(vec![0_u8; 32])] {
+        conn.execute("UPDATE cloud_changes SET scope=?1", [binding])
+            .expect("unbound selection");
+        assert_conflict_held(&db, &id, revision);
+    }
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn conflict_resolution_rechecks_the_signed_subject_even_after_review() {
+    use crate::data::credentials;
+    let (_dir, db, _) = library();
+    configure(&db, ORIGIN);
+    let sign_in = |user: &str| {
+        let session = json!({"accessToken":"test-token","userId":user,"projectUrl":ORIGIN});
+        credentials::replace(&db, credentials::KEYS[1], Some(session.to_string())).expect("vault");
+    };
+    sign_in("a");
+    let (id, revision) = pending_conflict(&db);
+    sign_in("b");
+    assert_conflict_held(&db, &id, revision);
+    credentials::replace(&db, credentials::KEYS[1], None).expect("sign out");
+    assert_conflict_held(&db, &id, revision);
+    sign_in("a");
+    configure(&db, "https://other.supabase.co");
+    assert_conflict_held(&db, &id, revision);
+    configure(&db, ORIGIN);
+    let current = load(&db, PLATFORM.into()).expect("original account");
+    assert_eq!(current.conflicts[0].id, id);
+    let resolved = resolve(&db, id.clone(), CloudChoice::Local, current.revision).expect("local");
+    assert_eq!(resolved.queue[0].id, id);
 }
 
 #[test]

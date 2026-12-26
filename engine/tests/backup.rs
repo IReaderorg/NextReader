@@ -805,6 +805,74 @@ fn translation_backup_matches_linked_chapters_by_url_and_original_text() {
 }
 
 #[test]
+fn translation_backup_protects_evicted_duplicates_until_originals_match() {
+    let (_tmp, db, path, target) = fixture();
+    let mut book = linked_book();
+    let url = book.chapters[1].url.clone();
+    let source = api::link_source_book(db.clone(), book.clone())
+        .expect("source")
+        .id;
+    api::store_download(db.clone(), source, url.clone(), "Low tide".into()).expect("download");
+    translate(&db, source, 1, "Incoming", 200);
+    api::evict_download(db.clone(), source, url.clone()).expect("evict source");
+    std::fs::write(&path, export(&db).expect("export")).expect("archive");
+
+    book.chapters.reverse();
+    let local = api::link_source_book(target.clone(), book)
+        .expect("destination")
+        .id;
+    for (original, expected) in [("Edited tide", "Local"), ("Low tide", "Incoming")] {
+        api::store_download(target.clone(), local, url.clone(), original.into()).expect("download");
+        translate(&target, local, 0, "Local", 100);
+        api::evict_download(target.clone(), local, url.clone()).expect("evict local");
+        restore(&target, &path, true).expect("restore duplicate");
+        assert_eq!(translated_text(&target, local, 0).as_deref(), Some(expected));
+        assert!(translated_text(&target, local, 1).is_none());
+    }
+}
+
+#[test]
+fn translation_backup_only_fills_empty_slots_for_unproven_evicted_sources() {
+    let (_tmp, db, path, target) = fixture();
+    let book = linked_book();
+    let source = api::link_source_book(db.clone(), book.clone())
+        .expect("source")
+        .id;
+    let local = api::link_source_book(target.clone(), book)
+        .expect("destination")
+        .id;
+    for (index, hash) in [(0, ""), (1, "opaque")] {
+        let incoming = TranslationRecord {
+            book_id: source,
+            chapter_index: index,
+            title: "Chapter".into(),
+            source_lang: "en".into(),
+            target_lang: "fr".into(),
+            source_hash: hash.into(),
+            text: "Local".into(),
+            updated_at_ms: 100,
+        };
+        api::translation_save(db.clone(), incoming, None).expect("save legacy translation");
+    }
+    std::fs::write(&path, export(&db).expect("export")).expect("archive");
+    restore(&target, &path, true).expect("fill empty slots");
+    for index in 0..2 {
+        assert_eq!(translated_text(&target, local, index).as_deref(), Some("Local"));
+        let mut newer = api::translation_get(db.clone(), source, index, false)
+            .expect("source translation")
+            .expect("saved record");
+        newer.text = "Incoming".into();
+        newer.updated_at_ms = 200;
+        api::translation_save(db.clone(), newer, None).expect("newer translation");
+    }
+    std::fs::write(&path, export(&db).expect("newer export")).expect("replace archive");
+    restore(&target, &path, true).expect("preserve local translations");
+    for index in 0..2 {
+        assert_eq!(translated_text(&target, local, index).as_deref(), Some("Local"));
+    }
+}
+
+#[test]
 fn translation_backup_rejects_invalid_frames_before_opening_destination() {
     let (_tmp, db, path, target) = fixture();
     let id = seed(&db, "High tide.");

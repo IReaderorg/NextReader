@@ -102,6 +102,35 @@ pub(super) fn queued_scope(conn: &Connection) -> Result<[u8; 32], String> {
     Ok(scope(&configured, &guest_id(&configured, &device)))
 }
 
+// Unlike an offline capture, a remote decision needs a verifiable current
+// destination. A queued subject alone may belong to a previous project.
+pub(super) fn conflict_scope(conn: &Connection) -> Result<[u8; 32], String> {
+    let device = device_identity(conn)?;
+    let project = crate::data::sync_config::reading_origin(conn)
+        .map_err(|_| ACCOUNT)?
+        .ok_or(ACCOUNT)?;
+    if credential_stamp(conn)?.is_none() {
+        return Ok(scope(&project, &guest_id(&project, &device)));
+    }
+    let signed = session(conn)?;
+    let auth: Option<String> = conn
+        .query_row(
+            "SELECT url FROM sync_projects WHERE role IN ('auth','single')
+             ORDER BY role='auth' DESC LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(db_error)?;
+    if auth.as_ref() != Some(&project)
+        || origin(&signed.project_url).map_err(|_| ACCOUNT)? != project
+        || (signed.expires_at_ms > 0 && signed.expires_at_ms <= now()?)
+    {
+        return Err(ACCOUNT.into());
+    }
+    Ok(scope(&project, &signed.user_id))
+}
+
 pub(super) struct Account {
     pub project: String,
     pub user: String,

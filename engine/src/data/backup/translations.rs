@@ -114,10 +114,27 @@ pub(super) fn remap(
         return Ok(false);
     };
     let matches = conn
-        .prepare_cached("SELECT body, available FROM chapters WHERE book_id=? AND ordinal=?")?
+        .prepare_cached(
+            "SELECT c.body, c.available, t.book_id, t.source_hash
+             FROM chapters c LEFT JOIN saved_translations t
+               ON t.book_id=c.book_id AND t.ordinal=c.ordinal
+             WHERE c.book_id=? AND c.ordinal=?",
+        )?
         .query_row(params![id, ordinal], |row| {
             if !row.get::<_, bool>(1)? {
-                return Ok(chapter.link_url.is_some() || chapter.source.is_some());
+                if chapter.link_url.is_none() && chapter.source.is_none() {
+                    return Ok(false);
+                }
+                // A link identifies the chapter, not the revision translated.
+                // It can fill an empty slot, but replacing a local translation
+                // requires a recognizable fingerprint for the same original.
+                if row.get::<_, Option<i64>>(2)?.is_none() {
+                    return Ok(true);
+                }
+                let local = row.get_ref(3)?.as_str()?;
+                return Ok(entry.known_hash()
+                    && entry.source_hash.eq_ignore_ascii_case(local)
+                    && (!chapter.available || entry.matches(&chapter.body)));
             }
             let body = row.get_ref(0)?.as_str()?;
             Ok(if entry.known_hash() {

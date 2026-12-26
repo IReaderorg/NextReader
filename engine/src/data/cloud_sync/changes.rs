@@ -1,8 +1,8 @@
 //! User-selected progress is captured once. Later edits, deletions or source
 //! migrations must not let an older response overwrite a newer local position.
 use super::{
-    INVALID, LIMIT, MAX_CHANGES, MAX_DATA, MAX_TIME, REMOTE, STALE, STORAGE, db_error, valid_id,
-    valid_text,
+    ACCOUNT, INVALID, LIMIT, MAX_CHANGES, MAX_DATA, MAX_TIME, REMOTE, STALE, STORAGE, account,
+    db_error, valid_id, valid_text,
 };
 use crate::domain::cloud_sync::{
     CloudChoice, CloudConflict, CloudEntity, CloudFailure, CloudMutation,
@@ -117,13 +117,21 @@ pub(super) fn chapter_key(conn: &Connection, book: u32, index: u32) -> Result<St
     Ok(format!("nr1-{index}-{}", super::hex_digest(&key)))
 }
 
-pub(super) fn position(conn: &Connection, book: u32) -> Result<(String, Version), String> {
+fn position(conn: &Connection, book: u32) -> Result<(String, Version), String> {
+    position_with(conn, book, chapter_key)
+}
+
+pub(super) fn position_with(
+    conn: &Connection,
+    book: u32,
+    identify: fn(&Connection, u32, u32) -> Result<String, String>,
+) -> Result<(String, Version), String> {
     let (key,chapter,progress,stamp)=conn.prepare_cached(
         "SELECT lower(hex(digest)),chapter,progress,CAST(round(last_read*1000) AS INTEGER) FROM books WHERE id=?1"
     ).map_err(db_error)?.query_row([book],|r|Ok((r.get::<_,String>(0)?,r.get::<_,u32>(1)?,r.get(2)?,r.get(3)?)))
         .optional().map_err(db_error)?.ok_or(STALE)?;
     let version = Version {
-        summary: chapter_key(conn, book, chapter)?,
+        summary: identify(conn, book, chapter)?,
         stamp,
         chapter: Some(chapter),
         progress: Some(progress),
@@ -208,11 +216,20 @@ pub(super) fn presentation(
 ) -> Result<(Vec<CloudMutation>, Vec<CloudConflict>), String> {
     let mut queue = Vec::new();
     let mut conflicts = Vec::new();
+    let mut subject = None;
     for change in rows(conn)? {
         let local = change.local;
         if !change.keep_local
             && let Some(remote) = change.remote
         {
+            // A different account must not see the previous remote position.
+            // Leave it pending so the original subject can still resolve it.
+            if change.book_id.is_some() {
+                let current = subject.get_or_insert_with(|| account::conflict_scope(conn).ok());
+                if current.is_none() || *current != change.scope {
+                    continue;
+                }
+            }
             conflicts.push(CloudConflict {
                 id: change.id,
                 kind: change.kind,
@@ -321,6 +338,9 @@ pub(super) fn resolve(conn: &Connection, id: &str, choice: CloudChoice) -> Resul
         .find(|r| r.id == id && !r.pending())
         .ok_or(STALE)?;
     let remote = change.remote.as_ref().ok_or(STALE)?;
+    if change.book_id.is_some() && change.scope != Some(account::conflict_scope(conn)?) {
+        return Err(ACCOUNT.into());
+    }
     match choice {
         CloudChoice::Local => {
             if let Some(book) = change.book_id {

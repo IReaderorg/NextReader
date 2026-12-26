@@ -5,11 +5,12 @@ use crate::data::wasm_sources::jobs::{self, Job};
 use crate::domain::peer_sync::{PeerOffer, PeerPosition, PeerPreview, PeerReceiveProgress};
 use nextreader_source_host::runtime::sha256_hex;
 use rusqlite::{
-    Connection,
+    Connection, OptionalExtension,
     TransactionBehavior::{Deferred, Immediate},
     params,
 };
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
@@ -82,12 +83,50 @@ struct Entry {
     time: i64,
 }
 
+type ChapterKey = fn(&Connection, u32, u32) -> Result<String>;
+
+fn chapter_keys(conn: &Connection) -> Result<ChapterKey> {
+    if crate::data::restore::table_exists(conn, "legacy_books").map_err(|_| STORAGE)? {
+        Ok(imported_chapter_key)
+    } else {
+        Ok(changes::chapter_key)
+    }
+}
+
+// A legacy digest identifies the source and book, not its chapter order.
+// Never authorize a position by heading alone, even for an older peer.
+fn imported_chapter_key(conn: &Connection, book: u32, index: u32) -> Result<String> {
+    let legacy = conn
+        .prepare_cached(
+            "SELECT CASE WHEN live.book_id IS NULL AND c.available THEN old.chapter_key END
+             FROM legacy_books b LEFT JOIN linked_books live USING(book_id)
+             LEFT JOIN legacy_chapters old ON old.book_id=b.book_id AND old.ordinal=?2
+             LEFT JOIN chapters c ON c.book_id=old.book_id AND c.ordinal=old.ordinal
+             WHERE b.book_id=?1 AND NOT EXISTS(
+                SELECT 1 FROM linked_chapters WHERE book_id=?1 AND ordinal=?2)",
+        )
+        .map_err(|_| STORAGE)?
+        .query_row([book, index], |r| r.get::<_, Option<String>>(0))
+        .optional()
+        .map_err(|_| STORAGE)?;
+    let Some(key) = legacy else {
+        return changes::chapter_key(conn, book, index);
+    };
+    let key = key.filter(|s| !s.is_empty()).ok_or("cloud.unavailable")?;
+    let digest = Sha256::new()
+        .chain_update(b"nextreader/peer/legacy-chapter/v1\0")
+        .chain_update(key)
+        .finalize();
+    Ok(format!("nr1-{index}-{}", super::hex_digest(&digest)))
+}
+
 pub fn start(db: &str, approved: bool) -> Result<PeerOffer> {
     if !approved {
         return Err(DENIED.into());
     }
     transaction(db, Deferred, |conn| {
         let (port, _) = settings(conn)?;
+        let identify = chapter_keys(conn)?;
         let mut select = conn
             .prepare(
                 "SELECT b.id FROM books b JOIN chapters c ON c.book_id=b.id AND c.ordinal=b.chapter
@@ -99,7 +138,11 @@ pub fn start(db: &str, approved: bool) -> Result<PeerOffer> {
             .map_err(|_| STORAGE)?;
         let mut entries = Vec::new();
         for row in ids {
-            let (key, local) = changes::position(conn, row.map_err(|_| STORAGE)?)?;
+            let book = row.map_err(|_| STORAGE)?;
+            let (key, local) = match changes::position_with(conn, book, identify) {
+                Err(error) if error == "cloud.unavailable" => continue,
+                result => result?,
+            };
             entries.push(Entry {
                 key,
                 chapter_key: local.summary,
@@ -229,6 +272,7 @@ fn match_positions(
     if settings(conn)? != review.config {
         return Err(STALE.into());
     }
+    let identify = chapter_keys(conn)?;
     let mut statement = conn
         .prepare(
             "SELECT b.id, lower(hex(b.digest)), b.title FROM books b
@@ -248,12 +292,12 @@ fn match_positions(
             continue;
         };
         let book: u32 = row.get(0).map_err(|_| STORAGE)?;
-        let Ok((key, local)) = changes::position(conn, book) else {
+        let Ok((key, local)) = changes::position_with(conn, book, identify) else {
             continue;
         };
         if key != remote.key
             || (local.summary == remote.chapter_key && local.progress == Some(remote.progress))
-            || changes::chapter_key(conn, book, remote.chapter).as_ref() != Ok(&remote.chapter_key)
+            || identify(conn, book, remote.chapter).as_ref() != Ok(&remote.chapter_key)
         {
             continue;
         }
@@ -428,13 +472,15 @@ pub fn finish(db: &str, id: &str, selected: Vec<String>) -> Result<()> {
         if Instant::now() > review.until || settings(conn)? != review.config {
             return Err(STALE.into());
         }
+        let identify = chapter_keys(conn)?;
         for item in selected {
             let change = review.changes.get(&item).ok_or(INVALID)?;
             let remote = &change.incoming;
-            let (key, local) = changes::position(conn, change.book).map_err(|_| STALE)?;
+            let (key, local) =
+                changes::position_with(conn, change.book, identify).map_err(|_| STALE)?;
             if key != remote.key
                 || local != change.local
-                || changes::chapter_key(conn, change.book, remote.chapter).map_err(|_| STALE)?
+                || identify(conn, change.book, remote.chapter).map_err(|_| STALE)?
                     != remote.chapter_key
             {
                 return Err(STALE.into());
@@ -457,4 +503,81 @@ pub fn finish(db: &str, id: &str, selected: Vec<String>) -> Result<()> {
         }
         Ok(())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::data::restore::{LEGACY_SCHEMA, legacy_digest};
+
+    #[test]
+    fn peer_review_requires_the_same_imported_chapter_through_apply() {
+        let (_dir, db, book) = super::super::tests::library();
+        let conn = Connection::open(&db).expect("fixture");
+        conn.execute_batch(LEGACY_SCHEMA).expect("legacy schema");
+        conn.execute_batch(
+            "UPDATE sync_configuration SET wifi_sync_enabled=1;
+             INSERT INTO legacy_books VALUES(7,'/book',(SELECT id FROM books),
+                 'Story','Author','','','',0,0,NULL);
+             INSERT INTO legacy_chapters SELECT id,0,'/one',0,NULL,0,0,0 FROM books;",
+        )
+        .expect("legacy keys");
+        conn.execute(
+            "UPDATE books SET digest=?1",
+            [&legacy_digest(7, "/book")[..]],
+        )
+        .expect("book identity");
+        let identify = chapter_keys(&conn).expect("chapter keys");
+        let position = || changes::position_with(&conn, book, identify).expect("position");
+        let (key, local) = position();
+        assert!(identify(&conn, book, 1).is_err());
+        let request = Incoming {
+            db: db.clone(),
+            operation: None,
+            receiver: transport::Receiver::default(),
+        };
+        let preview = |chapter_key: &str| {
+            let entry = Entry {
+                key: key.clone(),
+                chapter_key: chapter_key.to_owned(),
+                chapter: 0,
+                progress: 0.75,
+                time: 60_000,
+            };
+            let mut review = Review {
+                db: db.clone(),
+                id: "local-review".into(),
+                operation: None,
+                config: settings(&conn).expect("enabled"),
+                until: Instant::now() + Duration::from_secs(60),
+                changes: HashMap::new(),
+            };
+            let incoming = HashMap::from([(key.clone(), entry)]);
+            let rows = match_positions(&conn, incoming, &mut review, &request).expect("match");
+            (rows, review)
+        };
+        let change_key = |value: &str| {
+            conn.execute("UPDATE legacy_chapters SET chapter_key=?1", [value])
+                .expect("change chapter identity");
+        };
+        let title_only = changes::chapter_key(&conn, book, 0).expect("old offer");
+        assert!(preview(&title_only).0.is_empty());
+        change_key("/different");
+        assert!(preview(&local.summary).0.is_empty());
+        change_key("/one");
+        let (rows, review) = preview(&local.summary);
+        assert_eq!(rows.len(), 1);
+        change_key("/different");
+        INBOX.lock().expect("inbox").review = Some(review);
+        assert_eq!(
+            finish(&db, "local-review", vec![rows[0].id.clone()]).expect_err("stale key"),
+            STALE
+        );
+        change_key("/one");
+        assert_eq!(position().1.progress, Some(0.25));
+        let (rows, review) = preview(&local.summary);
+        INBOX.lock().expect("inbox").review = Some(review);
+        finish(&db, "local-review", vec![rows[0].id.clone()]).expect("matched apply");
+        assert_eq!(position().1.progress, Some(0.75));
+    }
 }
