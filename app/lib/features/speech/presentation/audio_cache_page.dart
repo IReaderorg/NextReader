@@ -508,12 +508,7 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     };
     final download = action == _CacheAction.download;
     final batch = action == _CacheAction.upcoming;
-    final selection = <int>[
-      if (batch)
-        for (final entry in _upcoming.entries)
-          if (_selected.contains(entry.key) && entry.value.coverage?.complete == false)
-            entry.key,
-    ];
+    final selection = batch ? _selectedUpcoming.toList() : const <int>[];
     if (batch && (!_canBrowse || selection.isEmpty)) return;
     final remove = action == _CacheAction.remove;
     final clear = action == _CacheAction.clear;
@@ -527,7 +522,9 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     final needsApproval = !filtering && action != _CacheAction.refresh;
     if (needsApproval &&
         (!await _confirm(action, reviewed, selection) || !_current(generation) || !_editable ||
-            (batch && !_canBrowse) || (download && !_canDownload))) {
+            (batch && (!_canBrowse ||
+                selection.any((i) => !_selectable(i, _upcoming[i])))) ||
+            (download && !_canDownload))) {
       return;
     }
     if (clear && (!_canClear || days != _minimumDays ||
@@ -699,7 +696,7 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     if (!_current(generation)) return;
     setState(() {
       if (rows != null) {
-        _selected.removeWhere((i) => rows[i]?.coverage?.complete != false ||
+        _selected.removeWhere((i) => !_selectable(i, rows[i]) ||
             rows[i]?.title != _upcoming[i]?.title || issue == SpeechIssue.stale);
         _upcoming = rows;
       }
@@ -722,7 +719,63 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
   String _chapterLabel(AppStrings s, int index, String title) =>
       s.readerOptionValue(s.formatNumber(index + 1), title);
 
-  Widget _choice(AppStrings s, int index, _Preview row) {
+  bool _selectable(int index, _Preview? row) {
+    final chapters = widget.book?.chapters;
+    return row != null && row.issue == null && row.coverage?.complete == false &&
+        chapters != null && index >= 0 && index < chapters.length &&
+        chapters[index].available && chapters[index].title == row.title;
+  }
+
+  bool _canSelect(int generation) =>
+      _current(generation) && _expanded && !_busy && _review == null && _canBrowse;
+
+  Iterable<int> get _selectedUpcoming => _upcoming.keys.where(
+    (i) => _selected.contains(i) && _selectable(i, _upcoming[i]),
+  );
+
+  void _select(int generation, Set<int> indices) {
+    if (!_canSelect(generation) ||
+        indices.any((i) => !_selectable(i, _upcoming[i]))) return;
+    setState(() {
+      _retryUpcoming = false;
+      _selected
+        ..clear()
+        ..addAll(indices);
+    });
+  }
+
+  List<Widget> _selectionActions(AppStrings s, int generation) {
+    final all = {
+      for (final entry in _upcoming.entries)
+        if (_selectable(entry.key, entry.value)) entry.key,
+    };
+    if (all.length < 2) return const [];
+    final partial = {
+      for (final i in all)
+        if (_upcoming[i]!.coverage!.available > 0) i,
+    };
+    Widget action(String label, Set<int> indices) {
+      final same = indices.length == _selected.length && _selected.containsAll(indices);
+      return TextButton(
+        onPressed: _busy || same ? null : () => _select(generation, indices),
+        child: Text(label),
+      );
+    }
+
+    return [
+      Wrap(
+        spacing: Space.xs,
+        children: [
+          action(s.selectAll, all),
+          if (partial.isNotEmpty && partial.length < all.length)
+            action(s.listeningSelectPartialAudio, partial),
+          action(s.deselectAll, const <int>{}),
+        ],
+      ),
+    ];
+  }
+
+  Widget _choice(AppStrings s, int generation, int index, _Preview row) {
     final coverage = row.coverage;
     final label = _chapterLabel(s, index, row.title);
     final status = row.issue?.message(s) ?? (coverage != null
@@ -730,13 +783,14 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
         : widget.chapter!.translated
         ? s.speechTranslationUnavailable
         : s.speechMissingChapter);
-    if (coverage == null || coverage.complete) {
+    if (!_selectable(index, row)) {
+      final ready = coverage?.complete == true;
       return ListTile(
         contentPadding: EdgeInsets.zero,
-        leading: Icon(coverage == null ? Icons.block : Icons.offline_pin_outlined,
-            semanticLabel: coverage == null ? null : s.listeningCacheReady),
+        leading: Icon(ready ? Icons.offline_pin_outlined : Icons.block,
+            semanticLabel: ready ? s.listeningCacheReady : null),
         title: Text(label),
-        subtitle: Text(status),
+        subtitle: Text(coverage != null && !ready ? s.listeningChapterChanged : status),
       );
     }
     return CheckboxListTile.adaptive(
@@ -745,32 +799,28 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
       title: Text(label),
       subtitle: Text(status),
       value: _selected.contains(index),
-      onChanged: _busy ? null : (checked) => setState(() {
-        _retryUpcoming = false;
-        if (checked == true) {
-          _selected.add(index);
-        } else {
-          _selected.remove(index);
-        }
-      }),
+      onChanged: _busy ? null : (checked) => _select(
+        generation,
+        checked == true ? {..._selected, index} : _selected.difference({index}),
+      ),
     );
   }
 
   Iterable<ChapterAudioCoverage> get _checked =>
       _upcoming.values.map((row) => row.coverage).whereType<ChapterAudioCoverage>();
 
-  bool get _resumeSelected => _retryUpcoming || _selected.any(
+  bool get _resumeSelected => _retryUpcoming || _selectedUpcoming.any(
     (index) => (_upcoming[index]?.coverage?.available ?? 0) > 0,
   );
 
-  List<Widget> _choices(AppStrings s) => [
+  List<Widget> _choices(AppStrings s, int generation) => [
     const Divider(height: Space.xl),
     if (!_expanded)
       OutlinedButton.icon(
         icon: const Icon(Icons.playlist_add),
         label: Text(s.listeningUpcoming),
         onPressed: _busy ? null : () {
-          if (!_canBrowse || !_current(_generation)) return;
+          if (!_canBrowse || !_current(generation)) return;
           setState(() => _expanded = true);
           unawaited(_run());
         },
@@ -786,24 +836,27 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
           )),
         ),
       if ((!_busy || _filtering) && _upcoming.isEmpty) Text(s.noChapters),
+      if (!_downloading) ..._selectionActions(s, generation),
       for (final entry in _upcoming.entries)
-        _choice(s, entry.key, entry.value),
+        _choice(s, generation, entry.key, entry.value),
       if (_activeChapter case final index?) ...[
         Semantics(
           liveRegion: true,
           child: Text(_chapterLabel(s, index, _upcoming[index]!.title)),
         ),
         _transfer(s),
-      ] else if (_checked.any((coverage) => !coverage.complete)) ...[
-        Text(s.listeningCacheSelected(_selected.length)),
+      ] else if (_upcoming.entries.any((e) => _selectable(e.key, e.value))) ...[
+        Semantics(liveRegion: true, child: Text(s.listeningCacheSelected(_selectedUpcoming.length))),
         FilledButton.icon(
           icon: const Icon(Icons.download_rounded),
           label: Text(_resumeSelected
               ? s.listeningReviewRetry
               : s.listeningReviewUpcoming),
-          onPressed: _busy || _selected.isEmpty
+          onPressed: _busy || _selectedUpcoming.isEmpty
               ? null
-              : () => _run(_CacheAction.upcoming),
+              : () {
+                  if (_canSelect(generation)) unawaited(_run(_CacheAction.upcoming));
+                },
         ),
       ],
     ],
@@ -1031,7 +1084,7 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
                           _transfer(s),
                         if (_canBrowse && (coverage != null || _expanded ||
                             issue == SpeechIssue.tooLarge))
-                          ..._choices(s),
+                          ..._choices(s, _generation),
                         if (_busy && !_downloading && !_filtering) ...[
                           const SizedBox(height: Space.md),
                           LinearProgressIndicator(semanticsLabel: s.loading),

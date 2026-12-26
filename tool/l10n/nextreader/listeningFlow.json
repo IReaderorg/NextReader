@@ -641,6 +641,12 @@
     "fa": "گزینه‌های سطر متن",
     "ar": "إجراءات سطر النص المكتوب"
   },
+  "listeningFlow.selectPartialAudio": {
+    "en": "Select only partly downloaded chapters",
+    "es": "Seleccionar solo los capítulos descargados parcialmente",
+    "fa": "فقط فصل‌هایی را انتخاب کنید که بخشی از آن‌ها دانلود شده است",
+    "ar": "تحديد الفصول المنزّلة جزئيًا فقط"
+  },
   "listeningFlow.returnToSpeech": {
     "en": "Return to spoken text",
     "es": "Volver al texto en lectura",

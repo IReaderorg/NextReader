@@ -2492,6 +2492,7 @@
   "listeningFlow.copyTranslation": "Copy translation",
   "listeningFlow.copyBoth": "Copy both",
   "listeningFlow.lineActions": "Transcript line actions",
+  "listeningFlow.selectPartialAudio": "Select only partly downloaded chapters",
   "listeningFlow.returnToSpeech": "Return to spoken text",
   "localIssues.title": "Local issue counts",
   "localIssues.hint": "Count app errors and memory warnings in this profile. Some crashes go undetected. Exits caused by the operating system are excluded.",

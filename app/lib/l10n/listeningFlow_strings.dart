@@ -365,6 +365,10 @@ extension ListeningFlowStrings on AppStrings {
       _text('listeningFlow.copyBoth', 'Copy both');
   String get listeningLineActions =>
       _text('listeningFlow.lineActions', 'Transcript line actions');
+  String get listeningSelectPartialAudio => _text(
+    'listeningFlow.selectPartialAudio',
+    'Select only partly downloaded chapters',
+  );
   String get listeningFlowReturnToSpeech =>
       _text('listeningFlow.returnToSpeech', 'Return to spoken text');
 }
