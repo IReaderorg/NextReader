@@ -1,6 +1,21 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCarePackNotListed => _text(
+    'libraryCare.libraryCarePackNotListed',
+    'No installed pack listed for this code',
+  );
+
+  String get libraryCarePackSource => _text(
+    'libraryCare.libraryCarePackSource',
+    'Use as source',
+  );
+
+  String get libraryCarePackTarget => _text(
+    'libraryCare.libraryCarePackTarget',
+    'Use as target',
+  );
+
   String get libraryCareReviewRetry => _text(
     'libraryCare.libraryCareReviewRetry',
     'Review and retry sync',

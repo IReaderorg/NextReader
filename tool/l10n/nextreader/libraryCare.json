@@ -1,4 +1,22 @@
 {
+  "libraryCare.libraryCarePackNotListed": {
+    "en": "No installed pack listed for this code",
+    "es": "No figura ningún paquete instalado para este código",
+    "fa": "برای این کد بسته‌ای در فهرست نصب‌شده‌ها نیست",
+    "ar": "لا توجد حزمة مثبّتة مدرجة لهذا الرمز"
+  },
+  "libraryCare.libraryCarePackSource": {
+    "en": "Use as source",
+    "es": "Usar como origen",
+    "fa": "انتخاب به‌عنوان زبان مبدأ",
+    "ar": "استخدام كلغة المصدر"
+  },
+  "libraryCare.libraryCarePackTarget": {
+    "en": "Use as target",
+    "es": "Usar como destino",
+    "fa": "انتخاب به‌عنوان زبان مقصد",
+    "ar": "استخدام كلغة الهدف"
+  },
   "libraryCare.libraryCareReviewRetry": {
     "en": "Review and retry sync",
     "es": "Revisar y reintentar la sincronización",

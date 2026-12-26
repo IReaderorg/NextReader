@@ -24,6 +24,7 @@ class _DeviceModelsState extends State<_DeviceModels>
   bool _downloading = false;
   bool _confirming = false;
   Future<List<String>?>? _installed;
+  bool _expanded = false;
   bool _removing = false;
   int _revision = 0;
   late (String, String) _languages;
@@ -75,16 +76,22 @@ class _DeviceModelsState extends State<_DeviceModels>
   }
 
   void _changed() {
-    if (_pair != _languages) setState(_reset);
+    if (_pair == _languages) return;
+    // The local inventory is independent of the draft pair. Keep the list
+    // open while choosing both fields, unless a pack was being changed.
+    setState(() => _reset(keepInventory: !_downloading && !_removing));
   }
 
   (bool, String, String) get _key =>
       widget.nano ? (true, '', '') : (false, _languages.$1, _languages.$2);
 
-  void _reset() {
+  void _reset({bool keepInventory = false}) {
     _languages = _pair;
     _state = null;
-    _installed = null;
+    if (!keepInventory) {
+      _installed = null;
+      _expanded = false;
+    }
     _removing = false;
     final request = ++_revision;
     final active = _downloads[_key];
@@ -101,7 +108,9 @@ class _DeviceModelsState extends State<_DeviceModels>
     }
     if (!mounted || request != _revision) return;
     setState(() {
-      if (_downloading && _installed != null) {
+      if (!widget.nano && DeviceTranslation.supported &&
+          (_expanded || result == DeviceModelState.ready ||
+              result == DeviceModelState.missing)) {
         _installed = DeviceTranslation.installedLanguages();
       }
       _pending = false;
@@ -111,7 +120,7 @@ class _DeviceModelsState extends State<_DeviceModels>
   }
 
   Future<void> _check({bool download = false}) async {
-    if (_pending || _confirming || _removing ||
+    if (!DeviceTranslation.supported || _pending || _confirming || _removing ||
         ModalRoute.isCurrentOf(context) != true) return;
     if (download && _state != DeviceModelState.missing) return;
     if (_downloads.containsKey(_key)) {
@@ -123,7 +132,7 @@ class _DeviceModelsState extends State<_DeviceModels>
     final s = context.l10n;
     final action = widget.nano ? s.deviceNanoDownload : s.deviceDownload;
     if (download) {
-      _confirming = true;
+      setState(() => _confirming = true);
       try {
         final approved = await confirmReaderAction(
           context,
@@ -132,9 +141,10 @@ class _DeviceModelsState extends State<_DeviceModels>
           action: action,
         );
         if (!approved || !mounted || request != _revision ||
+            pair != _pair || !DeviceTranslation.supported ||
             ModalRoute.isCurrentOf(context) != true) return;
       } finally {
-        _confirming = false;
+        if (mounted) setState(() => _confirming = false);
       }
     }
     final key = _key;
@@ -142,6 +152,8 @@ class _DeviceModelsState extends State<_DeviceModels>
     setState(() {
       _pending = true;
       _downloading = download || active != null;
+      // Even a failed download can change one of the two installed packs.
+      if (_downloading) _installed = null;
     });
     final task = active ?? DeviceTranslation.models(
       pair.$1,
@@ -158,6 +170,7 @@ class _DeviceModelsState extends State<_DeviceModels>
   }
 
   String _packName(AppStrings s, String code) {
+    if (code == 'auto') return s.autoDetect;
     if (code == 'zh') return s.communityPair(s.readerTranslationChinese, code);
     return AppStrings.localeFor(code) == null
         ? code
@@ -165,6 +178,9 @@ class _DeviceModelsState extends State<_DeviceModels>
   }
 
   String? _role(AppStrings s, String code) {
+    if (code == _languages.$1 && code == _languages.$2) {
+      return s.communityPair(s.readerTranslationOrigin, s.readerTranslationTarget);
+    }
     if (code == _languages.$1) return s.readerTranslationOrigin;
     if (code == _languages.$2) return s.readerTranslationTarget;
     return null;
@@ -217,37 +233,142 @@ class _DeviceModelsState extends State<_DeviceModels>
           _removing = false;
           if (refresh) {
             _state = null;
-            _installed = DeviceTranslation.installedLanguages();
+            _installed = null;
           }
         });
-        if (refresh && current()) await _check();
+        if (refresh && current()) {
+          await _check();
+        } else if (refresh && _expanded) {
+          setState(() => _expanded = false);
+        }
       }
     }
   }
 
-  Widget _packs(BuildContext context, Future<List<String>?> inventory) {
+  void _usePack(
+    Future<List<String>?> inventory,
+    String code,
+    TextEditingController field,
+  ) {
+    if (!_expanded || _pending || _removing || _confirming ||
+        widget.nano || !DeviceTranslation.supported ||
+        !identical(inventory, _installed) ||
+        _pair != _languages || _role(context.l10n, code) != null ||
+        ModalRoute.isCurrentOf(context) != true) return;
+    FocusScope.of(context).unfocus();
+    field.value = TextEditingValue(
+      text: code,
+      selection: TextSelection.collapsed(offset: code.length),
+    );
+  }
+
+  Widget _languageRow(
+    AppStrings s,
+    Future<List<String>?> inventory,
+    String code,
+    bool enabled,
+  ) {
+    final name = _packName(s, code);
+    final role = _role(s, code);
+    return ListTile(
+      key: ValueKey(code),
+      contentPadding: EdgeInsets.zero,
+      title: Text(code == 'en' ? s.communityPair(name, s.fontBuiltIn) : name),
+      selected: role != null,
+      subtitle: role != null
+          ? Text(role)
+          : Wrap(
+              spacing: Space.xs,
+              children: [
+                for (final (label, field) in [
+                  (s.libraryCarePackSource, widget.source),
+                  (s.libraryCarePackTarget, widget.target),
+                ])
+                  TextButton(
+                    onPressed: enabled ? () => _usePack(inventory, code, field) : null,
+                    child: Text(label),
+                  ),
+              ],
+            ),
+      trailing: code == 'en'
+          ? null
+          : IconButton(
+              tooltip: s.mlKitRemove(name),
+              icon: const Icon(Icons.delete_outline_rounded),
+              onPressed: enabled ? () => _remove(code) : null,
+            ),
+    );
+  }
+
+  Widget _packStatus(AppStrings s, String role, String code, List<String> codes) {
+    final status = code == 'en'
+        ? s.fontBuiltIn
+        : codes.contains(code)
+        ? s.sourceHubInstalled
+        : s.libraryCarePackNotListed;
+    return Padding(
+      padding: const EdgeInsets.only(top: Space.xs),
+      child: Text(s.communityPair(s.communityPair(role, _packName(s, code)), status)),
+    );
+  }
+
+  bool get _checkedPair => _state == DeviceModelState.ready ||
+      _state == DeviceModelState.missing;
+
+  Widget _packs(BuildContext context) {
     final s = context.l10n;
-    final enabled = !_pending && !_removing;
+    final enabled = !_pending && !_removing && !_confirming;
+    final inventory = _installed;
+    final header = ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(s.mlKitInstalled),
+      trailing: Icon(_expanded ? Icons.expand_less : Icons.expand_more),
+      onTap: !enabled
+          ? null
+          : () => setState(() {
+              _expanded = !_expanded;
+              if (_expanded) {
+                _installed ??= DeviceTranslation.installedLanguages();
+              }
+            }),
+    );
+    if (inventory == null || (!_expanded && !_checkedPair)) return header;
     return FutureBuilder<List<String>?>(
       future: inventory,
       builder: (context, result) {
         if (result.connectionState != ConnectionState.done) {
-          return LinearProgressIndicator(semanticsLabel: s.mlKitInstalled);
+          return Column(
+            children: [
+              header,
+              LinearProgressIndicator(semanticsLabel: s.mlKitInstalled),
+            ],
+          );
         }
-        final codes = result.data
-            ?.where((code) => code.isNotEmpty && code.toLowerCase() != 'en')
-            .toList(growable: false);
+        final codes = result.data;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(s.mlKitShared, style: Theme.of(context).textTheme.bodySmall),
-            if (_removing) LinearProgressIndicator(semanticsLabel: s.remove),
-            if (codes == null || codes.isEmpty)
+            if (enabled && _checkedPair && codes != null)
               Semantics(
                 liveRegion: true,
-                child: Text(codes == null ? s.mlKitListFailed : s.mlKitEmpty),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _packStatus(s, s.readerTranslationOrigin, _languages.$1, codes),
+                    _packStatus(s, s.readerTranslationTarget, _languages.$2, codes),
+                  ],
+                ),
+              ),
+            header,
+            if (codes == null)
+              Semantics(
+                liveRegion: true,
+                child: Text(s.mlKitListFailed),
               )
-            else
+            else if (_expanded) ...[
+              Text(s.mlKitShared, style: Theme.of(context).textTheme.bodySmall),
+              if (_removing) LinearProgressIndicator(semanticsLabel: s.remove),
+              if (codes.isEmpty) Text(s.mlKitEmpty),
               ConstrainedBox(
                 constraints: BoxConstraints(
                   maxHeight: MediaQuery.sizeOf(context).height * .45,
@@ -255,38 +376,32 @@ class _DeviceModelsState extends State<_DeviceModels>
                 child: ListView.builder(
                   shrinkWrap: true,
                   primary: false,
-                  itemCount: codes.length,
-                  itemBuilder: (context, index) {
-                    final code = codes[index];
-                    final role = _role(s, code);
-                    final name = _packName(s, code);
-                    return ListTile(
-                      key: ValueKey(code),
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(name),
-                      selected: role != null,
-                      subtitle: role == null ? null : Text(role),
-                      trailing: IconButton(
-                        tooltip: s.mlKitRemove(name),
-                        icon: const Icon(Icons.delete_outline_rounded),
-                        onPressed: enabled ? () => _remove(code) : null,
-                      ),
-                    );
-                  },
+                  itemCount: codes.length + 1,
+                  itemBuilder: (context, index) => _languageRow(
+                    s, inventory, index == 0 ? 'en' : codes[index - 1], enabled,
+                  ),
                 ),
               ),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton.icon(
-                onPressed: enabled
-                    ? () => setState(() {
-                        _installed = DeviceTranslation.installedLanguages();
-                      })
-                    : null,
-                icon: const Icon(Icons.refresh_rounded),
-                label: Text(codes == null ? s.retry : s.refresh),
+            ],
+            if (_expanded || codes == null)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  onPressed: !enabled
+                      ? null
+                      : () {
+                          if (_checkedPair) {
+                            _check();
+                          } else {
+                            setState(() {
+                              _installed = DeviceTranslation.installedLanguages();
+                            });
+                          }
+                        },
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: Text(codes == null ? s.retry : s.refresh),
+                ),
               ),
-            ),
           ],
         );
       },
@@ -316,32 +431,18 @@ class _DeviceModelsState extends State<_DeviceModels>
           runSpacing: Space.xs,
           children: [
             OutlinedButton(
-              onPressed: _pending || _removing ? null : () => _check(),
+              onPressed: _pending || _removing || _confirming ? null : () => _check(),
               child: Text(check),
             ),
             if (!_pending && _state == DeviceModelState.missing)
               FilledButton.tonalIcon(
                 icon: const Icon(Icons.download_outlined),
-                onPressed: _removing ? null : () => _check(download: true),
+                onPressed: _removing || _confirming ? null : () => _check(download: true),
                 label: Text(download),
               ),
           ],
         ),
-        if (!widget.nano && DeviceTranslation.supported) ...[
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(s.mlKitInstalled),
-            trailing: Icon(_installed == null ? Icons.expand_more : Icons.expand_less),
-            onTap: _pending || _removing
-                ? null
-                : () => setState(() {
-                    _installed = _installed == null
-                        ? DeviceTranslation.installedLanguages()
-                        : null;
-                  }),
-          ),
-          if (_installed case final inventory?) _packs(context, inventory),
-        ],
+        if (!widget.nano && DeviceTranslation.supported) _packs(context),
       ],
     );
   }
