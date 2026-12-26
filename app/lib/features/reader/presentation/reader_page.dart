@@ -53,6 +53,7 @@ import '../../library/presentation/reviews_sheet.dart';
 import '../../../settings.dart';
 
 part 'bilingual_body.dart';
+part 'chapter_opening.dart';
 part 'reader_preload.dart';
 
 /// Opens only readable chapters and keeps all callers on one navigation path.
@@ -67,17 +68,42 @@ Future<void> openChapter(
   NotebookTarget? focus,
   bool Function()? stillCurrent,
 }) async {
+  if (!context.mounted) return;
+  final route = ModalRoute.of(context);
+  final gate = SecurityScope.maybeOf(context);
+  final session = gate?.coverSession;
+  final adultLocked = gate?.session.adultLocked;
+  final private = settings.incognito;
+  bool owns() => context.mounted && route?.isCurrent != false &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+      gate?.sealed != true && gate?.coverSession == session &&
+      gate?.session.adultLocked == adultLocked && settings.incognito == private &&
+      identical(gate, SecurityScope.maybeOf(context)) &&
+      stillCurrent?.call() != false;
+  if (!owns()) return;
+  // Supplied chapter lists go straight to the existing availability checks.
+  // A newer direct open also supersedes any older read on this same route.
+  if (route != null) _ChapterOpening.cancelOn(route);
+  final opening = chapters == null && route != null
+      ? _ChapterOpening(route, gate, settings, owns)
+      : null;
+  bool current() => opening?.current() ?? owns();
   try {
     ChapterCatalog? catalog;
     if (chapters == null && library is ReviewedChapters) {
-      catalog = await (library as ReviewedChapters).chapterCatalog(
-        book.id,
-        current: () => context.mounted && stillCurrent?.call() != false,
-      );
-      if (!context.mounted || stillCurrent?.call() == false) return;
+      final read = (library as ReviewedChapters).chapterCatalog(book.id, current: current);
+      catalog = await (opening?.waitFor(read) ?? read);
+      if (!context.mounted || !current()) return;
     }
-    final rows = chapters ?? catalog?.rows ?? await library.contents(book.id);
-    if (!context.mounted || stillCurrent?.call() == false) return;
+    final supplied = chapters ?? catalog?.rows;
+    final List<ChapterInfo>? rows;
+    if (supplied != null) {
+      rows = supplied;
+    } else {
+      final read = library.contents(book.id);
+      rows = await (opening?.waitFor(read) ?? read);
+    }
+    if (!context.mounted || !current() || rows == null) return;
     if (index < 0 || index >= rows.length) {
       notify(context, context.l10n.safeSourceBackupMissing);
       return;
@@ -88,16 +114,16 @@ Future<void> openChapter(
       notify(context, context.l10n.noteChanged);
       return;
     }
-    if (!rows[index].available &&
-        (await DownloadScope.of(context).library.linkedBook(book.id))?.byIndex
-                .containsKey(index) !=
-            true) {
-      if (context.mounted && stillCurrent?.call() != false) {
+    if (!rows[index].available) {
+      final read = DownloadScope.of(context).library.linkedBook(book.id);
+      final linked = await (opening?.waitFor(read) ?? read);
+      if (!context.mounted || !current()) return;
+      if (linked?.byIndex.containsKey(index) != true) {
         notify(context, context.l10n.safeSourceBackupMissing);
+        return;
       }
-      return;
     }
-    if (!context.mounted || stillCurrent?.call() == false) return;
+    opening?.dispose(restoreFocus: false);
     await Navigator.push<void>(
       context,
       MaterialPageRoute(
@@ -113,13 +139,15 @@ Future<void> openChapter(
       ),
     );
   } catch (error) {
-    if (context.mounted && stillCurrent?.call() != false) {
+    if (context.mounted && current()) {
       final s = context.l10n;
       notify(
         context,
         error is SourceFailure ? error.issue.label(s) : s.safeSourceReadTitle,
       );
     }
+  } finally {
+    opening?.dispose();
   }
 }
 
