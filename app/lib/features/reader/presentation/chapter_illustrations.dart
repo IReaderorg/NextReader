@@ -36,10 +36,11 @@ extension IllustratedContent on ChapterIllustrations {
   Widget page(
     int ordinal, {
     bool zoomable = false,
+    bool strip = false,
     Alignment alignment = Alignment.center,
     ValueListenable<({int first, int last})>? visibleWindow,
     void Function(int page, double heightOverWidth)? onAspect,
-  }) => _Illustration(this, ordinal, zoomable, onAspect, alignment, visibleWindow);
+  }) => _Illustration(this, ordinal, zoomable, strip, onAspect, alignment, visibleWindow);
 
   Widget flow(ChapterBody content) {
     final children = <Widget>[];
@@ -115,13 +116,14 @@ final class ChapterImageRequests {
 }
 
 class _Illustration extends StatefulWidget {
-  _Illustration(this.section, this.ordinal, this.zoomable, this.onAspect,
+  _Illustration(this.section, this.ordinal, this.zoomable, this.strip, this.onAspect,
       this.alignment, this.visibleWindow)
     : super(key: ValueKey((section, ordinal)));
 
   final ChapterIllustrations section;
   final int ordinal;
   final bool zoomable;
+  final bool strip;
   final Alignment alignment;
   final ValueListenable<({int first, int last})>? visibleWindow;
   final void Function(int page, double heightOverWidth)? onAspect;
@@ -135,6 +137,7 @@ class _IllustrationState extends State<_Illustration>
     with WidgetsBindingObserver {
   ScrollPosition? _scroll;
   ResizeImage? _image;
+  ({Size size, double density})? _decodedFor;
   BoxFit _fit = BoxFit.contain;
   bool _queued = false, _visible = false, _failed = false, _enabled = false;
   bool _reading = false;
@@ -160,9 +163,8 @@ class _IllustrationState extends State<_Illustration>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _enabled = TickerMode.valuesOf(context).enabled;
-    // The closest viewport can be a horizontal pager or a vertical strip.
-    // A long strip computes one visible range from its known panel extents.
-    // Do not walk the render tree per mounted page on every scroll tick.
+    // Both image viewers publish a shared range. Inline illustrations still
+    // use their surrounding prose viewport.
     final position = widget.visibleWindow == null ? Scrollable.maybeOf(context)?.position : null;
     if (position != _scroll) {
       _scroll?.removeListener(_check);
@@ -200,6 +202,10 @@ class _IllustrationState extends State<_Illustration>
       return;
     }
     final image = _image;
+    if (image != null) {
+      _settle?.cancel();
+      _settle = null;
+    }
     if (image == null || (image.width ?? 0) <= 1024 && (image.height ?? 0) <= 1024) return;
     // Release the large decode without another file read or network request.
     // Reuse the same compressed bytes for the reduced visible image.
@@ -235,6 +241,7 @@ class _IllustrationState extends State<_Illustration>
     final image = _image;
     if (image != null) unawaited(image.evict());
     _image = null;
+    _decodedFor = null;
   }
 
   void _hide() {
@@ -255,7 +262,7 @@ class _IllustrationState extends State<_Illustration>
       return false;
     }
     final scroll = _scroll;
-    if (scroll == null) return _inWindow;
+    if (scroll == null) return _inWindow && context.size?.isEmpty == false;
     final box = context.findRenderObject();
     if (box is! RenderBox ||
         !box.attached ||
@@ -278,6 +285,10 @@ class _IllustrationState extends State<_Illustration>
       _queued = false;
       if (!mounted) return;
       final visible = _onScreen();
+      if (visible && _visible && _image != null && widget.zoomable) {
+        _adaptDecode();
+        return;
+      }
       if (visible == _visible &&
           (!visible || _image != null || _reading || _settle != null ||
               widget.section.requests._waiting.contains(this))) return;
@@ -298,6 +309,61 @@ class _IllustrationState extends State<_Illustration>
         }
       }
     });
+  }
+
+  // A larger viewport should not leave a portrait-sized decode on screen.
+  // Debounce window drags and never resize in response to pinch, scroll, or
+  // correcting the estimated height of an unknown panel.
+  void _adaptDecode() {
+    final size = context.size;
+    final previous = _decodedFor;
+    final image = _image;
+    if (size == null || size.isEmpty || previous == null || image == null) return;
+    final density = MediaQuery.devicePixelRatioOf(context);
+    if (previous.density == density && previous.size.width == size.width &&
+        (widget.strip || previous.size.height == size.height)) return;
+    _decodedFor = (size: size, density: density);
+    _settle?.cancel();
+    _settle = Timer(const Duration(milliseconds: 180), () {
+      _settle = null;
+      if (!_eligible || !identical(_image, image)) return;
+      final next = _decode(image.imageProvider, size, density);
+      final before = image.width! * image.height!;
+      final after = next.width! * next.height!;
+      final larger = after > before * 1.65 && !widget.section.requests._lowMemory;
+      if (!larger && after * 2 > before) return;
+      setState(() => _image = next);
+      unawaited(image.evict());
+    });
+  }
+
+  ResizeImage _decode(ImageProvider<Object> provider, Size size, double ratio) {
+    // Leave detail for zoom, without decoding again during the gesture.
+    final lean = widget.section.requests._lowMemory;
+    final density = !lean && widget.zoomable && ratio < 2 ? ratio * 1.5 : ratio;
+    final edge = lean ? 1024 : _displayEdge;
+    var width = (size.width * density).ceil().clamp(1, edge);
+    var height = widget.onAspect != null && (widget.strip || !widget.zoomable)
+        ? edge : (size.height * density).ceil().clamp(1, edge);
+    // Once a panel's real proportions have been learned, its slot also
+    // provides the fitted ratio when revisiting an unmeasured page.
+    final item = widget.item;
+    final aspect = item.width > 0 && item.height > 0 ? item.width / item.height
+        : widget.strip && widget.onAspect == null && !size.isEmpty
+        ? size.width / size.height : null;
+    if (aspect != null) {
+      width = math.min(width, (height * aspect).ceil());
+      height = math.min(height, (width / aspect).ceil());
+    }
+    // Request a bounded box even when the source dimensions are inaccurate.
+    final pixels = width * height;
+    const maxPixels = 2 * 1024 * 1024;
+    if (pixels > maxPixels) {
+      final factor = math.sqrt(maxPixels / pixels);
+      width = math.max(1, (width * factor).floor());
+      height = math.max(1, (height * factor).floor());
+    }
+    return ResizeImage(provider, width: width, height: height, policy: ResizeImagePolicy.fit);
   }
 
   Future<void> _read() async {
@@ -332,54 +398,18 @@ class _IllustrationState extends State<_Illustration>
         setState(() => _failed = true);
         return;
       }
-      // Leave some detail for a double tap without decoding again during zoom.
-      final ratio = MediaQuery.devicePixelRatioOf(context);
-      final lean = part.requests._lowMemory;
-      final density = !lean && widget.zoomable && ratio < 2 ? ratio * 1.5 : ratio;
       final size = context.size!;
-      final edge = lean ? 1024 : _displayEdge;
-      var decodeWidth = (size.width * density).ceil().clamp(1, edge);
-      var decodeHeight = widget.onAspect != null &&
-              (widget.visibleWindow != null || !widget.zoomable)
-          ? edge : (size.height * density).ceil().clamp(1, edge);
-      // Respect the longer-edge limit while avoiding a 16 MiB square
-      // allocation for each side of a tablet spread. Count fitted pixels,
-      // so narrow panels keep their original detail.
-      final item = widget.item;
-      final aspect = item.width > 0 && item.height > 0 ? item.width / item.height : null;
-      if (aspect != null) {
-        decodeWidth = math.min(decodeWidth, (decodeHeight * aspect).ceil());
-        decodeHeight = math.min(decodeHeight, (decodeWidth / aspect).ceil());
-      }
-      // The page dimensions can be a source hint. Bound the requested box
-      // itself even if the decoder sees different intrinsic proportions.
-      final pixels = decodeWidth * decodeHeight;
-      const maxPixels = 2 * 1024 * 1024;
-      if (pixels > maxPixels) {
-        final factor = math.sqrt(maxPixels / pixels);
-        decodeWidth = math.max(1, (decodeWidth * factor).floor());
-        decodeHeight = math.max(1, (decodeHeight * factor).floor());
-      }
+      final density = MediaQuery.devicePixelRatioOf(context);
+      final image = _decode(MemoryImage(data), size, density);
       setState(() {
-        // The strip already occupies the exact aspect ratio. Fill the last
-        // fractional pixel even when the decoder rounded a dimension. Extreme
-        // ratios that reached a layout cap still keep their proportions.
         final height = widget.item.width > 0 && widget.item.height > 0
             ? size.width * widget.item.height / widget.item.width
             : double.infinity;
-        _fit = widget.zoomable &&
-                widget.visibleWindow != null &&
-                (size.height - height).abs() < .5
+        _fit = widget.strip && (size.height - height).abs() < .5
             ? BoxFit.fill
             : BoxFit.contain;
-        _image = ResizeImage(
-          MemoryImage(data),
-          width: decodeWidth,
-          // A temporary portrait slot must not limit the detail in a tall
-          // panel. The same single decode still fits within both edge caps.
-          height: decodeHeight,
-          policy: ResizeImagePolicy.fit,
-        );
+        _decodedFor = (size: size, density: density);
+        _image = image;
       });
     } catch (_) {
       if (_eligible && revision == _revision) setState(() => _failed = true);
@@ -460,6 +490,7 @@ class _IllustrationState extends State<_Illustration>
           ? const Icon(Icons.image_outlined)
           : Image(
               image: _image!,
+              gaplessPlayback: widget.zoomable && !widget.section.requests._lowMemory,
               fit: _fit,
               alignment: widget.alignment,
               filterQuality: widget.section.requests._lowMemory

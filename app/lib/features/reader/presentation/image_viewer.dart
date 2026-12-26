@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart'
+    show ScrollCacheExtent, SliverConstraints, SliverGridDelegate, SliverGridGeometry, SliverGridLayout;
 import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
@@ -18,20 +20,27 @@ typedef _Location = ({int page, bool start, bool end});
 
 /// A seek can jump past unread panels. Pages without source dimensions start
 /// with a portrait slot until the visible image supplies its proportions.
-class _Strip {
+class _Strip extends SliverGridDelegate implements SliverGridLayout {
   _Strip(ChapterIllustrations chapter, Size viewport, Map<int, double> learned)
-    : width = math.min(viewport.width, 960.0) {
+    : width = fitWidth(viewport),
+      offsets = List<double>.filled(chapter.images.items.length + 1, 0) {
     for (final (page, item) in chapter.images.items.indexed) {
       final ratio = item.width > 0 && item.height > 0
           ? item.height / item.width
           : learned[page] ?? 4 / 3;
-      offsets.add(offsets.last + scaledHeight(ratio));
+      offsets[page + 1] = offsets[page] + scaledHeight(ratio);
     }
     extent = math.max(0.0, offsets.last - viewport.height);
   }
 
+  _Strip.resize(_Strip previous, double height)
+    : width = previous.width,
+      offsets = previous.offsets,
+      extent = math.max(0.0, previous.offsets.last - height);
+
+  static double fitWidth(Size viewport) => math.min(viewport.width, 960.0);
   final double width;
-  final offsets = <double>[0];
+  final List<double> offsets;
   late final double extent;
 
   int get count => offsets.length - 1;
@@ -52,6 +61,31 @@ class _Strip {
     }
     return low;
   }
+
+  // Use one column of exact panel rectangles. The default varied-extent list
+  // walks from page zero to find a child, even though we know every offset.
+  @override
+  SliverGridLayout getLayout(SliverConstraints constraints) => this;
+
+  @override
+  bool shouldRelayout(_Strip oldDelegate) => !identical(offsets, oldDelegate.offsets);
+
+  @override
+  int getMinChildIndexForScrollOffset(double scrollOffset) => _pageAt(scrollOffset);
+
+  @override
+  int getMaxChildIndexForScrollOffset(double scrollOffset) => _pageAt(scrollOffset);
+
+  @override
+  SliverGridGeometry getGeometryForChildIndex(int index) => SliverGridGeometry(
+    scrollOffset: offsets[index],
+    crossAxisOffset: 0,
+    mainAxisExtent: height(index),
+    crossAxisExtent: width,
+  );
+
+  @override
+  double computeMaxScrollOffset(int childCount) => offsets[childCount];
 
   ({int first, int last}) visible(double pixels, double viewport) => (
     first: _pageAt(pixels),
@@ -90,6 +124,12 @@ class _Strip {
     final logical = progress * count;
     final page = pageOf(progress);
     return math.min(extent, offsets[page] + math.max(0.0, logical - page) * height(page));
+  }
+
+  double remapTop(_Strip previous, double pixels) {
+    final page = previous._pageAt(pixels);
+    final part = (pixels - previous.offsets[page]) / previous.height(page);
+    return math.min(extent, offsets[page] + part * height(page));
   }
 }
 
@@ -188,6 +228,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   _Strip? _strip;
   final _learned = <int, double>{};
   bool _needsLayout = false, _layoutQueued = false;
+  bool _scrolledToEnd = false;
   final _visible = ValueNotifier<({int first, int last})>((first: 0, last: 0));
   ({int page, double fraction})? _stripPlace;
   final _location = ValueNotifier<_Location>((page: 0, start: true, end: true));
@@ -256,17 +297,41 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       _reconfigure(changed: changed, switched: switched);
       return;
     }
-    if (oldWidget.size == widget.size) return;
+    final flipped = _paired && oldWidget.mode != widget.mode;
+    if (oldWidget.size == widget.size && !flipped) return;
     _zoomMotion.stop();
     // Keep the mounted decoder and the active request across rotation, bar
     // insets and desktop resizes. PageController already preserves the page.
-    if (_strip != null) _reflow();
+    if (_strip != null) {
+      _reflow();
+    } else {
+      _pagedWindow();
+    }
     if (_zoomed && !oldWidget.size.isEmpty && !widget.size.isEmpty) {
       final matrix = _zoom.value;
       final scale = matrix.getMaxScaleOnAxis();
+      var left = matrix.storage[12] * widget.size.width / oldWidget.size.width;
+      if (flipped) {
+        // Keep the zoomed panel under the viewport center when the two
+        // physical sides trade places. The picture itself is never mirrored.
+        final spread = _spread(_location.value.page);
+        final first = _first(spread);
+        final last = _last(spread);
+        if (first != last) {
+          final width = widget.size.width;
+          final center = (width / 2 - left) / scale;
+          final oldLeft = _rtl ? first : last;
+          final oldRight = _rtl ? last : first;
+          final split = (width + _panelWidth(oldLeft) - _panelWidth(oldRight)) / 2;
+          final shift = center < split
+              ? _panelWidth(oldRight) + Space.xs
+              : -_panelWidth(oldLeft) - Space.xs;
+          left = (left - shift * scale).clamp((1 - scale) * width, 0.0);
+        }
+      }
       _zoom.value = Matrix4.diagonal3Values(scale, scale, 1)
         ..setTranslationRaw(
-          matrix.storage[12] * widget.size.width / oldWidget.size.width,
+          left,
           matrix.storage[13] * widget.size.height / oldWidget.size.height,
           0,
         );
@@ -289,6 +354,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   void _reconfigure({bool changed = false, bool switched = false}) {
     final old = _scroll;
     old.removeListener(_scrolled);
+    old.removeListener(_pagedWindow);
     if (changed) {
       _dismissJump();
       _learned.clear();
@@ -316,6 +382,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
 
   void _configure(double saved, {int? page}) {
     _fraction = saved.clamp(0.0, 1.0);
+    _scrolledToEnd = false;
     if (widget.mode == 'webtoon') {
       final strip = _Strip(widget.pictures, widget.size, _learned);
       _strip = strip;
@@ -332,7 +399,10 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       final initial = page ?? (_fraction * (_count - 1)).round();
       _location.value = _pagedLocation(initial);
       if (page != null && _count > 1) _fraction = page / (_count - 1);
-      _scroll = PageController(initialPage: _spread(initial), keepPage: false);
+      final spread = _spread(initial);
+      _visible.value = (first: _first(spread), last: _last(spread));
+      _scroll = PageController(initialPage: spread, keepPage: false)
+        ..addListener(_pagedWindow);
     }
   }
 
@@ -367,8 +437,28 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   }
 
   void _reflow() {
+    final old = _strip!;
+    final next = !_needsLayout && _Strip.fitWidth(widget.size) == old.width
+        ? _Strip.resize(old, widget.size.height)
+        : _Strip(widget.pictures, widget.size, _learned);
+    // At the estimated end of an unmeasured strip, the first visible line
+    // can still belong to an earlier panel. Do not skip newly revealed
+    // content when the last image grows. Explicit End and resume remain exact.
+    if (_needsLayout && _scrolledToEnd && _fraction == 1) {
+      final top = next.remapTop(old, old.extent);
+      if (next.extent - top >= .5) {
+        _scrolledToEnd = false;
+        final target = next.progress(top, next.location(top));
+        _fraction = target;
+        final controller = _scroll;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && controller == _scroll && _fraction == target) {
+            widget.onProgress(target);
+          }
+        });
+      }
+    }
     _needsLayout = false;
-    final next = _Strip(widget.pictures, widget.size, _learned);
     final offset = next.resume(_fraction);
     (_scroll as _StripScroll).anchor = offset;
     _location.value = next.location(offset, target: _fraction);
@@ -405,9 +495,54 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     if (strip == null || strip.extent <= .5 || !_scroll.hasClients) return;
     final pixels = _scroll.offset.clamp(0.0, strip.extent);
     final current = strip.location(pixels);
+    _scrolledToEnd = current.end;
     _visible.value = strip.visible(pixels, widget.size.height);
     _location.value = current;
     _record(strip.progress(pixels, current));
+  }
+
+  double _panelWidth(int page) {
+    final half = (widget.size.width - Space.xs) / 2;
+    if (_unknownSize(page)) return half;
+    final item = widget.pictures.images.items[page];
+    return math.min(half, widget.size.height * item.width / item.height);
+  }
+
+  void _pagedWindow() {
+    final controller = _scroll;
+    if (controller is! PageController || !controller.hasClients ||
+        !controller.position.hasContentDimensions || widget.size.isEmpty) return;
+    final page = controller.page;
+    if (page == null) return;
+    // Logical reading order is the same in both directions. Only the
+    // departing and entering spreads can intersect a horizontal viewport.
+    final width = widget.size.width;
+    final position = page.clamp(0.0, _spread(_count - 1).toDouble());
+    final nearest = position.round();
+    if ((position - nearest).abs() * width < .5) {
+      _visible.value = (first: _first(nearest), last: _last(nearest));
+      return;
+    }
+    final departing = position.floor();
+    final entering = departing + 1;
+    var first = _first(departing);
+    var last = _last(entering);
+    final cut = (position - departing) * width;
+    if (first < _last(departing)) {
+      final left = _panelWidth(first);
+      final right = _panelWidth(first + 1);
+      final inset = (width - left - Space.xs - right) / 2;
+      if (cut >= inset + left) first++;
+      if (cut >= width - inset) first++;
+    }
+    if (last > _first(entering)) {
+      final left = _panelWidth(last - 1);
+      final right = _panelWidth(last);
+      final inset = (width - left - Space.xs - right) / 2;
+      if (cut <= inset + left + Space.xs) last--;
+      if (cut <= inset) last--;
+    }
+    _visible.value = (first: first, last: last);
   }
 
   void _changedPage(int spread) {
@@ -500,6 +635,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   }
 
   void _jumpInStrip(_Strip strip, double fraction, {int? pageStart}) {
+    _scrolledToEnd = false;
     final offset = pageStart == null
         ? strip.resume(fraction)
         : strip.start(pageStart);
@@ -652,20 +788,14 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       return widget.pictures.page(
         first,
         zoomable: true,
+        visibleWindow: _visible,
         onAspect: _unknownSize(first) ? _learnAspect : null,
       );
     }
 
-    final available = (widget.size.width - Space.xs) / 2;
     Widget panel(int page) {
-      final item = widget.pictures.images.items[page];
-      // Bring the inner edges together when the source supplies dimensions.
-      // Unknown sizes keep a full half and use the normal contain fit.
-      final width = _unknownSize(page)
-          ? available
-          : math.min(available, widget.size.height * item.width / item.height);
       return SizedBox(
-        width: width,
+        width: _panelWidth(page),
         child: Semantics(
           container: true,
           sortKey: OrdinalSortKey(page.toDouble()),
@@ -673,6 +803,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
           child: widget.pictures.page(
             page,
             zoomable: true,
+            visibleWindow: _visible,
             alignment: (page == first) != _rtl ? Alignment.centerRight : Alignment.centerLeft,
             onAspect: _unknownSize(page) ? _learnAspect : null,
           ),
@@ -709,18 +840,19 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     return Center(
       child: SizedBox(
         width: strip.width,
-        child: ListView.builder(
+        child: GridView.builder(
           key: ObjectKey(_scroll),
           controller: _scroll,
           padding: EdgeInsets.zero,
           physics: physics,
+          gridDelegate: strip,
+          scrollCacheExtent: const ScrollCacheExtent.pixels(Space.target * 2),
           addAutomaticKeepAlives: false,
           itemCount: _count,
-          itemExtentBuilder: (page, _) =>
-              page < _count ? strip.height(page) : null,
           itemBuilder: (_, page) => widget.pictures.page(
             page,
             zoomable: true,
+            strip: true,
             visibleWindow: _visible,
             onAspect: _unknownSize(page) && !_learned.containsKey(page)
                 ? _learnAspect
