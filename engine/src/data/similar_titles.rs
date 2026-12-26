@@ -1,7 +1,7 @@
 //! Offline similarity across the current library. No provider requests or cover loads.
 use super::sqlite::{SqliteLibrary, db_error};
 use crate::domain::similar_titles::{SimilarQuery, Similarity, valid_genres};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, HashSet};
 
@@ -53,7 +53,23 @@ pub(super) fn decode(raw: Option<String>) -> rusqlite::Result<Option<Vec<String>
     Err(rusqlite::Error::InvalidQuery)
 }
 
-pub fn find(db: &str, query: SimilarQuery) -> Result<Vec<u32>, String> {
+// Match the import owner's 48 KiB record and 32 subject limits. SQLite
+// evaluates this lookup only for unlinked books in a genre search. Entire
+// descriptions never cross into the ranking loop.
+const IMPORTED_GENRES: &str = "(
+    SELECT CASE WHEN typeof(d.data)='text' AND octet_length(d.data) BETWEEN 1 AND 49152
+           THEN CASE WHEN json_valid(d.data)
+           THEN CASE WHEN json_array_length(d.data,'$.genres') BETWEEN 1 AND 32
+           THEN json_extract(d.data,'$.genres') END END END
+    FROM imported_book_details d WHERE d.book_id=b.id
+)";
+
+fn imported_genres(raw: Option<String>) -> Option<Vec<String>> {
+    let genres = decode(raw).ok()??;
+    genres.iter().all(|g| g.len() <= 128).then_some(genres)
+}
+
+pub fn find(db: &str, mut query: SimilarQuery) -> Result<Vec<u32>, String> {
     query.validate()?;
     let visible: HashSet<_> = query.visible_sources.iter().map(String::as_str).collect();
     if query
@@ -63,13 +79,35 @@ pub fn find(db: &str, query: SimilarQuery) -> Result<Vec<u32>, String> {
     {
         return Ok(Vec::new());
     }
-    let score = Similarity::new(&query);
     let mut library = SqliteLibrary::open(db)?;
-    let conn = library.connection();
+    let conn = library.connection().transaction().map_err(db_error)?;
+    if query.mode == "genre" && query.genres.is_empty() {
+        let Some(id) = query.book_id.filter(|_| query.source_id.is_none()) else {
+            return Ok(Vec::new());
+        };
+        let raw = conn
+            .query_row(
+                &format!(
+                    "SELECT {IMPORTED_GENRES} FROM books b WHERE b.id=?1
+                     AND NOT EXISTS(SELECT 1 FROM linked_books WHERE book_id=b.id)"
+                ),
+                [id],
+                |row| row.get::<_, Option<String>>(0),
+            )
+            .optional()
+            .map_err(db_error)?;
+        let Some(genres) = imported_genres(raw.flatten()) else {
+            return Ok(Vec::new());
+        };
+        query.genres = genres;
+    }
+    let score = Similarity::new(&query);
     let mut statement = conn
-        .prepare(
-            "SELECT b.id, l.source_id, b.title,
-            CASE WHEN ?1='genre' AND octet_length(l.genres_json)<=800000 THEN l.genres_json END,
+        .prepare(&format!(
+            "SELECT b.id, l.source_id, CASE WHEN ?1='name' THEN b.title END,
+            CASE WHEN ?1<>'genre' THEN NULL
+                 WHEN l.book_id IS NULL THEN {IMPORTED_GENRES}
+                 WHEN octet_length(l.genres_json)<=800000 THEN l.genres_json END,
             CASE WHEN ?1='category' THEN (
                 SELECT count(*) FROM membership a JOIN membership c USING(category_id)
                 WHERE a.book_id=?2 AND c.book_id=b.id
@@ -78,8 +116,8 @@ pub fn find(db: &str, query: SimilarQuery) -> Result<Vec<u32>, String> {
          WHERE b.id IS NOT ?2 AND octet_length(b.title)<=4096
            AND (?3='all' OR (?3='same' AND l.source_id IS ?4)
                  OR (?3='other' AND l.source_id IS NOT ?4))
-           AND (?1<>'genre' OR l.genres_json IS NOT NULL)",
-        )
+           AND (?1<>'genre' OR l.book_id IS NULL OR l.genres_json IS NOT NULL)"
+        ))
         .map_err(db_error)?;
     let mut rows = statement
         .query(params![
@@ -101,10 +139,16 @@ pub fn find(db: &str, query: SimilarQuery) -> Result<Vec<u32>, String> {
                 usize::try_from(count)
                     .map_err(|_| db_error(rusqlite::Error::IntegralValueOutOfRange(4, count)))?
             }
-            "genre" => match decode(row.get(3).map_err(db_error)?).map_err(db_error)? {
-                Some(genres) => score.genre(&genres),
-                None => continue,
-            },
+            "genre" => {
+                let raw = row.get(3).map_err(db_error)?;
+                let genres = if source.is_some() {
+                    decode(raw).map_err(db_error)?
+                } else {
+                    imported_genres(raw)
+                };
+                let Some(genres) = genres else { continue };
+                score.genre(&genres)
+            }
             _ => score.name(&row.get::<_, String>(2).map_err(db_error)?),
         };
         if matched != 0 {

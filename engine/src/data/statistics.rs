@@ -279,15 +279,24 @@ impl StatisticsRepository for SqliteLibrary {
         // a single book more than one vote for each genre.
         let favorite_genres = tx
             .prepare(
-                "SELECT min(trim(g.value)) AS label
-             FROM linked_books l, json_each(l.genres_json) g
-             WHERE l.genres_json IS NOT NULL AND g.type='text'
-               AND length(trim(g.value)) BETWEEN 1 AND 64
-               AND EXISTS (SELECT 1 FROM reading_sessions s
-                           WHERE s.book_id=l.book_id AND s.day<=?1)
-             GROUP BY trim(g.value) COLLATE NOCASE
-             ORDER BY count(DISTINCT l.book_id) DESC, label COLLATE NOCASE
-             LIMIT 8",
+                "WITH active AS (
+                     SELECT DISTINCT book_id FROM reading_sessions
+                     WHERE day<=?1 AND book_id IS NOT NULL
+                 ), tags(book_id,genres) AS (
+                     SELECT a.book_id, CASE
+                         WHEN l.book_id IS NOT NULL THEN l.genres_json
+                         WHEN octet_length(d.data)<=49152 AND json_valid(d.data)
+                         THEN json_extract(d.data,'$.genres') END
+                     FROM active a
+                     LEFT JOIN linked_books l ON l.book_id=a.book_id
+                     LEFT JOIN imported_book_details d ON d.book_id=a.book_id AND l.book_id IS NULL
+                 )
+                 SELECT min(trim(g.value)) AS label
+                 FROM tags t, json_each(CASE WHEN json_valid(t.genres) THEN t.genres END) g
+                 WHERE g.type='text' AND length(trim(g.value)) BETWEEN 1 AND 64
+                 GROUP BY trim(g.value) COLLATE NOCASE
+                 ORDER BY count(DISTINCT t.book_id) DESC, label COLLATE NOCASE
+                 LIMIT 8",
             )
             .map_err(db_error)?
             .query_map([today], |row| row.get::<_, String>(0))

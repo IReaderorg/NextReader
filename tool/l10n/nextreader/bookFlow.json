@@ -965,6 +965,12 @@
     "fa": "مجموعه",
     "ar": "السلسلة"
   },
+  "bookFlow.libraryGenres": {
+    "en": "Similar titles in your library by genre",
+    "es": "Títulos de tu biblioteca con géneros en común",
+    "fa": "کتاب‌های هم‌ژانر در کتابخانهٔ شما",
+    "ar": "كتب من مكتبتك تشترك في التصنيف الأدبي"
+  },
   "bookFlow.publisher": {
     "en": "Publisher",
     "es": "Editorial",

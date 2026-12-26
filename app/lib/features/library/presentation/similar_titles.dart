@@ -86,7 +86,12 @@ class SimilarTitles extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionHeader(strings.similarTitle),
+        SectionHeader(
+          !explore && originalUrl == null && options.match == SimilarMatch.genre &&
+                  genres?.isNotEmpty == true
+              ? strings.bookFlowLibraryGenres
+              : strings.similarTitle,
+        ),
         if (options.match == SimilarMatch.category && bookId == null)
           Text(strings.similarSaveFirst)
         else if (options.match == SimilarMatch.genre &&
@@ -97,6 +102,7 @@ class SimilarTitles extends StatelessWidget {
             key: ValueKey((service, bookId, title, sourceId, genres, options,
                 security?.coverSession, security?.session.adultLocked)),
             page: this,
+            options: options,
           ),
         if (_canSearch)
           OutlinedButton.icon(
@@ -110,8 +116,9 @@ class SimilarTitles extends StatelessWidget {
 }
 
 class _Suggestions extends StatefulWidget {
-  const _Suggestions({super.key, required this.page});
+  const _Suggestions({super.key, required this.page, required this.options});
   final SimilarTitles page;
+  final SimilarOptions options;
 
   @override
   State<_Suggestions> createState() => _SuggestionsState();
@@ -155,8 +162,13 @@ class _SuggestionsState extends State<_Suggestions> {
     final request = ++_revision;
     final page = widget.page;
     final service = page.service;
+    final options = widget.options;
+    bool current() => mounted && request == _revision && _security?.sealed != true &&
+        options.enabled && (page.explore || !options.exploreOnly) &&
+        identical(options, page.settings.similarTitles);
+    if (!current()) return const [];
     await service.registry.load();
-    if (!mounted || request != _revision || _security?.sealed == true) return const [];
+    if (!current()) return const [];
     final library = service.library;
     final ids = await (library as SimilarTitleRepository).similarTitleIds(
       bookId: page.bookId,
@@ -169,11 +181,11 @@ class _SuggestionsState extends State<_Suggestions> {
               (!entry.source.adult || _security?.session.adultLocked != true))
             entry.source.id,
       ],
-      options: page.settings.similarTitles,
+      options: options,
     );
-    if (!mounted || request != _revision || ids.isEmpty) return const [];
+    if (!current() || ids.isEmpty) return const [];
     final books = await library.shelfPage(ids);
-    if (!mounted || request != _revision) return const [];
+    if (!current()) return const [];
     final requested = ids.toSet()..remove(page.bookId);
     return [for (final book in books) if (requested.remove(book.id)) book];
   }

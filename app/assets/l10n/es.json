@@ -1209,6 +1209,7 @@
   "bookFlow.resumeImports": "Reanudar ({0})",
   "bookFlow.importSkipped": "Omitidos",
   "bookFlow.series": "Serie",
+  "bookFlow.libraryGenres": "Títulos de tu biblioteca con géneros en común",
   "bookFlow.publisher": "Editorial",
   "bookFlow.perCategory": "Orden y filtros por categoría",
   "bookFlow.allScope": "Cada categoría usa los ajustes de «Todo» hasta que cambies su orden o sus filtros.",

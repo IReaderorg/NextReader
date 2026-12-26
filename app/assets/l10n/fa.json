@@ -1183,6 +1183,7 @@
   "bookFlow.resumeImports": "ادامه ({0})",
   "bookFlow.importSkipped": "ردشده",
   "bookFlow.series": "مجموعه",
+  "bookFlow.libraryGenres": "کتاب‌های هم‌ژانر در کتابخانهٔ شما",
   "bookFlow.publisher": "ناشر",
   "bookFlow.perCategory": "مرتب‌سازی و فیلتر جداگانه برای هر دسته",
   "bookFlow.allScope": "هر دسته تا زمانی که ترتیب یا فیلترهایش را تغییر دهید از تنظیمات «همه» استفاده می‌کند.",

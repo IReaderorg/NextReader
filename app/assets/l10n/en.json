@@ -1209,6 +1209,7 @@
   "bookFlow.resumeImports": "Resume ({0})",
   "bookFlow.importSkipped": "Skipped",
   "bookFlow.series": "Series",
+  "bookFlow.libraryGenres": "Similar titles in your library by genre",
   "bookFlow.publisher": "Publisher",
   "bookFlow.perCategory": "Sort and filter by category",
   "bookFlow.allScope": "Categories use the settings from All until you change their sort or filters.",

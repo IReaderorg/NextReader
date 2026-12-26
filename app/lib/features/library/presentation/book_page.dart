@@ -29,6 +29,7 @@ import '../../downloads/domain/downloads.dart';
 import '../../migration/domain/migration.dart';
 import '../../migration/presentation/migration_dialog.dart';
 import '../domain/library.dart';
+import '../domain/similar_titles.dart';
 import '../provider_links.dart';
 import '../../downloads/download_services.dart';
 import '../../downloads/domain/linked_library.dart';
@@ -235,9 +236,8 @@ class _BookPageState extends State<BookPage> {
         }
       }
       _edition = edition;
-      if (link == null && !_importRequested && library is ImportedBookReader) {
-        _importRequested = true;
-        unawaited(_readImported(library as ImportedBookReader, id));
+      if (link == null && library is ImportedBookReader) {
+        _importRead ??= _readImported(library as ImportedBookReader, id);
       }
       final target = _anchor;
       if (_selection.active || target != null) {
@@ -252,7 +252,7 @@ class _BookPageState extends State<BookPage> {
   }
 
   final _imported = ValueNotifier<ImportedBookDetails?>(null);
-  bool _importRequested = false;
+  Future<void>? _importRead;
   bool _deferImported = false;
 
   Future<void> _readImported(ImportedBookReader reader, int id) async {
@@ -600,7 +600,7 @@ class _BookPageState extends State<BookPage> {
     if (oldWidget.book.id != widget.book.id ||
         !identical(oldWidget.library, widget.library)) {
       _flagVisit++;
-      _importRequested = false;
+      _importRead = null;
       _deferImported = false;
       _imported.value = null;
     }
@@ -2645,6 +2645,22 @@ class _BookPageState extends State<BookPage> {
     final link = current.link;
     final parts = current.rows;
     final selecting = _selection.active;
+    final options = widget.settings.similarTitles;
+    final localGenres = link == null && options.enabled &&
+        !options.exploreOnly && options.match == SimilarMatch.genre;
+    Widget suggestions(List<String>? genres) => SimilarTitles(
+      service: service,
+      settings: widget.settings,
+      bookId: book.id,
+      title: book.title,
+      sourceId: link?.sourceId ?? book.sourceId,
+      originalUrl: link?.details.book.url.toString(),
+      onSave: localGenres ? null : service.save,
+      genres: genres,
+      explore: false,
+      enabled: !busy && !selecting,
+      onReturn: _refresh,
+    );
     final showBackdrop =
         book.hasCover &&
         !widget.settings.hideNovelBackdrop &&
@@ -2748,19 +2764,19 @@ class _BookPageState extends State<BookPage> {
                           bookAuthor: book.author,
                         ),
                 ),
-              SimilarTitles(
-                service: service,
-                settings: widget.settings,
-                bookId: book.id,
-                title: book.title,
-                sourceId: link?.sourceId ?? book.sourceId,
-                originalUrl: link?.details.book.url.toString(),
-                onSave: service.save,
-                genres: link?.details.genres,
-                explore: false,
-                enabled: !busy && !selecting,
-                onReturn: _refresh,
-              ),
+              if (localGenres && _importRead != null)
+                // Wait for the existing header read before reporting missing
+                // genres. Keep its list identity stable for the local query.
+                FutureBuilder<void>(
+                  future: _importRead,
+                  builder: (_, snapshot) {
+                    if (snapshot.connectionState != ConnectionState.done ||
+                        !wide && _deferImported) return const SizedBox.shrink();
+                    return suggestions(_imported.value?.genres);
+                  },
+                )
+              else
+                suggestions(link?.details.genres),
             ],
           ),
         ),
