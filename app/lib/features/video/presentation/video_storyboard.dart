@@ -71,6 +71,17 @@ class _VideoStoryboardSheetState extends State<VideoStoryboardSheet>
     if (!_retired && state != AppLifecycleState.resumed) setState(_retire);
   }
 
+  @override
+  void didUpdateWidget(VideoStoryboardSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.lease, oldWidget.lease) ||
+        !identical(widget.controls, oldWidget.controls) ||
+        widget.intervalMs != oldWidget.intervalMs ||
+        widget.seekable != oldWidget.seekable) {
+      _retire();
+    }
+  }
+
   void _discard() {
     _settle?.cancel();
     unawaited(_image?.evict());
@@ -116,9 +127,12 @@ class _VideoStoryboardSheetState extends State<VideoStoryboardSheet>
   }
 
   void _move(double value) {
-    if (!_active) return;
+    if (!_active || !widget.seekable || _duration <= 1) return;
     final previous = _frame;
-    setState(() => _position = value.round());
+    setState(() {
+      _position = value.round().clamp(0, _duration - 1);
+      if (_frame != previous) _failed = false;
+    });
     if (_frame == previous) return;
     _settle?.cancel();
     if (!_current) {
@@ -142,7 +156,7 @@ class _VideoStoryboardSheetState extends State<VideoStoryboardSheet>
         _image = MemoryImage(bytes);
       });
     } catch (_) {
-      if (_active) setState(() => _failed = true);
+      if (_active && frame == _frame) setState(() => _failed = true);
     } finally {
       _loading = false;
       // Only the latest settled request can follow an in-flight crop.
@@ -152,14 +166,34 @@ class _VideoStoryboardSheetState extends State<VideoStoryboardSheet>
     }
   }
 
+  void _retry() {
+    if (!_active || _loading) return;
+    _discard();
+    setState(() {
+      _failed = false;
+      _shown = -1;
+    });
+    unawaited(_request());
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!_active) return const SizedBox.shrink();
     final s = context.l10n;
     final theme = Theme.of(context);
-    final unavailable = Text(
-      s.videoPreviewUnavailable,
-      textAlign: TextAlign.center,
+    final unavailable = SingleChildScrollView(
+      primary: false,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(s.videoPreviewUnavailable, textAlign: TextAlign.center),
+          TextButton.icon(
+            onPressed: _retry,
+            icon: const Icon(Icons.refresh_rounded),
+            label: Text(s.retry),
+          ),
+        ],
+      ),
     );
     return ListView(
       padding: Space.sheet,
@@ -186,8 +220,6 @@ class _VideoStoryboardSheetState extends State<VideoStoryboardSheet>
               label: Text(s.videoLoadPreview),
             ),
           )
-        else if (_failed)
-          unavailable
         else ...[
           Center(
             child: ConstrainedBox(
@@ -198,31 +230,23 @@ class _VideoStoryboardSheetState extends State<VideoStoryboardSheet>
                   color: theme.colorScheme.surfaceContainerHighest,
                   borderRadius: Space.control,
                   clipBehavior: Clip.antiAlias,
-                  child: _image == null
+                  child: _failed
+                      ? Center(child: unavailable)
+                      : !_current
                       ? const Center(child: CircularProgressIndicator())
-                      : Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            Image(
-                              image: _image!,
-                              fit: BoxFit.contain,
-                              filterQuality: FilterQuality.low,
-                              gaplessPlayback: true,
-                              excludeFromSemantics: true,
-                              errorBuilder: (_, _, _) => Center(child: unavailable),
-                            ),
-                            if (!_current)
-                              const Align(
-                                alignment: Alignment.bottomCenter,
-                                child: LinearProgressIndicator(),
-                              ),
-                          ],
+                      : Image(
+                          image: _image!,
+                          fit: BoxFit.contain,
+                          filterQuality: FilterQuality.low,
+                          excludeFromSemantics: true,
+                          errorBuilder: (_, _, _) => Center(child: unavailable),
                         ),
                 ),
               ),
             ),
           ),
-          if (_duration > 1 && _image != null) ...[
+          if (!widget.seekable) Text(s.videoNoSeek, textAlign: TextAlign.center),
+          if (widget.seekable && _duration > 1) ...[
             const SizedBox(height: Space.md),
             Text(
               '${playbackTime(s, _position)} / ${playbackTime(s, _duration)}',
@@ -247,7 +271,9 @@ class _VideoStoryboardSheetState extends State<VideoStoryboardSheet>
               child: FilledButton.icon(
                 onPressed: _current
                     ? () {
-                        if (_active) Navigator.pop(context, _position);
+                        if (_active && widget.seekable && _current) {
+                          Navigator.pop(context, _position);
+                        }
                       }
                     : null,
                 icon: const Icon(Icons.play_arrow_rounded),

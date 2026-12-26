@@ -76,9 +76,47 @@ class _VoiceSlider extends StatefulWidget {
 
 class _VoiceSliderState extends State<_VoiceSlider> {
   double? _drag;
+  bool _saving = false;
+
+  Future<void> _commit(double value) async {
+    final save = widget.onChanged;
+    if (save == null || _saving) return;
+    setState(() {
+      _saving = true;
+      _drag = value;
+    });
+    try {
+      await save(value);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _drag = null;
+          _saving = false;
+        });
+      }
+    }
+  }
+
+  @override
+  void didUpdateWidget(_VoiceSlider oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_saving && widget.onChanged == null) _drag = null;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final value = _drag ?? widget.value;
+    final value = (_drag ?? widget.value).clamp(.5, 2.0).toDouble();
+    final enabled = widget.onChanged != null && !_saving;
+    final labels = context.l10n;
+    Widget step(int direction) {
+      final next = ((value * 10).round() + direction).clamp(5, 20) / 10;
+      return IconButton(
+        tooltip: labels.readerOptionValue(widget.label, labels.speechTimes(next)),
+        style: IconButton.styleFrom(minimumSize: const Size.square(Space.target)),
+        icon: Icon(direction < 0 ? Icons.remove : Icons.add),
+        onPressed: enabled && next != value ? () => _commit(next) : null,
+      );
+    }
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return Padding(
@@ -119,22 +157,27 @@ class _VoiceSliderState extends State<_VoiceSlider> {
               ),
             ],
           ),
-          Semantics(
-            label: widget.label,
-            child: Slider(
-              min: .5,
-              max: 2,
-              divisions: 15,
-              value: value,
-              semanticFormatterCallback: context.l10n.speechTimes,
-              onChanged: widget.onChanged == null
-                  ? null
-                  : (v) => setState(() => _drag = v),
-              onChangeEnd: (v) async {
-                await widget.onChanged?.call(v);
-                if (mounted) setState(() => _drag = null);
-              },
-            ),
+          Row(
+            children: [
+              step(-1),
+              Expanded(
+                child: Semantics(
+                  label: widget.label,
+                  child: Slider(
+                    min: .5,
+                    max: 2,
+                    divisions: 15,
+                    value: value,
+                    semanticFormatterCallback: labels.speechTimes,
+                    onChanged: enabled
+                        ? (v) => setState(() => _drag = v)
+                        : null,
+                    onChangeEnd: enabled ? _commit : null,
+                  ),
+                ),
+              ),
+              step(1),
+            ],
           ),
         ],
       ),

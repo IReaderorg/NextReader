@@ -140,186 +140,52 @@ class ListeningSettings extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (voiceManager case final manager?) ...[
+                    if (voiceManager != null || setServer != null) ...[
                       sectionHeading(labels.ttsEngine),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: Space.xs),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    labels.currentEngine,
-                                    style: theme.textTheme.bodyLarge?.copyWith(
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    selection,
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      color: colors.primary,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                  if (!editable) ...[
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      labels.speechStopToChange,
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                            color: colors.onSurfaceVariant,
-                                          ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                            if (setServer case final select?) ...[
-                              const SizedBox(width: Space.sm),
-                              OutlinedButton.icon(
-                                style: OutlinedButton.styleFrom(
-                                  shape: const StadiumBorder(),
-                                  visualDensity: VisualDensity.compact,
-                                ),
-                                onPressed: !editable || awaiting
-                                    ? null
-                                    : () => showServerPicker(
-                                        context,
-                                        current: server,
-                                        onChanged: select,
-                                      ),
-                                icon: const Icon(
-                                  Icons.settings_outlined,
-                                  size: 16,
-                                ),
-                                label: Text(labels.settings),
-                              ),
-                            ],
+                      ActionTile(
+                        icon: Icons.settings_voice_outlined,
+                        title: labels.currentEngine,
+                        subtitle: [
+                          selection,
+                          if (server case final remote?) ...[
+                            if (remote.kind == ServerKind.openai &&
+                                remote.model.isNotEmpty)
+                              remote.model,
+                            if (remote.kind != ServerKind.gradio &&
+                                remote.speaker.isNotEmpty)
+                              remote.speaker,
                           ],
-                        ),
-                      ),
-                      if (setServer case final select?) ...[
-                        const Divider(height: 1),
-                        SwitchListTile.adaptive(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(labels.speechUseRemote),
-                          subtitle: Text(
-                            server != null ? selection : labels.speechSystemTts,
-                          ),
-                          value: server != null,
-                          onChanged: !editable || awaiting
-                              ? null
-                              : (enabled) {
-                                  if (enabled) {
-                                    showServerPicker(
-                                      context,
-                                      current: server,
-                                      onChanged: select,
-                                    );
-                                  } else {
-                                    select(null);
-                                  }
-                                },
-                        ),
-                      ],
-                      if (cacheChapter case final chapter?)
-                        ActionTile(
-                          icon: Icons.audio_file_outlined,
-                          title: labels.listeningCache,
-                          subtitle: server?.offline == true
-                              ? labels.listeningOffline
-                              : labels.listeningDownload,
-                          onTap: !editable || awaiting
-                              ? null
-                              : () async {
-                                  final result = await showAudioCache(
-                                    context,
-                                    chapter: chapter,
-                                    server: server,
-                                  );
-                                  if (context.mounted && result != null) {
-                                    setServer?.call(result);
-                                  }
-                                },
-                        ),
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: Space.sm),
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              shape: const StadiumBorder(),
-                            ),
-                            onPressed: awaiting || !editable
-                                ? null
-                                : () => showAudioStudio(
-                                    context,
-                                    onServerSelected: setServer,
-                                  ),
-                            icon: const Icon(
-                              Icons.graphic_eq_rounded,
-                              size: 18,
-                            ),
-                            label: Text(labels.appHomeStudio),
-                          ),
-                        ),
-                      ),
-                      if (server == null) ...[
-                        sectionHeading(labels.voice),
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              shape: const StadiumBorder(),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: Space.lg,
-                                vertical: Space.md,
+                          if (!editable && setServer != null)
+                            labels.speechStopToChange,
+                        ].join('\n'),
+                        onTap: !editable || awaiting || setServer == null
+                            ? null
+                            : () => showServerPicker(
+                                context,
+                                current: server,
+                                onChanged: setServer!,
                               ),
-                            ),
-                            onPressed: awaiting
-                                ? null
-                                : () => showVoicePicker(
-                                    context,
-                                    repository: manager,
-                                    engine: state.engine,
-                                    voice: state.voice,
-                                    active: canChooseVoice,
-                                  ),
-                            icon: const Icon(
-                              Icons.record_voice_over_outlined,
-                              size: 20,
-                            ),
-                            label: Text(
-                              labels.selectVoice,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
+                      ),
+                      if (server == null && voiceManager != null)
+                        ActionTile(
+                          icon: Icons.record_voice_over_outlined,
+                          title: labels.selectVoice,
+                          subtitle: state.voice.isEmpty
+                              ? labels.systemDefault
+                              : state.online
+                              ? labels.voiceOnline(selectedVoice)
+                              : labels.voiceOffline(selectedVoice),
+                          onTap: awaiting
+                              ? null
+                              : () => showVoicePicker(
+                                  context,
+                                  repository: voiceManager!,
+                                  engine: state.engine,
+                                  voice: state.voice,
+                                  active: canChooseVoice,
+                                ),
                         ),
-                        Padding(
-                          padding: const EdgeInsets.only(
-                            top: Space.xs,
-                            bottom: Space.sm,
-                          ),
-                          child: Text(
-                            state.voice.isEmpty
-                                ? labels.systemDefault
-                                : state.online
-                                ? labels.voiceOnline(selectedVoice)
-                                : labels.voiceOffline(selectedVoice),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                      ],
                     ],
-                    const Divider(),
                     VoiceAdjustments(
                       state: state,
                       server: server,
@@ -350,19 +216,29 @@ class ListeningSettings extends StatelessWidget {
                         subtitle: labels.speechOlderHint,
                         onTap: awaiting ? null : recoverPosition,
                       ),
-                    if (state.hasPosition)
+                    if (state.hasPosition && !settings.incognito)
                       ActionTile(
                         icon: Icons.history_rounded,
                         title: labels.speechClearPosition,
                         subtitle: labels.speechClearHint,
                         onTap: awaiting ? null : clearResume,
                       ),
+                    SleepTimerTile(
+                      minutes: state.minutes,
+                      deadline: state.sleepDeadline,
+                      onChanged: sleepCallback,
+                    ),
                     if (setContinuous != null)
                       SwitchListTile.adaptive(
                         contentPadding: EdgeInsets.zero,
                         title: Text(labels.autoNextChapter),
                         value: continuous,
-                        subtitle: Text(nextStatus ?? labels.speechAutomatic),
+                        subtitle: Text(
+                          nextStatus ??
+                              (continuous
+                                  ? labels.speechAutomatic
+                                  : labels.listeningStopAtChapterEnd),
+                        ),
                         onChanged: awaiting ? null : setContinuous,
                       ),
                     if (prefs != null)
@@ -395,6 +271,41 @@ class ListeningSettings extends StatelessWidget {
                         value: translated,
                         onChanged: awaiting ? null : readTranslated,
                       ),
+                    if (voiceManager != null || setServer != null) ...[
+                      const Divider(),
+                      ActionTile(
+                        icon: Icons.graphic_eq_rounded,
+                        title: labels.appHomeStudio,
+                        onTap: awaiting || !editable
+                            ? null
+                            : () => showAudioStudio(
+                                context,
+                                onServerSelected: setServer,
+                              ),
+                      ),
+                      if (cacheChapter case final chapter?)
+                        ActionTile(
+                          icon: Icons.audio_file_outlined,
+                          title: labels.listeningCache,
+                          subtitle: server?.offline == true
+                              ? labels.listeningOffline
+                              : labels.listeningDownload,
+                          onTap: !editable || awaiting
+                              ? null
+                              : () async {
+                                  final result = await showAudioCache(
+                                    context,
+                                    chapter: chapter,
+                                    server: server,
+                                  );
+                                  if (context.mounted && result != null) {
+                                    setServer?.call(result);
+                                  }
+                                },
+                        ),
+                    ],
+                    const Divider(),
+                    sectionHeading(labels.displaySettings),
                     if (prefs != null)
                       HighlightControls(
                         prefs: prefs,
@@ -433,41 +344,13 @@ class ListeningSettings extends StatelessWidget {
                         ],
                       ),
                     ),
-                    if (manageRules != null) ...[
-                      const Divider(),
-                      sectionHeading(labels.textReplacement),
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            shape: const StadiumBorder(),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: Space.lg,
-                              vertical: Space.md,
-                            ),
-                          ),
-                          onPressed: awaiting ? null : manageRules,
-                          icon: const Icon(
-                            Icons.find_replace_rounded,
-                            size: 18,
-                          ),
-                          label: Text(
-                            labels.manageTextReplacements,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
+                    if (manageRules != null)
+                      ActionTile(
+                        icon: Icons.find_replace_rounded,
+                        title: labels.manageTextReplacements,
+                        subtitle: labels.readingRuleReplacementsHint,
+                        onTap: awaiting ? null : manageRules,
                       ),
-                      Padding(
-                        padding: const EdgeInsets.only(top: Space.xs),
-                        child: Text(
-                          labels.readingRuleReplacementsHint,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ],
                     const Divider(height: Space.xl),
                     if (prefs != null)
                       ListeningAppearance(
@@ -478,26 +361,6 @@ class ListeningSettings extends StatelessWidget {
                       )
                     else
                       settings.typeControls,
-                    const Divider(height: Space.xl),
-                    sectionHeading(labels.sleepTimer),
-                    SwitchListTile.adaptive(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(labels.speechEnableTimer),
-                      subtitle: Text(
-                        state.minutes == 0
-                            ? labels.speechTimerHint
-                            : labels.speechTimerMinutes(state.minutes),
-                      ),
-                      value: state.minutes > 0,
-                      onChanged: sleepCallback == null
-                          ? null
-                          : (enabled) => sleepCallback(enabled ? 15 : 0),
-                    ),
-                    SleepTimerTile(
-                      minutes: state.minutes,
-                      deadline: state.sleepDeadline,
-                      onChanged: sleepCallback,
-                    ),
                   ],
                 ),
               ),

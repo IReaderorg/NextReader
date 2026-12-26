@@ -1,4 +1,16 @@
 {
+  "listeningFlow.timerExpired": {
+    "en": "Timer ended",
+    "es": "Temporizador finalizado",
+    "fa": "زمان‌سنج به پایان رسید",
+    "ar": "انتهى المؤقت"
+  },
+  "listeningFlow.stopAtChapterEnd": {
+    "en": "Playback stops at the end of this chapter.",
+    "es": "La reproducción se detiene al final de este capítulo.",
+    "fa": "پخش در پایان این فصل متوقف می‌شود.",
+    "ar": "يتوقف التشغيل في نهاية هذا الفصل."
+  },
   "listeningFlow.currentSelection": {
     "en": "Current selection",
     "es": "Selección actual",

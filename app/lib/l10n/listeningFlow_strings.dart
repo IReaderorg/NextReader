@@ -1,6 +1,12 @@
 part of 'app_strings.dart';
 
 extension ListeningFlowStrings on AppStrings {
+  String get listeningTimerExpired =>
+      _text('listeningFlow.timerExpired', 'Timer ended');
+  String get listeningStopAtChapterEnd => _text(
+    'listeningFlow.stopAtChapterEnd',
+    'Playback stops at the end of this chapter.',
+  );
   String get offlineCurrentSelection =>
       _text('listeningFlow.currentSelection', 'Current selection');
   String get videoCaptionsEarlier =>

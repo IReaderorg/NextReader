@@ -2002,6 +2002,8 @@
   "listeningExtra.removeChapterHint": "Otros capítulos con las mismas frases y la misma voz también pueden perder estos fragmentos.",
   "listeningExtra.chapterChanged": "El audio guardado ha cambiado. Revisa los fragmentos actuales e inténtalo de nuevo.",
   "listeningExtra.totalCache": "Todo el audio guardado · {0} KiB",
+  "listeningFlow.timerExpired": "Temporizador finalizado",
+  "listeningFlow.stopAtChapterEnd": "La reproducción se detiene al final de este capítulo.",
   "listeningFlow.currentSelection": "Selección actual",
   "listeningFlow.captionsEarlier": "Adelantar los subtítulos",
   "listeningFlow.captionsLater": "Retrasar los subtítulos",

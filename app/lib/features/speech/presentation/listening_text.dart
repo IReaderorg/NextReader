@@ -26,6 +26,7 @@ class ListeningText extends StatefulWidget {
     required this.focus,
     required this.highlight,
     this.followSpeech = true,
+    this.revealRequest = 0,
     required this.style,
     required this.settings,
     required this.paged,
@@ -43,6 +44,7 @@ class ListeningText extends StatefulWidget {
   final ReadingPreferences settings;
   final ListeningStyle style;
   final bool followSpeech;
+  final int revealRequest;
   final bool highlight, paged, translated, fullscreen;
   final ValueChanged<int> onSeek;
   final ValueChanged<ReadingAction> onBoundary;
@@ -67,6 +69,7 @@ class _ListeningTextState extends State<ListeningText> {
   void didUpdateWidget(ListeningText oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.passages.text != oldWidget.passages.text ||
+        widget.revealRequest != oldWidget.revealRequest ||
         widget.followSpeech != oldWidget.followSpeech ||
         widget.paged != oldWidget.paged) {
       _browsing = false;

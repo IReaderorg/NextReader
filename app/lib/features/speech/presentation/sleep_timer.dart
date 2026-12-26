@@ -16,18 +16,18 @@ class SleepTimerTile extends StatefulWidget {
     required this.onChanged,
     this.now = DateTime.now,
     this.compact = false,
-  }) : _isHeading = false;
+  }) : _isPicker = false;
 
-  const SleepTimerTile._heading({
+  const SleepTimerTile._picker({
     required this.minutes,
     required this.deadline,
     required this.now,
-  }) : _isHeading = true,
+  }) : _isPicker = true,
        compact = false,
        onChanged = null;
 
   final int minutes;
-  final bool _isHeading;
+  final bool _isPicker;
   final bool compact;
   final DateTime? deadline;
   final ValueChanged<int>? onChanged;
@@ -91,14 +91,14 @@ class _SleepTimerTileState extends State<SleepTimerTile>
     super.dispose();
   }
 
-  String get _remaining {
+  String _remaining(DateTime now) {
     final deadline = widget.deadline;
     if (deadline == null) {
       return widget.minutes == 0
           ? context.l10n.off
           : context.l10n.communityMinutes(widget.minutes);
     }
-    final milliseconds = deadline.difference(widget.now()).inMilliseconds;
+    final milliseconds = deadline.difference(now).inMilliseconds;
     final seconds = (milliseconds.clamp(0, 7200000) + 999) ~/ 1000;
     return context.l10n.timerCountdown(seconds);
   }
@@ -106,13 +106,10 @@ class _SleepTimerTileState extends State<SleepTimerTile>
   Future<void> _choose() async {
     final minutes = await sheet<int>(
       context,
-      _DurationChoices(
-        current: widget.minutes,
-        heading: SleepTimerTile._heading(
-          minutes: widget.minutes,
-          deadline: widget.deadline,
-          now: widget.now,
-        ),
+      SleepTimerTile._picker(
+        minutes: widget.minutes,
+        deadline: widget.deadline,
+        now: widget.now,
       ),
     );
     if (mounted && minutes != null) widget.onChanged?.call(minutes);
@@ -121,20 +118,31 @@ class _SleepTimerTileState extends State<SleepTimerTile>
   @override
   Widget build(BuildContext context) {
     final labels = context.l10n;
-    final remaining = _remaining;
-    final active = widget.minutes != 0 || widget.deadline != null;
-    final status = active ? labels.timerStatus(remaining) : labels.sleepTimer;
-    if (widget._isHeading) {
-      return Semantics(
-        header: true,
-        child: Text(status, style: Theme.of(context).textTheme.titleLarge),
+    final now = widget.now();
+    final expired = widget.deadline?.isAfter(now) == false;
+    final active = !expired && (widget.minutes != 0 || widget.deadline != null);
+    final remaining = expired ? labels.listeningTimerExpired : _remaining(now);
+    final detail = active && widget.deadline == null
+        ? labels.speechTimerMinutes(widget.minutes)
+        : remaining;
+    final status = active || expired ? labels.timerStatus(detail) : labels.sleepTimer;
+    final timerIcon = expired ? Icons.timer_off_outlined : Icons.bedtime_outlined;
+    if (widget._isPicker) {
+      return _DurationChoices(
+        current: widget.minutes,
+        expired: expired,
+        heading: Semantics(
+          header: true,
+          liveRegion: expired,
+          child: Text(status, style: Theme.of(context).textTheme.titleLarge),
+        ),
       );
     }
     if (!widget.compact) {
       return ActionTile(
-        icon: Icons.bedtime_outlined,
+        icon: timerIcon,
         title: labels.sleepTimer,
-        subtitle: remaining,
+        subtitle: detail,
         onTap: widget.onChanged == null ? null : _choose,
       );
     }
@@ -170,14 +178,19 @@ class _SleepTimerTileState extends State<SleepTimerTile>
                 ),
               ),
             )
-          : const Icon(Icons.bedtime_outlined),
+          : Icon(timerIcon),
     );
   }
 }
 
 class _DurationChoices extends StatefulWidget {
-  const _DurationChoices({required this.current, required this.heading});
+  const _DurationChoices({
+    required this.current,
+    required this.expired,
+    required this.heading,
+  });
   final int current;
+  final bool expired;
   final Widget heading;
   @override
   State<_DurationChoices> createState() => _DurationChoicesState();
@@ -225,7 +238,7 @@ class _DurationChoicesState extends State<_DurationChoices> {
             children: [
               for (final value in durations)
                 ChoiceChip(
-                  selected: value == widget.current,
+                  selected: value == (widget.expired ? 0 : widget.current),
                   label: Text(
                     value == 0 ? labels.off : labels.communityMinutes(value),
                   ),

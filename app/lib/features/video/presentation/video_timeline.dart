@@ -54,6 +54,7 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet> {
   late List<SubtitleCue> _rows;
   late bool _timed;
   int? _sample;
+  int? _markerPosition;
   int _pivot = 0;
   Key _viewKey = UniqueKey();
   BuildContext? _line;
@@ -103,6 +104,15 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet> {
     } else if (_rows.isNotEmpty && widget.timeline.markers.isEmpty) {
       _markers = false;
     }
+    if (!identical(widget.timeline.markers, oldWidget.timeline.markers) ||
+        widget.initialPositionMs != oldWidget.initialPositionMs) {
+      _markerPosition = widget.initialPositionMs;
+      if (_markers) {
+        _request++;
+        _sampling = false;
+        if (_markerPosition == null) _scheduleMarkerSample();
+      }
+    }
   }
 
   @override
@@ -144,6 +154,8 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet> {
     _timed = _captions.cues.isNotEmpty;
     _rows = _timed ? _captions.cues : widget.timeline.transcript;
     _markers = _rows.isEmpty;
+    _markerPosition = widget.initialPositionMs;
+    if (_markers && _markerPosition == null) _scheduleMarkerSample();
     _sample = null;
     final position = widget.initialPositionMs;
     if (!_timed && position != null && _rows.isNotEmpty) {
@@ -367,6 +379,44 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet> {
   bool get _hasMarkers => widget.timeline.markers.isNotEmpty && _rows.isNotEmpty;
   bool get _canJump => _current != null || widget.readPosition != null;
 
+  void _scheduleMarkerSample() {
+    final request = _request;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && request == _request && _markers) {
+        unawaited(_sampleMarker());
+      }
+    });
+  }
+
+  Future<void> _sampleMarker() async {
+    final read = widget.readPosition;
+    if (_retired || !_markers || _sampling || read == null ||
+        widget.timeline.markers.isEmpty || ModalRoute.isCurrentOf(context) == false) {
+      return;
+    }
+    final request = ++_request;
+    setState(() => _sampling = true);
+    try {
+      final position = await read();
+      if (mounted && !_retired && request == _request && _markers) {
+        setState(() => _markerPosition = position);
+      }
+    } catch (_) {
+      if (mounted && !_retired && request == _request &&
+          ModalRoute.isCurrentOf(context) != false) {
+        notify(context, context.l10n.videoPositionUnavailable);
+      }
+    } finally {
+      if (mounted && request == _request) setState(() => _sampling = false);
+    }
+  }
+
+  void _seekMarker(int position) {
+    if (_retired || !_markers || !widget.seekable || position < 0 ||
+        ModalRoute.isCurrentOf(context) == false) return;
+    Navigator.pop(context, position);
+  }
+
   Widget _markerButton(AppStrings s) => IconButton(
     tooltip: _markers ? s.videoTranscript : s.videoShowMarkers,
     icon: Icon(_markers ? Icons.notes_rounded : Icons.flag_outlined),
@@ -377,7 +427,11 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet> {
         _sampling = false;
         _markers = !_markers;
       });
-      if (!_markers) _follow();
+      if (_markers) {
+        unawaited(_sampleMarker());
+      } else {
+        _follow();
+      }
     },
   );
 
@@ -412,6 +466,12 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet> {
           onPressed: _openSearch,
         ),
       if (!_markers && _canJump) _currentButton(s),
+      if (_markers && widget.readPosition != null)
+        IconButton(
+          tooltip: s.refresh,
+          icon: const Icon(Icons.refresh_rounded),
+          onPressed: _sampling ? null : _sampleMarker,
+        ),
       if (_hasMarkers) _markerButton(s),
       IconButton(
         tooltip: s.close,
@@ -513,23 +573,44 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet> {
   Widget _chapters() => ListView.builder(
     primary: false,
     padding: Space.sheet,
-    itemCount: widget.timeline.markers.length,
+    itemCount: widget.timeline.markers.length + 1,
     itemBuilder: (context, index) {
       final s = context.l10n;
-      final marker = widget.timeline.markers[index];
+      final position = _markerPosition;
+      if (index == 0) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (position != null)
+              Text('${s.playerPosition} · ${playbackTime(s, position)}'),
+            if (!widget.seekable) Text(s.videoNoSeek),
+            if (_sampling) const LinearProgressIndicator(),
+          ],
+        );
+      }
+      final markers = widget.timeline.markers;
+      final marker = markers[index - 1];
+      final span = marker.endMs > marker.startMs;
+      final active = position != null && position >= marker.startMs &&
+          (span ? position < marker.endMs
+              : index == markers.length || position < markers[index].startMs);
+      final start = playbackTime(s, marker.startMs);
+      final end = playbackTime(s, marker.endMs);
       return ListTile(
+        selected: active,
+        leading: active ? Icon(Icons.play_arrow_rounded, semanticLabel: s.videoNowPlaying) : null,
         title: Text(_name(s, marker.kind)),
         subtitle: Text(
-          playbackTime(s, marker.startMs),
+          span ? '$start – $end' : start,
           textDirection: TextDirection.ltr,
         ),
         onTap: widget.seekable
-            ? () => Navigator.pop(context, marker.startMs)
+            ? () => _seekMarker(marker.startMs)
             : null,
-        trailing: widget.seekable && marker.endMs > marker.startMs
+        trailing: widget.seekable && span
             ? IconButton(
-                onPressed: () => Navigator.pop(context, marker.endMs),
-                tooltip: s.videoSkipSection,
+                onPressed: () => _seekMarker(marker.endMs),
+                tooltip: '${s.videoSkipSection} · $end',
                 icon: const Icon(Icons.skip_next_rounded),
               )
             : null,
