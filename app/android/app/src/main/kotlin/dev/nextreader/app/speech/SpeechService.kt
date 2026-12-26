@@ -82,12 +82,22 @@ class SpeechService : MediaSessionService() {
     }
 
     private val timeout = Runnable { end("Android could not load a speech engine. Check your voice settings.") }
-    private val timer = Runnable {
-        if (!ownsSession) return@Runnable
+    private val timer = Runnable { expireTimer() }
+
+    // Handler delays use uptime, but the listening deadline includes deep
+    // sleep. A playback callback can reach the deadline before the handler.
+    private fun timerExpired(now: Long = SystemClock.elapsedRealtime()) =
+        timerEnd != 0L && now >= timerEnd
+
+    private fun expireTimer(now: Long = SystemClock.elapsedRealtime()): Boolean {
+        if (!ownsSession || !timerExpired(now)) return false
+        main.removeCallbacks(timer)
         SpeechHost.options = SpeechHost.options.copy(minutes = 0)
-        timerEnd = 0
+        timerEnd = 0L
         SpeechHost.setPlaying(false)
+        return true
     }
+
     private val outputChange = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (ownsSession && intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
@@ -140,7 +150,7 @@ class SpeechService : MediaSessionService() {
         if (token != null) {
             server = ServerAudio(
                 token, { SpeechHost.synthesis }, audio.attributes, { SpeechHost.options },
-                ::onAudioPrepared, listener::onDone, ::onAudioFailure,
+                ::canStartAudio, ::onAudioPrepared, listener::onDone, ::onAudioFailure,
             )
             initialized = true
         }
@@ -398,6 +408,7 @@ class SpeechService : MediaSessionService() {
         if (!ownsSession) return
         if (value) {
             val session = playback ?: return
+            if (expireTimer()) return
             if (!focus.requestPlay()) {
                 update()
                 return
@@ -418,10 +429,7 @@ class SpeechService : MediaSessionService() {
             return
         }
         main.removeCallbacks(releaseIdleEngine)
-        if (timerEnd != 0L && SystemClock.elapsedRealtime() >= timerEnd) {
-            timer.run()
-            return
-        }
+        if (expireTimer()) return
         if (!initialized) {
             if (engine == null) connect()
             return
@@ -451,6 +459,9 @@ class SpeechService : MediaSessionService() {
         }
     }
 
+    private fun canStartAudio(id: String) =
+        ownsSession && SpeechHost.pending == null && playback?.active(id) == true && !expireTimer()
+
     private fun onAudioPrepared(id: String) {
         val current = playback?.takeIf { it.active(id) } ?: return
         main.removeCallbacks(stalled)
@@ -474,10 +485,11 @@ class SpeechService : MediaSessionService() {
                 val session = playback ?: return@post
                 val window = session.window
                 if (!session.mark(id, start)) return@post
+                val now = SystemClock.elapsedRealtime()
+                if (expireTimer(now)) return@post
                 // A merged utterance can cross paragraphs before onDone.
                 // Keep headset and notification skips aligned with the cursor.
                 if (session.window !== window) player.update(session, focus.pendingResume)
-                val now = SystemClock.elapsedRealtime()
                 if (now - lastRangeUpdate >= 500) {
                     lastRangeUpdate = now
                     if (now - lastSave >= 15_000) savePosition()
@@ -493,6 +505,12 @@ class SpeechService : MediaSessionService() {
                 if (!session.complete(id)) return@post
                 main.removeCallbacks(stalled)
                 if (session.phase == "idle") {
+                    // Finish the completed chapter without consuming its
+                    // successor when the sleep deadline has already passed.
+                    if (timerExpired()) {
+                        end()
+                        return@post
+                    }
                     val next = session.takeNextChapter()
                     if (next == null || next.localOnly && !localVoice()) {
                         end()

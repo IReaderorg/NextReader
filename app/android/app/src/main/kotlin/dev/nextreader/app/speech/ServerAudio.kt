@@ -15,6 +15,7 @@ internal class ServerAudio(
     private val channel: () -> MethodChannel?,
     private val attributes: AudioAttributes,
     private val options: () -> SpeechOptions,
+    private val canStart: (String) -> Boolean,
     private val ready: (String) -> Unit,
     private val completed: (String) -> Unit,
     private val failed: (String) -> Unit,
@@ -79,6 +80,12 @@ internal class ServerAudio(
             }
             media.setOnPreparedListener {
                 if (current == id) {
+                    // Applying playback parameters can itself start audio.
+                    // Expiry may have already cancelled and released this player.
+                    if (!canStart(id)) {
+                        if (current == id) cancel()
+                        return@setOnPreparedListener
+                    }
                     try {
                         started = true
                         media.playbackParams = parameters()
