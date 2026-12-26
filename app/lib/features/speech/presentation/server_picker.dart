@@ -123,6 +123,7 @@ class _VoiceProfileRowsState extends State<VoiceProfileRows> {
       final server = profile.server;
       return term.isEmpty || profile.name.toLowerCase().contains(term) ||
           server.kind.label(s).toLowerCase().contains(term) ||
+          server.speaker.toLowerCase().contains(term) ||
           server.model.toLowerCase().contains(term) ||
           server.language.toLowerCase().contains(term);
     }
@@ -225,6 +226,10 @@ Future<({AudioEngineProfile? profile})?> chooseVoiceProfile(
                     if (server == null) s.speechSystemHint else ...[
                       server.kind.label(s),
                       '\u2066${Uri.parse(server.address).origin}\u2069',
+                      if (label == null && server.speaker.isNotEmpty) server.speaker,
+                      if (label == null && server.kind == ServerKind.openai &&
+                          server.model.isNotEmpty) server.model,
+                      if (server.language.isNotEmpty) server.language,
                       if (server.kind == ServerKind.gradio) server.apiName,
                     ],
                   ].join(' · ')),

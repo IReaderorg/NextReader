@@ -240,6 +240,8 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
       server.kind.label(labels),
       '\u2066${Uri.parse(server.address).origin}\u2069',
       if (server.speaker.isNotEmpty) server.speaker,
+      if (server.kind == ServerKind.openai && server.model.isNotEmpty) server.model,
+      if (server.language.isNotEmpty) server.language,
     ].join(' · ');
   }
 

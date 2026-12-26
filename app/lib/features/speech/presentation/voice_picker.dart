@@ -98,6 +98,9 @@ class _VoicePickerState extends State<_VoicePicker> {
   VoiceCatalog? _catalog;
   String? _language;
   final _search = TextEditingController();
+  final _currentRow = GlobalKey();
+  DeviceVoice? _currentVoice;
+  int _currentIndex = -1;
   Timer? _filter;
   List<DeviceVoice> _voices = const [];
   Map<String, String> _languages = const {};
@@ -153,6 +156,8 @@ class _VoicePickerState extends State<_VoicePicker> {
     _revision++;
     _filter?.cancel();
     _catalog = null;
+    _currentVoice = null;
+    _currentIndex = -1;
     _voices = const [];
     _languages = const {};
     final filters = widget.filters;
@@ -200,6 +205,32 @@ class _VoicePickerState extends State<_VoicePicker> {
           offlineOnly: _offline,
         ).toList(growable: false) ??
         const [];
+    final current = _currentVoice;
+    _currentIndex = current == null ? -1 : _voices.indexOf(current);
+  }
+
+  Future<void> _returnToCurrent() async {
+    final engine = _initialEngine;
+    if (engine == null || _loading || _choosing || _confirming ||
+        _cancelAudition != null || !_active()) return;
+    FocusScope.of(context).unfocus();
+    if (engine != _engine) {
+      final request = _revision + 1;
+      await _load(engine);
+      if (!mounted || request != _revision || _failed || _engine != engine ||
+          !_active()) return;
+    }
+    if (_currentVoice == null) return;
+    // Keep filters that already include the selection. Only broaden the
+    // result set on an explicit return to a filtered-out voice.
+    if (_filter?.isActive == true) setState(_filterVoices);
+    if (_currentIndex < 0) _clearFilters();
+    final revision = _revision;
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || !_validSession || _revision != revision ||
+        widget.active?.call() == false || ModalRoute.isCurrentOf(context) != true) return;
+    final row = _currentRow.currentContext;
+    if (row != null) await Scrollable.ensureVisible(row);
   }
 
   void _query(String value) {
@@ -252,6 +283,9 @@ class _VoicePickerState extends State<_VoicePicker> {
         _catalog = result;
         _initialEngine ??= widget.engine.isEmpty ? result.engine : widget.engine;
         _engine = result.engine;
+        _currentVoice = _engine == _initialEngine && widget.voice.isNotEmpty
+            ? result.voices.where((v) => v.id == widget.voice).firstOrNull
+            : null;
         _languages = {
           for (final v in result.voices)
             if (v.tag.isNotEmpty)
@@ -321,8 +355,7 @@ class _VoicePickerState extends State<_VoicePicker> {
         route?.isCurrent == true &&
         security?.sealed != true &&
         security?.coverSession == session &&
-        revision == _revision &&
-        widget.active?.call() != false;
+        revision == _revision;
     final bench = widget.filters != null;
     if (voice.online || bench) {
       final labels = context.l10n;
@@ -342,7 +375,7 @@ class _VoicePickerState extends State<_VoicePicker> {
           action: bench ? labels.selectVoice : labels.continueAction,
         );
         // A device installer can refresh the catalog while this dialog is open.
-        if (!current() ||
+        if (!current() || widget.active?.call() == false ||
             !agreed ||
             _loading ||
             _failed ||
@@ -357,9 +390,13 @@ class _VoicePickerState extends State<_VoicePicker> {
     setState(() => _choosing = true);
     try {
       await widget.repository.chooseVoice(engine, voice);
-      if (mounted && current()) Navigator.of(context).pop();
+      // The confirmed voice event may invalidate the bench guard before
+      // the command returns. Only dismiss the exact picker that applied it.
+      if (mounted && current() && (bench || widget.active?.call() != false)) {
+        Navigator.of(context).pop();
+      }
     } on Exception {
-      if (mounted && current()) {
+      if (mounted && current() && widget.active?.call() != false) {
         widget.filters?._catalog = null;
         notify(context, context.l10n.voiceChooseFailed);
       }
@@ -380,10 +417,49 @@ class _VoicePickerState extends State<_VoicePicker> {
     final audition = _auditionPort;
     final filtered =
         _offline || _language != null || _search.text.trim().isNotEmpty;
+    final otherEngine = _engine != _initialEngine &&
+        catalog?.engines.containsKey(_initialEngine) == true;
+    final pinned = _currentIndex;
+    Widget voiceRow(DeviceVoice voice, {bool selected = false}) => ListTile(
+      key: selected ? _currentRow : ObjectKey(voice),
+      selected: selected,
+      selectedTileColor: colors.secondaryContainer,
+      enabled: voice.installed && !_choosing,
+      leading: Icon(
+        selected && audition != null
+            ? Icons.check_circle_outline
+            : voice.online
+            ? Icons.cloud_outlined
+            : Icons.record_voice_over_outlined,
+      ),
+      title: Text(voice.label),
+      subtitle: Text(
+        !voice.installed
+            ? labels.voiceNotInstalled(voice.language)
+            : voice.online
+            ? labels.voiceOnline(voice.language)
+            : labels.voiceOffline(voice.language),
+      ),
+      trailing: audition != null && voice.installed
+          ? IconButton(
+              tooltip: labels.listeningPreviewNamedVoice(voice.label),
+              icon: const Icon(Icons.play_arrow_rounded),
+              onPressed: _choosing ? null : () => _audition(audition, voice),
+            )
+          : selected ? const Icon(Icons.check) : null,
+      onTap: () => _choose(voice),
+    );
     return Scaffold(
       appBar: AppBar(
         title: Text(labels.voiceSelection),
         actions: [
+          if (otherEngine || !_failed && _currentVoice != null &&
+              (filtered || voices.length > 6))
+            IconButton(
+              tooltip: otherEngine ? labels.currentEngine : labels.offlineCurrentSelection,
+              icon: const Icon(Icons.my_location_rounded),
+              onPressed: _loading || _choosing ? null : _returnToCurrent,
+            ),
           IconButton(
             tooltip: labels.refresh,
             icon: const Icon(Icons.refresh),
@@ -506,44 +582,18 @@ class _VoicePickerState extends State<_VoicePicker> {
                       ),
                     ),
                   )
-                else if (!_loading)
+                else if (!_loading) ...[
+                  // A single, measured row lets us reveal the real selection
+                  // even when distant voices haven't been built yet.
+                  if (pinned >= 0)
+                    SliverToBoxAdapter(child: voiceRow(voices[pinned], selected: true)),
                   SliverList.builder(
-                    itemCount: voices.length,
-                    itemBuilder: (_, index) {
-                      final v = voices[index];
-                      final selected =
-                          _initialEngine == _engine &&
-                          widget.voice == v.id;
-                      return ListTile(
-                        selected: selected,
-                        selectedTileColor: colors.secondaryContainer,
-                        enabled: v.installed && !_choosing,
-                        leading: Icon(
-                          selected && audition != null
-                              ? Icons.check_circle_outline
-                              : v.online
-                              ? Icons.cloud_outlined
-                              : Icons.record_voice_over_outlined,
-                        ),
-                        title: Text(v.label),
-                        subtitle: Text(
-                          !v.installed
-                              ? labels.voiceNotInstalled(v.language)
-                              : v.online
-                              ? labels.voiceOnline(v.language)
-                              : labels.voiceOffline(v.language),
-                        ),
-                        trailing: audition != null && v.installed
-                            ? IconButton(
-                                tooltip: labels.listeningPreviewNamedVoice(v.label),
-                                icon: const Icon(Icons.play_arrow_rounded),
-                                onPressed: _choosing ? null : () => _audition(audition, v),
-                              )
-                            : selected ? const Icon(Icons.check) : null,
-                        onTap: () => _choose(v),
-                      );
-                    },
+                    itemCount: voices.length - (pinned >= 0 ? 1 : 0),
+                    itemBuilder: (_, index) => voiceRow(
+                      voices[pinned >= 0 && index >= pinned ? index + 1 : index],
+                    ),
                   ),
+                ],
               ],
             ),
           ),

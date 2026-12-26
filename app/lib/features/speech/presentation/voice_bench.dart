@@ -128,7 +128,11 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
         }
         if (!mounted) return;
         final before = _state;
-        if (before?.chapterId != state.chapterId || before?.phase != state.phase) {
+        // A system voice can change while the bench stays idle. Revoke
+        // the picker audition as soon as its original choice is stale.
+        if (before?.chapterId != state.chapterId || before?.phase != state.phase ||
+            before?.engine != state.engine || before?.voice != state.voice ||
+            before?.online != state.online) {
           _revision.value++;
         }
         if (before != null &&
@@ -238,19 +242,16 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
     }
   }
 
-  bool Function() _guard({bool changingVoice = false}) {
+  bool Function() _guard() {
     final revision = _revision.value;
     final draftRevision = _draft.revision;
     final owner = SecurityScope.maybeOf(context);
     final session = owner?.coverSession;
     final server = _target;
     final profiles = widget.profiles;
-    final state = _state;
     return () => mounted && widget.enabled && widget.current?.call() != false &&
         revision == _revision.value && _draft.revision == draftRevision &&
         identical(_target, server) && identical(widget.profiles, profiles) &&
-        (changingVoice || (state?.engine == _state?.engine &&
-            state?.voice == _state?.voice && state?.online == _state?.online)) &&
         identical(owner, SecurityScope.maybeOf(context)) &&
         owner?.sealed != true && owner?.coverSession == session &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
@@ -418,7 +419,7 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
             state == null || voices == null || server != null || _draft.comparing
         ? null
         : () {
-          final current = _guard(changingVoice: true);
+          final current = _guard();
           if (!current()) return;
           unawaited(showVoicePicker(
             context,
