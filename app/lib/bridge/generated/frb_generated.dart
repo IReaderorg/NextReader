@@ -31721,12 +31721,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   SavedTranslationModel dco_decode_saved_translation_model(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return SavedTranslationModel(
       provider: dco_decode_String(arr[0]),
       endpoint: dco_decode_String(arr[1]),
       model: dco_decode_String(arr[2]),
+      contextTokens: dco_decode_opt_box_autoadd_u_32(arr[3]),
+      paragraphs: dco_decode_opt_box_autoadd_u_32(arr[4]),
     );
   }
 
@@ -41379,10 +41381,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_provider = sse_decode_String(deserializer);
     var var_endpoint = sse_decode_String(deserializer);
     var var_model = sse_decode_String(deserializer);
+    var var_contextTokens = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_paragraphs = sse_decode_opt_box_autoadd_u_32(deserializer);
     return SavedTranslationModel(
       provider: var_provider,
       endpoint: var_endpoint,
       model: var_model,
+      contextTokens: var_contextTokens,
+      paragraphs: var_paragraphs,
     );
   }
 
@@ -49880,6 +49886,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.provider, serializer);
     sse_encode_String(self.endpoint, serializer);
     sse_encode_String(self.model, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.contextTokens, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.paragraphs, serializer);
   }
 
   @protected

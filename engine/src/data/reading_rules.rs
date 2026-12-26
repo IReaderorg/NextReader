@@ -121,7 +121,10 @@ fn update_server(conn: &Connection, server: &ReadingServer) -> Result<(), String
 
 fn saved_models(conn: &Connection) -> Result<Vec<SavedTranslationModel>, String> {
     let mut statement = conn
-        .prepare("SELECT provider,endpoint,model FROM translation_model_choices ORDER BY provider")
+        .prepare(
+            "SELECT provider,endpoint,model,context_tokens,paragraphs
+             FROM translation_model_choices ORDER BY provider",
+        )
         .map_err(db_error)?;
     let choices = statement
         .query_map([], |row| {
@@ -129,6 +132,8 @@ fn saved_models(conn: &Connection) -> Result<Vec<SavedTranslationModel>, String>
                 provider: row.get(0)?,
                 endpoint: row.get(1)?,
                 model: row.get(2)?,
+                context_tokens: row.get(3)?,
+                paragraphs: row.get(4)?,
             })
         })
         .map_err(db_error)?;
@@ -408,10 +413,17 @@ pub fn set_server(
             update_server(conn, &server)?;
             if server.uses_model() {
                 conn.execute(
-                    "INSERT INTO translation_model_choices(provider,endpoint,model)
-                     VALUES(?1,?2,?3)
-                     ON CONFLICT(provider) DO UPDATE SET endpoint=excluded.endpoint,model=excluded.model",
-                    params![server.provider, server.endpoint, server.model],
+                    "INSERT INTO translation_model_choices(
+                        provider,endpoint,model,context_tokens,paragraphs
+                     ) VALUES(?1,?2,?3,?4,?5)
+                     ON CONFLICT(provider) DO UPDATE SET
+                        endpoint=excluded.endpoint,model=excluded.model,
+                        context_tokens=excluded.context_tokens,paragraphs=excluded.paragraphs",
+                    params![
+                        server.provider, server.endpoint, server.model,
+                        server.tuning.as_ref().map(|t| t.context_tokens),
+                        server.tuning.as_ref().map(|t| t.paragraphs),
+                    ],
                 ).map_err(db_error)?;
             }
         } else {

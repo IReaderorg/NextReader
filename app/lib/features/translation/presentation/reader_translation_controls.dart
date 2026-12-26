@@ -9,6 +9,7 @@ import '../device_translation.dart';
 import '../domain/reading_rules.dart';
 import '../domain/translation_settings.dart';
 import 'editors.dart';
+import 'tuning_controls.dart' show translationLimitsLabel;
 
 /// Mounted by the reader's General tab. Changing a server or a language
 /// only edits local preferences. Translation has its own approval sheet.
@@ -244,9 +245,16 @@ class _ReaderTranslationControlsState extends State<ReaderTranslationControls> {
                           : s.deviceUnsupported
                     else
                       s.libraryCareServer,
-                    if (data.savedModels[kind] case final saved?
-                        when saved.model.isNotEmpty)
-                      saved.model,
+                    if (server != null && kind == server.provider) ...[
+                      if (server.model.isNotEmpty) server.model,
+                      if (!kind.onDevice)
+                        translationLimitsLabel(s, kind, tuning: server.tuning),
+                    ] else if (data.savedModels[kind] case final saved?) ...[
+                      if (saved.model.isNotEmpty) saved.model,
+                      if (!kind.onDevice &&
+                          (saved.contextTokens != null || saved.paragraphs != null))
+                        translationLimitsLabel(s, kind, saved: saved),
+                    ],
                   ].join(' · '),
                 ),
             ],
@@ -614,6 +622,13 @@ class _EngineStatus extends StatelessWidget {
                       Text(
                         current.origin,
                         textDirection: TextDirection.ltr,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onPrimaryContainer,
+                        ),
+                      ),
+                    if (current != null && !current.provider.onDevice)
+                      Text(
+                        translationLimitsLabel(s, current.provider, tuning: current.tuning),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colors.onPrimaryContainer,
                         ),

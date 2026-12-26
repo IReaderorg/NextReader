@@ -184,6 +184,7 @@ class _ServerEditorState extends State<TranslationServerEditor> {
   );
   InstalledPlugin? _preset;
   late TranslationProviderKind _manualProvider;
+  final _limits = <TranslationProviderKind, ({int tokens, int paragraphs})>{};
   final _drafts =
       <
         (TranslationProviderKind, String?, int?, String?),
@@ -210,9 +211,14 @@ class _ServerEditorState extends State<TranslationServerEditor> {
   }
 
   void _select(TranslationProviderKind value, {InstalledPlugin? plugin}) {
-    // Keep unsaved instructions separate even for two presets of the same
-    // provider. The reader's language pair and tuning stay in the form.
+    // Presets have their own instructions, but request limits belong to the
+    // provider. Keep only the two limits here so shared tuning stays live.
     _drafts[_draftKey] = (address.text, model.text, prompt.text);
+    final previousProvider = provider;
+    final current = tuning.value;
+    if (!provider.onDevice) {
+      _limits[provider] = (tokens: current.contextTokens, paragraphs: current.paragraphs);
+    }
     if (_preset == null) _manualProvider = provider;
     provider = value;
     _preset = plugin;
@@ -233,6 +239,14 @@ class _ServerEditorState extends State<TranslationServerEditor> {
         '';
     // Do not implicitly send another provider's custom instructions.
     prompt.text = previous?.$3 ?? '';
+    if (value != previousProvider && !value.onDevice) {
+      final draft = _limits[value];
+      final stored = widget.savedModels[value];
+      tuning.value = current.withLimits(
+        contextTokens: draft?.tokens ?? stored?.contextTokens ?? 0,
+        paragraphs: draft?.paragraphs ?? stored?.paragraphs ?? 0,
+      );
+    }
   }
 
   Future<void> _saveServer(TranslationServer? next) {
@@ -325,6 +339,7 @@ class _ServerEditorState extends State<TranslationServerEditor> {
         // A distant tab may be evicted. Read the current draft when the
         // controls mount again, without rebuilding every tab on slider drags.
         Builder(
+          key: ValueKey(_draftKey),
           builder: (_) => TranslationTuningControls(
             key: const ValueKey('server-tuning'),
             initial: tuning.value,
@@ -566,7 +581,12 @@ class _ServerEditorState extends State<TranslationServerEditor> {
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.tune),
             title: Text(s.suiteStyle),
-            subtitle: Text(usesModel ? s.tuningContext : s.tuningParagraphs),
+            subtitle: ValueListenableBuilder<TranslationTuning>(
+              valueListenable: tuning,
+              builder: (_, value, _) => Text(
+                translationLimitsLabel(s, provider, tuning: value),
+              ),
+            ),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => DefaultTabController.of(context).animateTo(1),
           ),

@@ -83,6 +83,19 @@ final class TranslationTuning {
   final TranslationStyle style;
   final TranslationTone tone;
   final bool preserveNovelStyle, hideBatchWarning;
+
+  TranslationTuning withLimits({
+    required int contextTokens,
+    required int paragraphs,
+  }) => TranslationTuning(
+    contextTokens: contextTokens,
+    paragraphs: paragraphs,
+    delayMs: delayMs,
+    style: style,
+    tone: tone,
+    preserveNovelStyle: preserveNovelStyle,
+    hideBatchWarning: hideBatchWarning,
+  );
 }
 
 /// The engine validates and normalizes a draft before it can be loaded.
@@ -113,7 +126,15 @@ final class TranslationServer {
 }
 
 final class SavedTranslationModel {
-  const SavedTranslationModel(this.endpoint, this.model);
+  const SavedTranslationModel(
+    this.endpoint,
+    this.model, {
+    this.contextTokens,
+    this.paragraphs,
+  });
+
+  // Older providers have no recorded limit. An explicit zero selects Auto.
+  final int? contextTokens, paragraphs;
 
   final String endpoint;
   final String model;

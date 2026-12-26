@@ -98,7 +98,12 @@ final class SettingsStore
       savedModels: {
         for (final choice in data.savedModels)
           ?TranslationProviderKind.values.asNameMap()[choice.provider]:
-              SavedTranslationModel(choice.endpoint, choice.model),
+              SavedTranslationModel(
+                choice.endpoint,
+                choice.model,
+                contextTokens: choice.contextTokens,
+                paragraphs: choice.paragraphs,
+              ),
       },
     );
   });

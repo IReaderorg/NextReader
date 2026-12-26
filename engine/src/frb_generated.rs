@@ -30327,10 +30327,14 @@ impl SseDecode for crate::domain::reading_preferences::SavedTranslationModel {
         let mut var_provider = <String>::sse_decode(deserializer);
         let mut var_endpoint = <String>::sse_decode(deserializer);
         let mut var_model = <String>::sse_decode(deserializer);
+        let mut var_contextTokens = <Option<u32>>::sse_decode(deserializer);
+        let mut var_paragraphs = <Option<u32>>::sse_decode(deserializer);
         return crate::domain::reading_preferences::SavedTranslationModel {
             provider: var_provider,
             endpoint: var_endpoint,
             model: var_model,
+            context_tokens: var_contextTokens,
+            paragraphs: var_paragraphs,
         };
     }
 }
@@ -39138,6 +39142,8 @@ impl flutter_rust_bridge::IntoDart for crate::domain::reading_preferences::Saved
             self.provider.into_into_dart().into_dart(),
             self.endpoint.into_into_dart().into_dart(),
             self.model.into_into_dart().into_dart(),
+            self.context_tokens.into_into_dart().into_dart(),
+            self.paragraphs.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -47074,6 +47080,8 @@ impl SseEncode for crate::domain::reading_preferences::SavedTranslationModel {
         <String>::sse_encode(self.provider, serializer);
         <String>::sse_encode(self.endpoint, serializer);
         <String>::sse_encode(self.model, serializer);
+        <Option<u32>>::sse_encode(self.context_tokens, serializer);
+        <Option<u32>>::sse_encode(self.paragraphs, serializer);
     }
 }
 

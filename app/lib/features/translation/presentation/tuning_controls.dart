@@ -2,7 +2,22 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../../shared/domain/numbers.dart' show positiveInteger;
 import '../domain/translation_settings.dart';
+
+String translationLimitsLabel(
+  AppStrings s,
+  TranslationProviderKind provider, {
+  TranslationTuning? tuning,
+  SavedTranslationModel? saved,
+}) {
+  String limit(int? value) => value == null || value == 0 ? s.auto : s.formatNumber(value);
+  return [
+    if (provider.usesModel)
+      s.communityPair(s.tuningContext, limit(tuning?.contextTokens ?? saved?.contextTokens)),
+    s.communityPair(s.tuningParagraphs, limit(tuning?.paragraphs ?? saved?.paragraphs)),
+  ].join('\n');
+}
 
 /// The draft stays inside the provider editor until the user saves it.
 class TranslationTuningControls extends StatefulWidget {
@@ -105,7 +120,9 @@ class _TuningState extends State<TranslationTuningControls> {
               current: current,
             ),
           );
-          if (mounted && result != null) select(result);
+          if (mounted && result != null && ModalRoute.of(context)?.isCurrent == true) {
+            select(result);
+          }
         },
       ),
     );
@@ -216,7 +233,7 @@ class _CustomLimitState extends State<_CustomLimit> {
   bool invalid = false;
 
   void submit() {
-    final n = int.tryParse(input.trim());
+    final n = positiveInteger(input);
     if (n == null || n < widget.min || n > widget.max) {
       setState(() => invalid = true);
       return;

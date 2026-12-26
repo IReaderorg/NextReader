@@ -211,7 +211,7 @@ pub(super) fn write_position(
     )
 }
 
-pub const SCHEMA_VERSION: u32 = 49;
+pub const SCHEMA_VERSION: u32 = 50;
 
 fn upgrade_publication(conn: &Connection) -> Result<(), String> {
     // Older recovery fixtures can retain columns from a later schema.
@@ -751,6 +751,19 @@ impl SqliteLibrary {
             if current < 49 {
                 txn.execute_batch(super::local::details::SCHEMA).map_err(db_error)?;
                 txn.pragma_update(None, "user_version", 49).map_err(db_error)?;
+            }
+            if current < 50 {
+                let added = txn.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM pragma_table_info('translation_model_choices')
+                     WHERE name='context_tokens')",
+                    [],
+                    |row| row.get::<_, bool>(0),
+                ).map_err(db_error)?;
+                if !added {
+                    txn.execute_batch(include_str!("translation_service/saved_limits.sql"))
+                        .map_err(db_error)?;
+                }
+                txn.pragma_update(None, "user_version", 50).map_err(db_error)?;
             }
             txn.commit().map_err(db_error)?;
         }

@@ -2584,11 +2584,15 @@ class SavedTranslationModel {
   final String provider;
   final String endpoint;
   final String model;
+  final int? contextTokens;
+  final int? paragraphs;
 
   const SavedTranslationModel({
     required this.provider,
     required this.endpoint,
     required this.model,
+    this.contextTokens,
+    this.paragraphs,
   });
 
   factory SavedTranslationModel.fromJson(Map<String, dynamic> json) =>
@@ -2596,12 +2600,16 @@ class SavedTranslationModel {
         provider: json['provider'] as String,
         endpoint: json['endpoint'] as String,
         model: json['model'] as String,
+        contextTokens: (json['contextTokens'] as num?)?.toInt(),
+        paragraphs: (json['paragraphs'] as num?)?.toInt(),
       );
 
   Map<String, dynamic> toJson() => {
     'provider': provider,
     'endpoint': endpoint,
     'model': model,
+    'contextTokens': contextTokens,
+    'paragraphs': paragraphs,
   };
 }
 

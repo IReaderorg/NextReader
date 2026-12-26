@@ -88,15 +88,24 @@ class SavedTranslationModel {
   final String provider;
   final String endpoint;
   final String model;
+  final int? contextTokens;
+  final int? paragraphs;
 
   const SavedTranslationModel({
     required this.provider,
     required this.endpoint,
     required this.model,
+    this.contextTokens,
+    this.paragraphs,
   });
 
   @override
-  int get hashCode => provider.hashCode ^ endpoint.hashCode ^ model.hashCode;
+  int get hashCode =>
+      provider.hashCode ^
+      endpoint.hashCode ^
+      model.hashCode ^
+      contextTokens.hashCode ^
+      paragraphs.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -105,7 +114,9 @@ class SavedTranslationModel {
           runtimeType == other.runtimeType &&
           provider == other.provider &&
           endpoint == other.endpoint &&
-          model == other.model;
+          model == other.model &&
+          contextTokens == other.contextTokens &&
+          paragraphs == other.paragraphs;
 }
 
 /// Optional so an existing queue keeps its original batching and approval hash.

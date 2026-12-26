@@ -65,6 +65,14 @@ Glossary mode includes display cleanup before the terminology pass. Older
 servers offer single-rule preview only. The local terminal previews saved
 rules and keeps the text out of its report.
 
+Schema 50 keeps optional `contextTokens` and `paragraphs` on each saved
+translation model choice. Both are local to the device and provider.
+Older servers omit these fields. Zero means automatic. On upgrade, the
+active choice can inherit limits from its matching saved server. Other
+providers start without recorded values. Existing queue approval hashes
+still use the selected server, never the saved list. Old app binaries
+cannot open a newer database. Retain a backup before upgrading.
+
 Spoken passage search (`speech_find_text`) receives the exact active text,
 including an unsaved translation when selected. The native or web app
 engine searches up to 2 MiB of text for a literal query of 1–256 UTF-8 bytes.
