@@ -2,6 +2,9 @@
 
 ## Reader and media changes · unverified
 
+- New EPUB imports can use local navigation labels for unnamed chapters. The reader can jump to a page or numbered Find match, preview a font with temporary text, and send selected text to a glossary or tool draft. Tools still require an explicit run.
+- Subtitle timing can be fine-tuned within five seconds in either direction. Transcript copies can include original lines, translations or both. Illustration tint is optional. Only supported local PDF encodings can use the grayscale inversion path.
+- Translation queue cleanup can target up to 256 reviewed inactive records on compatible hosts. It leaves saved text intact. A recovery report with items still missing can start a fresh review from another backup.
 - Categories can remember separate sorting and filters. All provides the fallback. Turning this off discards overrides after confirmation. A paused import can prioritize a remaining file, and the health report supports chapter selection before repair.
 - New EPUB and CBZ imports can supply details and genres for local suggestions and reading insights. Older files need an existing record to show extra fields. Device-local image layouts and translation limits stay outside portable backups.
 - Previous and Next can skip read chapters, unavailable chapters or repeats of the current heading. Exact picks and infinite scrolling keep the ordinary order. Filtered steps pause Wi-Fi preloading. The heading comparison cannot distinguish unrelated chapters that share a title.

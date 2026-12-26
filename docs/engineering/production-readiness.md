@@ -10,20 +10,20 @@ Baseline on 26 December 2026 at `afa1ea31`. **12 of 12 selected workflows have i
 
 | ID | Outcome to demonstrate | Coding evidence | Candidate verification |
 | --- | --- | --- | --- |
-| 01 | Pause a multi-file import, choose the next file and finish without duplicating books | `93302122` | Open |
+| 01 | Pause a multi-file import, choose the next file and finish without duplicating books | `93302122`, `d8b52a57` | Open |
 | 02 | Import an IReader book and retain its available publication details on reopen | `b5d31e3f` | Open |
-| 03 | Switch categories on a large shelf and restore each category’s sort and filters | `f92e3c91`, `f5b42fd8` | Open |
-| 04 | Open a large local book directly, turn a chapter and locate it in the drawer | `9d19aae2`, `7b41d46c`, `d7cbd701` | Open |
-| 05 | Return to History or Updates without losing the selected entries | `a533cd91` | Open |
-| 06 | Pause and resume selected download jobs without changing hidden jobs, then read offline | `d9245fba` | Open |
-| 07 | Read a wide manga page in halves and reverse the order in a continuous strip | `475e345c`, `64227dfd`, `aba4ae2b`, `9df5501`, `0563403c` | Open |
-| 08 | Select a saved voice and remove only the older audio clips confirmed in the review | `a3128cbc`, `afa1ea31`, `8189b155`, `36622d95` | Open |
-| 09 | Repeat a section of personal media and retain the chosen subtitle appearance | `904a1f0f`, `17716dfc`, `ebd8d8b9`, `c777a63b` | Open |
-| 10 | Review the glossary destination and terms, then cancel without uploading | `eee4a6fd`, `719a63ce`, `27a005a3`, `4d3fc849` | Open |
+| 03 | Switch categories on a large shelf and restore each category’s sort and filters | `f92e3c91`, `f5b42fd8`, `2e732172`, `ef0a29de` | Open |
+| 04 | Open a large local book directly, turn a chapter and locate it in the drawer | `9d19aae2`, `7b41d46c`, `d7cbd701`, `d69798de`, `40030af6`, `8ce326ee` | Open |
+| 05 | Return to History or Updates without losing the selected entries | `a533cd91`, `2fe2b247` | Open |
+| 06 | Pause and resume selected download jobs without changing hidden jobs, then read offline | `d9245fba`, `aa4a7763` | Open |
+| 07 | Read a wide manga page in halves and reverse the order in a continuous strip | `475e345c`, `64227dfd`, `aba4ae2b`, `9df5501`, `0563403c`, `f88f94a7`, `224d0e81` | Open |
+| 08 | Select a saved voice and remove only the older audio clips confirmed in the review | `a3128cbc`, `afa1ea31`, `8189b155`, `36622d95`, `359d643b`, `2e80f527` | Open |
+| 09 | Repeat a section of personal media and retain the chosen subtitle appearance | `904a1f0f`, `17716dfc`, `ebd8d8b9`, `c777a63b`, `97b121c7`, `a1d28c7f` | Open |
+| 10 | Review the glossary destination and terms, then cancel without uploading | `eee4a6fd`, `719a63ce`, `27a005a3`, `4d3fc849`, `b0adcc5b` | Open |
 | 11 | Review Wi-Fi progress changes and apply only selected entries | `12f04f43`, `c9c7a127` | Open |
-| 12 | Recover missing text and illustrated chapters from a portable backup while preserving existing chapters | `dfc41f93`, `1c2b8631` | Open |
+| 12 | Recover missing text and illustrated chapters from a portable backup while preserving existing chapters | `dfc41f93`, `1c2b8631`, `911cfc09` | Open |
 
-**Changes after `aba4ae2b` through `d7cbd701`** — Paged drawer and bookmark reads (04), strip rotation and zoom timing (07), optional device narration (08), local queue resume and transcript follow (09), selected glossary and rule edits (10), and filtered Wi-Fi review (11). Import changes, saved OPDS addresses and exact author search are in the [progress log](progress.md). Counts are unchanged. Candidate checks remain deferred by request.
+**Changes after `d7cbd701` through `6b84a70c`** — EPUB navigation labels and duplicate handling (01), shelf and chapter loading (03–04), History date selection and opening details from Downloads (05–06), illustration tint and image priority (07), speech rate and upcoming audio (08), subtitle timing (09), selection to glossary (10) and another recovery review (12). Scoped translation cleanup is in the [progress log](progress.md). Counts are unchanged. Candidate checks remain deferred by request.
 
 **Source API status for gates 23 and 25** — Existing ABI 1 novel operations and the optional factory are established. Keep the SDK revision and lockfile together. The extended contracts and standalone author CLI remain provisional. Before declaring them final, record [compatibility results](source-compatibility.md) for direct and factory builds, old and new hosts, upgrade, offline reopen and rollback. Record the [CLI](source-cli.md) version, verified artifacts and trusted digests for supported platforms. Track these under the existing gates without increasing the workflow count.
 
