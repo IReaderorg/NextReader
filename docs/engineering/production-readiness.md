@@ -10,20 +10,20 @@ Baseline on 26 December 2026 at `afa1ea31`. **12 of 12 selected workflows have i
 
 | ID | Outcome to demonstrate | Coding evidence | Candidate verification |
 | --- | --- | --- | --- |
-| 01 | Pause a multi-file import, choose the next file and finish without duplicating books | `93302122`, `d8b52a57`, `f6af9cdf`, `47f79cd1`, `9bfd4d96` | Open |
+| 01 | Pause a multi-file import, choose the next file and finish without duplicating books | `93302122`, `d8b52a57`, `f6af9cdf`, `47f79cd1`, `9bfd4d96`, `11e33d51`, `5666dd64`, `a68636ec` | Open |
 | 02 | Import an IReader book and retain its available publication details on reopen | `b5d31e3f` | Open |
-| 03 | Switch categories on a large shelf and restore each category’s sort and filters | `f92e3c91`, `f5b42fd8`, `2e732172`, `ef0a29de`, `74d9ff50` | Open |
-| 04 | Open a large local book directly, turn a chapter and locate it in the drawer | `9d19aae2`, `7b41d46c`, `d7cbd701`, `d69798de`, `40030af6`, `8ce326ee`, `c2d8ec05`, `9993064d`, `9467f497`, `8e4e8773`, `7e8b446c` | Open |
+| 03 | Switch categories on a large shelf and restore each category’s sort and filters | `f92e3c91`, `f5b42fd8`, `2e732172`, `ef0a29de`, `74d9ff50`, `40baf319` | Open |
+| 04 | Open a large local book directly, turn a chapter and locate it in the drawer | `9d19aae2`, `7b41d46c`, `d7cbd701`, `d69798de`, `40030af6`, `8ce326ee`, `c2d8ec05`, `9993064d`, `9467f497`, `8e4e8773`, `7e8b446c`, `7be33da5`, `1a804142`, `3e933533`, `dc921c4a` | Open |
 | 05 | Return to History or Updates without losing the selected entries | `a533cd91`, `2fe2b247`, `e9079ad2`, `b87d0b65`, `8f17e1d0`, `d118f0dc`, `a6661c49` | Open |
-| 06 | Pause and resume selected download jobs without changing hidden jobs, then read offline | `d9245fba`, `aa4a7763`, `08b157c0` | Open |
-| 07 | Read a wide manga page in halves and reverse the order in a continuous strip | `475e345c`, `64227dfd`, `aba4ae2b`, `9df5501`, `0563403c`, `f88f94a7`, `224d0e81`, `f6af9cdf` | Open |
-| 08 | Select a saved voice and remove only the older audio clips confirmed in the review | `a3128cbc`, `afa1ea31`, `8189b155`, `36622d95`, `359d643b`, `2e80f527`, `d991676b` | Open |
-| 09 | Repeat a section of personal media and retain the chosen subtitle appearance | `904a1f0f`, `17716dfc`, `ebd8d8b9`, `c777a63b`, `97b121c7`, `a1d28c7f`, `e4e81aa4` | Open |
+| 06 | Pause and resume selected download jobs without changing hidden jobs, then read offline | `d9245fba`, `aa4a7763`, `08b157c0`, `a2f8ef38` | Open |
+| 07 | Read a wide manga page in halves and reverse the order in a continuous strip | `475e345c`, `64227dfd`, `aba4ae2b`, `9df5501`, `0563403c`, `f88f94a7`, `224d0e81`, `f6af9cdf`, `7ffac3b5` | Open |
+| 08 | Select a saved voice and remove only the older audio clips confirmed in the review | `a3128cbc`, `afa1ea31`, `8189b155`, `36622d95`, `359d643b`, `2e80f527`, `d991676b`, `3654b8ab`, `f10c4b30` | Open |
+| 09 | Repeat a section of personal media and retain the chosen subtitle appearance | `904a1f0f`, `17716dfc`, `ebd8d8b9`, `c777a63b`, `97b121c7`, `a1d28c7f`, `e4e81aa4`, `218aa8fb`, `119e1159` | Open |
 | 10 | Review the glossary destination and terms, then cancel without uploading | `eee4a6fd`, `719a63ce`, `27a005a3`, `4d3fc849`, `b0adcc5b`, `90e64591` | Open |
 | 11 | Review Wi-Fi progress changes and apply only selected entries | `12f04f43`, `c9c7a127`, `d184372e` | Open |
-| 12 | Recover missing text and illustrated chapters from a portable backup while preserving existing chapters | `dfc41f93`, `1c2b8631`, `911cfc09` | Open |
+| 12 | Recover missing text and illustrated chapters from a portable backup while preserving existing chapters | `dfc41f93`, `1c2b8631`, `911cfc09`, `71ca00e7` | Open |
 
-**Changes after `6b84a70c` through `a6661c49`** — ComicInfo chapter labels and additional scan encodings (01), shelf lookups (03), chapter opening, bookmarks and search (04), scoped Updates and queue actions (05–06), tall strips (07), speech Find (08), playback seeking (09), glossary scope (10) and Wi-Fi comparison (11). Counts are unchanged. Candidate checks remain deferred by request. Before exercising the schema upgrade, create a disposable copy using the previous version.
+**Changes after `a6661c49` through `41b628a7`** — Mixed imports and UTF-16 (01), filtered shelf return (03), Book Details metadata, direct downloaded chapters and bounded drawer search (04), failed-job filters (06), manga zoom (07), speech Find and clip review (08), transcript and caption controls (09) and local recovery selection (12). The [progress log](progress.md) covers fonts and cleanup previews. Counts are unchanged. Candidate checks remain deferred by request.
 
 **Source API status for gates 23 and 25** — Existing ABI 1 novel operations and the optional factory are established. Keep the SDK revision and lockfile together. The extended contracts and standalone author CLI remain provisional. Before declaring them final, record [compatibility results](source-compatibility.md) for direct and factory builds, old and new hosts, upgrade, offline reopen and rollback. Record the [CLI](source-cli.md) version, verified artifacts and trusted digests for supported platforms. Track these under the existing gates without increasing the workflow count.
 

@@ -2,6 +2,8 @@
 
 ## Reader and media changes · unverified
 
+- Large downloaded chapters can open without loading the complete list. Narrow drawer results use the original chapter numbers and a bounded host read. Older hosts and broad results keep full catalog loading. A filtered shelf can return to the same scroll offset, though a reorder may change which book appears there.
+- A partial import can reopen the picker for an explicit new selection. UTF-16 text requires a byte order mark. Cleanup comparisons show changed lines in groups, with any overflow combined into the last of 128 groups.
 - New CBZ imports can use unambiguous ComicInfo page bookmarks as headings and split tall strips within the existing pixel budget. Supported PDF scans include Flate identity and TIFF prediction. Existing library entries keep their chapter indexes.
 - Updates can combine date, search and category. Removing reviewed entries preserves chapters and History. Download cancellation affects the selected jobs only. The shared drawer can reveal a chapter number, and speech Find can return to the last result during a foreground session.
 - New EPUB imports can use local navigation labels for unnamed chapters. The reader can jump to a page or numbered Find match, preview a font with temporary text, and send selected text to a glossary or tool draft. Tools still require an explicit run.
