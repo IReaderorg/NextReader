@@ -470,13 +470,18 @@ class SpeechService : MediaSessionService() {
 
         override fun onRangeStart(id: String, start: Int, end: Int, frame: Int) {
             main.post {
-                if (ownsSession && playback?.mark(id, start) == true) {
-                    val now = SystemClock.elapsedRealtime()
-                    if (now - lastRangeUpdate >= 500) {
-                        lastRangeUpdate = now
-                        if (now - lastSave >= 15_000) savePosition()
-                        SpeechHost.publish()
-                    }
+                if (!ownsSession || SpeechHost.pending != null) return@post
+                val session = playback ?: return@post
+                val window = session.window
+                if (!session.mark(id, start)) return@post
+                // A merged utterance can cross paragraphs before onDone.
+                // Keep headset and notification skips aligned with the cursor.
+                if (session.window !== window) player.update(session, focus.pendingResume)
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastRangeUpdate >= 500) {
+                    lastRangeUpdate = now
+                    if (now - lastSave >= 15_000) savePosition()
+                    SpeechHost.publish()
                 }
             }
         }
