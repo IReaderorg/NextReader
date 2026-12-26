@@ -45,6 +45,21 @@ class VideoTimelineSheet extends StatefulWidget {
   State<VideoTimelineSheet> createState() => _VideoTimelineSheetState();
 }
 
+// Subscribe once for the viewport. Only rows gaining or losing the
+// playhead need to recompute their text, actions and selection style.
+class _TranscriptCursor extends InheritedModel<int> {
+  const _TranscriptCursor(this.index, {required super.child});
+
+  final int? index;
+
+  @override
+  bool updateShouldNotify(_TranscriptCursor oldWidget) => index != oldWidget.index;
+
+  @override
+  bool updateShouldNotifyDependent(_TranscriptCursor oldWidget, Set<int> rows) =>
+      rows.contains(oldWidget.index) || rows.contains(index);
+}
+
 class _VideoTimelineSheetState extends State<VideoTimelineSheet>
     with WidgetsBindingObserver {
   final _scroll = ScrollController(keepScrollOffset: false);
@@ -67,7 +82,7 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
   int? _markerPosition;
   int _pivot = 0;
   Key _viewKey = UniqueKey();
-  BuildContext? _line;
+  ({int index, BuildContext context})? _line;
   bool _markers = false, _queued = false, _moving = false;
   bool _retired = false;
   SecurityController? _security;
@@ -395,7 +410,6 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
   }
 
   void _follow() {
-    _line = null;
     if (_retired || _queued || _paused.value || _markers ||
         !_timed && !_canFollowProvider) return;
     _queued = true;
@@ -403,7 +417,9 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
       _queued = false;
       if (!mounted || _retired || _paused.value || _markers ||
           !_timed && (!_canFollowProvider || !_visible)) return;
-      final line = _line;
+      // Rapid scrubbing may return to the same cue within a frame. Its
+      // mounted row is still valid even when no rebuild was necessary.
+      final line = _line?.index == _current ? _line?.context : null;
       final box = line != null && line.mounted ? line.findRenderObject() : null;
       if (box is! RenderBox || !box.attached || !box.hasSize) {
         // A seek beyond the lazy cache starts a fresh viewport at that cue.
@@ -507,7 +523,14 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
                         excluding: _markers,
                         child: Material(
                           type: MaterialType.transparency,
-                          child: _transcript(),
+                          child: ListenableBuilder(
+                            listenable: _timed && !_markers ? _captions.focused : _sample,
+                            builder: (_, child) => _TranscriptCursor(
+                              _markers || _rows.isEmpty ? null : _current,
+                              child: child!,
+                            ),
+                            child: _transcript(),
+                          ),
                         ),
                       ),
                       ExcludeFocus(
@@ -983,8 +1006,7 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
     final rows = _rows;
     final captions = _timed ? _captions : null;
     final hit = _find?.selected;
-    // Keep the expensive text layout for a mounted tile when the playhead
-    // moves elsewhere or a translation arrives for a different group.
+    // Keep the mounted tile when a translation arrives for a different group.
     Widget? tile;
     ({bool active, bool match, int? align, int delay, bool bilingual, String? translation,
         int? copySession, int track, int revision, bool translated,
@@ -993,21 +1015,18 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet>
       index: index,
       child: ListenableBuilder(
         listenable: Listenable.merge([
-          if (captions != null) ...[
-            captions.focused,
-            captions,
-            captions.translationBatch,
-          ] else
-            _sample,
+          if (captions != null) ...[captions, captions.translationBatch],
           if (hit != null) hit,
         ]),
         builder: (context, _) {
           if (!identical(rows, _rows) || _retired) return const SizedBox.shrink();
           final s = context.l10n;
           final theme = Theme.of(context);
-          final active = _current == index;
+          final active = InheritedModel.inheritFrom<_TranscriptCursor>(
+            context, aspect: index,
+          )!.index == index;
           final match = hit?.value == index;
-          if (active && !_paused.value) _line = context;
+          if (active && !_paused.value) _line = (index: index, context: context);
           final text = _shownCue(rows, index, captions);
           final delay = captions?.delay ?? 0;
           final display = (
