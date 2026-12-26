@@ -65,7 +65,6 @@ class SyncAndBackupPage extends StatefulWidget {
 
 class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
   late SyncConfigStore _store;
-  late CloudSyncStore _cloud;
   int _editorRevision = 0;
   final _port = TextEditingController();
   bool _initialized = false;
@@ -74,6 +73,7 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
   int _localRestores = 0;
   bool _backupBusy = false;
   final _drive = GlobalKey();
+  final _queue = GlobalKey();
   final _personal = GlobalKey();
   final _webDav = GlobalKey();
   final _wifi = GlobalKey();
@@ -128,7 +128,6 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
     _initialized = true;
     final services = AppServicesScope.maybeOf(context);
     _store = widget.store ?? services?.syncConfig ?? syncConfigStore;
-    _cloud = widget.cloudStore ?? services?.cloudSync ?? cloudSyncStore;
     _load();
   }
 
@@ -500,6 +499,9 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
   Widget build(BuildContext context) {
     final s = context.l10n;
     final config = _config;
+    final cloud = widget.cloudStore ??
+        AppServicesScope.maybeOf(context)?.cloudSync ??
+        cloudSyncStore;
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.focusWifi ? s.cloudWifi : s.cloudTitle),
@@ -521,6 +523,7 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                           if (!widget.focusWifi) ...[
                             _ProviderCards(
                               drive: _drive,
+                              queue: _queue,
                               personal: _personal,
                               webDav: widget.library == null ? null : _webDav,
                               wifi: _wifi,
@@ -556,10 +559,12 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                             KeyedSubtree(
                               key: _drive,
                               child: _CloudPanel(
-                                backupBusy: _backupBusy,
+                                key: ObjectKey(cloud),
+                                queueAnchor: _queue,
+                                backupBusy: _backupBusy || _saving || _disabling,
                                 runExclusive: _runBackupAction,
                                 localRestores: _localRestores,
-                                store: _cloud,
+                                store: cloud,
                                 config: config,
                                 hasLibrary: widget.library != null,
                                 onChanged: widget.onChanged,

@@ -81,6 +81,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
   bool _recovering = false;
   bool _reviewingBooks = false;
   bool _retryRecovery = false;
+  bool _retrySync = false;
   bool get _enabled => !_busy && !_hidden && _foreground;
 
   @override
@@ -112,6 +113,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     _state = null;
     _selectionDraft = null;
     _retryRecovery = false;
+    _retrySync = false;
     _warning = null;
     _failure = null;
     _events = store?.changes.listen((next) {
@@ -128,6 +130,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
       _state = null;
       _selectionDraft = null;
       _retryRecovery = false;
+      _retrySync = false;
       _warning = null;
       _failure = null;
       unawaited(_load());
@@ -178,7 +181,12 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     if (!mounted || next.revision < (_state?.revision ?? -1)) return;
     _loadId++;
     final previous = _state;
-    if (!_reviewed(next)) _selectionDraft = null;
+    // A status-only revision invalidates consent, but a failed preference
+    // edit still belongs to this connection if its saved values are unchanged.
+    if (previous == null || !samePersonalSyncScope(previous, next)) {
+      _selectionDraft = null;
+      _retrySync = false;
+    }
     if ((_reviewDialog != null || _recovering) &&
         (!_reviewed(next) || previous?.pending != next.pending)) {
       _cancel();
@@ -196,6 +204,9 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
         previous?.destination != next.destination ||
         previous?.sharedSignIn != next.sharedSignIn ||
         previous?.supabaseUrl != next.supabaseUrl ||
+        previous?.webDavUrl != next.webDavUrl ||
+        previous?.hasDrive != next.hasDrive ||
+        next.provider == PersonalProvider.disabled ||
         !next.connected) {
       _warning = null;
       _retryRecovery = false;
@@ -246,7 +257,10 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
               samePersonalSyncScope(initial, _state!) &&
               samePersonalSyncScope(initial, next)) &&
           next.revision >= (_state?.revision ?? -1)) {
-        if (transfer) _warning = null;
+        if (transfer) {
+          _warning = null;
+          _retrySync = false;
+        }
         _accept(next);
         if (transfer) {
           if (next.applied > 0) widget.onChanged?.call();
@@ -266,19 +280,36 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
           !samePersonalSyncScope(initial, _state!))) {
         return;
       }
+      final manual = transfer && !_recovering;
       if (error is PersonalFailure && error.issue == PersonalIssue.changed) {
         await _load();
       }
       if (!mounted || epoch != _epoch) return;
+      if (manual &&
+          (initial == null || _state == null ||
+              !samePersonalSyncScope(initial, _state!))) {
+        return;
+      }
       setState(() {
         if (_recovering && initial != null && _state != null &&
             samePersonalSyncScope(initial, _state!)) {
           _retryRecovery = true;
         }
-        if (transfer &&
+        if (manual && error is PersonalFailure) {
+          _retrySync = switch (error.issue) {
+            PersonalIssue.network ||
+            PersonalIssue.busy ||
+            PersonalIssue.changed ||
+            PersonalIssue.conflict ||
+            PersonalIssue.uncertain => true,
+            _ => false,
+          };
+        }
+        if (manual &&
             error is PersonalFailure &&
             (error.issue == PersonalIssue.conflict ||
-                error.issue == PersonalIssue.uncertain)) {
+                error.issue == PersonalIssue.uncertain ||
+                error.issue == PersonalIssue.changed && _warning == null)) {
           _warning = error;
         } else {
           _failure = error;
@@ -324,7 +355,12 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     bool automatic,
   ) async {
     if (!_enabled || _reviewDialog != null || !_reviewed(state) ||
+        !_connected(state) ||
         personalSyncHidden(context) || ModalRoute.isCurrentOf(context) != true) {
+      return false;
+    }
+    if (_setupKey.currentState?._dirty == true) {
+      notify(context, context.l10n.libraryCareProjectDraft);
       return false;
     }
     final epoch = _epoch;
@@ -338,7 +374,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
       automatic ? s.personalAutomatic : s.syncNow,
       [
         if (_warning case final warning?) _error(s, warning),
-        if (state.provider == PersonalProvider.supabase && state.pending)
+        if (state.pending)
           s.libraryCarePersonalPending,
         s.personalConsent(destination),
         _selection(s, value, schedule: automatic),
@@ -355,6 +391,8 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
         epoch == _epoch &&
         revision == widget.config.revision &&
         _reviewed(state) &&
+        _state?.pending == state.pending &&
+        _setupKey.currentState?._dirty != true &&
         !personalSyncHidden(context) &&
         ModalRoute.of(context)?.isCurrent == true;
   }
@@ -551,8 +589,8 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     }
     final epoch = _epoch;
     await _act((store) => store.select(state, next));
-    if (!mounted || epoch != _epoch || state.provider != PersonalProvider.supabase ||
-        !_reviewed(state)) return;
+    if (!mounted || epoch != _epoch || _state == null ||
+        !samePersonalSyncScope(state, _state!)) return;
     setState(() {
       _selectionDraft = _failure == null
           ? null
@@ -600,14 +638,18 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     ].join('\n');
   }
 
+  bool _connected(PersonalSyncState state) =>
+      state.provider != PersonalProvider.disabled &&
+      state.connected &&
+      !(kIsWeb && state.provider == PersonalProvider.webDav);
+
   Widget _status(PersonalSyncState state) {
     final s = context.l10n;
     final theme = Theme.of(context);
     final last = state.lastSynced;
     final formats = MaterialLocalizations.of(context);
-    final connected =
-        state.connected &&
-        !(kIsWeb && state.provider == PersonalProvider.webDav);
+    final connected = _connected(state);
+    final disabled = state.provider == PersonalProvider.disabled;
     return Card(
       margin: EdgeInsets.zero,
       color: theme.colorScheme.primaryContainer,
@@ -620,7 +662,8 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
               s.personalStatus(_title(s, state.provider)),
               style: theme.textTheme.titleMedium,
             ),
-            if (!_hidden && state.destination.startsWith('https://'))
+            if (!_hidden && disabled) Text(s.libraryCarePersonalLocalOnly),
+            if (!_hidden && !disabled && state.destination.startsWith('https://'))
               Text(
                 state.destination,
                 textDirection: TextDirection.ltr,
@@ -631,7 +674,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
                     ? _triggers(s, state.content).join('\n')
                     : s.optionsManual,
               ),
-            if (last != null && !_hidden)
+            if (last != null && !_hidden && connected)
               Text(
                 s.cloudLastSync(
                   '${formats.formatMediumDate(last)} ${formats.formatTimeOfDay(TimeOfDay.fromDateTime(last))}',
@@ -643,13 +686,13 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
                     ? s.davNative
                     : s.personalConnect,
               ),
-            if (connected && !_hidden && state.pending)
+            if (!_hidden && state.pending)
               Semantics(
                 liveRegion: true,
                 child: Text(s.personalPending, style: theme.textTheme.titleSmall),
               ),
             if (_hidden) Text(s.personalPaused),
-            if (connected && !_hidden && state.provider == PersonalProvider.supabase)
+            if (connected && !_hidden)
               _reviewAreas(state),
             if (!_hidden && _warning != null)
               Semantics(
@@ -697,7 +740,13 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
                   icon: Icon(
                     _transfer ? Icons.close_rounded : Icons.sync_rounded,
                   ),
-                  label: Text(_transfer ? s.cancel : s.syncNow),
+                  label: Text(
+                    _transfer
+                        ? s.cancel
+                        : _retrySync
+                        ? s.libraryCareReviewRetry
+                        : s.syncNow,
+                  ),
                 ),
               ),
           ],
@@ -715,7 +764,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     title: Text(title),
     subtitle: detail.isEmpty ? null : Text(detail),
     value: selected,
-    onChanged: _enabled ? changed : null,
+    onChanged: _enabled && _selectionDraft == null ? changed : null,
   );
 
   List<Widget> _preferences(PersonalSyncState state) {

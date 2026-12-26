@@ -5,6 +5,7 @@ part of 'sync_backup_page.dart';
 class _ProviderCards extends StatelessWidget {
   const _ProviderCards({
     required this.drive,
+    required this.queue,
     required this.personal,
     required this.webDav,
     required this.wifi,
@@ -12,7 +13,7 @@ class _ProviderCards extends StatelessWidget {
     required this.disable,
   });
 
-  final GlobalKey drive, personal, wifi;
+  final GlobalKey drive, queue, personal, wifi;
   final GlobalKey? webDav;
   final bool wifiEnabled;
   final VoidCallback? disable;
@@ -77,6 +78,11 @@ class _ProviderCards extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        ActionTile(
+          icon: Icons.sync_problem_outlined,
+          title: s.cloudQueueTitle,
+          onTap: () => _open(queue.currentContext == null ? drive : queue),
+        ),
         provider(
           Icons.cloud_outlined,
           s.providersDrive,

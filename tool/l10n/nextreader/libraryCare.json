@@ -1,4 +1,94 @@
 {
+  "libraryCare.libraryCareReviewRetry": {
+    "en": "Review and retry sync",
+    "es": "Revisar y reintentar la sincronización",
+    "fa": "بررسی و تلاش دوباره برای همگام‌سازی",
+    "ar": "مراجعة المزامنة وإعادة المحاولة"
+  },
+  "libraryCare.libraryCarePersonalLocalOnly": {
+    "en": "Personal sync is off. Your books and edits stay on this device.",
+    "es": "La sincronización personal está desactivada. Tus libros y cambios se conservan en este dispositivo.",
+    "fa": "همگام‌سازی شخصی خاموش است. کتاب‌ها و ویرایش‌های شما در این دستگاه می‌مانند.",
+    "ar": "المزامنة الشخصية متوقفة. تظل كتبك وتعديلاتك على هذا الجهاز."
+  },
+  "libraryCare.libraryCareReviewCount": {
+    "en": "Matching {0} of {1}",
+    "es": "Coinciden {0} de {1}",
+    "fa": "{0} مورد مطابق از {1}",
+    "ar": "تطابق {0} من {1}"
+  },
+  "libraryCare.libraryCareReviewPosition": {
+    "en": "{0} of {1}",
+    "es": "{0} de {1}",
+    "fa": "{0} از {1}",
+    "ar": "{0} من {1}"
+  },
+  "libraryCare.libraryCareReviewRange": {
+    "en": "{0}–{1} of {2}",
+    "es": "{0}–{1} de {2}",
+    "fa": "{0} تا {1} از {2}",
+    "ar": "{0}–{1} من {2}"
+  },
+  "libraryCare.libraryCareReviewDecision": {
+    "en": "Review choice",
+    "es": "Revisar elección",
+    "fa": "بررسی انتخاب",
+    "ar": "مراجعة الاختيار"
+  },
+  "libraryCare.libraryCareNoPosition": {
+    "en": "Position unavailable",
+    "es": "Posición no disponible",
+    "fa": "موقعیت در دسترس نیست",
+    "ar": "موضع القراءة غير متاح"
+  },
+  "libraryCare.libraryCareConflictResolved": {
+    "en": "Conflict resolved on this device. Nothing was sent.",
+    "es": "Conflicto resuelto en este dispositivo. No se envió nada.",
+    "fa": "تعارض در این دستگاه برطرف شد. چیزی ارسال نشد.",
+    "ar": "حُلّ التعارض على هذا الجهاز. لم يُرسل أي شيء."
+  },
+  "libraryCare.libraryCareDismissConflict": {
+    "en": "Dismiss conflict",
+    "es": "Descartar conflicto",
+    "fa": "بستن تعارض",
+    "ar": "تجاهل التعارض"
+  },
+  "libraryCare.libraryCareLegacyQueue": {
+    "en": "This older record has no usable position. Keeping it in the queue blocks sync until you queue a fresh snapshot.",
+    "es": "Este registro antiguo no contiene una posición válida. Conservarlo en la cola impide sincronizar hasta que añadas una nueva instantánea.",
+    "fa": "این رکورد قدیمی موقعیت معتبری ندارد. اگر آن را در صف نگه دارید، تا زمانی که نسخهٔ تازه‌ای در صف نگذارید همگام‌سازی انجام نمی‌شود.",
+    "ar": "لا يحتوي هذا السجل القديم على موضع صالح. إبقاؤه في قائمة الانتظار يمنع المزامنة حتى تضيف لقطة جديدة إلى القائمة."
+  },
+  "libraryCare.libraryCareLegacyDismiss": {
+    "en": "Remove this older conflict only. Your reading position stays unchanged.",
+    "es": "Se eliminará solo este conflicto antiguo. Tu posición de lectura no cambiará.",
+    "fa": "فقط این تعارض قدیمی حذف می‌شود. موقعیت مطالعهٔ شما تغییر نمی‌کند.",
+    "ar": "سيُحذف هذا التعارض القديم فقط. سيبقى موضع قراءتك كما هو."
+  },
+  "libraryCare.libraryCareApplyLocal": {
+    "en": "Queue the current position on this device for the next sync. It may have changed since this comparison was saved. Nothing is sent now.",
+    "es": "Añade a la cola la posición actual de este dispositivo para la próxima sincronización. Puede haber cambiado desde que se guardó esta comparación. No se enviará nada ahora.",
+    "fa": "موقعیت فعلی این دستگاه برای همگام‌سازی بعدی در صف قرار می‌گیرد. ممکن است از زمان ذخیرهٔ این مقایسه تغییر کرده باشد. اکنون چیزی ارسال نمی‌شود.",
+    "ar": "سيُضاف موضع هذا الجهاز الحالي إلى قائمة المزامنة التالية. ربما تغيّر منذ حفظ هذه المقارنة. لن يُرسل شيء الآن."
+  },
+  "libraryCare.libraryCareApplyRemote": {
+    "en": "Replace the position and last read time on this device with the saved server values shown here. This does not fetch a newer copy.",
+    "es": "Sustituye la posición y la hora de la última lectura en este dispositivo por los valores guardados del servidor que se muestran aquí. No se descargará una copia más reciente.",
+    "fa": "موقعیت و زمان آخرین مطالعه در این دستگاه با مقادیر ذخیره‌شدهٔ سرور که اینجا می‌بینید جایگزین می‌شوند. نسخهٔ تازه‌تری دریافت نمی‌شود.",
+    "ar": "سيُستبدل موضع القراءة ووقت آخر قراءة على هذا الجهاز بقيم الخادم المحفوظة المعروضة هنا. لن تُجلب نسخة أحدث."
+  },
+  "libraryCare.libraryCareQueueScope": {
+    "en": "Sync includes all queued changes, even those hidden by filters. Review each unresolved conflict separately.",
+    "es": "La sincronización incluye todos los cambios en cola, incluso los ocultos por los filtros. Revisa cada conflicto pendiente por separado.",
+    "fa": "همگام‌سازی همهٔ تغییرات صف را در بر می‌گیرد، حتی مواردی که فیلترها پنهان کرده‌اند. هر تعارض حل‌نشده را جداگانه بررسی کنید.",
+    "ar": "تشمل المزامنة كل التغييرات في قائمة الانتظار حتى المخفية بالفلاتر. راجع كل تعارض معلّق على حدة."
+  },
+  "libraryCare.libraryCareReplaceQueue": {
+    "en": "A new snapshot can replace queued entries with current reading positions. Unresolved conflicts stay available for review. Nothing is sent now.",
+    "es": "Una nueva instantánea puede sustituir las entradas en cola por las posiciones de lectura actuales. Los conflictos pendientes se conservan para su revisión. No se enviará nada ahora.",
+    "fa": "نسخهٔ تازه می‌تواند موقعیت‌های فعلی مطالعه را جایگزین موارد صف کند. تعارض‌های حل‌نشده برای بررسی باقی می‌مانند. اکنون چیزی ارسال نمی‌شود.",
+    "ar": "قد تستبدل اللقطة الجديدة عناصر قائمة الانتظار بمواضع القراءة الحالية. ستبقى التعارضات المعلّقة متاحة للمراجعة. لن يُرسل شيء الآن."
+  },
   "libraryCare.libraryCareDiscardComment": {
     "en": "Signing out will discard your unsent profile comment.",
     "es": "Si cierras sesión, se descartará el comentario de perfil sin enviar.",

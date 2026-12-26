@@ -1,6 +1,84 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCareReviewRetry => _text(
+    'libraryCare.libraryCareReviewRetry',
+    'Review and retry sync',
+  );
+
+  String get libraryCarePersonalLocalOnly => _text(
+    'libraryCare.libraryCarePersonalLocalOnly',
+    'Personal sync is off. Your books and edits stay on this device.',
+  );
+
+  String libraryCareReviewCount(String shown, String total) => _text(
+    'libraryCare.libraryCareReviewCount',
+    'Matching {0} of {1}',
+    [shown, total],
+  );
+
+  String libraryCareReviewPosition(String current, String total) => _text(
+    'libraryCare.libraryCareReviewPosition',
+    '{0} of {1}',
+    [current, total],
+  );
+
+  String libraryCareReviewRange(String first, String last, String total) => _text(
+    'libraryCare.libraryCareReviewRange',
+    '{0}–{1} of {2}',
+    [first, last, total],
+  );
+
+  String get libraryCareReviewDecision => _text(
+    'libraryCare.libraryCareReviewDecision',
+    'Review choice',
+  );
+
+  String get libraryCareNoPosition => _text(
+    'libraryCare.libraryCareNoPosition',
+    'Position unavailable',
+  );
+
+  String get libraryCareConflictResolved => _text(
+    'libraryCare.libraryCareConflictResolved',
+    'Conflict resolved on this device. Nothing was sent.',
+  );
+
+  String get libraryCareDismissConflict => _text(
+    'libraryCare.libraryCareDismissConflict',
+    'Dismiss conflict',
+  );
+
+  String get libraryCareLegacyQueue => _text(
+    'libraryCare.libraryCareLegacyQueue',
+    'This older record has no usable position. Keeping it in the queue blocks sync until you queue a fresh snapshot.',
+  );
+
+  String get libraryCareLegacyDismiss => _text(
+    'libraryCare.libraryCareLegacyDismiss',
+    'Remove this older conflict only. Your reading position stays unchanged.',
+  );
+
+  String get libraryCareApplyLocal => _text(
+    'libraryCare.libraryCareApplyLocal',
+    'Queue the current position on this device for the next sync. It may have changed since this comparison was saved. Nothing is sent now.',
+  );
+
+  String get libraryCareApplyRemote => _text(
+    'libraryCare.libraryCareApplyRemote',
+    'Replace the position and last read time on this device with the saved server values shown here. This does not fetch a newer copy.',
+  );
+
+  String get libraryCareQueueScope => _text(
+    'libraryCare.libraryCareQueueScope',
+    'Sync includes all queued changes, even those hidden by filters. Review each unresolved conflict separately.',
+  );
+
+  String get libraryCareReplaceQueue => _text(
+    'libraryCare.libraryCareReplaceQueue',
+    'A new snapshot can replace queued entries with current reading positions. Unresolved conflicts stay available for review. Nothing is sent now.',
+  );
+
   String get libraryCareDiscardComment => _text(
     'libraryCare.libraryCareDiscardComment',
     'Signing out will discard your unsent profile comment.',
