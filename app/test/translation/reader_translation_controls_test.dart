@@ -105,6 +105,8 @@ void main() {
       expect(find.text(s.languageName('fa')), findsOneWidget);
       expect(find.text(_gemini.model), findsOneWidget);
       await _tap(tester, find.byKey(const Key('reader-translation-origin')));
+      await tester.enterText(find.byType(TextField), s.languageName('fr'));
+      await tester.pumpAndSettle();
       await _tap(tester, find.text(s.languageName('fr')));
       final saved = store.writes.single!;
       expect(saved.endpoint, TranslationProviderKind.gemini.address);
@@ -132,6 +134,8 @@ void main() {
       final store = _Store(current);
       final s = await _open(tester, store);
       await _tap(tester, find.byKey(const Key('reader-translation-provider')));
+      await tester.enterText(find.byType(TextField), s.providerGemini);
+      await tester.pumpAndSettle();
       await _tap(tester, find.text(s.providerGemini));
       String field(String key) =>
           tester.widget<TextField>(find.byKey(Key(key))).controller!.text;

@@ -89,7 +89,11 @@ void main() {
         queueNextTranslation: true,
       );
       var preview = false;
-      service.current = snapshot(saved: false);
+      service.current = snapshot(
+        chapterIndex: null,
+        saved: false,
+        useGlossary: false,
+      );
       await open(tester, reading: reading, onPreview: () => preview = true);
       expect(find.byKey(const Key('save-chapter-translation')), findsOneWidget);
       expect(find.byKey(const Key('translate-following')), findsNothing);
@@ -174,7 +178,15 @@ void main() {
           );
         };
         await tap(tester, 'Translate');
-        expect(answer?.text, 'Bonjour Soleil');
+        if (change == 'stale') {
+          final labels = tester.element(find.byType(TranslationSheet)).l10n;
+          expect(find.text(labels.translationStale), findsOneWidget);
+          expect(answer, isNull);
+          expect(service.results, isEmpty);
+          expect(service.actions, isEmpty);
+        } else {
+          expect(answer?.text, 'Bonjour Soleil');
+        }
         expect(service.nextRequests, isEmpty);
       },
     );
@@ -349,7 +361,8 @@ void main() {
         findsOneWidget,
       );
       service.onResult = null;
-      await tap(tester, 'Retry');
+      final labels = tester.element(find.byType(TranslationSheet)).l10n;
+      await tap(tester, labels.libraryCareCheckJob);
       expect(service.submissions, hasLength(1));
       expect(service.results, ['task-1', 'task-1']);
       expect(service.actions.single.action, TranslationAction.dismiss);
@@ -463,7 +476,7 @@ void main() {
   testWidgets('speech translates without attaching to a chapter or queue', (
     tester,
   ) async {
-    service.current = snapshot(saved: false);
+    service.current = snapshot(chapterIndex: null, saved: false);
     await open(tester, speech: true);
     expect(find.text('Queue'), findsNothing);
     await tap(tester, 'Translate');

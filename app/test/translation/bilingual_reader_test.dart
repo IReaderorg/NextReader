@@ -10,11 +10,11 @@ import 'package:nextreader/features/translation/data/translation_service.dart';
 import 'package:nextreader/features/translation/domain/saved_translation.dart';
 import 'package:nextreader/features/translation/domain/translation_service.dart';
 import 'package:nextreader/features/translation/translation.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
 import 'package:nextreader/settings.dart';
 
 import 'translation_fixture.dart';
-import '../reader/reader_controls.dart';
 
 void main() {
   late TranslationFixture service;
@@ -24,6 +24,7 @@ void main() {
     bool autoNext = false,
     bool translated = true,
   }) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final library = PreviewLibrary(empty: true);
     final book = await library.saveBook('Voyage', 'Ada', [
       (title: 'One', text: 'Original one.'),
@@ -149,8 +150,10 @@ void main() {
       await tester.tap(find.byTooltip('Next chapter'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Original two.'), findsOneWidget);
-      await openReaderOverflow(tester);
-      await tester.tap(find.text('Show translation'));
+      final labels = tester.element(find.byType(ReaderPage)).l10n;
+      await tester.tap(find.byTooltip(labels.readingFlowChooseEdition));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(labels.translated));
       await tester.pumpAndSettle();
       expect(find.textContaining('Deuxième.'), findsOneWidget);
       expect(service.submissions, isEmpty);

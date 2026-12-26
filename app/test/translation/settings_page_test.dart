@@ -45,7 +45,9 @@ void main() {
         180,
         scrollable: find
             .descendant(
-              of: find.byKey(PageStorageKey(list)),
+              of: find.byWidgetPredicate(
+                (widget) => widget is ReadingRuleList && widget.kind == list,
+              ),
               matching: find.byType(Scrollable),
             )
             .first,
@@ -61,6 +63,12 @@ void main() {
     final labels = tester.element(find.byType(TranslationSettingsPage)).l10n;
     await tap(tester, find.widgetWithText(Tab, labels.suiteCleanup));
     expect(find.text(labels.suiteReplacements), findsOneWidget);
+  }
+
+  Future<void> discardConflict(WidgetTester tester, AppStrings labels) async {
+    await tap(tester, find.text(labels.close));
+    expect(find.text(labels.providerDiscard), findsOneWidget);
+    await tap(tester, find.text(labels.readerLeaveUnsaved));
   }
 
   Future<void> chooseLibreTranslate(WidgetTester tester) async {
@@ -143,13 +151,15 @@ void main() {
       expect(saved.entries.single.bookId, 6);
       expect(saved.entries.single.enabled, isTrue);
       expect(store.writes.single.entry.id, isEmpty);
+      final labels = tester.element(find.byType(TranslationSettingsPage)).l10n;
+      await tap(tester, find.text(labels.activityBackToTop));
       await tap(tester, find.byType(Switch), list: RuleKind.replacement);
       expect((await store.load()).rules.entries.single.enabled, isFalse);
       expect(store.writes.last.revision, saved.revision);
-      await tap(tester, find.text('All books'));
+      await tap(tester, find.text(labels.libraryCareGlobalRules));
       expect(find.byType(Switch), findsNothing);
       await tap(tester, find.widgetWithText(Tab, 'Glossary'));
-      await tap(tester, find.text('All books'));
+      await tap(tester, find.text(labels.libraryCareGlobalRules));
       await tap(tester, find.text('Add term'));
       await tester.enterText(find.byKey(const ValueKey('rule-source')), 'Yun');
       await tester.enterText(
@@ -160,6 +170,7 @@ void main() {
       final item = (await store.load()).rules.entries.last;
       expect(item.kind, RuleKind.glossary);
       expect(item.bookId, isNull);
+      await tap(tester, find.text(labels.activityBackToTop));
       await tap(tester, find.text('Yun'), list: RuleKind.glossary);
       await tap(tester, find.text('Delete'));
       await tap(tester, find.text('Remove'));
@@ -204,6 +215,27 @@ void main() {
       expect(find.textContaining('changed elsewhere'), findsOneWidget);
       expect(find.text('Save'), findsNothing);
       await tap(tester, find.text('Review rules'));
+      final labels = tester.element(find.byType(TranslationSettingsPage)).l10n;
+      final review = find.byType(AlertDialog);
+      for (final value in ['External change', 'Draft']) {
+        expect(
+          find.descendant(
+            of: review,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is SelectableText &&
+                  widget.data?.contains(value) == true,
+            ),
+          ),
+          findsOneWidget,
+        );
+      }
+      await tap(
+        tester,
+        find.descendant(of: review, matching: find.text(labels.close)),
+      );
+      expect(find.text('Draft'), findsOneWidget);
+      await discardConflict(tester, labels);
       expect(find.text('External change'), findsOneWidget);
       await tap(tester, find.byType(Switch));
       expect(store.writes.last.revision, current.revision);
@@ -232,7 +264,11 @@ void main() {
     );
     await tester.pumpAndSettle();
     await cleanup(tester);
-    await tap(tester, find.text('Content filters'));
+    final labels = tester.element(find.byType(TranslationSettingsPage)).l10n;
+    await tap(
+      tester,
+      find.text(labels.categoryRuleSmartCount(labels.readingRuleFilters, 1)),
+    );
     store.nextIssue = RuleIssue.pattern;
     await tap(tester, find.byType(Switch));
     expect(find.textContaining('backreferences'), findsOneWidget);
@@ -268,9 +304,14 @@ void main() {
       );
       await tester.pumpAndSettle();
       await cleanup(tester);
+      final labels = tester.element(find.byType(TranslationSettingsPage)).l10n;
+      final first = store.settings.rules.entries.first;
       await tap(
         tester,
-        find.byTooltip('Reorder rule').first,
+        find.descendant(
+          of: find.byKey(ValueKey(first.id)),
+          matching: find.byTooltip(labels.moreOptions),
+        ),
         list: RuleKind.replacement,
       );
       store.failLoad = true;
@@ -307,7 +348,7 @@ void main() {
       final labels = tester.element(find.byType(TranslationSettingsPage)).l10n;
       expect(find.text(labels.readingRuleServerConflict), findsOneWidget);
       expect(find.text('Save'), findsNothing);
-      await tap(tester, find.text('Close'));
+      await discardConflict(tester, labels);
       expect(find.text('https://other.test'), findsOneWidget);
       expect(find.text('https://draft.test'), findsNothing);
       expect(tester.takeException(), isNull);

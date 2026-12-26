@@ -1507,7 +1507,8 @@ class _EditorFrameState extends State<_EditorFrame> {
                 ),
               ],
               const SizedBox(height: Space.lg),
-              if (saving) const LinearProgressIndicator(),
+              if (saving && ModalRoute.isCurrentOf(context) == true)
+                const LinearProgressIndicator(),
               Wrap(
                 alignment: WrapAlignment.end,
                 spacing: Space.sm,

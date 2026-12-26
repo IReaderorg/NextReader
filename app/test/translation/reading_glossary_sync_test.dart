@@ -110,7 +110,11 @@ void main() {
       expect(
         find.descendant(
           of: dialog,
-          matching: find.text(s.readingRuleSyncConfirm(_destination)),
+          matching: find.text([
+            s.libraryCareGlossaryUpgrade,
+            s.readingRuleSyncConfirm(_destination),
+            s.libraryCareGlossaryTotal(1),
+          ].join('\n\n')),
         ),
         findsOneWidget,
       );
@@ -130,7 +134,7 @@ void main() {
       await _tap(tester, find.text(s.cancel));
       expect(service.calls, isEmpty);
       await _tap(tester, sync);
-      await _tap(tester, find.text(s.cloudUpload));
+      await _tap(tester, find.text(s.libraryCareGlossaryUploadAll));
       expect(service.calls, [(31, 17, _destination)]);
       expect(find.text('Se subió 1 término del glosario.'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -156,7 +160,7 @@ void main() {
       final service = _Glossary()..uploaded = 0;
       final s = await _mount(tester, service);
       await _tap(tester, find.text(s.readingRuleSync));
-      await _tap(tester, find.text(s.cloudUpload));
+      await _tap(tester, find.text(s.libraryCareGlossaryUploadAll));
       expect(find.text(s.readingRuleSyncResult(0)), findsOneWidget);
       expect(service.calls, hasLength(1));
     },
@@ -175,7 +179,7 @@ void main() {
       final service = _Glossary()..problem = issue;
       final s = await _mount(tester, service, local: local);
       await _tap(tester, find.text(s.readingRuleSync));
-      await _tap(tester, find.text(s.cloudUpload));
+      await _tap(tester, find.text(s.libraryCareGlossaryUploadAll));
       final message = switch (issue) {
         CommunityIssue.stale => s.readingRuleSyncStale,
         CommunityIssue.conflict => s.readingRuleSyncConflict,

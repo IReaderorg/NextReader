@@ -1022,48 +1022,59 @@ class _ReadingRuleListState extends State<ReadingRuleList>
     if (!otherScope && !hidden && !keepPosition) _jumpToRule(id);
     final generation = _sampleGeneration;
     final filterState = _filterState;
+    final action = SnackBarAction(
+      label: hidden
+          ? s.clearFilters
+          : otherScope || keepPosition
+          ? s.open
+          : s.activityBackToTop,
+      onPressed: () {
+        if (!mounted ||
+            generation != _sampleGeneration ||
+            _busy ||
+            rules.revision != revision + 1 ||
+            filterState != _filterState ||
+            ModalRoute.isCurrentOf(context) != true ||
+            !TickerMode.valuesOf(context).enabled) {
+          return;
+        }
+        if (otherScope) {
+          setState(() {
+            scope = target;
+            scopeTitle = target == null
+                ? null
+                : destination?.id == target
+                ? destination?.title
+                : widget.bookTitle;
+          });
+          _revealSave(draft, revision, before, keepPosition: false);
+          return;
+        }
+        if (hidden) _clearFilters();
+        _jumpToRule(hidden || keepPosition ? id : null);
+      },
+    );
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(
-            otherScope
-                ? s.libraryCareRuleCopySaved
-                : hidden
-                ? s.libraryCareRuleSavedHidden
-                : s.libraryCareSavedRule,
-          ),
-          action: SnackBarAction(
-            label: hidden
-                ? s.clearFilters
-                : otherScope || keepPosition
-                ? s.open
-                : s.activityBackToTop,
-            onPressed: () {
-              if (!mounted ||
-                  generation != _sampleGeneration ||
-                  _busy ||
-                  rules.revision != revision + 1 ||
-                  filterState != _filterState ||
-                  ModalRoute.isCurrentOf(context) != true ||
-                  !TickerMode.valuesOf(context).enabled) {
-                return;
-              }
-              if (otherScope) {
-                setState(() {
-                  scope = target;
-                  scopeTitle = target == null
-                      ? null
-                      : destination?.id == target
-                      ? destination?.title
-                      : widget.bookTitle;
-                });
-                _revealSave(draft, revision, before, keepPosition: false);
-                return;
-              }
-              if (hidden) _clearFilters();
-              _jumpToRule(hidden || keepPosition ? id : null);
-            },
+          persist: true,
+          // The default action row gives the button unbounded width even
+          // after it moves to its own line. Constrain long scaled labels too.
+          content: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: Space.sm,
+            children: [
+              Text(
+                otherScope
+                    ? s.libraryCareRuleCopySaved
+                    : hidden
+                    ? s.libraryCareRuleSavedHidden
+                    : s.libraryCareSavedRule,
+              ),
+              action,
+            ],
           ),
         ),
       );
