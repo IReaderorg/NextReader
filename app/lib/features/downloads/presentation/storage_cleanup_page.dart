@@ -112,15 +112,19 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
     final route = ModalRoute.of(context);
     setState(() => _step = _CleanupStep.previewing);
     try {
-      final preview =
-          await (allDownloads?.allDownloadsPreview() ??
-              _storage.storagePreview(
-                bookId: bookId,
-                onlyReadChapters: onlyReadChapters,
-              ));
+      final preview = await _previewCleanup(
+        bookId: bookId,
+        onlyReadChapters: onlyReadChapters,
+        allDownloads: allDownloads,
+      );
       // Back starts a transition before Flutter disposes this page.
-      if (!mounted || route?.isCurrent != true) return;
+      if (preview == null || !mounted || route?.isCurrent != true) return;
       final strings = context.l10n;
+      if (preview.bookId != bookId ||
+          preview.onlyReadChapters != onlyReadChapters ||
+          preview.chapters < 0) {
+        throw const DownloadException(DownloadIssue.stale);
+      }
       if (preview.chapters == 0) {
         notify(
           context,
@@ -131,25 +135,37 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
         await _scan();
         return;
       }
+      if (preview.previewId.isEmpty ||
+          preview.books < 1 ||
+          preview.books > preview.chapters ||
+          (bookId != null &&
+              (preview.books != 1 || (preview.bookTitle ?? '').trim().isEmpty))) {
+        throw const DownloadException(DownloadIssue.stale);
+      }
       setState(() => _step = _CleanupStep.confirming);
+      final title = switch ((bookId, onlyReadChapters)) {
+        (null, false) => strings.maintenanceClearDownloads,
+        (null, true) => strings.storageHubCleanTitle,
+        (_, true) => strings.storageHubReadTitle,
+        (_, false) => strings.storageHubRemoveTitle(preview.bookTitle!),
+      };
       final accepted = await confirmReaderAction(
         context,
-        allDownloads != null
-            ? strings.maintenanceClearDownloads
-            : bookId == null
-            ? strings.storageHubCleanTitle
-            : onlyReadChapters
-            ? strings.storageHubReadTitle
-            : strings.storageHubRemoveTitle(preview.bookTitle!),
+        title,
         allDownloads != null
             ? strings.maintenanceClearDownloadsDetail(
                 preview.chapters,
                 preview.books,
               )
-            : bookId == null
-            ? strings.storageHubCleanDetail(preview.chapters, preview.books)
-            : strings.storageHubRemoveDetail(preview.chapters),
-        action: bookId == null ? strings.storageHubClean : null,
+            : [
+                if (bookId != null && onlyReadChapters)
+                  strings.bookFlowLibraryBook(bookId, preview.bookTitle!),
+                strings.storageHubCleanDetail(preview.chapters, preview.books),
+                strings.bookFlowCleanupWarning,
+              ].join('\n\n'),
+        action: onlyReadChapters
+            ? strings.storageHubCleanRead(preview.chapters)
+            : strings.storageHubRemoveAll(preview.chapters),
       );
       if (!accepted || !mounted || route?.isCurrent != true) return;
       setState(() => _step = _CleanupStep.applying);
@@ -157,7 +173,12 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
           await (allDownloads?.clearAllDownloads(preview.previewId) ??
               _storage.storageCleanup(preview));
       if (!mounted || route?.isActive != true) return;
-      notify(context, context.l10n.storageHubRemoved(removed));
+      notify(
+        context,
+        removed == preview.chapters
+            ? context.l10n.storageHubRemoved(removed)
+            : context.l10n.bookFlowCleanupUnknown,
+      );
       await _scan();
     } catch (error) {
       if (!mounted || route?.isActive != true) return;
@@ -170,12 +191,54 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
         DownloadException(issue: DownloadIssue.limit) =>
           strings.storageHubLimit,
         DownloadException(issue: DownloadIssue.busy) => strings.downloadBusy,
-        _ => strings.storageHubFailed,
+        _ => _step == _CleanupStep.applying
+            ? strings.bookFlowCleanupUnknown
+            : strings.storageHubFailed,
       });
       await _scan();
     } finally {
       if (mounted) setState(() => _step = null);
     }
+  }
+
+  // Retry only the read-only preview. Never replay a removal after losing
+  // its response: the original transaction may already have committed.
+  Future<StoragePreview?> _previewCleanup({
+    required int? bookId,
+    required bool onlyReadChapters,
+    required StorageMaintenance? allDownloads,
+  }) async {
+    final route = ModalRoute.of(context);
+    while (mounted && route?.isCurrent == true) {
+      try {
+        return await (allDownloads?.allDownloadsPreview() ??
+            _storage.storagePreview(
+              bookId: bookId,
+              onlyReadChapters: onlyReadChapters,
+            ));
+      } catch (error) {
+        if (!mounted || route?.isCurrent != true) return null;
+        final issue = error is DownloadException ? error.issue : null;
+        if (issue != null &&
+            issue != DownloadIssue.busy &&
+            issue != DownloadIssue.storage) {
+          rethrow;
+        }
+        final strings = context.l10n;
+        setState(() => _step = _CleanupStep.confirming);
+        final retry = await confirmReaderAction(
+          context,
+          strings.storageHubScanFailed,
+          issue == DownloadIssue.busy
+              ? strings.downloadBusy
+              : strings.storageHubScanHint,
+          action: strings.retry,
+        );
+        if (!mounted || !retry || route?.isCurrent != true) return null;
+        setState(() => _step = _CleanupStep.previewing);
+      }
+    }
+    return null;
   }
 
   Future<void> _coverCache(StorageMaintenance store) async {
@@ -699,12 +762,20 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
           );
         }
         if (index <= _items.length) return _row(strings, _items[index - 1]);
-        return _loading
-            ? const Center(child: LoadingSpinner())
-            : TextButton(
-                onPressed: _locked ? null : () => _scan(next),
-                child: Text(_failed ? strings.retry : strings.nextPage),
-              );
+        if (_loading) return const Center(child: LoadingSpinner());
+        return Column(
+          children: [
+            if (_failed)
+              Semantics(
+                liveRegion: true,
+                child: Text(strings.storageHubScanHint),
+              ),
+            TextButton(
+              onPressed: _locked ? null : () => _scan(next),
+              child: Text(_failed ? strings.retry : strings.nextPage),
+            ),
+          ],
+        );
       },
     );
   }
@@ -718,7 +789,6 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
       children: [
         const SizedBox(height: Space.lg),
         SectionHeader(strings.maintenanceCaches),
-        if (_step == _CleanupStep.applying) const LoadingBar(),
         SettingsGroup(
           children: [
             ActionTile(
@@ -970,13 +1040,28 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
           ),
           title: Text(
             row.book.title,
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
-          subtitle: Text(
-            row.linked
-                ? strings.storageHubOnlineRow(row.offline, row.book.count)
-                : strings.storageHubLocalRow(row.offline, row.book.count),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                row.linked
+                    ? strings.storageHubOnlineRow(row.offline, row.book.count)
+                    : strings.storageHubLocalRow(row.offline, row.book.count),
+              ),
+              if (row.linked && row.offline > 0)
+                Text(
+                  row.removable == 0
+                      ? strings.maintenanceNoDownloads
+                      : strings.bookFlowCleanupCounts(
+                          row.removable,
+                          row.readRemovable,
+                        ),
+                  style: Theme.of(context).textTheme.labelMedium,
+                ),
+            ],
           ),
           trailing: row.removable == 0
               ? null

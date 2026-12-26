@@ -26,6 +26,30 @@ class BackupReviewDialog extends StatefulWidget {
 
 class _BackupReviewDialogState extends State<BackupReviewDialog> {
   final _scroll = ScrollController(keepScrollOffset: false);
+  bool _decided = false;
+  bool _showTop = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_positionChanged);
+  }
+
+  void _positionChanged() {
+    if (!_scroll.hasClients || !_scroll.position.hasViewportDimension) return;
+    final visible = _scroll.offset > _scroll.position.viewportDimension;
+    if (visible != _showTop) setState(() => _showTop = visible);
+  }
+
+  void _decide(bool accept) {
+    if (_decided || ModalRoute.isCurrentOf(context) != true) return;
+    _decided = true;
+    if (accept) {
+      widget.onAccept();
+    } else {
+      Navigator.pop(context);
+    }
+  }
 
   @override
   void dispose() {
@@ -74,16 +98,18 @@ class _BackupReviewDialogState extends State<BackupReviewDialog> {
       ),
     ),
     actions: [
+      if (widget.itemCount > 4)
+        IconButton(
+          tooltip: context.l10n.activityBackToTop,
+          icon: const Icon(Icons.vertical_align_top_rounded),
+          onPressed: _showTop ? () => _scroll.jumpTo(0) : null,
+        ),
       TextButton(
-        onPressed: () {
-          if (ModalRoute.isCurrentOf(context) == true) Navigator.pop(context);
-        },
+        onPressed: () => _decide(false),
         child: Text(context.l10n.cancel),
       ),
       FilledButton(
-        onPressed: () {
-          if (ModalRoute.isCurrentOf(context) == true) widget.onAccept();
-        },
+        onPressed: () => _decide(true),
         child: Text(widget.action),
       ),
     ],

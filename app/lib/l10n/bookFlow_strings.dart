@@ -144,4 +144,35 @@ extension BookFlowStrings on AppStrings {
     'Mark chapters 1–{0} as read in the original order? This includes unselected chapters, even if hidden.',
     [formatNumber(last)],
   );
+
+  String get bookFlowSaveNewFile => _text(
+    'bookFlow.saveNewFile',
+    'Choose a new file name to keep existing copies intact.',
+  );
+
+  String get bookFlowBackupCloudScope => _text(
+    'bookFlow.backupCloudScope',
+    'Source packages and account credentials are excluded.',
+  );
+
+  String get bookFlowReuseSections => _text(
+    'bookFlow.reuseSections',
+    'Review these options again',
+  );
+
+  String get bookFlowCleanupWarning => _text(
+    'bookFlow.cleanupWarning',
+    'Removing offline text cannot be undone. The source may no longer offer these chapters. Local-only copies and pending repairs stay on this device.',
+  );
+
+  String bookFlowCleanupCounts(int removable, int read) => _text(
+    'bookFlow.cleanupCounts',
+    '{0} removable · {1} already read',
+    [formatNumber(removable), formatNumber(read)],
+  );
+
+  String get bookFlowCleanupUnknown => _text(
+    'bookFlow.cleanupUnknown',
+    'Removal could not be confirmed. Rescan the library before trying again.',
+  );
 }

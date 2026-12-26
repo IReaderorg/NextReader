@@ -131,13 +131,31 @@ class _BackupPageState extends State<_BackupView> {
   bool get busy => _pending != null;
   _BackupProblem? _problem;
   Set<BackupSection>? _retrySections;
+  // Session-only results. No destination handles or approval tokens.
+  ({BackupReport? restored, LegacyRecovery? recovered, Set<BackupSection>? sections})?
+      _receipt;
   SecurityController? _security;
   Listenable? _reading;
 
   void _clearProblem() {
     _problem = null;
+    _receipt = null;
     _retrySections = null;
     _reading = null;
+  }
+
+  void _completed({
+    BackupReport? restored,
+    LegacyRecovery? recovered,
+    Set<BackupSection>? sections,
+  }) {
+    final reading = ReadingScope.maybeOf(context);
+    if (reading?.incognito == true) return;
+    setState(() {
+      _receipt = (restored: restored, recovered: recovered, sections: sections);
+      _reading = reading;
+    });
+    if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
   void _failed(_BackupProblem problem, {Set<BackupSection>? sections}) {
@@ -188,7 +206,7 @@ class _BackupPageState extends State<_BackupView> {
       _security = owner;
     }
     final pending = _pending;
-    if (_retrySections != null || pending?.reading != null) {
+    if (_receipt != null || _retrySections != null || pending?.reading != null) {
       final reading = ReadingScope.maybeOf(context);
       if (!identical(reading, pending?.reading ?? _reading) ||
           reading?.incognito == true) {
@@ -224,11 +242,16 @@ class _BackupPageState extends State<_BackupView> {
 
     Future<bool> decide(Future<bool> Function() prompt) async {
       await review.waitForPicker();
-      if (!mounted || !review.active) return false;
+      if (!mounted || !review.active || review.reviewing || review.approved ||
+          !identical(review, _pending) || !identical(library, widget.library)) {
+        return false;
+      }
       setState(() => review.reviewing = true);
       try {
         final accepted = await prompt();
-        review.approved = accepted && mounted && review.active;
+        review.approved = accepted && mounted && review.active &&
+            identical(review, _pending) && identical(library, widget.library) &&
+            identical(review.security, SecurityScope.maybeOf(context));
         return review.approved;
       } finally {
         if (mounted) setState(() => review.reviewing = false);
@@ -286,12 +309,11 @@ class _BackupPageState extends State<_BackupView> {
       // The write belongs to the original library even after Back.
       onChanged();
       if (!mounted || !review.active) return;
-      notify(
-        context,
-        report != null
-            ? backupRestoreMessage(context, report)
-            : context.l10n.backupRecoverDone(result!.chapters, result.books),
-      );
+      if (ReadingScope.maybeOf(context)?.incognito == true) {
+        notify(context, context.l10n.backupRestoredSuccessfully);
+      } else {
+        _completed(restored: report, recovered: result);
+      }
     }
   }
 
@@ -347,10 +369,13 @@ class _BackupPageState extends State<_BackupView> {
     }
   }
 
-  Future<void> _customBackup(CustomBackupRepository archive) async {
+  Future<void> _customBackup(
+    CustomBackupRepository archive, {
+    Set<BackupSection>? initial,
+  }) async {
     if (busy || !identical(widget.library, archive)) return;
     final reading = ReadingScope.maybeOf(context);
-    final draft = _retrySections ?? const <BackupSection>{};
+    final draft = initial ?? _retrySections ?? const <BackupSection>{};
     final session = _begin(reviewing: true, reading: reading);
     if (session == null) return;
     void watch() {
@@ -385,7 +410,7 @@ class _BackupPageState extends State<_BackupView> {
       final saved = await archive.backupCustom(selection, active);
       if (!active()) return;
       if (saved) {
-        notify(context, context.l10n.backupSaved);
+        _completed(sections: selection);
       } else {
         // A dismissed destination picker keeps only the choices. Reopening
         // Customize still requires fresh approval and a new destination.
@@ -397,7 +422,7 @@ class _BackupPageState extends State<_BackupView> {
       if (error is BackupWriteUnconfirmed) {
         _failed(_BackupProblem.unconfirmed);
       } else {
-        _failed(_BackupProblem.save, sections: selection);
+        _failed(_BackupProblem.save, sections: selection ?? draft);
       }
     } finally {
       reading?.removeListener(watch);
@@ -406,7 +431,12 @@ class _BackupPageState extends State<_BackupView> {
   }
 
   Future<void> _save({bool saveAs = false}) async {
-    final session = _begin();
+    final reading = ReadingScope.maybeOf(context);
+    if (reading?.incognito == true) {
+      notify(context, context.l10n.backupPrivate);
+      return;
+    }
+    final session = _begin(reading: reading);
     if (session == null) return;
     final storage = StorageScope.of(context);
     final archive = widget.library;
@@ -427,15 +457,13 @@ class _BackupPageState extends State<_BackupView> {
         saved = await archive.backup();
       }
       await session.waitForPicker();
-      if (saved && active()) notify(context, context.l10n.backupSaved);
+      if (saved && active()) _completed();
     } catch (error) {
       await session.waitForPicker();
       if (!active()) return;
       _failed(switch (error) {
         BackupWriteUnconfirmed() => _BackupProblem.unconfirmed,
         BackupScheduleUnconfirmed() => _BackupProblem.schedule,
-        RestoreIssue.stale => _BackupProblem.changed,
-        RestoreIssue.limit => _BackupProblem.limit,
         _ => _BackupProblem.save,
       });
     } finally {
@@ -443,11 +471,71 @@ class _BackupPageState extends State<_BackupView> {
     }
   }
 
+  Widget _result(AppStrings s) {
+    final receipt = _receipt!;
+    final restored = receipt.restored;
+    final recovered = receipt.recovered;
+    final sections = receipt.sections;
+    final library = widget.library;
+    final message = restored != null
+        ? backupRestoreMessage(context, restored)
+        : recovered != null
+        ? s.backupRecoverDone(recovered.chapters, recovered.books)
+        : s.backupSaved;
+    return Card.outlined(
+      child: Padding(
+        padding: const EdgeInsets.all(Space.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              liveRegion: true,
+              child: Text(message, style: Theme.of(context).textTheme.titleMedium),
+            ),
+            if (restored != null && restored.unavailable > 0) ...[
+              const SizedBox(height: Space.sm),
+              Text(s.backupUnavailable(restored.unavailable)),
+            ],
+            if (sections != null) ...[
+              const SizedBox(height: Space.sm),
+              Text(s.libraryCareOptional(
+                s.formatNumber(sections.length),
+                s.formatNumber(BackupSection.values.length),
+              )),
+              if (sections.isNotEmpty)
+                Text([
+                  for (final section in BackupSection.values)
+                    if (sections.contains(section)) backupSectionLabel(s, section),
+                ].join(' · ')),
+            ],
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: Space.sm,
+              children: [
+                TextButton(
+                  onPressed: () => setState(_clearProblem),
+                  child: Text(s.close),
+                ),
+                if (sections != null)
+                  if (library case final CustomBackupRepository custom)
+                    FilledButton.tonal(
+                      onPressed: () => _customBackup(custom, initial: sections),
+                      child: Text(s.bookFlowReuseSections),
+                    ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _feedback(AppStrings strings, _BackupProblem problem) {
     final state = (problem, widget.library, _retrySections);
     final VoidCallback? retry = switch (state) {
       (_, final CustomBackupRepository library, Set<BackupSection>()) =>
         () => _customBackup(library),
+      (_BackupProblem.save, _, null) => () => _save(saveAs: true),
       (
         _BackupProblem.changed || _BackupProblem.limit || _BackupProblem.restore,
         _,
@@ -483,7 +571,9 @@ class _BackupPageState extends State<_BackupView> {
                   if (retry != null)
                     FilledButton.tonal(
                       onPressed: retry,
-                      child: Text(strings.retry),
+                      child: Text(problem == _BackupProblem.save && _retrySections == null
+                          ? strings.backupSaveAs
+                          : strings.retry),
                     ),
                 ],
               ),
@@ -514,6 +604,7 @@ class _BackupPageState extends State<_BackupView> {
                   controller: _scroll,
                   padding: Space.sheet,
                   children: [
+                    if (_receipt != null) _result(strings),
                     if (_problem case final problem?)
                       _feedback(strings, problem),
                     if (folders)

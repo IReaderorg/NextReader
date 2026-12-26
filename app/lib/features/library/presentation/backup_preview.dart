@@ -55,6 +55,50 @@ String _noticeText(
     strings.mediaBackupMarks(strings.formatNumber(notice.count)),
 };
 
+bool _isWarning(BackupNotice notice) => switch (notice.kind) {
+  BackupNoticeKind.unmatchedHistory ||
+  BackupNoticeKind.missingOfflineText ||
+  BackupNoticeKind.booksWithoutChapters ||
+  BackupNoticeKind.skippedPages ||
+  BackupNoticeKind.unsupportedFields ||
+  BackupNoticeKind.excludedTrackers ||
+  BackupNoticeKind.excludedThemes ||
+  BackupNoticeKind.excludedStatistics ||
+  BackupNoticeKind.excludedSettings => true,
+  _ => false,
+};
+
+class _ReviewLine extends StatelessWidget {
+  const _ReviewLine(this.text, this.icon, {this.warning = false});
+
+  final String text;
+  final IconData icon;
+  final bool warning;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      container: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: Space.xs),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              icon,
+              size: 20,
+              color: warning ? theme.colorScheme.error : theme.colorScheme.primary,
+            ),
+            const SizedBox(width: Space.sm),
+            Expanded(child: Text(text, style: theme.textTheme.bodyLarge)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Both the file picker and Google Drive require approval of the same plan.
 Future<bool> showBackupPreview(
   BuildContext context,
@@ -69,13 +113,18 @@ Future<bool> showBackupPreview(
       report.warnings.any((w) =>
           w.kind == BackupNoticeKind.savedMedia ||
           w.kind == BackupNoticeKind.existingMedia);
-  final notices = [
-    for (final warning in report.warnings)
+  final snapshot = List<BackupNotice>.unmodifiable(report.warnings);
+  final details = [
+    for (final warning in snapshot)
       if (warning.kind != BackupNoticeKind.missingOfflineText ||
           warning.count != report.unavailable)
         warning,
   ];
-  return await showDialog<bool>(
+  final notices = [
+    ...details.where(_isWarning),
+    ...details.where((item) => !_isWarning(item)),
+  ];
+  final approved = await showDialog<bool>(
         context: context,
         builder: (context) {
           onRoute?.call(ModalRoute.of(context)!);
@@ -87,9 +136,12 @@ Future<bool> showBackupPreview(
             itemCount: 1 + notices.length,
             itemBuilder: (context, index) {
               if (index > 0) {
-                return Padding(
-                  padding: const EdgeInsets.only(top: Space.sm),
-                  child: Text(_noticeText(strings, notices[index - 1])),
+                final item = notices[index - 1];
+                final warning = _isWarning(item);
+                return _ReviewLine(
+                  _noticeText(strings, item),
+                  warning ? Icons.warning_amber_rounded : Icons.info_outline_rounded,
+                  warning: warning,
                 );
               }
               return Column(
@@ -98,17 +150,21 @@ Future<bool> showBackupPreview(
                 children: [
                   if (!mediaOnly &&
                       (!personal || report.added > 0 || report.duplicates > 0)) ...[
-                    Text(strings.backupBooks(report.added)),
-                    Text(strings.backupAlready(report.duplicates)),
+                    _ReviewLine(strings.backupBooks(report.added), Icons.library_add_outlined),
+                    _ReviewLine(strings.backupAlready(report.duplicates), Icons.library_books_outlined),
                   ],
                   if (report.unavailable > 0)
-                    Text(strings.backupUnavailable(report.unavailable)),
+                    _ReviewLine(
+                      strings.backupUnavailable(report.unavailable),
+                      Icons.cloud_off_outlined,
+                      warning: true,
+                    ),
                   if (report.quotes > 0)
-                    Text(strings.backupQuotes(report.quotes)),
+                    _ReviewLine(strings.backupQuotes(report.quotes), Icons.format_quote_rounded),
                   if (report.reviews > 0)
-                    Text(strings.backupReviews(report.reviews)),
+                    _ReviewLine(strings.backupReviews(report.reviews), Icons.reviews_outlined),
                   if (report.translations > 0)
-                    Text(strings.backupTranslations(report.translations)),
+                    _ReviewLine(strings.backupTranslations(report.translations), Icons.translate_rounded),
                   const SizedBox(height: Space.md),
                   Card.outlined(
                     margin: EdgeInsets.zero,
@@ -143,8 +199,13 @@ Future<bool> showBackupPreview(
             },
           );
         },
-      ) ??
-      false;
+      );
+  if (approved != true || !context.mounted ||
+      snapshot.length != report.warnings.length) return false;
+  for (var i = 0; i < snapshot.length; i++) {
+    if (snapshot[i] != report.warnings[i]) return false;
+  }
+  return true;
 }
 
 /// Personal record counts describe archive contents. Older edits may have

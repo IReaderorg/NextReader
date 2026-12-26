@@ -30,6 +30,14 @@ Future<void> showImportSummaryDialog(
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final chapterLabel = context.l10n.bookCount(book.count);
+    final downloaded = book.downloaded;
+    final availability = book.count == 0
+        ? context.l10n.noChaptersAvailable
+        : downloaded == null
+        ? null
+        : downloaded == book.count
+        ? context.l10n.bookReady
+        : context.l10n.bookOfflineStatus(downloaded, book.count);
     return AlertDialog(
       title: Row(
         children: [
@@ -74,21 +82,22 @@ Future<void> showImportSummaryDialog(
                 subtitle: Text(
                   book.hasCover
                       ? context.l10n.bookIncluded
-                      : context.l10n.bookGenerated,
+                      : context.l10n.bookNoCover,
                   style: theme.textTheme.labelLarge,
                 ),
               ),
-              ListTile(
-                dense: true,
-                leading: const Icon(Icons.offline_pin_outlined),
-                title: Text(context.l10n.bookAvailability),
-                subtitle: Text(
-                  context.l10n.bookReady,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: colors.primary,
+              if (availability != null)
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.offline_pin_outlined),
+                  title: Text(context.l10n.bookAvailability),
+                  subtitle: Text(
+                    availability,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: colors.primary,
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ],
@@ -147,7 +156,8 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
       0,
       widget.book.count,
     );
-    final ready = missing == 0 && widget.book.count > 0;
+    final ready = widget.availableChapters == widget.book.count &&
+        widget.book.count > 0;
 
     return SingleChildScrollView(
       padding: Space.sheet,
@@ -203,7 +213,11 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
                     const SizedBox(width: Space.sm),
                     Expanded(
                       child: Text(
-                        context.l10n.bookNeedsDownload(missing),
+                        widget.book.count == 0
+                            ? context.l10n.noChaptersAvailable
+                            : missing > 0
+                            ? context.l10n.bookNeedsDownload(missing)
+                            : context.l10n.bookUnavailable,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colors.onErrorContainer,
                         ),
@@ -264,6 +278,15 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
               ),
             ],
           ),
+          if (ready) ...[
+            const SizedBox(height: Space.md),
+            Text(
+              context.l10n.bookFlowSaveNewFile,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
           const SizedBox(height: Space.lg),
           OverflowBar(
             alignment: MainAxisAlignment.end,
@@ -275,7 +298,11 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
               ),
               FilledButton.icon(
                 onPressed: ready
-                    ? () => Navigator.pop(context, _options)
+                    ? () {
+                        if (ModalRoute.isCurrentOf(context) == true) {
+                          Navigator.pop(context, _options);
+                        }
+                      }
                     : null,
                 icon: const Icon(Icons.download_rounded, size: 18),
                 label: Text(context.l10n.exportEpub),

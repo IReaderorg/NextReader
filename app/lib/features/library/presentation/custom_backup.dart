@@ -5,13 +5,36 @@ import '../../../l10n/app_strings.dart';
 import '../domain/library.dart';
 import 'backup_review_dialog.dart';
 
+String backupSectionLabel(AppStrings s, BackupSection section) => switch (section) {
+  BackupSection.covers => s.cloudCovers,
+  BackupSection.categories => s.backupOptionCategories,
+  BackupSection.annotations => s.backupOptionAnnotations,
+  BackupSection.translations => s.backupOptionTranslations,
+  BackupSection.reviews => s.backupOptionReviews,
+  BackupSection.quotes => s.backupOptionQuotes,
+  BackupSection.readingRules => s.backupOptionRules,
+  BackupSection.statistics => s.backupOptionStatistics,
+  BackupSection.downloads => s.backupOptionDownloads,
+  BackupSection.cloud => s.backupOptionCloud,
+};
+
 Future<Set<BackupSection>?> chooseBackupSections(
   BuildContext context, {
   Set<BackupSection> initial = const {},
   ValueChanged<ModalRoute<dynamic>>? onRoute,
 }) {
   final chosen = {...initial};
-  const options = BackupSection.values;
+  const priority = [
+    BackupSection.annotations,
+    BackupSection.statistics,
+    BackupSection.covers,
+    BackupSection.cloud,
+  ];
+  final options = [
+    ...priority,
+    for (final section in BackupSection.values)
+      if (!priority.contains(section)) section,
+  ];
   return showDialog<Set<BackupSection>>(
     context: context,
     builder: (context) {
@@ -20,15 +43,30 @@ Future<Set<BackupSection>?> chooseBackupSections(
       final summary = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Semantics(
+            header: true,
+            child: Text(
+              s.backupNrb,
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+          ),
+          const SizedBox(height: Space.xs),
+          Text(s.backupCustomWarning),
+          const SizedBox(height: Space.sm),
+          Text(s.bookFlowSaveNewFile),
+          const Divider(height: Space.section),
           Text(s.backupRequiredData),
           const SizedBox(height: Space.sm),
           Text(s.mediaBackupIncluded),
           const SizedBox(height: Space.sm),
-          Text(s.backupCustomWarning),
+          Text(s.bookFlowBackupCloudScope),
           const Divider(height: Space.section),
-          Text(
-            s.backupOptionalData,
-            style: Theme.of(context).textTheme.titleSmall,
+          Semantics(
+            header: true,
+            child: Text(
+              s.backupOptionalData,
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
           ),
         ],
       );
@@ -86,18 +124,10 @@ Future<Set<BackupSection>?> chooseBackupSections(
                   chosen.remove(section);
                 }
               }),
-              title: Text(switch (section) {
-                BackupSection.covers => s.cloudCovers,
-                BackupSection.categories => s.backupOptionCategories,
-                BackupSection.annotations => s.backupOptionAnnotations,
-                BackupSection.translations => s.backupOptionTranslations,
-                BackupSection.reviews => s.backupOptionReviews,
-                BackupSection.quotes => s.backupOptionQuotes,
-                BackupSection.readingRules => s.backupOptionRules,
-                BackupSection.statistics => s.backupOptionStatistics,
-                BackupSection.downloads => s.backupOptionDownloads,
-                BackupSection.cloud => s.backupOptionCloud,
-              }),
+              title: Text(backupSectionLabel(s, section)),
+              subtitle: section == BackupSection.covers
+                  ? Text(s.cloudManualCovers)
+                  : null,
             );
           },
         ),

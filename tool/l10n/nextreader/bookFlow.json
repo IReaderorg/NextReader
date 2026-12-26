@@ -160,5 +160,41 @@
     "es": "¿Marcar como leídos los capítulos del 1 al {0} en el orden original? Se incluyen capítulos sin seleccionar, aunque estén ocultos.",
     "fa": "فصل‌های ۱ تا {0} به ترتیب اصلی به‌عنوان خوانده‌شده علامت‌گذاری شوند؟ این کار شامل فصل‌های انتخاب‌نشده، حتی فصل‌های پنهان، می‌شود.",
     "ar": "هل تريد وضع علامة مقروء على الفصول من ١ إلى {0} بالترتيب الأصلي؟ يشمل ذلك الفصول غير المحددة حتى لو كانت مخفية."
+  },
+  "bookFlow.saveNewFile": {
+    "en": "Choose a new file name to keep existing copies intact.",
+    "es": "Elige un nombre de archivo nuevo para conservar las copias existentes.",
+    "fa": "برای حفظ نسخه‌های موجود، نام تازه‌ای برای فایل انتخاب کنید.",
+    "ar": "اختر اسم ملف جديدًا للإبقاء على النسخ الموجودة."
+  },
+  "bookFlow.backupCloudScope": {
+    "en": "Source packages and account credentials are excluded.",
+    "es": "Se excluyen los paquetes de fuentes y las credenciales de las cuentas.",
+    "fa": "بسته‌های منابع و اطلاعات ورود به حساب در نسخهٔ پشتیبان قرار نمی‌گیرند.",
+    "ar": "لا تشمل النسخة الاحتياطية حزم المصادر وبيانات تسجيل الدخول."
+  },
+  "bookFlow.reuseSections": {
+    "en": "Review these options again",
+    "es": "Volver a revisar estas opciones",
+    "fa": "بازبینی دوبارهٔ این گزینه‌ها",
+    "ar": "مراجعة هذه الخيارات مجددًا"
+  },
+  "bookFlow.cleanupWarning": {
+    "en": "Removing offline text cannot be undone. The source may no longer offer these chapters. Local-only copies and pending repairs stay on this device.",
+    "es": "La eliminación del texto sin conexión no se puede deshacer. Es posible que la fuente ya no ofrezca estos capítulos. Las copias exclusivamente locales y las reparaciones pendientes se conservan en este dispositivo.",
+    "fa": "حذف متن آفلاین برگشت‌پذیر نیست. ممکن است منبع دیگر این فصل‌ها را ارائه نکند. نسخه‌های صرفاً محلی و موارد در انتظار ترمیم روی این دستگاه باقی می‌مانند.",
+    "ar": "لا يمكن التراجع عن حذف النص المحفوظ دون اتصال. قد لا يوفّر المصدر هذه الفصول مجددًا. تبقى النسخ المحلية فقط والإصلاحات المعلّقة على هذا الجهاز."
+  },
+  "bookFlow.cleanupCounts": {
+    "en": "{0} removable · {1} already read",
+    "es": "Se pueden eliminar: {0} · Leídos: {1}",
+    "fa": "قابل حذف: {0} · خوانده‌شده: {1}",
+    "ar": "قابل للحذف: {0} · مقروء: {1}"
+  },
+  "bookFlow.cleanupUnknown": {
+    "en": "Removal could not be confirmed. Rescan the library before trying again.",
+    "es": "No se pudo confirmar la eliminación. Vuelve a analizar la biblioteca antes de reintentar.",
+    "fa": "حذف تأیید نشد. پیش از تلاش دوباره، کتابخانه را بازبینی کنید.",
+    "ar": "تعذّر تأكيد الحذف. أعد فحص المكتبة قبل المحاولة مجددًا."
   }
 }
