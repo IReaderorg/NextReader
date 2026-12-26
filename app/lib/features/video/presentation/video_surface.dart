@@ -138,9 +138,13 @@ class VideoControls {
   void _acknowledge(int code) {
     final pending = _pending;
     if (code.abs() == _sequence && pending != null && !pending.isCompleted) {
-      if (code > 0) _playingSequence = code;
       pending.complete(code > 0);
     }
+  }
+
+  void cancelQuality() {
+    final pending = _pending;
+    if (pending != null && !pending.isCompleted) pending.complete(false);
   }
 
   /// Keep the previous lease alive until the new decoder can play a frame.
@@ -150,36 +154,43 @@ class VideoControls {
     bool seekable, {
     bool live = false,
     bool keepTrack = false,
+    bool Function()? current,
   }) async {
-    if (!ready || _pending != null) return false;
+    final send = _send;
+    if (send == null || _pending != null || current?.call() == false) return false;
     final result = Completer<bool>();
     _pending = result;
     final sequence = ++_sequence;
+    var committed = false;
     try {
-      await _command('quality', {
+      // Include a slow platform handoff in the same deadline as decoding.
+      unawaited(_command('quality', {
         'sequence': sequence,
         'ticket': address,
         'format': format,
         'seekable': seekable,
         'live': live,
         'keepTrack': keepTrack,
-      });
+      }).catchError((Object _) {
+        if (!result.isCompleted) result.complete(false);
+      }));
       final changed = await result.future.timeout(
-        const Duration(seconds: 23),
-        onTimeout: () async {
-          // A throttled platform view can wake after the Dart deadline.
-          // Never leave it playing a lease the caller is about to revoke.
-          if (!result.isCompleted) result.complete(false);
-          await _command('cancelQuality', sequence).catchError((Object _) {});
-          return false;
-        },
+        const Duration(seconds: 23), onTimeout: () => false,
       );
-      if (changed) {
-        unawaited(_command('commitQuality', sequence).catchError((Object _) {}));
-      }
-      return changed;
+      if (!changed || !identical(send, _send) || current?.call() == false) return false;
+      // The decoder keeps the previous snapshot until its owner accepts
+      // this exact ticket. Progress must stay on the old sequence until then.
+      _playingSequence = sequence;
+      committed = true;
+      unawaited(_command('commitQuality', sequence).catchError((Object _) {}));
+      return true;
     } finally {
-      _pending = null;
+      if (!committed && identical(send, _send)) {
+        await _command('cancelQuality', sequence)
+            .timeout(const Duration(seconds: 1), onTimeout: () {})
+            .catchError((Object _) {});
+      }
+      if (identical(_pending, result)) _pending = null;
     }
   }
 
@@ -482,6 +493,7 @@ class _VideoSurfaceState extends State<VideoSurface>
 
   @override
   void dispose() {
+    widget.controls.cancelQuality();
     final pending = _sample;
     if (pending != null && !pending.isCompleted) pending.complete();
     widget.controls._flush = null;
@@ -514,6 +526,7 @@ class _VideoSurfaceState extends State<VideoSurface>
     label: context.l10n.videoPlayer,
     onReady: (send) {
       if (!mounted) return;
+      widget.controls.cancelQuality();
       widget.controls._detachCaptions();
       widget.controls._send = send;
       widget.controls._playingSequence = 0;

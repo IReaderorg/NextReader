@@ -175,6 +175,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
   bool _timelineKnown = false;
   bool _selected = false;
   bool _switching = false;
+  Object? _changingEdition;
   bool _sealed = false;
   bool _retired = false;
   bool _unavailable = false;
@@ -761,7 +762,17 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed && mounted) _cancelEdition();
     if (state == AppLifecycleState.resumed && mounted) _resumeRenewal();
+  }
+
+  void _cancelEdition() {
+    if (_changingEdition == null) return;
+    _controls.cancelQuality();
+    setState(() {
+      _changingEdition = null;
+      _switching = false;
+    });
   }
 
   void _failedStream() {
@@ -816,14 +827,25 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
   }) async {
     if (!_foreground || widget.switchEdition == null) return;
     final s = context.l10n;
-    setState(() => _switching = true);
+    final request = Object();
+    final previous = _lease;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    bool current() => identical(_changingEdition, request) && _onScreen &&
+        identical(previous, _lease) && identical(security, SecurityScope.maybeOf(context)) &&
+        session == security?.coverSession && security?.sealed != true;
+    setState(() {
+      _changingEdition = request;
+      _switching = true;
+    });
     PlaybackLease? pending;
     final old = _edition;
     try {
       final selected = await widget.previewEdition!(
         choice, refresh: reload || renewal || (fallback && choice.lookup != null),
       );
-      if (!_onScreen) return;
+      if (!current()) return;
+      bool expired() => selected.expiresAt?.isAfter(DateTime.now()) == false;
       if (renewal || fallback) {
         if (ModalRoute.of(context)?.isCurrent != true ||
             WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
@@ -846,34 +868,44 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
         final allowed = await confirmReaderAction(
           context, s.videoChangeQuality, s.videoConsent(selected.host), action: s.play,
         );
-        if (!_onScreen || !allowed) return;
+        if (!current() || !allowed) return;
       }
       if (old?.seekable == true && old?.live != true &&
           !selected.seekable && !selected.live) {
         final restart = await confirmReaderAction(
           context, s.playerSwitch, s.playerRestartWarning, action: s.play,
         );
-        if (!_onScreen || !restart) return;
+        if (!current() || !restart) return;
       }
+      if (expired()) throw const PlaybackFailure(PlaybackIssue.expired, null);
       final next = await widget.switchEdition!(selected);
       pending = next;
-      if (!_onScreen || next.closing) return;
+      if (!current() || next.closing) return;
       if (_progress != null) {
         await _controls.flushProgress();
+        if (!current() || next.closing) return;
         await _progress?.drain();
-        if (!_onScreen || next.closing) return;
+        if (!current() || next.closing) return;
       }
+      if (expired()) throw const PlaybackFailure(PlaybackIssue.expired, null);
       final ready = await _controls.changeQuality(
         next.address, selected.format, selected.seekable, live: selected.live,
         keepTrack: old?.id == selected.id && old?.host == selected.host,
+        current: () => current() && !next.closing && !expired(),
       );
-      if (!ready) throw const PlaybackFailure(PlaybackIssue.unsupported, null);
+      if (!ready) {
+        if (!current()) return;
+        throw PlaybackFailure(expired() ? PlaybackIssue.expired : PlaybackIssue.unavailable, null);
+      }
       if (!_active) return;
-      final previous = _lease;
       _forgetSession();
       _lease = next;
       _edition = selected;
       pending = null;
+      setState(() {
+        _changingEdition = null;
+        _switching = false;
+      });
       if (_canRemember) unawaited(_openProgress(next));
       if (selected.id != old?.id) {
         _renew = false;
@@ -889,9 +921,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
       try {
         await previous?.close();
       } catch (_) {
-        if (_onScreen) notify(context, s.videoPartial);
+        if (_onScreen && identical(next, _lease)) notify(context, s.videoPartial);
       }
     } catch (error) {
+      if (!identical(_changingEdition, request)) return;
       if (renewal) _renew = false;
       if (mounted && !_sealed && !_leaving && !_retired) {
         final message = switch (error) {
@@ -910,9 +943,14 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
         }
       }
     } finally {
-      if (mounted) setState(() => _switching = false);
+      if (mounted && identical(_changingEdition, request)) {
+        setState(() {
+          _changingEdition = null;
+          _switching = false;
+        });
+      }
       await pending?.close().catchError((Object _) {});
-      if (mounted && _renewPending) _resumeRenewal();
+      if (mounted && _renewPending && !_switching) _resumeRenewal();
     }
   }
 
@@ -1168,6 +1206,18 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
                 const Align(
                   alignment: Alignment.topCenter,
                   child: LoadingBar(),
+                ),
+              if (_changingEdition != null && !_leaving && !unavailable)
+                Align(
+                  alignment: AlignmentDirectional.topEnd,
+                  child: Padding(
+                    padding: const EdgeInsets.all(Space.sm),
+                    child: FilledButton.tonalIcon(
+                      onPressed: _cancelEdition,
+                      icon: const Icon(Icons.close_rounded),
+                      label: Text(s.cancel),
+                    ),
+                  ),
                 ),
             ],
           ),

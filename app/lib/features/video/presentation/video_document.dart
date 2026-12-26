@@ -124,6 +124,7 @@ $cueRules
 #tools {background:var(--bg);flex:none;max-height:max(112px,42vh);overflow:auto}
 nav {max-width:1024px;margin:auto;padding:0 12px 8px;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
 #timeline {flex:1 0 100%;display:flex;align-items:center;gap:12px;min-width:0;min-height:48px}
+#rendition {max-width:100%;font-size:.8rem;color:var(--detail);overflow-wrap:anywhere;text-align:center}
 #episodeAction {flex:1 0 100%;min-width:0;text-align:center}
 #nextEpisode {max-width:100%;padding:8px 18px}
 #nextEpisode span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -242,6 +243,9 @@ input[type=range] {margin:0;min-width:48px;height:48px;accent-color:var(--primar
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h9V4h2v2h7v2h-7v2h-2V8H3zm0 10h4v-2h2v2h12v2H9v2H7v-2H3z"/></svg>
     </button>
   </div>
+  <div id="rendition" hidden>
+    ${escape(s.videoNowPlaying)} · <bdi id="playingTracks"></bdi>
+  </div>
   <div id="files" ${local ? '' : 'hidden'}>
     <button id="browse" class="icon" title="$choose" aria-label="$choose">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2zM4 8h16v10H4V8z" fill-rule="evenodd"/></svg>
@@ -285,12 +289,13 @@ const _mediaScript = r'''
   const address = /^http:\/\/127\.0\.0\.1:\d{1,5}\/[0-9a-f]{64}$/;
   let files = [], index = 0, objectURL = '', current = '';
   let resume = null, rate = 1, generation = 0;
-  let adaptive = null, playback = null, pending = null, deadline;
+  let adaptive = null, playback = null, pending = null, accepted = null, deadline;
+  let lastQualityRequest = 0;
   let preferred = {audio:'', quality:''};
   let onStage = true, interactive = true, busy = false, advancing = false;
   let intendedPlay = false;
   let scrubbing = false, lastPosition = 0, lastVolume = 1;
-  let restoreTrack = null, trackTimer;
+  let restoreTrack = null, trackTimer, recovering = false;
   let track = null, rows = [], incoming = null, visible = true, translated = false;
   let captionTrack = 0, incomingTrack = 0, lastCue = -1;
   let translations = [], staged = null, rollbackText = null, lastSwap = 0;
@@ -329,7 +334,8 @@ const _mediaScript = r'''
     const duration = Math.round(video.duration * 1000);
     const position = Math.round(video.currentTime * 1000);
     if (canReport && playingGeneration === generation && playback?.seekable && !playback.live &&
-        !pending && !resume && !video.error && !video.seeking && video.currentSrc === current &&
+        !pending && !accepted && !restoreTrack && !recovering && !resume &&
+        !video.error && !video.seeking && video.currentSrc === current &&
         duration > 0 && duration <= 0xffffffff && position >= 0 && position <= duration &&
         (position > 0 || soughtAfterPlaying || video.ended)) {
       const sample = [playback.sequence, position, duration, video.ended ? 1 : 0];
@@ -344,7 +350,8 @@ const _mediaScript = r'''
     if (request) notify('progress', JSON.stringify([0, 0, 0, 0, request]));
   }
   function rememberPlaying() {
-    if (!canReport || pending || resume || video.currentSrc !== current ||
+    if (!canReport || pending || accepted || restoreTrack || recovering || resume ||
+        video.currentSrc !== current ||
         !playback?.seekable || playback.live || video.error || video.paused) return;
     if (playingGeneration !== generation) {
       playingGeneration = generation;
@@ -419,7 +426,7 @@ const _mediaScript = r'''
       two.format(Math.floor(seconds / 60) % 60) + ':' + two.format(seconds % 60);
   }
   function bounds() {
-    if (playback?.seekable === false || pending || resume || restoreTrack ||
+    if (playback?.seekable === false || pending || accepted || recovering || resume || restoreTrack ||
         video.error || video.readyState < 1) return null;
     if (playback?.live) {
       if (!video.seekable.length) return null;
@@ -971,6 +978,7 @@ const _mediaScript = r'''
         if (resume) resume.play = false;
         if (adaptive) adaptive.pause();
         if (pending) pending.restore.play = false;
+        if (accepted) accepted.play = false;
         if (restoreTrack) restoreTrack.play = false;
         break;
       case 'flush':
@@ -981,27 +989,44 @@ const _mediaScript = r'''
         if (Number.isFinite(value)) goTo(value / 1000);
         break;
       case 'quality':
-        if (playback && !pending && value && address.test(value.ticket) &&
-            Number.isInteger(value.sequence) && value.sequence > 0 && value.sequence <= 0xffffffff) {
+        if (playback && value && address.test(value.ticket) &&
+            Number.isInteger(value.sequence) && value.sequence > lastQualityRequest &&
+            value.sequence <= 0xffffffff) {
+          lastQualityRequest = value.sequence;
           // A track reload has not yet proved that its new decoder works.
           // Its snapshot is the only safe fallback until that happens.
-          if (restoreTrack) {
+          if (pending || restoreTrack || accepted || recovering || !onStage || !interactive ||
+              document.hidden || (resume && !video.error && byId('notice').hidden)) {
             notify('status', -value.sequence);
             break;
           }
           const previous = snapshot();
           pending = {sequence:value.sequence, restore:previous};
-          deadline = setTimeout(() => status(false), 20000);
+          deadline = setTimeout(() => {
+            if (pending?.sequence === value.sequence) status(false);
+          }, 20000);
+          // Track IDs are local to a manifest. Only the same edition can
+          // reuse them. Other servers can match an unambiguous hint.
+          const preference = value.keepTrack ? previous.preference :
+            {...previous.preference, audio:'', quality:''};
           openStream(value, value.seekable === false ? 0 : previous.position, previous.play,
-            value.keepTrack ? previous.preference : null);
+            preference);
         }
         break;
       case 'cancelQuality':
+        if (Number.isInteger(value) && value > lastQualityRequest && value <= 0xffffffff) {
+          lastQualityRequest = value;
+        }
         if (pending && pending.sequence === value) status(false);
         else if (accepted && playback?.sequence === value) rollback(accepted);
         break;
       case 'commitQuality':
-        if (playback?.sequence === value) accepted = null;
+        if (accepted && playback?.sequence === value) {
+          accepted = null;
+          updateSelectors();
+          timeline();
+          rememberPlaying();
+        }
         break;
       case 'embedded':
         embeddedRequest(value);
@@ -1114,23 +1139,65 @@ const _mediaScript = r'''
       (video.error || !Number.isFinite(video.currentTime) ? lastPosition : video.currentTime);
     const intended = !video.paused || !!resume?.play || !!adaptive?.willPlay() ||
       (!!video.error && intendedPlay);
-    return {source:playback, preference:preferred, position, play:intended && onStage};
+    const preference = {...preferred};
+    if (adaptive) {
+      const actual = adaptive.preference();
+      preference.audio = actual.audio;
+      preference.quality = actual.quality;
+      // A replacement may lack the requested language or resolution.
+      // Keep that intent for later switches without labelling it active.
+      preference.audioHint = preferred.audioHint || actual.audioHint;
+      preference.qualityHint = preferred.qualityHint || actual.qualityHint;
+    }
+    return {source:playback, preference, position, rate, play:intended && onStage,
+      reporting:canReport && playingGeneration === generation};
   }
 
+  // Selectors reflect the request. Report what is actually playing separately,
+  // since a previous quality can still occupy several buffered fragments.
+  const rendition = byId('rendition'), playingTracks = byId('playingTracks');
+  function showRendition() {
+    if (!current || video.currentSrc !== current || video.readyState < 2 ||
+        video.error || resume || pending || accepted || restoreTrack || recovering ||
+        video.seeking || adaptive?.restoring() || !byId('notice').hidden) {
+      rendition.hidden = true;
+      return;
+    }
+    const active = adaptive?.currentChoice();
+    const quality = video.videoHeight > 0 ? video.videoHeight + 'p' : active?.quality;
+    let audio = active?.audio;
+    if (!adaptive && video.audioTracks) {
+      const tracks = Array.from(video.audioTracks).filter(item => item.enabled);
+      if (tracks.length === 1) audio = tracks[0].label || tracks[0].language;
+    }
+    const description = [quality, audio].filter(Boolean).join(' · ');
+    if (playingTracks.textContent !== description) playingTracks.textContent = description;
+    rendition.hidden = !description;
+  }
+  video.addEventListener('resize', showRendition);
+
   function updateSelectors() {
-    const changing = !!pending || !!restoreTrack;
+    const changing = !!pending || !!accepted || !!restoreTrack || recovering;
     byId('retry').disabled = busy || changing;
     byId('variant').disabled = byId('language').disabled = busy || changing;
     toggle.disabled = changing;
+    speed.disabled = changing;
     fullscreen.disabled = changing || playback?.seekable === false;
     byId('stage').setAttribute('aria-busy', String(changing));
+    showRendition();
     updateEpisode();
   }
 
-  let accepted = null;
   function rollback(previous) {
     accepted = null;
+    recovering = true;
+    rate = previous.rate;
     openStream(previous.source, previous.position, previous.play, previous.preference);
+    const restored = generation;
+    trackTimer = setTimeout(() => {
+      if (recovering && generation === restored) failure();
+    }, 20000);
+    if (previous.reporting && canReport) playingGeneration = generation;
   }
 
   function status(ok) {
@@ -1141,7 +1208,7 @@ const _mediaScript = r'''
     clearTimeout(deadline);
     if (ok) {
       accepted = restore;
-      rememberPlaying();
+      if (restore.reporting && canReport) playingGeneration = generation;
     } else rollback(restore);
     updateSelectors();
     timeline();
@@ -1152,12 +1219,16 @@ const _mediaScript = r'''
     if (resume || video.currentSrc !== current || video.error || video.seeking ||
         video.readyState < 2 || adaptive?.restoring()) return;
     if (pending) status(true);
-    if (restoreTrack) {
+    if (restoreTrack || recovering) {
       clearTimeout(trackTimer);
+      if (restoreTrack?.reporting && canReport) playingGeneration = generation;
       restoreTrack = null;
+      recovering = false;
       updateSelectors();
       timeline();
+      rememberPlaying();
     }
+    showRendition();
   }
 
   function failure() {
@@ -1171,7 +1242,10 @@ const _mediaScript = r'''
       rollback(previous);
       notify('action', 'trackFailed');
     } else {
+      recovering = false;
+      clearTimeout(trackTimer);
       alertUser(false);
+      updateSelectors();
       if (playback) notify('status', 0);
     }
   }
@@ -1201,9 +1275,11 @@ const _mediaScript = r'''
     clockStamp = '';
     lastPosition = position;
     intendedPlay = shouldPlay;
+    rendition.hidden = true;
     byId('notice').hidden = true;
     byId('variant').hidden = byId('language').hidden = true;
     video.pause();
+    video.defaultPlaybackRate = rate;
     if (adaptive) {
       adaptive.close();
       adaptive = null;
@@ -1234,10 +1310,13 @@ const _mediaScript = r'''
     }
   }
 
-  function changeTrack() {
-    if (!adaptive || !playback || pending || restoreTrack || busy || !interactive) return;
+  function changeTrack(audioChange = false) {
+    if (!adaptive || !playback || pending || accepted || recovering || restoreTrack ||
+        resume || busy || !interactive || !onStage || document.hidden) return;
     cancelGesture();
-    const selection = {audio:byId('language').value, quality:byId('variant').value};
+    const selection = {audio:byId('language').value, quality:byId('variant').value,
+      audioHint:audioChange ? null : preferred.audioHint,
+      qualityHint:audioChange ? preferred.qualityHint : null};
     if (adaptive.choose(selection)) {
       preferred = selection;
       return;
@@ -1245,43 +1324,65 @@ const _mediaScript = r'''
     // Alternate audio or a new codec may require a new decoder. Retain the
     // original track and play intent until the first usable frame arrives.
     restoreTrack = snapshot();
-    trackTimer = setTimeout(() => { if (restoreTrack) failure(); }, 20000);
+    const snapshotToRestore = restoreTrack;
+    trackTimer = setTimeout(() => {
+      if (restoreTrack === snapshotToRestore) failure();
+    }, 20000);
     openStream(playback, restoreTrack.position, restoreTrack.play, selection);
   }
-  byId('variant').onchange = changeTrack;
+  byId('variant').onchange = () => changeTrack();
+  function enableAudio(tracks, selected) {
+    const previous = tracks.filter(row => row.enabled);
+    try {
+      selected.enabled = true;
+      if (!selected.enabled) throw Error();
+      for (const row of previous) if (row !== selected) row.enabled = false;
+      if (!selected.enabled || tracks.some(row => row !== selected && row.enabled)) throw Error();
+      return true;
+    } catch (_) {
+      for (const row of previous) {
+        try { row.enabled = true; } catch (_) {}
+      }
+      if (selected && !previous.includes(selected) && previous.some(row => row.enabled)) {
+        try { selected.enabled = false; } catch (_) {}
+      }
+      notify('action', 'trackFailed');
+      return false;
+    }
+  }
+
   byId('language').onchange = () => {
-    if (adaptive) changeTrack();
-    else if (video.audioTracks && !busy && !pending && interactive) {
+    if (adaptive) changeTrack(true);
+    else if (video.audioTracks && !busy && !pending && !accepted && !recovering &&
+        !resume && interactive && onStage && !document.hidden) {
       const tracks = Array.from(video.audioTracks);
       const selected = tracks[byId('language').selectedIndex];
-      const previous = tracks.filter(row => row.enabled);
-      try {
-        // Some native decoders reject a listed language. Enable the
-        // replacement before silencing the last working audio track.
-        selected.enabled = true;
-        if (!selected.enabled) throw Error();
-        for (const row of previous) if (row !== selected) row.enabled = false;
-        preferred = {...preferred, nativeAudio:{language:selected.language, label:selected.label}};
-      } catch (_) {
-        for (const row of previous) {
-          try { row.enabled = true; } catch (_) {}
-        }
-        byId('language').selectedIndex = tracks.findIndex(row => row.enabled);
-        notify('action', 'trackFailed');
+      if (enableAudio(tracks, selected)) {
+        preferred = {...preferred, audio:'',
+          audioHint:{language:selected.language, label:selected.label}};
       }
+      syncAudio();
     }
   };
 
-  function nativeTracks() {
-    if (adaptive || !video.audioTracks) return;
+  function syncAudio() {
+    if (adaptive || !video.audioTracks || video.currentSrc !== current) return;
+    const tracks = Array.from(video.audioTracks);
+    byId('language').selectedIndex = tracks.filter(row => row.enabled).length === 1
+      ? tracks.findIndex(row => row.enabled) : -1;
+    showRendition();
+  }
+
+  function nativeTracks(restore = false) {
+    if (adaptive || !video.audioTracks || video.currentSrc !== current) return;
     const selector = byId('language');
-    const selected = preferred.nativeAudio;
-    if (selected && (selected.language || selected.label)) {
-      const matches = Array.from(video.audioTracks).filter(item =>
-        item.language === selected.language && item.label === selected.label);
-      if (matches.length === 1) {
-        for (const row of Array.from(video.audioTracks)) row.enabled = row === matches[0];
-      }
+    const selected = preferred.audioHint;
+    if (restore && selected && (selected.language || selected.label)) {
+      const tracks = Array.from(video.audioTracks);
+      const matches = tracks.filter(item =>
+        (item.language || '') === (selected.language || '') &&
+        (item.label || '') === (selected.label || ''));
+      if (matches.length === 1 && !matches[0].enabled) enableAudio(tracks, matches[0]);
     }
     selector.options.length = 0;
     for (let i=0; i<video.audioTracks.length; i++) {
@@ -1289,11 +1390,16 @@ const _mediaScript = r'''
       selector.add(new Option(row.label || row.language || String(i + 1), i, false, row.enabled));
     }
     selector.hidden = selector.options.length < 2;
+    syncAudio();
   }
-  if (video.audioTracks) video.audioTracks.addEventListener('addtrack', nativeTracks);
+  if (video.audioTracks) {
+    video.audioTracks.addEventListener('addtrack', () => nativeTracks(!resume && video.readyState >= 1));
+    video.audioTracks.addEventListener('removetrack', () => nativeTracks());
+    video.audioTracks.addEventListener('change', syncAudio);
+  }
   video.addEventListener('loadedmetadata', () => {
     if (!resume || video.currentSrc !== current || generation !== resume.generation) return;
-    nativeTracks();
+    nativeTracks(true);
     video.playbackRate = rate;
     if (!adaptive) {
       if (playback?.seekable !== false && Number.isFinite(resume.position) && resume.position > 0) {

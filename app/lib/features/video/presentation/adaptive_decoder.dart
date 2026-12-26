@@ -17,6 +17,7 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
   let variants = [], refreshing = false, missed = 0, retries = 0;
   let liveStart = 0, liveEdge = 0, hiddenPause = false;
   let target = resumeAt, selected = preferred.quality, spoken = preferred.audio, estimate = 0;
+  let committedQuality = '', choiceRevision = 0, committing = false;
   let stopped = false, fault = false, seekRevision = 0;
   function failed() {
     if (stopped || fault) return;
@@ -65,6 +66,77 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
     return [track.language, track.label, track.height && (track.height + 'p')]
       .filter(Boolean).join(' · ') || track.id;
   }
+  function hint(track) {
+    if (!track) return null;
+    const label = track.label || '';
+    if (track.kind === 'audio') {
+      const language = track.language || '';
+      return language.trim() || label.trim() ? {language, label} : null;
+    }
+    const height = track.height || 0;
+    return height > 0 || label.trim() ? {height, label} : null;
+  }
+  function restoreId(rows, id, wanted) {
+    if (id) return rows.some(row => row.id === id) ? id : '';
+    if (!wanted) return '';
+    const matches = rows.filter(row => {
+      const metadata = hint(row);
+      if (!metadata || metadata.label !== (wanted.label || '')) return false;
+      return row.kind === 'audio'
+        ? metadata.language === (wanted.language || '')
+        : metadata.height === (wanted.height || 0);
+    });
+    return matches.length === 1 ? matches[0].id : '';
+  }
+  function preference() {
+    if (!plan) return {
+      audio:spoken || '', quality:selected || '',
+      audioHint:preferred.audioHint || null, qualityHint:preferred.qualityHint || null
+    };
+    const sound = variants.find(row => row.kind === 'audio' && row.id === spoken);
+    const picture = selected && variants.find(row => row.kind === 'video' && row.id === selected);
+    return {audio:spoken || '', quality:selected || '',
+      audioHint:hint(sound), qualityHint:hint(picture)};
+  }
+  // A lane can have several renditions queued ahead of the playhead.
+  // Record only successful appends, retaining no fragments or ticket URLs.
+  function remember(lane, row, piece) {
+    const from = start(piece), to = end(piece);
+    const name = hint(row) ? label(row) : '';
+    const spans = [];
+    for (const span of lane.spans) {
+      if (span.to <= from || span.from >= to) spans.push(span);
+      else {
+        if (span.from < from) spans.push({...span, to:from});
+        if (span.to > to) spans.push({...span, from:to});
+      }
+    }
+    const last = spans[spans.length - 1];
+    if (last && last.to === from && last.name === name) last.to = to;
+    else spans.push({from, to, name});
+    lane.spans = spans.slice(-64);
+  }
+  function currentChoice() {
+    const result = {quality:'', audio:'', automatic:!selected};
+    if (stop.aborted || target != null || video.seeking || video.error ||
+        ms.readyState === 'closed' || video.readyState < 2 ||
+        video.src !== address || (video.currentSrc && video.currentSrc !== address)) {
+      return result;
+    }
+    const at = video.currentTime;
+    for (const lane of lanes) {
+      const span = lane.spans.find(part => part.from <= at && at < part.to);
+      if (!span) continue;
+      const buffered = lane.buffer.buffered;
+      for (let i = 0; i < buffered.length; i++) {
+        if (buffered.start(i) <= at && at < buffered.end(i)) {
+          result[lane.track.kind === 'audio' ? 'audio' : 'quality'] = span.name;
+          break;
+        }
+      }
+    }
+    return result;
+  }
   function options(selector, choices, automatic) {
     selector.options.length = automatic ? 1 : 0;
     for (const row of choices) selector.add(new Option(label(row), row.id));
@@ -105,7 +177,7 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
     return segments[left];
   }
   function choose(preference) {
-    if (stop.aborted || target != null || refreshing || !plan) return false;
+    if (stop.aborted || target != null || refreshing || committing || !plan) return false;
     const sound = lanes.find(l => l.track.kind === 'audio');
     if (sound && preference.audio !== sound.track.id) return false;
     const lane = lanes.find(l => l.track.kind === 'video');
@@ -122,8 +194,15 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
     }
     spoken = preference.audio;
     selected = preference.quality;
+    choiceRevision++;
+    if (!selected || lane.track.id === selected) committedQuality = selected;
     schedule(0);
     return true;
+  }
+  function restoreQuality() {
+    choiceRevision++;
+    selected = quality.value = committedQuality;
+    onTrackFailed(selected);
   }
   async function append(sb, payload) {
     try {
@@ -164,9 +243,11 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
       wanted.mime === lane.track.mime && nextPiece(wanted.segments, through);
     if (next && Math.abs(start(next) - through) < .05) {
       const request = seekRevision;
+      const revision = choiceRevision;
       const preference = selected;
       const current = () => !stop.aborted && version === epoch &&
-        request === seekRevision && preference === selected && plan.tracks.includes(wanted);
+        request === seekRevision && revision === choiceRevision &&
+        preference === selected && plan.tracks.includes(wanted);
       let init, payload;
       try {
         init = await get(wanted.init, false);
@@ -175,9 +256,8 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
         if (!init.byteLength || !payload.byteLength) throw Error();
       } catch (_) {
         if (!current()) return false;
-        if (preference) {
-          selected = quality.value = lane.track.id;
-          onTrackFailed(selected);
+        if (preference && wanted.kind === 'video') {
+          restoreQuality();
         } else {
           // Avoid repeatedly choosing an unreachable automatic rendition.
           desired.unavailable = true;
@@ -185,11 +265,29 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
         return fill(lane, version, false);
       }
       if (!current()) return false;
-      sb.timestampOffset = (wanted.timestamp_offset_ms || 0) / 1000;
-      await append(sb, init);
-      if (lane.sequence) sb.timestampOffset = start(next);
-      await append(sb, payload);
-      lane.track = plan.tracks.find(t => t.id === wanted.id && t.mime === wanted.mime) || wanted;
+      // Once the init has entered the decoder, a conflicting selection
+      // must use the player's replacement path rather than interleave appends.
+      committing = true;
+      try {
+        sb.timestampOffset = (wanted.timestamp_offset_ms || 0) / 1000;
+        await append(sb, init);
+        if (!current()) {
+          lane.initial = false;
+          return false;
+        }
+        if (lane.sequence) sb.timestampOffset = start(next);
+        await append(sb, payload);
+      } finally {
+        committing = false;
+      }
+      if (stop.aborted || version !== epoch) return false;
+      remember(lane, wanted, next);
+      if (!current()) {
+        lane.initial = false;
+        return false;
+      }
+      lane.track = wanted;
+      if (wanted.kind === 'video') committedQuality = selected;
       desired.unavailable = false;
       lane.initial = true;
       lane.last = next.id;
@@ -199,6 +297,10 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
       return true;
     }
     const row = lane.track;
+    // An in-flight append may have taken the last aligned boundary since
+    // choose() inspected it. Never leave a manual selection pending forever.
+    if (allowSwitch && !refreshing && row.kind === 'video' && selected &&
+        selected !== row.id && wanted && !plan.live) restoreQuality();
     if (!lane.initial) {
       sb.timestampOffset = (row.timestamp_offset_ms || 0) / 1000;
       const bytes = await get(row.init, false);
@@ -231,6 +333,9 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
     }
     if (lane.sequence) sb.timestampOffset = start(seg);
     await append(sb, payload);
+    if (stop.aborted || version !== epoch) return false;
+    remember(lane, row, seg);
+    if (request !== seekRevision) return false;
     lane.last = seg.id;
     lane.seek = request;
     lane.done = false;
@@ -349,7 +454,9 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
       const sound = next.tracks.filter(t => t.kind === 'audio');
       if (requireSelection && ((selected && !videos.some(t => t.id === selected)) ||
           (spoken && !sound.some(t => t.id === spoken)))) throw Error();
-      if (!videos.some(t => t.id === selected)) selected = '';
+      selected = restoreId(videos, selected, preferred.qualityHint);
+      spoken = restoreId(sound, spoken, preferred.audioHint);
+      committedQuality = selected;
       options(quality, videos, true);
       options(audio, sound, false);
       quality.value = selected;
@@ -357,20 +464,21 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
       // Keep selection metadata independent of rotating segment URLs.
       variants = next.tracks.map(({segments, init, ...choice}) => choice);
       lanes = ['video', 'audio'].map(select).filter(Boolean).map(choice => {
-        const track = next.tracks.find(row => row.id === choice.id);
+        const track = next.tracks.find(row => row.kind === choice.kind && row.id === choice.id);
         const buffer = ms.addSourceBuffer(track.mime);
         // A live fMP4 feed can begin at a nonzero decoder timestamp. Use
         // the host's monotonic window start for each complete HLS fragment.
         const sequence = !!next.selective_hls;
         if (sequence) buffer.mode = 'sequence';
-        return {track, initial: false, done: false, buffer, sequence};
+        return {track, initial: false, done: false, buffer, sequence, spans:[]};
       });
       if (!lanes.length) throw Error();
       const soundLane = lanes.find(l => l.track.kind === 'audio');
-      if (soundLane) audio.value = soundLane.track.id;
+      if (soundLane) spoken = audio.value = soundLane.track.id;
     } else {
       for (const lane of lanes) {
-        const row = next.tracks.find(t => t.id === lane.track.id && t.mime === lane.track.mime);
+        const row = next.tracks.find(t => t.kind === lane.track.kind &&
+          t.id === lane.track.id && t.mime === lane.track.mime);
         if (!row) throw Error();
         lane.track = row;
         lane.done = false;
@@ -409,6 +517,8 @@ function adaptiveDecoder(video, base, onError, resumeAt, autoplay, preferred, on
   return {
     address,
     choose,
+    preference,
+    currentChoice,
     position() { return target; },
     restoring() { return target != null; },
     willPlay() { return target != null && autoplay; },
