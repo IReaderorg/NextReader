@@ -3,7 +3,7 @@
 use super::{cbz::PictureBook, cover, epub};
 mod scans;
 use super::local::read_book;
-use crate::domain::{Chapter, Manuscript};
+use crate::domain::{Chapter, ImportedBookDetails, Manuscript};
 use lopdf::{DecompressError, Document, Error, LoadOptions, Object, ObjectId, decode_text_string};
 use std::collections::HashSet;
 use std::fs::File;
@@ -36,7 +36,7 @@ const LIMIT: &str = "This PDF exceeds the import limits.";
 pub(super) fn load_import(
     file: File,
     fallback: String,
-) -> Result<(Manuscript, epub::ImportedPages), String> {
+) -> Result<(Manuscript, epub::ImportedPages, ImportedBookDetails), String> {
     static WORKER: Mutex<()> = Mutex::new(());
     let _slot = WORKER.lock().map_err(|_| "PDF import is unavailable.")?;
     std::thread::Builder::new()
@@ -237,14 +237,15 @@ pub fn extract_page_images(bytes: &[u8], page_number: u32) -> Result<Vec<Vec<u8>
 
 pub(super) fn parse(bytes: &[u8], fallback: String) -> Result<Manuscript, String> {
     // Existing text-only attachment viewers cannot retain page images.
-    epub::plain(parse_parts(bytes, fallback, false)?)
+    let (book, pages, _) = parse_parts(bytes, fallback, false)?;
+    epub::plain((book, pages))
 }
 
 fn parse_parts(
     bytes: &[u8],
     fallback: String,
-    retain_scans: bool,
-) -> Result<(Manuscript, epub::ImportedPages), String> {
+    file_import: bool,
+) -> Result<(Manuscript, epub::ImportedPages, ImportedBookDetails), String> {
     let start = Instant::now();
     let (doc, count) = document(bytes)?;
     // Match IReader's desktop chapter boundaries, with one-based page labels.
@@ -289,13 +290,18 @@ fn parse_parts(
     check_time(start)?;
     let title = metadata(&doc, b"Title").unwrap_or(fallback);
     let author = metadata(&doc, b"Author").unwrap_or_default();
+    // Keep optional PDF metadata separate from the manuscript's content identity.
+    let mut details = ImportedBookDetails::default();
+    if file_import {
+        details.synopsis = metadata(&doc, b"Subject").unwrap_or_default();
+    }
     if !chapters.is_empty() {
         // Keep the text adapter and its content identity for mixed PDFs.
         let cover = extract_cover_image(&doc);
         let book = Manuscript { title, author, chapters, cover };
-        return Ok((book, epub::ImportedPages::new()));
+        return Ok((book, epub::ImportedPages::new(), details));
     }
-    if !retain_scans {
+    if !file_import {
         return Err(UNSUPPORTED_SCAN.into());
     }
 
@@ -314,5 +320,6 @@ fn parse_parts(
             .map_err(scan_error)?;
     }
     check_time(start)?;
-    book.finish().map_err(scan_error)
+    let (book, pages) = book.finish().map_err(scan_error)?;
+    Ok((book, pages, details))
 }

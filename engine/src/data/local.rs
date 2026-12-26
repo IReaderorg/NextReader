@@ -272,8 +272,8 @@ fn read_parts(
         .unwrap_or("Untitled")
         .to_string();
     if extension == "pdf" {
-        let (book, pages) = super::pdf::load_import(file, title)?;
-        return Ok((book, pages, false, ImportedBookDetails::default()));
+        let (book, pages, details) = super::pdf::load_import(file, title)?;
+        return Ok((book, pages, false, details));
     }
     let limit = import_limit(&extension)?;
     let bytes = read_book(file, limit)?;
