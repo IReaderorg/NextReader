@@ -679,6 +679,11 @@ fn archive(bytes: &[u8]) -> Result<Import, String> {
                     return Err("Duplicate chapter content in ZIP.".into());
                 }
                 let dest = &mut import.backup.books[book].chapters[idx];
+                // The content entry also carries ChapterSnapshot.name. Keep
+                // the metadata title whenever it has a value.
+                if dest.title.trim().is_empty() && !chapter.title.trim().is_empty() {
+                    dest.title = chapter.title;
+                }
                 // Either ZIP record may carry the first discovery time.
                 if chapter.added_at > 0.0
                     && (dest.added_at == 0.0 || chapter.added_at < dest.added_at)
