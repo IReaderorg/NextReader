@@ -3006,6 +3006,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ? 0.0
         : (_previewPage ?? 0) / (mode == 'webtoon' ? count : count - 1));
     final local = pictures.reader;
+    final canTrim = !_imagePreview && original?.text.isEmpty == true &&
+        widget.book.isLocal && widget.book.sourceId?.isNotEmpty != true &&
+        local is ChapterImagePreviewReader;
+    final options = layouts.display.options(settings);
     final owns = _editionGuard();
     final onPageTool = local == null || !widget.book.isLocal ||
             settings.incognito || _security?.sealed != false
@@ -3053,10 +3057,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         onSaveLayout: _layoutAccess && layouts.review != null
             ? (choice) => unawaited(_saveBookLayout(layouts, choice, layoutCurrent))
             : null,
-        options: layouts.display.options(settings),
+        options: options,
+        trimBorders: canTrim &&
+            (mode == 'webtoon' ? options.trimStripBorders : options.trimPageBorders),
         onImageDisplay: () => unawaited(layouts.display.edit(
           context,
           settings,
+          canTrim: canTrim && !pictures.requests.trimUnsupported,
           current: () => layoutCurrent() && !_drawerOpen &&
               identical(widget.settings, settings),
           refresh: () => setState(() {}),

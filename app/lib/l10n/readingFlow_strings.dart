@@ -244,6 +244,14 @@ extension ReadingFlowStrings on AppStrings {
       _text('readingFlow.grayscale', 'Grayscale');
   String get readingFlowInvertImages =>
       _text('readingFlow.invertImages', 'Invert colors');
+  String get readingFlowTrimPages =>
+      _text('readingFlow.trimPages', 'Crop borders in paged mode');
+  String get readingFlowTrimStrip =>
+      _text('readingFlow.trimStrip', 'Crop borders in strip mode');
+  String get readingFlowTrimUnavailable => _text(
+    'readingFlow.trimUnavailable',
+    'This version cannot crop borders. Showing original images.',
+  );
   String get readingFlowStripDoubleTap => _text(
     'readingFlow.stripDoubleTap',
     'Double-tap to zoom in strip mode',

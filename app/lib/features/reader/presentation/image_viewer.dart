@@ -41,9 +41,9 @@ class _Strip extends SliverGridDelegate implements SliverGridLayout {
     : width = fitWidth(viewport, padding),
       offsets = List<double>.filled(chapter.images.items.length + 1, 0) {
     for (final (page, item) in chapter.images.items.indexed) {
-      final ratio = item.width > 0 && item.height > 0
-          ? item.height / item.width
-          : learned[page] ?? 4 / 3;
+      // Stored dimensions are only an estimate for a cropped preview.
+      final ratio = learned[page] ??
+          (item.width > 0 && item.height > 0 ? item.height / item.width : 4 / 3);
       offsets[page + 1] = offsets[page] + scaledHeight(ratio);
     }
     extent = math.max(0.0, offsets.last - viewport.height);
@@ -217,6 +217,7 @@ class ImageChapterViewer extends StatefulWidget {
     required this.onChapters,
     this.onSettings,
     this.onImageDisplay,
+    this.trimBorders = false,
     this.onPageTool,
     this.followSource,
     this.bookLayout,
@@ -238,6 +239,7 @@ class ImageChapterViewer extends StatefulWidget {
   final VoidCallback onChapters;
   final VoidCallback? onSettings;
   final VoidCallback? onImageDisplay;
+  final bool trimBorders;
   /// The zero-based image ordinal within this chapter, never a spread index.
   final Future<void> Function(int page)? onPageTool;
   final bool? followSource;
@@ -352,6 +354,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       widget.options.animate && !MediaQuery.disableAnimationsOf(context);
 
   bool _unknownSize(int page) {
+    if (widget.trimBorders) return true;
     final item = widget.pictures.images.items[page];
     return item.width <= 0 || item.height <= 0;
   }
@@ -395,6 +398,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   void didUpdateWidget(ImageChapterViewer oldWidget) {
     super.didUpdateWidget(oldWidget);
     final changed = oldWidget.pictures != widget.pictures;
+    final trimChanged = oldWidget.trimBorders != widget.trimBorders;
     final switched =
         (oldWidget.mode == 'webtoon') != (widget.mode == 'webtoon');
     final controlled = widget.onLayoutChanged != null;
@@ -405,11 +409,11 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     if (fitChanged) _fit = _bookFit;
     // On a live spread, capture the old panel's focal point before applying
     // new pairing rules. A strip or fresh controller has no spread to retain.
-    if (pairing != null && (changed || switched || _strip != null)) {
+    if (pairing != null && (changed || switched || trimChanged || _strip != null)) {
       _setPairing(pairing);
     }
-    if (changed || switched) {
-      _reconfigure(changed: changed, switched: switched);
+    if (changed || switched || trimChanged) {
+      _reconfigure(changed: changed, switched: switched, trimChanged: trimChanged);
       return;
     }
     final before = oldWidget.size;
@@ -498,26 +502,33 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     );
   }
 
-  void _reconfigure({bool changed = false, bool switched = false}) {
+  void _reconfigure({bool changed = false, bool switched = false, bool trimChanged = false}) {
     final handoff = switched && !changed;
-    final scale = handoff && widget.onLayoutChanged != null &&
+    final scale = handoff && !trimChanged && widget.onLayoutChanged != null &&
             _manualZoom && _zoomed && !widget.size.isEmpty
         ? _zoom.value.getMaxScaleOnAxis().clamp(1.0, 4.0)
         : null;
     var page = _location.value.page;
-    if (scale != null && _strip != null) {
+    if ((scale != null || trimChanged && !changed && _zoomed) && _strip != null) {
       // Panning a zoomed strip can hide the scroll controller's anchor.
       final visible = _visible.value;
       page = page.clamp(visible.first, visible.last);
+      if (trimChanged && !switched && page != _location.value.page) {
+        _fraction = page / _count;
+      }
     }
     _turnTarget = null;
     _fitPending = false;
     final old = _scroll;
     old.removeListener(_scrolled);
     old.removeListener(_pagedWindow);
+    // Drop ratios with the old controller so late frames cannot seed the
+    // next variant. Spread grouping stays tied to the stored logical pages.
+    if (changed || trimChanged) {
+      _learned.clear();
+    }
     if (changed) {
       _dismissJump();
-      _learned.clear();
       _layout = null;
       _missingSizes = false;
       _stripPlace = null;
@@ -533,7 +544,8 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     if (widget.mode == 'webtoon' && scale == null) _resetZoom();
     _configure(
       changed ? widget.initialFraction : _fraction,
-      page: handoff ? page : null,
+      page: handoff || (trimChanged && !changed && widget.mode != 'webtoon')
+          ? page : null,
     );
     if (scale != null) _restoreModeZoom(page, scale);
     final active = _scroll;
@@ -1226,6 +1238,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     if (first == last) {
       return widget.pictures.page(
         first,
+        trim: widget.trimBorders,
         filter: _filter,
         zoomable: true,
         transform: _zoom,
@@ -1243,6 +1256,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
           label: context.l10n.imageReaderPage(page + 1, _count),
           child: widget.pictures.page(
             page,
+            trim: widget.trimBorders,
             filter: _filter,
             zoomable: true,
             transform: _zoom,
@@ -1297,6 +1311,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
           itemCount: _count,
           itemBuilder: (_, page) => widget.pictures.page(
             page,
+            trim: widget.trimBorders,
             filter: _filter,
             zoomable: true,
             strip: true,

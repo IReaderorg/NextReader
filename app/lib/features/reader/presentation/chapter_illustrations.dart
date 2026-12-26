@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show Listenable, ValueListenable;
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/chapter_body.dart';
+import 'package:nextreader/design/controls.dart' show notify;
 import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
@@ -37,6 +38,7 @@ extension IllustratedContent on ChapterIllustrations {
     int ordinal, {
     bool zoomable = false,
     bool strip = false,
+    bool trim = false,
     Alignment alignment = Alignment.center,
     ValueListenable<({int first, int last})>? visibleWindow,
     Listenable? transform,
@@ -44,7 +46,7 @@ extension IllustratedContent on ChapterIllustrations {
     void Function(int page, double heightOverWidth)? onAspect,
   }) => _Illustration(
     this, ordinal, zoomable, strip, onAspect, alignment, visibleWindow, transform,
-    filter,
+    filter, trim && reader is ChapterImagePreviewReader,
   );
 
   Widget flow(ChapterBody content) {
@@ -100,6 +102,8 @@ final class ChapterImageRequests {
   int _active = 0;
   bool _lowMemory = false;
   bool get lowMemory => _lowMemory;
+  bool _trimUnsupported = false;
+  bool get trimUnsupported => _trimUnsupported;
 
   void trimMemory() {
     if (_lowMemory) return;
@@ -130,13 +134,14 @@ final class ChapterImageRequests {
 
 class _Illustration extends StatefulWidget {
   _Illustration(this.section, this.ordinal, this.zoomable, this.strip, this.onAspect,
-      this.alignment, this.visibleWindow, this.transform, this.filter)
-    : super(key: ValueKey((section, ordinal)));
+      this.alignment, this.visibleWindow, this.transform, this.filter, this.trim)
+    : super(key: ValueKey((section, ordinal, trim)));
 
   final ChapterIllustrations section;
   final int ordinal;
   final bool zoomable;
   final bool strip;
+  final bool trim;
   final Alignment alignment;
   final ValueListenable<({int first, int last})>? visibleWindow;
   final Listenable? transform;
@@ -155,6 +160,7 @@ class _IllustrationState extends State<_Illustration>
   ScrollPosition? _retryScroll;
   Rect? _retryArea;
   bool _decoded = false, _reported = false;
+  bool _trimmed = false;
   ResizeImage? _image;
   ({Size size, double density})? _decodedFor;
   BoxFit _fit = BoxFit.contain;
@@ -286,6 +292,7 @@ class _IllustrationState extends State<_Illustration>
     if (image != null) unawaited(image.evict());
     _image = null;
     _decodedFor = null;
+    _trimmed = false;
     _decoded = _reported = false;
   }
 
@@ -407,7 +414,8 @@ class _IllustrationState extends State<_Illustration>
     // Once a panel's real proportions have been learned, its slot also
     // provides the fitted ratio when revisiting an unmeasured page.
     final item = widget.item;
-    final aspect = item.width > 0 && item.height > 0 ? item.width / item.height
+    final aspect = _trimmed ? null
+        : item.width > 0 && item.height > 0 ? item.width / item.height
         : widget.strip && widget.onAspect == null && !size.isEmpty
         ? size.width / size.height : null;
     if (aspect != null) {
@@ -431,7 +439,24 @@ class _IllustrationState extends State<_Illustration>
     final part = widget.section;
     final online = part.reader == null ? part.requests.readOnline : null;
     try {
-      final data = online == null
+      Uint8List? preview;
+      if (widget.trim && !part.requests.trimUnsupported) {
+        preview = await (part.reader as ChapterImagePreviewReader)
+            .readTrimmedChapterImage(
+              part.bookId,
+              part.index,
+              widget.item.sequence,
+              part.images.revision,
+            );
+        if (!_eligible || revision != _revision) return;
+        // Only a null response means this host lacks the preview operation.
+        // Keep the requested variant mounted while using the original bytes.
+        if (preview == null && !part.requests.trimUnsupported) {
+          part.requests._trimUnsupported = true;
+          notify(context, context.l10n.readingFlowTrimUnavailable);
+        }
+      }
+      final data = preview ?? (online == null
           ? await part.reader?.readChapterImage(
               part.bookId,
               part.index,
@@ -450,18 +475,19 @@ class _IllustrationState extends State<_Illustration>
                   unawaited(Future<void>.sync(cancel).catchError((Object _) {}));
                 }
               },
-            );
+            ));
       if (!_eligible || revision != _revision) return;
       if (data == null || data.isEmpty ||
-          (online == null && data.length != widget.item.bytes)) {
+          (online == null && preview == null && data.length != widget.item.bytes)) {
         _fail();
         return;
       }
       final size = context.size!;
       final density = MediaQuery.devicePixelRatioOf(context);
+      _trimmed = preview != null;
       final image = _decode(MemoryImage(data), size, density);
       setState(() {
-        final height = widget.item.width > 0 && widget.item.height > 0
+        final height = !_trimmed && widget.item.width > 0 && widget.item.height > 0
             ? size.width * widget.item.height / widget.item.width
             : double.infinity;
         _fit = widget.strip && (size.height - height).abs() < .5
@@ -662,7 +688,7 @@ class _IllustrationState extends State<_Illustration>
               filterQuality: widget.section.requests._lowMemory
                   ? FilterQuality.low : FilterQuality.medium,
               excludeFromSemantics: true,
-              frameBuilder: widget.onAspect == null &&
+              frameBuilder: widget.filter == null && widget.onAspect == null &&
                       widget.section.requests.onPageStatus == null
                   ? null : _frame,
               errorBuilder: (context, _, _) => _decodeError(context, image),

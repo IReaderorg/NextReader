@@ -3,6 +3,8 @@ part of 'image_viewer.dart';
 typedef _ImageDisplay = ({
   bool grayscale,
   bool inverted,
+  bool trimPageBorders,
+  bool trimStripBorders,
   bool doubleTap,
   int padding,
 });
@@ -40,6 +42,8 @@ class ImageDisplaySession {
   _ImageDisplay _values(ReaderOptions options) => (
     grayscale: options.imageGrayscale,
     inverted: options.imageInverted,
+    trimPageBorders: options.trimPageBorders,
+    trimStripBorders: options.trimStripBorders,
     doubleTap: options.stripDoubleTapZoom,
     padding: options.stripSidePadding,
   );
@@ -47,6 +51,8 @@ class ImageDisplaySession {
   ReaderOptions _merge(ReaderOptions options, _ImageDisplay choice) => options.copyWith(
     imageGrayscale: choice.grayscale,
     imageInverted: choice.inverted,
+    trimPageBorders: choice.trimPageBorders,
+    trimStripBorders: choice.trimStripBorders,
     stripDoubleTapZoom: choice.doubleTap,
     stripSidePadding: choice.padding,
   );
@@ -63,6 +69,7 @@ class ImageDisplaySession {
     ReadingPreferences settings, {
     required bool Function() current,
     required VoidCallback refresh,
+    bool canTrim = false,
   }) async {
     if (_open || !context.mounted) return;
     final route = ModalRoute.of(context);
@@ -74,7 +81,12 @@ class ImageDisplaySession {
     if (!active()) return;
     _open = true;
     try {
-      final choice = await _showImageDisplay(context, initial, private: private);
+      final choice = await _showImageDisplay(
+        context,
+        initial,
+        private: private,
+        canTrim: canTrim,
+      );
       if (choice == null || choice == initial || !context.mounted ||
           !active() || initial != _values(options(settings))) return;
       if (private) {
@@ -95,9 +107,12 @@ Future<_ImageDisplay?> _showImageDisplay(
   BuildContext context,
   _ImageDisplay initial, {
   required bool private,
+  required bool canTrim,
 }) {
   var grayscale = initial.grayscale;
   var inverted = initial.inverted;
+  var trimPageBorders = initial.trimPageBorders;
+  var trimStripBorders = initial.trimStripBorders;
   var doubleTap = initial.doubleTap;
   var padding = initial.padding.clamp(0, 25);
   return sheet<_ImageDisplay>(
@@ -141,7 +156,21 @@ Future<_ImageDisplay?> _showImageDisplay(
                 value: inverted,
                 onChanged: (value) => update(() => inverted = value),
               ),
+              if (canTrim)
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(s.readingFlowTrimPages),
+                  value: trimPageBorders,
+                  onChanged: (value) => update(() => trimPageBorders = value),
+                ),
               const Divider(),
+              if (canTrim)
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(s.readingFlowTrimStrip),
+                  value: trimStripBorders,
+                  onChanged: (value) => update(() => trimStripBorders = value),
+                ),
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
                 title: Text(s.readingFlowStripDoubleTap),
@@ -167,6 +196,8 @@ Future<_ImageDisplay?> _showImageDisplay(
                     onPressed: () => close((
                       grayscale: grayscale,
                       inverted: inverted,
+                      trimPageBorders: trimPageBorders,
+                      trimStripBorders: trimStripBorders,
                       doubleTap: doubleTap,
                       padding: padding,
                     )),

@@ -26,6 +26,8 @@ final class ReaderOptions {
     this.brightness = maxBrightness,
     this.imageGrayscale = false,
     this.imageInverted = false,
+    this.trimPageBorders = false,
+    this.trimStripBorders = false,
     this.stripDoubleTapZoom = true,
     this.stripSidePadding = 0,
     this.textShadow = false,
@@ -72,6 +74,7 @@ final class ReaderOptions {
       : defaultBreakInterval;
 
   final bool imageGrayscale, imageInverted, stripDoubleTapZoom;
+  final bool trimPageBorders, trimStripBorders;
   final int stripSidePadding;
 
   final bool textShadow;
@@ -130,6 +133,8 @@ final class ReaderOptions {
     int? brightness,
     bool? imageGrayscale,
     bool? imageInverted,
+    bool? trimPageBorders,
+    bool? trimStripBorders,
     bool? stripDoubleTapZoom,
     int? stripSidePadding,
     bool? textShadow,
@@ -197,6 +202,8 @@ final class ReaderOptions {
     ),
     imageGrayscale: imageGrayscale ?? this.imageGrayscale,
     imageInverted: imageInverted ?? this.imageInverted,
+    trimPageBorders: trimPageBorders ?? this.trimPageBorders,
+    trimStripBorders: trimStripBorders ?? this.trimStripBorders,
     stripDoubleTapZoom: stripDoubleTapZoom ?? this.stripDoubleTapZoom,
     stripSidePadding: (stripSidePadding ?? this.stripSidePadding).clamp(0, 25),
     textShadow: textShadow ?? this.textShadow,
@@ -274,6 +281,8 @@ final class ReaderOptions {
     'brightness': brightness,
     if (imageGrayscale) 'imageGrayscale': true,
     if (imageInverted) 'imageInverted': true,
+    if (trimPageBorders) 'trimPageBorders': true,
+    if (trimStripBorders) 'trimStripBorders': true,
     if (!stripDoubleTapZoom) 'stripDoubleTapZoom': false,
     if (stripSidePadding != 0) 'stripSidePadding': stripSidePadding,
     'textShadow': textShadow,
@@ -297,7 +306,7 @@ final class ReaderOptions {
   });
 
   factory ReaderOptions.restore(Object? value) {
-    if (value is! String || value.length > 1024) return const ReaderOptions();
+    if (value is! String || value.length > 1536) return const ReaderOptions();
     try {
       final data = jsonDecode(value) as Map<String, Object?>;
       int? margin(String key) {
@@ -321,6 +330,8 @@ final class ReaderOptions {
         brightness: brightness ?? maxBrightness,
         imageGrayscale: data['imageGrayscale'] == true,
         imageInverted: data['imageInverted'] == true,
+        trimPageBorders: data['trimPageBorders'] == true,
+        trimStripBorders: data['trimStripBorders'] == true,
         stripDoubleTapZoom: data['stripDoubleTapZoom'] != false,
         stripSidePadding: bounded('stripSidePadding', 0, 25) ?? 0,
         textShadow: data['textShadow'] == true,

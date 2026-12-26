@@ -443,6 +443,24 @@
     "fa": "معکوس کردن رنگ‌ها",
     "ar": "عكس الألوان"
   },
+  "readingFlow.trimPages": {
+    "en": "Crop borders in paged mode",
+    "es": "Recortar los bordes en modo de páginas",
+    "fa": "برش حاشیه‌ها در حالت صفحه‌ای",
+    "ar": "اقتصاص الحواف في وضع الصفحات"
+  },
+  "readingFlow.trimStrip": {
+    "en": "Crop borders in strip mode",
+    "es": "Recortar los bordes en modo de tira",
+    "fa": "برش حاشیه‌ها در حالت نواری",
+    "ar": "اقتصاص الحواف في وضع الشريط"
+  },
+  "readingFlow.trimUnavailable": {
+    "en": "This version cannot crop borders. Showing original images.",
+    "es": "Esta versión no permite recortar los bordes. Se muestran las imágenes originales.",
+    "fa": "در این نسخه امکان برش حاشیه‌ها وجود ندارد. تصاویر اصلی نمایش داده می‌شوند.",
+    "ar": "لا يدعم هذا الإصدار اقتصاص الحواف. تُعرض الصور الأصلية."
+  },
   "readingFlow.stripDoubleTap": {
     "en": "Double-tap to zoom in strip mode",
     "es": "Tocar dos veces para ampliar en modo de tira",
