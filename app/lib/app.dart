@@ -133,7 +133,7 @@ class _NextReaderState extends State<NextReader> {
     settings.languageTag,
     settings.reduceMotion,
     settings.pluginThemeKey,
-    settings.pluginThemeKey == null ? null : services.plugins?.library?.revision,
+    services.plugins?.themeOwner(settings.pluginThemeKey),
     settings.hapticsDisabled,
     settings.trueBlackMode,
     settings.materialYou,

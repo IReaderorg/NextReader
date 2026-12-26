@@ -74,7 +74,7 @@ class _PluginsPageState extends State<PluginsPage> {
       _busy = true;
     });
     try {
-      controller.accept(await controller.store.load());
+      await controller.refresh();
     } on PluginFailure catch (error) {
       _error = error.issue;
     } finally {

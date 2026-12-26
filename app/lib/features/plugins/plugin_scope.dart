@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/theme.dart';
@@ -31,14 +32,19 @@ class InstalledPlugin {
   final ColorScheme? _light, _dark;
   ColorScheme? get light => _light;
   ColorScheme? get dark => _dark;
+  bool get hasTheme => light != null && dark != null;
+  Color? primaryFor(Brightness brightness) =>
+      (brightness == Brightness.dark ? dark : light)?.primary;
   final List<PluginInterval> timer;
   final SpeechServer? speech;
   final TranslationServer? translation;
 }
 
 final class _EnabledPlugin extends InstalledPlugin {
-  _EnabledPlugin(this.package)
-    : super(
+  _EnabledPlugin(PluginPackage package)
+    : _lightRoles = package.light,
+      _darkRoles = package.dark,
+      super(
         id: package.info.id,
         name: package.info.name,
         version: package.info.version,
@@ -52,13 +58,30 @@ final class _EnabledPlugin extends InstalledPlugin {
         translation: package.translation,
       );
 
-  final PluginPackage package;
+  final PluginColors? _lightRoles, _darkRoles;
+
+  // The host binds the selection key to the repository and ID, and the
+  // digest to the entire validated package, including its preset values.
+  bool matches(PluginPackage package) =>
+      selectionKey.isNotEmpty && selectionKey == package.selectionKey &&
+      sha256.length == 64 && sha256 == package.info.sha256 &&
+      id == package.info.id && version == package.info.version &&
+      toolKind == package.info.toolKind;
 
   @override
-  late final ColorScheme? light = _scheme(package.light, Brightness.light);
+  bool get hasTheme => _lightRoles != null && _darkRoles != null;
 
   @override
-  late final ColorScheme? dark = _scheme(package.dark, Brightness.dark);
+  Color? primaryFor(Brightness brightness) {
+    final roles = brightness == Brightness.dark ? _darkRoles : _lightRoles;
+    return roles == null ? null : Color(roles.primary);
+  }
+
+  @override
+  late final ColorScheme? light = _scheme(_lightRoles, Brightness.light);
+
+  @override
+  late final ColorScheme? dark = _scheme(_darkRoles, Brightness.dark);
 
   ColorScheme? _scheme(PluginColors? roles, Brightness brightness) {
     if (roles == null) return null;
@@ -104,38 +127,65 @@ final class PluginController extends ChangeNotifier {
 
   final PluginStore store;
   PluginLibrary? _library;
+  Future<void>? _opening;
   bool _disposed = false;
-  List<InstalledPlugin> _enabled = const [];
+  List<_EnabledPlugin> _enabled = const [];
 
   PluginLibrary? get library => _library;
   List<InstalledPlugin> get enabled => _enabled;
 
   Future<void> restore() async {
     try {
-      accept(await store.load());
+      await refresh();
     } on PluginFailure {
       // The offline reader remains usable. Opening Plugins retries the load
       // and exposes any persistent storage error with a recovery action.
     }
   }
 
+  // Opening Plugins can overlap the startup read. Share only that pending
+  // operation, never a completed result or a later stale-revision refresh.
+  Future<void> refresh() {
+    if (_disposed) return Future<void>.value();
+    if (_library != null) return _load();
+    return _opening ??= _load().whenComplete(() {
+      _opening = null;
+    });
+  }
+
+  Future<void> _load() async {
+    accept(await store.load());
+  }
+
   void accept(PluginLibrary value) {
     if (_disposed || (_library?.revision ?? -1) >= value.revision) return;
     _library = value;
-    _enabled = List.unmodifiable(
-      value.installed.where((p) => p.enabled).map(_EnabledPlugin.new),
-    );
+    final previous = {for (final item in _enabled) item.selectionKey: item};
+    final next = <_EnabledPlugin>[];
+    for (final package in value.installed) {
+      if (!package.enabled) continue;
+      final item = previous[package.selectionKey];
+      next.add(item != null && item.matches(package) ? item : _EnabledPlugin(package));
+    }
+    // Revision guards and management see every accepted change. Keep the
+    // inherited editor list stable for disabled or bookkeeping-only changes.
+    if (!listEquals(_enabled, next)) {
+      _enabled = next.isEmpty ? const [] : List.unmodifiable(next);
+    }
     notifyListeners();
   }
 
-  ColorScheme? theme(String? key, Brightness brightness) {
+  InstalledPlugin? themeOwner(String? key) {
     if (key == null || key.isEmpty) return null;
     for (final plugin in enabled) {
-      if (plugin.selectionKey == key) {
-        return brightness == Brightness.dark ? plugin.dark : plugin.light;
-      }
+      if (plugin.selectionKey == key && plugin.hasTheme) return plugin;
     }
     return null;
+  }
+
+  ColorScheme? theme(String? key, Brightness brightness) {
+    final plugin = themeOwner(key);
+    return brightness == Brightness.dark ? plugin?.dark : plugin?.light;
   }
 
   @override

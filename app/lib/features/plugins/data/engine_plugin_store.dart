@@ -367,14 +367,16 @@ PluginPackage _package(wire.PluginItem value) {
     repositoryUrl: value.repositoryUrl,
     light: _colors(value.light),
     dark: _colors(value.dark),
-    timer: List<PluginInterval>.unmodifiable(
-      value.timer.map(
-        (step) => PluginInterval(
-          focusMinutes: step.focusMinutes,
-          restMinutes: step.restMinutes,
-        ),
-      ),
-    ),
+    timer: value.timer.isEmpty
+        ? const []
+        : List<PluginInterval>.unmodifiable(
+            value.timer.map(
+              (step) => PluginInterval(
+                focusMinutes: step.focusMinutes,
+                restMinutes: step.restMinutes,
+              ),
+            ),
+          ),
     speech: speech == null ? null : decodeSpeechServer(speech),
     translation: translation == null
         ? null

@@ -111,7 +111,7 @@ class AppearanceChoices extends StatelessWidget {
   Widget build(BuildContext context) {
     final choosePlugin = onPluginChanged;
     final plugins = PluginScope.enabledOf(context)
-        .where((p) => p.light != null && p.dark != null)
+        .where((p) => p.hasTheme)
         .toList(growable: false);
     final active = plugins.any((p) => p.selectionKey == pluginThemeKey);
     final brightness =

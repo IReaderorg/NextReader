@@ -242,25 +242,35 @@ class _RepositoryPageState extends State<_RepositoryPage> {
     final s = context.l10n;
     final catalog = _catalog;
     final installed = {
-      for (final p in controller.library!.installed) p.info.id: p,
+      if (catalog?.isNotEmpty == true)
+        for (final p in controller.library!.installed) p.info.id: p,
     };
-    final updates = <String, PluginOffer>{
-      for (final row in catalog ?? const <PluginOffer>[])
-        if (installed[row.id] case final prior?
-            when prior.repositoryUrl == _source &&
-                prior.info.sameKind(row) &&
-                prior.info.version < row.version)
-          row.id: row,
+    // Check for retired packages in the same pass as updates. Filtering the
+    // visible list must not affect the whole-repository review.
+    final missing = <String>{
+      if (widget.source == _source)
+        for (final p in installed.values)
+          if (p.repositoryUrl == _source) p.info.id,
     };
-    final filtered = catalog
-        ?.where(
-          (info) =>
-              (_kind == null || _kind == info.kind) &&
-              (_query.isEmpty ||
-                  info.name.toLowerCase().contains(_query) ||
-                  info.id.toLowerCase().contains(_query)),
-        )
-        .toList(growable: false);
+    final checkingInstalled = missing.isNotEmpty;
+    final updates = <String, PluginOffer>{};
+    for (final row in catalog ?? const <PluginOffer>[]) {
+      if (missing.isNotEmpty) missing.remove(row.id);
+      final prior = installed[row.id];
+      if (prior != null && prior.repositoryUrl == _source &&
+          prior.info.sameKind(row) && prior.info.version < row.version) {
+        updates[row.id] = row;
+      }
+    }
+    final filtered = _kind == null && _query.isEmpty
+        ? catalog
+        : catalog?.where(
+            (info) =>
+                (_kind == null || _kind == info.kind) &&
+                (_query.isEmpty ||
+                    info.name.toLowerCase().contains(_query) ||
+                    info.id.toLowerCase().contains(_query)),
+          ).toList(growable: false);
     return Scaffold(
       appBar: AppBar(
         title: Text(s.pluginBrowse),
@@ -319,23 +329,8 @@ class _RepositoryPageState extends State<_RepositoryPage> {
                                       _repositories();
                                     },
                             ),
-                            if (widget.source == _source &&
-                                updates.isEmpty &&
-                                catalog.isNotEmpty &&
-                                installed.values.any(
-                                  (p) => p.repositoryUrl == _source,
-                                ))
-                              Text(
-                                installed.values.any(
-                                      (p) =>
-                                          p.repositoryUrl == _source &&
-                                          !catalog.any(
-                                            (row) => row.id == p.info.id,
-                                          ),
-                                    )
-                                    ? s.pluginMissing
-                                    : s.pluginCurrent,
-                              ),
+                            if (checkingInstalled && updates.isEmpty)
+                              Text(missing.isNotEmpty ? s.pluginMissing : s.pluginCurrent),
                             if (catalog.isEmpty)
                               Text(s.pluginNoCatalog)
                             else ...[
@@ -344,9 +339,10 @@ class _RepositoryPageState extends State<_RepositoryPage> {
                                   prefixIcon: const Icon(Icons.search_rounded),
                                   labelText: s.search,
                                 ),
-                                onChanged: (value) => setState(
-                                  () => _query = value.trim().toLowerCase(),
-                                ),
+                                onChanged: (value) {
+                                  final term = value.trim().toLowerCase();
+                                  if (term != _query) setState(() => _query = term);
+                                },
                               ),
                               const SizedBox(height: Space.sm),
                               Wrap(

@@ -1181,7 +1181,7 @@ class _FilterableAppearanceChoicesState
         : PluginScope.enabledOf(context)
             .where((plugin) =>
                 plugin.selectionKey == settings.pluginThemeKey &&
-                plugin.light != null && plugin.dark != null)
+                plugin.hasTheme)
             .firstOrNull;
     Future<void> choose(Palette value) => settings.update(palette: value);
     return Column(
@@ -1645,9 +1645,7 @@ class _ThemeManagementActions extends StatelessWidget {
     final pluginColors = {
       if (saved.isNotEmpty)
         for (final plugin in PluginScope.enabledOf(context))
-          plugin.selectionKey: platform == Brightness.dark
-              ? plugin.dark?.primary
-              : plugin.light?.primary,
+          plugin.selectionKey: plugin.primaryFor(platform),
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
