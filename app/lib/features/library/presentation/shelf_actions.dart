@@ -210,6 +210,7 @@ class _ShelfCategorySheetState extends State<_ShelfCategorySheet> {
   ModalRoute<dynamic>? _discardDialog;
   List<Collection>? _filtered;
   bool _pendingOnly = false;
+  double _listOffset = 0;
   bool _leaving = false;
 
   bool get _active =>
@@ -275,6 +276,29 @@ class _ShelfCategorySheetState extends State<_ShelfCategorySheet> {
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
+  void _showPending(bool value) {
+    if (!_active || _locked || _comparison != null || value == _pendingOnly ||
+        (value && _pending.isEmpty) || !_current()) return;
+    if (value) {
+      _listOffset = _scroll.hasClients ? _scroll.offset : 0;
+      FocusScope.of(context).unfocus();
+    }
+    setState(() => _pendingOnly = value);
+    if (value) {
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+      return;
+    }
+    // The short review still owns the scroll extent until the list lays out.
+    final filtered = _filtered;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_active || _locked || _pendingOnly || _comparison != null ||
+          !identical(filtered, _filtered) || !_scroll.hasClients) return;
+      final position = _scroll.position;
+      if (!position.hasContentDimensions) return;
+      _scroll.jumpTo(_listOffset.clamp(0.0, position.maxScrollExtent).toDouble());
+    });
+  }
+
   void _toggle(Collection group) {
     if (!_active || _locked || _comparison != null || group.id <= 0) return;
     setState(() {
@@ -286,8 +310,8 @@ class _ShelfCategorySheetState extends State<_ShelfCategorySheet> {
       );
       _edits.toggle(group.id);
       if (before == _edits.value(group.id)) _pending.remove(group);
-      if (_pending.isEmpty) _pendingOnly = false;
     });
+    if (_pendingOnly && _pending.isEmpty) _showPending(false);
   }
 
   Future<void> _cancel() async {
@@ -444,12 +468,7 @@ class _ShelfCategorySheetState extends State<_ShelfCategorySheet> {
           FilterChip(
             selected: _pendingOnly,
             label: Text(s.bookFlowPendingCategories(_pending.length)),
-            onSelected: _locked ? null : (value) {
-              if (!_active) return;
-              FocusScope.of(context).unfocus();
-              setState(() => _pendingOnly = value);
-              if (_scroll.hasClients) _scroll.jumpTo(0);
-            },
+            onSelected: _locked ? null : _showPending,
           ),
         TextButton(onPressed: _busy ? null : _cancel, child: Text(s.cancel)),
         if (_needsRefresh)
@@ -467,7 +486,12 @@ class _ShelfCategorySheetState extends State<_ShelfCategorySheet> {
     return PopScope<bool>(
       canPop: !_busy && !_edits.changed,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped) _cancel();
+        if (popped) return;
+        if (_pendingOnly && _comparison == null && !_locked) {
+          _showPending(false);
+        } else {
+          _cancel();
+        }
       },
       child: Padding(
         padding: Space.sheet,

@@ -88,6 +88,7 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
   String _query = '';
   bool _searching = false;
   bool _reviewing = false;
+  ({bool searching, double offset})? _beforeReview;
   final _pending = <int, ({Collection category, bool value})>{};
   late CategoryRulesStore _store;
   SecurityController? _security;
@@ -153,6 +154,7 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
     _searching = false;
     _pending.clear();
     _reviewing = false;
+    _beforeReview = null;
     _query = '';
     _name.clear();
     _search.clear();
@@ -240,14 +242,33 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
   }
 
   void _reviewChanges(bool show) {
-    if (!_canAct(_overview)) return;
+    final source = _overview;
+    if (!_canAct(source) || show == _reviewing) return;
     _typing?.cancel();
+    FocusScope.of(context).unfocus();
+    final previous = _beforeReview;
+    final query = _search.text.trim().toLowerCase();
+    if (show) {
+      // A pending debounce belongs to the new query, not the scrolled results.
+      _beforeReview = (
+        searching: _searching,
+        offset: query == _query && _scroll.hasClients ? _scroll.offset : 0.0,
+      );
+    } else {
+      _beforeReview = null;
+    }
     _top();
     setState(() {
-      _searching = false;
-      _search.clear();
-      _query = '';
+      _searching = !show && previous?.searching == true;
+      _query = query;
       _reviewing = show;
+    });
+    if (show || previous == null || previous.offset <= 0) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_canAct(source) || _reviewing || _searching != previous.searching ||
+          _query != query || _typing?.isActive == true || !_scroll.hasClients ||
+          _scroll.position.isScrollingNotifier.value) return;
+      _scroll.jumpTo(previous.offset.clamp(0.0, _scroll.position.maxScrollExtent).toDouble());
     });
   }
 
@@ -623,6 +644,15 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
                 ),
               ),
             ),
+            if (_pending.isNotEmpty)
+              IconButton(
+                tooltip: pending,
+                onPressed: submit,
+                icon: Badge(
+                  label: Text(strings.formatNumber(_pending.length)),
+                  child: const Icon(Icons.fact_check_outlined),
+                ),
+              ),
           ] else ...[
             if (_reviewing)
               IconButton(
@@ -685,7 +715,9 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
         final data = view?.data;
         final order = _searching ? null : view?.order;
         final busy = _busy || snapshot.connectionState != ConnectionState.done;
-        final categories = view?.matching(_query, strings) ?? const <CategoryEntry>[];
+        final categories = _reviewing
+            ? const <CategoryEntry>[]
+            : view?.matching(_query, strings) ?? const <CategoryEntry>[];
         final pending = _reviewing ? _pending.values.toList(growable: false) : null;
         final missing = pending != null && pending.any((change) =>
             view?.byId[change.category.id]?.category.name != change.category.name);
@@ -862,10 +894,16 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
           final category = entry.category;
           if (id != null) {
             final filing = view!;
+            final draft = _pending[category.id];
+            // A refresh may have reassigned an ID to a different name. Keep
+            // the old choice in review until explicitly undone.
+            final conflict = draft != null && draft.category.name != category.name;
             return CheckboxListTile(
               key: ValueKey(category.id),
               title: MetadataLabel(category.name, maxLines: 3),
-              subtitle: _failedFiling == category.id && _message != null
+              subtitle: conflict
+                  ? Text(strings.bookFlowCategoryUnavailable)
+                  : _failedFiling == category.id && _message != null
                   ? Semantics(
                       liveRegion: true,
                       child: Text(
@@ -874,8 +912,8 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
                       ),
                     )
                   : null,
-              value: _pending[category.id]?.value ?? filing.filed[category.id] ?? entry.checked,
-              onChanged: busy
+              value: conflict ? entry.checked : draft?.value ?? filing.filed[category.id] ?? entry.checked,
+              onChanged: busy || conflict
                   ? null
                   : (value) {
                       if (value == null || !current()) return;
@@ -993,10 +1031,8 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
                       icon: const Icon(Icons.undo_rounded),
                       onPressed: busy || view == null ? null : () {
                         if (!current()) return;
-                        setState(() {
-                          _pending.remove(category.id);
-                          if (_pending.isEmpty) _reviewing = false;
-                        });
+                        setState(() => _pending.remove(category.id));
+                        if (_pending.isEmpty) _reviewChanges(false);
                       },
                     ),
                   );
