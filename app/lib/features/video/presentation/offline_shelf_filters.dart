@@ -44,16 +44,20 @@ Map<_ShelfField, List<Object>> _shelfOptions(
   return options;
 }
 
-// Byte counts and progress updates can repaint cards without repeating a
-// search. Cached indexes only survive when all filter inputs stay in place.
+// On transfer polls only the received count of a running download may
+// change in place. Ready files omit their history on these polls.
 bool _sameShelfRows(List<MediaFile>? old, List<MediaFile> next) {
   if (old == null || old.length != next.length) return false;
   for (var i = 0; i < next.length; i++) {
     final a = old[i], b = next[i];
+    if (a == b) continue;
     if (a.id != b.id || a.state != b.state || a.issue != b.issue ||
-        a.audioOnly != b.audioOnly ||
+        a.audioOnly != b.audioOnly || a.hasTimeline != b.hasTimeline ||
         a.title != b.title || a.quality != b.quality || a.format != b.format ||
-        a.subtitle != b.subtitle) return false;
+        a.subtitle != b.subtitle || a.total != b.total ||
+        (a.state != FileState.downloading && a.received != b.received)) return false;
+    if (b.state == FileState.ready && b.resumeMs == 0 && b.durationMs == 0) continue;
+    if (a.resumeMs != b.resumeMs || a.durationMs != b.durationMs) return false;
   }
   return true;
 }

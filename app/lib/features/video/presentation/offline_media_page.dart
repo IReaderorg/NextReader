@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show listEquals, mapEquals;
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart' show ReadingScope;
@@ -86,6 +86,7 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
   bool _listing = false;
   int _revision = 0;
   List<MediaFile>? _items;
+  final _transfers = <int, ValueNotifier<MediaFile>>{};
   Map<String, OfflineEdition> _details = const {};
   MediaFile? _matching;
   MediaFile? _previous;
@@ -157,6 +158,7 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
     _continueAt.clear();
     _shelfOffset = _pendingOffset = null;
     _positions.clear();
+    _clearTransfers();
     _items = null;
     _details = const {};
     _matching = null;
@@ -193,6 +195,7 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
     _captionFlow = null;
     _dismissReview();
     _timer?.cancel();
+    _clearTransfers();
     _search.dispose();
     _scroll.dispose();
     super.dispose();
@@ -217,14 +220,25 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
     );
   }
 
+  void _clearTransfers() {
+    for (final transfer in _transfers.values) {
+      transfer.dispose();
+    }
+    _transfers.clear();
+  }
+
   void _invalidateRows() {
     _matchesAt = null;
+    _clearTransfers();
     final items = _items ?? const <MediaFile>[];
     // Transfer ticks omit history. Use the reviewed shelf snapshot, keyed
     // by exact file ID so different editions of one episode stay separate.
     _continueAt.clear();
     for (var i = 0; i < items.length; i++) {
       final item = items[i];
+      if (item.state == FileState.downloading) {
+        _transfers[i] = ValueNotifier(item);
+      }
       final at = _positions[item.id];
       if (item.state == FileState.ready && item.issue == null && item.id.isNotEmpty &&
           at != null && at.resume > 0 && at.resume < at.duration) {
@@ -296,18 +310,26 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
       final next = matched == null
           ? rows
           : [matched, for (final row in rows) if (row.id != matched.id) row];
-      final metadataChanged = !tick || !mapEquals(library.details, _details) ||
-          !_sameShelfRows(_items, next);
-      if (metadataChanged || !listEquals(next, _items) ||
-          _matching?.id != id || _issue != issue) {
+      if (!tick || _matching?.id != matched?.id || _issue != issue ||
+          !mapEquals(library.details, _details) || !_sameShelfRows(_items, next)) {
         setState(() {
-          _items = next;
+          _items = List.of(next, growable: false);
           _details = library.details;
           _matching = matched;
           _issue = issue;
-          if (metadataChanged) _invalidateRows();
+          _invalidateRows();
         });
         _restoreOffset();
+      } else {
+        // Keep the reviewed ready rows, including positions omitted on ticks.
+        // The indices are stable even when search hides a running transfer.
+        _transfers.forEach((index, transfer) {
+          final row = next[index];
+          if (row.received == transfer.value.received) return;
+          _items![index] = row;
+          if (_matching?.id == row.id) _matching = row;
+          transfer.value = row;
+        });
       }
       if (completed && _security?.sealed == false) {
         _timer = Timer(Duration.zero, _refresh);
@@ -615,6 +637,7 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
     if (previous == null) _shelfOffset = null;
     setState(() {
       _previous = previous;
+      _clearTransfers();
       _items = null;
       _continueAt.clear();
       _matchesAt = null;
@@ -943,7 +966,22 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
     }
   }
 
-  Widget _item(MediaFile item) {
+  Widget _shelfRow(MediaFile item, int index) {
+    final transfer = _transfers[index];
+    if (transfer == null) return _item(item);
+    return ValueListenableBuilder<MediaFile>(
+      valueListenable: transfer,
+      builder: (_, current, _) => _item(current, transfer: transfer),
+    );
+  }
+
+  Widget _item(MediaFile item, {ValueNotifier<MediaFile>? transfer}) {
+    // A tap can arrive after the poll but before the next frame.
+    void run(void Function(MediaFile) action) {
+      if (transfer != null && !_transfers.containsValue(transfer)) return;
+      final current = transfer?.value ?? item;
+      if (_items?.contains(current) == true) action(current);
+    }
     final s = context.l10n;
     if (_previous != null) {
       return ListTile(
@@ -971,17 +1009,17 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
                 : IconButton.filledTonal(
                     tooltip: button.$2,
                     icon: Icon(button.$1),
-                    onPressed: _working ? null : () => _perform(item, primary),
+                    onPressed: _working ? null : () => run((row) => _perform(row, primary)),
                   ),
             title: MetadataLabel(item.title, maxLines: 3),
             subtitle: _metadata(s, item),
             onTap: _working ? null : item.state == FileState.ready
                 ? () => _play(item)
-                : () => _inspect(item),
+                : () => run(_inspect),
             trailing: IconButton(
               tooltip: s.moreOptions,
               icon: const Icon(Icons.more_vert),
-              onPressed: _working ? null : () => _inspect(item),
+              onPressed: _working ? null : () => run(_inspect),
             ),
           ),
           if (caption != null)
@@ -992,7 +1030,7 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
                 child: TextButton.icon(
                   icon: Icon(caption.$1),
                   label: Text(caption.$2),
-                  onPressed: _working ? null : () => _saveSubtitle(item),
+                  onPressed: _working ? null : () => run(_saveSubtitle),
                 ),
               ),
             ),
@@ -1301,9 +1339,11 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
                               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                               padding: const EdgeInsets.all(Space.lg),
                               itemCount: 1 + rows.length,
-                              itemBuilder: (_, index) => index == 0
-                                  ? _header(s, items, rows.isEmpty)
-                                  : _item(items![rows[index - 1]]),
+                              itemBuilder: (_, index) {
+                                if (index == 0) return _header(s, items, rows.isEmpty);
+                                final slot = rows[index - 1];
+                                return _shelfRow(items![slot], slot);
+                              },
                             ),
                           ),
                   ),
