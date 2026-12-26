@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kPrecisePointerHitSlop;
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyRepeatEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
@@ -48,6 +49,36 @@ class _ReaderTouchSurfaceState extends State<ReaderTouchSurface> {
   PointerDownEvent? _start;
   Timer? _timeout;
 
+  // SelectableText owns its recognizers, but a raw pointer listener also
+  // sees the tap that collapses a selection or extends it with Shift.
+  bool get _selecting {
+    if (!widget.options.selectable) return false;
+    if (HardwareKeyboard.instance.isShiftPressed) return true;
+    final focus = FocusManager.instance.primaryFocus?.context;
+    if (focus == null || !focus.mounted) return false;
+    final editor = focus.findAncestorStateOfType<EditableTextState>();
+    if (editor == null || !editor.widget.readOnly) return false;
+    final range = editor.textEditingValue.selection;
+    return range.isValid && !range.isCollapsed &&
+        identical(focus.findAncestorStateOfType<_ReaderTouchSurfaceState>(), this);
+  }
+
+  bool _systemEdge(PointerDownEvent event) {
+    if (event.kind != PointerDeviceKind.touch) return false;
+    final edges = MediaQuery.systemGestureInsetsOf(context);
+    if (edges == EdgeInsets.zero) return false;
+    // Insets belong to the window, not the centered chapter or RTL text.
+    final size = MediaQuery.sizeOf(context);
+    final at = event.position;
+    return at.dx < edges.left || at.dx >= size.width - edges.right ||
+        at.dy < edges.top || at.dy >= size.height - edges.bottom;
+  }
+
+  bool _moved(PointerDownEvent down, Offset at) {
+    final slop = down.kind == PointerDeviceKind.mouse ? kPrecisePointerHitSlop : 12.0;
+    return (at - down.position).distanceSquared > slop * slop;
+  }
+
   void _clear() {
     _start = null;
     _timeout?.cancel();
@@ -60,6 +91,7 @@ class _ReaderTouchSurfaceState extends State<ReaderTouchSurface> {
     final old = oldWidget.options;
     final next = widget.options;
     if (old.mode != next.mode ||
+        old.selectable != next.selectable ||
         old.tapZones != next.tapZones ||
         old.invertTaps != next.invertTaps) {
       _clear();
@@ -77,7 +109,8 @@ class _ReaderTouchSurfaceState extends State<ReaderTouchSurface> {
     behavior: HitTestBehavior.opaque,
     onPointerDown: (event) {
       _contacts.add(event.pointer);
-      if (_contacts.length != 1 || event.buttons != 1) {
+      if (_contacts.length != 1 || event.buttons != 1 ||
+          _systemEdge(event) || _selecting) {
         _clear();
         return;
       }
@@ -86,11 +119,11 @@ class _ReaderTouchSurfaceState extends State<ReaderTouchSurface> {
     },
     onPointerMove: (event) {
       final down = _start;
-      if (down != null &&
-          (event.buttons != 1 || (down.position - event.position).distance > 12)) {
+      if (down != null && (event.buttons != 1 || _moved(down, event.position))) {
         _clear();
       }
     },
+    onPointerSignal: (_) => _clear(),
     onPointerCancel: (event) {
       _contacts.remove(event.pointer);
       _clear();
@@ -101,8 +134,9 @@ class _ReaderTouchSurfaceState extends State<ReaderTouchSurface> {
       _clear();
       if (down == null ||
           down.pointer != event.pointer ||
-          (down.position - event.position).distance > 12 ||
-          ModalRoute.isCurrentOf(context) == false) {
+          _moved(down, event.position) ||
+          ModalRoute.isCurrentOf(context) == false ||
+          _selecting) {
         return;
       }
       final width = context.size?.width ?? 0;
