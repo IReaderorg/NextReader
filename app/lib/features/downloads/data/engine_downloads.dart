@@ -15,7 +15,12 @@ import 'download_errors.dart';
 /// Both transports return the same persisted queue snapshot. Keep wire types,
 /// verification requests and engine failures out of the presentation layer.
 final class EngineDownloads
-    implements ReviewedDownloadStore, DownloadPacing, PendingDownloadIndex, CoverRenderer {
+    implements
+        ReviewedDownloadStore,
+        IdleDownloadPolling,
+        DownloadPacing,
+        PendingDownloadIndex,
+        CoverRenderer {
   EngineDownloads({
     String? database,
     String? sourceDirectory,

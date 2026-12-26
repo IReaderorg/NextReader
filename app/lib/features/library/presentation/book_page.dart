@@ -480,7 +480,7 @@ class _BookPageState extends State<BookPage> {
       }
     });
     unawaited(
-      service.queue.load().catchError((Object _) {
+      service.queue.refreshIfChanged().catchError((Object _) {
         if (mounted) notify(context, context.l10n.bookOpenDownloads);
       }),
     );

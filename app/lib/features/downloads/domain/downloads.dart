@@ -107,6 +107,10 @@ abstract interface class DownloadStore {
   Future<DownloadSnapshot> work();
 }
 
+/// A null poll guarantees an empty queue at this revision is still empty,
+/// even while no worker is running.
+abstract interface class IdleDownloadPolling implements DownloadStore {}
+
 /// A pre-review server can report unsupported by returning null. A failed
 /// review or checked write must never fall back to a book ID alone.
 abstract interface class ReviewedDownloadStore implements DownloadStore {
@@ -217,6 +221,31 @@ final class DownloadQueue {
   }
 
   Future<void> load() async => _observe(await _store.load());
+
+  /// Details already displays the shared snapshot. Even paused jobs need a
+  /// fresh read because titles and challenges can change outside the clock.
+  Future<void> refreshIfChanged() async {
+    if (_disposed) return;
+    if (_store is! IdleDownloadPolling ||
+        revision < 0 ||
+        jobs.isNotEmpty ||
+        _issue != null ||
+        _polling ||
+        _verifying ||
+        _snapshot.verification != null ||
+        _snapshot.wakeAfterMs != null) {
+      return load();
+    }
+    final DownloadSnapshot? next;
+    try {
+      next = await _store.poll(revision);
+    } on DownloadException {
+      // Older hosts may still support a full read.
+      if (!_disposed) await load();
+      return;
+    }
+    if (next != null) _observe(next);
+  }
 
   Future<void> retry() => _apply(_store.load(), start: true);
 
