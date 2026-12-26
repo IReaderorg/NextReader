@@ -1039,4 +1039,14 @@ extension BookFlowStrings on AppStrings {
     'Selected to import: {0} of {1}',
     [formatNumber(included), formatNumber(remaining)],
   );
+
+  String get bookFlowClearEntireFeed => _text(
+    'bookFlow.clearEntireFeed',
+    'Clear updates for all dates and categories',
+  );
+
+  String get bookFlowUpdatesDatesHint => _text(
+    'bookFlow.updatesDatesHint',
+    'Try a different date range or show updates from all dates.',
+  );
 }

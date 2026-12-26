@@ -24,10 +24,22 @@ pub(crate) struct UpdatesPage {
     /// Match a literal phrase in the book or chapter title.
     #[arg(long)]
     search: Option<String>,
+    /// Inclusive lower timestamp bound (Unix seconds).
+    #[arg(long)]
+    since: Option<f64>,
+    /// Exclusive upper timestamp bound (Unix seconds).
+    #[arg(long)]
+    until: Option<f64>,
 }
 
 impl UpdatesPage {
     fn query(self, ctx: &Context) -> CliResult<ActivityQuery> {
+        // JSON would encode non-finite bounds as null, dropping the filter.
+        if self.since.is_some_and(|t| !t.is_finite())
+            || self.until.is_some_and(|t| !t.is_finite())
+        {
+            return Err(invalid());
+        }
         let scope = match (self.category, self.uncategorized) {
             (Some(0), _) => return Err(invalid()),
             (Some(_), _) => ActivityScope::Category,
@@ -42,8 +54,8 @@ impl UpdatesPage {
             category_id: self.category,
             search: self.search,
             group_by_novel: None,
-            since: None,
-            until: None,
+            since: self.since,
+            until: self.until,
         })
     }
 }

@@ -1257,6 +1257,8 @@
   "bookFlow.forgetViews": "Applying this change will discard custom sorting and filters for every category. All categories will use the settings from All.",
   "bookFlow.resetViews": "Resetting the library view will also turn off sorting and filtering by category and discard all category settings when you apply.",
   "bookFlow.importRemaining": "Selected to import: {0} of {1}",
+  "bookFlow.clearEntireFeed": "Clear updates for all dates and categories",
+  "bookFlow.updatesDatesHint": "Try a different date range or show updates from all dates.",
   "bookUpdate.policy": "Book updates",
   "bookUpdate.inherit": "Follow library settings",
   "bookUpdate.manual": "Manual updates",

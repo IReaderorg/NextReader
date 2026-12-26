@@ -1257,6 +1257,8 @@
   "bookFlow.forgetViews": "Al aplicar este cambio se borrarán el orden y los filtros personalizados de cada categoría. Todas usarán los ajustes de «Todo».",
   "bookFlow.resetViews": "Al aplicar el restablecimiento de la vista de la biblioteca se desactivarán el orden y los filtros por categoría y se borrarán sus ajustes personalizados.",
   "bookFlow.importRemaining": "Seleccionados para importar: {0} de {1}",
+  "bookFlow.clearEntireFeed": "Borrar las actualizaciones de todas las fechas y categorías",
+  "bookFlow.updatesDatesHint": "Prueba con otro intervalo de fechas o muestra las actualizaciones de todas las fechas.",
   "bookUpdate.policy": "Actualizaciones del libro",
   "bookUpdate.inherit": "Usar ajustes de biblioteca",
   "bookUpdate.manual": "Actualizaciones manuales",

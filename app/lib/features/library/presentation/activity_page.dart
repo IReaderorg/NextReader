@@ -33,6 +33,19 @@ typedef OpenChapter = Future<void> Function(Book book, int? chapter);
 
 enum _HistoryDateFilter { allTime, today, yesterday, past7Days, custom }
 
+// Only the date-bearing constructor accepts bounds. The repository takes
+// the feed separately, so retain the Updates scope alongside those bounds.
+class _UpdatesFilter extends ActivityFilter {
+  const _UpdatesFilter(this.scope, {super.search, super.since, super.until})
+      : super.history();
+
+  final ActivityFilter scope;
+  @override
+  ActivityFilterKind get kind => scope.kind;
+  @override
+  int? get categoryId => scope.categoryId;
+}
+
 enum _UpdateMenuAction { refresh, download, clear }
 
 enum _HistoryBucket { today, yesterday, weekly, earlier }
@@ -201,10 +214,9 @@ class ActivityPageState extends State<ActivityPage> {
         saved.filter.groupByNovel == _groupByNovel &&
         saved.revision == widget.revision;
     if (restore) {
-      if (widget.history) {
-        _dateFilter = saved.dateFilter;
-        _dateRange = saved.range;
-      } else {
+      _dateFilter = saved.dateFilter;
+      _dateRange = saved.range;
+      if (!widget.history) {
         _filter = switch (saved.filter.kind) {
           ActivityFilterKind.all => const ActivityFilter.all(),
           ActivityFilterKind.uncategorized => const ActivityFilter.uncategorized(),
@@ -270,6 +282,7 @@ class ActivityPageState extends State<ActivityPage> {
         _showTop.value = scroll.offset > scroll.position.viewportDimension * 2;
       });
     }
+    if (notification is ScrollEndNotification && !_updatesDateCurrent) return false;
     if (notification is ScrollEndNotification && _searching && !_replacing &&
         !_selecting && !failed && _searchDebounce?.isActive != true &&
         widget.scrollMemory?._saved?.filter.search == _appliedSearch) {
@@ -488,12 +501,24 @@ class ActivityPageState extends State<ActivityPage> {
   bool _pickingHistory = false;
   bool get _selecting => _pickingHistory || _selected.isNotEmpty;
 
-  bool _actionCurrent(int ticket) =>
-      mounted && ticket == generation && !_replacing && !_sealed &&
-      _security?.sealed != true && _security?.coverSession == _session &&
-      (_prefs?.incognito == true) == _incognito &&
-      _searchDebounce?.isActive != true &&
-      ModalRoute.isCurrentOf(context) != false;
+  bool get _updatesDateCurrent => widget.history || _loadedFilter == null ||
+      _dateFilter == _HistoryDateFilter.allTime || _loadedFilter == _activeFilter();
+
+  bool _actionCurrent(int ticket) {
+    if (!mounted || ticket != generation || _replacing || _sealed ||
+        _security?.sealed == true || _security?.coverSession != _session ||
+        (_prefs?.incognito == true) != _incognito ||
+        _searchDebounce?.isActive == true || ModalRoute.isCurrentOf(context) == false) {
+      return false;
+    }
+    if (_updatesDateCurrent) return true;
+    // A relative interval rolled over. Reopen the first window before
+    // allowing an operation on rows from the previous day.
+    widget.scrollMemory?.clear();
+    _beforeSearch = null;
+    _restartList();
+    return false;
+  }
 
   bool _sameRow(ChapterActivity event) =>
       _byKey[(event.bookId, event.index)] == event;
@@ -1268,7 +1293,7 @@ class ActivityPageState extends State<ActivityPage> {
       }
       final yes = await confirmReaderAction(
         context,
-        history ? s.activityClearTitle : s.activityClearUpdatesTitle,
+        history ? s.activityClearTitle : _clearUpdatesLabel(s, confirmation: true),
         detail,
         action: s.clear,
       );
@@ -1295,17 +1320,29 @@ class ActivityPageState extends State<ActivityPage> {
     }
   }
 
+  String _clearUpdatesLabel(AppStrings s, {bool confirmation = false}) {
+    if (_dateFilter != _HistoryDateFilter.allTime || _filter.kind != ActivityFilterKind.all) {
+      return s.bookFlowClearEntireFeed;
+    }
+    return confirmation ? s.activityClearUpdatesTitle : s.activityClearUpdates;
+  }
+
   void _selectFilter(ActivityFilter next) {
     if (_busy || _selecting || _sealed || next == _filter ||
         (next.kind == ActivityFilterKind.category &&
             !_categories.any((c) => c.id == next.categoryId))) return;
+    _filter = next;
+    _restartFilteredList();
+  }
+
+  void _restartFilteredList() {
+    final submitted = !widget.history && _searching && _appliedSearch.isNotEmpty &&
+        widget.scrollMemory?._saved?.filter.search == _appliedSearch;
     widget.scrollMemory?.clear();
     _beforeSearch = null;
-    setState(() {
-      _filter = next;
-      _clearPage();
-    });
-    _load(reset: true);
+    if (!widget.history) _clearPage();
+    _restartList();
+    if (submitted) _rememberSubmitted(0);
   }
 
   void _setSearching(bool value) {
@@ -1446,7 +1483,7 @@ class ActivityPageState extends State<ActivityPage> {
   }
 
   Future<void> _selectDateFilter(_HistoryDateFilter next) async {
-    if (_busy || _selecting || _sealed || !widget.history) return;
+    if (_busy || _selecting || _sealed) return;
     DateTimeRange? range;
     if (next == _HistoryDateFilter.custom) {
       final owner = generation;
@@ -1463,16 +1500,14 @@ class ActivityPageState extends State<ActivityPage> {
         helpText: context.l10n.activityDateRange,
       );
       if (range == null || !_actionCurrent(owner) ||
-          session != _session || _busy || _selecting || !widget.history) {
+          session != _session || _busy || _selecting) {
         return;
       }
     }
     if (next == _dateFilter && range == _dateRange) return;
-    widget.scrollMemory?.clear();
-    _beforeSearch = null;
     _dateRange = range;
     _dateFilter = next;
-    _restartList();
+    _restartFilteredList();
   }
 
   void _resetHistoryFilters() {
@@ -1548,15 +1583,13 @@ class ActivityPageState extends State<ActivityPage> {
 
   ActivityFilter _activeFilter() {
     final query = _appliedSearch.isEmpty ? null : _appliedSearch;
-    if (!widget.history) {
-      if (query == null) return _filter;
-      return switch (_filter.kind) {
-        ActivityFilterKind.all => ActivityFilter.all(search: query),
-        ActivityFilterKind.uncategorized => ActivityFilter.uncategorized(search: query),
-        ActivityFilterKind.category => ActivityFilter.category(_filter.categoryId!, search: query),
-      };
+    if (!widget.history && query == null && _dateFilter == _HistoryDateFilter.allTime) {
+      return _filter;
     }
     final bounds = _dateBounds(_dateFilter);
+    if (!widget.history) {
+      return _UpdatesFilter(_filter, search: query, since: bounds.since, until: bounds.until);
+    }
     return ActivityFilter.history(
       search: query,
       groupByNovel: _groupByNovel,
@@ -1599,6 +1632,7 @@ class ActivityPageState extends State<ActivityPage> {
         known: reset ? const {} : _books,
       );
       if (!mounted || ticket != generation || window == null) return;
+      if (!widget.history && filter != _activeFilter()) return _load(reset: true);
       if (reset && start > 0 && window.events.isEmpty) {
         widget.scrollMemory?.clear();
         return _load(reset: true);
@@ -2168,7 +2202,80 @@ class ActivityPageState extends State<ActivityPage> {
     final historyFiltered = _historyFiltered;
     final searchingUpdates = !history && _appliedSearch.isNotEmpty;
     final showQuickActions = MediaQuery.sizeOf(context).width >= 460;
-    final dateFiltered = history && _dateFilter != _HistoryDateFilter.allTime;
+    final dateFiltered = _dateFilter != _HistoryDateFilter.allTime;
+    final pending = _searchDebounce?.isActive == true;
+    final limitedDownloads = partial || filtered || dateFiltered;
+    final refreshLabel = !dateFiltered || filtered && widget.onRefreshBooks == null
+        ? s.refresh
+        : filtered ? s.updateCategory : s.updateLibrary;
+    String dateLabel(_HistoryDateFilter value) => switch (value) {
+      _HistoryDateFilter.today => s.today,
+      _HistoryDateFilter.yesterday => s.yesterday,
+      _HistoryDateFilter.past7Days => s.activityPast7Days,
+      _HistoryDateFilter.custom => s.activityDateRange,
+      _HistoryDateFilter.allTime => s.activityAllTime,
+    };
+    final dateMenu = PopupMenuButton<_HistoryDateFilter>(
+      enabled: !_busy && !pending,
+      tooltip: history ? s.filter : s.activityDateRange,
+      icon: Icon(
+        history ? Icons.filter_list_rounded : Icons.date_range_rounded,
+        color: dateFiltered ? Theme.of(context).colorScheme.primary : null,
+      ),
+      onSelected: (filter) {
+        if (menuCurrent()) unawaited(_selectDateFilter(filter));
+      },
+      itemBuilder: (context) => [
+        for (final value in _HistoryDateFilter.values)
+          PopupMenuItem(
+            value: value,
+            child: _filterOption(context, dateLabel(value), _dateFilter == value),
+          ),
+      ],
+    );
+    final categoryMenu = PopupMenuButton<ActivityFilter>(
+      enabled: !_busy && !pending,
+      tooltip: s.activityFilterCategory,
+      icon: Icon(
+        Icons.filter_list_rounded,
+        color: filtered
+            ? Theme.of(context).colorScheme.primary
+            : null,
+      ),
+      onSelected: (filter) {
+        if (menuCurrent() && identical(categories, _categories)) {
+          _selectFilter(filter);
+        }
+      },
+      itemBuilder: (context) => [
+        PopupMenuItem(
+          value: const ActivityFilter.all(),
+          child: _filterOption(
+            context,
+            s.activityAllCategories,
+            _filter.kind == ActivityFilterKind.all,
+          ),
+        ),
+        PopupMenuItem(
+          value: const ActivityFilter.uncategorized(),
+          child: _filterOption(
+            context,
+            s.categoryRuleUncategorized,
+            _filter.kind == ActivityFilterKind.uncategorized,
+          ),
+        ),
+        for (final c in _categories)
+          PopupMenuItem(
+            value: ActivityFilter.category(c.id),
+            child: _filterOption(
+              context,
+              c.name,
+              _filter == ActivityFilter.category(c.id),
+              bidi: true,
+            ),
+          ),
+      ],
+    );
     return PopScope(
       canPop: !selecting && !_searching && !_busy,
       onPopInvokedWithResult: (popped, _) {
@@ -2203,16 +2310,26 @@ class ActivityPageState extends State<ActivityPage> {
           else if (_searching)
             ValueListenableBuilder<TextEditingValue>(
               valueListenable: _searchController,
-              builder: (context, input, _) => HomeToolbar(
-                history ? s.history : s.updates,
-                hint: history ? s.activitySearchHistory : s.activitySearchUpdates,
-                controller: _searchController,
-                searchFocus: _searchFocus,
-                onSearch: _onSearchChanged,
-                onSubmit: _submitSearch,
-                onClose: _closeSearch,
-                onClear: input.text.isEmpty ? null : _clearSearchText,
-              ),
+              builder: (context, input, _) {
+                final toolbar = HomeToolbar(
+                  history ? s.history : s.updates,
+                  hint: history ? s.activitySearchHistory : s.activitySearchUpdates,
+                  controller: _searchController,
+                  searchFocus: _searchFocus,
+                  onSearch: _onSearchChanged,
+                  onSubmit: _submitSearch,
+                  onClose: _closeSearch,
+                  onClear: input.text.isEmpty ? null : _clearSearchText,
+                );
+                if (history) return toolbar;
+                return Row(
+                  children: [
+                    Expanded(child: toolbar),
+                    dateMenu,
+                    categoryMenu,
+                  ],
+                );
+              },
             )
           else
             HomeToolbar(
@@ -2223,62 +2340,8 @@ class ActivityPageState extends State<ActivityPage> {
                   onPressed: _busy ? null : openSearch,
                   icon: const Icon(Icons.search_rounded),
                 ),
+                dateMenu,
                 if (history) ...[
-                  PopupMenuButton<_HistoryDateFilter>(
-                    enabled: !_busy,
-                    tooltip: s.filter,
-                    icon: Icon(
-                      Icons.filter_list_rounded,
-                      color: dateFiltered
-                          ? Theme.of(context).colorScheme.primary
-                          : null,
-                    ),
-                    onSelected: (filter) {
-                      if (menuCurrent()) unawaited(_selectDateFilter(filter));
-                    },
-                    itemBuilder: (context) => [
-                      PopupMenuItem(
-                        value: _HistoryDateFilter.allTime,
-                        child: _filterOption(
-                          context,
-                          s.activityAllTime,
-                          _dateFilter == _HistoryDateFilter.allTime,
-                        ),
-                      ),
-                      PopupMenuItem(
-                        value: _HistoryDateFilter.today,
-                        child: _filterOption(
-                          context,
-                          s.today,
-                          _dateFilter == _HistoryDateFilter.today,
-                        ),
-                      ),
-                      PopupMenuItem(
-                        value: _HistoryDateFilter.yesterday,
-                        child: _filterOption(
-                          context,
-                          s.yesterday,
-                          _dateFilter == _HistoryDateFilter.yesterday,
-                        ),
-                      ),
-                      PopupMenuItem(
-                        value: _HistoryDateFilter.past7Days,
-                        child: _filterOption(
-                          context,
-                          s.activityPast7Days,
-                          _dateFilter == _HistoryDateFilter.past7Days,
-                        ),
-                      ),
-                      PopupMenuItem(
-                        value: _HistoryDateFilter.custom,
-                        child: _filterOption(
-                          context,
-                          s.activityDateRange,
-                          _dateFilter == _HistoryDateFilter.custom,
-                        ),
-                      ),
-                    ],
-                  ),
                   PopupMenuButton<_HistoryMenuAction>(
                     enabled: !_busy,
                     tooltip: s.moreOptions,
@@ -2358,54 +2421,11 @@ class ActivityPageState extends State<ActivityPage> {
                     ],
                   ),
                 ],
-                if (!history)
-                  PopupMenuButton<ActivityFilter>(
-                    enabled: !_busy,
-                    tooltip: s.activityFilterCategory,
-                    icon: Icon(
-                      Icons.filter_list_rounded,
-                      color: filtered
-                          ? Theme.of(context).colorScheme.primary
-                          : null,
-                    ),
-                    onSelected: (filter) {
-                      if (menuCurrent() && identical(categories, _categories)) {
-                        _selectFilter(filter);
-                      }
-                    },
-                    itemBuilder: (context) => [
-                      PopupMenuItem(
-                        value: const ActivityFilter.all(),
-                        child: _filterOption(
-                          context,
-                          s.activityAllCategories,
-                          _filter.kind == ActivityFilterKind.all,
-                        ),
-                      ),
-                      PopupMenuItem(
-                        value: const ActivityFilter.uncategorized(),
-                        child: _filterOption(
-                          context,
-                          s.categoryRuleUncategorized,
-                          _filter.kind == ActivityFilterKind.uncategorized,
-                        ),
-                      ),
-                      for (final c in _categories)
-                        PopupMenuItem(
-                          value: ActivityFilter.category(c.id),
-                          child: _filterOption(
-                            context,
-                            c.name,
-                            _filter == ActivityFilter.category(c.id),
-                            bidi: true,
-                          ),
-                        ),
-                    ],
-                  ),
+                if (!history) categoryMenu,
                 if (!history && showQuickActions) ...[
                   if (hasVisibleMissing)
                     IconButton(
-                      tooltip: partial ? s.activityDownloadLoaded : s.activityDownloadUpdates,
+                      tooltip: limitedDownloads ? s.activityDownloadLoaded : s.activityDownloadUpdates,
                       onPressed: loading || _busy ? null : () {
                         if (menuCurrent() && loadedCount == _offset) {
                           unawaited(_downloadBatch(items, books));
@@ -2414,7 +2434,7 @@ class ActivityPageState extends State<ActivityPage> {
                       icon: const Icon(Icons.download_outlined),
                     ),
                   IconButton(
-                    tooltip: s.refresh,
+                    tooltip: refreshLabel,
                     onPressed: loading || _busy || _refreshing ? null : _refresh,
                     icon: const Icon(Icons.refresh_rounded),
                   ),
@@ -2439,19 +2459,19 @@ class ActivityPageState extends State<ActivityPage> {
                         PopupMenuItem(
                             enabled: !_refreshing,
                           value: _UpdateMenuAction.refresh,
-                          child: Text(s.refresh),
+                          child: Text(refreshLabel),
                         ),
                         if (hasVisibleMissing)
                           PopupMenuItem(
                             value: _UpdateMenuAction.download,
-                            child: Text(partial ? s.activityDownloadLoaded : s.activityDownloadUpdates),
+                            child: Text(limitedDownloads ? s.activityDownloadLoaded : s.activityDownloadUpdates),
                           ),
                         if (items.isNotEmpty) const PopupMenuDivider(),
                       ],
                       if (items.isNotEmpty)
                         PopupMenuItem(
                           value: _UpdateMenuAction.clear,
-                          child: Text(s.activityClearUpdates,
+                          child: Text(_clearUpdatesLabel(s),
                               style: TextStyle(color: Theme.of(context).colorScheme.error)),
                         ),
                     ],
@@ -2475,27 +2495,35 @@ class ActivityPageState extends State<ActivityPage> {
               alignment: AlignmentDirectional.centerStart,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: Space.lg),
-                child: InputChip(
-                  label: Text(
-                    history
-                        ? switch (_dateFilter) {
-                            _HistoryDateFilter.today => s.today,
-                            _HistoryDateFilter.yesterday => s.yesterday,
-                            _HistoryDateFilter.past7Days => s.activityPast7Days,
-                            _HistoryDateFilter.custom => _dateRangeLabel(context),
-                            _HistoryDateFilter.allTime => s.activityAllTime,
-                          }
-                        : _categories.where((c) => c.id == _filter.categoryId)
-                            .firstOrNull?.name ?? s.categoryRuleUncategorized,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  deleteButtonTooltipMessage: s.clearFilters,
-                  onDeleted: _busy
-                      ? null
-                      : history
-                      ? () => _selectDateFilter(_HistoryDateFilter.allTime)
-                      : () => _selectFilter(const ActivityFilter.all()),
+                child: Wrap(
+                  spacing: Space.sm,
+                  children: [
+                    if (dateFiltered)
+                      InputChip(
+                        label: Text(
+                          _dateFilter == _HistoryDateFilter.custom
+                              ? _dateRangeLabel(context)
+                              : dateLabel(_dateFilter),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        deleteButtonTooltipMessage: history ? s.clearFilters : s.activityAllTime,
+                        onDeleted: _busy
+                            ? null
+                            : () => _selectDateFilter(_HistoryDateFilter.allTime),
+                      ),
+                    if (filtered)
+                      InputChip(
+                        label: Text(
+                          _categories.where((c) => c.id == _filter.categoryId)
+                              .firstOrNull?.name ?? s.categoryRuleUncategorized,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        deleteButtonTooltipMessage: s.activityAllCategories,
+                        onDeleted: _busy ? null : () => _selectFilter(const ActivityFilter.all()),
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -2519,13 +2547,15 @@ class ActivityPageState extends State<ActivityPage> {
                             ? historyFiltered
                                   ? s.activityNoHistoryMatches
                                   : s.activityNoHistory
-                            : searchingUpdates ? s.activityNoUpdateMatches : s.activityNoUpdates,
+                            : searchingUpdates || dateFiltered ? s.activityNoUpdateMatches : s.activityNoUpdates,
                         message: history
                             ? historyFiltered
                                   ? s.activityFilteredHistoryHint
                                   : s.emptyHistoryHint
                             : searchingUpdates
                             ? s.activitySearchUpdatesHint
+                            : dateFiltered
+                            ? s.bookFlowUpdatesDatesHint
                             : filtered
                             ? s.activityFilteredUpdatesHint
                             : s.activityUpdatesHint,
@@ -2533,9 +2563,14 @@ class ActivityPageState extends State<ActivityPage> {
                             ? historyFiltered
                                   ? Icons.search_off_rounded
                                   : Icons.history_rounded
-                            : searchingUpdates ? Icons.search_off_rounded : Icons.notifications_none_rounded,
+                            : searchingUpdates || dateFiltered ? Icons.search_off_rounded : Icons.notifications_none_rounded,
                         action: searchingUpdates
                             ? TextButton(onPressed: _clearSearchText, child: Text(s.clear))
+                            : !history && dateFiltered
+                            ? TextButton(
+                                onPressed: () => _selectDateFilter(_HistoryDateFilter.allTime),
+                                child: Text(s.activityAllTime),
+                              )
                             : filtered
                             ? TextButton(
                                 onPressed: () =>

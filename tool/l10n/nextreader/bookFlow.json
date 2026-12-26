@@ -1234,5 +1234,17 @@
     "es": "Seleccionados para importar: {0} de {1}",
     "fa": "انتخاب‌شده برای درون‌ریزی: {0} از {1}",
     "ar": "المحدّد للاستيراد: {0} من {1}"
+  },
+  "bookFlow.clearEntireFeed": {
+    "en": "Clear updates for all dates and categories",
+    "es": "Borrar las actualizaciones de todas las fechas y categorías",
+    "fa": "پاک کردن به‌روزرسانی‌های همهٔ تاریخ‌ها و دسته‌ها",
+    "ar": "مسح التحديثات لكل التواريخ والفئات"
+  },
+  "bookFlow.updatesDatesHint": {
+    "en": "Try a different date range or show updates from all dates.",
+    "es": "Prueba con otro intervalo de fechas o muestra las actualizaciones de todas las fechas.",
+    "fa": "بازهٔ زمانی دیگری انتخاب کنید یا به‌روزرسانی‌های همهٔ تاریخ‌ها را ببینید.",
+    "ar": "جرّب فترة زمنية أخرى أو اعرض التحديثات لكل التواريخ."
   }
 }
