@@ -262,6 +262,8 @@ const _mediaScript = r'''
   let scrubbing = false, lastPosition = 0, lastVolume = 1;
   let restoreTrack = null, trackTimer;
   let track = null, rows = [], incoming = null, visible = true, translated = false;
+  let captionTrack = 0, incomingTrack = 0, lastCue = -1;
+  let translations = [], staged = null, rollbackText = null, lastSwap = 0;
   let bilingual = false, delay = 0, refreshAt = Infinity, windowStart = -Infinity;
   const activeCues = new Set();
 
@@ -523,9 +525,13 @@ const _mediaScript = r'''
     }
     return lo;
   }
+  function publishCue(index) {
+    if (index === lastCue || !rows[index]) return;
+    lastCue = index;
+    notify('seek', index);
+  }
   function publishPosition() {
-    if (!rows.length) return;
-    notify('seek', Math.max(0, afterTime(video.currentTime * 1000 - delay) - 1));
+    if (rows.length) publishCue(Math.max(0, afterTime(video.currentTime * 1000 - delay) - 1));
   }
 
   function caption(value) {
@@ -533,8 +539,83 @@ const _mediaScript = r'''
   }
 
   function line(row) {
-    if (!translated || !row.translation) return row.text;
-    return bilingual ? row.text + '\n' + row.translation : row.translation;
+    const text = translated && translations[row.index];
+    if (!text) return row.text;
+    return bilingual ? row.text + '\n' + text : text;
+  }
+
+  // Only the active layer participates in cue rendering. Staging never
+  // touches VTTCues, the playhead, the timing offset or the current mode.
+  function beginTranslation(value) {
+    if (!Number.isSafeInteger(value.id) || value.id <= lastSwap) return;
+    lastSwap = value.id;
+    staged = null;
+    if (!captionTrack || value.track !== captionTrack || value.count !== rows.length ||
+        !Number.isInteger(value.completed) || value.completed <= 0 ||
+        value.completed > rows.length || !Number.isInteger(value.units) ||
+        value.units < value.completed || value.units > 2097152) return;
+    staged = {id:value.id, track:captionTrack, remaining:value.completed,
+      units:value.units, lines:new Array(rows.length)};
+  }
+
+  function stageTranslation([id, start, lines]) {
+    const draft = staged;
+    if (!draft || id !== draft.id) return;
+    if (!Array.isArray(lines) || !lines.length || lines.length > 12 ||
+        lines.length > draft.remaining || !Number.isInteger(start) ||
+        start < 0 || start + lines.length > rows.length) {
+      staged = null;
+      return;
+    }
+    for (const text of lines) {
+      if (typeof text !== 'string' || !text.length || text.length > draft.units ||
+          draft.lines[start] !== undefined) {
+        staged = null;
+        return;
+      }
+      draft.lines[start++] = caption(text);
+      draft.units -= text.length;
+      draft.remaining--;
+    }
+  }
+
+  function installTranslation(layer) {
+    translations = layer.lines;
+    translated = layer.translated;
+    bilingual = layer.bilingual;
+    // One synchronous paint for the currently materialized cue window.
+    // Future windows read the same array without walking the entire film.
+    for (const row of activeCues) {
+      const text = line(row);
+      if (row.cue && row.cue.text !== text) row.cue.text = text;
+    }
+  }
+
+  function abortTranslation(id) {
+    if (staged?.id === id) staged = null;
+    if (rollbackText?.id !== id) return;
+    const previous = rollbackText;
+    rollbackText = null;
+    installTranslation(previous);
+  }
+
+  function commitTranslation({id, bilingual:both}) {
+    const draft = staged;
+    if (!draft || draft.id !== id || draft.track !== captionTrack ||
+        draft.remaining !== 0 || draft.units !== 0 || typeof both !== 'boolean') {
+      if (draft?.id === id) staged = null;
+      notify('text', 'swap:' + id + ':failed');
+      return;
+    }
+    staged = null;
+    rollbackText = {id, lines:translations, translated, bilingual};
+    try {
+      installTranslation({lines:draft.lines, translated:true, bilingual:both});
+      notify('text', 'swap:' + id + ':ok');
+    } catch (_) {
+      abortTranslation(id);
+      notify('text', 'swap:' + id + ':failed');
+    }
   }
 
   function apply(row) {
@@ -594,14 +675,19 @@ const _mediaScript = r'''
     for (const row of activeCues) row.cue = null;
     activeCues.clear();
     track = video.addTextTrack('subtitles', document.title);
-    track.oncuechange = () => {
+    track.oncuechange = event => {
+      if (event.target !== track) return;
       const cue = track.activeCues && track.activeCues[0];
-      if (cue && cue.id !== '') notify('seek', Number(cue.id));
+      if (cue && cue.id !== '') publishCue(Number(cue.id));
     };
   }
 
   function clearTrack() {
     incoming = null;
+    captionTrack = incomingTrack = 0;
+    lastCue = -1;
+    staged = rollbackText = null;
+    translations = [];
     if (track) {
       track.mode = 'disabled';
       for (const row of activeCues) {
@@ -759,15 +845,20 @@ const _mediaScript = r'''
       case 'append': {
         // Stage chunks off the active text track, then swap once. Choosing
         // long subtitles should not blank the previous scene between calls.
-        if (value.first) incoming = [];
-        if (!incoming) return;
+        if (value.first) {
+          incoming = [];
+          incomingTrack = value.track;
+          staged = rollbackText = null;
+        }
+        if (!incoming || value.track !== incomingTrack) return;
         for (const [start, end, text] of value.rows) {
           const through = Math.max(incoming.length ? incoming[incoming.length-1].through : 0, end);
-          incoming.push({start, end, through, index: incoming.length, text: caption(text), cue: null, translation: ''});
+          incoming.push({start, end, through, index: incoming.length, text: caption(text), cue: null});
         }
         if (value.last) {
           const complete = incoming;
           clearTrack();
+          captionTrack = value.track;
           rows = complete;
           for (const native of textTracks()) native.mode = 'disabled';
           ensureTrack();
@@ -776,15 +867,25 @@ const _mediaScript = r'''
         }
         break;
       }
+      case 'beginTranslation': beginTranslation(value); break;
+      case 'stageTranslation': stageTranslation(value); break;
+      case 'commitTranslation': commitTranslation(value); break;
+      case 'abortTranslation': abortTranslation(value); break;
+      case 'confirmTranslation':
+        if (rollbackText?.id === value) rollbackText = null;
+        break;
       case 'clearTranslations':
-        for (const row of rows) row.translation = '';
+        if (value !== captionTrack) return;
+        staged = rollbackText = null;
+        translations = [];
         if (translated) redraw();
         break;
       case 'translated':
-        value[1].forEach((text, i) => {
-          const row = rows[value[0] + i];
+        if (!captionTrack || value[0] !== captionTrack || staged) return;
+        value[2].forEach((text, i) => {
+          const row = rows[value[1] + i];
           if (!row) return;
-          row.translation = caption(text);
+          translations[row.index] = caption(text);
           if (translated && row.cue) apply(row);
         });
         break;

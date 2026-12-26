@@ -27,6 +27,16 @@ class VideoControls {
   Completer<List<String>>? _awaiting;
 
   void _readChunk(String message) {
+    // Translation commits share the existing text channel, independently
+    // of embedded-track reads and playback position samples.
+    if (message.startsWith('swap:')) {
+      final pending = _swap;
+      if (pending != null && !pending.isCompleted) {
+        if (message == 'swap:$_swapId:ok') pending.complete(true);
+        if (message == 'swap:$_swapId:failed') pending.complete(false);
+      }
+      return;
+    }
     final active = _awaiting;
     if (active == null || active.isCompleted) return;
     final prefix = '$_readId:';
@@ -161,23 +171,104 @@ class VideoControls {
   Future<void> seekBy(int milliseconds) => _command('seekBy', milliseconds);
   Future<void> seekTo(int milliseconds) => _command('seek', milliseconds);
 
-  Future<void> resetCaptions() => _command('reset');
-  Future<void> clearTranslations() => _command('clearTranslations');
+  int _trackId = 0, _incomingTrack = 0, _captionTrack = 0;
+  int _swapId = 0;
+  Completer<bool>? _swap;
+
+  void abortTranslation() {
+    final pending = _swap;
+    if (pending == null) return;
+    _swap = null;
+    if (!pending.isCompleted) pending.complete(false);
+    unawaited(_command('abortTranslation', _swapId).catchError((Object _) {}));
+  }
+
+  void _detachCaptions() {
+    abortTranslation();
+    _captionTrack = _incomingTrack = 0;
+  }
+
+  Future<void> resetCaptions() {
+    _detachCaptions();
+    return _command('reset');
+  }
+
+  Future<void> clearTranslations() => _command('clearTranslations', _captionTrack);
 
   Future<void> append(
     List<SubtitleCue> cues, {
     bool first = true,
     bool last = true,
-  }) => _command('append', {
-    'first': first,
-    'last': last,
-    'rows': [
-      for (final cue in cues) [cue.startMs, cue.endMs, cue.text],
-    ],
-  });
+  }) async {
+    if (first) {
+      abortTranslation();
+      _incomingTrack = ++_trackId;
+    }
+    final track = _incomingTrack;
+    if (track == 0 || !ready) throw StateError('video.detachedTrack');
+    await _command('append', {
+      'track': track,
+      'first': first,
+      'last': last,
+      'rows': [
+        for (final cue in cues) [cue.startMs, cue.endMs, cue.text],
+      ],
+    });
+    if (last && _incomingTrack == track) {
+      _captionTrack = track;
+      _incomingTrack = 0;
+    }
+  }
 
   Future<void> translated(int start, List<String> texts) =>
-      _command('translated', [start, texts]);
+      _command('translated', [_captionTrack, start, texts]);
+
+  /// An iframe send only queues a message. Publish the local snapshot only
+  /// after the decoder acknowledges the complete, track-specific commit.
+  Future<bool> replaceTranslation({
+    required int count,
+    required int completed,
+    required int units,
+    required bool bilingual,
+    required Iterable<({int start, List<String> lines})> batches,
+    required bool Function() current,
+  }) async {
+    final track = _captionTrack;
+    if (!ready || track == 0 || _swap != null || !current()) return false;
+    final id = ++_swapId;
+    final pending = Completer<bool>();
+    _swap = pending;
+    bool active() => identical(_swap, pending) && track == _captionTrack &&
+        ready && current();
+    Future<bool> transfer() async {
+      await _command('beginTranslation', {
+        'id': id, 'track': track, 'count': count,
+        'completed': completed, 'units': units,
+      });
+      var sent = 0;
+      for (final batch in batches) {
+        if (!active()) return false;
+        await _command('stageTranslation', [id, batch.start, batch.lines]);
+        // Give the iframe a chance to drain queued batches on long tracks.
+        if (++sent % 8 == 0) await Future<void>.delayed(Duration.zero);
+      }
+      if (!active()) return false;
+      await _command('commitTranslation', {'id': id, 'bilingual': bilingual});
+      return pending.future;
+    }
+
+    try {
+      final accepted = await transfer().timeout(
+        const Duration(seconds: 20), onTimeout: () => false,
+      );
+      if (!accepted || !active()) return false;
+      _swap = null;
+      unawaited(_command('confirmTranslation', id).catchError((Object _) {}));
+      return true;
+    } finally {
+      if (identical(_swap, pending)) abortTranslation();
+    }
+  }
 
   Future<void> display({
     required bool visible,
@@ -366,6 +457,7 @@ class _VideoSurfaceState extends State<VideoSurface>
     if (pending != null && !pending.isCompleted) pending.complete();
     widget.controls._flush = null;
     widget.controls._acknowledge(-widget.controls._sequence);
+    widget.controls._detachCaptions();
     widget.controls.cancelText();
     widget.controls._send = null;
     WidgetsBinding.instance.removeObserver(this);
@@ -378,6 +470,7 @@ class _VideoSurfaceState extends State<VideoSurface>
     label: context.l10n.videoPlayer,
     onReady: (send) {
       if (!mounted) return;
+      widget.controls._detachCaptions();
       widget.controls._send = send;
       widget.controls._playingSequence = 0;
       widget.controls._flush = _flushProgress;
@@ -389,7 +482,10 @@ class _VideoSurfaceState extends State<VideoSurface>
         widget.onAction?.call(action);
       }
     },
-    onItem: widget.onItem,
+    onItem: () {
+      widget.controls._detachCaptions();
+      widget.onItem();
+    },
     onSeek: widget.onSeek,
     onProgress: _progress,
     onText: widget.controls._readChunk,

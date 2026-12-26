@@ -136,6 +136,7 @@ class SubtitleControls extends ChangeNotifier {
   }
 
   void _stop() {
+    _view.abortTranslation();
     _session?.close();
     _session = null;
     _progress.value = _completed;
@@ -366,9 +367,8 @@ class SubtitleControls extends ChangeNotifier {
     }
   }
 
-  // The decoder accepts bounded updates, not an atomic translation swap.
-  // Keep the original cues visible during transfer so two languages never
-  // share one translation layer. A track change owns its own decoder state.
+  // Stage a replacement (or a previous, possibly partial translation) on
+  // this exact track. Only a decoder commit changes the transcript or target.
   Future<void> _applyTranslation(
     _CaptionTranslation next, {
     required bool both,
@@ -379,27 +379,26 @@ class SubtitleControls extends ChangeNotifier {
     final before = _translation;
     bool current() => _current(revision) &&
         (session == null || identical(_session, session) && session.active);
-    Future<void> write(_CaptionTranslation value, bool Function() valid) async {
-      if (!valid()) throw StateError('video.staleTranslation');
-      if (value.completed != _cues.length) await _view.clearTranslations();
-      for (final entry in value.batches.entries) {
-        if (!valid()) throw StateError('video.staleTranslation');
-        await _view.translated(entry.key * _batchSize, entry.value);
-      }
-    }
-
     _applyingTranslation = true;
     notifyListeners();
     try {
-      await _view.display(
-        visible: _visible, translated: false, bilingual: false, delay: _delay,
+      final committed = await _view.replaceTranslation(
+        count: _cues.length,
+        completed: next.completed,
+        units: next.units,
+        bilingual: both,
+        batches: next.batches.entries.map(
+          (entry) => (start: entry.key * _batchSize, lines: entry.value),
+        ),
+        current: current,
       );
-      await write(next, current);
-      if (!current()) throw StateError('video.staleTranslation');
-      await _view.display(
-        visible: _visible, translated: true, bilingual: both, delay: _delay,
-      );
-      if (!current()) throw StateError('video.staleTranslation');
+      if (!_current(revision)) return;
+      if (!committed) {
+        if (session == null || identical(_session, session)) {
+          _problem = _Problem.replacement;
+        }
+        return;
+      }
       _previous = session == null ? null : before;
       _translation = next;
       _showTranslation = true;
@@ -408,20 +407,8 @@ class SubtitleControls extends ChangeNotifier {
       translationBatch.value = null;
       _problem = _hasTranslation ? null : _Problem.translation;
     } catch (_) {
-      if (!_current(revision)) return;
-      _problem = _Problem.replacement;
-      try {
-        if (before != null) await write(before, () => _current(revision));
-        if (_current(revision)) await _display();
-      } catch (_) {
-        if (!_current(revision)) return;
-        // A disconnected decoder must never advertise a mixed translation.
-        _previous = before ?? next;
-        _translation = null;
-        _showTranslation = false;
-        _translationRevision++;
-        _problem = _Problem.remote;
-        await _display().catchError((Object _) {});
+      if (_current(revision) && (session == null || identical(_session, session))) {
+        _problem = _Problem.replacement;
       }
     } finally {
       if (_current(revision)) {
@@ -533,7 +520,12 @@ class SubtitleControls extends ChangeNotifier {
           if (_completed == 0) _showTranslation = false;
           _problem ??= _Problem.translation;
         }
-        _update();
+        // A replacement already committed its mode, or kept the old one.
+        if (replacement) {
+          notifyListeners();
+        } else {
+          _update();
+        }
       }
     }
   }
@@ -792,11 +784,11 @@ class SubtitlePanel extends StatefulWidget {
                         ? s.videoLanguageTrack(state._target!)
                         : s.videoOriginalTrack,
                   ),
-                  trailing: !running || busy ? null : IconButton(
+                  trailing: !running || (busy && !state._applyingTranslation) ? null : IconButton(
                     tooltip: s.cancel,
                     icon: const Icon(Icons.close_rounded),
                     onPressed: () {
-                      if (!identical(session, state._session) || state._applyingTranslation) return;
+                      if (!identical(session, state._session)) return;
                       state._stop();
                       if (state._completed == 0) state._showTranslation = false;
                       state._problem = state._completed > 0 && !state._hasTranslation
