@@ -184,7 +184,16 @@ class ReaderTopBar extends StatelessWidget {
         : Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [heading, subtitle],
+            children: [
+              heading,
+              // A long page counter can otherwise wrap below the AppBar's
+              // hit area when the edition selector shares the title slot.
+              DefaultTextStyle.merge(
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                child: subtitle,
+              ),
+            ],
           );
     return SizedBox(
       height: height + MediaQuery.paddingOf(context).top,
@@ -763,6 +772,28 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
   late final _headingIndex = ValueNotifier<int>(widget.index);
   late Listenable _positionChanges = Listenable.merge([widget.progress, _drag]);
   bool _withinChapter = false;
+  bool _scrubbing = false;
+  (Size, EdgeInsets, TextScaler, TextDirection)? _layout;
+
+  void _cancelScrub() {
+    _scrubbing = false;
+    _drag.value = null;
+    _headingIndex.value = widget.index;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final layout = (
+      MediaQuery.sizeOf(context),
+      MediaQuery.paddingOf(context),
+      MediaQuery.textScalerOf(context),
+      Directionality.of(context),
+    );
+    final covered = ModalRoute.isCurrentOf(context) == false;
+    if (_scrubbing && (covered || _layout != layout)) _cancelScrub();
+    _layout = layout;
+  }
 
   @override
   void didUpdateWidget(ReaderNavigationBar oldWidget) {
@@ -773,15 +804,16 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
     if (oldWidget.index != widget.index ||
         oldWidget.count != widget.count ||
         oldWidget.progress != widget.progress ||
+        oldWidget.autoScroll != widget.autoScroll ||
         widget.seek == null ||
         (oldWidget.jumpToChapter == null) != (widget.jumpToChapter == null)) {
-      _drag.value = null;
-      _headingIndex.value = widget.index;
+      _cancelScrub();
     }
   }
 
   @override
   void dispose() {
+    _scrubbing = false;
     _drag.dispose();
     _headingIndex.dispose();
     super.dispose();
@@ -810,11 +842,15 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
             data: SliderTheme.of(context).copyWith(
               trackHeight: 6,
             ),
-            child: ListenableBuilder(
-              listenable: chapters ? _drag : _positionChanges,
-              builder: (_, _) => Semantics(
+            child: Listener(
+              onPointerCancel: (_) {
+                if (_scrubbing) _cancelScrub();
+              },
+              child: Semantics(
                 label: chapters ? labels.chapters : labels.progress,
-                child: Slider(
+                child: ListenableBuilder(
+                  listenable: chapters ? _drag : _positionChanges,
+                  builder: (_, _) => Slider(
                 key: Key(
                   chapters ? 'reader-chapter-slider' : 'reader-progress',
                 ),
@@ -827,7 +863,10 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                 divisions: chapters && last <= 100 ? last : null,
                 onChangeStart: widget.seek == null
                     ? null
-                    : (_) => autoScroll?.stop(),
+                    : (_) {
+                        _scrubbing = mounted && ModalRoute.isCurrentOf(context) != false;
+                        if (_scrubbing) autoScroll?.stop();
+                      },
                 semanticFormatterCallback: (candidate) => chapters
                     ? labels.chapterPosition(
                         preview(candidate) + 1,
@@ -837,14 +876,18 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                 onChanged: widget.seek == null
                     ? null
                     : (n) {
+                        if (!_scrubbing) return;
                         _drag.value = n;
                         if (chapters) _headingIndex.value = preview(n);
                       },
                 onChangeEnd: widget.seek == null
                     ? null
                     : (n) {
-                        _drag.value = null;
-                        _headingIndex.value = widget.index;
+                        // Slider callbacks can outlive the chapter or the
+                        // track geometry where this interaction started.
+                        if (!_scrubbing) return;
+                        _cancelScrub();
+                        if (ModalRoute.isCurrentOf(context) == false) return;
                         if (!chapters) {
                           widget.seek?.call(n);
                           return;
@@ -854,6 +897,7 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                           widget.jumpToChapter?.call(target);
                         }
                       },
+                  ),
                 ),
               ),
             ),
@@ -920,8 +964,7 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                       onPressed: () {
                         autoScroll?.stop();
                         setState(() {
-                          _drag.value = null;
-                          _headingIndex.value = widget.index;
+                          _cancelScrub();
                           _withinChapter = !_withinChapter;
                         });
                       },
