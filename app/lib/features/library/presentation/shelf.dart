@@ -190,8 +190,8 @@ class LibraryShelfState extends State<LibraryShelf> {
   final _searchFocus = FocusNode();
   final _searchPreview = ShelfReturnCache();
   int _shownSearch = 0;
-  bool _searchRunning = false;
-  (int, bool)? _nextSearch;
+  int? _runningSearch, _runningShelf;
+  (int, bool)? _nextLoad;
   late String _savedView = widget.settings.shelfView;
   late ShelfView view = ShelfView.decode(_savedView);
   final selection = ShelfSelection();
@@ -207,6 +207,8 @@ class LibraryShelfState extends State<LibraryShelf> {
   bool _categoriesEdited = false;
   ShelfPages? _pages;
   SecurityController? _security;
+  int? _coverSession;
+  late bool _incognito;
   bool _sealed = false;
   int? _cacheEpoch;
   Timer? _debounce;
@@ -223,6 +225,7 @@ class LibraryShelfState extends State<LibraryShelf> {
   @override
   void initState() {
     super.initState();
+    _incognito = widget.settings.incognito;
     _reload();
   }
 
@@ -232,10 +235,15 @@ class LibraryShelfState extends State<LibraryShelf> {
     final security = SecurityScope.maybeOf(context);
     final sealed = security?.sealed == true;
     final changed = _security != null && !identical(_security, security);
+    final sessionChanged = _security != null && _coverSession != security?.coverSession;
     _security = security;
+    _coverSession = security?.coverSession;
     if (changed || sealed != _sealed) {
       _sealed = sealed;
+      _runningSearch = _runningShelf = null;
       _resetSelection();
+      _reload();
+    } else if (sessionChanged && _pages == null && !_failed && !sealed) {
       _reload();
     }
   }
@@ -249,14 +257,22 @@ class LibraryShelfState extends State<LibraryShelf> {
     });
   }
 
-  bool _active(int request) => mounted && request == _request &&
-      !_sealed && _security?.sealed != true && _security?.busy != true &&
-      ModalRoute.isCurrentOf(context) != false;
+  bool _currentLoad(int request) => mounted && request == _request &&
+      !_sealed && _security?.sealed != true && _security?.coverSession == _coverSession &&
+      _incognito == widget.settings.incognito;
+
+  bool _active(int request) => _currentLoad(request) &&
+      _security?.busy != true && ModalRoute.isCurrentOf(context) != false;
 
   @override
   void didUpdateWidget(LibraryShelf oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(widget.library, oldWidget.library)) {
+    final replaced = !identical(widget.library, oldWidget.library);
+    final preferencesChanged = !identical(widget.settings, oldWidget.settings);
+    final privacyChanged = _incognito != widget.settings.incognito;
+    _incognito = widget.settings.incognito;
+    if (replaced || preferencesChanged) _runningSearch = _runningShelf = null;
+    if (replaced) {
       _tabs = const [];
       _categoriesEdited = false;
       _resetSelection();
@@ -266,12 +282,11 @@ class LibraryShelfState extends State<LibraryShelf> {
       _savedView = widget.settings.shelfView;
       changed = _adoptView(ShelfView.decode(_savedView));
     }
-    if (changed ||
-        !identical(widget.library, oldWidget.library) ||
+    if (changed || replaced || preferencesChanged ||
+        (privacyChanged && _pages == null && !_failed) ||
         widget.revision != oldWidget.revision) {
-      _reload(keepSearchPosition: searching && !changed &&
-          identical(widget.library, oldWidget.library) &&
-          identical(widget.settings, oldWidget.settings) &&
+      _reload(keepSearchPosition: searching && !changed && !privacyChanged &&
+          !replaced && !preferencesChanged &&
           !widget.settings.incognito && !_sealed);
     }
   }
@@ -279,6 +294,7 @@ class LibraryShelfState extends State<LibraryShelf> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _nextLoad = null;
     final cache = widget.returnCache;
     final pages = _pages;
     if (cache != null &&
@@ -341,7 +357,7 @@ class LibraryShelfState extends State<LibraryShelf> {
     bool keepSearchPosition = false,
   }) {
     _debounce?.cancel();
-    _nextSearch = null;
+    _nextLoad = null;
     final visible = _pages;
     if (!keepSearchPosition) _searchGeometry = null;
     if (!keepPreview) {
@@ -358,13 +374,11 @@ class LibraryShelfState extends State<LibraryShelf> {
     final request = ++_request;
     if (_sealed) return;
     void run() {
-      if (!mounted || request != _request) return;
-      if (!searching) {
-        unawaited(_load(request, retryStale));
-      } else if (_searchRunning) {
-        _nextSearch = (request, retryStale);
+      if (!_currentLoad(request)) return;
+      if ((searching ? _runningSearch : _runningShelf) != null) {
+        _nextLoad = (request, retryStale);
       } else {
-        unawaited(_loadSearch(request, retryStale));
+        unawaited(_loadLatest(request, retryStale));
       }
     }
     if (debounce) {
@@ -374,25 +388,39 @@ class LibraryShelfState extends State<LibraryShelf> {
     }
   }
 
-  Future<void> _loadSearch(int request, bool retryStale) async {
-    _searchRunning = true;
+  // A snapshot includes every matching ID. Skip intermediate tab and filter
+  // choices, but let closing a slow search return to the shelf immediately.
+  Future<void> _loadLatest(int request, bool retryStale) async {
+    final search = searching;
+    if (search) {
+      _runningSearch = request;
+    } else {
+      _runningShelf = request;
+    }
     try {
       await _load(request, retryStale);
     } finally {
-      _searchRunning = false;
-      final next = _nextSearch;
-      _nextSearch = null;
-      if (mounted && next != null && next.$1 == _request && searching) {
-        unawaited(_loadSearch(next.$1, next.$2));
+      // A replacement library can already have started its own read.
+      if ((search ? _runningSearch : _runningShelf) == request) {
+        if (search) {
+          _runningSearch = null;
+        } else {
+          _runningShelf = null;
+        }
+        final next = _nextLoad;
+        if (next != null && _currentLoad(next.$1) && searching == search) {
+          _nextLoad = null;
+          unawaited(_loadLatest(next.$1, next.$2));
+        }
       }
     }
   }
 
   Future<void> _load(int request, bool retryStale) async {
-    if (!mounted || request != _request) return;
+    if (!_currentLoad(request)) return;
     final library = widget.library;
     void failed(Object error, {bool retry = true}) {
-      if (!mounted || request != _request) return;
+      if (!_currentLoad(request)) return;
       setState(() {
         if (error is StaleShelf && retryStale && retry) {
           _reload(retryStale: false);
@@ -413,7 +441,7 @@ class LibraryShelfState extends State<LibraryShelf> {
         search: _query ?? (_archiveOpen ? '' : null),
         limit: ShelfPages.size,
       );
-      if (!mounted || request != _request) return;
+      if (!_currentLoad(request)) return;
       if (ordinary && result.category != view.category) {
         // The engine resolved a hidden/deleted tab using the old tab's
         // constraints. Never expose those IDs under a different rule set.
@@ -421,7 +449,7 @@ class LibraryShelfState extends State<LibraryShelf> {
         final fallback = view.inCategory(result.category);
         if (!_sameRules(view, fallback)) {
           result = await library.queryShelf(fallback, limit: ShelfPages.size);
-          if (!mounted || request != _request) return;
+          if (!_currentLoad(request)) return;
           if (!_sameRules(fallback, view.inCategory(result.category))) {
             // A second conflicting fallback must not start a query loop.
             failed(const StaleShelf(), retry: false);
@@ -434,7 +462,7 @@ class LibraryShelfState extends State<LibraryShelf> {
         // Empty categories can be hidden, so tabs alone cannot prove deletion.
         try {
           final groups = await library.collections();
-          if (!mounted || request != _request) return;
+          if (!_currentLoad(request)) return;
           retained = [
             for (final group in groups) group.id,
             for (final smart in SmartCategory.values) smart.id,
@@ -448,7 +476,7 @@ class LibraryShelfState extends State<LibraryShelf> {
       failed(error);
       return;
     }
-    if (!mounted || request != _request) return;
+    if (!_currentLoad(request)) return;
     final previousCount = selection.count;
     final categoryChanged = ordinary && result.category != view.category;
     final categoryIds = retained;
