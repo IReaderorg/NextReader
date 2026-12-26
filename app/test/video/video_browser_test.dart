@@ -42,48 +42,139 @@ void main() {
   ) async {
     await tester.pumpWidget(const MaterialApp(home: Scaffold()));
     final html = playerDocument(tester.element(find.byType(Scaffold)), null);
-    // Flutter's test binding does not composite HTML platform views. Run
-    // the real decoder in an isolated frame, with the same sandbox policy.
-    final reply = await tester.runAsync(() async {
-      final result = Completer<List<String>>();
-      final frame = _createElement('iframe')
-        ..setAttribute('sandbox', 'allow-scripts')
-        ..setAttribute('referrerpolicy', 'no-referrer')
-        ..srcdoc = html;
-      final received = <String>[];
-      void message(_Event event) {
-        final sender = frame.contentWindow;
-        final data = event.data;
-        if (result.isCompleted ||
-            sender == null ||
-            !sender.strictEquals(event.source).toDart ||
-            data == null ||
-            !data.isA<JSString>()) {
-          return;
-        }
-        final text = (data as JSString).toDart;
-        if (text == 'nextreader.ready') {
-          sender.postMessage(
-            '{"action":"embedded","value":{"id":1,"slot":-2}}',
-            '*',
-          );
-        } else if (text == 'nextreader.text:1:end') {
-          result.complete(received);
-        } else if (text.startsWith('nextreader.text:1:')) {
-          received.add(text);
-        }
-      }
-
-      final listener = message.toJS;
-      _listen('message', listener);
-      try {
-        _append(frame);
-        return await result.future.timeout(const Duration(seconds: 5));
-      } finally {
-        _unlisten('message', listener);
-        frame.remove();
-      }
-    });
+    final reply = await tester.runAsync(
+      () => _probe(
+        html,
+        'nextreader.text:1:',
+        request: '{"action":"embedded","value":{"id":1,"slot":-2}}',
+      ),
+    );
     expect(reply, ['nextreader.text:1:[0,0]']);
   });
+
+  testWidgets('a late repeat loops at EOF unless playback was interrupted', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    final html = playerDocument(tester.element(find.byType(Scaffold)), null);
+    final reply = await tester.runAsync(
+      () => _probe(
+        html.replaceFirst('</body>', '<script>$_repeatProbe</script></body>'),
+        'loop:',
+        timeout: const Duration(seconds: 15),
+      ),
+    );
+    expect(reply, [
+      'loop:playing',
+      'loop:paused',
+      'loop:sleep',
+      'loop:stopped',
+    ]);
+  });
 }
+
+// Flutter's test binding does not composite HTML platform views. Run
+// the real decoder in an isolated frame, with the same sandbox policy.
+Future<List<String>> _probe(
+  String html,
+  String prefix, {
+  String? request,
+  Duration timeout = const Duration(seconds: 5),
+}) async {
+  final result = Completer<List<String>>();
+  final frame = _createElement('iframe')
+    ..setAttribute('sandbox', 'allow-scripts')
+    ..setAttribute('referrerpolicy', 'no-referrer')
+    ..srcdoc = html;
+  final received = <String>[];
+  void message(_Event event) {
+    final sender = frame.contentWindow;
+    final data = event.data;
+    if (result.isCompleted ||
+        sender == null ||
+        !sender.strictEquals(event.source).toDart ||
+        data == null ||
+        !data.isA<JSString>()) {
+      return;
+    }
+    final text = (data as JSString).toDart;
+    if (text == 'nextreader.ready' && request != null) {
+      sender.postMessage(request, '*');
+    } else if (text == '${prefix}end') {
+      result.complete(received);
+    } else if (text.startsWith(prefix)) {
+      received.add(text);
+    }
+  }
+
+  final listener = message.toJS;
+  _listen('message', listener);
+  try {
+    _append(frame);
+    return await result.future.timeout(timeout);
+  } finally {
+    _unlisten('message', listener);
+    frame.remove();
+  }
+}
+
+const _repeatProbe = r'''
+(async () => {
+  const by = id => document.getElementById(id);
+  const video = by('video'), input = by('input'), mark = by('markPoint');
+  const once = name => new Promise(resolve =>
+    video.addEventListener(name, resolve, {once:true}));
+  // A 1.5 s silent PCM WAV, mono at 8 kHz, picked entirely inside the frame.
+  const pcm = new Uint8Array(44 + 12000).fill(128, 44);
+  pcm.set(Uint8Array.from(atob('UklGRgQvAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YeAuAAA='), c => c.charCodeAt(0)));
+  const pick = new DataTransfer();
+  pick.items.add(new File([pcm], 'silence.wav', {type:'audio/wav'}));
+  input.onclick = event => event.preventDefault();
+  video.muted = true;
+  const loaded = once('canplay');
+  by('open').click();
+  input.files = pick.files;
+  input.dispatchEvent(new Event('change'));
+  await loaded;
+  const seek = async at => {
+    const ready = once('seeked');
+    video.currentTime = at;
+    await ready;
+  };
+  // Reproduce a delayed timeupdate. The decoder must reach EOF before
+  // the repeat handler runs. Deliver competing commands at that same edge.
+  let interrupt;
+  video.addEventListener('timeupdate', event => {
+    if (!video.ended) event.stopImmediatePropagation();
+    else if (interrupt) window.nextReaderMedia(interrupt);
+  }, true);
+  for (const [mode, command] of [
+    ['playing', null],
+    ['paused', {action:'pause'}],
+    ['sleep', {action:'sleep', value:[1,1]}],
+    ['stopped', {action:'view', value:{active:false,onStage:false}}],
+  ]) {
+    interrupt = null;
+    video.pause();
+    if (mark.hidden) by('clearRepeat').click();
+    await seek(.1);
+    mark.click();
+    await seek(1.499);
+    const armed = once('seeked');
+    mark.click();
+    if (!mark.hidden) throw Error('repeat was not set');
+    await armed;
+    interrupt = command;
+    const finished = once(command ? 'ended' : 'seeked');
+    video.playbackRate = 2;
+    await video.play();
+    await finished;
+    if (command ? (!video.paused || !video.ended) :
+        (video.paused || !mark.hidden || Math.abs(video.currentTime - .1) > .25)) {
+      throw Error('unexpected state at ' + mode);
+    }
+    parent.postMessage('loop:' + mode, '*');
+  }
+})().catch(error => parent.postMessage('loop:' + error.message, '*'))
+    .finally(() => parent.postMessage('loop:end', '*'));
+''';

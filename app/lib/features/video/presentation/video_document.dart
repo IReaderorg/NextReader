@@ -625,9 +625,14 @@ const _mediaScript = r'''
     if (pointB === null || video.currentTime < pointB || video.seeking ||
         (video.paused && !video.ended) || scrubbing || drag || sleepDue()) return;
     if (!repeatable(pointA, pointB)) return clearRepeat();
-    // A seek preserves the decoder's current play intent. Never call play()
-    // here, including when a delayed timeupdate arrives at the media end.
-    try { goTo(pointA); } catch (_) { clearRepeat(); }
+    // An ordinary seek keeps playing. A late timeupdate can arrive after
+    // EOF has paused the decoder. Only the still-playing queue may restart.
+    const ended = video.ended;
+    if (ended && (!canAdvance || !queueActive())) return;
+    try {
+      goTo(pointA);
+      if (ended) play();
+    } catch (_) { clearRepeat(); }
   }
   if (repeatTools) {
     renderRepeat();
@@ -1779,8 +1784,8 @@ const _mediaScript = r'''
       files[index].position = 0;
     }
     if (sleepDue() || !canAdvance || !video.ended || video.currentSrc !== objectURL) return;
-    canAdvance = false;
     if (pointB !== null) return repeatAtEnd();
+    canAdvance = false;
     if (queueActive() && !editing && !picking) select(files[index + 1], true);
   });
 
