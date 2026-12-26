@@ -116,7 +116,9 @@ impl Requested {
         Ok(Self::From(start, end))
     }
 
-    fn checked_reply(&self, value: &str, length: u64, limit: u64) -> Result<String, &'static str> {
+    fn checked_reply(
+        &self, value: &str, length: u64, limit: u64, window: Option<Window>,
+    ) -> Result<String, &'static str> {
         let (bounds, size) = value
             .strip_prefix("bytes ")
             .and_then(|s| s.split_once('/'))
@@ -124,6 +126,11 @@ impl Requested {
         let total = number(size)?;
         if total == 0 || total > limit {
             return Err(LIMIT);
+        }
+        // A server can clip a file request at EOF, but a playlist advertises
+        // an exact virtual file. Even a decoder probe must fit that full span.
+        if window.is_some_and(|span| span.offset + span.length > total) {
+            return Err(BAD_RANGE);
         }
         let (first, last) = self.bounds(total)?;
         if last - first + 1 != length || bounds != format!("{first}-{last}") {
@@ -208,7 +215,10 @@ pub(super) fn open(
         Requested::parse(value, limit)?;
     }
     let client = client()?;
-    let response = get(&client, url, accept, range, Some(Duration::from_secs(45)))?;
+    // Progressive playback and downloads can keep a single response open
+    // for hours. The blocking client still bounds connection and idle reads.
+    let deadline = subtitle.then_some(Duration::from_secs(45));
+    let response = get(&client, url, accept, range, deadline)?;
     let headers = response.headers();
     let supplied = content_type(headers)?;
     if headers.contains_key(TRANSFER_ENCODING)
@@ -218,7 +228,7 @@ pub(super) fn open(
     {
         return Err(UNSUPPORTED.into());
     }
-    bounded_stream(response, mime, limit, range)
+    bounded_stream(response, mime, limit, range, None)
 }
 
 fn broadcast(url: Url, mime: &str, range: Option<&str>) -> Result<VideoStream, String> {
@@ -324,7 +334,9 @@ fn content_type(headers: &HeaderMap) -> Result<String, String> {
     Ok(single(headers, CONTENT_TYPE)?.split(';').next().ok_or(INVALID)?.trim().to_ascii_lowercase())
 }
 
-fn bounded_stream(response: Response, mime: &str, limit: u64, range: Option<&str>) -> Result<VideoStream, String> {
+fn bounded_stream(
+    response: Response, mime: &str, limit: u64, range: Option<&str>, window: Option<Window>,
+) -> Result<VideoStream, String> {
     let requested = range.map(|value| Requested::parse(value, limit)).transpose()?;
     let headers = response.headers();
     let length = number(single(headers, CONTENT_LENGTH)?).map_err(|_| INVALID)?;
@@ -332,7 +344,7 @@ fn bounded_stream(response: Response, mime: &str, limit: u64, range: Option<&str
         return Err(LIMIT.into());
     }
     let content_range = requested
-        .map(|r| r.checked_reply(single(headers, CONTENT_RANGE)?, length, limit))
+        .map(|r| r.checked_reply(single(headers, CONTENT_RANGE)?, length, limit, window))
         .transpose()?;
     let validator = single(headers, ETAG).ok().filter(|value| {
         (3..=1024).contains(&value.len()) && value.starts_with('"') && value.ends_with('"')
@@ -508,6 +520,7 @@ pub(super) fn fragment(
         (range.map(str::to_owned), None)
     };
     let extension = extension(&url);
+    if !active() { return Err(super::STALE.into()); }
     let response = get(client, url, "*/*", upstream.as_deref(), Some(Duration::from_secs(30)))?;
     let mime = match content_type(response.headers())?.as_str() {
         "video/mp2t" => "video/mp2t",
@@ -532,7 +545,7 @@ pub(super) fn fragment(
         memory(collect(response, BUFFERED_BYTES, active)?, mime, None)?
     } else {
         let limit = if window.is_some() { VIDEO_BYTES } else { FRAGMENT_BYTES };
-        bounded_stream(response, mime, limit, upstream.as_deref())?
+        bounded_stream(response, mime, limit, upstream.as_deref(), window)?
     };
     if window.is_some() {
         result.content_range = local_range;
