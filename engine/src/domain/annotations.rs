@@ -573,32 +573,47 @@ pub(crate) fn relocate(text: &str, mark: &mut ReaderAnnotation, prefix: &str, su
                 && boundary(text, orig_start)
                 && boundary(text, orig_end)
             {
-                mark.start_utf16 = text[..orig_start].encode_utf16().count() as u32;
-                mark.end_utf16 = text[..orig_end].encode_utf16().count() as u32;
+                // This is the resolved view only. Keep the saved quotation and
+                // its historical context intact for a later edition or export.
+                let quote = &text[orig_start..orig_end];
+                let start = text[..orig_start].encode_utf16().count() as u32;
+                let end = start + quote.encode_utf16().count() as u32;
+                if validate_quote(start, end, quote).is_err() {
+                    mark.status = Some(CHANGED_PASSAGE.into());
+                    return;
+                }
+                mark.start_utf16 = start;
+                mark.end_utf16 = end;
+                mark.quote = quote.to_owned();
                 return;
             }
         }
     }
 
     // Stage 3: Single-side unique context match (when only neighboring prefix OR suffix changed).
-    if prefix.chars().count() >= 8 {
+    let before = if prefix.chars().count() >= 8 {
         let left = [prefix, &mark.quote].concat();
-        if let Some((start, end)) = try_unique_exact(text, &left, prefix.len(), mark.quote.len()) {
-            mark.start_utf16 = text[..start].encode_utf16().count() as u32;
-            mark.end_utf16 = text[..end].encode_utf16().count() as u32;
-            return;
-        }
-    }
-    if suffix.chars().count() >= 8 {
+        try_unique_exact(text, &left, prefix.len(), mark.quote.len())
+    } else {
+        None
+    };
+    let after = if suffix.chars().count() >= 8 {
         let right = [mark.quote.as_str(), suffix].concat();
-        if let Some((start, end)) = try_unique_exact(text, &right, 0, mark.quote.len()) {
-            mark.start_utf16 = text[..start].encode_utf16().count() as u32;
-            mark.end_utf16 = text[..end].encode_utf16().count() as u32;
-            return;
-        }
+        try_unique_exact(text, &right, 0, mark.quote.len())
+    } else {
+        None
+    };
+    // Two individually unique anchors can point at different occurrences.
+    let matched = match (before, after) {
+        (Some(a), Some(b)) if a != b => None,
+        _ => before.or(after),
+    };
+    if let Some((start, end)) = matched {
+        mark.start_utf16 = text[..start].encode_utf16().count() as u32;
+        mark.end_utf16 = text[..end].encode_utf16().count() as u32;
+    } else {
+        mark.status = Some(CHANGED_PASSAGE.into());
     }
-
-    mark.status = Some(CHANGED_PASSAGE.into());
 }
 
 #[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]

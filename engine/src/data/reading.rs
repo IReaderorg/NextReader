@@ -51,7 +51,9 @@ fn snapshot(
     let highlight_ranges = rules
         .iter()
         .any(|rule| rule.enabled && rule.kind != RuleKind::Glossary)
-        .then(|| super::annotations::highlight_ranges(conn, id, index).unwrap_or_default());
+        .then(|| {
+            super::annotations::highlight_ranges(conn, id, index, &raw.text).unwrap_or_default()
+        });
     Ok(Snapshot {
         raw,
         rules,

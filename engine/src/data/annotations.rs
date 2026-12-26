@@ -11,6 +11,7 @@ use crate::domain::annotations::{
 use crate::domain::collection_page::{AnnotationEntry, INVALID, validate_page};
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
+use std::borrow::Cow;
 
 mod flags;
 mod notebook;
@@ -75,22 +76,29 @@ fn with_anchor(row: &Row<'_>, mut item: ReaderAnnotation) -> rusqlite::Result<St
     })
 }
 
-struct OriginalText {
-    body: String,
+struct OriginalText<'a> {
+    body: Cow<'a, str>,
     digest: [u8; 32],
 }
 
-fn chapter(conn: &Connection, book_id: u32, index: u32) -> Result<Option<OriginalText>, String> {
+impl<'a> OriginalText<'a> {
+    fn new(body: Cow<'a, str>) -> Self {
+        Self {
+            digest: Sha256::digest(body.as_bytes()).into(),
+            body,
+        }
+    }
+}
+
+fn chapter(
+    conn: &Connection,
+    book_id: u32,
+    index: u32,
+) -> Result<Option<OriginalText<'static>>, String> {
     conn.query_row(
         "SELECT body FROM chapters WHERE book_id=? AND ordinal=? AND available=1",
         params![book_id, index],
-        |row| {
-            let body: String = row.get(0)?;
-            Ok(OriginalText {
-                digest: Sha256::digest(body.as_bytes()).into(),
-                body,
-            })
-        },
+        |row| Ok(OriginalText::new(Cow::Owned(row.get(0)?))),
     )
     .optional()
     .map_err(db_error)
@@ -99,7 +107,7 @@ fn chapter(conn: &Connection, book_id: u32, index: u32) -> Result<Option<Origina
 impl StoredAnnotation {
     fn resolve(
         mut self,
-        text: Option<&OriginalText>,
+        text: Option<&OriginalText<'_>>,
         cursor: &mut AnchorCursor,
     ) -> ReaderAnnotation {
         match text {
@@ -253,20 +261,37 @@ pub(super) fn highlight_ranges(
     conn: &Connection,
     book_id: u32,
     index: u32,
-) -> rusqlite::Result<Vec<(u32, u32)>> {
-    let mut statement = conn.prepare_cached(
-        "SELECT start_utf16,end_utf16 FROM annotations
-         WHERE book_id=?1 AND ordinal=?2 ORDER BY start_utf16,id LIMIT ?3",
+    body: &str,
+) -> Result<Vec<(u32, u32)>, String> {
+    let mut text = None;
+    let mut cursor = AnchorCursor::default();
+    let page = matching_page(
+        conn,
+        book_id,
+        Some(index),
+        None,
+        0,
+        MAX_ANNOTATIONS,
+        |row| {
+            let Ok(item) = annotation_row(row) else {
+                return Ok(None);
+            };
+            if !paintable(row, &item) {
+                return Ok(None);
+            }
+            // Resolve against the very same body that the rules will transform.
+            // Only hash it once, and only if the chapter actually has marks.
+            let original = text.get_or_insert_with(|| OriginalText::new(Cow::Borrowed(body)));
+            let mark = with_anchor(row, item).map_err(db_error)?;
+            let resolved = mark.resolve(Some(original), &mut cursor);
+            Ok(resolved
+                .status
+                .is_none()
+                .then_some((resolved.start_utf16, resolved.end_utf16)))
+        },
     )?;
-    let mut rows = statement.query(params![book_id, index, MAX_ANNOTATIONS])?;
-    let mut ranges = Vec::new();
-    while let Some(row) = rows.next()? {
-        if let (Ok(start), Ok(end)) = (row.get::<_, u32>(0), row.get::<_, u32>(1))
-            && start < end
-        {
-            ranges.push((start, end));
-        }
-    }
+    let mut ranges: Vec<_> = page.into_iter().flatten().collect();
+    // Relocation can change the relative order of historical selections.
     ranges.sort_unstable();
     Ok(ranges)
 }

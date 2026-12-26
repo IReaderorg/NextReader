@@ -590,6 +590,87 @@ fn result_previews_bound_large_headings_and_keep_joined_characters_intact() {
 }
 
 #[test]
+fn contradictory_context_does_not_move_a_note_to_either_repeat() {
+    let (_tmp, db) = fixture();
+    let (id, url, _) = linked(&db);
+    let mut repo = open(&db).expect("open");
+    let save =
+        |body: &str| api::store_download(db.clone(), id, url.clone(), body.into()).expect("save");
+    save("Left context lamp right context");
+    let mark = create_annotation(&mut repo, draft(id, "lamp", 13)).expect("highlight");
+    save("Left context lamp went dark. A second lamp right context");
+    let row = list_annotations(&mut repo, id, Some(0), 0, 10)
+        .expect("notebook")
+        .remove(0);
+    assert!(row.status.is_some());
+    assert_eq!(
+        (row.id, row.note, row.quote),
+        (mark.id, mark.note, mark.quote)
+    );
+    let paint = api::chapter_highlights(db, id, 0, 0, 10).expect("highlights");
+    assert_eq!(paint.len(), 1);
+    assert!(paint[0].quote.is_none());
+}
+
+#[test]
+fn prepared_highlights_project_the_relocated_range_in_the_current_chapter() {
+    use nextreader_engine::{
+        data::reading_rules,
+        domain::reading_rules::{PreparedHighlight, RuleKind, TermType, TextRule},
+    };
+
+    let (_tmp, db) = fixture();
+    let (id, url, _) = linked(&db);
+    let save =
+        |body: &str| api::store_download(db.clone(), id, url.clone(), body.into()).expect("save");
+    save("A tide.");
+    let mut repo = open(&db).expect("open");
+    create_annotation(&mut repo, draft(id, "tide", 2)).expect("highlight");
+    save("🌊 A tide.");
+    reading_rules::put(
+        &db,
+        TextRule {
+            id: String::new(),
+            book_id: Some(id),
+            kind: RuleKind::Replacement,
+            source: "🌊".into(),
+            target: "Ocean".into(),
+            enabled: true,
+            match_case: true,
+            is_regex: false,
+            term_type: TermType::Custom,
+            note: String::new(),
+        },
+        reading_rules::revision(&db).expect("rules revision"),
+    )
+    .expect("save rule");
+    let paint = api::chapter_highlights(db.clone(), id, 0, 0, 10).expect("highlights");
+    assert_eq!((paint[0].start_utf16, paint[0].end_utf16), (5, 9));
+    let prepared = api::read_prepared_chapter(db.clone(), id, 0).expect("open");
+    assert_eq!(prepared.display.as_deref(), Some("Ocean A tide."));
+    assert_eq!(
+        prepared.highlight_offsets,
+        Some(vec![PreparedHighlight {
+            start_utf16: 5,
+            end_utf16: 9,
+            prepared_start_utf16: 8,
+        }])
+    );
+    let staged = api::preload_reader_chapter(db.clone(), id, 0)
+        .expect("preload")
+        .expect("available");
+    assert_eq!(staged.reading.highlight_offsets, prepared.highlight_offsets);
+    save("🌊 A tide. A tide.");
+    assert!(
+        api::open_preloaded_chapter(db.clone(), id, 0, staged.identity)
+            .expect("revalidate")
+            .is_none()
+    );
+    let ambiguous = api::read_prepared_chapter(db.clone(), id, 0).expect("reopen");
+    assert!(ambiguous.highlight_offsets.is_none());
+}
+
+#[test]
 fn cross_device_annotation_anchors_survive_crlf_reflow_and_neighbor_edits() {
     let (_tmp, db) = fixture();
     let (id, url, _) = linked(&db);
@@ -618,6 +699,13 @@ fn cross_device_annotation_anchors_survive_crlf_reflow_and_neighbor_edits() {
         String::from_utf16(&utf16[reflowed.start_utf16 as usize..reflowed.end_utf16 as usize])
             .expect("utf16");
     assert_eq!(sliced, "the quiet  lantern   glowed");
+    assert_eq!(reflowed.quote, sliced);
+    let paint = api::chapter_highlights(db.clone(), id, 0, 0, 10).expect("highlights");
+    assert_eq!(paint[0].quote.as_deref(), Some(sliced.as_str()));
+    assert_eq!(paint[0].start_utf16, reflowed.start_utf16);
+    assert_eq!(paint[0].end_utf16, reflowed.end_utf16);
+    api::evict_download(db.clone(), id, url.clone()).expect("evict");
+    assert_eq!(read(&mut repo).quote, quote);
 
     // Neighboring paragraph after the highlight is edited; prefix anchor still uniquely relocates.
     save("Intro banner.\nBefore sunrise,\nthe quiet lantern glowed — completely revised ending.");
