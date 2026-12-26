@@ -279,7 +279,7 @@ _GROUPS = {
     "migration": ("linked_", "link_source", "migration_", "preview_migration", "apply_migration", "undo_migration",
                   "refresh_", "save_linked_"),
     "notebook": ("quote_", "review_", "chapter_review", "annotation_", "create_annotation", "list_annotation",
-                 "edit_annotation", "delete_annotation"),
+                 "edit_annotation", "delete_annotation", "chapter_highlights"),
     "library": ("list_books", "library_", "import_", "export_", "release_idle_", "save_book", "remove_book",
                 "shelf_", "mark_", "restore_shelf_", "change_shelf_", "unfile_", "categories", "category_",
                 "create_category", "delete_category", "set_", "apply_category", "preview_category",

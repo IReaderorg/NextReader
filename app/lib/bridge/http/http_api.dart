@@ -2213,6 +2213,41 @@ Future<List<ReaderAnnotation>> findAnnotations({
   }
 }
 
+Future<List<ReaderHighlight>> chapterHighlights({
+  required String db,
+  required int bookId,
+  required int index,
+  required int offset,
+  required int limit,
+}) async {
+  try {
+    final result = await httpApiClient.call('chapter_highlights', {
+      'bookId': bookId,
+      'index': index,
+      'offset': offset,
+      'limit': limit,
+    });
+    return _many(result, ReaderHighlight.fromJson);
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'chapter_highlights'") rethrow;
+    final page = await listAnnotations(
+      db: db, bookId: bookId, index: index, offset: offset, limit: limit,
+    );
+    return [
+      for (final item in page)
+        ReaderHighlight(
+          id: item.id,
+          startUtf16: item.startUtf16,
+          endUtf16: item.endUtf16,
+          color: item.color,
+          updatedAt: item.updatedAt,
+          quote: item.status == null && item.bookId == bookId && item.index == index
+              ? item.quote : null,
+        ),
+    ];
+  }
+}
+
 Future<List<ReaderAnnotation>> listAnnotations({
   required String db,
   required int bookId,

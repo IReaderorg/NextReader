@@ -183,6 +183,47 @@ class ReaderAnnotation {
           status == other.status;
 }
 
+/// Read-only paint data. Missing quotes keep unresolved rows in the page
+/// without making the underlying note or an invalid location paintable.
+class ReaderHighlight {
+  final int id;
+  final int startUtf16;
+  final int endUtf16;
+  final int color;
+  final double updatedAt;
+  final String? quote;
+
+  const ReaderHighlight({
+    required this.id,
+    required this.startUtf16,
+    required this.endUtf16,
+    required this.color,
+    required this.updatedAt,
+    this.quote,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      startUtf16.hashCode ^
+      endUtf16.hashCode ^
+      color.hashCode ^
+      updatedAt.hashCode ^
+      quote.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReaderHighlight &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          startUtf16 == other.startUtf16 &&
+          endUtf16 == other.endUtf16 &&
+          color == other.color &&
+          updatedAt == other.updatedAt &&
+          quote == other.quote;
+}
+
 class SearchHit {
   final int index;
   final String title;

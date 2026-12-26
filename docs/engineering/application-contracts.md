@@ -33,6 +33,11 @@ and a declared length. Missing covers and errors stay in JSON. The client
 never retries with a second encoding. Direct delivery avoids the base64 copy.
 The browser still holds the bounded file in memory for the save dialog.
 
+The reading surface uses `chapter_highlights` to fetch up to 250 display anchors
+without note bodies. The editor still requests full records. On an exact missing
+method response an older server can serve `list_annotations` for the same page.
+The CLI retains its privacy-preserving annotation listing.
+
 The notebook uses `find_annotations` for filtered pages and `chapter_page`
 for book-specific bookmarks. The terminal uses `annotation_search_page`
 to omit private content by default. Older servers can still list unfiltered

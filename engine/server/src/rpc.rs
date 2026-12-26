@@ -937,6 +937,16 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 u32_of(params, "revision")?,
             )?)
         }
+        "chapter_highlights" => {
+            let _guard = lock(&state.db_lock);
+            encode(api::chapter_highlights(
+                db(),
+                u32_of(params, "bookId")?,
+                u32_of(params, "index")?,
+                u32_of(params, "offset")?,
+                u32_of(params, "limit")?,
+            )?)
+        }
         "list_annotations" => {
             let _guard = lock(&state.db_lock);
             encode(api::list_annotations(

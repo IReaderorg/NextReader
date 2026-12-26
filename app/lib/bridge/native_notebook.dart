@@ -1,6 +1,6 @@
 part of 'native_library.dart';
 
-mixin _NativeNotebook implements Notebook, NotebookIndex, NotebookExporter {
+mixin _NativeNotebook implements Notebook, NotebookIndex, NotebookExporter, ChapterHighlightReader {
   Future<String> get _db;
   DocumentSaver get _saver;
 
@@ -98,6 +98,26 @@ mixin _NativeNotebook implements Notebook, NotebookIndex, NotebookExporter {
     id: prior.id,
     revision: prior.revision,
   );
+
+  @override
+  Future<List<HighlightAnchor>> chapterHighlights(
+    int bookId,
+    int index, {
+    required int offset,
+    required int limit,
+  }) async => [
+    for (final item in await api.chapterHighlights(
+      db: await _db, bookId: bookId, index: index, offset: offset, limit: limit,
+    ))
+      (
+        id: item.id,
+        start: item.startUtf16,
+        end: item.endUtf16,
+        color: item.color,
+        updatedAt: item.updatedAt,
+        quote: item.quote,
+      ),
+  ];
 
   @override
   Future<List<Note>> notes(

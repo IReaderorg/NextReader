@@ -668,7 +668,7 @@ pub fn evict_download(db: String, id: u32, url: String) -> Result<(), String> {
 
 use crate::domain::annotations::{
     self, AnnotationDraft, ChapterCatalog, ChapterCatalogWindow, ChapterFlagChange, ReaderAnnotation,
-    SearchPage,
+    ReaderHighlight, SearchPage,
 };
 
 pub fn create_annotation(db: String, draft: AnnotationDraft) -> Result<ReaderAnnotation, String> {
@@ -708,6 +708,17 @@ pub fn export_notebook(
     crate::data::annotations::export_notebook(
         &db, book_id, &query, index, color, notes_only, bookmarks, markdown,
     )
+}
+
+/// Display-only marks. Only the notebook editor needs private note bodies.
+pub fn chapter_highlights(
+    db: String,
+    book_id: u32,
+    index: u32,
+    offset: u32,
+    limit: u32,
+) -> Result<Vec<ReaderHighlight>, String> {
+    crate::data::annotations::chapter_highlights(&db, book_id, index, offset, limit)
 }
 
 pub fn list_annotations(

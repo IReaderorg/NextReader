@@ -64,6 +64,19 @@ pub struct ReaderAnnotation {
     pub status: Option<String>,
 }
 
+/// Read-only paint data. Missing quotes keep unresolved rows in the page
+/// without making the underlying note or an invalid location paintable.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReaderHighlight {
+    pub id: u32,
+    pub start_utf16: u32,
+    pub end_utf16: u32,
+    pub color: u32,
+    pub updated_at: f64,
+    pub quote: Option<String>,
+}
+
 pub type ChapterVisitor<'a> = dyn FnMut(u32, &str, &str) -> Result<bool, String> + 'a;
 
 /// Compile the literal once per request. A blank query can still restrict
@@ -345,7 +358,7 @@ pub fn list_annotations(
     repo.list(book_id, index, offset, limit)
 }
 
-fn validate_annotation_page(limit: u32) -> Result<(), String> {
+pub(crate) fn validate_annotation_page(limit: u32) -> Result<(), String> {
     if !(1..=MAX_PAGE).contains(&limit) {
         return Err("Request between 1 and 250 annotations.".into());
     }

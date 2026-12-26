@@ -267,31 +267,39 @@ class _NotebookBodyState extends State<NotebookBody> {
       final marks = ChapterHighlights();
       var offset = 0;
       while (offset < 1000) {
-        final page = await widget.notebook.notes(
-          widget.bookId,
-          index: widget.index,
-          offset: offset,
-          limit: 250,
-        );
-        if (!current()) return;
-        // Validate quotes in short slices. Don't retain a chapter's worth
-        // of full note bodies while scrolling or narrating.
-        final budget = Stopwatch()..start();
-        for (var start = 0; start < page.length; start += 32) {
-          marks.add(validHighlights(
-            widget.text,
-            page.skip(start).take(32),
-            bookId: widget.bookId,
-            index: widget.index,
+        final notebook = widget.notebook;
+        final int count;
+        final void Function(int) add;
+        if (notebook is ChapterHighlightReader) {
+          final page = await (notebook as ChapterHighlightReader).chapterHighlights(
+            widget.bookId, widget.index, offset: offset, limit: 250,
+          );
+          count = page.length;
+          add = (start) => marks.addAnchors(widget.text, page.skip(start).take(32));
+        } else {
+          final page = await notebook.notes(
+            widget.bookId, index: widget.index, offset: offset, limit: 250,
+          );
+          count = page.length;
+          add = (start) => marks.add(validHighlights(
+            widget.text, page.skip(start).take(32),
+            bookId: widget.bookId, index: widget.index,
           ));
+        }
+        if (!current()) return;
+        if (count > 250) throw StateError('notebook.limit');
+        // Validate each quote against the displayed edition in short slices.
+        final budget = Stopwatch()..start();
+        for (var start = 0; start < count; start += 32) {
+          add(start);
           if (budget.elapsedMilliseconds >= 4) {
             await WidgetsBinding.instance.endOfFrame;
             if (!current()) return;
             budget.reset();
           }
         }
-        offset += page.length;
-        if (page.length < 250) break;
+        offset += count;
+        if (count < 250) break;
       }
       if (!current()) return;
       if (!_failed && _marks.isEmpty && marks.isEmpty) return;

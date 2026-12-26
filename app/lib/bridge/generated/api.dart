@@ -781,6 +781,21 @@ Future<Uint8List> exportNotebook({
   markdown: markdown,
 );
 
+/// Display-only marks. Only the notebook editor needs private note bodies.
+Future<List<ReaderHighlight>> chapterHighlights({
+  required String db,
+  required int bookId,
+  required int index,
+  required int offset,
+  required int limit,
+}) => RustLib.instance.api.crateApiChapterHighlights(
+  db: db,
+  bookId: bookId,
+  index: index,
+  offset: offset,
+  limit: limit,
+);
+
 Future<List<ReaderAnnotation>> listAnnotations({
   required String db,
   required int bookId,

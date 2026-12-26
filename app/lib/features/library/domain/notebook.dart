@@ -12,6 +12,26 @@ typedef Note = ({
   double updatedAt,
   String? status,
 });
+/// A display anchor carries only the quoted text needed to confirm its location.
+/// Unresolvable rows keep their page slot with a null quote.
+typedef HighlightAnchor = ({
+  int id,
+  int start,
+  int end,
+  int color,
+  double updatedAt,
+  String? quote,
+});
+
+abstract interface class ChapterHighlightReader {
+  Future<List<HighlightAnchor>> chapterHighlights(
+    int bookId,
+    int index, {
+    required int offset,
+    required int limit,
+  });
+}
+
 typedef SearchCursor = ({int chapter, int offset});
 typedef TextHit = ({
   int index,

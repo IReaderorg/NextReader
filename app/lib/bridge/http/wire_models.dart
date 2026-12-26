@@ -1005,6 +1005,43 @@ class ReaderAnnotation {
   };
 }
 
+class ReaderHighlight {
+  final int id;
+  final int startUtf16;
+  final int endUtf16;
+  final int color;
+  final double updatedAt;
+  final String? quote;
+
+  const ReaderHighlight({
+    required this.id,
+    required this.startUtf16,
+    required this.endUtf16,
+    required this.color,
+    required this.updatedAt,
+    this.quote,
+  });
+
+  factory ReaderHighlight.fromJson(Map<String, dynamic> json) =>
+      ReaderHighlight(
+        id: (json['id'] as num).toInt(),
+        startUtf16: (json['startUtf16'] as num).toInt(),
+        endUtf16: (json['endUtf16'] as num).toInt(),
+        color: (json['color'] as num).toInt(),
+        updatedAt: (json['updatedAt'] as num).toDouble(),
+        quote: json['quote'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'startUtf16': startUtf16,
+    'endUtf16': endUtf16,
+    'color': color,
+    'updatedAt': updatedAt,
+    'quote': quote,
+  };
+}
+
 class SearchHit {
   final int index;
   final String title;

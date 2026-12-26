@@ -143,6 +143,25 @@ class ChapterHighlights {
     _base = null;
   }
 
+  void addAnchors(String text, Iterable<HighlightAnchor> anchors) {
+    for (final row in anchors) {
+      final quote = row.quote;
+      if (quote == null || quote.isEmpty || row.color < 0 ||
+          row.color >= HighlightColor.values.length || !row.updatedAt.isFinite ||
+          row.end - row.start != quote.length ||
+          !validRange(text, row.start, row.end) ||
+          !text.startsWith(quote, row.start)) continue;
+      _marks.add((
+        id: row.id,
+        start: row.start,
+        end: row.end,
+        color: row.color,
+        updatedAt: row.updatedAt,
+      ));
+    }
+    _base = null;
+  }
+
   /// The latest edit wins an overlap. Compute that order once for a given
   /// palette. Narration only changes the spans touching its current range.
   List<TextSpan> spans(

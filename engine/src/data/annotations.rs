@@ -5,7 +5,8 @@ use super::{
 };
 use crate::domain::annotations::{
     AnchorCursor, AnnotationDraft, AnnotationFilter, AnnotationRepository, CHANGED_PASSAGE,
-    ChapterVisitor, MAX_ANNOTATIONS, ReaderAnnotation, relocate,
+    CONTEXT_CHARS, ChapterVisitor, MAX_ANNOTATIONS, ReaderAnnotation, ReaderHighlight,
+    relocate, validate_annotation_page, validate_note, validate_quote,
 };
 use crate::domain::collection_page::{AnnotationEntry, INVALID, validate_page};
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
@@ -26,9 +27,14 @@ pub fn open(db: &str) -> Result<impl AnnotationRepository + use<>, String> {
 
 const CONFLICT: &str = "This annotation changed or was deleted. Refresh and try again.";
 const UNAVAILABLE: &str = "This chapter is unavailable offline.";
-const SELECT_MARKS: &str =
-    "SELECT id,book_id,ordinal,start_utf16,end_utf16,quote,note,color,revision,
-    updated_at,body_hash,prefix,suffix FROM annotations";
+
+fn select_marks(with_notes: bool) -> String {
+    let note = if with_notes { "note" } else { "''" };
+    format!(
+        "SELECT id,book_id,ordinal,start_utf16,end_utf16,quote,{note},color,revision,
+         updated_at,body_hash,prefix,suffix FROM annotations"
+    )
+}
 
 struct StoredAnnotation {
     item: ReaderAnnotation,
@@ -37,21 +43,31 @@ struct StoredAnnotation {
     suffix: String,
 }
 
+fn annotation_row(row: &Row<'_>) -> rusqlite::Result<ReaderAnnotation> {
+    Ok(ReaderAnnotation {
+        id: row.get(0)?,
+        book_id: row.get(1)?,
+        index: row.get(2)?,
+        start_utf16: row.get(3)?,
+        end_utf16: row.get(4)?,
+        quote: String::new(),
+        note: String::new(),
+        color: row.get(7)?,
+        revision: row.get(8)?,
+        updated_at: row.get(9)?,
+        status: None,
+    })
+}
+
 fn stored(row: &Row<'_>) -> rusqlite::Result<StoredAnnotation> {
+    with_anchor(row, annotation_row(row)?)
+}
+
+fn with_anchor(row: &Row<'_>, mut item: ReaderAnnotation) -> rusqlite::Result<StoredAnnotation> {
+    item.quote = row.get(5)?;
+    item.note = row.get(6)?;
     Ok(StoredAnnotation {
-        item: ReaderAnnotation {
-            id: row.get(0)?,
-            book_id: row.get(1)?,
-            index: row.get(2)?,
-            start_utf16: row.get(3)?,
-            end_utf16: row.get(4)?,
-            quote: row.get(5)?,
-            note: row.get(6)?,
-            color: row.get(7)?,
-            revision: row.get(8)?,
-            updated_at: row.get(9)?,
-            status: None,
-        },
+        item,
         hash: row.get(10)?,
         prefix: row.get(11)?,
         suffix: row.get(12)?,
@@ -105,7 +121,7 @@ impl StoredAnnotation {
 }
 
 fn by_id(conn: &Connection, id: u32) -> Result<StoredAnnotation, String> {
-    conn.query_row(&format!("{SELECT_MARKS} WHERE id=?"), [id], stored)
+    conn.query_row(&format!("{} WHERE id=?", select_marks(true)), [id], stored)
         .optional()
         .map_err(db_error)?
         .ok_or_else(|| CONFLICT.into())
@@ -133,15 +149,18 @@ fn matching_page<T>(
     conn: &Connection,
     book_id: u32,
     index: Option<u32>,
-    filter: &AnnotationFilter,
+    notebook: Option<&AnnotationFilter>,
     mut offset: u32,
     limit: u32,
     mut project: impl FnMut(&Row<'_>) -> Result<T, String>,
 ) -> Result<Vec<T>, String> {
     let scope = mark_scope(index);
+    let select = select_marks(notebook.is_some());
+    let unfiltered = AnnotationFilter::default();
+    let filter = notebook.unwrap_or(&unfiltered);
     let mut statement = conn
         .prepare(&format!(
-            "{SELECT_MARKS} {scope} ORDER BY ordinal,start_utf16,id LIMIT ?5 OFFSET ?6"
+            "{select} {scope} ORDER BY ordinal,start_utf16,id LIMIT ?5 OFFSET ?6"
         ))
         .map_err(db_error)?;
     let (take, skip) = if filter.needs_text() {
@@ -171,6 +190,82 @@ fn matching_page<T>(
     Ok(page)
 }
 
+/// Reject malformed anchors before copying or relocating them. Keep their row
+/// in the page so an unsafe passage cannot shift subsequent offsets.
+fn paintable(row: &Row<'_>, item: &ReaderAnnotation) -> bool {
+    item.updated_at.is_finite()
+        && validate_note("", item.color).is_ok()
+        && field(row, 5).is_ok_and(|quote| {
+            validate_quote(item.start_utf16, item.end_utf16, quote).is_ok()
+        })
+        && row
+            .get_ref(10)
+            .is_ok_and(|hash| hash.as_blob().is_ok_and(|bytes| bytes.len() == 32))
+        && [11, 12].into_iter().all(|column| {
+            field(row, column).is_ok_and(|s| {
+                s.len() <= 4 * CONTEXT_CHARS
+                    && s.chars().nth(CONTEXT_CHARS).is_none()
+                    && !s.contains('\0')
+            })
+        })
+}
+
+fn resolved_page(
+    conn: &Connection,
+    book_id: u32,
+    index: Option<u32>,
+    notebook: Option<&AnnotationFilter>,
+    offset: u32,
+    limit: u32,
+) -> Result<Vec<ReaderAnnotation>, String> {
+    let mut current = None;
+    let mut text = None;
+    let mut cursor = AnchorCursor::default();
+    matching_page(conn, book_id, index, notebook, offset, limit, |row| {
+        let item = annotation_row(row).map_err(db_error)?;
+        if notebook.is_none() && !paintable(row, &item) {
+            return Ok(item);
+        }
+        let mark = with_anchor(row, item).map_err(db_error)?;
+        if current != Some(mark.item.index) {
+            current = Some(mark.item.index);
+            cursor = AnchorCursor::default();
+            text = chapter(conn, book_id, mark.item.index)?;
+        }
+        Ok(mark.resolve(text.as_ref(), &mut cursor))
+    })
+}
+
+/// Read only paint geometry and the bounded literal the reader must match.
+/// A missing notebook filter selects an empty SQL literal for the note column.
+pub fn chapter_highlights(
+    db: &str,
+    book_id: u32,
+    index: u32,
+    offset: u32,
+    limit: u32,
+) -> Result<Vec<ReaderHighlight>, String> {
+    validate_annotation_page(limit)?;
+    collection_page::read(db, |conn| {
+        let marks = resolved_page(conn, book_id, Some(index), None, offset, limit)?;
+        Ok(marks
+            .into_iter()
+            .map(|mark| {
+                let resolved = mark.status.is_none()
+                    && validate_quote(mark.start_utf16, mark.end_utf16, &mark.quote).is_ok();
+                ReaderHighlight {
+                    id: mark.id,
+                    start_utf16: mark.start_utf16,
+                    end_utf16: mark.end_utf16,
+                    color: mark.color,
+                    updated_at: if mark.updated_at.is_finite() { mark.updated_at } else { 0.0 },
+                    quote: resolved.then_some(mark.quote),
+                }
+            })
+            .collect())
+    })
+}
+
 /// Same read-only projection as the collection listing. Never resolve a
 /// chapter or copy a private string into the result without explicit opt-in.
 #[allow(clippy::too_many_arguments)]
@@ -195,7 +290,7 @@ pub fn annotation_search_page(
         if index.is_some_and(|ordinal| ordinal >= count) {
             return Err(collection_page::MISSING.into());
         }
-        matching_page(conn, book_id, index, &filter, offset, limit, |row| {
+        matching_page(conn, book_id, index, Some(&filter), offset, limit, |row| {
             let note = field(row, 6)?;
             Ok(AnnotationEntry {
                 id: row.get(0).map_err(collection_page::storage)?,
@@ -283,7 +378,7 @@ impl AnnotationRepository for SqliteLibrary {
                 return Err("A chapter can hold up to 1,000 annotations.".into());
             }
         }
-        let saved=tx.query_row(&format!("{SELECT_MARKS} WHERE book_id=? AND ordinal=? AND body_hash=? AND start_utf16=? AND end_utf16=?"),
+        let saved=tx.query_row(&format!("{} WHERE book_id=? AND ordinal=? AND body_hash=? AND start_utf16=? AND end_utf16=?", select_marks(true)),
             params![draft.book_id,draft.index,&text.digest[..],draft.start_utf16,draft.end_utf16],stored).map_err(db_error)?;
         if saved.item.color != draft.color || saved.item.note != draft.note {
             return Err("Edit the existing highlight on this passage.".into());
@@ -343,18 +438,6 @@ impl AnnotationRepository for SqliteLibrary {
         offset: u32,
         limit: u32,
     ) -> Result<Vec<ReaderAnnotation>, String> {
-        let conn = self.connection();
-        let mut current = None;
-        let mut text = None;
-        let mut cursor = AnchorCursor::default();
-        matching_page(conn, book_id, index, filter, offset, limit, |row| {
-            let mark = stored(row).map_err(db_error)?;
-            if current != Some(mark.item.index) {
-                current = Some(mark.item.index);
-                cursor = AnchorCursor::default();
-                text = chapter(conn, book_id, mark.item.index)?;
-            }
-            Ok(mark.resolve(text.as_ref(), &mut cursor))
-        })
+        resolved_page(self.connection(), book_id, index, Some(filter), offset, limit)
     }
 }

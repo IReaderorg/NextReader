@@ -1144,6 +1144,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ReaderFontFamily> dco_decode_list_reader_font_family(dynamic raw);
 
   @protected
+  List<ReaderHighlight> dco_decode_list_reader_highlight(dynamic raw);
+
+  @protected
   List<ReadingBadge> dco_decode_list_reading_badge(dynamic raw);
 
   @protected
@@ -1821,6 +1824,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReaderFontQuery dco_decode_reader_font_query(dynamic raw);
+
+  @protected
+  ReaderHighlight dco_decode_reader_highlight(dynamic raw);
 
   @protected
   ReaderPosition dco_decode_reader_position(dynamic raw);
@@ -3701,6 +3707,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<ReaderHighlight> sse_decode_list_reader_highlight(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<ReadingBadge> sse_decode_list_reading_badge(
     SseDeserializer deserializer,
   );
@@ -4584,6 +4595,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReaderFontQuery sse_decode_reader_font_query(SseDeserializer deserializer);
+
+  @protected
+  ReaderHighlight sse_decode_reader_highlight(SseDeserializer deserializer);
 
   @protected
   ReaderPosition sse_decode_reader_position(SseDeserializer deserializer);
@@ -6956,6 +6970,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_reader_highlight(
+    List<ReaderHighlight> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_reading_badge(
     List<ReadingBadge> self,
     SseSerializer serializer,
@@ -8110,6 +8130,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_reader_font_query(
     ReaderFontQuery self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_reader_highlight(
+    ReaderHighlight self,
     SseSerializer serializer,
   );
 
