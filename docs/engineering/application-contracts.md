@@ -202,15 +202,24 @@ matching account, destination, settings, review and selected rule IDs.
 The legacy whole-glossary call remains separate. These operations are
 app-only. An unsupported or stale selection never becomes a full upload.
 
-Large, unlinked local books can open one indexed heading directly. The
-drawer, speech, bookmark changes, preloading and infinite reading still need
-the full list. Book Details and full reads use `open_chapter_catalog`. It includes up
+Large local books and downloaded linked chapters can open one indexed heading
+directly. A count mismatch on a linked book returns to the ordinary catalog.
+Single bookmarks and offline preloading work from one row. Automatic turns
+stay offline. Speech and infinite reading still require all chapter headings.
+
+The drawer can request `chapter_catalog_matches` with its opening read and
+bookmark revisions. The result contains original ordinals and matching
+headings, up to 512 rows and 256 KiB of titles. A broad result or an older
+server uses the full catalog. A stale revision requires a new review. The
+terminal already supports paged chapter queries without a drawer.
+
+Book Details and full reads use `open_chapter_catalog`. It includes up
 to 512 headings, read and bookmark revisions, and a stamp for each remaining
 `chapter_catalog_page`. For larger books the app sends up to four stamps
 per `chapter_catalog_batch`. The engine accepts one to eight consecutive
 pages in a single snapshot and ends a batch at the next page boundary
 after 256 KiB of titles. A server missing this method still receives the
-same stamps one at a time. Only a complete list reaches the screen.
+same stamps one at a time. Full-list consumers wait for every requested page.
 A mismatch discards the read. The app can read up to 100,000 imported
 chapters, with 8 KiB per title and a 16 MiB total title budget. Source limits
 remain unchanged. Older hosts use `chapter_catalog` or the original contents

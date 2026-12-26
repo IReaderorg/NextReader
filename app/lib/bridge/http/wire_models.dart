@@ -948,6 +948,65 @@ class ChapterFlagChange {
   };
 }
 
+class ChapterMatch {
+  final int index;
+  final ChapterInfo row;
+
+  const ChapterMatch({required this.index, required this.row});
+
+  factory ChapterMatch.fromJson(Map<String, dynamic> json) => ChapterMatch(
+    index: (json['index'] as num).toInt(),
+    row: ChapterInfo.fromJson(json['row'] as Map<String, dynamic>),
+  );
+
+  Map<String, dynamic> toJson() => {'index': index, 'row': row.toJson()};
+}
+
+class ChapterMatchQuery {
+  final int bookId;
+  final String readRevision;
+  final String bookmarkRevision;
+  final String term;
+  final int? ordinal;
+  final bool unreadOnly;
+  final bool bookmarkedOnly;
+  final bool offlineOnly;
+
+  const ChapterMatchQuery({
+    required this.bookId,
+    required this.readRevision,
+    required this.bookmarkRevision,
+    required this.term,
+    this.ordinal,
+    required this.unreadOnly,
+    required this.bookmarkedOnly,
+    required this.offlineOnly,
+  });
+
+  factory ChapterMatchQuery.fromJson(Map<String, dynamic> json) =>
+      ChapterMatchQuery(
+        bookId: (json['bookId'] as num).toInt(),
+        readRevision: json['readRevision'] as String,
+        bookmarkRevision: json['bookmarkRevision'] as String,
+        term: json['term'] as String,
+        ordinal: (json['ordinal'] as num?)?.toInt(),
+        unreadOnly: json['unreadOnly'] as bool,
+        bookmarkedOnly: json['bookmarkedOnly'] as bool,
+        offlineOnly: json['offlineOnly'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'bookId': bookId,
+    'readRevision': readRevision,
+    'bookmarkRevision': bookmarkRevision,
+    'term': term,
+    'ordinal': ordinal,
+    'unreadOnly': unreadOnly,
+    'bookmarkedOnly': bookmarkedOnly,
+    'offlineOnly': offlineOnly,
+  };
+}
+
 class ReaderAnnotation {
   final int id;
   final int bookId;

@@ -7,6 +7,9 @@ class _DrawerPages {
 
   final ChapterHeadingWindow window;
   final _ChapterDrawerState owner;
+  // A sparse result may span hundreds of pages. Keep the one reviewed
+  // result apart from the three viewport pages so scrolling never evicts it.
+  Map<int, ChapterInfo>? hits;
   final _pages = <int, List<ChapterInfo>?>{};
   final _waiting = <BuildContext, int>{};
   bool _scheduled = false;
@@ -19,9 +22,12 @@ class _DrawerPages {
   int _start(int index) => index - index % ChapterHeadingWindow.pageSize;
 
   ChapterInfo? at(int index) {
+    if (index < 0 || index >= window.total) return null;
+    final hit = hits?[index];
+    if (hit != null) return hit;
     final start = _start(index);
     final rows = start == 0 ? window.first.rows : _pages[start];
-    return rows?[index - start];
+    return rows != null && index - start < rows.length ? rows[index - start] : null;
   }
 
   bool failed(int index) => _pages.containsKey(_start(index)) && at(index) == null;
@@ -43,7 +49,7 @@ class _DrawerPages {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scheduled = false;
       _waiting.removeWhere((context, _) => !context.mounted);
-      if (_busy || !_active) return;
+      if (_busy || !_active || hits != null) return;
       // Slivers lay out cached children beyond both edges. A cached row
       // may scroll into view without another build, so also run on scroll.
       for (final entry in _waiting.entries) {
@@ -62,20 +68,32 @@ class _DrawerPages {
     });
   }
 
+  Future<void> loadPage(int index, bool Function() current) async {
+    final start = _start(index);
+    final rows = await window.page(start, current: current);
+    if (!current()) return;
+    if (rows.length != math.min(ChapterHeadingWindow.pageSize, window.total - start)) {
+      throw ChapterFlagsIssue.stale;
+    }
+    _remember(start, rows);
+  }
+
+  void _remember(int start, List<ChapterInfo>? rows) {
+    if (_pages.length == 3 && !_pages.containsKey(start)) _pages.remove(_pages.keys.first);
+    _pages[start] = rows;
+  }
+
   Future<void> _read(int start) async {
     _busy = true;
     final view = owner._target;
-    bool current() => _active && view == owner._target;
-    List<ChapterInfo>? rows;
+    final request = owner._request;
+    bool current() => _active && view == owner._target && request == owner._request;
     var changed = false;
     try {
-      rows = await window.page(start, current: current);
-      if (rows.length != math.min(ChapterHeadingWindow.pageSize, window.total - start)) {
-        throw ChapterFlagsIssue.stale;
-      }
+      await loadPage(start, current);
     } catch (issue) {
-      rows = null;
       changed = issue == ChapterFlagsIssue.stale;
+      if (!changed && current()) _remember(start, null);
     } finally {
       _busy = false;
     }
@@ -86,12 +104,7 @@ class _DrawerPages {
       }
       return;
     }
-    if (changed) {
-      stale = true;
-    } else {
-      if (_pages.length == 3) _pages.remove(_pages.keys.first);
-      _pages[start] = rows;
-    }
+    if (changed) stale = true;
     owner._pageChanged();
   }
 }

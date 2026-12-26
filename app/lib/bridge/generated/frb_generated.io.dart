@@ -177,6 +177,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterInfo dco_decode_box_autoadd_chapter_info(dynamic raw);
 
   @protected
+  ChapterMatchQuery dco_decode_box_autoadd_chapter_match_query(dynamic raw);
+
+  @protected
   ChapterPreload dco_decode_box_autoadd_chapter_preload(dynamic raw);
 
   @protected
@@ -597,6 +600,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterInfo dco_decode_chapter_info(dynamic raw);
 
   @protected
+  ChapterMatch dco_decode_chapter_match(dynamic raw);
+
+  @protected
+  ChapterMatchQuery dco_decode_chapter_match_query(dynamic raw);
+
+  @protected
   ChapterOrder dco_decode_chapter_order(dynamic raw);
 
   @protected
@@ -969,6 +978,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ChapterInfo> dco_decode_list_chapter_info(dynamic raw);
+
+  @protected
+  List<ChapterMatch> dco_decode_list_chapter_match(dynamic raw);
 
   @protected
   List<CharacterArtItem> dco_decode_list_character_art_item(dynamic raw);
@@ -1663,6 +1675,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String>? dco_decode_opt_list_String(dynamic raw);
+
+  @protected
+  List<ChapterMatch>? dco_decode_opt_list_chapter_match(dynamic raw);
 
   @protected
   List<DonorBadgeInfo>? dco_decode_opt_list_donor_badge_info(dynamic raw);
@@ -2420,6 +2435,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterInfo sse_decode_box_autoadd_chapter_info(SseDeserializer deserializer);
 
   @protected
+  ChapterMatchQuery sse_decode_box_autoadd_chapter_match_query(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ChapterPreload sse_decode_box_autoadd_chapter_preload(
     SseDeserializer deserializer,
   );
@@ -3022,6 +3042,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterInfo sse_decode_chapter_info(SseDeserializer deserializer);
 
   @protected
+  ChapterMatch sse_decode_chapter_match(SseDeserializer deserializer);
+
+  @protected
+  ChapterMatchQuery sse_decode_chapter_match_query(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ChapterOrder sse_decode_chapter_order(SseDeserializer deserializer);
 
   @protected
@@ -3484,6 +3512,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ChapterInfo> sse_decode_list_chapter_info(SseDeserializer deserializer);
+
+  @protected
+  List<ChapterMatch> sse_decode_list_chapter_match(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<CharacterArtItem> sse_decode_list_character_art_item(
@@ -4446,6 +4479,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String>? sse_decode_opt_list_String(SseDeserializer deserializer);
 
   @protected
+  List<ChapterMatch>? sse_decode_opt_list_chapter_match(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<DonorBadgeInfo>? sse_decode_opt_list_donor_badge_info(
     SseDeserializer deserializer,
   );
@@ -5356,6 +5394,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_chapter_match_query(
+    ChapterMatchQuery self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_chapter_preload(
     ChapterPreload self,
     SseSerializer serializer,
@@ -6106,6 +6150,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_chapter_info(ChapterInfo self, SseSerializer serializer);
 
   @protected
+  void sse_encode_chapter_match(ChapterMatch self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_chapter_match_query(
+    ChapterMatchQuery self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_chapter_order(ChapterOrder self, SseSerializer serializer);
 
   @protected
@@ -6711,6 +6764,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_chapter_info(
     List<ChapterInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_chapter_match(
+    List<ChapterMatch> self,
     SseSerializer serializer,
   );
 
@@ -7931,6 +7990,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_list_String(List<String>? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_list_chapter_match(
+    List<ChapterMatch>? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_list_donor_badge_info(

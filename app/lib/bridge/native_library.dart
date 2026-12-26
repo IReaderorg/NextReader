@@ -838,6 +838,36 @@ class NativeLibrary
         readRevision: plan.readRevision,
         bookmarkRevision: plan.bookmarkRevision,
       ),
+      match: (search) => _catalogOperation<Map<int, ChapterInfo>?>(() async {
+        final hits = await api.chapterCatalogMatches(
+          db: db,
+          query: wire.ChapterMatchQuery(
+            bookId: bookId,
+            readRevision: plan.readRevision,
+            bookmarkRevision: plan.bookmarkRevision,
+            term: search.term,
+            ordinal: search.ordinal,
+            unreadOnly: search.unreadOnly,
+            bookmarkedOnly: search.bookmarkedOnly,
+            offlineOnly: search.offlineOnly,
+          ),
+        );
+        if (hits == null) return null;
+        if (hits.length > pageSize) throw ChapterFlagsIssue.unavailable;
+        final headings = <int, ChapterInfo>{};
+        var last = -1;
+        for (final hit in hits) {
+          if (hit.index <= last || hit.index >= total ||
+              search.unreadOnly && hit.row.wasRead ||
+              search.bookmarkedOnly && !hit.row.bookmarked ||
+              search.offlineOnly && !hit.row.available) {
+            throw ChapterFlagsIssue.stale;
+          }
+          headings[hit.index] = _heading(hit.row);
+          last = hit.index;
+        }
+        return headings;
+      }),
       read: (start, batch, active) => _catalogOperation(() async {
         _requireCurrent(active);
         final offset = start ~/ pageSize - 1;

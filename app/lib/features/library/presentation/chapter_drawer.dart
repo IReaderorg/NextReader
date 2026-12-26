@@ -10,7 +10,7 @@ import '../../../design/motion.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../shared/domain/numbers.dart' show positiveInteger;
-import '../../security/security_controller.dart' show SecurityScope;
+import '../../security/security_controller.dart' show SecurityController, SecurityScope;
 import '../domain/library.dart';
 import 'chapter_actions/chapter_view.dart';
 
@@ -82,6 +82,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
   bool _currentMark = false;
   int _request = 0;
   _DrawerPages? _pages;
+  bool _scanningWindow = false;
   bool _loadingAll = false;
   bool _loadFailed = false;
   bool _visible = false;
@@ -89,12 +90,16 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
   int get _total => widget.window?.total ?? widget.chapters.length;
 
   bool get _open => mounted && _visible && !_selecting &&
+      _session?.$1?.sealed != true && _session?.$1?.coverSession == _session?.$2 &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
       Scaffold.of(context).isDrawerOpen;
 
   void _attachWindow() {
     final old = _pages;
-    if (old != null) _scroll.removeListener(old.schedule);
+    if (old != null) {
+      old.hits = null;
+      _scroll.removeListener(old.schedule);
+    }
     _pages = null;
     _loadingAll = _loadFailed = false;
     final window = widget.window;
@@ -110,7 +115,11 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
     });
   }
 
+  ChapterInfo? _heading(int i) =>
+      _pages == null ? widget.chapters[i] : _pages!.at(i);
+
   bool _marked(int i) {
+    if (_pages != null) return _pages!.at(i)?.bookmarked == true;
     final marks = widget.marks;
     return marks != null && i < marks.length
         ? marks[i]
@@ -118,17 +127,16 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
   }
 
   bool _bookmarkAt(int index) =>
-      index >= 0 && index < widget.chapters.length && _marked(index);
+      index >= 0 && index < _total && _marked(index);
 
   bool _matchesFilter(int i) => switch (_filter) {
     _DrawerFilter.all => true,
-    _DrawerFilter.unread => !widget.chapters[i].wasRead,
+    _DrawerFilter.unread => _heading(i)?.wasRead == false,
     _DrawerFilter.bookmarked => _marked(i),
   };
 
-  // An unfiltered window can address ordinals beyond the first loaded page.
   bool _included(int i) =>
-      (!_offlineOnly || widget.chapters[i].available) && _matchesFilter(i);
+      (!_offlineOnly || _heading(i)?.available == true) && _matchesFilter(i);
 
   // Anchor in source order within the current results. A null anchor starts
   // at the first displayed result, including when the order is reversed.
@@ -155,6 +163,14 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
     }
   }
 
+  void _pauseWindow() {
+    if (_pages == null) return;
+    _request++;
+    _filterDelay?.cancel();
+    _pending ??= _completed;
+    _forgetResults();
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -162,10 +178,14 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
     final session = (gate, gate?.coverSession);
     final visible = TickerMode.of(context) &&
         ModalRoute.isCurrentOf(context) != false && gate?.sealed != true;
-    if (!visible || session != _session) _retireJump();
+    final changed = session != _session;
+    if (!visible || changed) {
+      _retireJump();
+      if (_visible) _pauseWindow();
+    }
     _session = session;
     final pending = _pending;
-    if (_pages != null && visible && !_visible && pending != null &&
+    if (_pages != null && visible && (!_visible || changed) && pending != null &&
         _filterDelay?.isActive != true) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _scan(pending));
     }
@@ -175,7 +195,12 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
-      if (_jumping || _jumpTarget != null) setState(_retireJump);
+      if (_pages != null || _jumping || _jumpTarget != null) {
+        setState(() {
+          _retireJump();
+          _pauseWindow();
+        });
+      }
     } else if (_pages != null && _open) {
       final pending = _pending;
       if (pending == null) {
@@ -202,7 +227,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
     if (replaced) _attachWindow();
     // The reader can toggle the current mark in place. A catalog refresh
     // instead supplies a new marks list. The speech drawer has no override.
-    final changed = _filter == _DrawerFilter.bookmarked &&
+    final changed = _pages == null && _filter == _DrawerFilter.bookmarked &&
         (!identical(old.marks, widget.marks) ||
             _bookmarkAt(old.current) != _currentMark &&
                 (!_offlineOnly || old.current >= 0 && old.current < widget.chapters.length &&
@@ -211,7 +236,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
     if (replaced || !identical(old.chapters, widget.chapters) || changed) {
       _forgetResults();
       _applyQuery(keepIntent: promoted);
-    } else if (_filter == _DrawerFilter.bookmarked && widget.marks != null) {
+    } else if (_pages == null && _filter == _DrawerFilter.bookmarked && widget.marks != null) {
       // Other entries can also change in the same list. Coalesce parent
       // updates without losing the current scroll anchor on an unchanged set.
       _marksDelay?.cancel();
@@ -260,6 +285,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
     _completed = null;
     _prepared = null;
     _matches = null;
+    _pages?.hits = null;
   }
 
   void _applyQuery({bool keepIntent = false}) {
@@ -270,18 +296,16 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
       _jumpTarget = null;
     }
     _pending = null;
+    if (_pages != null) {
+      _loadFailed = false;
+      _forgetResults();
+    }
     final query = _completed?.refine(_search.text) ?? ChapterSearch(_search.text);
     final rows = widget.chapters;
     if (query.term.isEmpty && !_filtered) {
       _forgetResults();
       _positionAt(_jumpTarget ?? widget.current, focus: _jumpTarget != null);
-    } else if (_pages != null) {
-      // Even an ordinal search needs the complete, reviewed catalog. Never
-      // publish matches or counts based on the first page alone.
-      _pending = query;
-      _filterDelay = Timer(query.term.isEmpty ? Duration.zero : ChapterSearch.delay,
-          () => _scan(query));
-    } else if (_prepared == null && _filtered) {
+    } else if (_pages != null || (_prepared == null && _filtered)) {
       _pending = query;
       _filterDelay = Timer(query.term.isEmpty ? Duration.zero : ChapterSearch.delay,
           () => _scan(query));
@@ -305,29 +329,80 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
 
   void _searchChanged(String _) {
     final wasPending = _pending != null;
+    final wasFailed = _loadFailed;
     _applyQuery();
-    if (!wasPending || _pending == null) setState(() {});
+    if (!wasPending || _pending == null || wasFailed) setState(() {});
+  }
+
+  Future<void> _scanWindow(_DrawerPages pages, ChapterSearch query) async {
+    if (_scanningWindow || _loadingAll || _loadFailed || pages.stale || !_open) return;
+    final request = _request;
+    int? destination;
+    bool current() => _open && identical(pages, _pages) && !pages.stale &&
+        request == _request && identical(query, _pending) &&
+        (destination == null || destination == _jumpTarget && _locateAfterSearch);
+    _scanningWindow = true;
+    var promoted = false;
+    try {
+      final number = query.number;
+      // Reuse a completed search when a jump needs one extra destination page.
+      final hits = pages.hits ?? await pages.window.matches(
+        term: query.pattern == null ? '' : query.term,
+        ordinal: number == null ? null : math.min(number - 1, _total),
+        unreadOnly: _filter == _DrawerFilter.unread,
+        bookmarkedOnly: _filter == _DrawerFilter.bookmarked,
+        offlineOnly: _offlineOnly,
+        current: current,
+      );
+      if (!current()) return;
+      if (hits == null) {
+        // Only a missing operation or an oversized result needs all headings.
+        _loadingAll = true;
+        promoted = await widget.loadAll?.call() == true;
+        if (!promoted && current()) setState(() => _loadFailed = true);
+        return;
+      }
+      if (hits.length > ChapterHeadingWindow.pageSize ||
+          hits.keys.any((i) => i < 0 || i >= _total)) {
+        throw ChapterFlagsIssue.stale;
+      }
+      pages.hits = hits;
+      final target = _jumpTarget;
+      if (_locateAfterSearch && target != null && pages.at(target) == null) {
+        destination = target;
+        await pages.loadPage(target, current);
+        if (!current()) return;
+      }
+      _finishScan(query, hits.keys.toList(growable: false));
+    } catch (issue) {
+      if (current()) {
+        setState(() {
+          if (issue == ChapterFlagsIssue.stale) {
+            pages.stale = true;
+            _forgetResults();
+          } else {
+            _loadFailed = true;
+          }
+        });
+      }
+    } finally {
+      _scanningWindow = false;
+      if (!promoted && identical(pages, _pages)) _loadingAll = false;
+      // A newer debounce may have elapsed during the previous engine call.
+      // Only the most recent request survives, even across a window change.
+      final next = _pending;
+      if (mounted && _pages != null && next != null &&
+          _filterDelay?.isActive != true && !_loadingAll && !_loadFailed &&
+          _pages?.stale != true && _open) {
+        unawaited(_scan(next));
+      }
+    }
   }
 
   Future<void> _scan(ChapterSearch query) async {
     if (!mounted || !identical(query, _pending)) return;
     final pages = _pages;
-    if (pages != null) {
-      if (_loadingAll || _loadFailed || pages.stale || !_open) return;
-      _loadingAll = true;
-      try {
-        if (await widget.loadAll?.call() == true) return;
-      } catch (_) {
-        // The parent owns retry and any catalog error details.
-      }
-      if (mounted && identical(pages, _pages)) {
-        setState(() {
-          _loadingAll = false;
-          _loadFailed = true;
-        });
-      }
-      return;
-    }
+    if (pages != null) return _scanWindow(pages, query);
     final rows = widget.chapters;
     final request = _request;
     bool current() => mounted && request == _request && identical(query, _pending) &&
@@ -360,6 +435,10 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
       yieldFrame: () => WidgetsBinding.instance.endOfFrame,
     );
     if (hits == null || !current()) return;
+    _finishScan(query, hits);
+  }
+
+  void _finishScan(ChapterSearch query, List<int> hits) {
     setState(() {
       _pending = null;
       _completed = query;
@@ -370,6 +449,14 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
         _positionAt(null, focus: _focusAfterSearch);
       }
     });
+  }
+
+  void _retryWindowScan() {
+    final pending = _pending;
+    if (pending == null || !_loadFailed || _pages?.stale != false ||
+        _scanningWindow || _loadingAll || !_open) return;
+    setState(() => _loadFailed = false);
+    unawaited(_scan(pending));
   }
 
   void _chooseFilter(_DrawerFilter filter, {bool? offline, bool reset = false}) {
@@ -387,11 +474,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
     });
   }
 
-  bool get _canJump {
-    final gate = _session?.$1;
-    return _open && _total > 0 && _pages?.stale != true && !_loadFailed &&
-        gate?.sealed != true && gate?.coverSession == _session?.$2;
-  }
+  bool get _canJump => _open && _total > 0 && _pages?.stale != true && !_loadFailed;
 
   void _showJump() {
     if (!_canJump) return;
@@ -501,11 +584,28 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
       if (_jumpTarget != null) {
         // Check just the requested row. A combined filter can hide it for
         // one reason while its title and other constraints still match.
-        final clearSearch = _search.text.isNotEmpty &&
-            searchChapters(widget.chapters, [index], _search.text).isEmpty;
+        final query = _completed!;
+        final row = _heading(index);
+        if (row == null) {
+          _pending = query;
+          _locateAfterSearch = _focusAfterSearch = true;
+          unawaited(_scan(query));
+          return;
+        }
+        final clearSearch = _pages == null
+            ? _search.text.isNotEmpty &&
+                searchChapters(widget.chapters, [index], _search.text).isEmpty
+            : query.term.isNotEmpty && query.number != index + 1 &&
+                query.pattern?.hasMatch(row.title) != true;
         final clearFilter = !_matchesFilter(index);
-        final clearOffline = _offlineOnly && !widget.chapters[index].available;
+        final clearOffline = _offlineOnly && !row.available;
         _clearedForJump = clearSearch || clearFilter || clearOffline;
+        if (_pages != null && !_clearedForJump) {
+          // A reviewed result and destination page must describe the same row.
+          _pages!.stale = true;
+          _forgetResults();
+          return;
+        }
         if (clearSearch) _search.clear();
         if (clearFilter) _filter = _DrawerFilter.all;
         if (clearOffline) _offlineOnly = false;
@@ -643,6 +743,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _pages?.hits = null;
     _pages = null;
     _filterDelay?.cancel();
     _marksDelay?.cancel();
@@ -1062,9 +1163,19 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
                             child: pages.stale || _loadFailed
                                 ? SingleChildScrollView(
                                     padding: const EdgeInsets.all(Space.lg),
-                                    child: Text(
-                                      pages.stale ? s.bookFlowDrawerChanged : s.syncConfigChapterLoad,
-                                      textAlign: TextAlign.center,
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          pages.stale ? s.bookFlowDrawerChanged : s.syncConfigChapterLoad,
+                                          textAlign: TextAlign.center,
+                                        ),
+                                        if (!pages.stale)
+                                          TextButton(
+                                            onPressed: _retryWindowScan,
+                                            child: Text(s.retry),
+                                          ),
+                                      ],
                                     ),
                                   )
                                 : const LoadingSpinner(),

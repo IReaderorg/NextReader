@@ -122,6 +122,73 @@ class ChapterFlagChange {
           revision == other.revision;
 }
 
+class ChapterMatch {
+  final int index;
+  final ChapterInfo row;
+
+  const ChapterMatch({required this.index, required this.row});
+
+  @override
+  int get hashCode => index.hashCode ^ row.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ChapterMatch &&
+          runtimeType == other.runtimeType &&
+          index == other.index &&
+          row == other.row;
+}
+
+/// Filter an open drawer snapshot. A plain number can match a title or a
+/// chapter number. An empty term with an ordinal means that chapter only.
+class ChapterMatchQuery {
+  final int bookId;
+  final String readRevision;
+  final String bookmarkRevision;
+  final String term;
+  final int? ordinal;
+  final bool unreadOnly;
+  final bool bookmarkedOnly;
+  final bool offlineOnly;
+
+  const ChapterMatchQuery({
+    required this.bookId,
+    required this.readRevision,
+    required this.bookmarkRevision,
+    required this.term,
+    this.ordinal,
+    required this.unreadOnly,
+    required this.bookmarkedOnly,
+    required this.offlineOnly,
+  });
+
+  @override
+  int get hashCode =>
+      bookId.hashCode ^
+      readRevision.hashCode ^
+      bookmarkRevision.hashCode ^
+      term.hashCode ^
+      ordinal.hashCode ^
+      unreadOnly.hashCode ^
+      bookmarkedOnly.hashCode ^
+      offlineOnly.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ChapterMatchQuery &&
+          runtimeType == other.runtimeType &&
+          bookId == other.bookId &&
+          readRevision == other.readRevision &&
+          bookmarkRevision == other.bookmarkRevision &&
+          term == other.term &&
+          ordinal == other.ordinal &&
+          unreadOnly == other.unreadOnly &&
+          bookmarkedOnly == other.bookmarkedOnly &&
+          offlineOnly == other.offlineOnly;
+}
+
 class ReaderAnnotation {
   final int id;
   final int bookId;

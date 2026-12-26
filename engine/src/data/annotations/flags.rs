@@ -8,7 +8,8 @@ use crate::{
     domain::{
         ChapterInfo,
         annotations::{
-            ChapterCatalog, ChapterCatalogWindow, ChapterFlagChange, ReaderBookmark, check_batch,
+            ChapterCatalog, ChapterCatalogWindow, ChapterFlagChange, ChapterMatch, ChapterMatchQuery,
+            ReaderBookmark, check_batch, literal_search,
         },
         collection_page::MAX_HEADING_BYTES,
         hex_digest, linked::MAX_CHAPTERS, valid_position_revision,
@@ -43,6 +44,22 @@ struct Snapshot {
 }
 
 impl Snapshot {
+    fn new(headings: Sha256, count: u32, keep: u32) -> Self {
+        Self {
+            headings,
+            read: Vec::with_capacity(count as usize),
+            bookmarks: Vec::with_capacity(count as usize),
+            rows: Vec::with_capacity(keep as usize),
+            rest: Vec::new(),
+        }
+    }
+
+    fn record(&mut self, ordinal: u32, row: &ChapterHeading<'_>) {
+        heading(&mut self.headings, ordinal, row.title);
+        self.read.push(u8::from(row.was_read));
+        self.bookmarks.push(u8::from(row.bookmarked));
+    }
+
     fn flags(&self, bookmark: bool) -> &[u8] {
         if bookmark { &self.bookmarks } else { &self.read }
     }
@@ -172,18 +189,10 @@ fn snapshot(conn: &Connection, id: u32, projection: Projection) -> Result<Snapsh
         Projection::Window => count.min(PAGE),
         Projection::Flags => 0,
     };
-    let mut result = Snapshot {
-        headings: base.clone(),
-        read: Vec::with_capacity(count as usize),
-        bookmarks: Vec::with_capacity(count as usize),
-        rows: Vec::with_capacity(keep as usize),
-        rest: Vec::new(),
-    };
+    let mut result = Snapshot::new(base.clone(), count, keep);
     let mut chunk = Sha256::new();
     visit(conn, id, 0, count, projection == Projection::Flags, |ordinal, row| {
-        heading(&mut result.headings, ordinal, row.title);
-        result.read.push(u8::from(row.was_read));
-        result.bookmarks.push(u8::from(row.bookmarked));
+        result.record(ordinal, &row);
         if ordinal < keep {
             result.rows.push(row.into_info());
         } else if projection == Projection::Window {
@@ -227,6 +236,73 @@ pub fn open_chapter_catalog(db: &str, book_id: u32) -> Result<ChapterCatalogWind
 
 fn guarded_error(error: String) -> String {
     (if error == MISSING { STALE } else { UNAVAILABLE }).into()
+}
+
+/// Return all matching headings or defer to the paged catalog. Keep hashing
+/// after overflow so a stale selection cannot pass as a valid fallback.
+pub fn chapter_catalog_matches(
+    db: &str,
+    query: &ChapterMatchQuery,
+) -> Result<Option<Vec<ChapterMatch>>, String> {
+    if query.book_id == 0
+        || !valid_position_revision(&query.read_revision)
+        || !valid_position_revision(&query.bookmark_revision)
+    {
+        return Err(INVALID.into());
+    }
+    if query.term.len() > 512 {
+        return Ok(None);
+    }
+    let literal = if query.term.is_empty() {
+        None
+    } else {
+        let Ok(pattern) = literal_search(&query.term) else {
+            return Ok(None);
+        };
+        Some(pattern)
+    };
+    read(db, |conn| {
+        let (base, count) = edition(conn, query.book_id)?;
+        let mut current = Snapshot::new(base, count, 0);
+        let mut matches = Some(Vec::new());
+        let mut bytes = 0;
+        visit(conn, query.book_id, 0, count, false, |index, row| {
+            current.record(index, &row);
+            let Some(rows) = matches.as_mut() else {
+                return;
+            };
+            if (query.unread_only && row.was_read)
+                || (query.bookmarked_only && !row.bookmarked)
+                || (query.offline_only && !row.available)
+            {
+                return;
+            }
+            let selected = query.ordinal == Some(index)
+                || match &literal {
+                    Some(pattern) => pattern.is_match(row.title),
+                    None => query.ordinal.is_none(),
+                };
+            if !selected {
+                return;
+            }
+            bytes += row.title.len();
+            if rows.len() == PAGE as usize || bytes > TITLE_TARGET {
+                matches = None;
+                return;
+            }
+            rows.push(ChapterMatch {
+                index,
+                row: row.into_info(),
+            });
+        })?;
+        if current.revision(false) != query.read_revision
+            || current.revision(true) != query.bookmark_revision
+        {
+            return Err(MISSING.into());
+        }
+        Ok(matches)
+    })
+    .map_err(guarded_error)
 }
 
 /// Seek to the displayed chapter only. Reading progress and changes to other

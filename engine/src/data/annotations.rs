@@ -17,7 +17,8 @@ mod notebook;
 pub(super) use flags::catalog_read_revision;
 pub use flags::{
     change_chapter_flags, change_reader_bookmark, chapter_catalog, chapter_catalog_batch,
-    chapter_catalog_page, open_chapter_catalog, review_chapter_flags, review_reader_bookmark,
+    chapter_catalog_matches, chapter_catalog_page, open_chapter_catalog, review_chapter_flags,
+    review_reader_bookmark,
 };
 pub use notebook::export_notebook;
 

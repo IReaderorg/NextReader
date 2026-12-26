@@ -238,19 +238,53 @@ abstract interface class ChapterWindowReader {
   Future<ChapterHeadingWindow?> headingWindow(int bookId, {bool Function()? current});
 }
 
-/// Pages are bound to the same chapter revisions by the host. A drawer can
-/// browse one page at a time, then request the complete list for filtering.
+typedef HeadingSearch = ({
+  String term,
+  int? ordinal,
+  bool unreadOnly,
+  bool bookmarkedOnly,
+  bool offlineOnly,
+});
+
+/// Pages and sparse search results share the opening's chapter revisions.
 final class ChapterHeadingWindow {
   const ChapterHeadingWindow({
     required this.total,
     required this.first,
     required Future<List<ChapterInfo>> Function(int, bool, bool Function()?) read,
-  }) : _read = read;
+    Future<Map<int, ChapterInfo>?> Function(HeadingSearch)? match,
+  }) : _read = read,
+       _match = match;
 
   static const pageSize = 512;
   final int total;
   final ChapterCatalog first;
   final Future<List<ChapterInfo>> Function(int, bool, bool Function()?) _read;
+  final Future<Map<int, ChapterInfo>?> Function(HeadingSearch)? _match;
+
+  /// An empty map is a completed search. Null delegates a broad search or
+  /// an older host to the existing full-catalog path.
+  Future<Map<int, ChapterInfo>?> matches({
+    required String term,
+    required int? ordinal,
+    required bool unreadOnly,
+    required bool bookmarkedOnly,
+    required bool offlineOnly,
+    bool Function()? current,
+  }) async {
+    if (current?.call() == false) throw ChapterFlagsIssue.stale;
+    final match = _match;
+    if (match == null || term.length > 512) return null;
+    final result = await match((
+      term: term,
+      ordinal: ordinal,
+      unreadOnly: unreadOnly,
+      bookmarkedOnly: bookmarkedOnly,
+      offlineOnly: offlineOnly,
+    ));
+    if (current?.call() == false) throw ChapterFlagsIssue.stale;
+    return result;
+  }
 
   Future<List<ChapterInfo>> page(int start, {bool Function()? current}) async {
     if (start < 0 || start >= total || start % pageSize != 0 ||

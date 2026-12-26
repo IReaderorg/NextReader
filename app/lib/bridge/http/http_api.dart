@@ -2442,6 +2442,21 @@ Future<SearchPage> searchBook({
   SearchPage.fromJson,
 );
 
+Future<List<ChapterMatch>?> chapterCatalogMatches({
+  required String db,
+  required ChapterMatchQuery query,
+}) async {
+  try {
+    final result = await httpApiClient.call('chapter_catalog_matches', {
+      'query': query.toJson(),
+    });
+    return result == null ? null : _many(result, ChapterMatch.fromJson);
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'chapter_catalog_matches'") rethrow;
+    return null;
+  }
+}
+
 Future<ChapterCatalogWindow?> openChapterCatalog({
   required String db,
   required int bookId,

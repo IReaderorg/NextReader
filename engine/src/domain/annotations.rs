@@ -27,6 +27,28 @@ pub struct ChapterCatalog {
     pub bookmark_revision: String,
 }
 
+/// Filter an open drawer snapshot. A plain number can match a title or a
+/// chapter number. An empty term with an ordinal means that chapter only.
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChapterMatchQuery {
+    pub book_id: u32,
+    pub read_revision: String,
+    pub bookmark_revision: String,
+    pub term: String,
+    pub ordinal: Option<u32>,
+    pub unread_only: bool,
+    pub bookmarked_only: bool,
+    pub offline_only: bool,
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChapterMatch {
+    pub index: u32,
+    pub row: crate::domain::ChapterInfo,
+}
+
 /// The first 512 rows and both whole-book flag revisions. Each subsequent
 /// stamp covers the next page, starting at ordinal 512.
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -615,7 +637,7 @@ fn heading(title: &str) -> String {
     format!("{prefix}…")
 }
 
-fn literal_search(query: &str) -> Result<regex::Regex, String> {
+pub(crate) fn literal_search(query: &str) -> Result<regex::Regex, String> {
     regex::RegexBuilder::new(&regex::escape(query))
         .case_insensitive(true)
         .size_limit(1 << 20)

@@ -893,6 +893,13 @@ Future<ChapterCatalogWindow> openChapterCatalog({
   required int bookId,
 }) => RustLib.instance.api.crateApiOpenChapterCatalog(db: db, bookId: bookId);
 
+/// Sparse drawer results include only the selected headings. None asks the
+/// client to use its original complete, revision-bound catalog path.
+Future<List<ChapterMatch>?> chapterCatalogMatches({
+  required String db,
+  required ChapterMatchQuery query,
+}) => RustLib.instance.api.crateApiChapterCatalogMatches(db: db, query: query);
+
 /// The stamp identifies one range in an edition, never an authorization.
 Future<List<ChapterInfo>> chapterCatalogPage({
   required String db,

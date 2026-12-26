@@ -1012,6 +1012,11 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             drop(collection_lock(state)?);
             encode(api::open_chapter_catalog(db(), u32_of(params, "bookId")?)?)
         }
+        "chapter_catalog_matches" => {
+            let query = typed(params, "query").map_err(|_| "chapterFlags.invalid")?;
+            let _guard = lock(&state.db_lock);
+            encode(api::chapter_catalog_matches(db(), query)?)
+        }
         "chapter_catalog_page" => {
             drop(collection_lock(state)?);
             encode(api::chapter_catalog_page(

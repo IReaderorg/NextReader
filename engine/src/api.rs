@@ -672,9 +672,8 @@ pub fn evict_download(db: String, id: u32, url: String) -> Result<(), String> {
 }
 
 use crate::domain::annotations::{
-    self, AnnotationDraft, ChapterCatalog, ChapterCatalogWindow, ChapterFlagChange, ReaderAnnotation,
-    ReaderBookmark,
-    ReaderHighlight, SearchPage,
+    self, AnnotationDraft, ChapterCatalog, ChapterCatalogWindow, ChapterFlagChange, ChapterMatch,
+    ChapterMatchQuery, ReaderAnnotation, ReaderBookmark, ReaderHighlight, SearchPage,
 };
 
 pub fn create_annotation(db: String, draft: AnnotationDraft) -> Result<ReaderAnnotation, String> {
@@ -815,6 +814,17 @@ pub fn chapter_catalog(db: String, book_id: u32) -> Result<ChapterCatalog, Strin
 pub fn open_chapter_catalog(db: String, book_id: u32) -> Result<ChapterCatalogWindow, String> {
     measured_query(&db, "contents", || {
         crate::data::annotations::open_chapter_catalog(&db, book_id)
+    })
+}
+
+/// Sparse drawer results include only the selected headings. None asks the
+/// client to use its original complete, revision-bound catalog path.
+pub fn chapter_catalog_matches(
+    db: String,
+    query: ChapterMatchQuery,
+) -> Result<Option<Vec<ChapterMatch>>, String> {
+    measured_query(&db, "contents", || {
+        crate::data::annotations::chapter_catalog_matches(&db, &query)
     })
 }
 
