@@ -31,7 +31,7 @@ void main() {
   );
 
   testWidgets(
-    'Library preferences toggles Confirm exit cleanly in 320dp Arabic RTL 2x',
+    'General preferences toggles Confirm exit cleanly in 320dp Arabic RTL 2x',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       addTearDown(() => SharedPreferences.setMockInitialValues({}));
@@ -47,7 +47,7 @@ void main() {
               body: Center(
                 child: FilledButton(
                   onPressed: () =>
-                      showLibraryPreferences(context, settings, library, () {}),
+                      showGeneralPreferences(context, settings, library, () {}),
                   child: const Text('Open'),
                 ),
               ),
@@ -93,7 +93,7 @@ void main() {
               body: Center(
                 child: FilledButton(
                   onPressed: () =>
-                      showLibraryPreferences(context, settings, library, () {}),
+                      showGeneralPreferences(context, settings, library, () {}),
                   child: const Text('Open'),
                 ),
               ),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -50,7 +51,19 @@ void main() {
     tester,
   ) async {
     final library = _Covers();
-    var flinging = true;
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    void startScroll() {
+      unawaited(
+        scroll.animateTo(
+          scroll.offset == 0 ? 64 : 0,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.linear,
+        ),
+      );
+      expect(scroll.position.isScrollingNotifier.value, isTrue);
+    }
+
     Future<void> mount(
       int? id, {
       bool active = true,
@@ -58,7 +71,11 @@ void main() {
     }) => tester.pumpWidget(
       MaterialApp(
         home: SingleChildScrollView(
-          physics: _FlingPhysics(() => flinging),
+          controller: scroll,
+          padding: const EdgeInsets.only(bottom: 600),
+          physics: _FlingPhysics(
+            () => scroll.position.isScrollingNotifier.value,
+          ),
           child: TickerMode(
             enabled: active,
             child: MediaQuery(
@@ -84,40 +101,38 @@ void main() {
       ),
     );
 
+    await mount(null);
+    startScroll();
     await mount(1);
     await tester.pump();
     expect(find.byType(MissingBookCover), findsOneWidget);
     expect(library.requested, isEmpty);
     await mount(null);
-    flinging = false;
     await tester.pumpAndSettle();
     expect(library.requested, isEmpty);
 
-    flinging = true;
+    startScroll();
     await mount(2);
     await mount(3);
     expect(library.requested, isEmpty);
-    flinging = false;
     await tester.pumpAndSettle();
     expect(library.requested, [3]);
     expect(find.byType(CoveredArt), findsOneWidget);
 
-    flinging = true;
+    startScroll();
     await mount(3);
     expect(find.byType(CoveredArt), findsOneWidget);
     await mount(4);
     await mount(4, active: false);
-    flinging = false;
     await tester.pumpAndSettle();
     expect(library.requested, [3]);
     await mount(4);
     await tester.pumpAndSettle();
     expect(library.requested, [3, 4]);
 
-    flinging = true;
+    startScroll();
     await mount(5, accessible: true);
     expect(library.requested, [3, 4, 5]);
-    flinging = false;
     await tester.pumpAndSettle();
   });
 
@@ -158,7 +173,14 @@ void main() {
         tester.widget<Icon>(find.byIcon(Icons.push_pin)).semanticLabel,
         labels.organizePinned,
       );
-      expect(find.text(labels.organizeArchived), findsOneWidget);
+      if (layout == ShelfLayout.list) {
+        expect(find.text(labels.organizeArchived), findsOneWidget);
+      } else {
+        expect(
+          tester.widget<Icon>(find.byIcon(Icons.archive_rounded)).semanticLabel,
+          labels.organizeArchived,
+        );
+      }
     }
   });
 
@@ -515,7 +537,11 @@ void main() {
       }
 
       final labels = await mount(local, ShelfLayout.compact, defaults);
-      final localBadge = find.text(labels.bookLocal);
+      final localBadge = find.byWidgetPredicate(
+        (widget) =>
+            (widget is Text && widget.data == labels.bookLocal) ||
+            (widget is Icon && widget.icon == Icons.folder_rounded),
+      );
       final language = find.text('EN');
       final resume = find.byTooltip(labels.shelfOpenLast);
       expect(localBadge, findsNothing);
@@ -536,6 +562,11 @@ void main() {
       for (final layout in ShelfLayout.values) {
         await mount(local, layout, both);
         expect(localBadge, findsOneWidget);
+        if (layout == ShelfLayout.list) {
+          expect(find.text(labels.bookLocal), findsOneWidget);
+        } else {
+          expect(tester.widget<Icon>(localBadge).semanticLabel, labels.bookLocal);
+        }
         expect(
           tester.getRect(localBadge).overlaps(tester.getRect(resume)),
           isFalse,

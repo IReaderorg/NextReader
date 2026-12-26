@@ -28,6 +28,7 @@ class _ObservedShelf extends PreviewLibrary {
   Completer<void>? holdPage;
   int? rejectCategory;
   List<List<int>> pages = [];
+  final searches = <String>[];
   final waiting = Completer<ShelfSnapshot>();
   List<int>? selected;
   @override
@@ -41,6 +42,7 @@ class _ObservedShelf extends PreviewLibrary {
       rejectCategory = null;
       throw StateError('internal');
     }
+    if (search != null && search.isNotEmpty) searches.add(search);
     if (search == 'old') return waiting.future;
     return super.queryShelf(view, search: search, limit: limit);
   }
@@ -237,12 +239,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'old');
     await tester.pump(const Duration(milliseconds: 450));
+    expect(library.searches, ['old']);
     await tester.enterText(find.byType(TextField), 'Orchard');
     await tester.pump(const Duration(milliseconds: 450));
-    await tester.pumpAndSettle();
-    expect(find.text('Wild Orchard'), findsOneWidget);
+    // The shelf queues the latest query behind its single running search.
+    expect(library.searches, ['old']);
     library.waiting.complete(await library.queryShelf(ShelfView()));
     await tester.pumpAndSettle();
+    expect(library.searches, ['old', 'Orchard']);
     expect(find.text('An Atlas of Rain'), findsNothing);
     expect(find.text('Wild Orchard'), findsOneWidget);
   });

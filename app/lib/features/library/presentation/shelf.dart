@@ -809,6 +809,7 @@ class LibraryShelfState extends State<LibraryShelf> {
               !filingCurrent()) {
             return;
           }
+          var staleReview = false;
           final saved = await editShelfCategories(
             context,
             review,
@@ -819,10 +820,19 @@ class LibraryShelfState extends State<LibraryShelf> {
               if (!filingCurrent() || _pages == null || !edits.changed) {
                 throw const StaleShelf();
               }
-              await edits.apply(repo, revision: revision);
+              try {
+                await edits.apply(repo, revision: revision);
+              } on StaleShelf {
+                staleReview = true;
+                rethrow;
+              }
             },
           );
-          if (!saved || !visible() || !filingCurrent()) return;
+          if (!visible() || !filingCurrent()) return;
+          if (!saved) {
+            if (staleReview) setState(_reload);
+            return;
+          }
         case ShelfAction.read:
         case ShelfAction.unread:
           undo = await repo.markShelfRead(
@@ -851,10 +861,14 @@ class LibraryShelfState extends State<LibraryShelf> {
           );
           if (!completed) return;
       }
-      if (!mounted || !current()) return;
-      _changeSelection(selection.clear);
+      if (!mounted || !identical(repo, widget.library)) return;
+      // A completed write invalidates the current shelf even if locking
+      // or navigating away ended the original selection. Only its owner
+      // may clear the selection or expose the undo token.
+      final ownsSelection = current();
+      if (ownsSelection) _changeSelection(selection.clear);
       _changed();
-      if (undo != null && visible()) {
+      if (ownsSelection && undo != null && visible()) {
         final strings = context.l10n;
         final token = undo;
         ScaffoldMessenger.of(context)

@@ -15,6 +15,7 @@ import 'package:nextreader/features/security/domain/app_lock.dart';
 import 'package:nextreader/features/security/presentation/privacy_gate.dart';
 import 'package:nextreader/features/security/security_controller.dart';
 import 'package:nextreader/features/sources/domain/registry.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
 import 'package:nextreader/settings.dart';
 
@@ -129,6 +130,11 @@ Future<void> press(WidgetTester tester, Finder item) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> discardDraft(WidgetTester tester, AppStrings labels) async {
+  await press(tester, find.text(labels.cancel));
+  await press(tester, find.text(labels.bookFlowDiscardDraft));
+}
+
 Future<SecurityController> protectedShelf() async {
   final security = SecurityController(
     AppLock(TestVault(), TestVerifier()),
@@ -205,6 +211,10 @@ void main() {
       await tester.pumpAndSettle();
       final option = find.widgetWithText(CheckboxListTile, 'Weekend');
       expect(option, findsNothing);
+      expect(find.byTooltip('Change category'), findsNothing);
+      expect(library.changes, isEmpty);
+      await tester.longPress(find.text('An Atlas of Rain'));
+      await tester.pumpAndSettle();
       await press(tester, find.byTooltip('Change category'));
       await press(tester, option);
       await press(tester, find.text('Apply'));
@@ -247,6 +257,7 @@ void main() {
         await library.assign(group, 2, true);
         final other = await library.createCollection('Weekend', bookId: 3);
         await mount(tester, library);
+        final labels = tester.element(find.byType(LibraryShelf)).l10n;
         await press(tester, find.text('Batch'));
         await tester.longPress(find.text('An Atlas of Rain'));
         await tester.pumpAndSettle();
@@ -258,14 +269,21 @@ void main() {
         await library.assign(group, 1, false);
         // Unlike the observed-revision test, no widget has learned of this write.
         await press(tester, find.text(remove ? 'Remove' : 'Apply'));
+        if (remove) {
+          expect(find.text(labels.bookFlowShelfDropped(1)), findsOneWidget);
+        } else {
+          expect(find.text(labels.bookFlowFilingRefresh), findsOneWidget);
+          expect(find.text(labels.apply), findsNothing);
+          await press(tester, find.text(labels.refresh));
+          expect(find.text(labels.bookFlowFilingReconfirm), findsOneWidget);
+          final apply = find.widgetWithText(FilledButton, labels.apply);
+          expect(tester.widget<FilledButton>(apply).onPressed, isNull);
+          await discardDraft(tester, labels);
+        }
         expect(library.unfiled, isEmpty);
         expect(library.changes, isEmpty);
         expect(await library.members(group), {2});
         expect(await library.members(other), {3});
-        expect(
-          find.text('Could not update the selected books. Try again.'),
-          findsOneWidget,
-        );
         expect(find.text('An Atlas of Rain'), findsNothing);
       },
     );
@@ -279,6 +297,7 @@ void main() {
         await library.assign(group, 2, true);
         final other = await library.createCollection('Weekend', bookId: 3);
         await mount(tester, library, settings: settings);
+        final labels = tester.element(find.byType(LibraryShelf)).l10n;
         await press(tester, find.text('Batch'));
         await tester.longPress(find.text('An Atlas of Rain'));
         await tester.pumpAndSettle();
@@ -294,14 +313,18 @@ void main() {
         await mount(tester, library, settings: settings, revision: 1);
         final submit = find.text(remove ? 'Remove' : 'Apply');
         await press(tester, submit);
+        if (remove) {
+          expect(find.text(labels.bookFlowShelfChanged), findsOneWidget);
+        } else {
+          expect(find.text(labels.bookFlowFilingExpired), findsOneWidget);
+          expect(submit, findsNothing);
+          await discardDraft(tester, labels);
+        }
         expect(library.changes, isEmpty);
         expect(library.unfiled, isEmpty);
+        expect(await library.members(group), {2});
         expect(await library.members(other), {3});
         expect(find.text('An Atlas of Rain'), findsNothing);
-        expect(
-          find.text('Could not update the selected books. Try again.'),
-          findsOneWidget,
-        );
         await tester.pump(const Duration(seconds: 5));
         await tester.pumpAndSettle();
         await start();

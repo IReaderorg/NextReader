@@ -18,7 +18,7 @@ Future<void> _select(WidgetTester tester, ReaderTab tab) async {
   await tester.tap(
     find.descendant(
       of: find.byType(ReaderNavigation),
-      matching: find.byIcon(tab.icon),
+      matching: find.byKey(ValueKey(tab)),
     ),
   );
   await tester.pumpAndSettle();
@@ -136,6 +136,7 @@ void main() {
   testWidgets('Back closes a reader or confirmation before changing tabs', (
     tester,
   ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final library = PreviewLibrary(empty: true);
     await library.importBook();
     await tester.pumpWidget(NextReader(library: library));

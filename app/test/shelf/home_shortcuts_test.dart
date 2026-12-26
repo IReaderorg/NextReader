@@ -34,7 +34,7 @@ import '../sources/fixtures.dart';
 final _navigation = find.byType(ReaderNavigation);
 
 Finder _tab(ReaderTab tab) =>
-    find.descendant(of: _navigation, matching: find.byIcon(tab.icon));
+    find.descendant(of: _navigation, matching: find.byKey(ValueKey(tab)));
 
 ReaderTab _selected(WidgetTester tester) =>
     tester.widget<ReaderNavigation>(_navigation).selected;
@@ -176,6 +176,7 @@ void main() {
   testWidgets('History opens the exact recent chapter and respects clearing', (
     tester,
   ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final library = PreviewLibrary(empty: true);
     await library.importBook();
     final id = (await library.books()).single.id;
@@ -243,6 +244,7 @@ void main() {
   testWidgets('a pending History shortcut cannot reopen after locking', (
     tester,
   ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final session = AppLock(TestVault(), TestVerifier());
     final owner = SecurityController(
       session,
@@ -261,7 +263,8 @@ void main() {
     await tester.pumpAndSettle();
     await _twice(tester, ReaderTab.history);
     await _twice(tester, ReaderTab.history);
-    await tester.pumpAndSettle();
+    // Keep the lookup pending. A prolonged delay opens a modal loading view.
+    await tester.pump();
     expect(library.reads, 1);
     owner.lockNow();
     await tester.pumpAndSettle();
@@ -277,6 +280,7 @@ void main() {
   testWidgets('a fresh History tap can replace a lookup after resume', (
     tester,
   ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final owner = SecurityController(
       AppLock(TestVault(), TestVerifier()),
       protect: (_) async => true,
@@ -290,7 +294,7 @@ void main() {
     await tester.pumpWidget(NextReader(library: library, security: owner));
     await tester.pumpAndSettle();
     await _twice(tester, ReaderTab.history);
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(library.reads, 1);
     owner.background();
     await tester.pumpAndSettle();
@@ -307,13 +311,14 @@ void main() {
   });
 
   testWidgets('leaving History cancels its pending navigation', (tester) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final library = _Delayed();
     await library.importBook();
     await library.position((await library.books()).single.id, 0, .1);
     await tester.pumpWidget(NextReader(library: library));
     await tester.pumpAndSettle();
     await _twice(tester, ReaderTab.history);
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(library.reads, 1);
     await _tap(tester, ReaderTab.updates);
     await _tap(tester, ReaderTab.history);

@@ -760,8 +760,10 @@ class _HomeState extends State<_Home> {
     }
   }
 
-  void _select(ReaderTab item) {
-    if (item == tab || selecting || _activityBusy) return;
+  void _select(ReaderTab item, {bool keyboard = false}) {
+    if (item == tab || _activityBusy) return;
+    if (keyboard && !_keyboardNavigationAvailable) return;
+    if (selecting && (!keyboard || tab != ReaderTab.library)) return;
     if (SecurityScope.maybeOf(context)?.sealed == true) return;
     setState(() {
       _lastBackAttempt = null;
@@ -1216,9 +1218,10 @@ class _HomeState extends State<_Home> {
     );
   }
 
-  bool get _shortcutAvailable =>
+  bool get _shortcutAvailable => !selecting && _keyboardNavigationAvailable;
+
+  bool get _keyboardNavigationAvailable =>
       mounted &&
-      !selecting &&
       !_activityBusy &&
       !importing &&
       _shelf.currentState?.busy != true &&
@@ -1533,7 +1536,7 @@ class _HomeState extends State<_Home> {
               control: !command,
               meta: command,
             ): () =>
-                _select(item),
+                _select(item, keyboard: true),
         },
       },
       child: Focus(

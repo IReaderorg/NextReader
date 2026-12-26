@@ -70,7 +70,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('More').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('App Language'));
+    final language = find.text('App Language');
+    await Scrollable.ensureVisible(tester.element(language), alignment: .5);
+    await tester.pumpAndSettle();
+    await tester.tap(language.hitTestable());
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'fa');
     await tester.pumpAndSettle();
