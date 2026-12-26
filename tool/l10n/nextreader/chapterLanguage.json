@@ -82,5 +82,11 @@
     "es": "Aplicar el glosario a las traducciones",
     "fa": "اعمال واژه‌نامه بر ترجمه‌ها",
     "ar": "تطبيق المسرد على الترجمات"
+  },
+  "chapterLanguage.searchHint": {
+    "en": "Title or #12 for chapter 12",
+    "es": "Título o #12 para el capítulo 12",
+    "fa": "عنوان یا ‎#12 برای فصل ۱۲",
+    "ar": "العنوان أو ‎#12 للفصل 12"
   }
 }

@@ -970,5 +970,35 @@
     "es": "Actualiza el servidor del lector para guardar subtítulos personales.",
     "fa": "برای ذخیرهٔ زیرنویس شخصی، سرور کتاب‌خوان را به‌روز کنید.",
     "ar": "حدّث خادم القارئ لحفظ الترجمة الشخصية."
+  },
+  "video.findCue": {
+    "en": "Search transcript",
+    "es": "Buscar en la transcripción",
+    "fa": "جست‌وجو در متن گفتار",
+    "ar": "البحث في النص"
+  },
+  "video.previousMatch": {
+    "en": "Previous matching line",
+    "es": "Línea anterior que coincide",
+    "fa": "خط منطبق قبلی",
+    "ar": "السطر المطابق السابق"
+  },
+  "video.nextMatch": {
+    "en": "Next matching line",
+    "es": "Siguiente línea que coincide",
+    "fa": "خط منطبق بعدی",
+    "ar": "السطر المطابق التالي"
+  },
+  "video.matchCount": {
+    "en": "Match {0} of {1}",
+    "es": "Coincidencia {0} de {1}",
+    "fa": "نتیجهٔ {0} از {1}",
+    "ar": "النتيجة {0} من {1}"
+  },
+  "video.positionUnavailable": {
+    "en": "Could not read the current playback position.",
+    "es": "No se pudo obtener la posición de reproducción actual.",
+    "fa": "دریافت موقعیت فعلی پخش ممکن نشد.",
+    "ar": "تعذّرت معرفة موضع التشغيل الحالي."
   }
 }

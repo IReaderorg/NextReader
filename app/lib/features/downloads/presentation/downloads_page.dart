@@ -1,14 +1,20 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart' show RenderAbstractViewport, RenderBox;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/controls.dart';
+import '../../../design/motion.dart';
+import '../../../design/navigation.dart' show CountBadge;
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../library/domain/library.dart';
 import '../../library/domain/shelf/shelf_queries.dart';
+import '../../library/domain/shelf/shelf_selection.dart';
 import '../../library/presentation/book_cover.dart';
+import '../../library/presentation/selection_shortcut.dart';
 import '../../security/security_controller.dart';
 import '../../video/presentation/video_player_page.dart' show showOfflineMedia;
 import '../domain/downloads.dart';
@@ -17,9 +23,10 @@ import '../download_services.dart';
 import 'download_messages.dart';
 import 'storage_cleanup_page.dart';
 
+part 'download_queue_view.dart';
 part 'download_queue_window.dart';
 
-enum _QueueAction { retry, clear, storage }
+enum _QueueAction { retry, clear, storage, selectAll }
 
 Future<void> showDownloads(BuildContext context) => Navigator.push<void>(
   context,
@@ -38,6 +45,7 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
   bool _foreground = true;
   bool _visible = false;
   bool _sealed = false;
+  SecurityController? _security;
   bool _leaving = false;
 
   @override
@@ -51,14 +59,29 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final service = context.dependOnInheritedWidgetOfExactType<DownloadScope>()!.downloads;
+    final service =
+        context.dependOnInheritedWidgetOfExactType<DownloadScope>()!.downloads;
     final security = SecurityScope.maybeOf(context);
     final artwork = security?.hideArtwork != true;
-    if (_window?.service != service || _window?.artwork != artwork) {
+    final sealed = security?.sealed == true;
+    if (_window?.service != service ||
+        _window?.artwork != artwork ||
+        _sealed != sealed ||
+        !identical(security, _security)) {
+      _security = security;
       _window?.dispose();
-      _window = _QueueWindow(service, artwork: artwork);
+      late final _QueueWindow window;
+      window = _QueueWindow(
+        service,
+        artwork: artwork,
+        current: () => _current(window),
+        onIssue: (error) {
+          if (_current(window)) notify(context, context.l10n.problem(error));
+        },
+      );
+      _window = window;
     }
-    _sealed = security?.sealed == true;
+    _sealed = sealed;
     _visible = !_leaving && !_sealed && (ModalRoute.isCurrentOf(context) ?? true);
     _window!.watch(_visible && _foreground);
   }
@@ -78,20 +101,34 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
 
   bool _current(_QueueWindow owner) =>
       mounted && !_leaving && _foreground && !_sealed && _window == owner &&
+      DownloadScope.of(context) == owner.service &&
+      context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier?.sealed != true &&
       ModalRoute.isCurrentOf(context) != false;
 
   Future<void> _batch(
     _QueueWindow owner,
-    Future<void> Function() action,
-    String Function(AppStrings) message,
-  ) async {
-    if (!_current(owner)) return;
-    try {
-      await action();
-      if (_current(owner)) notify(context, message(context.l10n));
-    } catch (error) {
-      if (_current(owner)) notify(context, context.l10n.problem(error));
-    }
+    Future<void> Function() action, [
+    String Function(AppStrings)? message,
+  ]) => owner.run(() async {
+    await action();
+    if (message != null && _current(owner)) notify(context, message(context.l10n));
+  });
+
+  void _transfer(_QueueWindow owner, _Transfer action, {bool selected = false}) {
+    final guarded = owner.service.queue.jobs.any(
+      (job) => job.failure == DownloadFailure.verification,
+    );
+    unawaited(_batch(
+      owner,
+      () => owner.transfer(action, selected: selected),
+      selected || guarded
+          ? null
+          : (s) => switch (action) {
+              _Transfer.pause => s.downloadPausedAll,
+              _Transfer.resume => s.downloadResumedAll,
+              _Transfer.retry => s.downloadRetrying,
+            },
+    ));
   }
 
   Future<void> _clearAll(_QueueWindow owner) async {
@@ -106,73 +143,188 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
     if (ok) await _batch(owner, owner.service.queue.clearAll, (s) => s.downloadCleared);
   }
 
-  Widget _actions(_QueueWindow owner) {
-    final queue = owner.service.queue;
-    return ValueListenableBuilder<_QueueActions>(
-      valueListenable: owner.actions,
-      builder: (context, actions, _) {
-        final s = context.l10n;
-        final localMedia = ReadingScope.maybeOf(context)?.incognito == false;
-        final compact = localMedia && actions.any &&
-            (MediaQuery.sizeOf(context).width < 460 ||
-                MediaQuery.textScalerOf(context).scale(12) > 18);
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (actions.any)
-              IconButton(
-                tooltip: actions.pause ? s.downloadPauseAll : s.downloadResumeAll,
-                icon: Icon(actions.pause ? Icons.pause_rounded : Icons.play_arrow_rounded),
-                onPressed: actions.pause
-                    ? () => _batch(owner, queue.pauseAll, (s) => s.downloadPausedAll)
-                    : actions.resume
-                    ? () => _batch(owner, queue.resumeAll, (s) => s.downloadResumedAll)
-                    : null,
+  List<Widget> _actions(_QueueWindow owner, _QueueActions actions) {
+    final s = context.l10n;
+    if (actions.selected > 0) {
+      return [
+        if (actions.retry)
+          IconButton(
+            tooltip: s.downloadRetrySelected,
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: actions.busy
+                ? null
+                : () => _transfer(owner, _Transfer.retry, selected: true),
+          ),
+        if (actions.pause)
+          IconButton(
+            tooltip: s.downloadPauseSelected,
+            icon: const Icon(Icons.pause_rounded),
+            onPressed: actions.busy
+                ? null
+                : () => _transfer(owner, _Transfer.pause, selected: true),
+          ),
+        if (actions.resume)
+          IconButton(
+            tooltip: s.downloadResumeSelected,
+            icon: const Icon(Icons.play_arrow_rounded),
+            onPressed: actions.busy
+                ? null
+                : () => _transfer(owner, _Transfer.resume, selected: true),
+          ),
+      ];
+    }
+    if (actions.searching) {
+      return [
+        IconButton(
+          tooltip: s.clearSearch,
+          onPressed: () {
+            owner.search.clear();
+            owner.searchChanged('');
+          },
+          icon: const Icon(Icons.clear_rounded),
+        ),
+      ];
+    }
+    final localMedia = ReadingScope.maybeOf(context)?.incognito == false;
+    final compact = localMedia && actions.any &&
+        (MediaQuery.sizeOf(context).width < 460 ||
+            MediaQuery.textScalerOf(context).scale(12) > 18);
+    return [
+      if (actions.any && (actions.pause || actions.resume))
+        IconButton(
+          tooltip: actions.pause ? s.downloadPauseAll : s.downloadResumeAll,
+          icon: Icon(actions.pause ? Icons.pause_rounded : Icons.play_arrow_rounded),
+          onPressed: actions.busy
+              ? null
+              : () => _transfer(owner, actions.pause ? _Transfer.pause : _Transfer.resume),
+        ),
+      if (localMedia)
+        IconButton(
+          tooltip: s.videoOffline,
+          icon: const Icon(Icons.video_library_outlined),
+          onPressed: () {
+            if (_current(owner) && ReadingScope.maybeOf(context)?.incognito == false) {
+              showOfflineMedia(context);
+            }
+          },
+        ),
+      if (!compact)
+        IconButton(
+          tooltip: s.downloadStorageCleanup,
+          icon: const Icon(Icons.cleaning_services_outlined),
+          onPressed: () => showStorageCleanup(context),
+        ),
+      if (actions.any)
+        PopupMenuButton<_QueueAction>(
+          tooltip: s.downloadActions,
+          onSelected: (value) {
+            if (!_current(owner)) return;
+            switch (value) {
+              case _QueueAction.storage:
+                showStorageCleanup(context);
+              case _QueueAction.selectAll:
+                owner.select(null, all: true);
+              case _QueueAction.retry:
+                _transfer(owner, _Transfer.retry);
+              case _QueueAction.clear:
+                unawaited(_clearAll(owner));
+            }
+          },
+          itemBuilder: (_) => [
+            if (compact)
+              PopupMenuItem(
+                value: _QueueAction.storage,
+                child: Text(s.downloadStorageCleanup),
               ),
-            if (localMedia)
-              IconButton(
-                tooltip: s.videoOffline,
-                icon: const Icon(Icons.video_library_outlined),
-                onPressed: () => showOfflineMedia(context),
+            if (actions.retry)
+              PopupMenuItem(
+                enabled: !actions.busy,
+                value: _QueueAction.retry,
+                child: Text(owner.view.filtered ? s.downloadRetryAllFailed : s.downloadRetryFailed),
               ),
-            if (!compact)
-              IconButton(
-                tooltip: s.downloadStorageCleanup,
-                icon: const Icon(Icons.cleaning_services_outlined),
-                onPressed: () => showStorageCleanup(context),
+            if (owner.canSelect)
+              PopupMenuItem(
+                enabled: !actions.busy,
+                value: _QueueAction.selectAll,
+                child: Text(s.selectAll),
               ),
-            if (actions.any)
-              PopupMenuButton<_QueueAction>(
-                tooltip: s.downloadActions,
-                onSelected: (value) {
-                  if (value == _QueueAction.storage) {
-                    showStorageCleanup(context);
-                  } else if (value == _QueueAction.retry) {
-                    unawaited(_batch(owner, queue.retryFailed, (s) => s.downloadRetrying));
-                  } else {
-                    unawaited(_clearAll(owner));
-                  }
-                },
-                itemBuilder: (_) => [
-                  if (compact)
-                    PopupMenuItem(
-                      value: _QueueAction.storage,
-                      child: Text(s.downloadStorageCleanup),
-                    ),
-                  if (actions.retry)
-                    PopupMenuItem(
-                      value: _QueueAction.retry,
-                      child: Text(s.downloadRetryFailed),
-                    ),
-                  PopupMenuItem(
-                    value: _QueueAction.clear,
-                    child: Text(s.downloadClearQueue),
-                  ),
-                ],
-              ),
+            PopupMenuItem(
+              enabled: !actions.busy,
+              value: _QueueAction.clear,
+              child: Text(s.downloadClearQueue),
+            ),
           ],
-        );
-      },
+        ),
+    ];
+  }
+
+  Widget _filters(_QueueWindow owner) {
+    final s = context.l10n;
+    final view = owner.view;
+    if (view.selection.active) {
+      return Row(
+        children: [
+          TextButton.icon(
+            icon: const Icon(Icons.select_all_rounded),
+            label: Text(s.selectAll),
+            onPressed: owner._busy || !owner.canSelect
+                ? null
+                : () => owner.select(null, all: true),
+          ),
+          if (owner._busy) const Expanded(child: LoadingBar()),
+        ],
+      );
+    }
+    Widget chip(DownloadState? state, String title) {
+      final count = state == null ? view.total : view.counts[state] ?? 0;
+      return Padding(
+        padding: const EdgeInsetsDirectional.only(end: Space.sm),
+        child: ChoiceChip(
+          selected: view.status == state,
+          showCheckmark: false,
+          label: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(title),
+              const SizedBox(width: Space.xs),
+              CountBadge(count),
+            ],
+          ),
+          onSelected: (selected) => owner.filter(selected ? state : null),
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        if (!view.searching)
+          IconButton(
+            tooltip: s.downloadSearch,
+            onPressed: () => owner.showSearch(true),
+            icon: const Icon(Icons.search_rounded),
+          ),
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            primary: false,
+            child: Row(
+              children: [
+                chip(null, s.all),
+                chip(DownloadState.failed, s.downloadFilterFailed),
+                chip(DownloadState.paused, s.downloadFilterPaused),
+                chip(DownloadState.queued, s.downloadFilterQueued),
+              ],
+            ),
+          ),
+        ),
+        if (view.retry && view.query.isEmpty &&
+            (view.status == null || view.status == DownloadState.failed))
+          IconButton.filledTonal(
+            tooltip: s.downloadRetryAllFailed,
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: owner._busy ? null : () => _transfer(owner, _Transfer.retry),
+          ),
+      ],
     );
   }
 
@@ -187,7 +339,7 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
           action: FilledButton(onPressed: owner.retry, child: Text(s.retry)),
         );
       }
-      if (body.loading) return const Center(child: CircularProgressIndicator());
+      if (body.loading) return const Center(child: LoadingSpinner());
       return EmptyPanel(
         title: s.downloadEmpty,
         message: s.downloadEmptyHint,
@@ -202,10 +354,20 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
     return LayoutBuilder(
       builder: (context, box) {
         final large = MediaQuery.textScalerOf(context).scale(14) > 20;
-        // A pinned player should never crowd the queue out of a short window.
-        final pin = body.count > 1 && !large && box.maxHeight >= 320;
+        final view = owner.view;
+        final pin = view.ids.length > 1 && view.current != null &&
+            !view.filtered && !view.searching && !view.selection.active &&
+            !large && box.maxHeight >= 360;
         return Column(
           children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: box.maxHeight * .35),
+              child: SingleChildScrollView(
+                primary: false,
+                padding: const EdgeInsets.symmetric(horizontal: Space.md),
+                child: _filters(owner),
+              ),
+            ),
             if (issue != null)
               ConstrainedBox(
                 constraints: BoxConstraints(maxHeight: box.maxHeight * .35),
@@ -225,18 +387,41 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
                 ),
               ),
             Expanded(
-              child: NotificationListener<ScrollNotification>(
-                onNotification: owner.scrolled,
-                child: ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
-                  itemCount: body.count,
-                  addAutomaticKeepAlives: false,
-                  itemBuilder: (context, i) => Padding(
-                    padding: const EdgeInsets.only(bottom: Space.sm),
-                    child: _QueueSlot(owner, i),
-                  ),
-                ),
-              ),
+              child: view.ids.isEmpty
+                  ? Center(
+                      child: SingleChildScrollView(
+                        primary: false,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(s.noResultsFound),
+                            TextButton(
+                              onPressed: () => owner.showSearch(false, reset: true),
+                              child: Text(s.clearFilters),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : NotificationListener<ScrollNotification>(
+                      onNotification: owner.scrolled,
+                      child: ListView.builder(
+                        controller: owner.scroll,
+                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
+                        itemCount: view.ids.length,
+                        findChildIndexCallback: view.position,
+                        addAutomaticKeepAlives: false,
+                        itemBuilder: (context, index) {
+                          if (index >= view.ids.length) return null;
+                          final id = view.ids[index];
+                          return Padding(
+                            key: ValueKey(id),
+                            padding: const EdgeInsets.only(bottom: Space.sm),
+                            child: _QueueSlot(owner, id),
+                          );
+                        },
+                      ),
+                    ),
             ),
             if (pin)
               Padding(
@@ -259,29 +444,97 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
       valueListenable: owner.body,
       builder: (_, state, _) => _body(owner, state),
     );
-    return PopScope(
-      onPopInvokedWithResult: (popped, _) {
-        if (!popped) return;
-        _leaving = true;
-        _visible = false;
-        owner.watch(false);
-      },
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(context.l10n.downloads, overflow: TextOverflow.ellipsis),
-          actions: [_actions(owner)],
-        ),
-        body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: settings == null || !owner.artwork
-                  ? body
-                  : BookCoverWindow(revision: owner, settings: settings, child: body),
-            ),
+    final s = context.l10n;
+    return ValueListenableBuilder<_QueueActions>(
+      key: ObjectKey(owner),
+      valueListenable: owner.actions,
+      child: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: settings == null || !owner.artwork
+                ? body
+                : BookCoverWindow(revision: owner, settings: settings, child: body),
           ),
         ),
       ),
+      builder: (context, actions, child) {
+        final selecting = actions.selected != 0;
+        final searching = actions.searching && !selecting;
+        void close() {
+          if (selecting) {
+            owner.select(null);
+          } else if (searching) {
+            owner.showSearch(false);
+          }
+        }
+
+        return PopScope(
+          canPop: !selecting && !searching,
+          onPopInvokedWithResult: (popped, _) {
+            if (!popped) {
+              close();
+              return;
+            }
+            _leaving = true;
+            _visible = false;
+            owner.watch(false);
+          },
+          child: CallbackShortcuts(
+            bindings: {
+              if (actions.any && !selecting && !searching) ...{
+                const SingleActivator(LogicalKeyboardKey.keyF, control: true):
+                    () => owner.showSearch(true),
+                const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
+                    () => owner.showSearch(true),
+              },
+              if (selecting && !actions.busy) ...{
+                const SingleActivator(LogicalKeyboardKey.keyA, control: true):
+                    () => owner.select(null, all: true),
+                const SingleActivator(LogicalKeyboardKey.keyA, meta: true):
+                    () => owner.select(null, all: true),
+              },
+              if (selecting || searching)
+                const SingleActivator(LogicalKeyboardKey.escape): close,
+            },
+            child: Focus(
+              autofocus: true,
+              skipTraversal: true,
+              child: Scaffold(
+                appBar: AppBar(
+                  leading: selecting || searching
+                      ? IconButton(
+                          tooltip: selecting ? s.deselectAll : s.closeSearch,
+                          icon: const Icon(Icons.close_rounded),
+                          onPressed: close,
+                        )
+                      : null,
+                  title: searching
+                      ? TextField(
+                          controller: owner.search,
+                          autofocus: true,
+                          textInputAction: TextInputAction.search,
+                          maxLength: 160,
+                          decoration: InputDecoration(
+                            hintText: s.downloadSearch,
+                            counterText: '',
+                          ),
+                          onChanged: owner.searchChanged,
+                        )
+                      : Text(
+                          selecting
+                              ? s.downloadSelectionCount(s.formatNumber(actions.selected))
+                              : s.downloads,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                  actions: _actions(owner, actions),
+                ),
+                body: child,
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -289,41 +542,34 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
 class _DownloadRow extends StatelessWidget {
   const _DownloadRow({
     super.key,
-    required this.service,
+    required this.owner,
     required this.job,
     required this.book,
     required this.artwork,
     required this.active,
     required this.player,
   });
-  final SourceLibrary service;
+  final _QueueWindow owner;
   final DownloadJob job;
   final Book? book;
   final bool artwork;
   final bool active;
   final bool player;
 
-  Future<void> _change(
-    BuildContext context,
-    Future<void> Function(int) update,
-  ) async {
-    try {
-      await update(job.bookId);
-    } catch (error) {
-      if (context.mounted && ModalRoute.isCurrentOf(context) != false &&
-          DownloadScope.of(context) == service && SecurityScope.maybeOf(context)?.sealed != true) {
-        notify(context, context.l10n.problem(error));
-      }
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final service = owner.service;
     final queue = service.queue;
     final strings = context.l10n;
     final verify = job.failure == DownloadFailure.verification;
+    final selected = owner.view.selection.contains(job.bookId);
+    final selecting = owner.view.selection.active;
+    final select = player || owner._busy || verify && !selected
+        ? null
+        : () => owner.select(job.bookId);
     final paused = job.state == DownloadState.paused || verify;
     final retry = !verify && job.state == DownloadState.failed;
     final status = switch (job.state) {
@@ -346,7 +592,11 @@ class _DownloadRow extends StatelessWidget {
     };
     final compact = !player && (MediaQuery.sizeOf(context).width < 380 ||
         MediaQuery.textScalerOf(context).scale(14) > 20);
-    final foreground = player ? colors.onPrimaryContainer : colors.onSurface;
+    final foreground = player
+        ? colors.onPrimaryContainer
+        : selected
+        ? colors.onSecondaryContainer
+        : colors.onSurface;
     final width = player ? 32.0 : 44.0;
     final progress = ExcludeSemantics(
       // The adjacent localized status already exposes the exact count.
@@ -355,100 +605,129 @@ class _DownloadRow extends StatelessWidget {
         minHeight: 4,
       ),
     );
-    final toggle = IconButton.filledTonal(
-      tooltip: retry ? strings.retry : paused ? strings.resume : strings.pause,
-      icon: Icon(
-        retry ? Icons.refresh_rounded : paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+    final toggle = selecting
+        ? Checkbox(
+            value: selected,
+            onChanged: select == null ? null : (_) => select(),
+          )
+        : IconButton.filledTonal(
+            tooltip: retry ? strings.retry : paused ? strings.resume : strings.pause,
+            icon: Icon(
+              retry
+                  ? Icons.refresh_rounded
+                  : paused
+                  ? Icons.play_arrow_rounded
+                  : Icons.pause_rounded,
+            ),
+            onPressed: owner._busy
+                ? null
+                : () => owner.one(job, retry || paused ? queue.resume : queue.pause),
+          );
+    final cancel = selecting
+        ? const SizedBox(width: Space.target)
+        : IconButton(
+            tooltip: strings.cancelDownload,
+            icon: const Icon(Icons.close_rounded),
+            onPressed: owner._busy ? null : () => owner.one(job, queue.cancel),
+          );
+    final content = Padding(
+      padding: const EdgeInsets.all(Space.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              if (artwork) ...[
+                ExcludeSemantics(
+                  child: book == null
+                      ? SizedBox(
+                          width: width,
+                          height: width * Space.coverRatio,
+                          child: ClipRRect(
+                            borderRadius: Space.book,
+                            child: MissingBookCover(seed: job.bookId),
+                          ),
+                        )
+                      : BookCover(book: book!, library: service.library, width: width),
+                ),
+                const SizedBox(width: Space.md),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      job.title,
+                      textDirection: context.labelDirection(job.title),
+                      maxLines: player ? 1 : 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(color: foreground),
+                    ),
+                    const SizedBox(height: Space.xs),
+                    Text(
+                      status,
+                      maxLines: player ? 2 : null,
+                      overflow: player ? TextOverflow.ellipsis : null,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: player || selected ? foreground : colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (!compact) toggle,
+              if (!player && !compact) cancel,
+            ],
+          ),
+          if (compact)
+            Row(
+              children: [
+                Expanded(child: progress),
+                const SizedBox(width: Space.sm),
+                toggle,
+                cancel,
+              ],
+            )
+          else ...[
+            const SizedBox(height: Space.sm),
+            progress,
+          ],
+          if (!player && job.failure != null) ...[
+            const SizedBox(height: Space.sm),
+            Text(
+              strings.failure(job.failure!),
+              style: theme.textTheme.bodySmall?.copyWith(color: colors.error),
+            ),
+          ],
+        ],
       ),
-      onPressed: () => _change(context, retry || paused ? queue.resume : queue.pause),
-    );
-    final cancel = IconButton(
-      tooltip: strings.cancelDownload,
-      icon: const Icon(Icons.close_rounded),
-      onPressed: () => _change(context, queue.cancel),
     );
     return Semantics(
       container: true,
+      selected: player ? null : selected,
       child: Material(
         color: player
             ? colors.primaryContainer
+            : selected
+            ? colors.secondaryContainer
             : active
             ? colors.surfaceContainerHigh
             : colors.surfaceContainerLow,
         borderRadius: Space.control,
         clipBehavior: Clip.antiAlias,
         elevation: player ? 2 : 0,
-        child: Padding(
-          padding: const EdgeInsets.all(Space.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  if (artwork) ...[
-                    ExcludeSemantics(
-                      child: book == null
-                          ? SizedBox(
-                              width: width,
-                              height: width * Space.coverRatio,
-                              child: ClipRRect(
-                                borderRadius: Space.book,
-                                child: MissingBookCover(seed: job.bookId),
-                              ),
-                            )
-                          : BookCover(book: book!, library: service.library, width: width),
-                    ),
-                    const SizedBox(width: Space.md),
-                  ],
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          job.title,
-                          maxLines: player ? 1 : 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall?.copyWith(color: foreground),
-                        ),
-                        const SizedBox(height: Space.xs),
-                        Text(
-                          status,
-                          maxLines: player ? 2 : null,
-                          overflow: player ? TextOverflow.ellipsis : null,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: player ? foreground : colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (!compact) toggle,
-                  if (!player && !compact) cancel,
-                ],
-              ),
-              if (compact)
-                Row(
-                  children: [
-                    Expanded(child: progress),
-                    const SizedBox(width: Space.sm),
-                    toggle,
-                    cancel,
-                  ],
-                )
-              else ...[
-                const SizedBox(height: Space.sm),
-                progress,
-              ],
-              if (!player && job.failure != null) ...[
-                const SizedBox(height: Space.sm),
-                Text(
-                  strings.failure(job.failure!),
-                  style: theme.textTheme.bodySmall?.copyWith(color: colors.error),
+        child: player
+            ? content
+            : SelectionShortcut(
+                selected: selected,
+                onSelect: select,
+                builder: (node) => InkWell(
+                  focusNode: node,
+                  onTap: select,
+                  onLongPress: select,
+                  child: content,
                 ),
-              ],
-            ],
-          ),
-        ),
+              ),
       ),
     );
   }

@@ -1,12 +1,16 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/controls.dart' show notify;
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../security/security_controller.dart';
 import '../domain/subtitles.dart';
 import 'subtitle_controls.dart';
+
+part 'transcript_search.dart';
 
 String playbackTime(AppStrings s, int millis) {
   final seconds = Duration(milliseconds: millis).inSeconds;
@@ -25,12 +29,14 @@ class VideoTimelineSheet extends StatefulWidget {
     required this.timeline,
     required this.seekable,
     this.initialPositionMs,
+    this.readPosition,
   });
 
   final SubtitleControls captions;
   final PlaybackTimeline timeline;
   final bool seekable;
   final int? initialPositionMs;
+  final Future<int> Function()? readPosition;
 
   @override
   State<VideoTimelineSheet> createState() => _VideoTimelineSheetState();
@@ -39,6 +45,12 @@ class VideoTimelineSheet extends StatefulWidget {
 class _VideoTimelineSheetState extends State<VideoTimelineSheet> {
   final _scroll = ScrollController(keepScrollOffset: false);
   final _paused = ValueNotifier(false);
+  final _query = TextEditingController();
+  final _field = FocusNode();
+  _TranscriptSearch? _find;
+  bool _resumeFollow = false;
+  bool _sampling = false;
+  int _request = 0;
   late List<SubtitleCue> _rows;
   late bool _timed;
   int? _sample;
@@ -73,7 +85,10 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (SecurityScope.maybeOf(context)?.sealed == true) _retired = true;
+    if (!_retired && SecurityScope.maybeOf(context)?.sealed == true) {
+      _retired = true;
+      _stopSearch();
+    }
   }
 
   @override
@@ -82,28 +97,50 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet> {
     if (oldWidget.captions != _captions) {
       _unbind(oldWidget.captions);
       _bind();
-    } else if (oldWidget.timeline != widget.timeline ||
-        oldWidget.initialPositionMs != widget.initialPositionMs) {
+    } else if (!_timed && (!identical(_rows, widget.timeline.transcript) ||
+        oldWidget.initialPositionMs != widget.initialPositionMs)) {
       _reset();
+    } else if (_rows.isNotEmpty && widget.timeline.markers.isEmpty) {
+      _markers = false;
     }
   }
 
   @override
   void dispose() {
     _unbind(_captions);
+    _find?.dispose();
+    _field.dispose();
+    _query.dispose();
     _scroll.dispose();
     _paused.dispose();
     super.dispose();
   }
 
   void _trackChanged() {
+    if (_retired) return;
     if (_timed != _captions.cues.isNotEmpty ||
         (_timed && !identical(_rows, _captions.cues))) {
       setState(_reset);
+    } else {
+      _find?.displayChanged();
     }
   }
 
+  int _lineAt(int position) {
+    var first = 0, last = _rows.length;
+    while (last - first > 1) {
+      final middle = (first + last) ~/ 2;
+      if (_rows[middle].startMs <= position) {
+        first = middle;
+      } else {
+        last = middle;
+      }
+    }
+    return first;
+  }
+
   void _reset() {
+    _stopSearch();
     _timed = _captions.cues.isNotEmpty;
     _rows = _timed ? _captions.cues : widget.timeline.transcript;
     _markers = _rows.isEmpty;
@@ -112,40 +149,109 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet> {
     if (!_timed && position != null && _rows.isNotEmpty) {
       // A transcript without a decoder track has only the opening sample.
       // Find its last started line without building earlier rows.
-      var first = 0, last = _rows.length;
-      while (last - first > 1) {
-        final middle = (first + last) ~/ 2;
-        if (_rows[middle].startMs <= position) {
-          first = middle;
-        } else {
-          last = middle;
-        }
-      }
-      _sample = first;
+      _sample = _lineAt(position);
     }
     _anchor();
   }
 
   void _anchor() {
     _paused.value = false;
+    _center(_current ?? 0);
+  }
+
+  void _center(int index) {
     _line = null;
-    _pivot = _current ?? 0;
+    _pivot = index;
     _viewKey = UniqueKey();
   }
 
+  void _openSearch() {
+    if (_retired || _markers || _rows.isEmpty) return;
+    if (_find == null) {
+      setState(() {
+        _request++;
+        _sampling = false;
+        _resumeFollow = !_paused.value;
+        _paused.value = true;
+        _line = null;
+        _find = _TranscriptSearch(
+          rows: _rows,
+          captions: _timed ? _captions : null,
+          origin: _current ?? _pivot,
+          onJump: (index) {
+            if (!mounted || _retired || _markers || _find == null) return;
+            _resumeFollow = false;
+            setState(() {
+              _request++;
+              _sampling = false;
+              _center(index);
+            });
+          },
+        );
+      });
+    }
+    _field.requestFocus();
+  }
+
+  void _stopSearch() {
+    _request++;
+    _sampling = false;
+    _find?.dispose();
+    _find = null;
+    if (_field.hasFocus) _field.unfocus();
+    if (_query.text.isNotEmpty) _query.clear();
+  }
+
+  void _closeSearch() => setState(() {
+    _stopSearch();
+    if (_resumeFollow) _anchor();
+  });
+
+  Future<void> _jumpToCurrent() async {
+    if (_retired || _sampling || _rows.isEmpty) return;
+    _find?.pause();
+    final read = widget.readPosition;
+    if (!_timed && read != null) {
+      // The decoder has no live cue events for a transcript-only chapter.
+      // Sample it once on request, never each frame or with each keypress.
+      final request = ++_request;
+      setState(() => _sampling = true);
+      try {
+        final position = await read();
+        if (!mounted || request != _request || _retired) return;
+        _sample = _lineAt(position);
+      } catch (_) {
+        if (mounted && request == _request && !_retired) {
+          setState(() => _sampling = false);
+          notify(context, context.l10n.videoPositionUnavailable);
+        }
+        return;
+      }
+    }
+    setState(() {
+      _stopSearch();
+      _anchor();
+    });
+  }
+
   void _pause() {
-    if (_moving || _paused.value || _current == null) return;
+    if (_moving) return;
+    if (_find != null) {
+      _resumeFollow = false;
+      _find!.pause();
+    }
+    if (_paused.value || _current == null) return;
     _line = null;
     _paused.value = true;
   }
 
   void _follow() {
     _line = null;
-    if (_queued || _paused.value || !_timed || _markers) return;
+    if (_retired || _queued || _paused.value || !_timed || _markers) return;
     _queued = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _queued = false;
-      if (!mounted || _paused.value || !_timed || _markers) return;
+      if (!mounted || _retired || _paused.value || !_timed || _markers) return;
       final line = _line;
       final box = line != null && line.mounted ? line.findRenderObject() : null;
       if (box is! RenderBox || !box.attached || !box.hasSize) {
@@ -193,80 +299,216 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet> {
         ),
       );
     }
-    final hasMarkers = widget.timeline.markers.isNotEmpty;
-    return Column(
-      children: [
-        Padding(
-          padding: Space.gutter,
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  _markers ? s.videoChapters : s.videoTranscript,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-              ),
-              if (!_markers && _current != null)
-                ValueListenableBuilder<bool>(
-                  valueListenable: _paused,
-                  builder: (context, paused, _) => IconButton.filledTonal(
-                    tooltip: _timed ? s.videoFollowCue : s.videoJumpToCue,
-                    isSelected: _timed && !paused,
-                    selectedIcon: const Icon(Icons.gps_fixed_rounded),
-                    icon: const Icon(Icons.gps_not_fixed_rounded),
-                    onPressed: () {
-                      if (_timed && !paused) {
-                        _pause();
-                      } else {
-                        setState(_anchor);
-                      }
-                    },
+    final find = _markers ? null : _find;
+    return PopScope<int>(
+      canPop: find == null,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && find != null) _closeSearch();
+      },
+      child: CallbackShortcuts(
+        bindings: {
+          if (!_markers && _rows.isNotEmpty) ...{
+            const SingleActivator(LogicalKeyboardKey.keyF, control: true): _openSearch,
+            const SingleActivator(LogicalKeyboardKey.keyF, meta: true): _openSearch,
+          },
+          if (find != null) ...{
+            const SingleActivator(LogicalKeyboardKey.escape): _closeSearch,
+            const SingleActivator(LogicalKeyboardKey.f3): () => find.move(1),
+            const SingleActivator(LogicalKeyboardKey.f3, shift: true): () => find.move(-1),
+          },
+        },
+        child: Focus(
+          autofocus: true,
+          skipTraversal: true,
+          child: LayoutBuilder(
+            builder: (context, box) => Column(
+              children: [
+                // Landscape keyboards can leave less room than a toolbar.
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: box.maxHeight * .74),
+                  child: SingleChildScrollView(
+                    primary: false,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: box.maxWidth < 360 ? Space.xs : Space.md,
+                    ),
+                    child: find == null ? _heading(s) : _searchHeader(s, find),
                   ),
                 ),
-              if (hasMarkers && _rows.isNotEmpty)
-                IconButton(
-                  tooltip: _markers ? s.videoTranscript : s.videoShowMarkers,
-                  icon: Icon(_markers ? Icons.notes_rounded : Icons.flag_outlined),
-                  onPressed: () {
-                    setState(() => _markers = !_markers);
-                    if (!_markers) _follow();
-                  },
+                Expanded(
+                  child: IndexedStack(
+                    sizing: StackFit.expand,
+                    index: _markers ? 1 : 0,
+                    children: [
+                      ExcludeFocus(
+                        excluding: _markers,
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: _transcript(),
+                        ),
+                      ),
+                      ExcludeFocus(
+                        excluding: !_markers,
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: _chapters(),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              IconButton(
-                tooltip: s.close,
-                icon: const Icon(Icons.close_rounded),
-                onPressed: () => Navigator.pop(context),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-        Expanded(
-          child: IndexedStack(
-            sizing: StackFit.expand,
-            index: _markers ? 1 : 0,
-            children: [
-              ExcludeFocus(
-                excluding: _markers,
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: _transcript(),
-                ),
-              ),
-              ExcludeFocus(
-                excluding: !_markers,
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: _chapters(),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
+      ),
     );
   }
+
+  bool get _hasMarkers => widget.timeline.markers.isNotEmpty && _rows.isNotEmpty;
+  bool get _canJump => _current != null || widget.readPosition != null;
+
+  Widget _markerButton(AppStrings s) => IconButton(
+    tooltip: _markers ? s.videoTranscript : s.videoShowMarkers,
+    icon: Icon(_markers ? Icons.notes_rounded : Icons.flag_outlined),
+    onPressed: () {
+      _field.unfocus();
+      setState(() {
+        _request++;
+        _sampling = false;
+        _markers = !_markers;
+      });
+      if (!_markers) _follow();
+    },
+  );
+
+  Widget _currentButton(AppStrings s) => ValueListenableBuilder<bool>(
+    valueListenable: _paused,
+    builder: (context, paused, _) {
+      final following = _timed && !paused;
+      return IconButton.filledTonal(
+        tooltip: following ? s.videoFollowCue : s.videoJumpToCue,
+        isSelected: following,
+        selectedIcon: const Icon(Icons.gps_fixed_rounded),
+        icon: const Icon(Icons.gps_not_fixed_rounded),
+        onPressed: _sampling ? null : following ? _pause : _jumpToCurrent,
+      );
+    },
+  );
+
+  Widget _heading(AppStrings s) => Row(
+    children: [
+      Expanded(
+        child: Text(
+          _markers ? s.videoChapters : s.videoTranscript,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+      ),
+      if (!_markers && _rows.isNotEmpty)
+        IconButton(
+          tooltip: s.videoFindCue,
+          icon: const Icon(Icons.search_rounded),
+          onPressed: _openSearch,
+        ),
+      if (!_markers && _canJump) _currentButton(s),
+      if (_hasMarkers) _markerButton(s),
+      IconButton(
+        tooltip: s.close,
+        icon: const Icon(Icons.close_rounded),
+        onPressed: () => Navigator.pop(context),
+      ),
+    ],
+  );
+
+  Widget _searchHeader(AppStrings s, _TranscriptSearch find) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Row(
+        children: [
+          BackButton(onPressed: _closeSearch),
+          Expanded(
+            child: TextField(
+              controller: _query,
+              focusNode: _field,
+              maxLength: 256,
+              autocorrect: false,
+              enableSuggestions: false,
+              enableIMEPersonalizedLearning: false,
+              textInputAction: TextInputAction.search,
+              onChanged: (value) {
+                if (_sampling) {
+                  setState(() {
+                    _request++;
+                    _sampling = false;
+                  });
+                }
+                find.change(value);
+              },
+              onSubmitted: (_) => find.move(0),
+              decoration: InputDecoration(
+                hintText: s.videoFindCue,
+                counterText: '',
+                isDense: true,
+                suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _query,
+                  builder: (context, value, _) => value.text.isEmpty
+                      ? const SizedBox.shrink()
+                      : IconButton(
+                          tooltip: s.clearSearch,
+                          icon: const Icon(Icons.clear_rounded),
+                          onPressed: () {
+                            _query.clear();
+                            find.change('');
+                            _field.requestFocus();
+                          },
+                        ),
+                ),
+              ),
+            ),
+          ),
+          if (_hasMarkers) _markerButton(s),
+        ],
+      ),
+      ListenableBuilder(
+        listenable: find,
+        builder: (context, _) {
+          final count = find.total;
+          final label = find.empty ? s.videoTranscript : count == 0
+              ? s.noMatchesFound : s.videoMatchCount(find.position, count);
+          return Row(
+            children: [
+              const SizedBox(width: Space.sm),
+              Expanded(
+                child: find.busy
+                    ? const LinearProgressIndicator()
+                    : Semantics(
+                        liveRegion: !find.empty,
+                        child: Text(
+                          label,
+                          style: Theme.of(context).textTheme.labelLarge,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+              ),
+              IconButton(
+                tooltip: s.videoPreviousMatch,
+                icon: const Icon(Icons.keyboard_arrow_up_rounded),
+                onPressed: count == 0 ? null : () => find.move(-1),
+              ),
+              IconButton(
+                tooltip: s.videoNextMatch,
+                icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                onPressed: count == 0 ? null : () => find.move(1),
+              ),
+              if (_canJump) _currentButton(s),
+            ],
+          );
+        },
+      ),
+    ],
+  );
 
   Widget _chapters() => ListView.builder(
     primary: false,
@@ -338,52 +580,90 @@ class _VideoTimelineSheetState extends State<VideoTimelineSheet> {
     );
   }
 
-  Widget _cue(int index) => IndexedSemantics(
-    index: index,
-    child: ListenableBuilder(
-      listenable: Listenable.merge([
-        _captions.focused,
-        _captions,
-        _captions.translationBatch,
-      ]),
-      builder: (context, _) {
-        final theme = Theme.of(context);
-        final selected = _current == index;
-        if (selected && !_paused.value) _line = context;
-        final row = _rows[index];
-        final adjusted = row.startMs + (_timed ? _captions.delay : 0);
-        final time = adjusted < 0 ? 0 : adjusted;
-        final translation = _timed ? _captions.translationAt(index) : null;
-        return ListTile(
-          selected: selected,
-          selectedTileColor: theme.colorScheme.secondaryContainer,
-          selectedColor: theme.colorScheme.onSecondaryContainer,
-          shape: const RoundedRectangleBorder(borderRadius: Space.control),
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                playbackTime(context.l10n, time),
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: selected
-                      ? theme.colorScheme.onSecondaryContainer
-                      : theme.colorScheme.primary,
+  Widget _cue(int index) {
+    final rows = _rows;
+    final captions = _timed ? _captions : null;
+    final hit = _find?.selected;
+    // Keep the expensive text layout for a mounted tile when the playhead
+    // moves elsewhere or a translation arrives for a different group.
+    Widget? tile;
+    ({bool active, bool match, int delay, bool bilingual, String? translation,
+        AppStrings labels, ThemeData theme})? previous;
+    return IndexedSemantics(
+      index: index,
+      child: ListenableBuilder(
+        listenable: Listenable.merge([
+          if (captions != null) ...[
+            captions.focused,
+            captions,
+            captions.translationBatch,
+          ],
+          if (hit != null) hit,
+        ]),
+        builder: (context, _) {
+          if (!identical(rows, _rows) || _retired) return const SizedBox.shrink();
+          final s = context.l10n;
+          final theme = Theme.of(context);
+          final active = _current == index;
+          final match = hit?.value == index;
+          if (active && !_paused.value) _line = context;
+          final text = _shownCue(rows, index, captions);
+          final delay = captions?.delay ?? 0;
+          final display = (
+            active: active,
+            match: match,
+            delay: delay,
+            bilingual: captions?.bilingual == true,
+            translation: text.translation,
+            labels: s,
+            theme: theme,
+          );
+          if (tile != null && display == previous) return tile!;
+          previous = display;
+          final adjusted = rows[index].startMs + delay;
+          final time = adjusted < 0 ? 0 : adjusted;
+          final colors = theme.colorScheme;
+          final foreground = match ? colors.onTertiaryContainer
+              : active ? colors.onSecondaryContainer : colors.primary;
+          tile = ListTile(
+            selected: active || match,
+            selectedTileColor: match ? colors.tertiaryContainer : colors.secondaryContainer,
+            selectedColor: foreground,
+            shape: const RoundedRectangleBorder(borderRadius: Space.control),
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: Space.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (match)
+                      Icon(Icons.search_rounded, color: foreground, size: 18, semanticLabel: s.videoFindCue),
+                    if (active && hit != null)
+                      Icon(Icons.graphic_eq_rounded, color: foreground, size: 18),
+                    Text(
+                      playbackTime(s, time),
+                      style: theme.textTheme.labelLarge?.copyWith(color: foreground),
+                      textDirection: TextDirection.ltr,
+                    ),
+                  ],
                 ),
-                textDirection: TextDirection.ltr,
-              ),
-              if (translation == null || _captions.bilingual) Text(row.text),
-              if (translation != null) ...[
-                if (_captions.bilingual) const SizedBox(height: Space.xs),
-                Text(translation),
+                if (text.original case final original?) Text(original),
+                if (text.translation case final translation?) ...[
+                  if (text.original != null) const SizedBox(height: Space.xs),
+                  Text(translation),
+                ],
               ],
-            ],
-          ),
-          onTap: widget.seekable ? () {
-            if (_timed) _captions.seek(index);
-            Navigator.pop(context, time);
-          } : null,
-        );
-      },
-    ),
-  );
+            ),
+            onTap: widget.seekable ? () {
+              if (_retired || !identical(rows, _rows)) return;
+              captions?.seek(index);
+              Navigator.pop(context, time);
+            } : null,
+          );
+          return tile!;
+        },
+      ),
+    );
+  }
 }

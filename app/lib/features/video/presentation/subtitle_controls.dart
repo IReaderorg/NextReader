@@ -59,6 +59,16 @@ class SubtitleControls extends ChangeNotifier {
 
   bool get bilingual => _showTranslation && _bilingual;
 
+  ({bool translated, bool bilingual}) get transcriptLayout =>
+      (translated: _showTranslation, bilingual: bilingual);
+
+  ({int start, int end})? get changedCues {
+    final batch = translationBatch.value;
+    if (batch == null || !_showTranslation) return null;
+    final start = batch * _batchSize;
+    return (start: start, end: start + (_translated[batch]?.length ?? 0));
+  }
+
   void _forgetTranslation() {
     _target = null;
     _configuration = null;

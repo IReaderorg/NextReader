@@ -379,6 +379,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
         captions: _captions,
         timeline: timeline,
         initialPositionMs: initial,
+        readPosition: _controls.positionMs,
         seekable: _edition?.seekable ?? true,
       ),
     );

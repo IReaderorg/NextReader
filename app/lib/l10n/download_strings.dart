@@ -109,4 +109,22 @@ extension DownloadStrings on AppStrings {
     'Queued · {0}/{1}',
     [formatNumber(completed), formatNumber(total)],
   );
+  String get downloadSearch =>
+      _text('download.search', 'Search downloads by book title');
+  String get downloadFilterQueued =>
+      _text('download.filterQueued', 'Queued');
+  String get downloadFilterPaused =>
+      _text('download.filterPaused', 'Paused');
+  String get downloadFilterFailed =>
+      _text('download.filterFailed', 'Failed');
+  String get downloadRetryAllFailed =>
+      _text('download.retryAllFailed', 'Retry all failed downloads');
+  String get downloadRetrySelected =>
+      _text('download.retrySelected', 'Retry selected failures');
+  String get downloadPauseSelected =>
+      _text('download.pauseSelected', 'Pause selected downloads');
+  String get downloadResumeSelected =>
+      _text('download.resumeSelected', 'Resume selected downloads');
+  String downloadSelectionCount(String count) =>
+      _text('download.selectionCount', '{0} selected', [count]);
 }

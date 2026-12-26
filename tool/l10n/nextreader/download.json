@@ -8,8 +8,12 @@
       "one": "Se añadió {0} capítulo a la cola de descargas",
       "other": "Se añadieron {0} capítulos a la cola de descargas"
     },
-    "fa": {"other": "{0} فصل به صف بارگیری افزوده شد"},
-    "ar": {"other": "عدد الفصول المضافة إلى قائمة التنزيل هو {0}"}
+    "fa": {
+      "other": "{0} فصل به صف بارگیری افزوده شد"
+    },
+    "ar": {
+      "other": "عدد الفصول المضافة إلى قائمة التنزيل هو {0}"
+    }
   },
   "download.skippedBooks": {
     "en": {
@@ -20,8 +24,12 @@
       "one": "No se pudo añadir {0} libro a la cola de descargas.",
       "other": "No se pudieron añadir {0} libros a la cola de descargas."
     },
-    "fa": {"other": "افزودن {0} کتاب به صف بارگیری ممکن نبود."},
-    "ar": {"other": "عدد الكتب التي تعذّرت إضافتها إلى قائمة التنزيل هو {0}."}
+    "fa": {
+      "other": "افزودن {0} کتاب به صف بارگیری ممکن نبود."
+    },
+    "ar": {
+      "other": "عدد الكتب التي تعذّرت إضافتها إلى قائمة التنزيل هو {0}."
+    }
   },
   "download.pendingSelection": {
     "en": "Other chapters are still pending for this book. Resume or cancel the previous selection in Downloads first.",
@@ -208,5 +216,59 @@
     "es": "En cola · {0}/{1}",
     "fa": "در صف · {0}/{1}",
     "ar": "في الانتظار · {0}/{1}"
+  },
+  "download.search": {
+    "en": "Search downloads by book title",
+    "es": "Buscar descargas por título del libro",
+    "fa": "جست‌وجوی دانلودها با عنوان کتاب",
+    "ar": "البحث في التنزيلات بعنوان الكتاب"
+  },
+  "download.filterQueued": {
+    "en": "Queued",
+    "es": "En cola",
+    "fa": "در صف",
+    "ar": "في قائمة الانتظار"
+  },
+  "download.filterPaused": {
+    "en": "Paused",
+    "es": "En pausa",
+    "fa": "متوقف",
+    "ar": "متوقفة مؤقتًا"
+  },
+  "download.filterFailed": {
+    "en": "Failed",
+    "es": "Fallidas",
+    "fa": "ناموفق",
+    "ar": "تعذّر تنزيلها"
+  },
+  "download.retryAllFailed": {
+    "en": "Retry all failed downloads",
+    "es": "Reintentar todas las descargas fallidas",
+    "fa": "تلاش دوباره برای همهٔ دانلودهای ناموفق",
+    "ar": "إعادة محاولة كل التنزيلات المتعثرة"
+  },
+  "download.retrySelected": {
+    "en": "Retry selected failures",
+    "es": "Reintentar las descargas fallidas seleccionadas",
+    "fa": "تلاش دوباره برای موارد ناموفق انتخاب‌شده",
+    "ar": "إعادة محاولة التنزيلات المتعثرة المحددة"
+  },
+  "download.pauseSelected": {
+    "en": "Pause selected downloads",
+    "es": "Pausar las descargas seleccionadas",
+    "fa": "توقف موقت دانلودهای انتخاب‌شده",
+    "ar": "إيقاف التنزيلات المحددة مؤقتًا"
+  },
+  "download.resumeSelected": {
+    "en": "Resume selected downloads",
+    "es": "Reanudar las descargas seleccionadas",
+    "fa": "ادامهٔ دانلودهای انتخاب‌شده",
+    "ar": "استئناف التنزيلات المحددة"
+  },
+  "download.selectionCount": {
+    "en": "{0} selected",
+    "es": "Selección de {0}",
+    "fa": "{0} مورد انتخاب شد",
+    "ar": "عدد العناصر المحددة {0}"
   }
 }

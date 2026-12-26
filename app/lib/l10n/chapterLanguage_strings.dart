@@ -41,4 +41,6 @@ extension ChapterLanguageStrings on AppStrings {
       _text('chapterLanguage.closePreview', 'Close translation preview');
   String get chapterLanguageGlossary =>
       _text('chapterLanguage.glossary', 'Apply glossary to translations');
+  String get chapterSearchHint =>
+      _text('chapterLanguage.searchHint', 'Title or #12 for chapter 12');
 }

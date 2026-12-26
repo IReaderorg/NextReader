@@ -325,4 +325,14 @@ extension VideoStrings on AppStrings {
       _text('video.personalCaptionsLimit', 'Keep up to 6,000 cues and 5 MiB total. Try saving without the translation.');
   String get personalCaptionsUnsupported =>
       _text('video.personalCaptionsUnsupported', 'Update the reader server to save personal subtitles.');
+  String get videoFindCue =>
+      _text('video.findCue', 'Search transcript');
+  String get videoPreviousMatch =>
+      _text('video.previousMatch', 'Previous matching line');
+  String get videoNextMatch =>
+      _text('video.nextMatch', 'Next matching line');
+  String videoMatchCount(int index, int total) =>
+      _text('video.matchCount', 'Match {0} of {1}', [index.toString(), total.toString()]);
+  String get videoPositionUnavailable =>
+      _text('video.positionUnavailable', 'Could not read the current playback position.');
 }
