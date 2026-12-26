@@ -108,6 +108,15 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
   }
 
   @override
+  void didUpdateWidget(_IllustratedOnlineReader oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.selection, _owner)) {
+      _expire();
+      _syncDisplay();
+    }
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _route = ModalRoute.of(context);
@@ -160,8 +169,8 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     _restoring = null;
     _loaded.clear();
     _cancelRequest();
-    widget.selection.close(_plan);
-    widget.selection.closeIndex(_resolved);
+    _owner.close(_plan);
+    _owner.closeIndex(_resolved);
     setState(() {
       _expired = true;
       _revision++;
@@ -312,7 +321,9 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
 
   double _restore(IllustratedPlan plan, IllustratedPosition saved) {
     final pages = plan.pages;
-    final page = pages.indexWhere((p) => p.key == saved.pageKey);
+    final page = saved.pageKey.isEmpty
+        ? -1
+        : pages.indexWhere((p) => p.key == saved.pageKey);
     if (page < 0 || saved.chapterKey != plan.chapter.key) {
       _positionMoved = true;
       return 0;
@@ -423,7 +434,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
 
   void _retire({bool leavingReader = false}) {
     final plan = _plan;
-    final selection = widget.selection;
+    final selection = _owner;
     final index = leavingReader ? _resolved : null;
     _flush(leaving: true);
     _dirty = false;
@@ -504,7 +515,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
           _marks = null;
           _loadFailed = true;
         }
-        if (saved != null && _progress != null) _position = _restore(plan, saved);
+        if (saved != null) _position = _restore(plan, saved);
         _restoring = null;
         if (listEquals(_approved, plan.origins) && !_positionMoved) {
           _activate(plan);
@@ -630,7 +641,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     bool current() =>
         visible() &&
         _currentPage(chapter, page, revision) &&
-        identical(plan, _plan) &&
+        plan == _plan &&
         story == _readingStory &&
         identical(_approved, origins);
     const cancelled = SourceFailure(SourceIssue.cancelled);
@@ -670,6 +681,9 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
         _dirty = false;
         _loaded.clear();
         _bookmarkReady.value = false;
+        // A replacement plan may reorder pages or change direction. Keep
+        // only the logical location for Retry, including in private sessions.
+        _restoring = _location(plan);
         selection.close(plan);
         setState(() {
           _revision++;
@@ -996,7 +1010,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
               context,
               settings,
               current: () => _authorized && !_drawer && !_readingStory &&
-                  identical(_plan, plan) && identical(_settings, settings),
+                  pictures == _pictures && _plan == plan && identical(_settings, settings),
               refresh: () => setState(() {}),
             )),
             initialFraction: _position,
