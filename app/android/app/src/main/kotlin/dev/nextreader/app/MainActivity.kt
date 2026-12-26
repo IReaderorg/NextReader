@@ -6,6 +6,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,6 +20,25 @@ import dev.nextreader.app.storage.DownloadPlugin
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+
+private const val LINK_CONSUMED = "dev.nextreader.app.launchLinkConsumed"
+
+// Activity state owns one pending destination across engine attachments.
+// A fresh VIEW is a new request even when its URI is unchanged.
+internal class ReaderDeepLinks(action: String?, uri: String?, wasConsumed: Boolean) {
+    private var pending = if (wasConsumed) null else destination(action, uri)
+    val consumed: Boolean get() = pending == null
+
+    fun take(): String? = pending.also { pending = null }
+
+    fun receive(action: String?, uri: String?, attached: Boolean): String? {
+        pending = destination(action, uri) ?: return null
+        return if (attached) take() else null
+    }
+
+    private fun destination(action: String?, uri: String?): String? =
+        uri?.takeIf { action == Intent.ACTION_VIEW && it.startsWith("nextreader://") }
+}
 
 open class MainActivity : FlutterFragmentActivity() {
     private var tracking: MethodChannel? = null
@@ -40,7 +60,7 @@ open class MainActivity : FlutterFragmentActivity() {
         bookPickerOwner = null
         if (owner === photos) owner?.selectedBooks(it)
     }
-    private var initialDeepLinkUri: String? = null
+    private lateinit var readerLinks: ReaderDeepLinks
     private val readerKeys = ReaderKeys { display?.invokeMethod("volumeKey", it) }
     private var readerResumed = false
     private var previousBarsBehavior: Int? = null
@@ -96,13 +116,26 @@ open class MainActivity : FlutterFragmentActivity() {
         window.attributes = attributes
     }
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // Flutter can configure the engine inside super.onCreate.
+        readerLinks = ReaderDeepLinks(
+            intent?.action, intent?.dataString, savedInstanceState?.getBoolean(LINK_CONSUMED) == true,
+        )
+        super.onCreate(savedInstanceState)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // Never copy the URI or its callback parameters into saved state.
+        outState.putBoolean(LINK_CONSUMED, readerLinks.consumed)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         flutterEngine.platformViewsController.registry.registerViewFactory(
             BookSnapshotFactory.TYPE,
             BookSnapshotFactory(flutterEngine.dartExecutor.binaryMessenger),
         )
-        initialDeepLinkUri = intent?.dataString?.takeIf { it.startsWith("nextreader://") }
         flutterEngine.plugins.add(SpeechPlugin())
         translation?.setMethodCallHandler(null)
         translation = MethodChannel(
@@ -186,11 +219,7 @@ open class MainActivity : FlutterFragmentActivity() {
         deepLinks = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.nextreader.app/deep_links").apply {
             setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "initialDeepLink" -> {
-                        val link = initialDeepLinkUri
-                        initialDeepLinkUri = null
-                        result.success(link)
-                    }
+                    "initialDeepLink" -> result.success(readerLinks.take())
                     else -> result.notImplemented()
                 }
             }
@@ -200,10 +229,9 @@ open class MainActivity : FlutterFragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val uri = intent.dataString
-        if (uri != null && uri.startsWith("nextreader://")) {
-            deepLinks?.invokeMethod("onDeepLink", uri)
-        }
+        val channel = deepLinks
+        val uri = readerLinks.receive(intent.action, intent.dataString, channel != null) ?: return
+        channel?.invokeMethod("onDeepLink", uri)
     }
 
     @Deprecated("Flutter activity result dispatch")
