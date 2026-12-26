@@ -5,6 +5,8 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 
 /** Calls are confined to the service's main looper. */
 internal class SpeechAudio(
@@ -18,6 +20,7 @@ internal class SpeechAudio(
         .build()
 
     private val manager = context.getSystemService(AudioManager::class.java)
+    private val main = Handler(Looper.getMainLooper())
     private var active: Request? = null
 
     // Android can already have posted a callback when the listener is
@@ -27,11 +30,15 @@ internal class SpeechAudio(
             AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                 .setAudioAttributes(attributes)
                 .setWillPauseWhenDucked(true)
-                .setOnAudioFocusChangeListener(this)
+                .setOnAudioFocusChangeListener(this, main)
                 .build()
         } else null
 
         override fun onAudioFocusChange(change: Int) {
+            if (Looper.myLooper() != Looper.getMainLooper()) {
+                main.post { onAudioFocusChange(change) }
+                return
+            }
             if (active !== this) return
             when (change) {
                 AudioManager.AUDIOFOCUS_LOSS -> onInterruption(false)
@@ -66,10 +73,16 @@ internal class SpeechAudio(
         val listener = active ?: return
         active = null
         val request = listener.focus
-        if (Build.VERSION.SDK_INT >= 26 && request != null) {
-            manager.abandonAudioFocusRequest(request)
-        } else {
-            manager.abandonAudioFocus(listener)
+        // Invalidate ownership before talking to the system. A disappearing
+        // audio service must not prevent release of the TTS and media session.
+        try {
+            if (Build.VERSION.SDK_INT >= 26 && request != null) {
+                manager.abandonAudioFocusRequest(request)
+            } else {
+                manager.abandonAudioFocus(listener)
+            }
+        } catch (_: RuntimeException) {
+            // A late gain on this request is already ineligible.
         }
     }
 }

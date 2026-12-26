@@ -25,21 +25,42 @@ internal data class DownloadLabels(
 internal class DownloadRuns {
     private var active = 0L
     private var withdrawn = false
+    private var pausing = 0L
 
     @Synchronized
     fun claim(id: Long): Boolean {
-        if (id <= 0L || active != 0L) return false
+        if (id <= 0L || active != 0L || pausing != 0L) return false
         active = id
         withdrawn = false
         return true
     }
 
     @Synchronized
-    fun accepts(id: Long) = id > 0L && active == id && !withdrawn
+    fun accepts(id: Long) = id > 0L && active == id && !withdrawn && pausing == 0L
+
+    // Reserve the notification tap before queuing the database command.
+    // Cleanup can finish in the meantime, but a successor cannot start.
+    @Synchronized
+    fun requestPause(id: Long): Boolean {
+        if (!accepts(id)) return false
+        pausing = id
+        return true
+    }
+
+    @Synchronized
+    fun pausing(id: Long) = id > 0L && pausing == id
+
+    @Synchronized
+    fun finishPause(id: Long) {
+        if (pausing != id) return
+        pausing = 0L
+        if (active == id) withdrawn = true
+    }
 
     @Synchronized
     fun withdraw(): Long {
         withdrawn = true
+        pausing = 0L
         return active
     }
 

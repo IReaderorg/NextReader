@@ -1,9 +1,12 @@
 package dev.nextreader.app.storage
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.core.content.ContextCompat
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 
@@ -21,7 +24,10 @@ internal class DownloadPlugin(
     private var closed = false
 
     init {
-        DownloadSchedule.commands.execute { runCatching { DownloadSchedule.recover(context) } }
+        DownloadSchedule.commands.execute {
+            runCatching { DownloadSchedule.recover(context) }
+            runCatching { LibrarySchedule.recover(context) }
+        }
         channel.setMethodCallHandler { call, result ->
             val editor = call.arguments as? Map<*, *>
             val ask = call.method == "configureBackgroundPolicy" && editor?.get("requestPermission") == true
@@ -61,7 +67,7 @@ internal class DownloadPlugin(
                         )
                         response.getOrNull() == null -> result.notImplemented()
                         (ask || (call.method == "requestLibraryNotifications" && response.getOrNull() == false)) &&
-                            Build.VERSION.SDK_INT >= 33 && waiting == null -> {
+                            waiting == null && canRequestNotifications() -> {
                             libraryPermission = !ask
                             waiting = result
                             runCatching(requestPermission).onFailure { permissionResult() }
@@ -72,6 +78,12 @@ internal class DownloadPlugin(
             }
         }
     }
+
+    // A user-disabled channel needs Settings. Requesting the same runtime
+    // permission again cannot enable it.
+    private fun canRequestNotifications(): Boolean = Build.VERSION.SDK_INT >= 33 &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
 
     fun permissionResult() {
         // Refusing notifications does not revoke scheduling. Flutter refreshes

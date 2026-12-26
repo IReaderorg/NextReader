@@ -20,6 +20,7 @@ internal class ServerAudio(
     private val failed: (String) -> Unit,
 ) {
     private var player: MediaPlayer? = null
+    private var buffer: WaveBuffer? = null
     private var current: String? = null
     private var fetching = false
     private var started = false
@@ -58,8 +59,9 @@ internal class ServerAudio(
             val media = MediaPlayer()
             player = media
             media.setAudioAttributes(attributes)
+            val data = WaveBuffer(bytes)
+            buffer = data
             media.setDataSource(object : MediaDataSource() {
-                private val data = WaveBuffer(bytes)
                 override fun getSize() = data.size
                 override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int) =
                     data.readAt(position, buffer, offset, size)
@@ -116,8 +118,13 @@ internal class ServerAudio(
         }
         fetching = false
         started = false
-        runCatching { player?.release() }
+        val previous = player
         player = null
+        runCatching { previous?.release() }
+        // A decoder may fail before taking ownership of its data source.
+        // Drop the buffer even when MediaPlayer never calls close().
+        buffer?.close()
+        buffer = null
     }
 
     fun release() {

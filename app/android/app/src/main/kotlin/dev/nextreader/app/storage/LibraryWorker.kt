@@ -77,16 +77,22 @@ internal class LibraryWorker(context: Context, params: WorkerParameters) : Worke
             (!plan.wifi || connectivity.getLinkProperties(selected)?.interfaceName == device)
     }.getOrDefault(false)
 
-    private fun later() = if (!isStopped && runAttemptCount < 4) Result.retry() else Result.success()
+    private fun later(): Result {
+        if (isStopped || runAttemptCount >= 4) return Result.success()
+        if (::plan.isInitialized && !LibrarySchedule.active.accepts(run)) return Result.success()
+        val current = runCatching { LibrarySchedule.current(applicationContext) }.getOrNull()
+        return if (current != null && current.tag in tags) Result.retry() else Result.success()
+    }
 
     override fun doWork(): Result {
         val context = applicationContext
         if (isStopped || !NativeDownloads.available) return Result.success()
         if (!LibrarySchedule.active.claim(run)) return later()
-        val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        var prefs: SharedPreferences? = null
+        var watchingScreen = false
+        var watchingNetwork = false
         try {
-            plan = LibrarySchedule.current(context) ?: return Result.success()
-            if (plan.tag !in tags) return Result.success()
+            plan = LibrarySchedule.admit(context, run, tags) ?: return Result.success()
             if (!LibrarySchedule.allowed(context)) return later()
             val connectivity = manager ?: return later()
             selected = connectivity.activeNetwork ?: return later()
@@ -94,15 +100,20 @@ internal class LibraryWorker(context: Context, params: WorkerParameters) : Worke
             ContextCompat.registerReceiver(context, screen, IntentFilter(Intent.ACTION_SCREEN_OFF).apply {
                 if (plan.charging) addAction(Intent.ACTION_POWER_DISCONNECTED)
             }, ContextCompat.RECEIVER_NOT_EXPORTED)
+            watchingScreen = true
+            prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
             prefs.registerOnSharedPreferenceChangeListener(privacy)
             connectivity.registerDefaultNetworkCallback(network)
+            watchingNetwork = true
             deadline = SystemClock.elapsedRealtime() + 180_000L
             while (proceed()) {
                 when (NativeDownloads.periodicSlice(
                     context.filesDir.absolutePath, plan.epoch, run, plan.wifi, device, this,
                 )) {
                     NativeDownloads.COMPLETE -> {
-                        if (proceed()) LibrarySchedule.completed(context, plan, run)
+                        // The refresh is committed. A blocked or broken
+                        // notification must never repeat it.
+                        if (proceed()) runCatching { LibrarySchedule.completed(context, plan, run) }
                         return Result.success()
                     }
                     NativeDownloads.IDLE -> return Result.success()
@@ -115,9 +126,9 @@ internal class LibraryWorker(context: Context, params: WorkerParameters) : Worke
         } catch (_: Exception) {
             return later()
         } finally {
-            runCatching { manager?.unregisterNetworkCallback(network) }
-            runCatching { context.unregisterReceiver(screen) }
-            prefs.unregisterOnSharedPreferenceChangeListener(privacy)
+            if (watchingNetwork) runCatching { manager?.unregisterNetworkCallback(network) }
+            if (watchingScreen) runCatching { context.unregisterReceiver(screen) }
+            runCatching { prefs?.unregisterOnSharedPreferenceChangeListener(privacy) }
             LibrarySchedule.active.release(run)
         }
     }

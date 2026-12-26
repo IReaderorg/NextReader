@@ -35,8 +35,15 @@ internal object SpeechHost {
     }
 
     fun stop() {
+        val renderer = pending?.chapter?.renderer
         pending = null
         error = null
+        if (renderer != null) {
+            // A media button can cancel a start before a ServerAudio object
+            // exists to hand the renderer back to its Flutter owner.
+            runCatching { synthesis?.invokeMethod("releaseSynthesis", mapOf("renderer" to renderer)) }
+        }
+        if (service == null) options = options.copy(minutes = 0)
         service?.end() ?: publish()
     }
 
@@ -112,6 +119,7 @@ internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         if (SpeechHost.synthesis === commands) {
+            if (SpeechHost.pending?.chapter?.renderer != null) SpeechHost.stop()
             SpeechHost.service?.detachServer()
             SpeechHost.synthesis = null
         }
@@ -155,11 +163,14 @@ internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
                 "installVoices" -> catalog.install(requireNotNull(args["engine"] as? String))
                 "start" -> {
                     val chapter = Chapter.from(args)
-                    SpeechHost.error = null
-                    SpeechHost.pending = PendingPlayback(chapter)
                     // Invoked by a foreground activity. Media3 promotes playback to a foreground service.
                     val start = Intent(context, SpeechService::class.java).setAction(START_SPEECH)
                     checkNotNull(context.startService(start))
+                    // This handler and onStartCommand share the main looper.
+                    // Only supersede the current request once Android accepts.
+                    SpeechHost.error = null
+                    SpeechHost.pending = PendingPlayback(chapter)
+                    service?.replacing()
                     // Back may arrive before Android delivers onStartCommand.
                     SpeechHost.publish()
                 }
@@ -218,9 +229,6 @@ internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
         } catch (error: IllegalArgumentException) {
             result.error("invalid_request", error.message, null)
         } catch (_: RuntimeException) {
-            if (call.method == "start") {
-                SpeechHost.pending = null
-            }
             result.error("unavailable", "Android could not start narration. Reopen this chapter and try again.", null)
         }
     }

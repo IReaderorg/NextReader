@@ -1,6 +1,7 @@
 package dev.nextreader.app.storage
 
 import android.annotation.SuppressLint
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -27,13 +28,25 @@ internal class DownloadNotifications(private val context: Context) {
 
     private val manager = NotificationManagerCompat.from(context)
 
-    fun allowed(): Boolean {
-        if (!manager.areNotificationsEnabled()) return false
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
-        return manager.getNotificationChannel(CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE
+    fun allowed(): Boolean = runCatching {
+        manager.areNotificationsEnabled() && (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            manager.getNotificationChannel(CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE)
+    }.getOrDefault(false)
+
+    fun clear() {
+        runCatching { manager.cancel(ID) }
     }
 
-    fun clear() = manager.cancel(ID)
+    // A previous process may have died before its worker's finally block.
+    // Keep a genuine completion alert until the user dismisses it.
+    fun clearInterrupted() {
+        runCatching {
+            val notices = context.getSystemService(NotificationManager::class.java)?.activeNotifications
+            if (notices?.any {
+                it.id == ID && (it.notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
+            } == true) clear()
+        }
+    }
 
     // Same persisted editor record read by SharedPreferencesPlatformSettingsStore.
     // No scheduler grant is required to suppress optional alerts. Read at post
@@ -54,7 +67,9 @@ internal class DownloadNotifications(private val context: Context) {
         )
     }.getOrDefault(false)
 
-    fun clearLibrary() = manager.cancel(LIBRARY_ID)
+    fun clearLibrary() {
+        runCatching { manager.cancel(LIBRARY_ID) }
+    }
 
     @SuppressLint("MissingPermission")
     fun library(channel: String, done: String) {
@@ -66,29 +81,36 @@ internal class DownloadNotifications(private val context: Context) {
     fun progress(policy: DownloadPolicy, run: Long) {
         if (!policy.progress || !canPost()) return
         val pause = PendingIntent.getBroadcast(
-            context, run.toInt(),
-            Intent(context, DownloadPauseReceiver::class.java).putExtra("run", run),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            context, ID,
+            // Extras are ignored when Android matches a PendingIntent.
+            Intent(context, DownloadPauseReceiver::class.java)
+                .setAction("${context.packageName}.downloads.pause.$run").putExtra("run", run),
+            PendingIntent.FLAG_IMMUTABLE,
         )
         show(
             notification(policy.labels.channel)
                 .setContentTitle(policy.labels.running)
                 .setProgress(0, 0, true)
                 .setOngoing(true)
+                // Allow the two-minute native slice and its cleanup to finish.
+                .setTimeoutAfter(180_000L)
                 .addAction(R.drawable.nextreader, policy.labels.pause, pause),
         )
     }
 
     fun complete(policy: DownloadPolicy) {
         if (policy.complete && canPost()) {
-            show(notification(policy.labels.channel).setContentTitle(policy.labels.done).setAutoCancel(true))
+            runCatching {
+                show(notification(policy.labels.channel).setContentTitle(policy.labels.done).setAutoCancel(true))
+            }.onFailure { clear() }
         } else clear()
     }
 
     @SuppressLint("MissingPermission")
     private fun show(builder: NotificationCompat.Builder) {
         // Permission and channel state can change after the initial check.
-        if (canPost()) runCatching { manager.notify(ID, builder.build()) } else clear()
+        if (canPost()) runCatching { manager.notify(ID, builder.build()) }.onFailure { clear() }
+        else clear()
     }
 
     private fun notification(channel: String): NotificationCompat.Builder {
@@ -126,12 +148,14 @@ internal class DownloadNotifications(private val context: Context) {
 class DownloadPauseReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val run = intent.getLongExtra("run", 0)
-        if (!DownloadSchedule.active.accepts(run)) return
+        if (!DownloadSchedule.active.requestPause(run)) return
+        NativeDownloads.interrupt(run)
         val pending = goAsync()
         DownloadSchedule.commands.execute {
             try {
                 runCatching { DownloadSchedule.pause(context.applicationContext, run) }
             } finally {
+                DownloadSchedule.active.finishPause(run)
                 pending.finish()
             }
         }

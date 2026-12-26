@@ -25,13 +25,33 @@ internal fun DownloadPolicy.wakeMode(waiting: List<Set<String>>): ExistingWorkPo
     else -> ExistingWorkPolicy.REPLACE
 }
 
+// WorkManager falls back to CONNECTED where a Wi-Fi request cannot be
+// expressed. Both workers still enforce the selected interface themselves.
+internal fun transferConstraints(wifi: Boolean, charging: Boolean, battery: Boolean = false): Constraints {
+    val constraints = Constraints.Builder()
+        .setRequiresBatteryNotLow(battery)
+        .setRequiresCharging(charging)
+    if (wifi) {
+        val request = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+        constraints.setRequiredNetworkRequest(request, NetworkType.CONNECTED)
+    } else constraints.setRequiredNetworkType(NetworkType.CONNECTED)
+    return constraints.build()
+}
+
 /** Android persists scheduling constraints, never the books or the queue. */
 internal object DownloadSchedule {
     private const val NAME = "nextreader_downloads"
     private const val TIMEOUT = 8L
+    private const val PAUSE_EPOCH = "pauseEpoch"
+    private const val FAILED_SLICE = "nextreader.downloads.failed."
+    private const val MAX_RETRIES = 4
     private val random by lazy { SecureRandom() }
     val commands = Executors.newSingleThreadExecutor()
     val active = DownloadRuns()
+    private var firstWake = true
     // RUNNING may already have read an empty queue. Preserve the final
     // wake in that window. Exclude all historical finished requests.
     private val waiting = WorkQuery.Builder.fromUniqueWorkNames(listOf(NAME))
@@ -52,13 +72,27 @@ internal object DownloadSchedule {
     // Serialize the initial policy read with configure. Once admitted, the
     // worker must still recheck cancellation and connectivity per attempt.
     @Synchronized
-    fun admit(context: Context, id: Long): DownloadPolicy? =
-        policy(context)?.takeIf { it.enabled && active.accepts(id) }
+    fun admit(context: Context, id: Long): DownloadPolicy? {
+        clearInterrupted(context)
+        val current = policy(context)?.takeIf { it.enabled && active.accepts(id) } ?: return null
+        finishPause(context, current)
+        return current
+    }
+
+    private fun clearInterrupted(context: Context) {
+        if (!firstWake) return
+        firstWake = false
+        DownloadNotifications(context).clearInterrupted()
+    }
 
     private fun save(context: Context, policy: DownloadPolicy?) {
-        val edit = preferences(context).edit().clear()
+        val prefs = preferences(context)
+        val edit = prefs.edit().clear()
         if (policy != null) {
             edit.putLong("epoch", policy.epoch)
+            if (policy.enabled && prefs.getLong(PAUSE_EPOCH, 0L) == policy.epoch) {
+                edit.putLong(PAUSE_EPOCH, policy.epoch)
+            }
             policy.settings().forEach { (key, value) -> edit.putBoolean(key, value) }
             edit.putString("channel", policy.labels.channel)
                 .putString("running", policy.labels.running)
@@ -71,10 +105,24 @@ internal object DownloadSchedule {
     private fun control(context: Context, policy: DownloadPolicy, action: Int) =
         NativeDownloads.command(context.filesDir.absolutePath, policy.epoch, action)
 
+    // Keep an interrupted pause tied to the exact device approval. PAUSE is
+    // idempotent and only affects the already enrolled rows. Finish it before
+    // allowing a new selection to acquire the same owner.
+    private fun finishPause(context: Context, current: DownloadPolicy, requested: Boolean = false) {
+        val prefs = preferences(context)
+        if (requested) {
+            // Even when the preference write fails, try the durable Rust pause.
+            runCatching { prefs.edit().putLong(PAUSE_EPOCH, current.epoch).commit() }
+        } else if (prefs.getLong(PAUSE_EPOCH, 0L) != current.epoch) return
+        control(context, current, NativeDownloads.PAUSE)
+        check(prefs.edit().remove(PAUSE_EPOCH).commit())
+    }
+
     @Synchronized
     fun configure(context: Context, editor: Map<*, *>) {
         val old = policy(context)
         val next = DownloadPolicy.from(editor, old, ::token)
+        if (old?.enabled == true && next.enabled) finishPause(context, old)
         if (next == old) return
         if (next.enabled && old?.enabled != true) {
             check(control(context, next, NativeDownloads.CAN_ENABLE))
@@ -103,7 +151,8 @@ internal object DownloadSchedule {
     @Synchronized
     fun dispatch(context: Context): Boolean {
         val current = policy(context)?.takeIf { it.enabled } ?: return false
-        if (control(context, current, NativeDownloads.ARM)) enqueue(context, current)
+        finishPause(context, current)
+        if (control(context, current, NativeDownloads.ARM)) enqueue(context, current, foreground = true)
         return true
     }
 
@@ -111,52 +160,89 @@ internal object DownloadSchedule {
      * A stale WorkManager request or app startup can never approve new work. */
     @Synchronized
     fun recover(context: Context) {
-        val current = policy(context)?.takeIf { it.enabled } ?: return
+        val current = policy(context) ?: return
+        clearInterrupted(context)
+        if (!current.enabled) return
+        finishPause(context, current)
         if (control(context, current, NativeDownloads.PENDING)) enqueue(context, current)
     }
 
     @Synchronized
-    fun pause(context: Context, id: Long, expected: DownloadPolicy? = null) {
-        if (!active.accepts(id)) return
+    fun pause(context: Context, id: Long) {
+        if (!active.pausing(id)) return
         val current = policy(context)?.takeIf { it.enabled } ?: return
-        if (expected != null && current != expected) return
-        NativeDownloads.interrupt(id)
-        control(context, current, NativeDownloads.PAUSE)
-        cancel(context)
+        try {
+            finishPause(context, current, requested = true)
+        } finally {
+            cancel(context)
+        }
     }
 
     private fun cancel(context: Context) {
-        WorkManager.getInstance(context).cancelUniqueWork(NAME)
+        // The queue is already paused or revoked. A scheduler error cannot
+        // undo that decision, and a delayed worker still has to pass admit.
+        runCatching { WorkManager.getInstance(context).cancelUniqueWork(NAME) }
         DownloadNotifications(context).clear()
     }
 
+    private fun pending(context: Context, id: Long, current: DownloadPolicy) =
+        active.accepts(id) && policy(context) == current &&
+            control(context, current, NativeDownloads.PENDING)
+
     @Synchronized
-    fun enqueue(context: Context, current: DownloadPolicy, replace: Boolean = false) {
+    fun next(context: Context, id: Long, current: DownloadPolicy) {
+        if (pending(context, id, current)) enqueue(context, current)
+    }
+
+    // WorkManager's attempt count also includes constraint interruptions.
+    // Carry only the number of failed slices to a delayed successor.
+    private fun failures(tags: Set<String>) = (1..MAX_RETRIES).firstOrNull { "$FAILED_SLICE$it" in tags } ?: 0
+
+    @Synchronized
+    fun retry(context: Context, id: Long, current: DownloadPolicy, tags: Set<String>, failed: Boolean): Boolean {
+        if (!active.accepts(id) || policy(context) != current) return false
+        val work = WorkManager.getInstance(context)
+        // A foreground request may already have scheduled a fresh selection.
+        if (work.getWorkInfos(waiting).get(TIMEOUT, TimeUnit.SECONDS).isNotEmpty()) return false
+        if (!failed) return pending(context, id, current)
+        if (!active.accepts(id)) return false
+        val attempts = failures(tags)
+        if (attempts < MAX_RETRIES) {
+            submit(work, ExistingWorkPolicy.APPEND_OR_REPLACE, current, attempts + 1)
+        } else {
+            control(context, current, NativeDownloads.PAUSE)
+            cancel(context)
+        }
+        return false
+    }
+
+    @Synchronized
+    fun enqueue(
+        context: Context, current: DownloadPolicy, replace: Boolean = false, foreground: Boolean = false,
+    ) {
         if (!current.enabled || policy(context) != current) return
         val work = WorkManager.getInstance(context)
         val mode = if (replace) {
             ExistingWorkPolicy.REPLACE
         } else {
             val requests = work.getWorkInfos(waiting).get(TIMEOUT, TimeUnit.SECONDS)
-            current.wakeMode(requests.map { it.tags }) ?: return
+            // An explicit add or resume need not wait for an old backoff.
+            if (foreground && requests.any {
+                it.state == WorkInfo.State.ENQUEUED && (it.runAttemptCount > 0 || failures(it.tags) > 0)
+            }) {
+                ExistingWorkPolicy.REPLACE
+            } else current.wakeMode(requests.map { it.tags }) ?: return
         }
-        val constraints = Constraints.Builder()
-            .setRequiresBatteryNotLow(current.battery)
-            .setRequiresCharging(current.charging)
-        if (current.wifi) {
-            val request = NetworkRequest.Builder()
-                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                .build()
-            constraints.setRequiredNetworkRequest(request, NetworkType.CONNECTED)
-        } else {
-            constraints.setRequiredNetworkType(NetworkType.CONNECTED)
-        }
+        submit(work, mode, current)
+    }
+
+    private fun submit(work: WorkManager, mode: ExistingWorkPolicy, current: DownloadPolicy, attempt: Int = 0) {
         val job = OneTimeWorkRequest.Builder(DownloadWorker::class.java)
             .addTag(current.constraintTag)
-            .setConstraints(constraints.build())
+            .setConstraints(transferConstraints(current.wifi, current.charging, current.battery))
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30L, TimeUnit.SECONDS)
-            .build()
-        work.enqueueUniqueWork(NAME, mode, job).result.get(TIMEOUT, TimeUnit.SECONDS)
+        if (attempt > 0) job.addTag("$FAILED_SLICE$attempt")
+            .setInitialDelay(30L shl (attempt - 1), TimeUnit.SECONDS)
+        work.enqueueUniqueWork(NAME, mode, job.build()).result.get(TIMEOUT, TimeUnit.SECONDS)
     }
 }

@@ -1,14 +1,12 @@
 package dev.nextreader.app.storage
 
 import android.content.Context
-import android.net.NetworkCapabilities
-import android.net.NetworkRequest
 import android.os.PowerManager
-import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequest
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.WorkQuery
 import java.util.concurrent.TimeUnit
 
 internal class ScheduleError(val code: String) : Exception()
@@ -52,13 +50,19 @@ internal object LibrarySchedule {
     private const val REVOKE = 2
     private const val ENROLLED = 3
     private const val PREPARE = 4
+    private const val TIMEOUT = 8L
     private var draft: Pair<LibraryPlan, Int>? = null
     val active = DownloadRuns()
+    private val scheduled = WorkQuery.Builder.fromUniqueWorkNames(listOf(NAME))
+        .addStates(listOf(WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED, WorkInfo.State.RUNNING))
+        .build()
 
     private fun prefs(context: Context) = context.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
-    fun allowed(context: Context) = BackupSchedule.allowed(context) &&
-        context.getSystemService(PowerManager::class.java)?.isInteractive == true
+    fun allowed(context: Context) = runCatching {
+        deviceSessionAllowed(context) &&
+            context.getSystemService(PowerManager::class.java)?.isInteractive == true
+    }.getOrDefault(false)
 
     fun current(context: Context): LibraryPlan? {
         val values = prefs(context).all
@@ -66,13 +70,52 @@ internal object LibrarySchedule {
         return LibraryPlan.read(epoch, values)
     }
 
+    private fun request(plan: LibraryPlan) =
+        PeriodicWorkRequest.Builder(LibraryWorker::class.java, plan.hours.toLong(), TimeUnit.HOURS)
+            .addTag(plan.tag)
+            .setConstraints(transferConstraints(plan.wifi, plan.charging))
+            .setInitialDelay(plan.hours.toLong(), TimeUnit.HOURS)
+            .build()
+
+    private fun schedule(context: Context, job: PeriodicWorkRequest) {
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            NAME, ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE, job,
+        ).result.get(TIMEOUT, TimeUnit.SECONDS)
+    }
+
+    // A process can die between saving an approved plan and registering its
+    // job. Preserve the cadence of an existing match. Never issue a grant.
+    @Synchronized
+    fun recover(context: Context): LibraryPlan? {
+        val plan = current(context) ?: return null
+        if (!allowed(context)) return plan
+        if (plan.control(context, ENROLLED) != 1) {
+            disable(context)
+            return null
+        }
+        val jobs = WorkManager.getInstance(context).getWorkInfos(scheduled).get(TIMEOUT, TimeUnit.SECONDS)
+        if (jobs.none { plan.tag in it.tags } && allowed(context)) schedule(context, request(plan))
+        return plan
+    }
+
+    @Synchronized
+    fun admit(context: Context, id: Long, tags: Set<String>): LibraryPlan? {
+        if (!active.accepts(id)) return null
+        val plan = current(context)
+        if (plan == null) {
+            cancel(context)
+            return null
+        }
+        if (plan.tag !in tags) {
+            recover(context)
+            return null
+        }
+        return plan
+    }
+
     @Synchronized
     fun load(context: Context): Map<String, Any> {
-        val plan = current(context) ?: return mapOf("enabled" to false)
-        if (allowed(context) && plan.control(context, ENROLLED) != 1) {
-            disable(context)
-            return mapOf("enabled" to false)
-        }
+        val plan = recover(context) ?: return mapOf("enabled" to false)
         return plan.options() + ("sourceCount" to prefs(context).getInt("sourceCount", 0))
     }
 
@@ -92,14 +135,20 @@ internal object LibrarySchedule {
         DownloadNotifications(context).clearLibrary()
     }
 
+    private fun cancel(context: Context) {
+        runCatching { WorkManager.getInstance(context).cancelUniqueWork(NAME) }
+    }
+
     @Synchronized
     fun disable(context: Context) {
         draft = null
-        val plan = current(context) ?: return
         stop(context)
-        plan.control(context, REVOKE)
-        check(prefs(context).edit().clear().commit())
-        WorkManager.getInstance(context).cancelUniqueWork(NAME)
+        try {
+            current(context)?.control(context, REVOKE)
+        } finally {
+            cancel(context)
+            check(prefs(context).edit().clear().commit())
+        }
     }
 
     @Synchronized
@@ -122,23 +171,14 @@ internal object LibrarySchedule {
                 else -> error("library.invalid")
             }
         }
-        val constraints = Constraints.Builder().setRequiresCharging(plan.charging)
-        if (plan.wifi) {
-            val request = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
-            constraints.setRequiredNetworkRequest(request, NetworkType.CONNECTED)
-        } else constraints.setRequiredNetworkType(NetworkType.CONNECTED)
-        val job = PeriodicWorkRequest.Builder(LibraryWorker::class.java, plan.hours.toLong(), TimeUnit.HOURS)
-            .addTag(plan.tag).setConstraints(constraints.build())
-            .setInitialDelay(plan.hours.toLong(), TimeUnit.HOURS).build()
+        val job = request(plan)
         stop(context)
         if (plan.control(context, GRANT) != 1) throw ScheduleError("changed")
         try {
             check(allowed(context) && edit.commit())
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-                NAME, ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE, job,
-            ).result.get(8, TimeUnit.SECONDS)
+            schedule(context, job)
         } catch (failure: Exception) {
+            cancel(context)
             prefs(context).edit().clear().commit()
             plan.control(context, REVOKE)
             throw failure

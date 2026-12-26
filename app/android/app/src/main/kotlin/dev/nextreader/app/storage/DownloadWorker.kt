@@ -1,11 +1,17 @@
 package dev.nextreader.app.storage
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.BatteryManager
+import android.os.Build
 import androidx.annotation.Keep
+import androidx.core.content.ContextCompat
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import java.util.concurrent.atomic.AtomicBoolean
@@ -15,11 +21,24 @@ internal class DownloadWorker(context: Context, params: WorkerParameters) : Work
     private val run = DownloadSchedule.token()
     private val stopped = AtomicBoolean()
     private val network = context.getSystemService(ConnectivityManager::class.java)
+    private val battery = context.getSystemService(BatteryManager::class.java)
     private val alerts = DownloadNotifications(applicationContext)
     private lateinit var policy: DownloadPolicy
     private lateinit var selected: Network
     private var device = ""
     private var visible = false
+
+    private val power = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = interrupt()
+    }
+
+    private fun chargingAllowed() = !policy.charging || battery?.isCharging == true
+
+    private fun batteryAllowed(): Boolean {
+        if (!policy.battery || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return true
+        val status = applicationContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        return status?.getBooleanExtra(BatteryManager.EXTRA_BATTERY_LOW, false) != true
+    }
 
     private fun accepts(caps: NetworkCapabilities?) = caps != null && policy.accepts(
         caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
@@ -57,10 +76,11 @@ internal class DownloadWorker(context: Context, params: WorkerParameters) : Work
 
     /** Called on the worker thread before each Rust checkpoint attempt. */
     @Keep
-    fun proceed(): Boolean {
+    fun proceed(): Boolean = runCatching {
         val manager = network ?: return false
         if (isStopped || stopped.get() || !DownloadSchedule.active.accepts(run) ||
             DownloadSchedule.policy(applicationContext) != policy ||
+            !chargingAllowed() ||
             manager.activeNetwork != selected ||
             !accepts(manager.getNetworkCapabilities(selected)) ||
             (policy.wifi && manager.getLinkProperties(selected)?.interfaceName != device)
@@ -69,13 +89,15 @@ internal class DownloadWorker(context: Context, params: WorkerParameters) : Work
             runCatching { alerts.progress(policy, run) }
             visible = true
         }
-        return true
-    }
+        true
+    }.getOrDefault(false)
 
     override fun doWork(): Result {
-        if (isStopped || !NativeDownloads.available) return Result.failure()
+        if (isStopped) return Result.success()
+        if (!NativeDownloads.available) return Result.failure()
         if (!DownloadSchedule.active.claim(run)) return Result.retry()
         var registered = false
+        var watchingPower = false
         var done = false
         try {
             policy = DownloadSchedule.admit(applicationContext, run)
@@ -86,34 +108,45 @@ internal class DownloadWorker(context: Context, params: WorkerParameters) : Work
                 DownloadSchedule.recover(applicationContext)
                 return Result.success()
             }
-            val manager = network ?: return retryOrPause()
-            selected = manager.activeNetwork ?: return retryOrPause()
+            val manager = network ?: return defer()
+            selected = manager.activeNetwork ?: return defer()
             if (policy.wifi) {
-                device = manager.getLinkProperties(selected)?.interfaceName ?: return retryOrPause()
+                device = manager.getLinkProperties(selected)?.interfaceName ?: return defer()
             }
-            if (!accepts(manager.getNetworkCapabilities(selected))) return retryOrPause()
+            if (!accepts(manager.getNetworkCapabilities(selected))) return defer()
+            if (policy.charging || policy.battery) {
+                ContextCompat.registerReceiver(applicationContext, power, IntentFilter().apply {
+                    if (policy.charging) addAction(Intent.ACTION_POWER_DISCONNECTED)
+                    if (policy.battery) addAction(Intent.ACTION_BATTERY_LOW)
+                }, ContextCompat.RECEIVER_NOT_EXPORTED)
+                watchingPower = true
+                if (!chargingAllowed() || !batteryAllowed()) return defer()
+            }
             manager.registerDefaultNetworkCallback(watch)
             registered = true
+            if (isStopped || stopped.get() || !DownloadSchedule.active.accepts(run)) return defer()
             val result = NativeDownloads.runSlice(
                 applicationContext.filesDir.absolutePath, policy.epoch, run, policy.wifi, device, this,
             )
-            if (isStopped) return Result.success()
+            if (isStopped || !DownloadSchedule.active.accepts(run)) return Result.success()
             return when (result) {
                 NativeDownloads.COMPLETE -> {
                     done = true
                     Result.success()
                 }
                 NativeDownloads.CONTINUE -> {
-                    DownloadSchedule.enqueue(applicationContext, policy)
+                    DownloadSchedule.next(applicationContext, run, policy)
                     Result.success()
                 }
                 NativeDownloads.IDLE -> Result.success()
-                else -> retryOrPause()
+                NativeDownloads.RETRY -> defer()
+                else -> defer(failure = true)
             }
         } catch (_: Exception) {
-            return retryOrPause()
+            return defer(failure = true)
         } finally {
             if (registered) runCatching { network?.unregisterNetworkCallback(watch) }
+            if (watchingPower) runCatching { applicationContext.unregisterReceiver(power) }
             runCatching {
                 if (done && !stopped.get() && DownloadSchedule.active.accepts(run) &&
                     policy == DownloadSchedule.policy(applicationContext)
@@ -125,13 +158,16 @@ internal class DownloadWorker(context: Context, params: WorkerParameters) : Work
         }
     }
 
-    private fun retryOrPause(): Result {
-        if (isStopped) return Result.success()
-        if (runAttemptCount < 4) return Result.retry()
-        if (!::policy.isInitialized || !policy.acceptsRequest(tags)) return Result.success()
+    // Older Android versions may wake Wi-Fi work on any connection.
+    // Waiting for constraints or another Rust slice never pauses the user.
+    private fun defer(failure: Boolean = false): Result {
+        if (isStopped || !DownloadSchedule.active.accepts(run)) return Result.success()
+        val fallback = if (runAttemptCount < 4) Result.retry() else Result.failure()
+        if (!::policy.isInitialized || !policy.acceptsRequest(tags)) return fallback
         return runCatching {
-            DownloadSchedule.pause(applicationContext, run, policy)
-            Result.success()
-        }.getOrElse { Result.failure() }
+            val failed = failure && !stopped.get()
+            if (DownloadSchedule.retry(applicationContext, run, policy, tags, failed)) Result.retry()
+            else Result.success()
+        }.getOrDefault(fallback)
     }
 }

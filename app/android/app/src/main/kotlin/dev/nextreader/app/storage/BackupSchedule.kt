@@ -12,6 +12,17 @@ import androidx.work.WorkManager
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
+// UserManager stays unlocked after the first unlock following boot.
+// Both workers also require the current keyguard and privacy state.
+internal fun deviceSessionAllowed(context: Context): Boolean = runCatching {
+    val guard = requireNotNull(context.getSystemService(KeyguardManager::class.java))
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+        context.getSystemService(UserManager::class.java)?.isUserUnlocked == true &&
+        !guard.isDeviceLocked && !guard.isKeyguardLocked &&
+        !context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+            .getBoolean("flutter.incognito", false)
+}.getOrDefault(false)
+
 /** WorkManager and the platform bridge use the default app process. The
  * monitor covers grants, revocation and publication, never archive encoding
  * or copying the contents of a file. No request has application input data. */
@@ -21,15 +32,8 @@ internal object BackupSchedule {
     private const val TIMEOUT = 8L
     private var active: BackupWorker? = null
 
-    // UserManager alone stays unlocked after the first unlock following boot.
     // App lock enrollment separately revokes the durable journal key.
-    fun allowed(context: Context): Boolean = runCatching {
-        val guard = requireNotNull(context.getSystemService(KeyguardManager::class.java))
-        context.getSystemService(UserManager::class.java)?.isUserUnlocked == true &&
-            !guard.isDeviceLocked && !guard.isKeyguardLocked &&
-            !context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-                .getBoolean("flutter.incognito", false)
-    }.getOrDefault(false)
+    fun allowed(context: Context): Boolean = deviceSessionAllowed(context)
 
     private fun library(context: Context): BackupLibrary {
         check(context.getSystemService(UserManager::class.java)?.isUserUnlocked == true)
