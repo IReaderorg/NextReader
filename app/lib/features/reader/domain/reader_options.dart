@@ -40,6 +40,7 @@ final class ReaderOptions {
     this.trimPageBorders = false,
     this.trimStripBorders = false,
     this.imageQuarterTurn = 0,
+    this.stripQuarterTurn = 0,
     this.splitWidePage = false,
     this.splitWideReversed = false,
     this.splitWideStrip = false,
@@ -94,6 +95,7 @@ final class ReaderOptions {
   final bool trimPageBorders, trimStripBorders;
   /// Rotate a landscape page on a portrait screen (-1 left, 1 right).
   final int imageQuarterTurn;
+  final int stripQuarterTurn;
   final bool splitWidePage, splitWideReversed;
   final bool splitWideStrip, splitWideStripReversed;
   final int stripSidePadding;
@@ -171,6 +173,7 @@ final class ReaderOptions {
     bool? trimPageBorders,
     bool? trimStripBorders,
     int? imageQuarterTurn,
+    int? stripQuarterTurn,
     bool? splitWidePage,
     bool? splitWideReversed,
     bool? splitWideStrip,
@@ -253,6 +256,7 @@ final class ReaderOptions {
     trimPageBorders: trimPageBorders ?? this.trimPageBorders,
     trimStripBorders: trimStripBorders ?? this.trimStripBorders,
     imageQuarterTurn: (imageQuarterTurn ?? this.imageQuarterTurn).clamp(-1, 1),
+    stripQuarterTurn: (stripQuarterTurn ?? this.stripQuarterTurn).clamp(-1, 1),
     splitWidePage: splitWidePage ?? this.splitWidePage,
     splitWideReversed: splitWideReversed ?? this.splitWideReversed,
     splitWideStrip: splitWideStrip ?? this.splitWideStrip,
@@ -369,6 +373,7 @@ final class ReaderOptions {
     if (trimPageBorders) 'trimPageBorders': true,
     if (trimStripBorders) 'trimStripBorders': true,
     if (imageQuarterTurn != 0) 'imageQuarterTurn': imageQuarterTurn,
+    if (stripQuarterTurn != 0) 'stripQuarterTurn': stripQuarterTurn,
     if (splitWidePage) 'splitWidePage': true,
     if (splitWideReversed) 'splitWideReversed': true,
     if (splitWideStrip) 'splitWideStrip': true,
@@ -430,6 +435,7 @@ final class ReaderOptions {
         trimPageBorders: data['trimPageBorders'] == true,
         trimStripBorders: data['trimStripBorders'] == true,
         imageQuarterTurn: bounded('imageQuarterTurn', -1, 1) ?? 0,
+        stripQuarterTurn: bounded('stripQuarterTurn', -1, 1) ?? 0,
         splitWidePage: data['splitWidePage'] == true,
         splitWideReversed: data['splitWideReversed'] == true,
         splitWideStrip: data['splitWideStrip'] == true,

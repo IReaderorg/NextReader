@@ -2,6 +2,12 @@ part of 'image_viewer.dart';
 
 enum _PageFit { contain, width, height }
 
+// A landscape image gains space from a quarter turn only in portrait.
+int _portraitTurn(Size viewport, int preference) =>
+    !viewport.isEmpty && viewport.width < viewport.height &&
+            (preference == 1 || preference == -1)
+        ? preference : 0;
+
 extension _PageGeometry on ImageChapterViewerState {
   double? _pageRatio(int page) {
     if (_unknownSize(page)) return _learned[page];
@@ -11,14 +17,10 @@ extension _PageGeometry on ImageChapterViewerState {
 
   int _pageTurn(int page, Size viewport, {int? preference}) {
     if (preference == null && widget.options.splitWidePage) return 0;
-    final turn = preference ?? widget.options.imageQuarterTurn;
-    if ((turn != 1 && turn != -1) || viewport.isEmpty ||
-        viewport.width >= viewport.height || _strip != null) return 0;
+    final turn = _portraitTurn(viewport, preference ?? widget.options.imageQuarterTurn);
+    if (turn == 0 || _strip != null) return 0;
     final ratio = _pageRatio(page);
-    if (ratio == null || ratio <= 0 || ratio >= 1) return 0;
-    // Compare the long edge under BoxFit.contain in both orientations.
-    final rotated = math.min(viewport.height, viewport.width / ratio);
-    return rotated > viewport.width ? turn : 0;
+    return ratio != null && ratio > 0 && ratio < 1 ? turn : 0;
   }
 
   bool _splitPage(int page, Size viewport) {

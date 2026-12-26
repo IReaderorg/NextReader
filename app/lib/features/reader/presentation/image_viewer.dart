@@ -38,7 +38,7 @@ typedef _PageToolChoice = ({
 /// with a portrait slot until the visible image supplies its proportions.
 class _Strip extends SliverGridDelegate implements SliverGridLayout {
   _Strip(ChapterIllustrations chapter, Size viewport, Map<int, double> learned,
-      int padding, this.rightFirst, {required bool trimmed})
+      int padding, this.rightFirst, this.turn, {required bool trimmed})
     : width = fitWidth(viewport, padding),
       offsets = List<double>.filled(chapter.images.items.length + 1, 0) {
     for (final (page, item) in chapter.images.items.indexed) {
@@ -51,7 +51,7 @@ class _Strip extends SliverGridDelegate implements SliverGridLayout {
     extent = math.max(0.0, offsets.last - viewport.height);
   }
 
-  _Strip.resize(_Strip previous, double height, this.rightFirst)
+  _Strip.resize(_Strip previous, double height, this.rightFirst, this.turn)
     : width = previous.width,
       offsets = previous.offsets,
       extent = math.max(0.0, previous.offsets.last - height);
@@ -59,24 +59,28 @@ class _Strip extends SliverGridDelegate implements SliverGridLayout {
   static double fitWidth(Size viewport, int padding) =>
       math.min(viewport.width * (1 - padding.clamp(0, 25) / 50), 960.0);
   final double width;
-  // Null keeps the whole image. Both halves share one sliver and ordinal.
+  // Whole, rotated and split pages each use one sliver and ordinal.
   final bool? rightFirst;
+  final int turn;
+  bool get transformsWide => rightFirst != null || turn != 0;
   final List<double> offsets;
   late final double extent;
 
   int get count => offsets.length - 1;
-  bool splits(double? ratio) =>
-      rightFirst != null && ratio != null && ratio > 0 && ratio < 1;
+  bool transforms(double? ratio) =>
+      transformsWide && ratio != null && ratio > 0 && ratio < 1;
 
   double scaledHeight(double ratio, {bool estimate = false}) {
-    // Each half fills the strip width, doubling its height, twice.
-    final factor = !estimate && splits(ratio) ? 4 : 1;
-    return (width * ratio * factor).clamp(1.0, 32768.0);
+    // Rotation swaps axes. Splitting doubles each half's height, twice.
+    final displayed = estimate || !transforms(ratio) ? ratio
+        : rightFirst != null ? ratio * 4 : 1 / ratio;
+    return (width * displayed).clamp(1.0, 32768.0);
   }
 
-  bool? orderFor(int page, double? ratio) =>
-      splits(ratio) && (height(page) - scaledHeight(ratio!)).abs() < .5
-          ? rightFirst : null;
+  // Wait for the grid to accept a newly learned or cropped aspect before
+  // changing the frame inside its slot.
+  bool ready(int page, double? ratio) =>
+      transforms(ratio) && (height(page) - scaledHeight(ratio!)).abs() < .5;
   double height(int page) => offsets[page + 1] - offsets[page];
   double start(int page) => math.min(offsets[page], extent);
 
@@ -101,7 +105,8 @@ class _Strip extends SliverGridDelegate implements SliverGridLayout {
 
   @override
   bool shouldRelayout(_Strip oldDelegate) =>
-      rightFirst != oldDelegate.rightFirst || !identical(offsets, oldDelegate.offsets);
+      rightFirst != oldDelegate.rightFirst || turn != oldDelegate.turn ||
+      !identical(offsets, oldDelegate.offsets);
 
   @override
   int getMinChildIndexForScrollOffset(double scrollOffset) => _pageAt(scrollOffset);
@@ -172,16 +177,25 @@ class _Strip extends SliverGridDelegate implements SliverGridLayout {
       double? Function(int) ratioOf) {
     final page = old._pageAt(pixels);
     final ratio = ratioOf(page);
-    final from = old.orderFor(page, ratio);
-    final to = orderFor(page, ratio);
+    final wasReady = old.ready(page, ratio);
+    final isReady = ready(page, ratio);
+    final from = wasReady ? old.rightFirst : null;
+    final to = isReady ? rightFirst : null;
+    final delta = ((isReady ? turn : 0) - (wasReady ? old.turn : 0)) % 4;
     var x = (.5 + horizontal / old.width).clamp(0.0, 1.0);
     var y = ((pixels - old.offsets[page]) / old.height(page)).clamp(0.0, 1.0);
-    if (from != to) {
+    if (from != to || delta != 0) {
       if (from != null) {
         final lower = y >= .5;
         x = (x + (from != lower ? 1 : 0)) / 2;
         y = y * 2 - (lower ? 1 : 0);
       }
+      (x, y) = switch (delta) {
+        1 => (1.0 - y, x),
+        2 => (1.0 - x, 1.0 - y),
+        3 => (y, 1.0 - x),
+        _ => (x, y),
+      };
       if (to != null) {
         // A center exactly on the seam belongs to the first reading half.
         final right = x == .5 ? to : x > .5;
@@ -347,10 +361,12 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   bool? get _stripOrder => widget.options.splitWideStrip
       ? _stripRtl != widget.options.splitWideStripReversed
       : null;
+  int get _stripTurn => widget.options.splitWideStrip
+      ? 0 : _portraitTurn(widget.size, widget.options.stripQuarterTurn);
 
   _Strip _measureStrip() => _Strip(
     widget.pictures, widget.size, _learned, widget.options.stripSidePadding,
-    _stripOrder, trimmed: widget.trimBorders,
+    _stripOrder, _stripTurn, trimmed: widget.trimBorders,
   );
   final _learned = <int, double>{};
   bool _needsLayout = false, _layoutQueued = false;
@@ -506,7 +522,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
             this._pageTurn(_location.value.page, after);
     final stripChanged = _strip != null &&
         (oldWidget.options.stripSidePadding != widget.options.stripSidePadding ||
-            _strip!.rightFirst != _stripOrder);
+            _strip!.rightFirst != _stripOrder || _strip!.turn != _stripTurn);
     if (!_doubleTapEnabled) _doubleTap = null;
     if (before == after && oldWidget.mode == widget.mode &&
         !stripChanged && !turnChanged && !reframeSplit &&
@@ -747,7 +763,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       });
       return;
     }
-    if (!strip.splits(ratio) && (strip.scaledHeight(ratio) - strip.height(page)).abs() < .5) {
+    if (!strip.transforms(ratio) && (strip.scaledHeight(ratio) - strip.height(page)).abs() < .5) {
       return;
     }
     _needsLayout = true;
@@ -764,7 +780,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       // Gesture and scroll completion wake deferred work without polling.
       if (_pointers.isNotEmpty ||
           _zoomMotion.isAnimating ||
-          (_zoomed && _strip!.rightFirst == null) ||
+          (_zoomed && !_strip!.transformsWide) ||
           _drag.value != null ||
           !_scroll.hasClients ||
           _scroll.position.isScrollingNotifier.value) {
@@ -779,8 +795,9 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     final old = _strip!;
     final padding = widget.options.stripSidePadding;
     final next = !_needsLayout && (old.rightFirst == null) == (_stripOrder == null) &&
+            old.turn.abs() == _stripTurn.abs() &&
             _Strip.fitWidth(widget.size, padding) == old.width
-        ? _Strip.resize(old, widget.size.height, _stripOrder)
+        ? _Strip.resize(old, widget.size.height, _stripOrder, _stripTurn)
         : _measureStrip();
     // At the estimated end of an unmeasured strip, the first visible line
     // can still belong to an earlier panel. Do not skip newly revealed
@@ -805,10 +822,10 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     final controller = _scroll as _StripScroll;
     final previous = controller.anchor ??
         (controller.hasClients ? controller.offset : controller.initialScrollOffset);
-    final splitLayout = old.rightFirst != null || next.rightFirst != null;
+    final transformed = old.transformsWide || next.transformsWide;
     Offset? mapped;
     if (before != null && !before.isEmpty && !widget.size.isEmpty &&
-        old.width > 0 && (_zoomed || splitLayout)) {
+        old.width > 0 && (_zoomed || transformed)) {
       final center = _zoom.toScene(before.center(Offset.zero));
       mapped = next.remapCenter(old, previous + center.dy,
           center.dx - before.width / 2, this._pageRatio);
@@ -816,7 +833,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       // jumps is a viewport change, never a new saved progress event.
       final logical = _fraction * _count;
       final jump = (logical - logical.round()).abs() < 1e-9;
-      if (splitLayout && controller.hasClients && (!jump || _zoomed) &&
+      if (transformed && controller.hasClients && (!jump || _zoomed) &&
           (!learning || _zoomed)) {
         final proposed = (mapped.dy - center.dy * widget.size.height / before.height)
             .clamp(0.0, next.extent);
@@ -828,7 +845,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
           offset = proposed;
         }
       }
-    } else if (learning && splitLayout && _fraction > 0 && _fraction < 1 &&
+    } else if (learning && transformed && _fraction > 0 && _fraction < 1 &&
         (old.resume(_fraction) - previous).abs() > .5) {
       // Another panel decoded after a resize. Retain the adjusted viewport
       // without manufacturing a progress write for the resize.
@@ -1510,18 +1527,21 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
           scrollCacheExtent: const ScrollCacheExtent.pixels(Space.target * 2),
           addAutomaticKeepAlives: false,
           itemCount: _count,
-          itemBuilder: (_, page) => widget.pictures.page(
-            page,
-            trim: widget.trimBorders,
-            filter: _filter,
-            zoomable: true,
-            strip: true,
-            splitRightFirst: strip.rightFirst == null
-                ? null : strip.orderFor(page, this._pageRatio(page)),
-            transform: _zoom,
-            visibleWindow: _visible,
-            onAspect: _aspectListener(page),
-          ),
+          itemBuilder: (_, page) {
+            final transform = strip.transformsWide && strip.ready(page, this._pageRatio(page));
+            return widget.pictures.page(
+              page,
+              trim: widget.trimBorders,
+              filter: _filter,
+              zoomable: true,
+              strip: true,
+              splitRightFirst: transform ? strip.rightFirst : null,
+              quarterTurn: transform && strip.turn != 0 ? () => strip.turn : null,
+              transform: _zoom,
+              visibleWindow: _visible,
+              onAspect: _aspectListener(page),
+            );
+          },
         ),
       ),
     );

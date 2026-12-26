@@ -738,7 +738,9 @@ class _IllustrationState extends State<_Illustration>
           : Image(
               image: image,
               gaplessPlayback: widget.zoomable && !widget.section.requests._lowMemory,
-              fit: _fit,
+              // A strip can turn without reloading. The old fill decision
+              // only applied to the unrotated slot's exact aspect ratio.
+              fit: widget.strip && widget.quarterTurn != null ? BoxFit.contain : _fit,
               alignment: widget.alignment,
               filterQuality: widget.section.requests._lowMemory
                   ? FilterQuality.low : FilterQuality.medium,

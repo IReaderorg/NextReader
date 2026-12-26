@@ -551,6 +551,24 @@
     "fa": "تقسیم تصاویر عریض در حالت نواری",
     "ar": "تقسيم الصور العريضة في وضع الشريط"
   },
+  "readingFlow.stripWideDisplay": {
+    "en": "Wide images in strip mode",
+    "es": "Imágenes anchas en modo de tira",
+    "fa": "تصاویر عریض در حالت نواری",
+    "ar": "الصور العريضة في وضع الشريط"
+  },
+  "readingFlow.stripWideHint": {
+    "en": "Rotation applies only on a portrait screen. Splitting stacks the halves vertically.",
+    "es": "Las imágenes solo giran con la pantalla en vertical. Al dividirlas, se muestra una mitad debajo de la otra.",
+    "fa": "چرخش فقط در حالت عمودی نمایشگر اعمال می‌شود. با تقسیم تصویر، دو نیمه زیر هم قرار می‌گیرند.",
+    "ar": "لا تدور الصور إلا عندما تكون الشاشة عمودية. عند تقسيم الصورة، يظهر أحد النصفين أسفل الآخر."
+  },
+  "readingFlow.stripWhole": {
+    "en": "Show whole image",
+    "es": "Mostrar la imagen completa",
+    "fa": "نمایش کامل تصویر",
+    "ar": "عرض الصورة كاملة"
+  },
   "readingFlow.reverseStrip": {
     "en": "Reverse the order of the two halves",
     "es": "Invertir el orden de las dos mitades",

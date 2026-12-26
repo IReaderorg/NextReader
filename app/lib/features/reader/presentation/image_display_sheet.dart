@@ -8,6 +8,7 @@ typedef _ImageDisplay = ({
   int quarterTurn,
   bool splitWidePage,
   bool splitWideReversed,
+  int stripQuarterTurn,
   bool splitWideStrip,
   bool splitWideStripReversed,
   ImageTapZones pageTapZones,
@@ -56,6 +57,7 @@ class ImageDisplaySession {
     quarterTurn: options.splitWidePage ? 0 : options.imageQuarterTurn,
     splitWidePage: options.splitWidePage,
     splitWideReversed: options.splitWideReversed,
+    stripQuarterTurn: options.splitWideStrip ? 0 : options.stripQuarterTurn,
     splitWideStrip: options.splitWideStrip,
     splitWideStripReversed: options.splitWideStripReversed,
     pageTapZones: options.pageTapZones,
@@ -74,6 +76,7 @@ class ImageDisplaySession {
     imageQuarterTurn: choice.splitWidePage ? 0 : choice.quarterTurn,
     splitWidePage: choice.splitWidePage,
     splitWideReversed: choice.splitWideReversed,
+    stripQuarterTurn: choice.splitWideStrip ? 0 : choice.stripQuarterTurn,
     splitWideStrip: choice.splitWideStrip,
     splitWideStripReversed: choice.splitWideStripReversed,
     pageTapZones: choice.pageTapZones,
@@ -146,8 +149,10 @@ Future<_ImageDisplay?> _showImageDisplay(
     initial.quarterTurn,
     initial.splitWidePage ? initial.splitWideReversed : null,
   );
-  var splitStrip = initial.splitWideStrip;
-  var reverseStrip = initial.splitWideStripReversed;
+  var stripWide = (
+    initial.stripQuarterTurn,
+    initial.splitWideStrip ? initial.splitWideStripReversed : null,
+  );
   var pageTapZones = initial.pageTapZones;
   var stripTapZones = initial.stripTapZones;
   var invertPageTaps = initial.invertPageTaps;
@@ -262,6 +267,53 @@ Future<_ImageDisplay?> _showImageDisplay(
           );
         }
 
+        Widget wideChoices({required bool strip}) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                strip ? s.readingFlowStripWideDisplay : s.readingFlowWideDisplay,
+                style: theme.textTheme.titleSmall,
+              ),
+            ),
+            Text(
+              strip ? s.readingFlowStripWideHint : s.readingFlowWideHint,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: Space.xs),
+            Wrap(
+              spacing: Space.sm,
+              runSpacing: Space.xs,
+              children: [
+                for (final (choice, label) in [
+                  ((0, null), strip ? s.readingFlowStripWhole : s.readingFlowWideFit),
+                  ((1, null), s.readingFlowRotateClockwise),
+                  ((-1, null), s.readingFlowRotateCounterclockwise),
+                  ((0, false), s.readingFlowSplitOrder),
+                  ((0, true), s.readingFlowSplitReverse),
+                ])
+                  ChoiceChip(
+                    label: Text(label),
+                    selected: (strip ? stripWide : wide) == choice,
+                    onSelected: (selected) {
+                      if (!selected) return;
+                      update(() {
+                        if (strip) {
+                          stripWide = choice;
+                        } else {
+                          wide = choice;
+                        }
+                      });
+                    },
+                  ),
+              ],
+            ),
+          ],
+        );
+
         return SingleChildScrollView(
           padding: Space.sheet,
           child: Column(
@@ -299,37 +351,7 @@ Future<_ImageDisplay?> _showImageDisplay(
                   onChanged: (value) => update(() => trimPageBorders = value),
                 ),
               const SizedBox(height: Space.sm),
-              Semantics(
-                header: true,
-                child: Text(s.readingFlowWideDisplay, style: theme.textTheme.titleSmall),
-              ),
-              Text(
-                s.readingFlowWideHint,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: Space.xs),
-              Wrap(
-                spacing: Space.sm,
-                runSpacing: Space.xs,
-                children: [
-                  for (final (choice, label) in [
-                    ((0, null), s.readingFlowWideFit),
-                    ((1, null), s.readingFlowRotateClockwise),
-                    ((-1, null), s.readingFlowRotateCounterclockwise),
-                    ((0, false), s.readingFlowSplitOrder),
-                    ((0, true), s.readingFlowSplitReverse),
-                  ])
-                    ChoiceChip(
-                      label: Text(label),
-                      selected: wide == choice,
-                      onSelected: (selected) {
-                        if (selected) update(() => wide = choice);
-                      },
-                    ),
-                ],
-              ),
+              wideChoices(strip: false),
               const SizedBox(height: Space.md),
               taps(strip: false),
               const Divider(),
@@ -342,19 +364,8 @@ Future<_ImageDisplay?> _showImageDisplay(
                   value: trimStripBorders,
                   onChanged: (value) => update(() => trimStripBorders = value),
                 ),
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                title: Text(s.readingFlowSplitStrip),
-                value: splitStrip,
-                onChanged: (value) => update(() => splitStrip = value),
-              ),
-              if (splitStrip)
-                SwitchListTile.adaptive(
-                  contentPadding: const EdgeInsetsDirectional.only(start: Space.md),
-                  title: Text(s.readingFlowReverseStrip),
-                  value: reverseStrip,
-                  onChanged: (value) => update(() => reverseStrip = value),
-                ),
+              const SizedBox(height: Space.sm),
+              wideChoices(strip: true),
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
                 title: Text(s.readingFlowStripDoubleTap),
@@ -385,8 +396,9 @@ Future<_ImageDisplay?> _showImageDisplay(
                       quarterTurn: wide.$1,
                       splitWidePage: wide.$2 != null,
                       splitWideReversed: wide.$2 ?? initial.splitWideReversed,
-                      splitWideStrip: splitStrip,
-                      splitWideStripReversed: reverseStrip,
+                      stripQuarterTurn: stripWide.$1,
+                      splitWideStrip: stripWide.$2 != null,
+                      splitWideStripReversed: stripWide.$2 ?? initial.splitWideStripReversed,
                       pageTapZones: pageTapZones,
                       stripTapZones: stripTapZones,
                       invertPageTaps: invertPageTaps,
