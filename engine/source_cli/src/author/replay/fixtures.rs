@@ -231,8 +231,10 @@ pub(super) fn load(path: &str, test: bool) -> Result<(String, Vec<Case>)> {
         let request = Command::parse(&row["request"])?;
         let access = super::access::Grants::parse(row.get("access"))?;
         let preferences = super::access::Preferences::parse(row.get("preferences"))?;
-        if !access.origins.is_empty() && matches!(request, Command::Resolve(_)) {
-            return Err("resolver fixtures must remain anonymous");
+        if matches!(&request, Command::Resolve(_))
+            && (!access.origins.is_empty() || row.get("preferences").is_some() || row.get("webview").is_some())
+        {
+            return Err("resolver fixtures must remain anonymous. Omit access, preferences and webview");
         }
         if matches!(&request, Command::ReaderFilters(_))
             && (!access.origins.is_empty() || row.get("preferences").is_some())

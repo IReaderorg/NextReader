@@ -178,6 +178,21 @@ impl SourceContext {
         clean
     }
 
+    /// A selected lookup starts without a cookie jar, cache or settings from
+    /// the catalog. Keep stricter caller limits, including a zero request budget.
+    pub fn for_resolution(
+        policy: NetworkPolicy, cancelled: Arc<AtomicBool>, mut limits: ExecutionLimits,
+    ) -> Self {
+        let defaults = ExecutionLimits::default();
+        limits.max_memory_bytes = limits.max_memory_bytes.min(defaults.max_memory_bytes);
+        limits.max_fuel = limits.max_fuel.min(defaults.max_fuel);
+        limits.max_redirects = limits.max_redirects.min(defaults.max_redirects);
+        limits.deadline = limits.deadline.min(Duration::from_secs(12));
+        limits.max_requests = limits.max_requests.min(4);
+        limits.max_response_bytes = limits.max_response_bytes.min(2 * 1024 * 1024);
+        Self { limits, cancelled, ..Self::new(policy) }
+    }
+
     pub fn new(policy: NetworkPolicy) -> Self {
         Self {
             policy,
@@ -197,7 +212,6 @@ struct CallState<'a> {
     digest: Option<&'a str>,
     http_contract: Option<Result<http::Contract, String>>,
     transport: &'a dyn HttpTransport,
-    webview: &'a dyn WebViewFetcher,
     ctx: &'a mut SourceContext,
     html: HtmlTable,
     requests_made: u32,
@@ -255,7 +269,7 @@ pub struct WasmSourceHost {
     engine: Engine,
     cache: Arc<Mutex<HashMap<String, CachedModule>>>,
     transport: Arc<dyn HttpTransport>,
-    webview: Arc<dyn WebViewFetcher>,
+    webview: Option<Arc<dyn WebViewFetcher>>,
     access: Option<Arc<dyn http::Access>>,
     schedule: Arc<http::Schedule>,
     source_id: Option<Arc<str>>,
@@ -279,7 +293,7 @@ impl WasmSourceHost {
             engine,
             cache: Arc::new(Mutex::new(HashMap::new())),
             transport,
-            webview,
+            webview: Some(webview),
             access: None,
             schedule: Arc::new(http::Schedule::default()),
             source_id: None,
@@ -704,8 +718,14 @@ impl WasmSourceHost {
     ) -> Result<content::Response, String> {
         let command = content::resolve_command(request)?;
         let id = self.source_id.as_deref().ok_or("source.selection_required")?;
+        // Share the selected module, transport and rate schedule only. A
+        // caller's authenticated host must not lend its account to a resolver.
+        let resolver = Self { access: None, webview: None, ..self.clone() };
+        let mut ctx = SourceContext::for_resolution(
+            ctx.policy.clone(), Arc::clone(&ctx.cancelled), ctx.limits.clone(),
+        );
         let (digest, module) = self.compile_cached(wasm)?;
-        let (review, features) = self.review(&module, ctx, Some(&digest))?;
+        let (review, features) = resolver.review(&module, &ctx, Some(&digest))?;
         let enabled = |name: &str| features.enabled.iter().any(|entry| {
             entry.id == name && entry.version == content::VERSION
         });
@@ -723,8 +743,8 @@ impl WasmSourceHost {
             return Err("source.permission".into());
         };
         ctx.http_cache.bind_owner(id, &digest)?;
-        let bytes = self.invoke_active(
-            &module, Some(&digest), &command, ctx, content::MAX_REPLY_BYTES,
+        let bytes = resolver.invoke_active(
+            &module, Some(&digest), &command, &mut ctx, content::MAX_REPLY_BYTES,
         ).map_err(|error| {
             if error == media::LIMIT { content::LIMIT.to_owned() } else { error }
         })?;
@@ -817,7 +837,6 @@ impl WasmSourceHost {
             digest,
             http_contract: None,
             transport: self.transport.as_ref(),
-            webview: self.webview.as_ref(),
             ctx,
             html: HtmlTable::new(),
             requests_made: 0,
@@ -1303,6 +1322,7 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
                         let req: HostWebViewRequest = serde_json::from_slice(&req_bytes)
                             .map_err(|e| format!("invalid webview request: {e}"))?;
                         let state = caller.data_mut();
+                        let webview = state.host.webview.as_deref().ok_or("source.permission")?;
                         state.ctx.http_cache.bind_cookies(&mut state.ctx.cookies)?;
                         if let Some(cached) = state.ctx.http_cache.get_url(&req.url) {
                             state
@@ -1316,7 +1336,7 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
                             return Err("request limit exceeded".into());
                         }
                         state.requests_made += 1;
-                        let fetched = state.webview.fetch(&req)?;
+                        let fetched = webview.fetch(&req)?;
                         state
                             .ctx
                             .policy

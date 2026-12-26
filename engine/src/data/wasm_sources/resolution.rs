@@ -75,11 +75,7 @@ impl Grant {
     ) -> Result<content::Response, String> {
         self.current()?;
         let runtime = host().for_source(&self.source_id)?;
-        let mut ctx = SourceContext::new(self.policy.clone());
-        ctx.limits.deadline = Duration::from_secs(12);
-        ctx.limits.max_requests = 4;
-        ctx.limits.max_response_bytes = ctx.limits.max_response_bytes.min(2 * 1024 * 1024);
-        ctx.cancelled = cancelled;
+        let mut ctx = SourceContext::for_resolution(self.policy.clone(), cancelled, Default::default());
         let (review, features) = runtime.inspect_contract(wasm, &ctx)?;
         if review.manifest.id != self.source_id || review.manifest.nsfw {
             return Err(DENIED.into());

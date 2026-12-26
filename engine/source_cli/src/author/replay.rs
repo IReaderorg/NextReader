@@ -253,7 +253,8 @@ impl Session<'_> {
         const LOCK: &str = "offline replay interrupted";
         // A resolver may return assets on a different provider origin. Limit
         // those descriptors to this case, even if the manifest declares more.
-        let approved = if matches!(&case.request, operations::Command::Resolve(_)) {
+        let resolver = matches!(&case.request, operations::Command::Resolve(_));
+        let approved = if resolver {
             self.origins.iter().filter(|origin| {
                 case.grants.contains(origin) || case.replies.iter().any(|r| &r.origin == *origin)
             }).cloned().collect()
@@ -270,10 +271,12 @@ impl Session<'_> {
         // the synthetic response set and cannot grant a real network origin.
         let mut ctx = SourceContext::new(NetworkPolicy::for_local_test(approved));
         ctx.limits.max_requests = ctx.limits.max_requests.min(32);
-        if let Some(primary) = ctx.policy.approved_origins.first() {
-            ctx.settings.insert("base_url".into(), primary.clone());
+        if !resolver {
+            if let Some(primary) = ctx.policy.approved_origins.first() {
+                ctx.settings.insert("base_url".into(), primary.clone());
+            }
+            case.preferences.apply(self.preferences.as_deref(), &mut ctx.settings)?;
         }
-        case.preferences.apply(self.preferences.as_deref(), &mut ctx.settings)?;
         let host = if matches!(&case.request, operations::Command::ReaderFilters(_)) {
             self.host.clone()
         } else {
