@@ -3818,6 +3818,31 @@ Future<CloudSyncState> driveDisconnect({
 Future<List<DriveFile>> driveList({required String db}) =>
     RustLib.instance.api.crateApiDriveList(db: db);
 
+Future<List<DriveBackupChoice>> driveBackupChoices({required String db}) =>
+    RustLib.instance.api.crateApiDriveBackupChoices(db: db);
+
+Future<DrivePreview> drivePreviewChoice({
+  required String db,
+  required String fileId,
+  required String transfer,
+  required String revision,
+}) => RustLib.instance.api.crateApiDrivePreviewChoice(
+  db: db,
+  fileId: fileId,
+  transfer: transfer,
+  revision: revision,
+);
+
+Future<void> driveDeleteChoice({
+  required String db,
+  required String fileId,
+  required String revision,
+}) => RustLib.instance.api.crateApiDriveDeleteChoice(
+  db: db,
+  fileId: fileId,
+  revision: revision,
+);
+
 Future<DriveFile> driveUpload({required String db, required String transfer}) =>
     RustLib.instance.api.crateApiDriveUpload(db: db, transfer: transfer);
 

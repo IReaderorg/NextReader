@@ -102,6 +102,14 @@ alone keeps a job eligible. `downloads_clear_reviewed` requires the entire
 queue revision. The WebView approval path remains separate. These are app
 controls. Terminal worker permissions stay unchanged.
 
+`drive_backup_choices` includes the file, available time and size, and
+an opaque account-bound revision. `drive_preview_choice` and
+`drive_delete_choice` require that revision. Deletion checks metadata before
+the request and cannot exclude a concurrent remote modification during the
+request. Restore approval applies to the staged bytes. Older web servers
+retain file ID operations only when the initial listing method is absent.
+These operations stay in the app, outside the terminal.
+
 The Batch 5 additions require matching native bindings, web client and
 server. Older clients do not understand the recovery, category order,
 archive or scoped cleanup contracts. WebDAV credentials and native device

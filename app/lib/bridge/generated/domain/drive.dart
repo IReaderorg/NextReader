@@ -28,6 +28,38 @@ class DriveAuthorization {
           url == other.url;
 }
 
+/// Only display metadata and an opaque review ID cross the Drive boundary.
+class DriveBackupChoice {
+  final DriveFile file;
+  final PlatformInt64? modifiedAtMs;
+  final PlatformInt64? bytes;
+  final String revision;
+
+  const DriveBackupChoice({
+    required this.file,
+    this.modifiedAtMs,
+    this.bytes,
+    required this.revision,
+  });
+
+  @override
+  int get hashCode =>
+      file.hashCode ^
+      modifiedAtMs.hashCode ^
+      bytes.hashCode ^
+      revision.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DriveBackupChoice &&
+          runtimeType == other.runtimeType &&
+          file == other.file &&
+          modifiedAtMs == other.modifiedAtMs &&
+          bytes == other.bytes &&
+          revision == other.revision;
+}
+
 class DriveFile {
   final String id;
   final String name;

@@ -1,16 +1,21 @@
 //! Drive appDataFolder transport. Callers supply only a file identifier.
 //! Never follow provider redirects or pass a bearer token to a supplied URL.
 use super::{
-    AUTHORIZATION, DENIED, DrivePreview, INVALID, LIMIT, RESPONSE, STORAGE, account::Session,
+    AUTHORIZATION, DENIED, DrivePreview, INVALID, LIMIT, RESPONSE, STALE, STORAGE, account::Session,
     identifier, random_id, service_error, transfer::Transfer, visible_ascii,
 };
 use crate::data::{backup, service_http};
-use crate::domain::drive::DriveFile;
+use crate::domain::{
+    drive::{DriveBackupChoice, DriveFile},
+    hex_digest, valid_position_revision,
+};
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::fs::File;
 use std::io::{Cursor, Read, Write};
 use std::path::Path;
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use url::Url;
 use zeroize::Zeroizing;
 
@@ -42,15 +47,26 @@ fn valid_name(name: &str) -> bool {
         })
 }
 
-fn validate_id(id: &str) -> Result<(), String> {
-    if identifier(id, 256) {
+fn validate_id(id: &str, revision: Option<&str>) -> Result<(), String> {
+    if identifier(id, 256) && revision.is_none_or(valid_position_revision) {
         Ok(())
     } else {
         Err(INVALID.into())
     }
 }
 
-fn get_json<T: serde::de::DeserializeOwned>(url: &str, account: &Session) -> Result<T, String> {
+fn file_status(status: u16, allowed: &[u16], reviewed: bool) -> Result<(), String> {
+    if reviewed && matches!(status, 404 | 410) {
+        return Err(STALE.into());
+    }
+    require(status, allowed)
+}
+
+fn get_json<T: serde::de::DeserializeOwned>(
+    url: &str,
+    account: &Session,
+    reviewed: bool,
+) -> Result<T, String> {
     let (status, data) = service_http::send_bytes(
         "GET",
         url,
@@ -59,19 +75,103 @@ fn get_json<T: serde::de::DeserializeOwned>(url: &str, account: &Session) -> Res
         JSON_LIMIT,
     )
     .map_err(service_error)?;
-    require(status, &[200])?;
+    file_status(status, &[200], reviewed)?;
     serde_json::from_slice(&data).map_err(|_| RESPONSE.into())
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct RemoteFile {
+    #[serde(flatten)]
+    file: DriveFile,
+    size: Option<String>,
+    modified_time: Option<String>,
+    version: Option<String>,
+    sha256_checksum: Option<String>,
+}
+
+impl RemoteFile {
+    fn choice(&self, account: &[u8; 32]) -> Result<DriveBackupChoice, String> {
+        let decimal = |text: &str| {
+            if text.len() > 20 || !text.bytes().all(|b| b.is_ascii_digit()) {
+                return Err(RESPONSE);
+            }
+            text.parse::<u64>().map_err(|_| RESPONSE)
+        };
+        let bytes = self.size.as_deref().map(decimal).transpose()?
+            .map(|n| i64::try_from(n).map_err(|_| RESPONSE)).transpose()?;
+        if let Some(version) = &self.version {
+            decimal(version)?;
+        }
+        let modified_at_ms = self.modified_time.as_deref().map(|text| {
+            if text.len() > 64 {
+                return Err(RESPONSE);
+            }
+            let stamp = OffsetDateTime::parse(text, &Rfc3339).map_err(|_| RESPONSE)?;
+            i64::try_from(stamp.unix_timestamp_nanos().div_euclid(1_000_000)).map_err(|_| RESPONSE)
+        }).transpose()?;
+        if self.sha256_checksum.as_deref().is_some_and(|s| !valid_position_revision(s)) {
+            return Err(RESPONSE.into());
+        }
+        // Keep the provider's full timestamp precision, version and optional
+        // digest inside the opaque revision. Missing fields are distinct.
+        let mut hash = Sha256::new()
+            .chain_update(b"nextreader/drive/backup-choice/v1\0")
+            .chain_update(account);
+        for field in [
+            Some(&self.file.id),
+            Some(&self.file.name),
+            self.size.as_ref(),
+            self.modified_time.as_ref(),
+            self.version.as_ref(),
+            self.sha256_checksum.as_ref(),
+        ] {
+            if let Some(text) = field {
+                hash.update([1]);
+                hash.update((text.len() as u32).to_be_bytes());
+                hash.update(text.as_bytes());
+            } else {
+                hash.update([0]);
+            }
+        }
+        Ok(DriveBackupChoice {
+            file: self.file.clone(),
+            modified_at_ms,
+            bytes,
+            revision: hex_digest(&hash.finalize()),
+        })
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Page {
-    files: Vec<DriveFile>,
+    files: Vec<RemoteFile>,
     next_page_token: Option<String>,
 }
 
 pub fn list(db: &str) -> Result<Vec<DriveFile>, String> {
     let session = Session::load(db)?;
+    list_files(db, &session, "nextPageToken,files(id,name)", |row| Ok(row.file))
+}
+
+pub fn backup_choices(db: &str) -> Result<Vec<DriveBackupChoice>, String> {
+    let session = Session::load(db)?;
+    let account = session.manifest_binding(db)?;
+    list_files(
+        db,
+        &session,
+        "nextPageToken,files(id,name,size,modifiedTime,version,sha256Checksum)",
+        |row| row.choice(&account),
+    )
+}
+
+fn list_files<T>(
+    db: &str,
+    session: &Session,
+    fields: &str,
+    project: impl Fn(RemoteFile) -> Result<T, String>,
+) -> Result<Vec<T>, String> {
     let mut seen = HashSet::new();
     let mut ids = HashSet::new();
     let mut files = Vec::new();
@@ -80,7 +180,7 @@ pub fn list(db: &str) -> Result<Vec<DriveFile>, String> {
         let mut request = Url::parse(FILES).map_err(|_| INVALID)?;
         request.query_pairs_mut().extend_pairs([
             ("spaces", "appDataFolder"),
-            ("fields", "nextPageToken,files(id,name)"),
+            ("fields", fields),
             ("q", "trashed = false"),
             ("pageSize", "100"),
             ("orderBy", "modifiedTime desc"),
@@ -88,17 +188,18 @@ pub fn list(db: &str) -> Result<Vec<DriveFile>, String> {
         if let Some(token) = next.take() {
             request.query_pairs_mut().append_pair("pageToken", &token);
         }
-        let page: Page = get_json(request.as_str(), &session)?;
+        let page: Page = get_json(request.as_str(), session, false)?;
         Session::verify(db, &session.fingerprint)?;
         if page.files.len() > 100 {
             return Err(LIMIT.into());
         }
-        for file in page.files {
+        for row in page.files {
+            let file = &row.file;
             if identifier(&file.id, 256) && valid_name(&file.name) && ids.insert(file.id.clone()) {
                 if files.len() >= 2048 {
                     return Err(LIMIT.into());
                 }
-                files.push(file);
+                files.push(project(row)?);
             }
         }
         let Some(token) = page.next_page_token.filter(|s| !s.is_empty()) else {
@@ -114,30 +215,57 @@ pub fn list(db: &str) -> Result<Vec<DriveFile>, String> {
 
 #[derive(Deserialize)]
 struct Metadata {
-    id: String,
-    name: String,
+    #[serde(flatten)]
+    entry: RemoteFile,
     spaces: Vec<String>,
     trashed: bool,
-    size: Option<String>,
 }
 
 // A pasted bearer may have a broader scope than drive.appdata. Re-check the
 // file's actual space before a destructive action or reading private bytes.
-fn metadata(db: &str, id: &str, session: &Session) -> Result<Metadata, String> {
-    let url = format!("{FILES}/{id}?fields=id,name,spaces,trashed,size");
-    let file: Metadata = get_json(&url, session)?;
+fn metadata(
+    db: &str,
+    id: &str,
+    session: &Session,
+    revision: Option<&str>,
+) -> Result<RemoteFile, String> {
+    let extra = if revision.is_some() {
+        ",modifiedTime,version,sha256Checksum"
+    } else {
+        ""
+    };
+    let url = format!("{FILES}/{id}?fields=id,name,spaces,trashed,size{extra}");
+    let file: Metadata = get_json(&url, session, revision.is_some())?;
     Session::verify(db, &session.fingerprint)?;
-    if file.id != id || file.trashed || file.spaces != ["appDataFolder"] || !valid_name(&file.name)
-    {
+    if file.spaces != ["appDataFolder"] {
         return Err(DENIED.into());
     }
-    Ok(file)
+    if file.entry.file.id != id || file.trashed || !valid_name(&file.entry.file.name) {
+        return Err(if revision.is_some() { STALE } else { DENIED }.into());
+    }
+    if let Some(expected) = revision {
+        let account = session.manifest_binding(db)?;
+        if file.entry.choice(&account)?.revision != expected {
+            return Err(STALE.into());
+        }
+    }
+    Ok(file.entry)
 }
 
 pub fn delete(db: &str, file_id: &str) -> Result<(), String> {
-    validate_id(file_id)?;
+    delete_file(db, file_id, None)
+}
+
+pub fn delete_choice(db: &str, file_id: &str, revision: &str) -> Result<(), String> {
+    delete_file(db, file_id, Some(revision))
+}
+
+fn delete_file(db: &str, file_id: &str, revision: Option<&str>) -> Result<(), String> {
+    validate_id(file_id, revision)?;
     let session = Session::load(db)?;
-    metadata(db, file_id, &session)?;
+    // This is a preflight check. A provider version is not an HTTP condition
+    // and a remote edit can still race the subsequent DELETE.
+    metadata(db, file_id, &session, revision)?;
     let url = format!("{FILES}/{file_id}");
     let (status, _) = service_http::send_bytes(
         "DELETE",
@@ -147,17 +275,40 @@ pub fn delete(db: &str, file_id: &str) -> Result<(), String> {
         4096,
     )
     .map_err(service_error)?;
-    require(status, &[200, 204])?;
+    file_status(status, &[200, 204], revision.is_some())?;
     Session::verify(db, &session.fingerprint)
 }
 
 pub fn preview(db: &str, file_id: &str, transfer: &str) -> Result<DrivePreview, String> {
-    validate_id(file_id)?;
+    preview_file(db, file_id, transfer, None)
+}
+
+pub fn preview_choice(
+    db: &str,
+    file_id: &str,
+    transfer: &str,
+    revision: &str,
+) -> Result<DrivePreview, String> {
+    preview_file(db, file_id, transfer, Some(revision))
+}
+
+fn preview_file(
+    db: &str,
+    file_id: &str,
+    transfer: &str,
+    revision: Option<&str>,
+) -> Result<DrivePreview, String> {
+    validate_id(file_id, revision)?;
     let job = Transfer::start(db, transfer)?;
     let session = Session::load(db)?;
-    let description = metadata(db, file_id, &session);
+    let description = metadata(db, file_id, &session, revision);
     job.check()?;
-    let size = description?
+    let description = description?;
+    let mismatch = if revision.is_some() { STALE } else { RESPONSE };
+    let mut checksum = description.sha256_checksum
+        .filter(|_| revision.is_some())
+        .map(|expected| (Sha256::new(), expected));
+    let size = description
         .size
         .map(|size| size.parse::<u64>().map_err(|_| RESPONSE))
         .transpose()?;
@@ -174,11 +325,11 @@ pub fn preview(db: &str, file_id: &str, transfer: &str) -> Result<DrivePreview, 
     );
     job.check()?;
     let response = result.map_err(service_error)?;
-    require(response.status, &[200])?;
+    file_status(response.status, &[200], revision.is_some())?;
     if let (Some(a), Some(b)) = (size, response.content_length)
         && a != b
     {
-        return Err(RESPONSE.into());
+        return Err(mismatch.into());
     }
     let expected = size.or(response.content_length);
     let mut reader = job.reader(response.body, expected)?;
@@ -197,10 +348,28 @@ pub fn preview(db: &str, file_id: &str, transfer: &str) -> Result<DrivePreview, 
         if length > backup::MAX_FILE as u64 {
             return Err(LIMIT.into());
         }
+        if let Some((hash, _)) = &mut checksum {
+            hash.update(&buf[..count]);
+        }
         file.write_all(&buf[..count]).map_err(|_| STORAGE)?;
     }
     if expected.is_some_and(|size| size != length) {
-        return Err(RESPONSE.into());
+        return Err(mismatch.into());
+    }
+    if let Some((hash, expected)) = checksum
+        && hex_digest(&hash.finalize()) != expected
+    {
+        return Err(STALE.into());
+    }
+    if revision.is_some() {
+        // The metadata may have changed during the transfer, even at the
+        // same byte length. Never stage a ticket for a superseded selection.
+        drop(reader);
+        job.check()?;
+        Session::verify(db, &session.fingerprint)?;
+        let current = metadata(db, file_id, &session, revision);
+        job.check()?;
+        current?;
     }
     file.flush().map_err(|_| STORAGE)?;
     job.stage(file, session)

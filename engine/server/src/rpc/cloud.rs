@@ -225,6 +225,17 @@ pub(super) fn dispatch(
         )?),
         "drive_disconnect" => encode(api::drive_disconnect(db, typed(params, "revision")?)?),
         "drive_list" => encode(api::drive_list(db)?),
+        "drive_backup_choices" => encode(api::drive_backup_choices(db)?),
+        "drive_preview_choice" => encode(api::drive_preview_choice(
+            db,
+            string(params, "fileId")?,
+            string(params, "transfer")?,
+            string(params, "revision")?,
+        )?),
+        "drive_delete_choice" => {
+            api::drive_delete_choice(db, string(params, "fileId")?, string(params, "revision")?)?;
+            Ok(Value::Null)
+        }
         "drive_upload" => encode(api::drive_upload(db, string(params, "transfer")?)?),
         "drive_preview" => encode(api::drive_preview(
             db,

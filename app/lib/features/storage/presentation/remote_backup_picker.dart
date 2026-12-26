@@ -1,5 +1,25 @@
 part of 'sync_backup_page.dart';
 
+// Record equality ties the selection and comparison reports to the same
+// provider revision. A legacy listing or upload receipt has no choice yet.
+typedef _DriveCopy = ({DriveFile file, DriveBackupChoice? choice});
+
+Iterable<String> _driveMetadata(BuildContext context, _DriveCopy copy) sync* {
+  final s = context.l10n;
+  final stamp = copy.choice?.modifiedAtMs;
+  if (stamp != null && stamp.abs() <= 8640000000000000) {
+    final date = DateTime.fromMillisecondsSinceEpoch(stamp);
+    final labels = MaterialLocalizations.of(context);
+    final time = labels.formatTimeOfDay(
+      TimeOfDay.fromDateTime(date),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+    yield s.communityPair(s.lastUpdated, s.cloudStamp(labels.formatShortDate(date), time));
+  }
+  final bytes = copy.choice?.bytes;
+  if (bytes != null && bytes >= 0) yield s.pluginSize(s.formatNumber(bytes));
+}
+
 /// Filter the combined Drive listing without changing the indexes used for
 /// review. Names can repeat, including across provider pages.
 class _RemoteBackupPicker extends StatefulWidget {
@@ -12,9 +32,9 @@ class _RemoteBackupPicker extends StatefulWidget {
     required this.row,
   });
 
-  final List<DriveFile> files;
-  final Map<DriveFile, BackupReport> previews;
-  final DriveFile? selected;
+  final List<_DriveCopy> files;
+  final Map<_DriveCopy, BackupReport> previews;
+  final _DriveCopy? selected;
   final bool busy;
   final Widget Function(int index) row;
 
@@ -38,9 +58,9 @@ class _RemoteBackupPickerState extends State<_RemoteBackupPicker> {
     _matches = query.isEmpty
         ? null
         : [
-            for (final (index, file) in widget.files.indexed)
-              if (file.name.toLowerCase().contains(name) ||
-                  file.id.contains(query))
+            for (final (index, copy) in widget.files.indexed)
+              if (copy.file.name.toLowerCase().contains(name) ||
+                  copy.file.id.contains(query))
                 index,
           ];
   }
@@ -51,13 +71,15 @@ class _RemoteBackupPickerState extends State<_RemoteBackupPicker> {
     super.dispose();
   }
 
-  Widget _previous(AppStrings s, DriveFile file, BackupReport report) {
+  Widget _previous(AppStrings s, _DriveCopy copy, BackupReport report) {
+    final file = copy.file;
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      selected: file == widget.selected,
+      selected: copy == widget.selected,
       title: MetadataLabel(file.name, maxLines: 5),
       subtitle: Text([
         s.backupDriveId('\u2066${file.id}\u2069'),
+        ..._driveMetadata(context, copy),
         s.backupBooks(report.added),
         s.backupAlready(report.duplicates),
         if (report.unavailable > 0) s.backupUnavailable(report.unavailable),

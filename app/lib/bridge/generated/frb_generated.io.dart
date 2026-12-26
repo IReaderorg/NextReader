@@ -751,6 +751,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DriveAuthorization dco_decode_drive_authorization(dynamic raw);
 
   @protected
+  DriveBackupChoice dco_decode_drive_backup_choice(dynamic raw);
+
+  @protected
   DriveFile dco_decode_drive_file(dynamic raw);
 
   @protected
@@ -960,6 +963,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<DownloadJob> dco_decode_list_download_job(dynamic raw);
+
+  @protected
+  List<DriveBackupChoice> dco_decode_list_drive_backup_choice(dynamic raw);
 
   @protected
   List<DriveFile> dco_decode_list_drive_file(dynamic raw);
@@ -3067,6 +3073,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  DriveBackupChoice sse_decode_drive_backup_choice(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   DriveFile sse_decode_drive_file(SseDeserializer deserializer);
 
   @protected
@@ -3336,6 +3347,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<DownloadJob> sse_decode_list_download_job(SseDeserializer deserializer);
+
+  @protected
+  List<DriveBackupChoice> sse_decode_list_drive_backup_choice(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<DriveFile> sse_decode_list_drive_file(SseDeserializer deserializer);
@@ -6033,6 +6049,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_drive_backup_choice(
+    DriveBackupChoice self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_drive_file(DriveFile self, SseSerializer serializer);
 
   @protected
@@ -6371,6 +6393,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_download_job(
     List<DownloadJob> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_drive_backup_choice(
+    List<DriveBackupChoice> self,
     SseSerializer serializer,
   );
 

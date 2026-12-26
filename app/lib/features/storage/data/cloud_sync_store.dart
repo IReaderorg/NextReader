@@ -16,7 +16,7 @@ enum _Access { local, bestEffort, secure }
 
 /// All persisted state, credential access and network transfers belong to
 /// the engine. Flutter supplies user input and approval for a specific preview.
-final class EngineCloudSyncStore implements CloudSyncStore {
+final class EngineCloudSyncStore implements CloudSyncStore, ReviewedDriveBackups {
   EngineCloudSyncStore({String? database})
     : _database = EngineDatabase(database);
 
@@ -349,6 +349,27 @@ final class EngineCloudSyncStore implements CloudSyncStore {
   );
 
   @override
+  Future<List<DriveBackupChoice>?> backupChoices() => _run((db) async {
+    final List<wire.DriveBackupChoice>? choices =
+        await api.driveBackupChoices(db: db);
+    return choices?.map((row) => (
+      file: _file(row.file),
+      modifiedAtMs: row.modifiedAtMs,
+      bytes: row.bytes,
+      revision: row.revision,
+    )).toList(growable: false);
+  });
+
+  @override
+  Future<void> deleteChoice(DriveBackupChoice choice) => _run(
+    (db) => api.driveDeleteChoice(
+      db: db,
+      fileId: choice.file.id,
+      revision: choice.revision,
+    ),
+  );
+
+  @override
   Future<DriveFile> upload(String transfer) => _run(
     (db) async => _file(await api.driveUpload(db: db, transfer: transfer)),
   );
@@ -358,12 +379,29 @@ final class EngineCloudSyncStore implements CloudSyncStore {
     DriveFile file,
     String transfer,
     Future<bool> Function(BackupReport) approve,
-  ) => _run((db) async {
-    final preview = await api.drivePreview(
-      db: db,
-      fileId: file.id,
-      transfer: transfer,
-    );
+  ) => _restore(file, transfer, approve);
+
+  @override
+  Future<BackupReport?> restoreChoice(
+    DriveBackupChoice choice,
+    String transfer,
+    Future<bool> Function(BackupReport) approve,
+  ) => _restore(choice.file, transfer, approve, revision: choice.revision);
+
+  Future<BackupReport?> _restore(
+    DriveFile file,
+    String transfer,
+    Future<bool> Function(BackupReport) approve, {
+    String? revision,
+  }) => _run((db) async {
+    final preview = revision == null
+        ? await api.drivePreview(db: db, fileId: file.id, transfer: transfer)
+        : await api.drivePreviewChoice(
+            db: db,
+            fileId: file.id,
+            transfer: transfer,
+            revision: revision,
+          );
     var applying = false;
     try {
       if (!await approve(mapBackupReport(preview.report))) return null;

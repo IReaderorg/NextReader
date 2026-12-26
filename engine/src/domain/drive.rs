@@ -32,6 +32,22 @@ impl std::fmt::Debug for DriveFile {
     }
 }
 
+/// Only display metadata and an opaque review ID cross the Drive boundary.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DriveBackupChoice {
+    pub file: DriveFile,
+    pub modified_at_ms: Option<i64>,
+    pub bytes: Option<i64>,
+    pub revision: String,
+}
+
+impl std::fmt::Debug for DriveBackupChoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DriveBackupChoice").finish_non_exhaustive()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DriveProgress {

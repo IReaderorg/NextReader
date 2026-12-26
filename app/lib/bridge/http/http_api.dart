@@ -4744,6 +4744,43 @@ Future<CloudSyncState> driveDisconnect({
 Future<List<DriveFile>> driveList({required String db}) async =>
     _many(await httpApiClient.call('drive_list'), DriveFile.fromJson);
 
+Future<List<DriveBackupChoice>?> driveBackupChoices({required String db}) async {
+  try {
+    return _many(
+      await httpApiClient.call('drive_backup_choices'),
+      DriveBackupChoice.fromJson,
+    );
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'drive_backup_choices'") rethrow;
+    return null;
+  }
+}
+
+Future<DrivePreview> drivePreviewChoice({
+  required String db,
+  required String fileId,
+  required String transfer,
+  required String revision,
+}) async => _one(
+  await httpApiClient.call('drive_preview_choice', {
+    'fileId': fileId,
+    'transfer': transfer,
+    'revision': revision,
+  }),
+  DrivePreview.fromJson,
+);
+
+Future<void> driveDeleteChoice({
+  required String db,
+  required String fileId,
+  required String revision,
+}) async {
+  await httpApiClient.call('drive_delete_choice', {
+    'fileId': fileId,
+    'revision': revision,
+  });
+}
+
 Future<DriveFile> driveUpload({
   required String db,
   required String transfer,

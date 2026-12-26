@@ -3041,7 +3041,7 @@ pub fn validate_wave(header: Vec<u8>, size: u32) -> Result<(), String> {
 
 use crate::data::{cloud_sync, drive, drive::DrivePreview};
 use crate::domain::cloud_sync::{CloudChoice, CloudStrategy, CloudSyncState};
-use crate::domain::drive::{DriveAuthorization, DriveFile, DriveProgress};
+use crate::domain::drive::{DriveAuthorization, DriveBackupChoice, DriveFile, DriveProgress};
 
 pub fn cloud_load(db: String, platform: String) -> Result<CloudSyncState, String> {
     cloud_sync::load(&db, platform)
@@ -3170,6 +3170,23 @@ pub fn drive_disconnect(db: String, revision: i64) -> Result<CloudSyncState, Str
 
 pub fn drive_list(db: String) -> Result<Vec<DriveFile>, String> {
     drive::list(&db)
+}
+
+pub fn drive_backup_choices(db: String) -> Result<Vec<DriveBackupChoice>, String> {
+    drive::backup_choices(&db)
+}
+
+pub fn drive_preview_choice(
+    db: String,
+    file_id: String,
+    transfer: String,
+    revision: String,
+) -> Result<DrivePreview, String> {
+    drive::preview_choice(&db, &file_id, &transfer, &revision)
+}
+
+pub fn drive_delete_choice(db: String, file_id: String, revision: String) -> Result<(), String> {
+    drive::delete_choice(&db, &file_id, &revision)
 }
 
 pub fn drive_upload(db: String, transfer: String) -> Result<DriveFile, String> {

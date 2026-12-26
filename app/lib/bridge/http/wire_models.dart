@@ -3626,6 +3626,35 @@ class DriveAuthorization {
   Map<String, dynamic> toJson() => {'state': state.toJson(), 'url': url};
 }
 
+class DriveBackupChoice {
+  final DriveFile file;
+  final int? modifiedAtMs;
+  final int? bytes;
+  final String revision;
+
+  const DriveBackupChoice({
+    required this.file,
+    this.modifiedAtMs,
+    this.bytes,
+    required this.revision,
+  });
+
+  factory DriveBackupChoice.fromJson(Map<String, dynamic> json) =>
+      DriveBackupChoice(
+        file: DriveFile.fromJson(json['file'] as Map<String, dynamic>),
+        modifiedAtMs: (json['modifiedAtMs'] as num?)?.toInt(),
+        bytes: (json['bytes'] as num?)?.toInt(),
+        revision: json['revision'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'file': file.toJson(),
+    'modifiedAtMs': modifiedAtMs,
+    'bytes': bytes,
+    'revision': revision,
+  };
+}
+
 class DriveFile {
   final String id;
   final String name;

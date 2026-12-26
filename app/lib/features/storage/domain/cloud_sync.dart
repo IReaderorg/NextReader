@@ -134,6 +134,25 @@ typedef DriveFile = ({String id, String name});
 typedef DriveProgress = ({int bytes, int? total});
 typedef DriveAuthorization = ({CloudSyncState state, Uri url});
 
+typedef DriveBackupChoice = ({
+  DriveFile file,
+  int? modifiedAtMs,
+  int? bytes,
+  String revision,
+});
+
+abstract interface class ReviewedDriveBackups {
+  /// Only a host without this operation can return null. An empty list means
+  /// there are no eligible backups for the current account.
+  Future<List<DriveBackupChoice>?> backupChoices();
+  Future<BackupReport?> restoreChoice(
+    DriveBackupChoice choice,
+    String transfer,
+    Future<bool> Function(BackupReport) approve,
+  );
+  Future<void> deleteChoice(DriveBackupChoice choice);
+}
+
 abstract interface class CloudSyncStore {
   Future<CloudSyncState> load();
   Future<int> recoveryRevision();
