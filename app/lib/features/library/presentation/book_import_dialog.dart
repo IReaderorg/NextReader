@@ -49,12 +49,14 @@ Future<List<Book>> importPickedBooks(
 
 enum _ImportPhase { running, pausing, paused, stopping, done }
 
+enum _Outcome { failed, saved, duplicate, skipped }
+
 typedef _Result = ({
   int index,
   String? name,
   Book? book,
   BookImportIssue? issue,
-  bool duplicate,
+  _Outcome outcome,
 });
 
 class _ImportDialog extends StatefulWidget {
@@ -79,7 +81,9 @@ class _ImportDialog extends StatefulWidget {
 class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserver {
   final _failed = <_Result>[];
   final _saved = <_Result>[];
-  final _skipped = <({int index, String? name})>[];
+  final _skipped = <_Result>[];
+  final _search = TextEditingController();
+  _Outcome? _filter;
   final _omit = <int>{};
   final _bookIds = <int>{};
   // Positions measure progress. Picker indices identify one-shot documents.
@@ -132,6 +136,7 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _search.dispose();
     super.dispose();
   }
 
@@ -171,6 +176,7 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
     ];
     bool current() => _paused && !_working && _interactive && start == _next;
     return _PendingReview(
+      progress: start == 0 ? null : _summary(context.l10n),
       remaining: remaining,
       omitted: _omit,
       name: _name,
@@ -204,6 +210,16 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
     }
   }
 
+  void _skip(int index, String? name) {
+    _skipped.add((
+      index: index,
+      name: name,
+      book: null,
+      issue: null,
+      outcome: _Outcome.skipped,
+    ));
+  }
+
   Future<void> _run() async {
     final selection = widget.selection;
     final onImported = widget.onImported;
@@ -216,7 +232,7 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
       final index = _order[_next];
       final name = _name(index);
       if (_omit.remove(index)) {
-        _skipped.add((index: index, name: name));
+        _skip(index, name);
         setState(() => _next++);
         continue;
       }
@@ -225,8 +241,15 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
       try {
         book = await selection.importAt(index, () => _current);
         if (book == null) {
-          _skipped.add((index: index, name: name));
+          if (!_current) break;
+          _skip(index, name ?? _name(index));
           _next++;
+          // A cancelled read consumes this index. Let the user decide what
+          // to do with the other grants without automatically staging one.
+          if (!_stopping && _next < selection.count) {
+            _phase = _ImportPhase.pausing;
+            continue;
+          }
           break;
         }
         onImported(book);
@@ -240,10 +263,12 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
       final duplicate = book != null && !_bookIds.add(book.id);
       final result = (
         index: index,
-        name: book == null || duplicate ? name : null,
+        // Some providers only supply a safe display name after staging.
+        name: name ?? _name(index),
         book: book,
         issue: issue,
-        duplicate: duplicate,
+        outcome: book == null ? _Outcome.failed
+            : duplicate ? _Outcome.duplicate : _Outcome.saved,
       );
       setState(() => (book == null ? _failed : _saved).add(result));
       // Let the progress, Stop and Back controls run between short imports.
@@ -253,7 +278,7 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
     }
     if (_current) {
       for (final index in _order.skip(_next)) {
-        _skipped.add((index: index, name: _name(index)));
+        _skip(index, _name(index));
       }
     }
     // Drop provider and Blob handles before leaving the summary open.
@@ -278,59 +303,81 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
     Navigator.pop<int>(context, id);
   }
 
-  Widget _row(BuildContext context, int index) {
+  Widget _summary(AppStrings s) {
+    final duplicates = _saved.length - _bookIds.length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(s.appHomeImportSummary(
+          s.formatNumber(_bookIds.length),
+          s.formatNumber(_failed.length),
+          s.formatNumber(_skipped.length),
+        )),
+        if (duplicates > 0)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.file_copy_outlined),
+            title: Text(s.chapterFilterDuplicates),
+            trailing: Text(s.formatNumber(duplicates)),
+          ),
+      ],
+    );
+  }
+
+  bool _matches(_Result result, AppStrings s, String query) {
+    if (_filter != null && result.outcome != _filter) return false;
+    return query.isEmpty ||
+        result.name?.toLowerCase().contains(query) == true ||
+        result.book?.title.toLowerCase().contains(query) == true ||
+        s.appHomeImportFile(s.formatNumber(result.index + 1)).toLowerCase().contains(query);
+  }
+
+  Widget _row(BuildContext context, _Result result) {
     final s = context.l10n;
-    if (index >= _failed.length + _saved.length) {
-      final skipped = _skipped[index - _failed.length - _saved.length];
-      return ListTile(
-        leading: const Icon(Icons.skip_next_rounded),
-        title: Text(
-          skipped.name ?? s.appHomeImportFile(s.formatNumber(skipped.index + 1)),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-        subtitle: Text(s.bookFlowImportSkipped),
-      );
-    }
-    final result = index < _failed.length
-        ? _failed[index]
-        : _saved[index - _failed.length];
     final book = result.book;
-    final failed = book == null;
+    final failed = result.outcome == _Outcome.failed;
+    final duplicate = result.outcome == _Outcome.duplicate;
     final canOpen = widget.allowOpen && !_active && book != null &&
         result.issue == null && book.id > 0 && book.id <= 0xffffffff;
-    final name = result.name;
-    final file = name == null || name.isEmpty
-        ? s.appHomeImportFile(s.formatNumber(result.index + 1))
-        : name;
+    final ordinal = s.appHomeImportFile(s.formatNumber(result.index + 1));
+    final file = result.name ?? ordinal;
     return ListTile(
+      key: ValueKey(result.index),
       leading: Icon(
-        failed
-            ? Icons.error_outline_rounded
-            : result.duplicate
-            ? Icons.file_copy_outlined
-            : Icons.check_circle_outline_rounded,
+        switch (result.outcome) {
+          _Outcome.failed => Icons.error_outline_rounded,
+          _Outcome.saved => Icons.check_circle_outline_rounded,
+          _Outcome.duplicate => Icons.file_copy_outlined,
+          _Outcome.skipped => Icons.skip_next_rounded,
+        },
         color: failed ? Theme.of(context).colorScheme.error : null,
       ),
       title: Text(
-        book == null || result.duplicate ? file : book.title,
+        book == null || duplicate ? file : book.title,
         maxLines: failed ? null : 2,
         overflow: TextOverflow.ellipsis,
       ),
-      subtitle: Text(
-        result.duplicate
-            ? [s.inLibrary, book!.title].join('\n')
-            : book != null
-            ? s.appHomeChapters(book.count)
-            : result.issue != null
-            ? importIssueMessage(s, result.issue!)
-            : s.appHomeImportFailedFile,
-      ),
+      subtitle: Text([
+        if (result.name != null || book != null && !duplicate) ordinal,
+        if (result.outcome == _Outcome.saved && result.name != null) file,
+        switch (result.outcome) {
+          _Outcome.skipped => s.bookFlowImportSkipped,
+          _Outcome.duplicate => [s.inLibrary, book!.title].join('\n'),
+          _Outcome.saved => s.appHomeChapters(book!.count),
+          _Outcome.failed => result.issue == null
+              ? s.appHomeImportFailedFile
+              : importIssueMessage(s, result.issue!),
+        },
+      ].join('\n')),
       trailing: canOpen
           ? IconButton(
               tooltip: s.bookOpen,
               icon: const Icon(Icons.menu_book_outlined),
-              onPressed: () => _finish(book.id),
+              onPressed: () {
+                if (_interactive && _matches(result, s, _search.text.trim().toLowerCase())) {
+                  _finish(book.id);
+                }
+              },
             )
           : null,
     );
@@ -340,14 +387,20 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
   Widget build(BuildContext context) {
     final s = context.l10n;
     final total = widget.selection.count;
-    final completed = _saved.length + _failed.length;
-    final skipped = _skipped.length;
     final remaining = total - _next;
     final included = remaining - _omit.length;
     final running = _active && !_paused;
     final stopped = !_active && remaining > 0;
-    final duplicates = _saved.length - _bookIds.length;
     final visible = _interactive;
+    final query = _search.text.trim().toLowerCase();
+    final results = visible && !_active
+        ? [..._failed, ..._saved, ..._skipped]
+        : const <_Result>[];
+    final outcomes = {for (final row in results) row.outcome};
+    final shown = [
+      for (final row in results)
+        if (_matches(row, s, query)) row,
+    ];
     final canPause = visible && _phase == _ImportPhase.running && remaining > 1;
     final pausing = _phase == _ImportPhase.pausing;
     return PopScope<int>(
@@ -385,16 +438,17 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
                 child: ListView.builder(
                   key: ValueKey(running ? 'running' : 'summary'),
                   shrinkWrap: running,
-                  itemCount: 1 + (running ? 0 : completed + skipped),
+                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                  itemCount: 1 + shown.length,
                   itemBuilder: (context, index) {
                     if (index > 0) {
                       if (!_interactive) return const SizedBox.shrink();
-                      return _row(context, index - 1);
+                      return _row(context, shown[index - 1]);
                     }
                     return Padding(
                       padding: const EdgeInsets.all(Space.lg),
                       child: Semantics(
-                        liveRegion: true,
+                        liveRegion: running,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -410,24 +464,49 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
                                       ),
                               )
                             else ...[
-                              Text(
-                                s.appHomeImportSummary(
-                                  s.formatNumber(_bookIds.length),
-                                  s.formatNumber(_failed.length),
-                                  s.formatNumber(skipped),
-                                ),
-                              ),
-                              if (duplicates > 0)
-                                ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  leading: const Icon(Icons.file_copy_outlined),
-                                  title: Text(s.chapterFilterDuplicates),
-                                  trailing: Text(s.formatNumber(duplicates)),
-                                ),
-                              if (_failed.isNotEmpty || skipped > 0) ...[
+                              _summary(s),
+                              if (_failed.isNotEmpty || _skipped.isNotEmpty) ...[
                                 const SizedBox(height: Space.sm),
                                 Text(s.bookFlowImportRetryHint),
                               ],
+                              if (results.length > 3) ...[
+                                const SizedBox(height: Space.md),
+                                _ImportSearch(
+                                  controller: _search,
+                                  label: s.search,
+                                  onChanged: () => setState(() {}),
+                                ),
+                              ],
+                              if (outcomes.length > 1) ...[
+                                const SizedBox(height: Space.sm),
+                                Wrap(
+                                  spacing: Space.sm,
+                                  children: [
+                                    for (final option in <_Outcome?>[null, ...outcomes])
+                                      ChoiceChip(
+                                        label: Text(switch (option) {
+                                          null => s.all,
+                                          _Outcome.failed => s.downloadFilterFailed,
+                                          _Outcome.saved => s.inLibrary,
+                                          _Outcome.duplicate => s.chapterFilterDuplicates,
+                                          _Outcome.skipped => s.bookFlowImportSkipped,
+                                        }),
+                                        selected: _filter == option,
+                                        onSelected: (_) => setState(() => _filter = option),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                              if (_filter != null || query.isNotEmpty)
+                                Semantics(
+                                  liveRegion: true,
+                                  child: Text(shown.isEmpty
+                                      ? s.noMatchesFound
+                                      : s.libraryCareReviewCount(
+                                          s.formatNumber(shown.length),
+                                          s.formatNumber(results.length),
+                                        )),
+                                ),
                             ],
                           ],
                         ),

@@ -4,6 +4,7 @@ part of 'book_import_dialog.dart';
 /// cannot stage a document, including when a provider has not named it yet.
 class _PendingReview extends StatefulWidget {
   const _PendingReview({
+    required this.progress,
     required this.remaining,
     required this.omitted,
     required this.name,
@@ -11,6 +12,7 @@ class _PendingReview extends StatefulWidget {
     required this.onNext,
   });
 
+  final Widget? progress;
   final List<int> remaining;
   final Set<int> omitted;
   final String? Function(int) name;
@@ -84,6 +86,10 @@ class _PendingReviewState extends State<_PendingReview> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (widget.progress case final progress?) ...[
+                progress,
+                const SizedBox(height: Space.sm),
+              ],
               Semantics(
                 liveRegion: true,
                 child: Text(
@@ -95,22 +101,10 @@ class _PendingReviewState extends State<_PendingReview> {
               Text(s.bookFlowImportChoose),
               if (remaining.length > 1) ...[
                 const SizedBox(height: Space.sm),
-                TextField(
+                _ImportSearch(
                   controller: _query,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  enableIMEPersonalizedLearning: false,
-                  textInputAction: TextInputAction.search,
-                  onChanged: (_) => setState(() {}),
-                  decoration: InputDecoration(
-                    labelText: s.bookFlowFindFile,
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    suffixIcon: text.isEmpty ? null : IconButton(
-                      tooltip: s.clearSearch,
-                      icon: const Icon(Icons.clear_rounded),
-                      onPressed: () => setState(_query.clear),
-                    ),
-                  ),
+                  label: s.bookFlowFindFile,
+                  onChanged: () => setState(() {}),
                 ),
                 if (filter.isNotEmpty)
                   Semantics(
@@ -138,6 +132,40 @@ class _PendingReviewState extends State<_PendingReview> {
       },
     );
   }
+}
+
+class _ImportSearch extends StatelessWidget {
+  const _ImportSearch({
+    required this.controller,
+    required this.label,
+    required this.onChanged,
+  });
+
+  final TextEditingController controller;
+  final String label;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    controller: controller,
+    autocorrect: false,
+    enableSuggestions: false,
+    enableIMEPersonalizedLearning: false,
+    textInputAction: TextInputAction.search,
+    onChanged: (_) => onChanged(),
+    decoration: InputDecoration(
+      labelText: label,
+      prefixIcon: const Icon(Icons.search_rounded),
+      suffixIcon: controller.text.isEmpty ? null : IconButton(
+        tooltip: context.l10n.clearSearch,
+        icon: const Icon(Icons.clear_rounded),
+        onPressed: () {
+          controller.clear();
+          onChanged();
+        },
+      ),
+    ),
+  );
 }
 
 class _PendingDocument extends StatelessWidget {
