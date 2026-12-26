@@ -285,13 +285,11 @@ pub fn chapter_page(db: &str, query: ChapterQuery) -> Result<ChapterPage, String
         let simple = query.order == ChapterOrder::Source
             && query.search.is_none()
             && (query.filters.is_empty() || bookmarks);
-        let title_filter = (query.order == ChapterOrder::Source
-            && query.search.is_some()
-            && bookmarks)
-            .then(|| query.title_filter());
+        let stream = if simple { None } else { query.source_filter() };
+        let bookmark_search = stream.is_some() && bookmarks;
         let scope = match (query.book_id, simple && bookmarks) {
             // Match the full selector's integer-to-bool conversion.
-            (Some(_), _) if title_filter.is_some() => "WHERE book_id=?1 AND bookmarked<>0",
+            (Some(_), _) if bookmark_search => "WHERE book_id=?1 AND bookmarked<>0",
             (Some(_), true) => "WHERE book_id=?1 AND bookmarked=1",
             (Some(_), false) => "WHERE book_id=?1",
             (None, true) => "WHERE ?1 IS NULL AND bookmarked=1",
@@ -301,7 +299,7 @@ pub fn chapter_page(db: &str, query: ChapterQuery) -> Result<ChapterPage, String
             .book_id
             .map(|book| check_book(conn, book))
             .transpose()?;
-        if title_filter.is_some() {
+        if bookmark_search {
             check_heading_budget(conn, query.book_id.ok_or(INVALID)?)?;
         }
         let (offset, limit) = if simple {
@@ -309,7 +307,7 @@ pub fn chapter_page(db: &str, query: ChapterQuery) -> Result<ChapterPage, String
         } else {
             (0, MAX_CHAPTERS as u32 + 1)
         };
-        let order = if (simple || title_filter.is_some()) && query.descending {
+        let order = if (simple || stream.is_some()) && query.descending {
             "book_id DESC,ordinal DESC"
         } else {
             "book_id,ordinal"
@@ -332,8 +330,11 @@ pub fn chapter_page(db: &str, query: ChapterQuery) -> Result<ChapterPage, String
         let mut matched = 0;
         while let Some(row) = rows.next().map_err(storage)? {
             let title = charged_title(row, &mut scanned, &mut bytes)?;
-            if let Some(matches) = &title_filter {
-                if !matches(title) {
+            if let Some(matches) = &stream {
+                // Validate every row's metadata, but borrow the title from
+                // SQLite until the row is both a match and inside the page.
+                let mut item = chapter_entry(row, "")?;
+                if !matches(&item, title) {
                     continue;
                 }
                 // Continue counting after the slice fills for an exact total.
@@ -341,10 +342,13 @@ pub fn chapter_page(db: &str, query: ChapterQuery) -> Result<ChapterPage, String
                 if matched <= query.offset || items.len() >= query.limit as usize {
                     continue;
                 }
+                item.title = title.to_owned();
+                items.push(item);
+            } else {
+                items.push(chapter_entry(row, title)?);
             }
-            items.push(chapter_entry(row, title)?);
         }
-        if title_filter.is_some() {
+        if stream.is_some() {
             return Ok(ChapterPage { total: matched, items });
         }
         if !simple {

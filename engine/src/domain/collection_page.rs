@@ -129,31 +129,82 @@ impl ChapterQuery {
         )
     }
 
-    fn normalized_title_filter(&self) -> impl Fn(&str) -> bool {
-        let term = normalized(self.search.as_deref().unwrap_or_default());
-        move |key| key.contains(&term)
+    fn search_term(&self) -> String {
+        normalized(self.search.as_deref().unwrap_or_default())
     }
 
     /// Source-ordered scans need no retained sort or duplicate keys.
     pub(crate) fn title_filter(&self) -> impl Fn(&str) -> bool {
-        let matches = self.normalized_title_filter();
-        move |title| matches(&normalized(title))
+        let term = self.search_term();
+        move |title| term.is_empty() || normalized(title).contains(&term)
+    }
+
+    fn needs_duplicates(&self) -> bool {
+        self.filters.iter().any(|f| f.filter == ChapterFilter::Duplicate)
+    }
+
+    fn needs_title(&self, term: &str) -> bool {
+        !term.is_empty()
+            || self.order == ChapterOrder::Title
+            || self.filters.iter().any(|f| {
+                matches!(f.filter, ChapterFilter::Locked | ChapterFilter::Duplicate)
+            })
+    }
+
+    fn matches(
+        &self,
+        row: &ChapterEntry,
+        key: &str,
+        term: &str,
+        duplicates: Option<&HashSet<String>>,
+    ) -> bool {
+        (term.is_empty() || key.contains(term))
+            && self.filters.iter().all(|constraint| {
+                let matches = match constraint.filter {
+                    ChapterFilter::Unread => !row.was_read,
+                    ChapterFilter::Read => row.was_read,
+                    ChapterFilter::Bookmarked => row.bookmarked,
+                    ChapterFilter::Downloaded => row.available,
+                    ChapterFilter::Duplicate => duplicates.is_some_and(|set| set.contains(key)),
+                    ChapterFilter::Locked => {
+                        key.contains('🔒')
+                            || key
+                                .split_once("locked")
+                                .is_some_and(|(lead, _)| !lead.ends_with("un"))
+                    }
+                };
+                matches == constraint.include
+            })
+    }
+
+    /// Only a whole-book pass can tell whether a later row repeats a title.
+    /// Otherwise the caller may borrow each heading until the row is selected.
+    pub(crate) fn source_filter(&self) -> Option<impl Fn(&ChapterEntry, &str) -> bool + '_> {
+        if self.order != ChapterOrder::Source || self.needs_duplicates() {
+            return None;
+        }
+        let term = self.search_term();
+        let needs_title = self.needs_title(&term);
+        Some(move |row: &ChapterEntry, title: &str| {
+            let key = needs_title.then(|| normalized(title));
+            self.matches(row, key.as_deref().unwrap_or_default(), &term, None)
+        })
     }
 
     /// The caller has already bounded the number and combined size of headings.
     /// Identify duplicates across the book before searching or excluding rows.
     pub(crate) fn select(&self, rows: Vec<ChapterEntry>) -> ChapterPage {
-        let matches_title = self.normalized_title_filter();
+        let term = self.search_term();
+        let needs_title = self.needs_title(&term);
         let mut keyed: Vec<_> = rows
             .into_iter()
-            .map(|row| (normalized(&row.title), row))
+            .map(|row| {
+                let key = if needs_title { normalized(&row.title) } else { String::new() };
+                (key, row)
+            })
             .collect();
         let mut duplicates = HashSet::new();
-        if self
-            .filters
-            .iter()
-            .any(|f| f.filter == ChapterFilter::Duplicate)
-        {
+        if self.needs_duplicates() {
             let mut seen = HashSet::new();
             for (title, _) in &keyed {
                 if !seen.insert(title) {
@@ -161,25 +212,7 @@ impl ChapterQuery {
                 }
             }
         }
-        keyed.retain(|(title, row)| {
-            matches_title(title)
-                && self.filters.iter().all(|constraint| {
-                    let matches = match constraint.filter {
-                        ChapterFilter::Unread => !row.was_read,
-                        ChapterFilter::Read => row.was_read,
-                        ChapterFilter::Bookmarked => row.bookmarked,
-                        ChapterFilter::Downloaded => row.available,
-                        ChapterFilter::Duplicate => duplicates.contains(title),
-                        ChapterFilter::Locked => {
-                            title.contains('🔒')
-                                || title
-                                    .split_once("locked")
-                                    .is_some_and(|(lead, _)| !lead.ends_with("un"))
-                        }
-                    };
-                    matches == constraint.include
-                })
-        });
+        keyed.retain(|(title, row)| self.matches(row, title, &term, Some(&duplicates)));
         keyed.sort_unstable_by(|(at, a), (bt, b)| {
             let primary = match self.order {
                 ChapterOrder::Source => a.index.cmp(&b.index),
