@@ -36,65 +36,109 @@ class _LegacyTextSelection extends StatefulWidget {
 
 class _LegacyTextSelectionState extends State<_LegacyTextSelection> {
   final _search = TextEditingController();
+  final _quantity = TextEditingController();
+  final _scroll = ScrollController();
   final _selected = <int>{};
-  late final _books = List<LegacyRecoveryBook>.unmodifiable(widget.choices);
-  late List<LegacyRecoveryBook> _matches = _books;
-  List<LegacyRecoveryBook>? _review;
+  // Preview numbers follow the frozen list, never the temporary slot IDs.
+  late final _books = widget.choices;
+  late final _all = List<int>.generate(_books.length, (i) => i, growable: false);
+  late List<int> _matches = _all;
+  List<int>? _review;
   Timer? _debounce;
-  String _query = '';
+  bool _exact = false, _selectedOnly = false;
+  bool _invalidCount = false;
+  late int _matchedChapters = widget.plan.chapters;
   int _chapters = 0;
   int _hidden = 0;
   bool _finished = false;
 
   bool get _current =>
       mounted && !_finished && ModalRoute.isCurrentOf(context) == true;
+  bool get _filtered =>
+      _search.text.trim().isNotEmpty || _quantity.text.trim().isNotEmpty;
+  bool get _allMatched => _selected.length - _hidden == _matches.length;
 
   @override
   void dispose() {
     _debounce?.cancel();
     _search.dispose();
+    _quantity.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
-  void _searchChanged(String value) {
-    if (!_current || _review != null) return;
+  void _searchChanged(String _) {
+    if (!_current || _review != null || _selectedOnly) return;
     _debounce?.cancel();
-    final query = value.trim().toLowerCase();
-    if (query.isEmpty || query == _query) {
-      _filter(query);
+    if (!_filtered) {
+      _filter();
       return;
     }
     setState(() {
-      _debounce = Timer(const Duration(milliseconds: 200), () {
-        if (mounted && !_finished && _review == null) _filter(query);
-      });
+      _debounce = Timer(const Duration(milliseconds: 200), _filter);
     });
   }
 
-  void _filter(String query) {
+  void _filter() {
+    if (!_current || _review != null) return;
+    _debounce?.cancel();
+    final query = _search.text.trim().toLowerCase();
+    final amount = _quantity.text.trim();
+    final count = positiveInteger(amount);
+    final invalid = !_selectedOnly && amount.isNotEmpty && count == null;
+    final all = !_selectedOnly && !_filtered;
+    final matches = all ? _all : <int>[];
+    var chapters = all ? widget.plan.chapters : 0;
+    var hidden = all ? 0 : _selected.length;
+    if (!all && !invalid) {
+      for (final index in _all) {
+        final book = _books[index];
+        final selected = _selected.contains(book.slot);
+        if (_selectedOnly) {
+          if (!selected) continue;
+        } else {
+          if (count != null && book.chapters != count) continue;
+          if (query.isNotEmpty) {
+            final title = book.title.trim().toLowerCase();
+            if (_exact
+                ? title != query
+                : !title.contains(query) && !book.author.toLowerCase().contains(query)) {
+              continue;
+            }
+          }
+        }
+        matches.add(index);
+        chapters += book.chapters;
+        if (selected) hidden--;
+      }
+    }
     setState(() {
       _debounce = null;
-      _query = query;
-      _matches = query.isEmpty
-          ? _books
-          : [
-              for (final book in _books)
-                if (book.title.toLowerCase().contains(query) ||
-                    book.author.toLowerCase().contains(query))
-                  book,
-            ];
-      _hidden = query.isEmpty
-          ? 0
-          : _selected.length -
-                _matches.where((book) => _selected.contains(book.slot)).length;
+      if (query.isEmpty) _exact = false;
+      _invalidCount = invalid;
+      _matches = matches;
+      _matchedChapters = chapters;
+      _hidden = hidden;
     });
   }
 
-  void _toggle(LegacyRecoveryBook book) {
+  void _showSelected(bool selectedOnly) {
     if (!_current || _review != null || _debounce != null) return;
+    FocusScope.of(context).unfocus();
+    _selectedOnly = selectedOnly;
+    _filter();
+  }
+
+  void _toggle(int index) {
+    if (!_current || _review != null || _debounce != null) return;
+    final book = _books[index];
     setState(() {
       if (_selected.remove(book.slot)) {
         _chapters -= book.chapters;
+        if (_selectedOnly) {
+          _matches.remove(index);
+          _matchedChapters -= book.chapters;
+        }
       } else {
         _selected.add(book.slot);
         _chapters += book.chapters;
@@ -102,21 +146,16 @@ class _LegacyTextSelectionState extends State<_LegacyTextSelection> {
     });
   }
 
-  void _toggleAll() {
-    if (!_current ||
-        _review != null ||
-        _debounce != null ||
-        _search.text.trim().isNotEmpty ||
-        _query.isNotEmpty) {
-      return;
-    }
+  void _toggleMatches(List<int> displayed, bool clear) {
+    if (!_current || _review != null || _debounce != null ||
+        _selectedOnly || displayed.isEmpty || _invalidCount ||
+        !identical(displayed, _matches) || clear != _allMatched) return;
     setState(() {
-      final clear = _selected.length == _books.length;
-      _selected.clear();
-      _chapters = 0;
-      if (!clear) {
-        for (final book in _books) {
-          _selected.add(book.slot);
+      for (final index in displayed) {
+        final book = _books[index];
+        if (clear) {
+          if (_selected.remove(book.slot)) _chapters -= book.chapters;
+        } else if (_selected.add(book.slot)) {
           _chapters += book.chapters;
         }
       }
@@ -124,14 +163,15 @@ class _LegacyTextSelectionState extends State<_LegacyTextSelection> {
   }
 
   void _preview() {
-    if (!_current || _selected.isEmpty || _review != null || _debounce != null) {
+    if (!_current || _selected.isEmpty || _chapters <= 0 ||
+        _review != null || _debounce != null || _invalidCount) {
       return;
     }
     FocusScope.of(context).unfocus();
     // Keep archive order and include selections outside the current search.
     setState(() {
-      _review = List.unmodifiable(
-        _books.where((book) => _selected.contains(book.slot)),
+      _review = List<int>.unmodifiable(
+        _all.where((index) => _selected.contains(_books[index].slot)),
       );
     });
   }
@@ -142,9 +182,12 @@ class _LegacyTextSelectionState extends State<_LegacyTextSelection> {
 
   void _confirm() {
     final reviewed = _review;
-    if (!_current || reviewed == null || reviewed.isEmpty) return;
+    if (!_current || reviewed == null || reviewed.isEmpty ||
+        reviewed.length != _selected.length || _chapters <= 0) return;
     _finished = true;
-    Navigator.pop<List<int>>(context, [for (final book in reviewed) book.slot]);
+    Navigator.pop<List<int>>(context, [
+      for (final index in reviewed) _books[index].slot,
+    ]);
   }
 
   void _cancel() {
@@ -155,6 +198,8 @@ class _LegacyTextSelectionState extends State<_LegacyTextSelection> {
 
   Widget _heading(AppStrings s) {
     final review = _review;
+    final displayed = _matches;
+    final clear = _allMatched;
     return Padding(
       padding: const EdgeInsets.all(Space.md),
       child: Column(
@@ -170,58 +215,128 @@ class _LegacyTextSelectionState extends State<_LegacyTextSelection> {
           const SizedBox(height: Space.md),
           if (review != null)
             Text(s.backupRecoverDetail(_chapters, review.length))
+          else if (_selectedOnly) ...[
+            Text(s.libraryCareSelectedBooks, style: Theme.of(context).textTheme.titleMedium),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                icon: const Icon(Icons.arrow_back_rounded),
+                onPressed: () => _showSelected(false),
+                label: Text(s.libraryCareReturnToMatches),
+              ),
+            ),
+          ]
           else ...[
             Text(s.backupRecoverDetail(widget.plan.chapters, widget.plan.books)),
             const SizedBox(height: Space.md),
-            TextField(
-              controller: _search,
-              onChanged: _searchChanged,
-              textInputAction: TextInputAction.search,
-              enableIMEPersonalizedLearning: false,
-              autocorrect: false,
-              enableSuggestions: false,
-              decoration: InputDecoration(
-                labelText: s.communitySearchStories,
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: _search.text.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: s.clearSearch,
-                        onPressed: () {
-                          _search.clear();
-                          _searchChanged('');
-                        },
-                        icon: const Icon(Icons.clear),
-                      ),
+            if (_books.length > 1) ...[
+              TextField(
+                controller: _search,
+                onChanged: _searchChanged,
+                onSubmitted: (_) => _filter(),
+                textInputAction: TextInputAction.search,
+                enableIMEPersonalizedLearning: false,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(
+                  labelText: _exact ? s.libraryCareExactTitle : s.communitySearchStories,
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: _search.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: s.clearSearch,
+                          onPressed: () {
+                            _search.clear();
+                            _filter();
+                          },
+                          icon: const Icon(Icons.clear),
+                        ),
+                ),
               ),
-            ),
+              const SizedBox(height: Space.sm),
+              TextField(
+                controller: _quantity,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.search,
+                enableIMEPersonalizedLearning: false,
+                autocorrect: false,
+                enableSuggestions: false,
+                onChanged: _searchChanged,
+                onSubmitted: (_) => _filter(),
+                decoration: InputDecoration(
+                  labelText: s.libraryCareExactMissing,
+                  prefixIcon: const Icon(Icons.numbers_rounded),
+                  errorText: _invalidCount && _debounce == null
+                      ? s.libraryCareCountError
+                      : null,
+                  errorMaxLines: 3,
+                ),
+              ),
+              if (_filtered)
+                Wrap(
+                  spacing: Space.sm,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (_search.text.trim().isNotEmpty)
+                      FilterChip(
+                        label: Text(s.libraryCareExactTitle),
+                        selected: _exact,
+                        onSelected: (value) {
+                          _exact = value;
+                          _filter();
+                        },
+                      ),
+                    TextButton(
+                      onPressed: () {
+                        _search.clear();
+                        _quantity.clear();
+                        _filter();
+                      },
+                      child: Text(s.clearFilters),
+                    ),
+                  ],
+                ),
+            ],
             if (_debounce != null)
               const LoadingBar()
-            else if (_matches.isEmpty)
+            else if (_matches.isEmpty && !_invalidCount)
               Padding(
                 padding: const EdgeInsets.only(top: Space.md),
-                child: Text(s.migrationNone),
+                child: Semantics(liveRegion: true, child: Text(s.migrationNone)),
               )
-            else if (_query.isEmpty)
+            else if (_matches.isNotEmpty && _books.length > 1) ...[
+              if (_filtered)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(s.libraryCareMatchedTotals(
+                    s.formatNumber(_matches.length),
+                    s.formatNumber(_matchedChapters),
+                  )),
+                ),
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: TextButton(
-                  onPressed: _toggleAll,
+                  onPressed: () => _toggleMatches(displayed, clear),
                   child: Text(
-                    _selected.length == _books.length ? s.deselectAll : s.selectAll,
+                    clear
+                        ? s.libraryCareDeselectMatches(displayed.length)
+                        : s.libraryCareSelectMatches(displayed.length),
                   ),
                 ),
               ),
+            ],
           ],
         ],
       ),
     );
   }
 
-  Widget _row(AppStrings s, LegacyRecoveryBook book) {
+  Widget _row(AppStrings s, int index) {
+    final book = _books[index];
     final details = Text([
       if (book.author.isNotEmpty) book.author,
       s.libraryCareArchiveChapters(book.chapters),
+      if (_books.length > 1) s.libraryCarePreviewNumber(index + 1),
     ].join('\n'));
     if (_review != null) {
       return ListTile(
@@ -236,7 +351,7 @@ class _LegacyTextSelectionState extends State<_LegacyTextSelection> {
       subtitle: details,
       controlAffinity: ListTileControlAffinity.leading,
       value: _selected.contains(book.slot),
-      onChanged: _debounce != null ? null : (_) => _toggle(book),
+      onChanged: _debounce != null ? null : (_) => _toggle(index),
     );
   }
 
@@ -245,25 +360,49 @@ class _LegacyTextSelectionState extends State<_LegacyTextSelection> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(
-          liveRegion: true,
-          child: Text([
-            s.libraryCareArchiveSelection(_selected.length, _chapters),
-            if (_hidden > 0 && _review == null && _debounce == null)
-              s.recoveryHiddenSelected(_hidden),
-          ].join('\n')),
+        Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                liveRegion: true,
+                child: Text([
+                  s.libraryCareArchiveSelection(_selected.length, _chapters),
+                  if (_hidden > 0 && _review == null && _debounce == null)
+                    s.recoveryHiddenSelected(_hidden),
+                ].join('\n')),
+              ),
+            ),
+            if (_books.length > 4)
+              IconButton(
+                tooltip: s.activityBackToTop,
+                icon: const Icon(Icons.vertical_align_top_rounded),
+                onPressed: () {
+                  if (_scroll.hasClients) _scroll.jumpTo(0);
+                },
+              ),
+          ],
         ),
         const SizedBox(height: Space.xs),
         Wrap(
           alignment: WrapAlignment.end,
           spacing: Space.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
+            if (_review == null && _books.length > 1 &&
+                (_selected.isNotEmpty || _selectedOnly))
+              FilterChip(
+                label: Text(s.libraryCareSelectedBooks),
+                selected: _selectedOnly,
+                onSelected: _debounce == null ? _showSelected : null,
+              ),
             TextButton(onPressed: _cancel, child: Text(s.cancel)),
             if (_review != null)
               TextButton(onPressed: _edit, child: Text(s.edit)),
             if (_review == null)
               FilledButton(
-                onPressed: _selected.isEmpty || _debounce != null ? null : _preview,
+                onPressed: _selected.isEmpty || _debounce != null || _invalidCount
+                    ? null
+                    : _preview,
                 child: Text(s.recoveryReviewSelection),
               )
             else
@@ -298,9 +437,12 @@ class _LegacyTextSelectionState extends State<_LegacyTextSelection> {
                   children: [
                     Expanded(
                       child: CustomScrollView(
-                        key: _review == null
-                            ? const PageStorageKey('legacy-text-selection')
-                            : ObjectKey(_review),
+                        controller: _scroll,
+                        key: _review != null
+                            ? ObjectKey(_review)
+                            : _selectedOnly
+                            ? const PageStorageKey('legacy-text-selected')
+                            : const PageStorageKey('legacy-text-selection'),
                         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                         slivers: [
                           SliverToBoxAdapter(child: _heading(s)),

@@ -1,6 +1,55 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String libraryCareMatchedTotals(String books, String chapters) => _text(
+    'libraryCare.libraryCareMatchedTotals',
+    'Matching books · {0}\nMissing chapters in these books · {1}',
+    [books, chapters],
+  );
+
+  String get libraryCareSelectedBooks => _text(
+    'libraryCare.libraryCareSelectedBooks',
+    'Selected books only',
+  );
+
+  String get libraryCareReturnToMatches => _text(
+    'libraryCare.libraryCareReturnToMatches',
+    'Back to results',
+  );
+
+  String get libraryCareExactTitle => _text(
+    'libraryCare.libraryCareExactTitle',
+    'Exact title',
+  );
+
+  String get libraryCareExactMissing => _text(
+    'libraryCare.libraryCareExactMissing',
+    'Exact missing chapter count',
+  );
+
+  String get libraryCareCountError => _text(
+    'libraryCare.libraryCareCountError',
+    'Enter a whole number greater than zero.',
+  );
+
+  String libraryCareSelectMatches(int count) => _text(
+    'libraryCare.libraryCareSelectMatches',
+    'Select all matching books ({0})',
+    [formatNumber(count)],
+  );
+
+  String libraryCareDeselectMatches(int count) => _text(
+    'libraryCare.libraryCareDeselectMatches',
+    'Deselect all matching books ({0})',
+    [formatNumber(count)],
+  );
+
+  String libraryCarePreviewNumber(int number) => _text(
+    'libraryCare.libraryCarePreviewNumber',
+    'Preview item {0}',
+    [formatNumber(number)],
+  );
+
   String get libraryCareFindSavedText => _text(
     'libraryCare.libraryCareFindSavedText',
     'Find in saved translation',

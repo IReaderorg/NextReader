@@ -1,4 +1,58 @@
 {
+  "libraryCare.libraryCareMatchedTotals": {
+    "en": "Matching books · {0}\nMissing chapters in these books · {1}",
+    "es": "Libros coincidentes · {0}\nCapítulos faltantes en estos libros · {1}",
+    "fa": "کتاب‌های مطابق · {0}\nفصل‌های فاقد متن در این کتاب‌ها · {1}",
+    "ar": "الكتب المطابقة · {0}\nالفصول الناقصة في هذه الكتب · {1}"
+  },
+  "libraryCare.libraryCareSelectedBooks": {
+    "en": "Selected books only",
+    "es": "Solo libros seleccionados",
+    "fa": "فقط کتاب‌های انتخاب‌شده",
+    "ar": "الكتب المحددة فقط"
+  },
+  "libraryCare.libraryCareReturnToMatches": {
+    "en": "Back to results",
+    "es": "Volver a los resultados",
+    "fa": "بازگشت به نتایج",
+    "ar": "العودة إلى النتائج"
+  },
+  "libraryCare.libraryCareExactTitle": {
+    "en": "Exact title",
+    "es": "Título exacto",
+    "fa": "عنوان دقیق",
+    "ar": "العنوان المطابق تمامًا"
+  },
+  "libraryCare.libraryCareExactMissing": {
+    "en": "Exact missing chapter count",
+    "es": "Número exacto de capítulos faltantes",
+    "fa": "تعداد دقیق فصل‌های فاقد متن",
+    "ar": "العدد الدقيق للفصول الناقصة"
+  },
+  "libraryCare.libraryCareCountError": {
+    "en": "Enter a whole number greater than zero.",
+    "es": "Introduce un número entero mayor que cero.",
+    "fa": "یک عدد صحیح بزرگ‌تر از صفر وارد کنید.",
+    "ar": "أدخل عددًا صحيحًا أكبر من صفر."
+  },
+  "libraryCare.libraryCareSelectMatches": {
+    "en": "Select all matching books ({0})",
+    "es": "Seleccionar todos los libros coincidentes ({0})",
+    "fa": "انتخاب همهٔ کتاب‌های مطابق ({0})",
+    "ar": "تحديد جميع الكتب المطابقة ({0})"
+  },
+  "libraryCare.libraryCareDeselectMatches": {
+    "en": "Deselect all matching books ({0})",
+    "es": "Deseleccionar todos los libros coincidentes ({0})",
+    "fa": "لغو انتخاب همهٔ کتاب‌های مطابق ({0})",
+    "ar": "إلغاء تحديد جميع الكتب المطابقة ({0})"
+  },
+  "libraryCare.libraryCarePreviewNumber": {
+    "en": "Preview item {0}",
+    "es": "Elemento {0} de la vista previa",
+    "fa": "مورد {0} در پیش‌نمایش",
+    "ar": "العنصر {0} في المعاينة"
+  },
   "libraryCare.libraryCareFindSavedText": {
     "en": "Find in saved translation",
     "es": "Buscar en la traducción guardada",

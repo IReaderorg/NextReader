@@ -8,6 +8,7 @@ import '../../../design/controls.dart';
 import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
+import '../../../shared/domain/numbers.dart' show positiveInteger;
 import '../domain/library.dart';
 import '../../../l10n/app_strings.dart';
 import '../../security/security_controller.dart';
