@@ -33,19 +33,6 @@ typedef OpenChapter = Future<void> Function(Book book, int? chapter);
 
 enum _HistoryDateFilter { allTime, today, yesterday, past7Days, custom }
 
-// Only the date-bearing constructor accepts bounds. The repository takes
-// the feed separately, so retain the Updates scope alongside those bounds.
-class _UpdatesFilter extends ActivityFilter {
-  const _UpdatesFilter(this.scope, {super.search, super.since, super.until})
-      : super.history();
-
-  final ActivityFilter scope;
-  @override
-  ActivityFilterKind get kind => scope.kind;
-  @override
-  int? get categoryId => scope.categoryId;
-}
-
 enum _UpdateMenuAction { refresh, download, clear }
 
 enum _HistoryBucket { today, yesterday, weekly, earlier }
@@ -1588,7 +1575,12 @@ class ActivityPageState extends State<ActivityPage> {
     }
     final bounds = _dateBounds(_dateFilter);
     if (!widget.history) {
-      return _UpdatesFilter(_filter, search: query, since: bounds.since, until: bounds.until);
+      return ActivityFilter.updates(
+        _filter,
+        search: query,
+        since: bounds.since,
+        until: bounds.until,
+      );
     }
     return ActivityFilter.history(
       search: query,

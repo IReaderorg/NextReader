@@ -451,6 +451,15 @@ class ActivityFilter {
       groupByNovel = false,
       since = null,
       until = null;
+  ActivityFilter.updates(
+    ActivityFilter scope, {
+    this.search,
+    this.since,
+    this.until,
+  }) : kind = scope.kind,
+       categoryId = scope.categoryId,
+       groupByNovel = false;
+
   const ActivityFilter.history({
     this.search,
     this.groupByNovel = false,
