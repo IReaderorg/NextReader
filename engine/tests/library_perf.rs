@@ -33,7 +33,7 @@ fn retained_provider_indexes_must_match_before_a_recovery_upgrade_can_commit() {
     assert!(list_books(db.clone()).is_err());
     let version = || {
         conn.query_row("PRAGMA user_version", [], |row| row.get::<_, u32>(0))
-            .unwrap()
+            .expect("database schema version")
     };
     assert_eq!(version(), 41);
     assert_eq!(
@@ -42,11 +42,12 @@ fn retained_provider_indexes_must_match_before_a_recovery_upgrade_can_commit() {
             [book.id],
             |row| row.get::<_, String>(0)
         )
-        .unwrap(),
+        .expect("chapter retained after rejected migration"),
         "Still local"
     );
-    conn.execute_batch("DROP INDEX provider_lookup").unwrap();
-    conn.execute_batch(&index).unwrap();
+    conn.execute_batch("DROP INDEX provider_lookup")
+        .expect("remove conflicting index");
+    conn.execute_batch(&index).expect("restore original index");
     assert_eq!(list_books(db.clone()).expect("retry")[0].id, book.id);
     assert!(version() > 41);
     assert_eq!(list_books(db).expect("reopen")[0].id, book.id);
