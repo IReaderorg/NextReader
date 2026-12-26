@@ -5,6 +5,7 @@ import 'package:nextreader/l10n/app_strings.dart';
 
 import '../../domain/library.dart';
 import '../selection_shortcut.dart';
+import 'chapter_view.dart';
 
 enum ChapterAction {
   read,
@@ -380,10 +381,10 @@ class ChapterRow extends StatelessWidget {
     final strings = context.l10n;
     final number = strings.formatNumber(index + 1);
     final colors = Theme.of(context).colorScheme;
-    final seconds = info.addedAt;
+    final seconds = showFetched ? ChapterView.fetchedSeconds(info.addedAt) : null;
     final timestamp = showUpload
         ? info.uploadedAtMs
-        : showFetched && seconds.isFinite && seconds > 0 && seconds <= 253402300799
+        : seconds != null
         ? (seconds * 1000).round()
         : null;
     final date = timestamp != null && timestamp > 0 && timestamp <= 253402300799999

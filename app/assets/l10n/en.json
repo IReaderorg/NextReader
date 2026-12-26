@@ -1048,6 +1048,7 @@
   "bookExtra.website": "Open book website",
   "bookExtra.readCount": "Chapters read: {0} of {1}",
   "bookExtra.tabCount": "({0})",
+  "bookFlow.missingSortLast": "Chapters without this value appear last in either direction.",
   "bookFlow.saveChapterDefaults": "Save as chapter defaults",
   "bookFlow.saveChapterDefaultsHint": "Use this order and title display for books without custom settings. Filters are excluded.",
   "bookFlow.useChapterDefaults": "Use defaults for this book",

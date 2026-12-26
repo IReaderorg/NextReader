@@ -1,4 +1,10 @@
 {
+  "bookFlow.missingSortLast": {
+    "en": "Chapters without this value appear last in either direction.",
+    "es": "Los capítulos sin este dato aparecen al final en ambos sentidos.",
+    "fa": "فصل‌هایی که این مقدار را ندارند، در هر دو جهت مرتب‌سازی در پایان قرار می‌گیرند.",
+    "ar": "تظهر الفصول التي تفتقر إلى هذه القيمة في النهاية في كلا اتجاهي الترتيب."
+  },
   "bookFlow.saveChapterDefaults": {
     "en": "Save as chapter defaults",
     "es": "Guardar como ajustes predeterminados de capítulos",

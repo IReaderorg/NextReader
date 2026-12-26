@@ -124,11 +124,14 @@ final class ChapterView {
   static final RegExp _anyNumber = RegExp(r'\d+(?:\.\d+)?');
 
   static double? extractChapterNumber(String title) {
-    final prefixed = _prefixedNumber.firstMatch(title);
-    if (prefixed != null) return double.tryParse(prefixed.group(1)!);
-    final match = _anyNumber.firstMatch(title);
-    return match == null ? null : double.tryParse(match.group(0)!);
+    final match = _prefixedNumber.firstMatch(title)?.group(1) ??
+        _anyNumber.firstMatch(title)?.group(0);
+    final value = match == null ? null : double.tryParse(match);
+    return value != null && value.isFinite ? value : null;
   }
+
+  static double? fetchedSeconds(double seconds) =>
+      seconds.isFinite && seconds > 0 && seconds <= 253402300799 ? seconds : null;
 
   bool get directOrder => filters.isEmpty && order == ChapterOrder.source;
 
@@ -157,9 +160,11 @@ final class ChapterView {
             order == ChapterOrder.title
         ? [for (final row in rows) row.title.trim().toLowerCase()]
         : const <String>[];
-    final numbers = order == ChapterOrder.number
-        ? [for (final row in rows) extractChapterNumber(row.title)]
-        : const <double?>[];
+    final values = switch (order) {
+      ChapterOrder.number => [for (final row in rows) extractChapterNumber(row.title)],
+      ChapterOrder.fetched => [for (final row in rows) fetchedSeconds(row.addedAt)],
+      _ => const <double?>[],
+    };
     final duplicates = <String>{};
     if (filters.containsKey(ChapterFilter.duplicate)) {
       final seen = <String>{};
@@ -195,46 +200,22 @@ final class ChapterView {
         : a
         ? -1
         : 1;
+    int directed(int result) => descending ? -result : result;
+    // Reverse known values only. Missing values and equal keys keep source order.
+    int knownFirst(num? x, num? y) => x == null || y == null
+        ? first(x != null, y != null)
+        : directed(x.compareTo(y));
+
     indices.sort((a, b) {
-      if (order == ChapterOrder.uploaded) {
-        final x = rows[a].uploadedAtMs;
-        final y = rows[b].uploadedAtMs;
-        if (x == null || y == null) {
-          return x == y ? a.compareTo(b) : first(x != null, y != null);
-        }
-      }
       final result = switch (order) {
-        ChapterOrder.uploaded => rows[a].uploadedAtMs!.compareTo(
-          rows[b].uploadedAtMs!,
-        ),
-        ChapterOrder.number => switch ((numbers[a], numbers[b])) {
-          (final x?, final y?) => x.compareTo(y),
-          (_?, null) => -1,
-          (null, _?) => 1,
-          (null, null) => 0,
-        },
-        ChapterOrder.fetched => switch ((
-          rows[a].addedAt > 0,
-          rows[b].addedAt > 0,
-        )) {
-          (true, true) => rows[a].addedAt.compareTo(rows[b].addedAt),
-          (true, false) => -1,
-          (false, true) => 1,
-          (false, false) => 0,
-        },
-        ChapterOrder.title => titles[a].compareTo(titles[b]),
-        ChapterOrder.read => first(rows[a].wasRead, rows[b].wasRead),
-        ChapterOrder.bookmarked => first(
-          rows[a].bookmarked,
-          rows[b].bookmarked,
-        ),
+        ChapterOrder.uploaded => knownFirst(rows[a].uploadedAtMs, rows[b].uploadedAtMs),
+        ChapterOrder.number || ChapterOrder.fetched => knownFirst(values[a], values[b]),
+        ChapterOrder.title => directed(titles[a].compareTo(titles[b])),
+        ChapterOrder.read => directed(first(rows[a].wasRead, rows[b].wasRead)),
+        ChapterOrder.bookmarked => directed(first(rows[a].bookmarked, rows[b].bookmarked)),
         ChapterOrder.source => a.compareTo(b),
       };
-      return result == 0
-          ? a.compareTo(b)
-          : descending
-          ? -result
-          : result;
+      return result == 0 ? a.compareTo(b) : result;
     });
     return indices;
   }

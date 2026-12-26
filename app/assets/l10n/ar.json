@@ -1054,6 +1054,7 @@
   "bookExtra.website": "فتح موقع الكتاب",
   "bookExtra.readCount": "الفصول المقروءة: {0} من {1}",
   "bookExtra.tabCount": "({0})",
+  "bookFlow.missingSortLast": "تظهر الفصول التي تفتقر إلى هذه القيمة في النهاية في كلا اتجاهي الترتيب.",
   "bookFlow.saveChapterDefaults": "حفظ كإعدادات افتراضية للفصول",
   "bookFlow.saveChapterDefaultsHint": "استخدم هذا الترتيب وطريقة عرض العناوين للكتب التي ليس لها إعدادات مخصصة. لن تُحفظ عوامل التصفية ضمن الإعدادات الافتراضية.",
   "bookFlow.useChapterDefaults": "استخدام الإعدادات الافتراضية لهذا الكتاب",

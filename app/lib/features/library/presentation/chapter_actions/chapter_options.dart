@@ -100,12 +100,22 @@ class _OptionsState extends State<_Options> {
           view.copyWith(descending: true),
         ),
         const Divider(),
-        for (final order in ChapterOrder.values)
+        for (final order in ChapterOrder.values) ...[
           _choice(
             _orderLabel(strings, order),
             view.order == order,
             view.copyWith(order: order),
           ),
+          if (view.order == order && (order == ChapterOrder.number ||
+              order == ChapterOrder.fetched || order == ChapterOrder.uploaded))
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: Space.xs),
+              child: Text(
+                strings.bookFlowMissingSortLast,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+        ],
       ],
       display: [
         _choice(

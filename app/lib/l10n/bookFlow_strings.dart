@@ -1,6 +1,11 @@
 part of 'app_strings.dart';
 
 extension BookFlowStrings on AppStrings {
+  String get bookFlowMissingSortLast => _text(
+    'bookFlow.missingSortLast',
+    'Chapters without this value appear last in either direction.',
+  );
+
   String get bookFlowSaveChapterDefaults => _text(
     'bookFlow.saveChapterDefaults',
     'Save as chapter defaults',

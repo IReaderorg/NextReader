@@ -1048,6 +1048,7 @@
   "bookExtra.website": "Abrir el sitio web del libro",
   "bookExtra.readCount": "Capítulos leídos: {0} de {1}",
   "bookExtra.tabCount": "({0})",
+  "bookFlow.missingSortLast": "Los capítulos sin este dato aparecen al final en ambos sentidos.",
   "bookFlow.saveChapterDefaults": "Guardar como ajustes predeterminados de capítulos",
   "bookFlow.saveChapterDefaultsHint": "Usa este orden y esta forma de mostrar los títulos en los libros sin ajustes personalizados. Los filtros se excluyen de los ajustes predeterminados.",
   "bookFlow.useChapterDefaults": "Usar los ajustes predeterminados en este libro",
