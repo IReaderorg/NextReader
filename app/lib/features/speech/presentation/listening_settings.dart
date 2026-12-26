@@ -26,6 +26,7 @@ class ListeningSettings extends StatelessWidget {
     required this.state,
     required this.repository,
     required this.run,
+    this.rateShortcut,
     required this.voiceManager,
     this.canChooseVoice,
     this.server,
@@ -57,6 +58,7 @@ class ListeningSettings extends StatelessWidget {
   final SpeechState state;
   final SpeechRepository repository;
   final Future<void> Function(Future<void> Function()) run;
+  final RateShortcut? rateShortcut;
   final VoiceRepository? voiceManager;
   final bool Function()? canChooseVoice;
   final SpeechServer? server;
@@ -211,6 +213,7 @@ class ListeningSettings extends StatelessWidget {
                     ],
                     VoiceAdjustments(
                       state: state,
+                      rateShortcut: rateShortcut,
                       server: server,
                       awaiting: awaiting,
                       repository: repository,

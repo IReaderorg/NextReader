@@ -6,6 +6,8 @@ import '../domain/playback.dart';
 import '../domain/speech.dart';
 import '../domain/speech_server.dart';
 
+typedef RateShortcut = ({double rate, VoidCallback apply});
+
 class VoiceAdjustments extends StatelessWidget {
   const VoiceAdjustments({
     super.key,
@@ -14,6 +16,7 @@ class VoiceAdjustments extends StatelessWidget {
     required this.awaiting,
     required this.repository,
     required this.run,
+    this.rateShortcut,
   });
 
   final SpeechState state;
@@ -21,6 +24,7 @@ class VoiceAdjustments extends StatelessWidget {
   final bool awaiting;
   final SpeechRepository repository;
   final Future<void> Function(Future<void> Function()) run;
+  final RateShortcut? rateShortcut;
 
   @override
   Widget build(BuildContext context) {
@@ -37,6 +41,15 @@ class VoiceAdjustments extends StatelessWidget {
               ? null
               : (v) => run(() => repository.configure(rate: v)),
         ),
+        if (rateShortcut case final shortcut?)
+          TextButton.icon(
+            onPressed: awaiting ? null : shortcut.apply,
+            style: TextButton.styleFrom(minimumSize: const Size.square(Space.target)),
+            icon: const Icon(Icons.swap_horiz_rounded),
+            label: Text(shortcut.rate == 1
+                ? s.listeningResetRate
+                : s.listeningRestoreRate(s.voiceMultiplier(shortcut.rate))),
+          ),
         if (pitch)
           _VoiceSlider(
             label: s.pitch,
@@ -45,16 +58,17 @@ class VoiceAdjustments extends StatelessWidget {
                 ? null
                 : (v) => run(() => repository.configure(pitch: v)),
           ),
-        TextButton.icon(
-          onPressed:
-              awaiting || (state.rate == 1 && (!pitch || state.pitch == 1))
-              ? null
-              : () => run(
-                  () => repository.configure(rate: 1, pitch: pitch ? 1 : null),
-                ),
-          icon: const Icon(Icons.restore_rounded),
-          label: Text(pitch ? s.listeningReset : s.listeningResetRate),
-        ),
+        if (pitch || rateShortcut == null)
+          TextButton.icon(
+            onPressed:
+                awaiting || (state.rate == 1 && (!pitch || state.pitch == 1))
+                ? null
+                : () => run(
+                    () => repository.configure(rate: 1, pitch: pitch ? 1 : null),
+                  ),
+            icon: const Icon(Icons.restore_rounded),
+            label: Text(pitch ? s.listeningReset : s.listeningResetRate),
+          ),
       ],
     );
   }

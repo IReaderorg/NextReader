@@ -2478,6 +2478,7 @@
   "listeningFlow.autoPlayHint": "Start with an offline device voice when you tap Listen in the reader. Saved positions for this book and incognito mode keep playback manual.",
   "listeningFlow.queuePlayFromStart": "Play from beginning",
   "listeningFlow.pauseLineFollow": "Pause transcript following",
+  "listeningFlow.restoreRate": "Return to {0} speed",
   "listeningFlow.returnToSpeech": "Return to spoken text",
   "localIssues.title": "Local issue counts",
   "localIssues.hint": "Count app errors and memory warnings in this profile. Some crashes go undetected. Exits caused by the operating system are excluded.",

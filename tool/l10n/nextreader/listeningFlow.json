@@ -611,6 +611,12 @@
     "fa": "توقف موقت دنبال کردن خودکار متن",
     "ar": "إيقاف التتبّع التلقائي للنص مؤقتًا"
   },
+  "listeningFlow.restoreRate": {
+    "en": "Return to {0} speed",
+    "es": "Volver a la velocidad de {0}",
+    "fa": "بازگشت به سرعت {0}",
+    "ar": "العودة إلى سرعة {0}"
+  },
   "listeningFlow.returnToSpeech": {
     "en": "Return to spoken text",
     "es": "Volver al texto en lectura",

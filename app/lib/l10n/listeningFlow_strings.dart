@@ -352,6 +352,11 @@ extension ListeningFlowStrings on AppStrings {
       _text('listeningFlow.queuePlayFromStart', 'Play from beginning');
   String get listeningPauseLineFollow =>
       _text('listeningFlow.pauseLineFollow', 'Pause transcript following');
+  String listeningRestoreRate(String rate) => _text(
+    'listeningFlow.restoreRate',
+    'Return to {0} speed',
+    ['\u2066$rate\u2069'],
+  );
   String get listeningFlowReturnToSpeech =>
       _text('listeningFlow.returnToSpeech', 'Return to spoken text');
 }

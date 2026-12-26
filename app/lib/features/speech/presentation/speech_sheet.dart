@@ -245,6 +245,9 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
   (int, int)? _privacy;
   int _session = 0;
   int _selection = 0;
+  // The drawer can be disposed between adjustments. Keep only a rate the
+  // current player has actually received from this voice, never a slider draft.
+  double? _lastRate;
   bool _cancelledStart = false;
   final _cacheRevision = ValueNotifier<int>(0);
 
@@ -256,6 +259,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         !identical(widget.repository, oldWidget.repository) ||
         !identical(widget.settings, oldWidget.settings) ||
         !identical(widget.activeServer, oldWidget.activeServer)) {
+      _lastRate = null;
       _cancelledStart = true;
       _cacheRevision.value++;
     }
@@ -276,6 +280,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
 
   void _syncWake() {
     if (_settings.incognito != _private) {
+      _lastRate = null;
       _cancelledStart = true;
       _private = _settings.incognito;
       _session++;
@@ -307,6 +312,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         ? null
         : (owner.coverSession, owner.artRevision);
     if (_privacy != session || owner?.sealed == true) {
+      _lastRate = null;
       if (_privacy != null || owner?.sealed == true) _cancelledStart = true;
       _session++;
       _cacheRevision.value++;
@@ -322,6 +328,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     super.didChangeDependencies();
     final owner = SecurityScope.maybeOf(context);
     if (!identical(owner, _security)) {
+      _lastRate = null;
       _cacheRevision.value++;
       _controls.revokeLocal();
       _security?.removeListener(_privacyChanged);
@@ -337,6 +344,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
+      _lastRate = null;
       _cancelledStart = true;
       _session++;
       _cacheRevision.value++;
@@ -403,6 +411,15 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     if (!mounted || _leaving) return;
     final previous = _latest;
     final selected = _controls.selected;
+    if (previous?.engine != state.engine || previous?.voice != state.voice ||
+        previous?.online != state.online) {
+      _lastRate = null;
+    }
+    if (state.rate != 1 && state.rate != _lastRate && _present &&
+        state.rate >= .5 && state.rate <= 2 && state.error == null &&
+        state.phase != SpeechPhase.failed) {
+      _lastRate = state.rate;
+    }
     _latest = state;
     if (_fromReader) {
       // The service can replay a paused chapter or an advanced queue on
@@ -1136,6 +1153,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     final cacheRevision = _cacheRevision.value;
     final cacheServer = _server;
     final cacheOffset = _controls.offset;
+    final targetRate = state.rate == 1 ? _lastRate : 1.0;
     // The cache route intentionally covers the player. Keep checking its
     // anchor and editability even while playback UI updates are suspended.
     bool cacheCurrent() =>
@@ -1351,6 +1369,18 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
           state: state,
           repository: widget.repository,
           run: _run,
+          rateShortcut: targetRate == null ? null : (
+            rate: targetRate,
+            apply: () {
+              final current = _latest;
+              if (!permitted() || !_present || _busy || _streamFailed ||
+                  !identical(cacheServer, _server) || current == null ||
+                  current.engine != state.engine || current.voice != state.voice ||
+                  current.online != state.online || current.rate != state.rate ||
+                  targetRate != 1 && targetRate != _lastRate) return;
+              unawaited(_run(() => widget.repository.configure(rate: targetRate)));
+            },
+          ),
           setAutoPlay: prefs != null && !kIsWeb && widget.repository is LocalSpeechQueue &&
                   book != null && _security != null && !_settings.incognito &&
                   (_server == null && !state.online || prefs.value.autoPlay)
@@ -1381,7 +1411,10 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                     return;
                   }
                   _controls.revokeLocal();
-                  if (!identical(_server, value)) _cacheRevision.value++;
+                  if (!identical(_server, value)) {
+                    _lastRate = null;
+                    _cacheRevision.value++;
+                  }
                   setState(() => _server = value);
                 }
               : null,
