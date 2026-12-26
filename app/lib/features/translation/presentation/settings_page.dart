@@ -48,8 +48,31 @@ enum _GlossarySync { preparing, uploading }
 
 class _SettingsState extends State<TranslationSettingsPage> {
   late Future<TranslationSettings> _settings = widget.repository.load();
-  Future<TranslationSnapshot>? _queue;
+  Future<int>? _queueCount;
   TranslationSettings? _changed;
+
+  @override
+  void didUpdateWidget(TranslationSettingsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.repository, oldWidget.repository)) {
+      _settings = widget.repository.load();
+      _changed = null;
+    }
+    if (!identical(widget.service, oldWidget.service) ||
+        widget.bookId != oldWidget.bookId ||
+        !identical(widget.repository, oldWidget.repository)) {
+      _queueCount = null;
+    }
+  }
+
+  Future<int> _activeCount() async {
+    final bookId = widget.bookId;
+    final snapshot = await widget.service!.state();
+    return snapshot
+        .background(bookId: bookId)
+        .where((task) => task.isActive)
+        .length;
+  }
 
   void _rulesChanged(TranslationSettings next) {
     if (!mounted || (_changed?.rules.revision ?? -1) > next.rules.revision) {
@@ -101,12 +124,14 @@ class _SettingsState extends State<TranslationSettingsPage> {
 
   Future<void> _syncGlossaries(int revision) async {
     if (_syncing != null) return;
+    final repository = widget.repository;
+    bool current() => mounted && identical(repository, widget.repository);
     final services = AppServicesScope.maybeOf(context);
     final community = services?.community ?? communityRepository;
     setState(() => _syncing = _GlossarySync.preparing);
     try {
       final config = await (services?.syncConfig ?? syncConfigStore).load();
-      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      if (!mounted || !current() || ModalRoute.of(context)?.isCurrent != true) return;
       final s = context.l10n;
       final destination = config.authUrl;
       if (config.requiresReview || destination == null || destination.isEmpty) {
@@ -122,7 +147,8 @@ class _SettingsState extends State<TranslationSettingsPage> {
         s.readingRuleSyncConfirm(destination),
         action: s.cloudUpload,
       );
-      if (!mounted || !approved || ModalRoute.of(context)?.isCurrent != true) {
+      if (!mounted || !approved || !current() ||
+          ModalRoute.of(context)?.isCurrent != true) {
         return;
       }
       if ((_changed?.rules.revision ?? revision) != revision) {
@@ -135,15 +161,17 @@ class _SettingsState extends State<TranslationSettingsPage> {
         configRevision: config.revision,
         approvedUrl: destination,
       );
-      if (mounted) {
+      if (mounted && current()) {
         notify(context, context.l10n.readingRuleSyncResult(uploaded));
       }
     } on CommunityBackendException catch (error) {
-      if (!mounted) return;
+      if (!mounted || !current()) return;
       if (error.issue == CommunityIssue.stale) {
         // A sync conflict must not tear down the model and style drafts.
         try {
-          _rulesChanged(await widget.repository.load());
+          final latest = await repository.load();
+          if (!current()) return;
+          _rulesChanged(latest);
         } catch (_) {
           if (mounted) notify(context, context.l10n.readingRuleReloadFailed);
           return;
@@ -158,7 +186,7 @@ class _SettingsState extends State<TranslationSettingsPage> {
         _ => s.communityFailure(error.issue),
       });
     } catch (_) {
-      if (mounted) notify(context, context.l10n.readingRuleSyncFailed);
+        if (mounted && current()) notify(context, context.l10n.readingRuleSyncFailed);
     } finally {
       if (mounted) setState(() => _syncing = null);
     }
@@ -225,6 +253,7 @@ class _SettingsState extends State<TranslationSettingsPage> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 720),
                   child: TranslationServerEditor(
+                    key: ObjectKey(widget.repository),
                     repository: widget.repository,
                     server: server,
                     savedModels: data.savedModels,
@@ -258,15 +287,10 @@ class _SettingsState extends State<TranslationSettingsPage> {
                             ),
                           if (widget.savedRepository != null &&
                               widget.service != null)
-                            FutureBuilder<TranslationSnapshot>(
-                              future: _queue ??= widget.service!.state(),
+                            FutureBuilder<int>(
+                              future: _queueCount ??= _activeCount(),
                               builder: (context, state) {
-                                final count =
-                                    state.data
-                                        ?.background(bookId: widget.bookId)
-                                        .where((task) => task.isActive)
-                                        .length ??
-                                    0;
+                                final count = state.data ?? 0;
                                 return ActionTile(
                                   icon: Icons.bookmarks_outlined,
                                   title: s.readingRuleSavedQueue,
@@ -287,7 +311,7 @@ class _SettingsState extends State<TranslationSettingsPage> {
                                       ),
                                     );
                                     if (mounted) {
-                                      _queue = null;
+                                      _queueCount = null;
                                       setState(() {});
                                     }
                                   },
@@ -297,6 +321,7 @@ class _SettingsState extends State<TranslationSettingsPage> {
                         ],
                       ),
                       glossary: ReadingRuleList(
+                        key: ValueKey((RuleKind.glossary, widget.bookId)),
                         repository: widget.repository,
                         rules: data.rules,
                         kind: RuleKind.glossary,
@@ -319,6 +344,7 @@ class _SettingsState extends State<TranslationSettingsPage> {
                         ),
                       ),
                       cleanup: ReadingRuleList(
+                        key: ValueKey((RuleKind.replacement, widget.bookId)),
                         repository: widget.repository,
                         rules: data.rules,
                         kind: RuleKind.replacement,
@@ -367,7 +393,7 @@ class _ReadingRuleListState extends State<ReadingRuleList>
   final _query = TextEditingController();
   Timer? _debounce;
   (ReadingRules, RuleKind, int?)? _indexed;
-  final _scoped = <TextRule>[];
+  List<TextRule> _scoped = const [];
   final _filtersByPattern = <(String, bool, bool), TextRule>{};
   bool? _enabled;
   TermType? _type;
@@ -424,7 +450,7 @@ class _ReadingRuleListState extends State<ReadingRuleList>
     if (_indexed != key) {
       _indexed = key;
       _shownQuery = null;
-      _scoped.clear();
+      _scoped = <TextRule>[];
       _filtersByPattern.clear();
       for (final entry in rules.entries) {
         if (entry.bookId != scope) continue;
@@ -440,10 +466,19 @@ class _ReadingRuleListState extends State<ReadingRuleList>
     }
     final query = (search, _enabled, _type);
     if (_shownQuery != query) {
+      // Extending a search can only narrow the previous result. A new
+      // scope, rules revision or filter always starts from the full scope.
+      final previous = _shownQuery;
+      final candidates = previous != null &&
+              previous.$2 == _enabled &&
+              previous.$3 == _type &&
+              search.startsWith(previous.$1)
+          ? _shown
+          : _scoped;
       _shownQuery = query;
       _shown = !_filtered
-          ? List<TextRule>.of(_scoped, growable: false)
-          : _scoped.where((entry) {
+          ? _scoped
+          : candidates.where((entry) {
               if (_enabled != null && entry.enabled != _enabled) return false;
               if (_type != null && entry.type != _type) return false;
               return search.isEmpty ||
@@ -456,14 +491,17 @@ class _ReadingRuleListState extends State<ReadingRuleList>
   }
 
   void _search(String value, {bool immediate = false}) {
+    final pending = _debounce?.isActive == true;
     _debounce?.cancel();
     final next = value.trim().toLowerCase();
     if (next == search) {
-      setState(() {});
+      if (pending && !glossary && !_filtered) setState(() {});
       return;
     }
     if (!immediate && next.isNotEmpty && _scoped.length > 80) {
-      setState(() {});
+      // Only the reorder menu needs to disappear before results settle.
+      // The clear button listens to its own editing controller.
+      if (!pending && !glossary && !_filtered) setState(() {});
       _debounce = Timer(
         const Duration(milliseconds: 150),
         () => setState(() => search = next),
@@ -636,7 +674,7 @@ class _ReadingRuleListState extends State<ReadingRuleList>
                     ),
                   )
                 : ListView.builder(
-                    key: PageStorageKey(widget.kind),
+                    key: PageStorageKey(_location),
                     primary: false,
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,

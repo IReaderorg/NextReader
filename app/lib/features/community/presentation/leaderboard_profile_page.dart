@@ -990,11 +990,9 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                     ),
                                     const SizedBox(height: Space.lg),
                                     if (widget.library case final library?
-                                        when SecurityScope.maybeOf(context)
-                                                ?.sealed !=
-                                            true)
+                                        when !private)
                                       _ProfileFavorites(
-                                        key: ObjectKey(library),
+                                        key: ValueKey((library, profile.id, security?.coverSession)),
                                         library: library,
                                         username: profile.username,
                                         repository: widget.repository,
@@ -1355,6 +1353,11 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
   bool _paused = false;
   bool _refreshing = false;
   int _visibilityRevision = 0;
+  bool _private = false;
+  bool _sealed = false;
+  bool _pendingLoad = true;
+  LeaderboardKind? _fetching;
+  int _positionEpoch = 0;
 
   @override
   void initState() {
@@ -1362,7 +1365,6 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
     WidgetsBinding.instance.addObserver(this);
     _foreground =
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-    _load();
   }
 
   @override
@@ -1373,14 +1375,35 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
         TickerMode.valuesOf(context).enabled;
     final security = SecurityScope.maybeOf(context);
     if (!_visible) _standingRevision++;
-    if (security?.sealed == true || _session != security?.coverSession) {
-      _standingRevision++;
-      _standing = null;
-      _personalDonation = null;
+    _sealed = security?.sealed == true;
+    final hidden = _sealed || ReadingScope.maybeOf(context)?.incognito == true;
+    if (_private != hidden || _session != security?.coverSession) {
+      _private = hidden;
+      _invalidateRankings();
     }
     _session = security?.coverSession;
     _readPreference();
+    _resumeLoad();
     _schedule();
+  }
+
+  void _invalidateRankings() {
+    _request++;
+    _standingRevision++;
+    _positionEpoch++;
+    _fetching = null;
+    _profile = null;
+    _standing = null;
+    _personalDonation = null;
+    _readingEntries = const [];
+    _donationEntries = const [];
+    _loading = _pendingLoad = true;
+  }
+
+  void _resumeLoad() {
+    if (_pendingLoad && _foreground && _visible && !_sealed) {
+      unawaited(_load());
+    }
   }
 
   void _readPreference() {
@@ -1395,10 +1418,8 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
   void didUpdateWidget(CommunityLeaderboardPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(widget.repository, oldWidget.repository)) {
-      _profile = null;
-      _readingEntries = const [];
-      _donationEntries = const [];
-      unawaited(_load());
+      _invalidateRankings();
+      _resumeLoad();
     }
   }
 
@@ -1406,6 +1427,7 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
     if (!_foreground) _standingRevision++;
+    _resumeLoad();
     _schedule();
   }
 
@@ -1420,6 +1442,7 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
     if (!mounted) return;
     if (!_foreground ||
         !_visible ||
+        _private ||
         !_automatic ||
         _syncing ||
         _loading ||
@@ -1480,6 +1503,14 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
   }
 
   Future<void> _load({bool automatic = false}) async {
+    if (!_foreground || !_visible || _sealed) {
+      if (!automatic) _pendingLoad = true;
+      return;
+    }
+    if (_fetching == _kind && (!_refreshing || _loading)) return;
+    if (automatic && (_private || _fetching != null)) return;
+    _pendingLoad = false;
+    _fetching = _kind;
     final request = ++_request;
     final kind = _kind;
     final visibility = _visibilityRevision;
@@ -1502,7 +1533,7 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
     }
     try {
       CloudProfile? profile = automatic ? _profile : null;
-      if (!automatic) {
+      if (!automatic && !_private) {
         try {
           profile = await widget.repository.getCurrentProfile();
         } on CommunityBackendException {
@@ -1510,6 +1541,10 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
         }
       }
       if (!current()) return;
+      if (!_foreground || !_visible) {
+        _pendingLoad = !automatic;
+        return;
+      }
       if (kind == LeaderboardKind.reading) {
         final entries = await widget.repository.fetchReadingLeaderboard(
           limit: 100,
@@ -1532,7 +1567,15 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
         });
       }
       final signed = profile;
-      if (!automatic && signed != null) {
+      if (!automatic && signed != null && !_private) {
+        // The same verified public row already supplies the pinned standing.
+        // Only ask for a private lookup when outside the displayed window.
+        final listed = kind == LeaderboardKind.reading
+            ? _readingEntries.any((entry) =>
+                entry.isCurrentUser && entry.userId == signed.id)
+            : _donationEntries.any((entry) =>
+                entry.isCurrentUser && entry.userId == signed.id);
+        if (listed) return;
         if (widget.repository case final ProfileStanding repository) {
           unawaited(_loadStanding(signed, repository));
         }
@@ -1549,6 +1592,7 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
         _loading = false;
       });
     } finally {
+      if (request == _request) _fetching = null;
       if (automatic) _refreshing = false;
       _schedule();
     }
@@ -1676,7 +1720,7 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
           IconButton(
             tooltip: s.refresh,
             icon: const Icon(Icons.refresh_rounded),
-            onPressed: _loading ? null : _load,
+            onPressed: _loading || _syncing ? null : _load,
           ),
         ],
       ),
@@ -1713,7 +1757,11 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 720),
                   child: CustomScrollView(
-                    key: PageStorageKey((widget.repository, _kind)),
+                    // A short loading panel must not clamp and overwrite the
+                    // saved position of a long ranking in either category.
+                    key: _loading || _error != null
+                        ? ValueKey((_kind, _positionEpoch))
+                        : PageStorageKey((_kind, _positionEpoch)),
                     slivers: [
                       SliverPadding(
                         padding: const EdgeInsets.all(Space.page),

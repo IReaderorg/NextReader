@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
@@ -16,9 +17,11 @@ Future<bool> showArtDetail(
   BuildContext context, {
   required CommunityRepository repository,
   required CharacterArtItem art,
+  Future<Uint8List?>? thumbnail,
 }) async {
   if (art.status != ModerationStatus.approved ||
       art.id.isEmpty ||
+      ReadingScope.maybeOf(context)?.incognito == true ||
       SecurityScope.maybeOf(context)?.sealed == true) {
     return false;
   }
@@ -27,6 +30,7 @@ Future<bool> showArtDetail(
     MaterialPageRoute(
       builder: (_) => _ArtDetail(
         art: art,
+        thumbnail: thumbnail,
         repository: repository,
         likesChanged: () => changed = true,
       ),
@@ -39,11 +43,13 @@ class _ArtDetail extends StatefulWidget {
   const _ArtDetail({
     required this.repository,
     required this.art,
+    required this.thumbnail,
     required this.likesChanged,
   });
 
   final CommunityRepository repository;
   final CharacterArtItem art;
+  final Future<Uint8List?>? thumbnail;
   final VoidCallback likesChanged;
 
   @override
@@ -63,6 +69,7 @@ class _ArtDetailState extends State<_ArtDetail> {
   int? _artRevision;
   int _revision = 0;
   bool _started = false;
+  bool _private = false;
 
   String get _url => widget.art.imageUrl.isEmpty
       ? widget.art.thumbnailUrl
@@ -71,6 +78,7 @@ class _ArtDetailState extends State<_ArtDetail> {
 
   bool _current(int revision) =>
       mounted &&
+      !_private &&
       _revision == revision &&
       _security?.sealed != true &&
       _session == _security?.coverSession &&
@@ -80,10 +88,13 @@ class _ArtDetailState extends State<_ArtDetail> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final security = SecurityScope.maybeOf(context);
-    if (!identical(_security, security) ||
+    final private = ReadingScope.maybeOf(context)?.incognito == true;
+    if (private != _private ||
+        !identical(_security, security) ||
         security?.coverSession != _session ||
         security?.artRevision != _artRevision ||
         security?.sealed == true) {
+      _private = private;
       _security = security;
       _session = security?.coverSession;
       _artRevision = security?.artRevision;
@@ -140,11 +151,13 @@ class _ArtDetailState extends State<_ArtDetail> {
     }
     setState(() => _loading = true);
     try {
-      final image = details == null
-          ? await widget.repository.artwork(widget.art.id)
-          : await details.artDetail(widget.art.id, _url, approved: true);
+      final image = details != null
+          ? await details.artDetail(widget.art.id, _url, approved: true)
+          : widget.thumbnail != null
+          ? await widget.thumbnail
+          : await widget.repository.artwork(widget.art.id);
       if (!mounted || !_current(revision) || route?.isCurrent != true) return;
-      if (image.isEmpty) {
+      if (image == null || image.isEmpty) {
         notify(context, context.l10n.communityArtUnavailable);
         return;
       }
@@ -279,8 +292,8 @@ class _ArtDetailState extends State<_ArtDetail> {
   Widget build(BuildContext context) {
     final s = context.l10n;
     final Object service = widget.repository;
-    final image = _image;
-    final approved = _security?.sealed != true;
+    final image = TickerMode.of(context) ? _image : null;
+    final approved = !_private && _security?.sealed != true;
     final art = widget.art;
     final likeCount =
         art.likesCount + (_liked ? 1 : 0) - (art.likedByMe ? 1 : 0);

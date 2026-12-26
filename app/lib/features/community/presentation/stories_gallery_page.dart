@@ -48,6 +48,7 @@ class CommunityStoriesPage extends StatefulWidget {
 
 class _CommunityStoriesPageState extends State<CommunityStoriesPage> {
   final _searchCtrl = TextEditingController();
+  String? _pendingQuery;
   List<CommunityBookItem> _books = const [];
   bool _loading = true;
   CommunityIssue? _error;
@@ -65,7 +66,10 @@ class _CommunityStoriesPageState extends State<CommunityStoriesPage> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool afterPublication = false}) async {
+    final query = _searchCtrl.text;
+    if (!afterPublication && _loading && _pendingQuery == query) return;
+    _pendingQuery = query;
     final request = ++_request;
     setState(() {
       _loading = true;
@@ -73,7 +77,7 @@ class _CommunityStoriesPageState extends State<CommunityStoriesPage> {
     });
     try {
       final books = await widget.repository.fetchCommunityBooks(
-        query: _searchCtrl.text,
+        query: query,
       );
       if (!mounted || request != _request) return;
       setState(() {
@@ -126,7 +130,7 @@ class _CommunityStoriesPageState extends State<CommunityStoriesPage> {
     );
     if (!mounted || result == null) return;
     notify(context, context.l10n.communityPublishedStory);
-    await _load();
+    await _load(afterPublication: true);
   }
 
   Future<void> _openBook(CommunityBookItem book) async {
@@ -309,7 +313,8 @@ class _CommunityBookChaptersPage extends StatefulWidget {
 class _CommunityBookChaptersPageState
     extends State<_CommunityBookChaptersPage> {
   List<CommunityChapterItem> _chapters = const [];
-  bool _loading = true;
+  bool _loading = false;
+  CommunityChapterItem? _opening;
   CommunityIssue? _error;
 
   @override
@@ -319,6 +324,7 @@ class _CommunityBookChaptersPageState
   }
 
   Future<void> _load() async {
+    if (_loading) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -342,11 +348,21 @@ class _CommunityBookChaptersPageState
   }
 
   Future<void> _openChapter(CommunityChapterItem chapter) async {
+    if (_opening != null || ModalRoute.isCurrentOf(context) != true) return;
+    final repository = widget.repository;
+    final bookId = widget.book.id;
+    final owner = SecurityScope.maybeOf(context);
+    final session = owner?.coverSession;
+    if (owner?.sealed == true) return;
+    setState(() => _opening = chapter);
     try {
-      final content = await widget.repository.fetchCommunityChapterContent(
+      final content = await repository.fetchCommunityChapterContent(
         chapter.id,
       );
-      if (!mounted) return;
+      if (!mounted || ModalRoute.isCurrentOf(context) != true ||
+          !identical(repository, widget.repository) || widget.book.id != bookId ||
+          !identical(owner, SecurityScope.maybeOf(context)) ||
+          owner?.sealed == true || session != owner?.coverSession) return;
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (context) => Scaffold(
@@ -371,9 +387,11 @@ class _CommunityBookChaptersPageState
         ),
       );
     } on CommunityBackendException catch (err) {
-      if (mounted) {
+      if (mounted && ModalRoute.isCurrentOf(context) == true) {
         notify(context, context.l10n.communityFailure(err.issue));
       }
+    } finally {
+      if (mounted) setState(() => _opening = null);
     }
   }
 
@@ -414,8 +432,13 @@ class _CommunityBookChaptersPageState
                           )
                         : language,
                   ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => _openChapter(ch),
+                  trailing: identical(ch, _opening)
+                      ? const SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.chevron_right_rounded),
+                  onTap: _opening == null ? () => _openChapter(ch) : null,
                 );
               },
             ),
@@ -435,18 +458,87 @@ class _ApprovedArtworkPage extends StatefulWidget {
 
 class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage> {
   List<CharacterArtItem> _items = const [];
-  bool _loading = true;
+  bool _loading = false;
   CommunityIssue? _error;
   bool _liking = false;
   int _request = 0;
+  bool _restricted = false;
+  bool _expired = false;
+  int _scope = 0;
+  bool _started = false;
+  SecurityController? _owner;
+  int? _session;
+  int? _artRevision;
+  final _thumbnails = <(String, String, String), Future<Uint8List?>>{};
+
+  (String, String, String) _key(CharacterArtItem art) =>
+      (art.id, art.thumbnailUrl, art.imageUrl);
+
+  Future<Uint8List?> _thumbnail(CharacterArtItem art) {
+    if (_restricted || _owner?.hideArtwork == true ||
+        art.status != ModerationStatus.approved || art.id.isEmpty) {
+      return Future.value(null);
+    }
+    return _thumbnails.putIfAbsent(_key(art), () async {
+      try {
+        return await widget.repository.artwork(art.id);
+      } on CommunityBackendException {
+        return null;
+      }
+    });
+  }
+
+  void _release(CharacterArtItem art, Future<Uint8List?> task) {
+    final key = _key(art);
+    if (identical(_thumbnails[key], task)) _thumbnails.remove(key);
+  }
+
+  void _resetGallery() {
+    _scope++;
+    _request++;
+    _loading = false;
+    _liking = false;
+    _items = const [];
+    _error = null;
+    _thumbnails.clear();
+  }
 
   @override
-  void initState() {
-    super.initState();
-    _load();
+  void didUpdateWidget(_ApprovedArtworkPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(widget.repository, oldWidget.repository) &&
+        widget.bookTitle == oldWidget.bookTitle) return;
+    _resetGallery();
+    if (widget.bookTitle.isNotEmpty) {
+      _expired = true;
+      _restricted = true;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final owner = SecurityScope.maybeOf(context);
+    final restricted = owner?.sealed == true ||
+        ReadingScope.maybeOf(context)?.incognito == true;
+    if (_started && (!identical(owner, _owner) ||
+        owner?.coverSession != _session || restricted != _restricted)) {
+      if (widget.bookTitle.isNotEmpty) _expired = true;
+      _resetGallery();
+    }
+    if (owner?.artRevision != _artRevision) _thumbnails.clear();
+    _owner = owner;
+    _session = owner?.coverSession;
+    _artRevision = owner?.artRevision;
+    _restricted = restricted || _expired;
+    if (!_started) {
+      _started = true;
+      if (!restricted) _load();
+    }
   }
 
   Future<void> _load() async {
+    if (_loading || _restricted || ModalRoute.isCurrentOf(context) != true) return;
     final request = ++_request;
     setState(() {
       _loading = true;
@@ -476,6 +568,9 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage> {
   }
 
   Future<void> _uploadArt() async {
+    if (_restricted || ModalRoute.isCurrentOf(context) != true) return;
+    final scope = _scope;
+    final repository = widget.repository;
     final s = context.l10n;
     final result = await showInputPrompt(
       context,
@@ -494,7 +589,11 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage> {
         PromptField('art-description', s.description, lines: 2),
       ],
       submit: (values) async {
-        await widget.repository.submitCharacterArt(
+        if (!mounted || _restricted || scope != _scope ||
+            !identical(repository, widget.repository)) {
+          throw StateError('stale');
+        }
+        await repository.submitCharacterArt(
           characterName: values[0],
           bookTitle: values[1],
           imageUrl: values[2],
@@ -504,33 +603,37 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage> {
       },
       errorText: communityErrorText,
     );
-    if (!mounted || result == null) return;
+    if (!mounted || result == null || scope != _scope || _restricted) return;
     notify(context, context.l10n.communityArtSubmitted);
-    await _load();
   }
 
   Future<void> _details(CharacterArtItem art) async {
-    if (_liking) return;
+    if (_liking || _restricted || ModalRoute.isCurrentOf(context) != true) return;
+    final request = _request;
     final changed = await showArtDetail(
       context,
       repository: widget.repository,
       art: art,
+      thumbnail: _thumbnails[_key(art)],
     );
-    if (changed && mounted) await _load();
+    if (changed && mounted && request == _request) await _load();
   }
 
   Future<void> _toggleLike(String artId) async {
-    if (_liking) return;
+    if (_liking || _loading || _restricted ||
+        ModalRoute.isCurrentOf(context) != true) return;
+    final request = _request;
+    final scope = _scope;
     setState(() => _liking = true);
     try {
       await widget.repository.toggleCharacterArtLike(artId);
-      if (mounted) await _load();
+      if (mounted && request == _request) await _load();
     } on CommunityBackendException catch (err) {
-      if (mounted) {
+      if (mounted && _scope == scope && ModalRoute.isCurrentOf(context) == true) {
         notify(context, context.l10n.communityFailure(err.issue));
       }
     } finally {
-      if (mounted) setState(() => _liking = false);
+      if (mounted && _scope == scope) setState(() => _liking = false);
     }
   }
 
@@ -540,6 +643,12 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage> {
     final colors = theme.colorScheme;
 
     final l10n = context.l10n;
+    if (_restricted) {
+      return Scaffold(
+        appBar: AppBar(title: Text(l10n.artGalleryApproved)),
+        body: Center(child: Text(l10n.discordRestricted)),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -548,8 +657,13 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage> {
         actions: [
           IconButton(
             tooltip: l10n.refresh,
-            icon: const Icon(Icons.refresh_rounded),
-            onPressed: _loading ? null : _load,
+            icon: _loading && _items.isNotEmpty
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh_rounded),
+            onPressed: _loading || _liking ? null : _load,
           ),
         ],
       ),
@@ -563,7 +677,7 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage> {
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 760),
-            child: _loading
+            child: _loading && _items.isEmpty
                 ? const Center(child: CircularProgressIndicator())
                 : _error != null
                 ? SingleChildScrollView(
@@ -580,6 +694,7 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage> {
                     message: l10n.communityNoArtHint,
                   )
                 : ListView.separated(
+                    cacheExtent: 0,
                     padding: const EdgeInsets.fromLTRB(
                       Space.page,
                       Space.sm,
@@ -603,18 +718,21 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            if (art.imageUrl.isNotEmpty ||
-                                art.thumbnailUrl.isNotEmpty)
+                            if (_owner?.hideArtwork != true &&
+                                (art.imageUrl.isNotEmpty ||
+                                    art.thumbnailUrl.isNotEmpty))
                               SizedBox(
                                 height: 220,
                                 child: Semantics(
                                   button: true,
                                   label: l10n.artGalleryDetail,
                                   child: InkWell(
-                                    onTap: _liking ? null : () => _details(art),
+                                    onTap: _liking || _loading ? null : () => _details(art),
                                     child: _CommunityArtwork(
+                                      key: ValueKey((_session, _artRevision, art.id)),
                                       art: art,
-                                      repository: widget.repository,
+                                      load: _thumbnail,
+                                      release: _release,
                                     ),
                                   ),
                                 ),
@@ -660,7 +778,7 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage> {
                                       ),
                                       IconButton(
                                         tooltip: l10n.artGalleryDetail,
-                                        onPressed: _liking
+                                        onPressed: _liking || _loading
                                             ? null
                                             : () => _details(art),
                                         icon: const Icon(Icons.open_in_full),
@@ -670,7 +788,7 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage> {
                                             ? l10n.communityUnlike
                                             : l10n.communityLike,
                                         child: TextButton.icon(
-                                          onPressed: _liking
+                                          onPressed: _liking || _loading
                                               ? null
                                               : () => _toggleLike(art.id),
                                           icon: Icon(

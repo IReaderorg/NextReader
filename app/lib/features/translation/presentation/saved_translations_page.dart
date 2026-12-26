@@ -68,11 +68,13 @@ int? _chapterNumber(AppStrings labels, String query) {
   return number != null && number <= 0xffffffff ? number : null;
 }
 
-class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
+class _SavedTranslationsPageState extends State<SavedTranslationsPage>
+    with WidgetsBindingObserver {
   static const _limit = 50;
   final _savedStart = GlobalKey();
   List<SavedTranslationSummary>? _saved;
   List<SavedTranslationSummary>? _legacy;
+  int _listingRevision = 0;
   Timer? _timer, _debounce;
   int _readRevision = 0;
   int _offset = 0, _requested = 0;
@@ -84,6 +86,11 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
   bool _bound = false, _locked = false;
   ModalRoute<dynamic>? _review;
   TranslationSnapshot? _queue;
+  List<TranslationTask> _tasks = const [];
+  Set<String> _savedJobs = const {};
+  bool _activeJobs = false, _canClearJobs = false;
+  bool _foreground = true, _visible = false;
+  int? _polling;
   TranslationIssue? _issue;
   int _revision = 0;
   bool _editing = false;
@@ -94,6 +101,33 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
   int _scope = 0;
 
   bool get _readOnly => _upgrade || _deleteUnsupported;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    _visibility();
+  }
+
+  void _visibility() {
+    final visible = _foreground && ModalRoute.isCurrentOf(context) != false;
+    if (visible == _visible) return;
+    _visible = visible;
+    if (!visible) {
+      _timer?.cancel();
+      return;
+    }
+    if (!_owns(_scope)) return;
+    if (_loading) scheduleMicrotask(_readSaved);
+    if (_queue == null || _activeJobs) unawaited(_syncQueue());
+  }
 
   bool _owns(int scope) =>
       mounted &&
@@ -135,6 +169,10 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
     _requested = _offset = 0;
     _issue = null;
     _queue = null;
+    _tasks = const [];
+    _savedJobs = const {};
+    _activeJobs = _canClearJobs = false;
+    _polling = null;
     _saved = _legacy = null;
     if (!_locked) {
       _requestSaved();
@@ -147,10 +185,14 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
     super.didChangeDependencies();
     final security = SecurityScope.maybeOf(context);
     final locked = security?.sealed == true || security?.session.adultLocked == true;
-    if (_bound && identical(security, _security) && locked == _locked) return;
+    if (_bound && identical(security, _security) && locked == _locked) {
+      _visibility();
+      return;
+    }
     _bound = true;
     _security = security;
     _locked = locked;
+    _visible = _foreground && ModalRoute.isCurrentOf(context) != false;
     _bind();
   }
 
@@ -167,6 +209,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _debounce?.cancel();
     _dismissReview();
@@ -176,29 +219,41 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
 
   Future<void> _syncQueue([TranslationAction? action, String? id]) async {
     if (_editing || !_owns(_scope)) return;
+    if (action == null && (!_visible || _polling != null)) return;
     _timer?.cancel();
     final request = ++_revision;
+    // A control response supersedes any older poll. Its next timer must not
+    // wait on the obsolete response, even if the transport is still busy.
+    _polling = action == null ? request : null;
     if (action != null) setState(() => _editing = true);
     try {
       final state = action == null
           ? await widget.service.state()
           : await widget.service.control(action, id: id);
       if (!mounted || request != _revision) return;
-      final visible = state.background(bookId: widget.bookId);
-      final previous = _queue
-          ?.background(bookId: widget.bookId)
-          .where((task) => task.saved)
-          .map((task) => task.id)
-          .toSet();
-      final changed =
-          visible.any(
-            (task) => task.saved && previous?.contains(task.id) != true,
-          );
+      final tasks = <TranslationTask>[];
+      final saved = <String>{};
+      var active = false;
+      var clearable = false;
+      var changed = false;
+      for (final task in state.background(bookId: widget.bookId)) {
+        tasks.add(task);
+        active = active || task.isActive;
+        clearable = clearable || _canClear(task);
+        if (task.saved) {
+          saved.add(task.id);
+          if (_queue != null && !_savedJobs.contains(task.id)) changed = true;
+        }
+      }
       setState(() {
         _issue = null;
         _editing = false;
         _queue = state;
-        if (changed && previous != null) {
+        _tasks = tasks;
+        _savedJobs = saved;
+        _activeJobs = active && !state.paused;
+        _canClearJobs = clearable;
+        if (changed) {
           if (_deleting) {
             _queueChanged = true;
           } else {
@@ -206,7 +261,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
           }
         }
       });
-      if (!state.paused && visible.any((task) => task.isActive)) {
+      if (_visible && _activeJobs) {
         _timer = Timer(const Duration(milliseconds: 600), _syncQueue);
       }
     } on TranslationFailure catch (failure) {
@@ -215,6 +270,8 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
         _editing = false;
         _issue = failure.issue;
       });
+    } finally {
+      if (_polling == request) _polling = null;
     }
   }
 
@@ -245,8 +302,6 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
   Future<void> _dismiss(TranslationTask task) async {
     final scope = _scope;
     final session = _security?.coverSession;
-    final scope = _scope;
-    final session = _security?.coverSession;
     final s = context.l10n;
     if (await confirmReaderAction(
           context,
@@ -262,6 +317,8 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
       !task.isActive && task.issue != TranslationIssue.interrupted;
 
   Future<void> _clear() async {
+    final scope = _scope;
+    final session = _security?.coverSession;
     final s = context.l10n;
     final affectsOthers = _queue!
         .background()
@@ -288,7 +345,10 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
   void _requestSaved({bool delay = false, bool refresh = false}) {
     _debounce?.cancel();
     _readRevision++;
-    if (refresh) _legacy = null;
+    if (refresh) {
+      _legacy = null;
+      _listingRevision++;
+    }
     _failed = false;
     _tooLong = widget.savedRepository is SavedTranslationIndex &&
         !_showLegacy && _query.runes.take(257).length > 256;
@@ -305,7 +365,8 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
   }
 
   Future<void> _readSaved() async {
-    if (_reading || !_loading || !_owns(_scope) || _debounce?.isActive == true) {
+    if (_reading || !_visible || !_loading || !_owns(_scope) ||
+        _debounce?.isActive == true) {
       return;
     }
     _reading = true;
@@ -332,7 +393,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
             offset: start,
             limit: _limit + 1,
           );
-          if (!current()) return;
+          if (!current() || !_visible) return;
           if (page.isNotEmpty || start == 0) break;
           // An edit can remove the final match. Try the preceding page, then
           // the first if a larger change emptied several pages at once.
@@ -343,19 +404,29 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
       } else {
         // Preview repositories and the explicit read-only legacy view lack
         // server search. Reuse their one listing while the query changes.
+        final listing = _listingRevision;
         final all = _legacy ?? await repository.list(bookId: bookId);
-        if (!current()) return;
+        // The listing is query independent. A keystroke during its read can
+        // reuse it, but a refresh, deletion or new security scope cannot.
+        if (!_owns(scope) || listing != _listingRevision) return;
         _legacy = all;
+        if (!current() || !_visible) return;
         final term = query.toLowerCase();
-        rows = term.isEmpty
+        final matches = term.isEmpty
             ? all
             : all.where((item) =>
                 item.title.toLowerCase().contains(term) ||
                 item.chapterIndex + 1 == number ||
                 item.sourceLang.toLowerCase() == term ||
-                item.targetLang.toLowerCase() == term).toList(growable: false);
-        start = 0;
-        more = false;
+                item.targetLang.toLowerCase() == term);
+        var page = matches.skip(start).take(_limit + 1).toList();
+        if (page.isEmpty && start > 0) {
+          start = 0;
+          page = matches.take(_limit + 1).toList();
+        }
+        more = page.length > _limit;
+        if (more) page.removeLast();
+        rows = page;
       }
       if (!current()) return;
       setState(() {
@@ -545,7 +616,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
   }
 
   Widget? _pager() {
-    if (_saved == null || _upgrade || _failed || _tooLong ||
+    if (_saved == null || (_upgrade && !_showLegacy) || _failed || _tooLong ||
         (!_more && _offset == 0)) {
       return null;
     }
@@ -584,7 +655,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
       actions: [
         IconButton(
           tooltip: context.l10n.refresh,
-          onPressed: _editing || _locked || _deleting
+          onPressed: _editing || _locked || _deleting || _loading
               ? null
               : () {
                   if (_upgrade) {
@@ -651,7 +722,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
   Widget _queueSection() {
     final queue = _queue;
     if (queue == null) return const SliverToBoxAdapter();
-    final tasks = queue.background(bookId: widget.bookId).toList();
+    final tasks = _tasks;
     if (tasks.isEmpty && !queue.paused) return const SliverToBoxAdapter();
     final strings = context.l10n;
     final title = SectionHeader(strings.savedTranslationQueue);
@@ -674,7 +745,7 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage> {
               ),
         child: Text(queue.paused ? strings.resume : strings.pause),
       ),
-      if (tasks.any(_canClear))
+      if (_canClearJobs)
         TextButton(
           onPressed: _editing ? null : _clear,
           child: Text(strings.clear),

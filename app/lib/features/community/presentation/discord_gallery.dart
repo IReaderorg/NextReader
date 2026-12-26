@@ -65,6 +65,9 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
   }
 
   Future<void> _approved({bool book = false}) async {
+    if (ModalRoute.isCurrentOf(context) != true ||
+        SecurityScope.maybeOf(context)?.sealed == true ||
+        ReadingScope.maybeOf(context)?.incognito == true) return;
     final repository = widget.repository;
     final title = book ? widget.bookTitle : '';
     if (book) {
@@ -216,7 +219,7 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
                         leading: const Icon(Icons.collections_outlined),
                         title: Text(s.artGalleryApproved),
                         trailing: const Icon(Icons.chevron_right),
-                        onTap: () => _approved(),
+                        onTap: private ? null : () => _approved(),
                       ),
                       const SizedBox(height: Space.md),
                       Text(

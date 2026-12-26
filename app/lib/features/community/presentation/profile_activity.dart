@@ -22,6 +22,7 @@ class _ProfileImage extends StatefulWidget {
 
 class _ProfileImageState extends State<_ProfileImage> {
   Uint8List? _image;
+  bool _incognito = false;
   bool _loading = false;
   int _revision = 0;
   SecurityController? _security;
@@ -32,9 +33,11 @@ class _ProfileImageState extends State<_ProfileImage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final security = SecurityScope.maybeOf(context);
+    _incognito = ReadingScope.maybeOf(context)?.incognito == true;
     if (!identical(_security, security) ||
         _session != security?.coverSession ||
         _artRevision != security?.artRevision ||
+        _incognito ||
         security?.sealed == true) {
       _forget();
       _security = security;
@@ -58,8 +61,15 @@ class _ProfileImageState extends State<_ProfileImage> {
     _loading = false;
     final bytes = _image;
     _image = null;
-    if (bytes != null) unawaited(MemoryImage(bytes).evict());
+    if (bytes != null) unawaited(_provider(bytes).evict());
   }
+
+  ImageProvider _provider(Uint8List bytes) => ResizeImage(
+    MemoryImage(bytes),
+    width: widget.cover ? 1440 : 224,
+    height: widget.cover ? 1440 : 224,
+    policy: ResizeImagePolicy.fit,
+  );
 
   @override
   void dispose() {
@@ -72,7 +82,7 @@ class _ProfileImageState extends State<_ProfileImage> {
     String host,
     String label,
   ) async {
-    if (_loading || _security?.sealed == true) return;
+    if (_loading || _incognito || _security?.sealed == true) return;
     final revision = _revision;
     final route = ModalRoute.of(context);
     bool active() =>
@@ -121,6 +131,7 @@ class _ProfileImageState extends State<_ProfileImage> {
     final button =
         activity != null &&
             host.isNotEmpty &&
+            !_incognito &&
             _security?.sealed != true &&
             image == null
         ? IconButton.filledTonal(
@@ -145,8 +156,8 @@ class _ProfileImageState extends State<_ProfileImage> {
         children: [
           if (image != null)
             Positioned.fill(
-              child: Image.memory(
-                image,
+              child: Image(
+                image: _provider(image),
                 fit: BoxFit.cover,
                 excludeFromSemantics: true,
                 errorBuilder: (_, _, _) => const SizedBox.shrink(),
@@ -190,8 +201,8 @@ class _ProfileImageState extends State<_ProfileImage> {
     );
     if (image == null) return fallback;
     return ClipOval(
-      child: Image.memory(
-        image,
+      child: Image(
+        image: _provider(image),
         width: 56,
         height: 56,
         fit: BoxFit.cover,
@@ -349,6 +360,8 @@ class _ProfileSocial extends StatefulWidget {
 }
 
 class _ProfileSocialState extends State<_ProfileSocial> {
+  static const _window = 8;
+  int _commentStart = 0;
   bool _busy = false;
   bool _private = false;
   int _revision = 0;
@@ -388,7 +401,10 @@ class _ProfileSocialState extends State<_ProfileSocial> {
     try {
       final data = await activity.social(profileId);
       if (!current()) return;
-      setState(() => _data = data);
+      setState(() {
+        _data = data;
+        _commentStart = 0;
+      });
       widget.onChanged(data);
     } catch (error) {
       if (current()) {
@@ -501,7 +517,40 @@ class _ProfileSocialState extends State<_ProfileSocial> {
                   s.profileMediaComments,
                   icon: Icons.forum_outlined,
                 ),
-                for (final comment in comments)
+                if (comments.length > _window)
+                  Row(
+                    children: [
+                      IconButton(
+                        tooltip: MaterialLocalizations.of(context).previousPageTooltip,
+                        onPressed: _commentStart == 0
+                            ? null
+                            : () => setState(() => _commentStart -= _window),
+                        icon: const Icon(Icons.chevron_left_rounded),
+                      ),
+                      Expanded(
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            MaterialLocalizations.of(context).pageRowsInfoTitle(
+                              _commentStart + 1,
+                              (_commentStart + _window).clamp(0, comments.length),
+                              comments.length,
+                              false,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: MaterialLocalizations.of(context).nextPageTooltip,
+                        onPressed: _commentStart + _window >= comments.length
+                            ? null
+                            : () => setState(() => _commentStart += _window),
+                        icon: const Icon(Icons.chevron_right_rounded),
+                      ),
+                    ],
+                  ),
+                for (final comment in comments.skip(_commentStart).take(_window))
                   ListTile(
                     title: Text(
                       _rankName(s, comment.author, comment.own),
