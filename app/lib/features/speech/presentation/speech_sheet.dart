@@ -33,6 +33,7 @@ import '../domain/voices.dart';
 import '../speech_services.dart';
 import 'listening_settings.dart';
 import 'listening_text.dart';
+import 'spoken_paragraph.dart' show withReaderHighlightsHidden;
 import 'text_windows.dart';
 import 'playback_bar.dart';
 import 'sleep_timer.dart';
@@ -193,7 +194,10 @@ Future<void> showListeningPlayer(
             ),
     ),
   );
-  final point = await Navigator.push<_ReadPoint>(context, player);
+  final point = await withReaderHighlightsHidden(
+    book.id, index, !private,
+    () => Navigator.push<_ReadPoint>(context, player),
+  );
   if (point == null || onReadFromHere == null) return;
   // Wait for the outgoing page to release its display and listening session.
   await player.completed;
@@ -470,6 +474,12 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       _lastRate = state.rate;
     }
     _latest = state;
+    final refresh = afterSeek || _streamFailed || previous == null ||
+        !_sameTransport(previous, state);
+    // Keep consuming transport changes and acknowledgements, but avoid
+    // resolving the queue and chapter identity for each hidden word. The
+    // next visible build applies the newest cursor before drawing the text.
+    if (!_present && !refresh && !_busy && !_fromReader) return;
     if (_fromReader) {
       // The service can replay a paused chapter or an advanced queue on
       // subscription. Neither owns the reader's pending selection.
@@ -526,13 +536,9 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       _olderFor = null;
       _resumeRequest++;
     }
-    final refresh = afterSeek || _streamFailed ||
-        previous == null ||
-        !identical(selected, _controls.selected) ||
-        !_sameTransport(previous, state);
     _streamFailed = false;
     if (!_present) return;
-    if (refresh) {
+    if (refresh || changed) {
       setState(() {});
     } else if (_controls.active) {
       _updateProgress(state);
