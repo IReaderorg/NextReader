@@ -355,7 +355,7 @@ class BookCover extends StatelessWidget {
 
 /// Keep the last load through unrelated layout changes. A different book,
 /// installation or image URL gets a new request and a fresh fallback.
-class BookArtwork extends StatefulWidget {
+class BookArtwork extends StatelessWidget {
   const BookArtwork({
     super.key,
     required this.identity,
@@ -373,17 +373,50 @@ class BookArtwork extends StatefulWidget {
   final Future<Uint8List?> Function()? load;
 
   @override
-  State<BookArtwork> createState() => _BookArtworkState();
+  Widget build(BuildContext context) {
+    final fallback = MissingBookCover(seed: seed, label: missingLabel);
+    final read = load;
+    // The visibility gate decides whether the image subtree mounts at all.
+    // In opaque mode hidden tiles never schedule a read or a raster decode.
+    final content = read == null
+        ? fallback
+        : CoveredArt(
+            key: ValueKey(identity),
+            child: _CoverImage(load: read, fallback: fallback, width: width),
+          );
+    final w = width;
+    if (w == null) return content;
+    return Container(
+      width: w,
+      height: w * Space.coverRatio,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(borderRadius: Space.book),
+      child: content,
+    );
+  }
 }
 
-class _BookArtworkState extends State<BookArtwork> {
-  Future<Uint8List?>? _bytes;
-  ValueNotifier<bool>? _scrolling;
+class _CoverImage extends StatefulWidget {
+  const _CoverImage({required this.load, required this.fallback, required this.width});
+  final Future<Uint8List?> Function() load;
+  final Widget fallback;
+  final double? width;
 
   @override
-  void didUpdateWidget(BookArtwork old) {
-    super.didUpdateWidget(old);
-    if (old.identity != widget.identity) _bytes = null;
+  State<_CoverImage> createState() => _CoverImageState();
+}
+
+class _CoverImageState extends State<_CoverImage> {
+  Future<Uint8List?>? _bytes;
+  ValueNotifier<bool>? _scrolling;
+  ResizeImage? _decoded;
+
+  void _release() {
+    final old = _decoded;
+    _decoded = null;
+    // MemoryImage keys retain the original compressed buffer in addition
+    // to the decoded frame. Retire that key with the tile or its old size.
+    if (old != null) unawaited(old.evict());
   }
 
   void _listen(ValueNotifier<bool>? scrolling) {
@@ -406,82 +439,66 @@ class _BookArtworkState extends State<BookArtwork> {
   @override
   void dispose() {
     _listen(null);
+    _release();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final w = widget.width;
-    final fallback = MissingBookCover(
-      seed: widget.seed,
-      label: widget.missingLabel,
-    );
-    final load = widget.load;
-    if (_bytes == null && load != null) {
-      if (w == null) {
-        if (!TickerMode.valuesOf(context).enabled) {
-          _listen(null);
-          return fallback;
-        }
-        if (Scrollable.recommendDeferredLoadingForContext(context) &&
-            !MediaQuery.accessibleNavigationOf(context)) {
-          final scrolling = Scrollable.maybeOf(context)?.position.isScrollingNotifier;
-          if (scrolling?.value == true) {
-            _listen(scrolling);
-            return fallback;
-          }
+    if (_bytes == null) {
+      if (!TickerMode.valuesOf(context).enabled) {
+        _listen(null);
+        return widget.fallback;
+      }
+      if (w == null && Scrollable.recommendDeferredLoadingForContext(context) &&
+          !MediaQuery.accessibleNavigationOf(context)) {
+        final scrolling = Scrollable.maybeOf(context)?.position.isScrollingNotifier;
+        if (scrolling?.value == true) {
+          _listen(scrolling);
+          return widget.fallback;
         }
       }
-      _listen(null);
-      _bytes = load();
-    } else {
-      _listen(null);
+      _bytes = widget.load();
     }
-    if (w == null) {
-      // Only a stored image needs the tile's width for its decode budget.
-      if (_bytes == null) return fallback;
-      return LayoutBuilder(builder: (_, box) => _image(box.maxWidth, fallback));
-    }
-    return Container(
-      width: w,
-      height: w * Space.coverRatio,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(borderRadius: Space.book),
-      child: _bytes == null ? fallback : _image(w, fallback),
-    );
+    _listen(null);
+    if (w == null) return LayoutBuilder(builder: (_, box) => _image(box.maxWidth));
+    return _image(w);
   }
 
-  Widget _image(double width, Widget fallback) => FutureBuilder<Uint8List?>(
+  Widget _image(double width) => FutureBuilder<Uint8List?>(
     future: _bytes,
     builder: (context, snapshot) {
       final bytes = snapshot.data;
-      if (bytes == null || snapshot.connectionState != ConnectionState.done) {
-        return fallback;
+      if (bytes == null || snapshot.connectionState != ConnectionState.done ||
+          !width.isFinite || width <= 0) {
+        return widget.fallback;
       }
-      // The window listens only for changes relevant to artwork. Avoid
-      // rebuilding each image for every unrelated reading preference.
       final window = context.dependOnInheritedWidgetOfExactType<_LocalCovers>();
       final settings = window?.window.settings ?? ReadingScope.maybeOf(context);
       final ratio = MediaQuery.devicePixelRatioOf(context);
-      return CoveredArt(
-        key: ValueKey(widget.identity),
-        child: Image.memory(
-          bytes,
-          fit: BoxFit.cover,
-          cacheWidth:
-              settings?.coverDecodeBudget(width, ratio) ??
-              (width * ratio).ceil().clamp(
-                1,
-                ThumbnailQuality.high.maxPixels,
-              ),
-          errorBuilder: (_, _, _) => fallback,
-        ),
+      final pixels = settings?.coverDecodeBudget(width, ratio) ??
+          (width * ratio).ceil().clamp(1, ThumbnailQuality.high.maxPixels);
+      if (_decoded?.width != pixels) {
+        _release();
+        // Width alone can expand a very tall or narrow cover far beyond
+        // the tile's pixel budget. Preserve its aspect ratio on both axes.
+        _decoded = ResizeImage(
+          MemoryImage(bytes),
+          width: pixels,
+          height: (pixels * Space.coverRatio).ceil(),
+          policy: ResizeImagePolicy.fit,
+        );
+      }
+      return Image(
+        image: _decoded!,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => widget.fallback,
       );
     },
   );
 }
 
-/// Port of IReader's MissingBookCover. The same book keeps its artwork across screens.
 class MissingBookCover extends StatelessWidget {
   const MissingBookCover({super.key, required this.seed, this.label});
   final int seed;
