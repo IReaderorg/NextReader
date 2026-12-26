@@ -1095,6 +1095,12 @@ class _PreviewWindow {
     unawaited(MemoryImage(image).evict());
   }
 
+  // Only a decode failure invalidates cached bytes. A retry must leave
+  // other writing systems and any newer sample for this key alone.
+  void reject(_PreviewKey key, Uint8List image) {
+    if (identical(_images[key], image)) _drop(key);
+  }
+
   void remove(String family, String variant) {
     final active = _pending?.key;
     if (active != null && active.$1 == family && active.$2 == variant) {
@@ -1169,6 +1175,7 @@ enum _Transfer { idle, downloading, stopping, cannotStop, cancelled, failed }
 class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
   final _previewOwner = Object();
   late String _variant;
+  String? _lastSavedStyle;
   Future<Uint8List?>? _image;
   int _ticket = 0;
   bool _previewStopped = false;
@@ -1190,13 +1197,15 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     final preferred = widget.preferred;
-    _variant = preferred != null && widget.variants.contains(preferred)
+    _lastSavedStyle = _styles.containsKey(preferred)
         ? preferred
         : _styles.entries
             .where((item) => item.value.digest == widget.active)
-            .firstOrNull?.key ??
-        _styles.keys.firstOrNull ??
-        (widget.variants.contains('400') ? '400' : widget.variants.first);
+            .firstOrNull?.key ?? _styles.keys.firstOrNull;
+    _variant = preferred != null && widget.variants.contains(preferred)
+        ? preferred
+        : _lastSavedStyle ??
+            (widget.variants.contains('400') ? '400' : widget.variants.first);
     _reusePreview();
   }
 
@@ -1205,9 +1214,23 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
   // Browsing, changing a weight and returning from a sheet are local. Only
   // the explicit sample action below can start a provider request.
   void _reusePreview() {
+    if (_saved != null) _lastSavedStyle = _variant;
     final cached = _saved == null ? widget.previews.cached(_key) : null;
     _image = cached == null ? null : Future.value(cached);
     _previewStopped = _localFailed = false;
+  }
+
+  void _selectStyle(String? variant) {
+    if (!mounted || !widget.current() || _downloading || _comparing ||
+        variant == null || variant == _variant ||
+        ModalRoute.of(context)?.isCurrent != true) return;
+    _detachPreview();
+    widget.onStyle(variant);
+    setState(() {
+      _variant = variant;
+      _transfer = _Transfer.idle;
+      _reusePreview();
+    });
   }
 
   Future<void> _compare(ReaderFont face, ReaderFontRepository local) async {
@@ -1265,8 +1288,8 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  void _stopPreview() {
-    if (!widget.current() || _downloading) return;
+  void _stopPreview(int ticket) {
+    if (!mounted || ticket != _ticket || !widget.current() || _downloading) return;
     _detachPreview();
     setState(() {
       _previewStopped = true;
@@ -1317,12 +1340,11 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _download() async {
-    if (_downloading || _saved != null || !widget.current() ||
+  Future<void> _download(String variant) async {
+    if (!mounted || variant != _variant || _downloading || _saved != null || !widget.current() ||
         ModalRoute.isCurrentOf(context) != true) return;
     final catalog = widget.catalog;
     final family = widget.family;
-    final variant = _variant;
     final onSaved = widget.onSaved;
     final onDownloading = widget.onDownloading;
     final current = widget.current;
@@ -1361,11 +1383,13 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
     }
   }
 
-  void _loadSample({bool retry = false}) {
-    if (!widget.current() || _downloading || _saved != null ||
-        (!retry && _image != null) ||
+  void _loadSample(int ticket, {Uint8List? rejected}) {
+    // The first tap advances the ticket synchronously. A queued retry from
+    // an older error must never start a request for the newly selected face.
+    if (!mounted || ticket != _ticket || !widget.current() ||
+        _downloading || _saved != null ||
         ModalRoute.isCurrentOf(context) != true) return;
-    if (retry) widget.previews.remove(widget.family, _variant);
+    if (rejected != null) widget.previews.reject(_key, rejected);
     widget.onStyle(_variant);
     setState(() {
       _previewStopped = false;
@@ -1373,18 +1397,32 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
     });
   }
 
-  Widget _previewError(AppStrings s) => Column(
-    children: [
-      Semantics(
-        liveRegion: true,
-        child: Text(_previewStopped ? s.cancelled : s.fontPreviewError),
-      ),
-      TextButton(
-        onPressed: _downloading ? null : () => _loadSample(retry: true),
-        child: Text(_previewStopped ? s.fontPreview : s.retry),
-      ),
-    ],
-  );
+  Widget _previewError(AppStrings s, int ticket, {Uint8List? rejected}) {
+    final saved = _lastSavedStyle;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(
+          liveRegion: true,
+          child: Text(_previewStopped ? s.cancelled : s.fontPreviewError),
+        ),
+        TextButton(
+          onPressed: _downloading ? null : () => _loadSample(ticket, rejected: rejected),
+          child: Text(_previewStopped
+              ? s.readingFlowFontPreviewRequest
+              : s.readingFlowRetryFontPreview),
+        ),
+        if (saved != null && !_downloading)
+          OutlinedButton.icon(
+            onPressed: () {
+              if (ticket == _ticket) _selectStyle(saved);
+            },
+            icon: const Icon(Icons.offline_pin_outlined),
+            label: Text(s.readingFlowShowSavedFontStyle(_style(s, saved))),
+          ),
+      ],
+    );
+  }
 
   Widget _localPreview(BuildContext context, ReaderFont face) {
     final s = context.l10n;
@@ -1427,6 +1465,7 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
     final s = context.l10n;
     final theme = Theme.of(context);
     final image = _image;
+    final ticket = _ticket;
     if (image == null) {
       return Column(
         mainAxisSize: MainAxisSize.min,
@@ -1434,7 +1473,7 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
           Text(s.readingFlowFontPrivacy, style: theme.textTheme.bodySmall),
           if (!_downloading)
             OutlinedButton.icon(
-              onPressed: _loadSample,
+              onPressed: () => _loadSample(ticket),
               icon: const Icon(Icons.visibility_outlined),
               label: Text(s.readingFlowFontPreviewRequest),
             ),
@@ -1442,11 +1481,11 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
       );
     }
     return FutureBuilder<Uint8List?>(
-      key: ValueKey(_ticket),
+      key: ValueKey(ticket),
       future: image,
       builder: (context, snapshot) {
         if (_previewStopped || (snapshot.connectionState == ConnectionState.done &&
-            !snapshot.hasData)) return _previewError(s);
+            !snapshot.hasData)) return _previewError(s, ticket);
         if (!snapshot.hasData) {
           return Column(
             mainAxisSize: MainAxisSize.min,
@@ -1454,7 +1493,7 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
               const SizedBox(height: 48, child: Center(child: LoadingSpinner())),
               if (!_downloading)
                 TextButton(
-                  onPressed: _stopPreview,
+                  onPressed: () => _stopPreview(ticket),
                   child: Text(s.readingFlowCancelPreview),
                 ),
             ],
@@ -1473,7 +1512,7 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
               color: theme.colorScheme.onSurface,
               colorBlendMode: BlendMode.srcIn,
               semanticLabel: s.fontPreview,
-              errorBuilder: (_, _, _) => _previewError(s),
+              errorBuilder: (_, _, _) => _previewError(s, ticket, rejected: snapshot.data),
             ),
             Text(s.readingFlowFontCompareHint, style: theme.textTheme.bodySmall),
           ],
@@ -1494,6 +1533,7 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
     final s = context.l10n;
     final theme = Theme.of(context);
     final face = _saved;
+    final variant = _variant;
     return SingleChildScrollView(
       padding: Space.sheet,
       child: Column(
@@ -1535,17 +1575,7 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
             ],
             onChanged: _downloading || _comparing || widget.variants.length == 1
                 ? null
-                : (v) {
-                    if (!mounted || !widget.current() ||
-                        v == null || v == _variant) return;
-                    _detachPreview();
-                    widget.onStyle(v);
-                    setState(() {
-                      _variant = v;
-                      _transfer = _Transfer.idle;
-                      _reusePreview();
-                    });
-                  },
+                : _selectStyle,
           ),
           const SizedBox(height: Space.sm),
           Card.filled(
@@ -1606,11 +1636,12 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
                   onPressed: _comparing
                       ? null
                       : face == null
-                      ? _download
+                      ? () => _download(variant)
                       : () {
-                          if (widget.current() &&
+                          if (mounted && variant == _variant && face == _saved &&
+                              widget.current() &&
                               ModalRoute.isCurrentOf(context) == true) {
-                            widget.onStyle(_variant);
+                            widget.onStyle(variant);
                             Navigator.pop(context, face);
                           }
                         },

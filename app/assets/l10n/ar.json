@@ -3553,6 +3553,8 @@
   "readingFlow.addToGlossary": "إضافة إلى مسرد الكتاب",
   "readingFlow.useTextTool": "استخدام أداة النص",
   "readingFlow.selectionActions": "إجراءات التحديد",
+  "readingFlow.retryFontPreview": "إعادة محاولة المعاينة",
+  "readingFlow.showSavedFontStyle": "عرض النمط المحفوظ {0}",
   "readingFlow.customizeFontSample": "تخصيص المعاينة",
   "readingFlow.fontSampleSize": "حجم المعاينة",
   "readingFlow.fontSampleHint": "يبقى هذا النص على هذا الجهاز فقط ويُمسح عند إغلاق المعاينة.",

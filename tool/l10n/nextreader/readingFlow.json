@@ -779,6 +779,18 @@
     "fa": "عملیات روی متن انتخاب‌شده",
     "ar": "إجراءات التحديد"
   },
+  "readingFlow.retryFontPreview": {
+    "en": "Retry preview",
+    "es": "Reintentar la vista previa",
+    "fa": "تلاش دوباره برای پیش‌نمایش",
+    "ar": "إعادة محاولة المعاينة"
+  },
+  "readingFlow.showSavedFontStyle": {
+    "en": "Show saved style {0}",
+    "es": "Mostrar el estilo guardado {0}",
+    "fa": "نمایش سبک ذخیره‌شدهٔ {0}",
+    "ar": "عرض النمط المحفوظ {0}"
+  },
   "readingFlow.customizeFontSample": {
     "en": "Customize preview",
     "es": "Personalizar vista previa",

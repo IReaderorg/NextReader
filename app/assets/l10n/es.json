@@ -3510,6 +3510,8 @@
   "readingFlow.addToGlossary": "Añadir al glosario del libro",
   "readingFlow.useTextTool": "Usar herramienta de texto",
   "readingFlow.selectionActions": "Acciones para la selección",
+  "readingFlow.retryFontPreview": "Reintentar la vista previa",
+  "readingFlow.showSavedFontStyle": "Mostrar el estilo guardado {0}",
   "readingFlow.customizeFontSample": "Personalizar vista previa",
   "readingFlow.fontSampleSize": "Tamaño de la vista previa",
   "readingFlow.fontSampleHint": "Este texto permanece en este dispositivo y se borra al cerrar la vista previa.",

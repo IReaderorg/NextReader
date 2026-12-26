@@ -382,6 +382,10 @@ extension ReadingFlowStrings on AppStrings {
       _text('readingFlow.useTextTool', 'Use text tool');
   String get readingFlowSelectionActions =>
       _text('readingFlow.selectionActions', 'Selection actions');
+  String get readingFlowRetryFontPreview =>
+      _text('readingFlow.retryFontPreview', 'Retry preview');
+  String readingFlowShowSavedFontStyle(String style) =>
+      _text('readingFlow.showSavedFontStyle', 'Show saved style {0}', [style]);
   String get readingFlowCustomizeFontSample =>
       _text('readingFlow.customizeFontSample', 'Customize preview');
   String get readingFlowFontSampleSize =>
