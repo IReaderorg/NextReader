@@ -2171,6 +2171,7 @@
   "leaderboardExtra.badges": "الشارات المملوكة",
   "leaderboardExtra.rarity": "أعلى ندرة للشارات",
   "leaderboardExtra.unranked": "ترتيبك غير متاح.",
+  "libraryCare.libraryCareRestoreWarnings": "تحذيرات الاستعادة ({0})",
   "libraryCare.libraryCareEditReviewed": "تعديل الاختيار",
   "libraryCare.libraryCareArchiveAdjustHint": "أزل التحديد عن الكتب التي تريد تخطّيها. يمكنك تحديدها مجددًا هنا قبل المراجعة. ارجع إلى النتائج لإضافة كتب أخرى.",
   "libraryCare.libraryCareArchiveExcluded": "تشمل الاستعادة الكتب المدرجة هنا فقط. سيتم تخطّي الفصول المفقودة في الكتب المطابقة الأخرى.",

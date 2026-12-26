@@ -2101,6 +2101,7 @@
   "leaderboardExtra.badges": "نشان‌های من",
   "leaderboardExtra.rarity": "کمیاب‌ترین نشان",
   "leaderboardExtra.unranked": "رتبهٔ شما در دسترس نیست.",
+  "libraryCare.libraryCareRestoreWarnings": "هشدارهای بازیابی ({0})",
   "libraryCare.libraryCareEditReviewed": "تغییر انتخاب‌ها",
   "libraryCare.libraryCareArchiveAdjustHint": "علامت کتاب‌هایی را که نمی‌خواهید بازیابی شوند بردارید. پیش از بازبینی می‌توانید آن‌ها را دوباره انتخاب کنید. برای افزودن کتاب‌های دیگر به نتایج برگردید.",
   "libraryCare.libraryCareArchiveExcluded": "فقط کتاب‌های این فهرست در نظر گرفته می‌شوند. فصل‌های گم‌شدهٔ دیگر کتاب‌های مطابق بازیابی نمی‌شوند.",

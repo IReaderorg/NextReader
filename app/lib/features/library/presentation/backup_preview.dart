@@ -60,6 +60,8 @@ bool _isWarning(BackupNotice notice) => switch (notice.kind) {
   BackupNoticeKind.missingOfflineText ||
   BackupNoticeKind.booksWithoutChapters ||
   BackupNoticeKind.skippedPages ||
+  BackupNoticeKind.numericHistory ||
+  BackupNoticeKind.pendingBooks ||
   BackupNoticeKind.unsupportedFields ||
   BackupNoticeKind.excludedTrackers ||
   BackupNoticeKind.excludedThemes ||
@@ -120,24 +122,48 @@ Future<bool> showBackupPreview(
           warning.count != report.unavailable)
         warning,
   ];
-  final notices = [
-    ...details.where(_isWarning),
-    ...details.where((item) => !_isWarning(item)),
-  ];
+  final warnings = details.where(_isWarning).toList(growable: false);
+  final notices = details.where((item) => !_isWarning(item)).toList(growable: false);
+  final warningCount = warnings.length + (report.unavailable > 0 ? 1 : 0);
+  final summary = warningCount == 0 ? 0 : warnings.length + 1;
   final approved = await showDialog<bool>(
         context: context,
         builder: (context) {
-          onRoute?.call(ModalRoute.of(context)!);
+          final route = ModalRoute.of(context)!;
+          onRoute?.call(route);
           final strings = context.l10n;
           return BackupReviewDialog(
+            key: ObjectKey(snapshot),
             title: fromDrive ? strings.backupDrivePreview : strings.backupPreview,
             action: strings.restore,
-            onAccept: () => Navigator.pop(context, true),
-            itemCount: 1 + notices.length,
+            onAccept: () {
+              if (context.mounted && route.isCurrent) Navigator.pop(context, true);
+            },
+            itemCount: summary + 1 + notices.length,
             itemBuilder: (context, index) {
-              if (index > 0) {
-                final item = notices[index - 1];
-                final warning = _isWarning(item);
+              if (index == 0 && warningCount > 0) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        strings.libraryCareRestoreWarnings(warningCount),
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    if (report.unavailable > 0)
+                      _ReviewLine(
+                        strings.backupUnavailable(report.unavailable),
+                        Icons.cloud_off_outlined,
+                        warning: true,
+                      ),
+                  ],
+                );
+              }
+              if (index != summary) {
+                final warning = index < summary;
+                final item = warning ? warnings[index - 1] : notices[index - summary - 1];
                 return _ReviewLine(
                   _noticeText(strings, item),
                   warning ? Icons.warning_amber_rounded : Icons.info_outline_rounded,
@@ -148,17 +174,12 @@ Future<bool> showBackupPreview(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (warningCount > 0) const Divider(height: Space.section),
                   if (!mediaOnly &&
                       (!personal || report.added > 0 || report.duplicates > 0)) ...[
                     _ReviewLine(strings.backupBooks(report.added), Icons.library_add_outlined),
                     _ReviewLine(strings.backupAlready(report.duplicates), Icons.library_books_outlined),
                   ],
-                  if (report.unavailable > 0)
-                    _ReviewLine(
-                      strings.backupUnavailable(report.unavailable),
-                      Icons.cloud_off_outlined,
-                      warning: true,
-                    ),
                   if (report.quotes > 0)
                     _ReviewLine(strings.backupQuotes(report.quotes), Icons.format_quote_rounded),
                   if (report.reviews > 0)

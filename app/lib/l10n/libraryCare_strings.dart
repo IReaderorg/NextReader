@@ -1,6 +1,12 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String libraryCareRestoreWarnings(int count) => _text(
+    'libraryCare.libraryCareRestoreWarnings',
+    'Restore warnings ({0})',
+    [formatNumber(count)],
+  );
+
   String get libraryCareEditReviewed => _text(
     'libraryCare.libraryCareEditReviewed',
     'Adjust selection',

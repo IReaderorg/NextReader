@@ -42,7 +42,7 @@ class _BackupReviewDialogState extends State<BackupReviewDialog> {
   }
 
   void _decide(bool accept) {
-    if (_decided || ModalRoute.isCurrentOf(context) != true) return;
+    if (!mounted || _decided || ModalRoute.isCurrentOf(context) != true) return;
     _decided = true;
     if (accept) {
       widget.onAccept();

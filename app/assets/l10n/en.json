@@ -2140,6 +2140,7 @@
   "leaderboardExtra.badges": "Badges owned",
   "leaderboardExtra.rarity": "Highest badge rarity",
   "leaderboardExtra.unranked": "Your rank is unavailable.",
+  "libraryCare.libraryCareRestoreWarnings": "Restore warnings ({0})",
   "libraryCare.libraryCareEditReviewed": "Adjust selection",
   "libraryCare.libraryCareArchiveAdjustHint": "Uncheck books to skip them. You can select them again here before reviewing. Return to the results to add other books.",
   "libraryCare.libraryCareArchiveExcluded": "Only the books listed here are included. Missing chapters in other matching books will be skipped.",

@@ -2140,6 +2140,7 @@
   "leaderboardExtra.badges": "Insignias obtenidas",
   "leaderboardExtra.rarity": "Mayor rareza de insignia",
   "leaderboardExtra.unranked": "Tu puesto no está disponible.",
+  "libraryCare.libraryCareRestoreWarnings": "Advertencias de restauración ({0})",
   "libraryCare.libraryCareEditReviewed": "Ajustar selección",
   "libraryCare.libraryCareArchiveAdjustHint": "Desmarca los libros que quieras omitir. Puedes volver a marcarlos aquí antes de revisar la selección. Vuelve a los resultados para añadir otros libros.",
   "libraryCare.libraryCareArchiveExcluded": "Solo se incluyen los libros de esta lista. Se omitirán los capítulos que falten en los demás libros coincidentes.",

@@ -140,6 +140,7 @@ class _BackupPageState extends State<_BackupView> {
   Set<BackupSection>? _retrySections;
   // Session-only results. No destination handles or approval tokens.
   ({
+    Object key,
     BackupReport? restored,
     LegacyRecovery? recovered,
     bool illustrated,
@@ -165,6 +166,7 @@ class _BackupPageState extends State<_BackupView> {
     if (reading?.incognito == true) return;
     setState(() {
       _receipt = (
+        key: Object(),
         restored: restored,
         recovered: recovered,
         illustrated: illustrated,
@@ -269,6 +271,7 @@ class _BackupPageState extends State<_BackupView> {
     final recovering = recovery != null;
     var empty = false;
     var offered = false;
+    var prompted = false;
     BackupReport? report;
     LegacyRecovery? result;
 
@@ -279,6 +282,10 @@ class _BackupPageState extends State<_BackupView> {
     }
 
     Future<bool> decide(Future<bool> Function() prompt) async {
+      // Dismissing a preview ends the decision for this picker invocation.
+      // A repeated callback must not re-open it or approve another plan.
+      if (prompted) return false;
+      prompted = true;
       await review.waitForPicker();
       if (!mounted || !review.active || review.reviewing || review.approved ||
           !identical(review, _pending) || !identical(library, widget.library)) {
@@ -425,11 +432,11 @@ class _BackupPageState extends State<_BackupView> {
           result = await recovery.recoverLegacyText(approveLegacy);
         }
       }
-      if (afterRestore != null && !offered && result == null) {
-        // A dismissed file picker can return to the original counts. Never
-        // retain an archive, a matching plan or a previous approval.
+      if (afterRestore != null && !empty && !review.approved && result == null) {
+        // Cancelling the picker or the selection returns to the receipt.
+        // Another attempt must collect a fresh file, plan and approval.
         await review.waitForPicker();
-        if (mounted && review.active && !private() &&
+        if (mounted && identical(_pending, review) && review.active && !private() &&
             identical(library, widget.library) &&
             identical(reading, ReadingScope.maybeOf(context)) &&
             identical(review.security, SecurityScope.maybeOf(context))) {
@@ -643,6 +650,7 @@ class _BackupPageState extends State<_BackupView> {
 
   Widget _result(AppStrings s, List<Widget> recoveryActions) {
     final receipt = _receipt!;
+    bool current() => mounted && !busy && identical(_receipt?.key, receipt.key);
     final restored = receipt.restored;
     final recovered = receipt.recovered;
     final sections = receipt.sections;
@@ -690,13 +698,17 @@ class _BackupPageState extends State<_BackupView> {
               spacing: Space.sm,
               children: [
                 TextButton(
-                  onPressed: () => setState(_clearProblem),
+                  onPressed: () {
+                    if (current()) setState(_clearProblem);
+                  },
                   child: Text(s.close),
                 ),
                 if (sections != null)
                   if (library case final CustomBackupRepository custom)
                     FilledButton.tonal(
-                      onPressed: () => _customBackup(custom, initial: sections),
+                      onPressed: () {
+                        if (current()) _customBackup(custom, initial: sections);
+                      },
                       child: Text(s.bookFlowReuseSections),
                     ),
               ],
@@ -785,6 +797,8 @@ class _BackupPageState extends State<_BackupView> {
         storage.canChooseFolder &&
         widget.library is BackupArchive;
     final restored = _receipt?.restored;
+    final receiptKey = _receipt?.key;
+    bool currentReceipt() => mounted && identical(receiptKey, _receipt?.key);
     final followUp = restored != null && restored.unavailable > 0 &&
         _security?.session.adultLocked != true ? restored : null;
     final recoveryActions = <Widget>[
@@ -793,14 +807,18 @@ class _BackupPageState extends State<_BackupView> {
           icon: Icons.text_snippet_outlined,
           title: strings.backupRecoverText,
           subtitle: strings.backupRecoverHint,
-          onTap: busy ? null : () => _restore(text: library, afterRestore: followUp),
+          onTap: busy ? null : () {
+            if (currentReceipt()) _restore(text: library, afterRestore: followUp);
+          },
         ),
       if (widget.library case final IllustratedChapterRecovery library)
         ActionTile(
           icon: Icons.collections_outlined,
           title: strings.backupIllustrated,
           subtitle: strings.backupIllustratedHint,
-          onTap: busy ? null : () => _restore(illustrated: library, afterRestore: followUp),
+          onTap: busy ? null : () {
+            if (currentReceipt()) _restore(illustrated: library, afterRestore: followUp);
+          },
         ),
     ];
     return Scaffold(

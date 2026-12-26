@@ -1,4 +1,10 @@
 {
+  "libraryCare.libraryCareRestoreWarnings": {
+    "en": "Restore warnings ({0})",
+    "es": "Advertencias de restauración ({0})",
+    "fa": "هشدارهای بازیابی ({0})",
+    "ar": "تحذيرات الاستعادة ({0})"
+  },
   "libraryCare.libraryCareEditReviewed": {
     "en": "Adjust selection",
     "es": "Ajustar selección",
