@@ -15,6 +15,7 @@ class BookHeader extends StatelessWidget {
     required this.author,
     this.source,
     this.onSearch,
+    this.onAuthorSearch,
     this.publicationStatus,
     this.savedPublicationStatus,
     this.tracked = false,
@@ -33,6 +34,7 @@ class BookHeader extends StatelessWidget {
   final String author;
   final String? source;
   final VoidCallback? onSearch;
+  final ValueChanged<String>? onAuthorSearch;
   final int? publicationStatus;
   final int? savedPublicationStatus;
   final bool tracked;
@@ -155,6 +157,48 @@ class BookHeader extends StatelessWidget {
     ),
   );
 
+  Widget _byline(BuildContext context) {
+    final theme = Theme.of(context);
+    final search = onAuthorSearch;
+    final label = MetadataLabel(
+      author,
+      maxLines: 2,
+      style: theme.textTheme.bodyMedium?.copyWith(
+        color: search == null ? theme.colorScheme.onSurfaceVariant : theme.colorScheme.primary,
+      ),
+    );
+    if (search == null) {
+      return ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: Space.target),
+        child: Align(alignment: AlignmentDirectional.centerStart, child: label),
+      );
+    }
+    return Semantics(
+      button: true,
+      label: context.l10n.author,
+      child: Tooltip(
+        message: context.l10n.bookFlowAuthorSearch,
+        triggerMode: TooltipTriggerMode.manual,
+        child: InkWell(
+          borderRadius: Space.control,
+          onTap: () => search(author),
+          onLongPress: () => copyText(context, author),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: Space.target),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(child: label),
+                const SizedBox(width: Space.xs),
+                Icon(Icons.search_rounded, size: 18, color: theme.colorScheme.primary),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _savedBook(
     BuildContext context,
     String status,
@@ -165,6 +209,7 @@ class BookHeader extends StatelessWidget {
     final type = theme.textTheme;
     final colors = theme.colorScheme;
     final strings = context.l10n;
+    final hasAuthor = author.trim().isNotEmpty;
     final readLabel = strings.bookReadCount(read, chapters);
     final secondary = type.bodySmall?.copyWith(color: colors.onSurfaceVariant);
     return Column(
@@ -220,7 +265,7 @@ class BookHeader extends StatelessWidget {
                   final compact = width < 248 || width < scale * 16;
                   final wide = width >= 560 && width >= scale * 28;
                   final separateStatus = compact &&
-                      (author.isNotEmpty || source?.isNotEmpty == true);
+                      (hasAuthor || source?.isNotEmpty == true);
                   final gap = compact ? Space.md : Space.lg;
                   final coverWidth = (width * .31)
                       .clamp(72.0, wide ? 160.0 : 128.0)
@@ -265,19 +310,12 @@ class BookHeader extends StatelessWidget {
                           style: type.labelLarge?.copyWith(color: colors.primary),
                         ),
                       if (!compact) heading,
-                      if (compact && author.isNotEmpty && source?.isNotEmpty == true)
+                      if (compact && hasAuthor && source?.isNotEmpty == true)
                         const SizedBox(height: Space.xs),
-                      if (author.isNotEmpty)
-                        Text(
-                          author,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: type.bodyMedium?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
+                      if (hasAuthor) _byline(context),
                       if (!separateStatus) ...[
-                        if (!compact) const SizedBox(height: Space.md),
+                        if (!compact && !hasAuthor)
+                          const SizedBox(height: Space.md),
                         publication,
                       ],
                     ],

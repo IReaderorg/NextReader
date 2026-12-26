@@ -38,6 +38,7 @@ import '../../sources/book_actions.dart';
 import '../../sources/domain/source.dart';
 import 'book_header.dart';
 import 'book_lookup.dart';
+import 'open_library_book.dart';
 import 'book_cover.dart';
 import 'chapter_health_sheet.dart';
 import 'similar_titles.dart';
@@ -1437,6 +1438,56 @@ class _BookPageState extends State<BookPage> {
     return true;
   }
 
+  Future<void> _browseAuthor(String author) async {
+    if (busy || _selection.active || !_canTransfer ||
+        author != book.author || author.trim().isEmpty) return;
+    final original = book;
+    final library = widget.library;
+    final owner = ModalRoute.of(context);
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    final access = security?.artRevision;
+    final privacy = _flagPrivacy;
+    bool current() => mounted && owner?.isActive == true &&
+        original.id == widget.book.id && original.id == book.id && author == book.author &&
+        identical(library, widget.library) && !_selection.active && privacy == _flagPrivacy &&
+        identical(SecurityScope.maybeOf(context), security) && security?.sealed != true &&
+        security?.coverSession == session && security?.artRevision == access;
+    bool canOpen() => current() && _canTransfer && !_loading;
+
+    setState(() => _applying = true);
+    try {
+      final id = await sheet<int>(
+        context,
+        LibraryAuthorResults(
+          library: library,
+          original: original,
+          settings: widget.settings,
+          current: current,
+        ),
+      );
+      if (id == null || id == original.id || !canOpen()) return;
+      await openBookById(
+        context,
+        library: library,
+        id: id,
+        current: canOpen,
+        open: (latest, active) async {
+          if (!active()) return;
+          await openLibraryBook(
+            context,
+            book: latest,
+            library: library,
+            settings: widget.settings,
+          );
+          if (current() && _canTransfer) _refresh(chaptersOnly: true);
+        },
+      );
+    } finally {
+      if (mounted) setState(() => _applying = false);
+    }
+  }
+
   Future<void> _organizeBook() async {
     if (busy || _selection.active || !_canTransfer) return;
     final session = _transferGuard();
@@ -2683,6 +2734,7 @@ class _BookPageState extends State<BookPage> {
                 builder: (_, status) => BookHeader(
                   title: book.title,
                   onSearch: busy ? null : () => _action('titleSearch'),
+                  onAuthorSearch: busy || selecting ? null : _browseAuthor,
                   publicationStatus: link?.details.publicationStatus,
                   savedPublicationStatus: book.publicationStatus,
                   tracked: status.data ?? false,

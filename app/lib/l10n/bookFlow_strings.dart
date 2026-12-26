@@ -820,6 +820,16 @@ extension BookFlowStrings on AppStrings {
 
   String get bookFlowPublisher => _text('bookFlow.publisher', 'Publisher');
 
+  String get bookFlowAuthorSearch => _text(
+    'bookFlow.authorSearch',
+    'Search your library for this author name',
+  );
+
+  String get bookFlowAuthorMatches => _text(
+    'bookFlow.authorMatches',
+    'Other books with this name in the title or author field',
+  );
+
   String get bookFlowLibraryGenres => _text(
     'bookFlow.libraryGenres',
     'Similar titles in your library by genre',

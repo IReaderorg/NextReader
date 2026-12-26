@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/controls.dart';
 import '../../../design/motion.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
@@ -14,10 +15,181 @@ import '../../sources/domain/source.dart';
 import '../../sources/domain/use_cases.dart';
 import '../../sources/presentation/details_page.dart';
 import '../domain/library.dart';
+import '../domain/shelf/shelf_queries.dart';
+import '../domain/shelf/shelf_view.dart';
 import '../domain/similar_titles.dart';
 import 'open_library_book.dart';
+import 'shelf_pages.dart';
 
 part 'similar_source_search.dart';
+
+/// Opened only from a saved book's byline. This is the shelf's broad
+/// title/author search, with no catalog or source search capability.
+class LibraryAuthorResults extends StatefulWidget {
+  const LibraryAuthorResults({
+    super.key,
+    required this.library,
+    required this.original,
+    required this.settings,
+    required this.current,
+  });
+
+  final ShelfQueries library;
+  final Book original;
+  final ReadingPreferences settings;
+  final bool Function() current;
+
+  @override
+  State<LibraryAuthorResults> createState() => _LibraryAuthorResultsState();
+}
+
+class _LibraryAuthorResultsState extends State<LibraryAuthorResults> {
+  ShelfPages? _pages;
+  int _self = -1;
+  bool _failed = false;
+  int _request = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_search());
+  }
+
+  @override
+  void dispose() {
+    _pages?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _search() async {
+    if (!mounted || (_request > 0 && !_failed)) return;
+    final author = widget.original.author.trim();
+    if (author.isEmpty || !widget.current()) return;
+    final request = ++_request;
+    bool current() => mounted && request == _request && widget.current();
+    void failed(Object _) {
+      if (!current()) return;
+      _pages?.dispose();
+      setState(() {
+        _pages = null;
+        _failed = true;
+      });
+    }
+
+    if (_failed) setState(() => _failed = false);
+    try {
+      final view = ShelfView();
+      final result = await widget.library.queryShelf(
+        widget.original.archived ? view.archive : view,
+        search: author,
+        limit: ShelfPages.size,
+      );
+      if (!current()) return;
+      // ShelfPages validates subsequent windows against these same IDs.
+      if (result.items.length > result.ids.length) throw const StaleShelf();
+      for (var i = 0; i < result.items.length; i++) {
+        if (result.items[i].id != result.ids[i]) throw const StaleShelf();
+      }
+      // Keep page boundaries intact when omitting the originating ID.
+      _self = result.ids.indexOf(widget.original.id);
+      setState(() => _pages = ShelfPages(
+        result,
+        load: (ids) async {
+          if (!current()) throw const StaleShelf();
+          return widget.library.shelfPage(ids);
+        },
+        failed: failed,
+      ));
+    } catch (error) {
+      failed(error);
+    }
+  }
+
+  Widget _item(ShelfPages pages, int index) {
+    final id = pages.snapshot.ids[index];
+    Widget tile(Book book) => ListTile(
+      title: MetadataLabel(context.l10n.bookFlowLibraryBook(id, book.title), maxLines: 2),
+      subtitle: book.author.trim().isEmpty ? null : MetadataLabel(book.author, maxLines: 2),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: () {
+        if (mounted && widget.current() && identical(_pages, pages) &&
+            book.id == id && ModalRoute.of(context)?.isCurrent == true) {
+          Navigator.pop(context, id);
+        }
+      },
+    );
+    final book = pages.at(index);
+    if (book != null) return tile(book);
+    return ValueListenableBuilder<List<Book>?>(
+      key: ValueKey(id),
+      valueListenable: pages.pendingPage(index),
+      builder: (_, ready, _) => ready == null
+          ? const SizedBox(height: 72)
+          : tile(ready[index % ShelfPages.size]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final security = SecurityScope.maybeOf(context);
+    return ListenableBuilder(
+      listenable: widget.settings,
+      builder: (context, _) {
+        final s = context.l10n;
+        if (security?.sealed == true || !widget.current()) {
+          return TextButton(onPressed: () => Navigator.pop(context), child: Text(s.close));
+        }
+        final pages = _pages;
+        final count = pages == null ? 0 : pages.snapshot.ids.length - (_self < 0 ? 0 : 1);
+        return ListView.builder(
+          padding: Space.sheet,
+          shrinkWrap: count < 10,
+          itemCount: count + 1,
+          itemBuilder: (context, i) {
+            if (i > 0) {
+              final index = i - 1;
+              return _item(pages!, _self >= 0 && index >= _self ? index + 1 : index);
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: Text(
+                      widget.original.archived ? s.organizeArchive : s.shelfSearch,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    )),
+                    IconButton(
+                      tooltip: s.copy,
+                      onPressed: () {
+                        if (widget.current()) copyText(context, widget.original.author);
+                      },
+                      icon: const Icon(Icons.copy_outlined),
+                    ),
+                    const CloseButton(),
+                  ],
+                ),
+                SelectableText(widget.original.author, style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: Space.sm),
+                Text(s.bookFlowAuthorMatches),
+                const SizedBox(height: Space.md),
+                if (_failed)
+                  ListTile(
+                    title: Text(s.shelfLoadFailed),
+                    trailing: TextButton(onPressed: _search, child: Text(s.retry)),
+                  )
+                else if (pages == null)
+                  const LoadingBar()
+                else
+                  Text(count == 0 ? s.noMatchesFound : s.settingsResultCount(count)),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+}
 
 /// Shelf suggestions stay local. Source search requires a separate review.
 class SimilarTitles extends StatelessWidget {

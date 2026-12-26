@@ -1216,6 +1216,8 @@
   "bookFlow.importSkipped": "تم التخطي",
   "bookFlow.series": "السلسلة",
   "bookFlow.libraryGenres": "كتب من مكتبتك تشترك في التصنيف الأدبي",
+  "bookFlow.authorSearch": "البحث عن اسم المؤلف هذا في مكتبتك",
+  "bookFlow.authorMatches": "كتب أخرى يظهر فيها هذا الاسم في العنوان أو حقل المؤلف",
   "bookFlow.publisher": "الناشر",
   "bookFlow.perCategory": "ترتيب وتصفية لكل فئة",
   "bookFlow.allScope": "تستخدم كل فئة إعدادات «الكل» إلى أن تغيّر ترتيبها أو عوامل تصفيتها.",

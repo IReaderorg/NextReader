@@ -971,6 +971,18 @@
     "fa": "کتاب‌های هم‌ژانر در کتابخانهٔ شما",
     "ar": "كتب من مكتبتك تشترك في التصنيف الأدبي"
   },
+  "bookFlow.authorSearch": {
+    "en": "Search your library for this author name",
+    "es": "Buscar este nombre de autor en tu biblioteca",
+    "fa": "جست‌وجوی نام این نویسنده در کتابخانهٔ شما",
+    "ar": "البحث عن اسم المؤلف هذا في مكتبتك"
+  },
+  "bookFlow.authorMatches": {
+    "en": "Other books with this name in the title or author field",
+    "es": "Otros libros con este nombre en el título o en el campo de autor",
+    "fa": "کتاب‌های دیگری که این نام در عنوان یا بخش نویسندهٔ آن‌ها آمده است",
+    "ar": "كتب أخرى يظهر فيها هذا الاسم في العنوان أو حقل المؤلف"
+  },
   "bookFlow.publisher": {
     "en": "Publisher",
     "es": "Editorial",
