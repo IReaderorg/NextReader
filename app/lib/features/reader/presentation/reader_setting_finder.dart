@@ -84,7 +84,10 @@ class _SettingList {
         void locate(Element element) {
           if (heading != null) return;
           final child = element.widget;
-          if (child is Text && child.data == detail) {
+          // Sliders render a localized value alongside the label or an
+          // icon with a tooltip. Match the control before its descendants.
+          if (child is ReaderOptionSlider && child.label == detail ||
+              child is Text && child.data == detail) {
             heading = element;
           } else {
             element.visitChildElements(locate);
@@ -146,6 +149,17 @@ extension _ReaderSettingsSearch on _PreferencesSheetState {
       ];
     }
     final navigation = ReaderNavigationControls.searchLabels(context, item);
+    if (navigation.contains(s.readerSeparateMargins)) {
+      return [
+        ...navigation,
+        if (widget.settings.readerOptions.separateMargins) ...[
+          s.readerLeftMargin, s.readerRightMargin, s.readerTopMargin, s.readerBottomMargin,
+        ] else ...[
+          s.readerHorizontalMargin, s.readerVerticalMargin,
+        ],
+        s.readerContentTop, s.readerContentBottom,
+      ];
+    }
     if (navigation.isNotEmpty) return navigation;
     return ReaderAppearanceControls.searchLabels(context, item);
   }

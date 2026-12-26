@@ -230,8 +230,13 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
       ),
       const SizedBox(height: Space.sm),
       SizedBox(
-        height: 28 + 4 * scale,
-        child: ListView.separated(
+        height: Space.sm * 2 + 4 * scale,
+        child: LayoutBuilder(builder: (context, box) {
+          // Leave a glimpse of the next preset while giving the description
+          // most of the sheet width on phones, including at large type.
+          final width = (box.maxWidth * (scale > 20 ? .9 : .76))
+              .clamp(0.0, 20 * scale).toDouble();
+          return ListView.separated(
           scrollDirection: Axis.horizontal,
           itemCount: presets.length,
           separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
@@ -273,7 +278,7 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
               ),
             };
             return SizedBox(
-              width: 96 + 5 * scale,
+              width: width,
               child: Semantics(
                 button: true,
                 selected: selected,
@@ -290,25 +295,17 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
                       () => settings.applyPreset(preset),
                     ),
                     child: Padding(
-                      padding: const EdgeInsets.all(12),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: Space.md,
+                        vertical: Space.sm,
+                      ),
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              ExcludeSemantics(
-                                child: Text(
-                                  strings.readerTypeExample,
-                                  style: theme.textTheme.titleMedium?.copyWith(
-                                    fontFamily: preset.serif
-                                        ? serifReaderFamily
-                                        : null,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
+                              Flexible(
                                 child: Text(
                                   name,
                                   maxLines: 1,
@@ -318,18 +315,21 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
                                   ),
                                 ),
                               ),
-                              if (selected)
+                              if (selected) ...[
+                                const SizedBox(width: Space.xs),
                                 Icon(
                                   Icons.check_rounded,
                                   size: 16,
                                   color: colors.primary,
                                 ),
+                              ],
                             ],
                           ),
                           const SizedBox(height: 4),
-                          Expanded(
+                          Flexible(
                             child: Text(
                               description,
+                              textAlign: TextAlign.center,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.bodySmall?.copyWith(
@@ -345,7 +345,8 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
               ),
             );
           },
-        ),
+          );
+        }),
       ),
       const SizedBox(height: Space.sm),
       if (settings.fonts?.active != null) ...[
