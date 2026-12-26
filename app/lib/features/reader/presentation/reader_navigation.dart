@@ -113,6 +113,8 @@ class _ReaderTouchSurfaceState extends State<ReaderTouchSurface> {
   );
 }
 
+enum ReaderEdition { original, translated, interleaved, sideBySide }
+
 class ReaderTopBar extends StatelessWidget {
   const ReaderTopBar({
     super.key,
@@ -122,19 +124,46 @@ class ReaderTopBar extends StatelessWidget {
     required this.onActions,
     this.onFind,
     this.counter,
+    this.edition,
+    this.onEdition,
+    this.onEditionOpened,
+    this.allowColumns = true,
   });
 
   final String title;
   final Widget? counter;
   final bool bookmarked;
   final VoidCallback? onBookmark, onActions, onFind;
+  final ReaderEdition? edition;
+  final ValueChanged<ReaderEdition>? onEdition;
+  final VoidCallback? onEditionOpened;
+  final bool allowColumns;
 
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
     final theme = Theme.of(context);
+    final selected = edition;
+    final choose = onEdition;
+    String label(ReaderEdition value) => switch (value) {
+      ReaderEdition.original => s.readingFlowOriginal,
+      ReaderEdition.translated => s.translated,
+      ReaderEdition.interleaved => s.optionsBilingualInterleaved,
+      ReaderEdition.sideBySide => s.optionsBilingualSideBySide,
+    };
+    final subtitle = counter ??
+        (selected != null && choose != null
+            ? Text(
+                label(selected),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: theme.appBarTheme.foregroundColor,
+                ),
+              )
+            : null);
     final height = (MediaQuery.textScalerOf(context).scale(16) *
-                (counter == null ? 1.5 : 3) +
+                (subtitle == null ? 1.5 : 3) +
             Space.sm)
         .clamp(kToolbarHeight, 104.0)
         .toDouble();
@@ -147,6 +176,13 @@ class ReaderTopBar extends StatelessWidget {
         color: theme.appBarTheme.foregroundColor,
       ),
     );
+    final caption = subtitle == null
+        ? heading
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [heading, subtitle],
+          );
     return SizedBox(
       height: height + MediaQuery.paddingOf(context).top,
       child: AppBar(
@@ -154,12 +190,37 @@ class ReaderTopBar extends StatelessWidget {
         scrolledUnderElevation: 0,
         leading: const BackButton(),
         titleSpacing: 0,
-        title: counter == null
-            ? heading
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [heading, counter!],
+        title: selected == null || choose == null
+            ? caption
+            : PopupMenuButton<ReaderEdition>(
+                tooltip: s.readingFlowChooseEdition,
+                initialValue: selected,
+                onOpened: onEditionOpened,
+                onSelected: (value) {
+                  if (value != selected) choose(value);
+                },
+                itemBuilder: (_) => [
+                  for (final value in ReaderEdition.values)
+                    if (allowColumns || value != ReaderEdition.sideBySide)
+                      CheckedPopupMenuItem(
+                        value: value,
+                        checked: value == selected,
+                        child: Text(label(value)),
+                      ),
+                ],
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: Space.target),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(child: caption),
+                      Icon(
+                        Icons.arrow_drop_down_rounded,
+                        semanticLabel: counter == null ? null : label(selected),
+                      ),
+                    ],
+                  ),
+                ),
               ),
         actions: [
           if (onFind != null)

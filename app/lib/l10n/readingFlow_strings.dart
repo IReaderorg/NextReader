@@ -1,6 +1,20 @@
 part of 'app_strings.dart';
 
 extension ReadingFlowStrings on AppStrings {
+  String get readingFlowChooseEdition =>
+      _text('readingFlow.chooseEdition', 'Choose text for this chapter');
+  String get readingFlowShareTranslation =>
+      _text('readingFlow.shareTranslation', 'Share translated text');
+  String get readingFlowLoadTranslation =>
+      _text('readingFlow.loadTranslation', 'Load saved translation');
+  String get readingFlowNoMatchingTranslation => _text(
+    'readingFlow.noMatchingTranslation',
+    'No saved translation matches this chapter. Showing the original.',
+  );
+  String get readingFlowOldTranslation => _text(
+    'readingFlow.oldTranslation',
+    'The saved translation no longer matches the next chapter. Review it in Saved translations.',
+  );
   String get readingFlowFitPage =>
       _text('readingFlow.fitPage', 'Fit whole page');
   String get readingFlowFitHeight =>

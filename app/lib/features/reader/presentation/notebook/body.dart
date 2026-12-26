@@ -8,6 +8,7 @@ class NotebookBody extends StatefulWidget {
     required this.index,
     required this.text,
     required this.original,
+    this.mixedEdition = false,
     this.target,
     this.findMatch,
     this.findInset = 0,
@@ -22,6 +23,7 @@ class NotebookBody extends StatefulWidget {
   final int index;
   final String text;
   final String original;
+  final bool mixedEdition;
   final NotebookTarget? target;
   /// Temporary UTF-16 match in the displayed edition, never an annotation.
   final TextRange? findMatch;
@@ -63,6 +65,8 @@ class _NotebookBodyState extends State<NotebookBody> {
   bool _failed = false;
   Stream<TextRange?>? _spoken;
 
+  bool get _original => !widget.mixedEdition && widget.text == widget.original;
+
   @override
   void initState() {
     super.initState();
@@ -74,8 +78,10 @@ class _NotebookBodyState extends State<NotebookBody> {
   @override
   void didUpdateWidget(NotebookBody oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.spoken != oldWidget.spoken) _bindSpeech();
+    final editionChanged = widget.mixedEdition != oldWidget.mixedEdition;
+    if (editionChanged || widget.spoken != oldWidget.spoken) _bindSpeech();
     if (widget.notebook != oldWidget.notebook ||
+        editionChanged ||
         widget.bookId != oldWidget.bookId ||
         widget.index != oldWidget.index ||
         widget.text != oldWidget.text ||
@@ -98,7 +104,9 @@ class _NotebookBodyState extends State<NotebookBody> {
   void _bindSpeech() {
     // The waiting frame already shows the chapter without narration. Keep
     // this stream stable across note updates and deliver stops after speech.
-    _spoken = widget.spoken?.skipWhile((range) => range == null).distinct();
+    _spoken = widget.mixedEdition
+        ? null
+        : widget.spoken?.skipWhile((range) => range == null).distinct();
   }
 
   void _reset() {
@@ -115,7 +123,7 @@ class _NotebookBodyState extends State<NotebookBody> {
     _target();
     _updateReturn();
     _updateMatch();
-    if (widget.text == widget.original) unawaited(_load());
+    if (_original) unawaited(_load());
   }
 
   void _updateMatch() {
@@ -204,7 +212,7 @@ class _NotebookBodyState extends State<NotebookBody> {
 
   void _updateReturn() {
     final previous = _returnRange;
-    final range = widget.readFromHere;
+    final range = widget.mixedEdition ? null : widget.readFromHere;
     _returnRange = range != null && validRange(widget.text, range.start, range.end)
         ? range
         : null;
@@ -219,7 +227,7 @@ class _NotebookBodyState extends State<NotebookBody> {
     if (_match == null) _followFocus = true;
     final target = widget.target;
     _focus = null;
-    if (target == null || target.isBookmark || widget.text != widget.original) {
+    if (target == null || target.isBookmark || !_original) {
       return;
     }
     _focus = target.resolve(
@@ -242,7 +250,7 @@ class _NotebookBodyState extends State<NotebookBody> {
     final event = _changes.value;
     if (event.bookId == widget.bookId &&
         event.index == widget.index &&
-        widget.text == widget.original) {
+        _original) {
       _generation++;
       unawaited(_load());
     }
@@ -294,7 +302,7 @@ class _NotebookBodyState extends State<NotebookBody> {
       if (current()) setState(() => _failed = true);
     } finally {
       _loading = false;
-      if (mounted && revision != _generation && widget.text == widget.original) {
+      if (mounted && revision != _generation && _original) {
         unawaited(_load());
       }
     }
@@ -304,7 +312,7 @@ class _NotebookBodyState extends State<NotebookBody> {
     if (_editing || !current() || ModalRoute.isCurrentOf(context) != true) {
       return;
     }
-    final original = widget.text == widget.original;
+    final original = _original;
     final listen = widget.onListen;
     final onQuote = widget.onQuote;
     if (!original && onQuote == null && listen == null) {
@@ -449,10 +457,10 @@ class _NotebookBodyState extends State<NotebookBody> {
       focus: focus,
       followFocus: follow,
       focusStyle: focus == null ? null : ChapterHighlights.focusStyle(colors),
-      onAnnotate: (range) {
+      onAnnotate: widget.mixedEdition ? null : (range) {
         if (current()) unawaited(_annotate(range, current));
       },
-      onTranslate: (passage) {
+      onTranslate: widget.mixedEdition ? null : (passage) {
         if (!current()) return;
         unawaited(
           showPassageTranslation(
@@ -478,6 +486,7 @@ class _NotebookBodyState extends State<NotebookBody> {
     }
 
     final body = CallbackShortcuts(
+      key: ValueKey(widget.mixedEdition),
       bindings: {
         const SingleActivator(LogicalKeyboardKey.contextMenu): showSelectionMenu,
         const SingleActivator(LogicalKeyboardKey.f10, shift: true): showSelectionMenu,

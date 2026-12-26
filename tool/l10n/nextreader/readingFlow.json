@@ -1,4 +1,34 @@
 {
+  "readingFlow.chooseEdition": {
+    "en": "Choose text for this chapter",
+    "es": "Elegir el texto de este capítulo",
+    "fa": "انتخاب متن این فصل",
+    "ar": "اختيار نص هذا الفصل"
+  },
+  "readingFlow.shareTranslation": {
+    "en": "Share translated text",
+    "es": "Compartir el texto traducido",
+    "fa": "اشتراک‌گذاری متن ترجمه‌شده",
+    "ar": "مشاركة النص المترجم"
+  },
+  "readingFlow.loadTranslation": {
+    "en": "Load saved translation",
+    "es": "Cargar traducción guardada",
+    "fa": "بارگذاری ترجمهٔ ذخیره‌شده",
+    "ar": "تحميل الترجمة المحفوظة"
+  },
+  "readingFlow.noMatchingTranslation": {
+    "en": "No saved translation matches this chapter. Showing the original.",
+    "es": "Ninguna traducción guardada coincide con este capítulo. Se muestra el original.",
+    "fa": "هیچ ترجمهٔ ذخیره‌شده‌ای با این فصل مطابقت ندارد. متن اصلی نمایش داده می‌شود.",
+    "ar": "لا توجد ترجمة محفوظة تطابق هذا الفصل. يُعرض النص الأصلي."
+  },
+  "readingFlow.oldTranslation": {
+    "en": "The saved translation no longer matches the next chapter. Review it in Saved translations.",
+    "es": "La traducción guardada ya no coincide con el capítulo siguiente. Revísala en Traducciones guardadas.",
+    "fa": "ترجمهٔ ذخیره‌شده دیگر با فصل بعد مطابقت ندارد. آن را در «ترجمه‌های ذخیره‌شده» بررسی کنید.",
+    "ar": "لم تعد الترجمة المحفوظة مطابقة للفصل التالي. راجعها في «الترجمات المحفوظة»."
+  },
   "readingFlow.fitPage": {
     "en": "Fit whole page",
     "es": "Ajustar página completa",

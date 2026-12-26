@@ -6,46 +6,56 @@ class _SideBySideBilingualBody extends StatelessWidget {
     required this.onAction,
     required this.settings,
     required this.onTranslate,
+    required this.onQuote,
   });
 
   final BilingualRows rows;
   final ValueChanged<ReadingAction> onAction;
   final ValueChanged<String> onTranslate;
+  final ValueChanged<String> onQuote;
   final ReadingPreferences settings;
 
   Widget _menu(BuildContext context, EditableTextState state, String text) {
     final selection = state.textEditingValue.selection;
-    if (!settings.readerOptions.paragraphTranslation ||
-        !selection.isValid ||
-        selection.isCollapsed ||
-        selection.end > text.length) {
+    if (!settings.readerOptions.selectable ||
+        state.textEditingValue.text != text ||
+        !validRange(text, selection.start, selection.end)) {
       return AdaptiveTextSelectionToolbar.editableText(editableTextState: state);
     }
     final selected = selection.textInside(text);
     final trimmed = selected.trim();
-    final paragraph = text.length <= 4096 ? text.trim() : null;
-    ContextMenuButtonItem translate(String label, String passage) =>
+    final translate = settings.readerOptions.paragraphTranslation;
+    final paragraph = translate && text.length <= 4096 ? text.trim() : null;
+    ContextMenuButtonItem action(String label, String passage, {bool quote = false}) =>
         ContextMenuButtonItem(
           label: label,
           onPressed: () {
             if (!state.mounted ||
+                ModalRoute.isCurrentOf(state.context) != true ||
                 !settings.readerOptions.selectable ||
-                !settings.readerOptions.paragraphTranslation ||
+                (!quote && !settings.readerOptions.paragraphTranslation) ||
                 state.textEditingValue.selection != selection ||
                 state.textEditingValue.text != text) {
               return;
             }
             state.hideToolbar();
-            onTranslate(passage);
+            if (quote) {
+              onQuote(passage);
+            } else {
+              onTranslate(passage);
+            }
           },
         );
     return AdaptiveTextSelectionToolbar.buttonItems(
       anchors: state.contextMenuAnchors,
       buttonItems: [
         ...state.contextMenuButtonItems,
-        if (trimmed.isNotEmpty) translate(context.l10n.translate, selected),
+        if (trimmed.isNotEmpty)
+          action(context.l10n.quoteCreate, selected, quote: true),
+        if (translate && trimmed.isNotEmpty)
+          action(context.l10n.translate, selected),
         if (paragraph != null && paragraph.isNotEmpty && trimmed != paragraph)
-          translate(context.l10n.readingFlowTranslateParagraph, paragraph),
+          action(context.l10n.readingFlowTranslateParagraph, paragraph),
       ],
     );
   }
@@ -65,12 +75,36 @@ class _SideBySideBilingualBody extends StatelessWidget {
     final selectable = settings.readerOptions.selectable;
     final size = MediaQuery.textScalerOf(context).scale(baseStyle.fontSize ?? 16);
     final labels = context.l10n;
-    Widget cell(String text, {required bool original, required bool stacked}) {
+    final captionStyle = Theme.of(context).textTheme.labelMedium?.copyWith(
+      color: baseStyle.color,
+      shadows: baseStyle.shadows,
+    );
+    Widget cell(
+      String text, {
+      required bool original,
+      required bool stacked,
+      required bool first,
+    }) {
       final direction = ChapterBody(text: text).directionOf(context);
       final mark = stacked && !original;
+      final label = original ? labels.readingFlowOriginal : labels.translated;
+      final prose = selectable
+          ? SelectableText(
+              text,
+              style: baseStyle,
+              textDirection: direction,
+              textAlign: align,
+              contextMenuBuilder: (context, state) => _menu(context, state, text),
+            )
+          : Text(
+              text,
+              style: baseStyle,
+              textDirection: direction,
+              textAlign: align,
+            );
       return Semantics(
         container: true,
-        label: original ? labels.readingFlowOriginal : labels.translated,
+        label: label,
         child: DecoratedBox(
           decoration: BoxDecoration(
             border: mark
@@ -81,21 +115,27 @@ class _SideBySideBilingualBody extends StatelessWidget {
           ),
           child: Padding(
             padding: EdgeInsetsDirectional.only(start: mark ? Space.md : 0),
-            child: selectable
-                ? SelectableText(
-                    text,
-                    style: baseStyle,
-                    textDirection: direction,
-                    textAlign: align,
-                    contextMenuBuilder: (context, state) =>
-                        _menu(context, state, text),
-                  )
-                : Text(
-                    text,
-                    style: baseStyle,
-                    textDirection: direction,
-                    textAlign: align,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Keep captions outside selectable text. Wide columns only
+                // need a heading once, stacked passages need their own label.
+                if (first || stacked)
+                  ExcludeSemantics(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: Space.xs),
+                      child: Text(
+                        label,
+                        style: captionStyle,
+                        textAlign: direction == TextDirection.rtl
+                            ? TextAlign.right
+                            : TextAlign.left,
+                      ),
+                    ),
                   ),
+                prose,
+              ],
+            ),
           ),
         ),
       );
@@ -135,6 +175,7 @@ class _SideBySideBilingualBody extends StatelessWidget {
                                 original ? pair.original : pair.translated,
                                 original: original,
                                 stacked: stacked,
+                                first: index == 0,
                               ),
                             ),
                       ],

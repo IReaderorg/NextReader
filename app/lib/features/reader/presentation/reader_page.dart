@@ -20,6 +20,7 @@ import '../../sources/domain/source.dart';
 import '../../sources/presentation/source_report_sheet.dart';
 import '../../sources/presentation/book_web_page.dart';
 import '../../sources/presentation/shared.dart' show SourceIssueLabel;
+import 'notebook/anchors.dart' show validRange;
 import 'notebook/notebook.dart';
 import 'position_review.dart';
 import 'preferences_sheet.dart';
@@ -261,7 +262,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       current: () => sameChapter() && displayed == raw,
     )..addListener(_matchChanged);
     setState(() {
-      if (switchEdition) showOriginal = true;
+      if (switchEdition) {
+        _speechFocus = null;
+        showOriginal = true;
+      }
       _find = search;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -439,25 +443,22 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (_find?.current() == false) _clearFind();
     _syncBreakSettings();
     _columnBody = null;
-    var refreshTranslation = false;
-    if (_preferTranslated != widget.settings.showTranslatedContent) {
-      _preferTranslated = widget.settings.showTranslatedContent;
-      if (_edition != null &&
-          (_showSaved != _preferTranslated || showOriginal)) {
-        _showSaved = _preferTranslated;
-        refreshTranslation = true;
-        showOriginal = false;
-      }
+    final previous = _editionPreferences;
+    _editionPreferences = _configuredEdition;
+    if (previous != _editionPreferences) _editionChoice = null;
+    final visibilityChanged = previous.$1 != _editionPreferences.$1;
+    if (visibilityChanged && _edition != null) {
+      _showSaved = _editionPreferences.$1;
+      showOriginal = false;
     }
-    if (_bilingualMode != widget.settings.bilingualMode ||
-        _bilingualLayout != _effectiveLayout) {
-      _bilingualMode = widget.settings.bilingualMode;
-      _bilingualLayout = _effectiveLayout;
-      refreshTranslation = true;
-    }
+    final refreshTranslation = previous != _editionPreferences ||
+        (_bilingualMode && _bilingualLayout != _effectiveLayout);
     // Applying a preset can change both visibility and layout together.
     // Keep only the active representation and pair it once.
-    if (refreshTranslation) _displayTranslation(_showSaved);
+    if (refreshTranslation && _edition != null &&
+        (visibilityChanged || (!showOriginal && _showSaved))) {
+      _displayTranslation(_showSaved);
+    }
     _syncDisplay();
     setState(() {});
     _preserveLayoutPosition();
@@ -504,6 +505,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     super.didChangeDependencies();
     activity = StatisticsScope.of(context);
     _security = SecurityScope.maybeOf(context);
+    final session = (_security, _security?.coverSession);
+    if (_columnSession != session) {
+      _columnSession = session;
+      _columnBody = null;
+    }
     _readerRoute = ModalRoute.of(context);
     final visible = _readerRoute?.isCurrent ?? true;
     if (_visible && !visible && !closing && _debounce?.isActive == true) {
@@ -539,36 +545,102 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   late final _imageRequests = ChapterImageRequests();
   String? _savedText;
   String? _translationPreview;
+  bool _translationUnavailable = false;
   bool _showSaved = true;
   String? get _edition => _translationPreview ?? _savedText;
   String? get translated => _showSaved ? _edition : null;
   String? _paired;
   BilingualRows? _columns;
   _SideBySideBilingualBody? _columnBody;
-  BilingualLayout get _effectiveLayout =>
-      _paged ? BilingualLayout.interleaved : widget.settings.bilingualLayout;
+  (SecurityController?, int?)? _columnSession;
+  // The title menu applies to this chapter only. A change to the user's
+  // language preferences takes precedence, a typography change does not.
+  ReaderEdition? _editionChoice;
+  (bool, bool, BilingualLayout) get _configuredEdition => (
+    widget.settings.showTranslatedContent,
+    widget.settings.bilingualMode,
+    widget.settings.bilingualLayout,
+  );
+  late (bool, bool, BilingualLayout) _editionPreferences;
+  bool get _bilingualMode => _editionChoice == null
+      ? widget.settings.bilingualMode
+      : _editionChoice != ReaderEdition.translated;
+  BilingualLayout get _effectiveLayout => _paged
+      ? BilingualLayout.interleaved
+      : switch (_editionChoice) {
+          ReaderEdition.sideBySide => BilingualLayout.sideBySide,
+          ReaderEdition.interleaved => BilingualLayout.interleaved,
+          _ => widget.settings.bilingualLayout,
+        };
+  ReaderEdition get _visibleEdition {
+    if (showOriginal || translated == null) return ReaderEdition.original;
+    if (_columns != null) return ReaderEdition.sideBySide;
+    if (_paired != null) return ReaderEdition.interleaved;
+    return ReaderEdition.translated;
+  }
+
   int _translationVersion = 0;
-  late bool _preferTranslated;
-  late bool _bilingualMode;
   late BilingualLayout _bilingualLayout;
 
-  void _setTranslation(String? text, {bool show = true, bool preview = false}) {
-    if (!preview) _savedText = text;
+  void _setTranslation(
+    String? text, {
+    bool show = true,
+    bool preview = false,
+    bool unavailable = false,
+  }) {
+    _editionChoice = null;
+    if (!preview) {
+      _translationUnavailable = unavailable;
+      _savedText = unavailable || text?.isEmpty == true ? null : text;
+    }
     _translationPreview = preview ? text : null;
     _displayTranslation(show);
   }
 
   void _displayTranslation(bool show, {TextRange? speechFocus}) {
     _clearFind();
+    _bilingualLayout = _effectiveLayout;
     _speechFocus = speechFocus;
     _translationVersion++;
     _showSaved = show;
     _paired = null;
     _columns = null;
     _columnBody = null;
+    _spoken = null;
     if (translated != null && _bilingualMode && speechFocus == null) {
       unawaited(_pairTranslation());
     }
+  }
+
+  bool Function() _editionGuard() {
+    final version = _translationVersion;
+    final revision = generation;
+    final target = index;
+    final bookId = widget.book.id;
+    final owner = widget.library;
+    final gate = _security;
+    final session = gate?.coverSession;
+    final private = widget.settings.incognito;
+    return () => mounted && !closing && revision == generation &&
+        version == _translationVersion && target == index &&
+        bookId == widget.book.id && identical(owner, widget.library) &&
+        identical(gate, _security) && gate?.sealed != true &&
+        gate?.coverSession == session && private == widget.settings.incognito;
+  }
+
+  void _chooseEdition(ReaderEdition choice) {
+    if (_edition == null || _viewingImages || _awaitingReveal ||
+        (_paged && choice == ReaderEdition.sideBySide)) return;
+    if (choice == _visibleEdition &&
+        !(choice == ReaderEdition.translated && _bilingualMode)) return;
+    _pauseReading();
+    setState(() {
+      _focus = null;
+      showOriginal = choice == ReaderEdition.original;
+      _editionChoice = showOriginal ? null : choice;
+      _displayTranslation(!showOriginal);
+    });
+    _preserveLayoutPosition();
   }
 
   /// Pair once per chapter or mode change. Keep the translation readable if
@@ -577,29 +649,36 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final source = chapter?.text;
     final target = translated;
     if (source == null || target == null) return;
-    final request = _translationVersion;
+    final current = _editionGuard();
     try {
       // Collapse successive preference callbacks before requesting a large
       // chapter projection, and discard work superseded by navigation.
       await Future<void>.value();
-      if (!mounted || closing || request != _translationVersion) return;
+      if (!current() || showOriginal) return;
       if (_bilingualLayout == BilingualLayout.sideBySide) {
         final bounds = await translationService.bilingualColumns(
           source,
           target,
         );
-        if (!mounted || closing || request != _translationVersion) return;
-        if (bounds.isEmpty) return;
+        if (!current() || showOriginal) return;
+        if (bounds.isEmpty) {
+          notify(context, context.l10n.translationPairFailed);
+          return;
+        }
         _spoken = null;
         _columns = BilingualRows(source, target, bounds);
       } else {
         final paired = await translationService.bilingual(source, target);
-        if (!mounted || closing || request != _translationVersion) return;
+        if (!current() || showOriginal) return;
+        if (paired.isEmpty) {
+          notify(context, context.l10n.translationPairFailed);
+          return;
+        }
         _paired = paired;
       }
       _settingsChanged();
     } catch (_) {
-      if (mounted && !closing && request == _translationVersion) {
+      if (current() && !showOriginal) {
         notify(context, context.l10n.translationPairFailed);
       }
     }
@@ -656,6 +735,47 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     });
   }
 
+  // Retry a local edition without reopening the route, fetching a chapter
+  // or changing progress if the saved text no longer belongs to this page.
+  bool _loadingEdition = false;
+
+  Future<void> _loadEdition() async {
+    if (_loadingEdition || _edition != null || _awaitingReveal) return;
+    final owns = _editionGuard();
+    bool current() => owns() && _readerRoute?.isCurrent == true &&
+        !_viewingImages && _find == null;
+    if (!current()) return;
+    _loadingEdition = true;
+    try {
+      final snapshot = await _localPassage(index, current);
+      if (!current()) return;
+      if (snapshot.reading.original != original) {
+        notify(context, context.l10n.translationStale);
+        return;
+      }
+      if (snapshot.translationUnavailable) {
+        notify(context, context.l10n.savedTranslationLoadFailed);
+        return;
+      }
+      final text = snapshot.translation;
+      if (text == null || text.isEmpty) {
+        notify(context, context.l10n.readingFlowNoMatchingTranslation);
+        return;
+      }
+      _pauseReading();
+      setState(() {
+        _focus = null;
+        showOriginal = false;
+        _setTranslation(text);
+      });
+      _preserveLayoutPosition();
+    } catch (_) {
+      if (current()) notify(context, context.l10n.savedTranslationLoadFailed);
+    } finally {
+      _loadingEdition = false;
+    }
+  }
+
   bool _checkingTranslation = false;
 
   Future<void> _translateNext() async {
@@ -663,15 +783,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (_checkingTranslation || closing || target >= marks.length) return;
     _checkingTranslation = true;
     _auto.stop();
-    final request = generation;
-    final session = _security?.coverSession;
+    final owns = _editionGuard();
     bool current() =>
-        mounted &&
-        !closing &&
-        request == generation &&
-        target == index + 1 &&
-        _security?.sealed != true &&
-        _security?.coverSession == session &&
+        owns() &&
         ModalRoute.of(context)?.isCurrent == true;
     try {
       final rows = await widget.library.contents(widget.book.id);
@@ -689,7 +803,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       );
       if (!mounted || !current()) return;
       if (saved != null) {
-        notify(context, context.l10n.readerAlreadyTranslated);
+        final matching = await savedTranslations.load(
+          widget.book.id,
+          target,
+          matching: true,
+        );
+        if (!mounted || !current()) return;
+        notify(context, matching == null
+            ? context.l10n.readingFlowOldTranslation
+            : context.l10n.readerAlreadyTranslated);
         return;
       }
       final queued = await showBatchChapterTranslation(
@@ -820,44 +942,44 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         await _openNotebookPassage(result, current);
       case 'original':
         setState(() {
+          _focus = null;
           _speechFocus = null;
           showOriginal = !showOriginal;
         });
+        _preserveLayoutPosition();
       case 'close_preview':
         setState(() {
           _setTranslation(
             _savedText,
             show: widget.settings.showTranslatedContent,
+            unavailable: _translationUnavailable,
           );
           showOriginal = false;
         });
-      case 'show_translation':
-        setState(() {
-          _displayTranslation(true);
-          showOriginal = false;
-        });
+        _preserveLayoutPosition();
+      case 'load_translation':
+        await _loadEdition();
       case 'community_translation':
-        final request = generation;
+        final current = _editionGuard();
         final result = await showCommunityTranslation(
           context,
           bookId: widget.book.id,
           chapterIndex: index,
         );
-        if (mounted &&
-            !closing &&
-            request == generation &&
+        if (current() && _readerRoute?.isCurrent == true &&
             result != null &&
-            original == raw &&
-            _security?.sealed != true) {
+            result.isNotEmpty && original == raw) {
           setState(() {
+            _focus = null;
             _setTranslation(result);
             showOriginal = false;
           });
+          _preserveLayoutPosition();
         }
       case 'translate_next':
         await _translateNext();
       case 'translate':
-        final request = generation;
+        final current = _editionGuard();
         var preview = false;
         final result = await showChapterTranslation(
           context,
@@ -867,32 +989,31 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           title: raw.title,
           text: raw.text,
         );
-        if (mounted &&
-            !closing &&
-            _security?.sealed != true &&
-            request == generation &&
-            result != null &&
+        if (current() && _readerRoute?.isCurrent == true &&
+            result != null && result.isNotEmpty &&
             original == raw) {
           setState(() {
+            _focus = null;
             _setTranslation(result, preview: preview);
             showOriginal = false;
           });
+          _preserveLayoutPosition();
         }
       case 'clear_translation':
-        final request = generation;
+        final current = _editionGuard();
         try {
           await savedTranslations.delete(widget.book.id, chapterIndex: index);
         } catch (_) {
-          if (mounted && request == generation && original == raw) {
+          if (current() && original == raw) {
             notify(context, context.l10n.savedTranslationRemoveFailed);
           }
           return;
         }
-        if (mounted && request == generation && original == raw) {
+        if (current() && original == raw) {
           setState(() {
             _setTranslation(null);
-            showOriginal = false;
           });
+          _preserveLayoutPosition();
         }
       case 'art':
         _auto.stop();
@@ -947,10 +1068,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       case 'share':
         final shareTitle = (chapter ?? raw).title;
         final shareText =
-            (translated != null && !showOriginal
-                    ? translated!
-                    : (chapter ?? raw).text)
-                .trim();
+            (showOriginal ? raw.text : translated ?? (chapter ?? raw).text).trim();
         final excerpt = shareText.length > 600
             ? '${shareText.substring(0, 600).trimRight()}…'
             : shareText;
@@ -1310,7 +1428,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       chapter = section.prepared;
       _images = section.images;
       _translationPreview = null;
-      _savedText = snapshot.translation;
+      _translationUnavailable = snapshot.translationUnavailable;
+      _savedText = _translationUnavailable ? null : snapshot.translation;
+      _editionChoice = translatedAudio ? ReaderEdition.translated : null;
       showOriginal = useRaw;
       // One exact passage has one coordinate space. Do not pair it or
       // change the reader's saved language or bilingual preferences.
@@ -1354,8 +1474,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _preferTranslated = widget.settings.showTranslatedContent;
-    _bilingualMode = widget.settings.bilingualMode;
+    _editionPreferences = _configuredEdition;
     _bilingualLayout = _effectiveLayout;
     readingRulesChanged.addListener(_rulesChanged);
     widget.settings.addListener(_settingsChanged);
@@ -1466,6 +1585,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       unawaited(_save());
     }
     final nextChapter = target == index + 1;
+    final continuingTranslation = nextChapter && focus == null &&
+        !showOriginal && translated != null && _translationPreview == null;
     final canReuse =
         nextChapter &&
         focus == null &&
@@ -1503,6 +1624,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     });
     _syncActivity();
     bool current() => mounted && revision == generation;
+    final gate = _security;
+    final session = gate?.coverSession;
+    final private = widget.settings.incognito;
     try {
       // Repeated key presses and fast chapter taps may supersede a read
       // before its result arrives. Dispatch just the latest replacement.
@@ -1593,8 +1717,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       // whether this route still owns the reader, without starting a new read.
       if (_leaving case final pending?) await pending.future;
       if (!mounted || revision != generation) return;
-      if (translationUnavailable) {
-        notify(context, context.l10n.savedTranslationLoadFailed);
+      // The initial open can start before SecurityScope is attached. Once a
+      // session exists, never carry its edition through lock or privacy changes.
+      if (_security?.sealed == true || private != widget.settings.incognito ||
+          (gate != null && (!identical(gate, _security) ||
+              session != gate.coverSession))) {
+        cached = null;
+        translationUnavailable = true;
       }
       if (_lastRequested == null) _opened ??= opened;
       if (focus != null && !focus.isBookmark) {
@@ -1620,6 +1749,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         );
         return;
       }
+      final expectedTranslation = continuingTranslation &&
+          widget.settings.autoTranslateNext && section.original.text.isNotEmpty;
+      final missing = expectedTranslation && (cached == null || cached.isEmpty);
+      if (_security?.sealed != true && _readerRoute?.isCurrent == true) {
+        if (translationUnavailable) {
+          notify(context, context.l10n.savedTranslationLoadFailed);
+        } else if (missing) {
+          notify(context, context.l10n.readingFlowNoMatchingTranslation);
+        }
+      }
       setState(() {
         _pages.value = null;
         _position.value = fraction;
@@ -1627,7 +1766,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         _images = section.images;
         chapter = section.prepared;
         _setTranslation(
-          translationUnavailable ? null : cached,
+          cached,
+          unavailable: translationUnavailable || missing,
           show: nextChapter
               ? widget.settings.autoTranslateNext
               : widget.settings.showTranslatedContent,
@@ -2232,51 +2372,63 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             return;
           }
           setState(() {
-            if (_showSaved != enabled) _displayTranslation(enabled);
+            _focus = null;
             showOriginal = false;
+            _editionChoice = null;
+            _displayTranslation(enabled);
           });
+          _preserveLayoutPosition();
         },
       ),
     );
   }
 
-  Widget _topBar(Chapter? part) => ReaderTopBar(
-    title: widget.book.title,
-    onFind: _canFind ? _startFind : null,
-    counter: _viewingImages && part != null
-        ? Text(
-            part.title.isEmpty
-                ? context.l10n.chapterPosition(index + 1, marks.length)
-                : part.title,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: Theme.of(context).appBarTheme.foregroundColor,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          )
-        : _paged && part != null && widget.settings.showPageNumber
-        ? ReaderCounter(index: index, count: marks.length, pages: _pages)
-        : null,
-    bookmarked: marks[index],
-    onBookmark: marking ? null : _mark,
-    onActions: part == null ? null : () => _showActions(part),
-  );
+  Widget _topBar(Chapter? part) {
+    final canChoose = part != null && !_viewingImages && _edition != null &&
+        !_awaitingReveal && _find == null;
+    final current = _editionGuard();
+    return ReaderTopBar(
+      key: ValueKey((generation, index, _translationVersion,
+          _security?.coverSession, widget.settings.incognito, _paged)),
+      title: widget.book.title,
+      edition: canChoose ? _visibleEdition : null,
+      allowColumns: !_paged,
+      onEditionOpened: _pauseReading,
+      onEdition: (choice) {
+        if (canChoose && current() && _readerRoute?.isCurrent == true) {
+          _chooseEdition(choice);
+        }
+      },
+      onFind: _canFind ? _startFind : null,
+      counter: _viewingImages && part != null
+          ? Text(
+              part.title.isEmpty
+                  ? context.l10n.chapterPosition(index + 1, marks.length)
+                  : part.title,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: Theme.of(context).appBarTheme.foregroundColor,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            )
+          : _paged && part != null && widget.settings.showPageNumber
+          ? ReaderCounter(index: index, count: marks.length, pages: _pages)
+          : null,
+      bookmarked: marks[index],
+      onBookmark: marking ? null : _mark,
+      onActions: part == null ? null : () => _showActions(part),
+    );
+  }
 
   Future<void> _showActions(Chapter part) async {
     if (closing || _security?.sealed == true || original == null) return;
     _pauseReading();
-    final revision = generation;
-    final session = _security?.coverSession;
+    final current = _editionGuard();
     final selected = await sheet<String>(
       context,
       Builder(builder: (context) => _readerActions(context, part)),
     );
-    if (!mounted ||
-        selected == null ||
-        closing ||
-        revision != generation ||
-        session != _security?.coverSession ||
-        _security?.sealed == true ||
+    if (!current() || selected == null ||
         ModalRoute.isCurrentOf(context) != true) {
       return;
     }
@@ -2293,18 +2445,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final canTranslate = original?.text.isNotEmpty == true;
     final translations = [
       if (canTranslate) ('translate', Icons.translate_rounded, s.translate),
-      if (translated != null || original?.text != chapter?.text)
+      if (translated == null && original?.text != chapter?.text)
         (
           'original',
           Icons.swap_horiz_rounded,
-          !showOriginal
-              ? s.showOriginal
-              : translated == null
-              ? s.translationApplyReplacements
-              : s.showTranslation,
+          showOriginal ? s.translationApplyReplacements : s.showOriginal,
         ),
-      if (_edition != null && !_showSaved)
-        ('show_translation', Icons.language_rounded, s.showTranslation),
+      if (canTranslate && _edition == null && (_translationUnavailable || _infinite))
+        ('load_translation', Icons.refresh_rounded, s.readingFlowLoadTranslation),
       if (index + 1 < marks.length)
         ('translate_next', Icons.skip_next_rounded, s.readerTranslateNext),
       if (!widget.settings.incognito && canTranslate)
@@ -2329,7 +2477,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         if (!_imagePreview && translations.isNotEmpty)
           (s.translation, translations),
         if (hasText)
-          (s.share, [
+          (_visibleEdition == ReaderEdition.sideBySide ||
+              _visibleEdition == ReaderEdition.interleaved
+              ? s.readingFlowShareTranslation : s.share, [
             ('quote', Icons.format_quote_rounded, s.readerSaveQuote),
             ('copy_quote', Icons.copy_rounded, s.quoteCopy),
             ('share', Icons.ios_share_rounded, s.readerShareChapter),
@@ -2464,9 +2614,36 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     );
   }
 
+  _SideBySideBilingualBody _buildColumns(BilingualRows rows, String title) {
+    final owns = _editionGuard();
+    final preferences = _selectionSettings;
+    bool current() => owns() && preferences == _selectionSettings &&
+        identical(rows, _columns) && !_viewingImages &&
+        _visibleEdition == ReaderEdition.sideBySide;
+    return _SideBySideBilingualBody(
+      rows: rows,
+      settings: widget.settings,
+      onAction: _move,
+      onQuote: (text) {
+        if (current()) unawaited(_quote(text, title));
+      },
+      onTranslate: (passage) {
+        if (!current()) return;
+        _pauseReading();
+        unawaited(showPassageTranslation(
+          context,
+          bookId: widget.book.id,
+          passage: passage,
+          current: current,
+        ));
+      },
+    );
+  }
+
   Widget _content(Chapter part, bool last) {
     final settings = widget.settings;
     final revision = generation;
+    final currentEdition = _editionGuard();
     final ReaderSection anchor = (
       index: index,
       original: original!,
@@ -2497,29 +2674,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       images.items.any((item) => item.preparedOffset == null)))
           ? null
           : _pictures(images, data.index, prepared: prepared);
+      final mixed = active && _visibleEdition == ReaderEdition.interleaved;
       final columnBody = !active || columns == null
           ? null
-          : (_columnBody ??= _SideBySideBilingualBody(
-              rows: columns,
-              settings: settings,
-              onAction: _move,
-              onTranslate: (passage) {
-                _auto.stop();
-                unawaited(
-                  showPassageTranslation(
-                    context,
-                    bookId: widget.book.id,
-                    passage: passage,
-                    current: () =>
-                        mounted &&
-                        revision == generation &&
-                        data.index == index &&
-                        !closing &&
-                        _security?.sealed != true,
-                  ),
-                );
-              },
-            ));
+          : (_columnBody ??= _buildColumns(columns, shown.title));
       final Widget body = columnBody != null
           ? const SizedBox.shrink()
           : NotebookBody(
@@ -2528,17 +2686,19 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               index: data.index,
               text: shown.text,
               original: data.original.text,
-              target: active ? _focus : null,
+              mixedEdition: mixed,
+              target: active && shown == data.original ? _focus : null,
               findMatch: active ? _match : null,
               findInset: active ? MediaQuery.viewInsetsOf(this.context).bottom : 0,
               readFromHere: active ? _speechFocus : null,
-              onListen: active ? _listenSelection(shown) : null,
-              onQuote: (text) {
+              onListen: active && !mixed ? _listenSelection(shown) : null,
+              onQuote: mixed ? null : (text) {
                 if (!mounted || revision != generation || closing ||
+                    (active && !currentEdition()) ||
                     (data.index == index && shown != displayed)) return;
                 unawaited(_quote(text, shown.title));
               },
-              spoken: active && shown.text.isNotEmpty
+              spoken: active && !mixed && shown.text.isNotEmpty
                   ? _paragraphs(shown)
                   : null,
               compose: !_paged
