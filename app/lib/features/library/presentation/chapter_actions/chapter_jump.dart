@@ -1,9 +1,27 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/controls.dart' show confirmReaderAction;
 import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/shared/domain/numbers.dart' show positiveInteger;
 
 import '../../domain/library.dart';
+
+Future<bool> confirmChapterReveal(
+  BuildContext context, {
+  required bool unread,
+  required bool clearSearch,
+  required bool clearFilters,
+}) {
+  final s = context.l10n;
+  return confirmReaderAction(
+    context,
+    unread ? s.bookJumpFirstUnread : s.findCurrentChapter,
+    unread ? s.bookFlowUnreadHidden : s.bookCurrentChapterHidden,
+    action: clearFilters
+        ? clearSearch ? s.bookFlowClearChapterScope : s.clearFilters
+        : s.clearSearch,
+  );
+}
 
 /// Input uses original ordinals. Return positions in the caller's frozen view
 /// so reverse order, custom sorts and gaps all follow the displayed rows.

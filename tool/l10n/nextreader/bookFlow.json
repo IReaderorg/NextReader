@@ -1097,6 +1097,24 @@
     "fa": "این دانلود ممکن است حجم زیادی از اینترنت و فضای ذخیره‌سازی را مصرف کند.",
     "ar": "قد يستهلك هذا التنزيل الكثير من البيانات ومساحة التخزين."
   },
+  "bookFlow.unreadHidden": {
+    "en": "No unread chapter is visible in the current search or filters.",
+    "es": "No se muestra ningún capítulo sin leer con la búsqueda o los filtros actuales.",
+    "fa": "با جست‌وجو یا فیلترهای فعلی، هیچ فصل خوانده‌نشده‌ای نمایش داده نمی‌شود.",
+    "ar": "لا يظهر أي فصل غير مقروء مع البحث أو عوامل التصفية الحالية."
+  },
+  "bookFlow.clearChapterScope": {
+    "en": "Clear search and filters",
+    "es": "Borrar la búsqueda y los filtros",
+    "fa": "پاک کردن جست‌وجو و فیلترها",
+    "ar": "مسح البحث وعوامل التصفية"
+  },
+  "bookFlow.firstVisibleUnread": {
+    "en": "Jump to the first unread chapter in the displayed order",
+    "es": "Ir al primer capítulo sin leer según el orden de la lista",
+    "fa": "رفتن به نخستین فصل خوانده‌نشده به ترتیب نمایش",
+    "ar": "الانتقال إلى أول فصل غير مقروء حسب ترتيب العرض"
+  },
   "bookFlow.chapterDates": {
     "en": "Chapter dates",
     "es": "Fechas del capítulo",

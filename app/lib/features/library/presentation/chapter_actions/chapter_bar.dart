@@ -448,6 +448,7 @@ class ChapterRow extends StatelessWidget {
     required this.selected,
     required this.selecting,
     required this.numbersOnly,
+    this.revealed = false,
     this.highlight,
     this.matchNumber = false,
     this.showUpload = false,
@@ -461,6 +462,7 @@ class ChapterRow extends StatelessWidget {
   final int index;
   final ChapterInfo info;
   final bool current, mapped, selected, selecting, numbersOnly;
+  final bool revealed;
   final VoidCallback? open, select, transfer, extend;
   final RegExp? highlight;
   final bool matchNumber, showUpload, showFetched, linkedBook;
@@ -597,7 +599,12 @@ class ChapterRow extends StatelessWidget {
         ),
         horizontalTitleGap: Space.md,
         minLeadingWidth: 34,
-        shape: const RoundedRectangleBorder(borderRadius: Space.control),
+        shape: revealed && !activeCurrent
+            ? RoundedRectangleBorder(
+                borderRadius: Space.control,
+                side: BorderSide(color: colors.primary),
+              )
+            : const RoundedRectangleBorder(borderRadius: Space.control),
         selected: selecting ? selected : current,
         selectedTileColor: selecting ? colors.secondaryContainer : colors.primaryContainer,
         selectedColor: accent,
@@ -672,7 +679,7 @@ class ChapterRow extends StatelessWidget {
           if (extend != null)
             const SingleActivator(LogicalKeyboardKey.enter, shift: true): extend!,
         },
-        child: tile(row),
+        child: revealed ? Semantics(liveRegion: true, child: tile(row)) : tile(row),
       ),
     );
   }

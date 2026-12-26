@@ -274,7 +274,13 @@ class ChapterTools extends StatelessWidget {
                 if (onLocate != null)
                   tool(strings.findCurrentChapter, Icons.my_location_rounded, onLocate),
                 if (onFirstUnread != null)
-                  tool(strings.bookJumpFirstUnread, Icons.mark_chat_unread_outlined, onFirstUnread),
+                  tool(
+                    customOrder || search != null || view.filters.isNotEmpty
+                        ? strings.bookFlowFirstVisibleUnread
+                        : strings.bookJumpFirstUnread,
+                    Icons.mark_chat_unread_outlined,
+                    onFirstUnread,
+                  ),
                 if (onJump != null)
                   tool(
                     strings.bookFlowJump,

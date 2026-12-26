@@ -1408,6 +1408,7 @@ class _BookPageState extends State<BookPage> {
     if (result == null || !mounted || !sameSession() ||
         widget.settings.incognito != private) return;
     if (busy || request != _refreshRequest || !identical(source, data) ||
+        intent != _searchIntent || _filtering.value || query.term != _search.text.trim() ||
         !identical(query, _query.value) || extending != _selection.active ||
         revision != _selectionRevision.value || extending && last != _selection.indices.last) {
       notify(context, context.l10n.bookFlowListChanged);
@@ -1419,7 +1420,8 @@ class _BookPageState extends State<BookPage> {
     _jumpToChapter(visible[result.to], slot: result.to);
   }
 
-  void _jumpToChapter(int target, {int slot = -1}) {
+  void _jumpToChapter(int target, {required int slot}) {
+    _searchIntent++;
     FocusScope.of(context).unfocus();
     if (_scroll.hasClients) _scroll.jumpTo(0);
     setState(() {
@@ -1429,14 +1431,58 @@ class _BookPageState extends State<BookPage> {
     });
   }
 
-  void _locate(List<int> visible) {
-    FocusScope.of(context).unfocus();
-    final slot = visible.indexOf(book.chapter);
-    if (slot < 0) {
-      notify(context, context.l10n.bookCurrentChapterHidden);
+  Future<void> _locate(
+    _BookData current,
+    List<int> visible,
+    int target, {
+    bool unread = false,
+  }) async {
+    final slot = target < 0 ? -1 : visible.indexOf(target);
+    if (slot >= 0) {
+      _jumpToChapter(target, slot: slot);
       return;
     }
-    _jumpToChapter(book.chapter, slot: slot);
+    final query = _query.value;
+    final clearFilters = unread
+        ? current.firstUnread < 0
+        : !current.prepared.contains(target);
+    final clearSearch = query.term.isNotEmpty && (unread ||
+        searchChapters(current.rows, [target], query.term).isEmpty);
+    if (!clearFilters && !clearSearch) return;
+
+    final session = _transferGuard();
+    final source = data;
+    final request = _refreshRequest;
+    final privacy = _flagPrivacy;
+    final intent = ++_searchIntent;
+    bool active() => mounted && session() && !busy && !_selection.active &&
+        request == _refreshRequest && privacy == _flagPrivacy &&
+        intent == _searchIntent && !_filtering.value &&
+        identical(query, _query.value) && query.term == _search.text.trim() &&
+        (unread || book.chapter == target);
+    FocusScope.of(context).unfocus();
+    if (!await confirmChapterReveal(context, unread: unread,
+        clearSearch: clearSearch, clearFilters: clearFilters) ||
+        !active() || !identical(source, data)) return;
+
+    var shown = current;
+    if (clearFilters) {
+      // Reuse the guarded view change, preserving the book's sort and labels.
+      final next = _view.copyWith(filters: const {});
+      await _setView(next);
+      if (!active() || !identical(_view, next)) return;
+      final refreshed = data;
+      shown = await refreshed;
+      if (!active() || !identical(data, refreshed) ||
+          !identical(current.rows, shown.rows)) return;
+    }
+    if (clearSearch) {
+      _search.clear();
+      _publishSearch(ChapterSearch(''));
+    }
+    final index = unread ? shown.firstUnread : target;
+    final position = _query.value.results(shown.rows, shown.prepared).indexOf(index);
+    if (position >= 0) _jumpToChapter(index, slot: position);
   }
 
   void _revealChapterTools({bool search = false}) {
@@ -2761,7 +2807,7 @@ class _BookPageState extends State<BookPage> {
     final disabled = busy || _filtering.value;
     bool actionable() => mounted && !busy && !_filtering.value &&
         identical(query, _query.value) && identical(source, data) &&
-        selecting == _selection.active;
+        selecting == _selection.active && query.term == _search.text.trim();
     final anchor = _anchorIn(visible);
     return ChapterList(
       key: ValueKey(_listGeneration),
@@ -2790,6 +2836,7 @@ class _BookPageState extends State<BookPage> {
             selecting: selecting,
             selected: _selection.indices.contains(index),
             numbersOnly: _view.numbersOnly,
+            revealed: !selecting && i == anchor && _restoredFraction == null,
             highlight: query.pattern,
             matchNumber: query.number == index + 1,
             showUpload: _view.order == ChapterOrder.uploaded,
@@ -3044,8 +3091,9 @@ class _BookPageState extends State<BookPage> {
     final firstUnread = pending ? -1 : query.term.isEmpty
         ? current.firstUnread
         : query.firstUnread(parts, current.prepared);
-    bool actionable() => mounted && !busy && !_selection.active &&
-        !_filtering.value && identical(source, data) && identical(query, _query.value);
+    bool actionable() => mounted && !busy && !_selection.active && _canTransfer &&
+        !_filtering.value && identical(source, data) && identical(query, _query.value) &&
+        query.term == _search.text.trim();
     return Column(
       key: _toolsKey,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3070,8 +3118,12 @@ class _BookPageState extends State<BookPage> {
             }
             final intent = ++_searchIntent;
             final sameSession = _transferGuard();
+            final privacy = _flagPrivacy;
+            final visit = _flagVisit;
             if (!await _finishSearch(current) || !mounted || !sameSession() ||
                 intent != _searchIntent || busy || _selection.active || !_searching ||
+                privacy != _flagPrivacy || visit != _flagVisit ||
+                _filtering.value || value != _search.text ||
                 !identical(source, data) || _query.value.term != value.trim()) return;
             final matches = _query.value.results(parts, current.prepared);
             if (matches.isEmpty) return;
@@ -3103,13 +3155,15 @@ class _BookPageState extends State<BookPage> {
           onLocate:
               !pending && book.started && book.chapter >= 0 && book.chapter < parts.length
               ? () {
-                  if (actionable()) _locate(visible);
+                  if (actionable()) unawaited(_locate(current, visible, book.chapter));
                 }
               : null,
-          onFirstUnread: firstUnread < 0
+          onFirstUnread: pending || current.readCount >= parts.length
               ? null
               : () {
-                  if (actionable()) _jumpToChapter(firstUnread);
+                  if (actionable()) {
+                    unawaited(_locate(current, visible, firstUnread, unread: true));
+                  }
                 },
         ),
         if (pending)

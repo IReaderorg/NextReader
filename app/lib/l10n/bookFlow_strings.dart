@@ -959,6 +959,19 @@ extension BookFlowStrings on AppStrings {
     'This download may use considerable data and storage.',
   );
 
+  String get bookFlowUnreadHidden => _text(
+    'bookFlow.unreadHidden',
+    'No unread chapter is visible in the current search or filters.',
+  );
+
+  String get bookFlowClearChapterScope =>
+      _text('bookFlow.clearChapterScope', 'Clear search and filters');
+
+  String get bookFlowFirstVisibleUnread => _text(
+    'bookFlow.firstVisibleUnread',
+    'Jump to the first unread chapter in the displayed order',
+  );
+
   String get bookFlowChapterDates =>
       _text('bookFlow.chapterDates', 'Chapter dates');
 
