@@ -4,7 +4,12 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/rendering.dart'
-    show MatrixUtils, RenderAbstractViewport, RenderOffstage;
+    show
+        MatrixUtils,
+        RenderAbstractViewport,
+        RenderOffstage,
+        RenderSliver,
+        RenderSliverMultiBoxAdaptor;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart';
@@ -430,19 +435,21 @@ class BookCover extends StatelessWidget {
   final double? width;
   final Widget? missingLabel;
 
+  _CoverKey _identity(_LocalCovers? covers) => (
+    library: library,
+    id: book.id,
+    fetchedAt: book.fetchedAt,
+    updated: book.lastUpdated,
+    generation: covers?.generation,
+  );
+
   @override
   Widget build(BuildContext context) {
     if (width == null && !book.hasCover) {
       return MissingBookCover(seed: book.id, label: missingLabel);
     }
     final covers = context.dependOnInheritedWidgetOfExactType<_LocalCovers>();
-    final _CoverKey identity = (
-      library: library,
-      id: book.id,
-      fetchedAt: book.fetchedAt,
-      updated: book.lastUpdated,
-      generation: covers?.generation,
-    );
+    final identity = _identity(covers);
     return BookArtwork(
       identity: (identity, book.hasCover),
       seed: book.id,
@@ -528,6 +535,21 @@ class _CoverImageState extends State<_CoverImage> {
     _scrolling?.addListener(_settled);
   }
 
+  bool _deferFixedCover() {
+    // Restrict fixed artwork to lazy rows. A pinned header can share the
+    // same scroll position, and remote artwork owns its own loading policy.
+    final sliver = context.findAncestorRenderObjectOfType<RenderSliver>();
+    if (sliver is! RenderSliverMultiBoxAdaptor) return false;
+    final tile = context.findAncestorWidgetOfExactType<BookCover>();
+    if (tile == null) return false;
+    final covers = context.getInheritedWidgetOfExactType<_LocalCovers>();
+    if (covers == null) return true;
+    final key = tile._identity(covers);
+    // A previous row may already have the bytes or be sharing a read.
+    return !covers.window._recent.containsKey(key) &&
+        !covers.window._pending.containsKey(key);
+  }
+
   // A fast fling may visit hundreds of covers. Each surviving tile listens
   // for idle once, without requesting additional frames while it is moving.
   void _settled() {
@@ -553,8 +575,9 @@ class _CoverImageState extends State<_CoverImage> {
         _listen(null);
         return widget.fallback;
       }
-      if (w == null && Scrollable.recommendDeferredLoadingForContext(context) &&
-          !MediaQuery.accessibleNavigationOf(context)) {
+      if (Scrollable.recommendDeferredLoadingForContext(context) &&
+          !MediaQuery.accessibleNavigationOf(context) &&
+          (w == null || _deferFixedCover())) {
         final scrolling = Scrollable.maybeOf(context)?.position.isScrollingNotifier;
         if (scrolling?.value == true) {
           _listen(scrolling);
