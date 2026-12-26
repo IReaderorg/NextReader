@@ -257,7 +257,7 @@ pub(super) fn write_position(
     )
 }
 
-pub const SCHEMA_VERSION: u32 = 50;
+pub const SCHEMA_VERSION: u32 = 51;
 
 fn upgrade_publication(conn: &Connection) -> Result<(), String> {
     // Older recovery fixtures can retain columns from a later schema.
@@ -810,6 +810,21 @@ impl SqliteLibrary {
                         .map_err(db_error)?;
                 }
                 txn.pragma_update(None, "user_version", 50).map_err(db_error)?;
+            }
+            if current < 51 {
+                // A local feed dismissal should never rewrite a chapter body or its
+                // fetch time. A later addition at the same ordinal remains visible.
+                txn.execute_batch(
+                    "CREATE TABLE IF NOT EXISTS dismissed_updates (
+                        book_id INTEGER NOT NULL,
+                        ordinal INTEGER NOT NULL,
+                        added_at REAL NOT NULL,
+                        PRIMARY KEY(book_id, ordinal),
+                        FOREIGN KEY(book_id, ordinal)
+                            REFERENCES chapters(book_id, ordinal) ON DELETE CASCADE
+                    ) WITHOUT ROWID;",
+                ).map_err(db_error)?;
+                txn.pragma_update(None, "user_version", 51).map_err(db_error)?;
             }
             txn.commit().map_err(db_error)?;
         }

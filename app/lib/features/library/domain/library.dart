@@ -481,7 +481,13 @@ abstract interface class HistorySelectionRepository {
   });
 }
 
-enum UpdateSelectionIssue { stale }
+enum UpdateSelectionIssue { stale, upgrade }
+
+/// Local feed visibility only. A host without this capability must not
+/// substitute a global clear or change the chapter's fetched timestamp.
+abstract interface class UpdateDismissalRepository {
+  Future<void> dismissReviewedUpdates(List<ReviewedUpdate> entries);
+}
 
 typedef ReviewedUpdate = ({
   int bookId,

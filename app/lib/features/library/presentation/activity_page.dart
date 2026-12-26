@@ -171,6 +171,7 @@ class ActivityPage extends StatefulWidget {
 
 class ActivityPageState extends State<ActivityPage> {
   static const pageSize = 60;
+  static const _updateSelectionLimit = 5000;
   final _anchors = _ActivityAnchors();
   int _start = 0;
   bool _incognito = false;
@@ -458,6 +459,8 @@ class ActivityPageState extends State<ActivityPage> {
   // The shell owns progress and cancellation. Only suppress repeat refresh
   // gestures here so navigation stays available during the source check.
   bool _refreshing = false;
+  VoidCallback? _cancelUpdatePrompt;
+  _ActivityPosition? _dismissalPosition;
   ModalRoute<dynamic>? _problemSheet;
   bool _reviewingProblems = false;
   _ProblemDraft? _problemDraft;
@@ -530,6 +533,10 @@ class ActivityPageState extends State<ActivityPage> {
     _security = security;
     _session = security?.coverSession;
     _canRemember = prefs?.incognito != true && security?.sealed != true;
+    if (_cancelUpdatePrompt != null &&
+        (sessionChanged || _sealed || !TickerMode.valuesOf(context).enabled)) {
+      _cancelUpdatePrompt?.call();
+    }
     if (!_canRemember || sessionChanged) {
       _problemDraft = null;
       _dismissProblemSheet();
@@ -643,7 +650,7 @@ class ActivityPageState extends State<ActivityPage> {
       final scroll = _scroll;
       if (sameList && scroll != null && scroll.hasClients &&
           (scroll.offset > 0 || _start > 0 || _selecting)) {
-        unawaited(_restorePosition(_position(scroll.offset)));
+        unawaited(_restorePosition(_dismissalPosition ?? _position(scroll.offset)));
       } else {
         final refreshingUpdates = _refreshing && !widget.history &&
             !replaced && !_selecting && !_searching && _canRemember;
@@ -657,6 +664,7 @@ class ActivityPageState extends State<ActivityPage> {
 
   @override
   void dispose() {
+    _cancelUpdatePrompt?.call();
     _dismissProblemSheet();
     _searchDebounce?.cancel();
     _searchController.dispose();
@@ -694,6 +702,7 @@ class ActivityPageState extends State<ActivityPage> {
   }
 
   void _changeSelection(VoidCallback edit) {
+    _cancelUpdatePrompt?.call();
     final before = _selecting;
     _selectionEpoch++;
     setState(edit);
@@ -1011,7 +1020,7 @@ class ActivityPageState extends State<ActivityPage> {
       for (final key in targets)
         if (_updates[key] case final item?) item,
     ];
-    if (targets.length > 5000) {
+    if (targets.length > _updateSelectionLimit) {
       notify(context, context.l10n.workflowUpdateSelectionLimit);
       return;
     }
@@ -1069,13 +1078,153 @@ class ActivityPageState extends State<ActivityPage> {
     }
   }
 
-  Future<void> _publishChange() async {
+  Future<bool> _confirmUpdateDismissal(int count) async {
+    ModalRoute<dynamic>? dialog;
+    var cancelled = false;
+    void cancel() {
+      cancelled = true;
+      final route = dialog;
+      dialog = null;
+      if (route == null) return;
+      scheduleMicrotask(() {
+        if (route.isActive) route.navigator?.removeRoute(route);
+      });
+    }
+
+    _cancelUpdatePrompt = cancel;
+    final lifecycle = AppLifecycleListener(onStateChange: (state) {
+      if (state != AppLifecycleState.resumed) cancel();
+    });
+    try {
+      final s = context.l10n;
+      final confirmed = await confirmReaderAction(
+        context,
+        s.activityDismissUpdates,
+        s.activityDismissUpdatesDetail(s.formatNumber(count)),
+        onRoute: (route) {
+          dialog = route;
+          if (cancelled) cancel();
+        },
+      );
+      return confirmed && !cancelled;
+    } finally {
+      lifecycle.dispose();
+      _cancelUpdatePrompt = null;
+    }
+  }
+
+  Future<void> _dismissSelectedUpdates() async {
+    if (_busy || widget.history || _selected.isEmpty) return;
+    final ticket = generation;
+    final epoch = _selectionEpoch;
+    final library = widget.library;
+    final filter = _activeFilter();
+    final session = _session;
+    bool current() => _actionCurrent(ticket) && !loading && !widget.history &&
+        identical(library, widget.library) && session == _session &&
+        epoch == _selectionEpoch && _loadedFilter == filter &&
+        _activeFilter() == filter && _searchController.text.trim() == _appliedSearch &&
+        TickerMode.valuesOf(context).enabled &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (!current()) return;
+    final s = context.l10n;
+    if (_selected.length > _updateSelectionLimit) {
+      notify(context, s.workflowUpdateSelectionLimit);
+      return;
+    }
+    if (library is! UpdateDismissalRepository) {
+      notify(context, s.workflowUpdateReviewRequired);
+      return;
+    }
+    final entries = <ReviewedUpdate>[];
+    for (final key in _selected) {
+      final entry = _updates[key];
+      if (entry == null || entry.revision.isEmpty) {
+        notify(context, s.workflowUpdateReviewRequired);
+        return;
+      }
+      if (!_byKey.containsKey(key) || !_books.containsKey(key.$1)) {
+        await _reloadAfterDismissal(removed: false);
+        return;
+      }
+      entries.add(entry);
+    }
+    setState(() => _busy = true);
+    try {
+      if (!await _confirmUpdateDismissal(entries.length) || !current() ||
+          entries.length != _selected.length) return;
+      for (final entry in entries) {
+        final key = (entry.bookId, entry.index);
+        if (!_selected.contains(key) || _updates[key] != entry ||
+            !_byKey.containsKey(key) || !_books.containsKey(entry.bookId)) return;
+      }
+      try {
+        await library.dismissReviewedUpdates(entries);
+      } catch (error) {
+        if (!mounted || !current()) return;
+        if (error == UpdateSelectionIssue.stale) {
+          await _reloadAfterDismissal(removed: false);
+        } else {
+          notify(context, error == UpdateSelectionIssue.upgrade
+              ? context.l10n.workflowUpdateReviewRequired
+              : context.l10n.activityDismissUpdatesFailed);
+        }
+        return;
+      }
+      if (current()) await _reloadAfterDismissal(removed: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _reloadAfterDismissal({required bool removed}) async {
+    final scroll = _scroll;
+    _ActivityPosition? position;
+    if (_canRemember && scroll != null && scroll.hasClients) {
+      position = _position(scroll.offset);
+      // Removing earlier rows shifts the first visible chapter's page offset.
+      final first = _anchors.firstVisible() ?? 0;
+      if (removed && first > 0) {
+        final skipped = items.take(first).where(
+          (event) => _selected.contains((event.bookId, event.index)),
+        ).length;
+        if (skipped > 0) {
+          position = (start: _start + first - skipped, count: pageSize, pixels: 0.0);
+        }
+      }
+    }
+    _beforeSearch = null;
+    widget.scrollMemory?.clear();
+    _clearSelection();
+    if (removed) {
+      await _publishChange(afterDismissal: position);
+    } else {
+      notify(context, context.l10n.workflowUpdateSelectionChanged);
+      if (position != null) {
+        await _restorePosition(position);
+      } else {
+        await _load(reset: true);
+      }
+    }
+  }
+
+  Future<void> _publishChange({_ActivityPosition? afterDismissal}) async {
     final owner = generation;
-    widget.onChanged();
-    // The shell normally starts the new query in didUpdateWidget. An embedded
-    // activity list can also be hosted without a revision-driven parent.
-    await WidgetsBinding.instance.endOfFrame;
-    if (mounted && owner == generation) await _load(reset: true);
+    _dismissalPosition = afterDismissal;
+    try {
+      widget.onChanged();
+      // The shell normally starts the new query in didUpdateWidget. An embedded
+      // activity list can also be hosted without a revision-driven parent.
+      await WidgetsBinding.instance.endOfFrame;
+    } finally {
+      _dismissalPosition = null;
+    }
+    if (!mounted || owner != generation) return;
+    if (afterDismissal != null && _canRemember) {
+      await _restorePosition(afterDismissal);
+    } else {
+      await _load(reset: true);
+    }
   }
 
   Future<void> _clearAll() async {
@@ -1416,6 +1565,7 @@ class ActivityPageState extends State<ActivityPage> {
   Future<void> _load({bool reset = false, int count = pageSize, int start = 0}) async {
     if (_sealed) return;
     if (!reset && (loading || !more)) return;
+    if (reset) _cancelUpdatePrompt?.call();
     final filter = _activeFilter();
     // Relative dates may roll over while the page is open. Never append
     // results for a new date interval to yesterday's visits.
@@ -2680,6 +2830,11 @@ class ActivityPageState extends State<ActivityPage> {
                           icon: const Icon(Icons.remove_done_rounded),
                           onPressed: selectedAction(() => _changeSelected(read: false)),
                         ),
+                      IconButton(
+                        tooltip: s.activityDismissUpdates,
+                        icon: const Icon(Icons.delete_outline_rounded),
+                        onPressed: loading ? null : selectedAction(_dismissSelectedUpdates),
+                      ),
                     ],
                   ),
                 ),

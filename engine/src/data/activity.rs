@@ -8,6 +8,10 @@ use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 
 const UPDATES_AFTER_KEY: &str = "nextreader.updatesAfter.v1";
+const UNDISMISSED_UPDATE: &str = "NOT EXISTS (
+    SELECT 1 FROM dismissed_updates d
+    WHERE d.book_id=c.book_id AND d.ordinal=c.ordinal AND d.added_at=c.added_at
+)";
 
 fn map_activity(row: &rusqlite::Row<'_>) -> rusqlite::Result<Activity> {
     Ok(Activity {
@@ -244,7 +248,8 @@ fn reviewed_updates(
              SELECT c.book_id,c.ordinal,b.digest,b.link_revision,c.title,c.added_at,
                     c.was_read,c.bookmarked
              FROM selected s JOIN chapters c ON s.book_id=c.book_id AND s.ordinal=c.ordinal
-             JOIN books b ON b.id=s.book_id"
+             JOIN books b ON b.id=s.book_id
+             WHERE {UNDISMISSED_UPDATE}"
         );
         let mut statement = conn.prepare_cached(&sql).map_err(db_error)?;
         let mut rows = statement.query(params_from_iter(
@@ -281,20 +286,63 @@ impl SqliteLibrary {
     pub(crate) fn change_reviewed_updates(
         &mut self, entries: &[ReviewedUpdate], read: Option<bool>, bookmarked: Option<bool>,
     ) -> Result<(), String> {
-        if entries.is_empty() || entries.len() > 5_000 || read.is_some() == bookmarked.is_some()
-            || entries.iter().any(|entry| entry.book_id == 0 || entry.revision.len() != 64)
-        {
+        if read.is_some() == bookmarked.is_some() {
             return Err("collection.invalid".into());
         }
-        let keys: Vec<_> = entries.iter().map(|e| (e.book_id, e.index)).collect();
+        self.apply_reviewed_updates(entries, |tx, keys| {
+            for &(book, index) in keys {
+                set_flags(tx, book, index, read, bookmarked)?;
+            }
+            Ok(())
+        })
+    }
+
+    /// Hide only the reviewed addition. A later addition at the same ordinal
+    /// remains visible without changing the chapter's date fetched.
+    pub(crate) fn dismiss_reviewed_updates(
+        &mut self,
+        entries: &[ReviewedUpdate],
+    ) -> Result<(), String> {
+        self.apply_reviewed_updates(entries, |tx, keys| {
+            let mut dismiss = tx
+                .prepare(
+                    "INSERT INTO dismissed_updates(book_id,ordinal,added_at)
+                     SELECT book_id,ordinal,added_at FROM chapters WHERE book_id=?1 AND ordinal=?2
+                     ON CONFLICT(book_id,ordinal) DO UPDATE SET added_at=excluded.added_at",
+                )
+                .map_err(db_error)?;
+            for &(book, index) in keys {
+                if dismiss.execute([book, index]).map_err(db_error)? != 1 {
+                    return Err("updates.stale".into());
+                }
+            }
+            Ok(())
+        })
+    }
+
+    fn apply_reviewed_updates(
+        &mut self,
+        entries: &[ReviewedUpdate],
+        apply: impl FnOnce(&Connection, &[(u32, u32)]) -> Result<(), String>,
+    ) -> Result<(), String> {
+        if entries.is_empty() || entries.len() > 5_000 {
+            return Err("collection.invalid".into());
+        }
+        let mut seen = HashSet::with_capacity(entries.len());
+        let mut keys = Vec::with_capacity(entries.len());
+        for entry in entries {
+            let key = (entry.book_id, entry.index);
+            if entry.book_id == 0 || entry.revision.len() != 64 || !seen.insert(key) {
+                return Err("collection.invalid".into());
+            }
+            keys.push(key);
+        }
         let tx = self.connection().transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(db_error)?;
         if reviewed_updates(&tx, &keys)?.as_slice() != entries {
             return Err("updates.stale".into());
         }
-        for (book, index) in keys {
-            set_flags(&tx, book, index, read, bookmarked)?;
-        }
+        apply(&tx, &keys)?;
         tx.commit().map_err(db_error)
     }
 }
@@ -385,60 +433,16 @@ fn read_activity(conn: &Connection, query: &ActivityQuery) -> Result<Vec<Activit
         )
     } else {
         let after = updates_after(conn)?;
-        if needle.is_none() && query.since.is_none() && query.until.is_none() {
-            return match query.scope {
-                ActivityScope::All => {
-                    let sql =
-                        "SELECT book_id,ordinal,title,added_at,available,was_read FROM chapters
-                        WHERE added_at>0 AND added_at>?1
-                        ORDER BY added_at DESC,book_id DESC,ordinal DESC LIMIT ?2 OFFSET ?3";
-                    conn.prepare(sql)
-                        .map_err(db_error)?
-                        .query_map(params![after, query.limit, query.offset], map_activity)
-                        .map_err(db_error)?
-                        .collect::<Result<_, _>>()
-                        .map_err(db_error)
-                }
-                ActivityScope::Uncategorized => {
-                    let sql = "SELECT c.book_id,c.ordinal,c.title,c.added_at,c.available,c.was_read FROM chapters c
-                        WHERE c.added_at>0 AND c.added_at>?1
-                        AND NOT EXISTS (SELECT 1 FROM membership m WHERE m.book_id=c.book_id)
-                        ORDER BY c.added_at DESC,c.book_id DESC,c.ordinal DESC LIMIT ?2 OFFSET ?3";
-                    conn.prepare(sql)
-                        .map_err(db_error)?
-                        .query_map(params![after, query.limit, query.offset], map_activity)
-                        .map_err(db_error)?
-                        .collect::<Result<_, _>>()
-                        .map_err(db_error)
-                }
-                ActivityScope::Category => {
-                    let category_id = query
-                        .category_id
-                        .ok_or_else(|| "collection.invalid".to_string())?;
-                    let sql = "SELECT c.book_id,c.ordinal,c.title,c.added_at,c.available,c.was_read FROM chapters c
-                        WHERE c.added_at>0 AND c.added_at>?1
-                        AND EXISTS (SELECT 1 FROM membership m WHERE m.book_id=c.book_id AND m.category_id=?2)
-                        ORDER BY c.added_at DESC,c.book_id DESC,c.ordinal DESC LIMIT ?3 OFFSET ?4";
-                    conn.prepare(sql)
-                        .map_err(db_error)?
-                        .query_map(
-                            params![after, category_id, query.limit, query.offset],
-                            map_activity,
-                        )
-                        .map_err(db_error)?
-                        .collect::<Result<_, _>>()
-                        .map_err(db_error)
-                }
-            };
-        }
         let mut sql = String::from(
             "SELECT c.book_id,c.ordinal,c.title,c.added_at,c.available,c.was_read",
         );
         if needle.is_some() {
-            sql.push_str(",b.title");
+            sql.push_str(",b.title FROM chapters c JOIN books b ON b.id=c.book_id");
+        } else {
+            sql.push_str(" FROM chapters c");
         }
-        sql.push_str(" FROM chapters c JOIN books b ON b.id=c.book_id
-                       WHERE c.added_at>0 AND c.added_at>?");
+        sql.push_str(" WHERE c.added_at>0 AND c.added_at>? AND ");
+        sql.push_str(UNDISMISSED_UPDATE);
         let mut args = vec![Value::from(after)];
         if let Some(since) = query.since {
             sql.push_str(" AND c.added_at>=?");
@@ -481,13 +485,16 @@ fn activity_clear_scope(
     history: bool,
 ) -> Result<ActivityClearPreview, String> {
     let (after, sql) = if history {
-        (0.0, "SELECT book_id,ordinal,visited_at FROM chapters
-               WHERE visited_at>?1 ORDER BY visited_at DESC,book_id DESC,ordinal DESC")
+        (0.0, String::from("SELECT book_id,ordinal,visited_at FROM chapters
+               WHERE visited_at>?1 ORDER BY visited_at DESC,book_id DESC,ordinal DESC"))
     } else {
-        (updates_after(conn)?, "SELECT book_id,ordinal,added_at FROM chapters
-               WHERE added_at>?1 ORDER BY added_at DESC,book_id DESC,ordinal DESC")
+        (updates_after(conn)?, format!(
+            "SELECT c.book_id,c.ordinal,c.added_at FROM chapters c
+             WHERE c.added_at>0 AND c.added_at>?1 AND {UNDISMISSED_UPDATE}
+             ORDER BY c.added_at DESC,c.book_id DESC,c.ordinal DESC"
+        ))
     };
-    let mut statement = conn.prepare(sql).map_err(db_error)?;
+    let mut statement = conn.prepare(&sql).map_err(db_error)?;
     let mut rows = statement.query([after]).map_err(db_error)?;
     let mut hash = Sha256::new();
     hash.update(b"nextreader.activity.clear.v1");
@@ -562,6 +569,8 @@ fn clear_update_feed(conn: &Connection) -> Result<(), String> {
         params![UPDATES_AFTER_KEY, encoded],
     )
     .map_err(db_error)?;
+    conn.execute("DELETE FROM dismissed_updates WHERE added_at<=?1", [cutoff])
+        .map_err(db_error)?;
     Ok(())
 }
 

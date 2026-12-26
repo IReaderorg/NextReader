@@ -844,6 +844,10 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 opt_bool(params, "read")?, opt_bool(params, "bookmarked")?,
             )?)
         }
+        "dismiss_reviewed_updates" => {
+            let _guard = collection_lock(state)?;
+            encode(api::dismiss_reviewed_updates(db(), typed(params, "entries")?)?)
+        }
         "remove_history_selected" => {
             let _guard = collection_lock(state)?;
             encode(api::remove_history_selected(

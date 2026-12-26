@@ -178,6 +178,7 @@ fn dispatch_checked(
         | "library_activity_window"
         | "preview_activity_clear"
         | "clear_activity_reviewed"
+        | "dismiss_reviewed_updates"
         | "clear_history"
         | "remove_history_entry"
         | "clear_updates"

@@ -26,6 +26,17 @@ extension ActivityExtraStrings on AppStrings {
       _text('activityExtra.selectHistory', 'Select history entries');
   String get activityDeleteSelected =>
       _text('activityExtra.deleteSelected', 'Remove from history');
+  String get activityDismissUpdates =>
+      _text('activityExtra.dismissUpdates', 'Remove from Updates');
+  String activityDismissUpdatesDetail(String count) => _text(
+    'activityExtra.dismissUpdatesDetail',
+    'Remove only the selected entries ({0})? Chapters, downloads, Date Fetched and reading history will stay intact.',
+    [count],
+  );
+  String get activityDismissUpdatesFailed => _text(
+    'activityExtra.dismissUpdatesFailed',
+    'Could not remove the selected entries from Updates. Try again.',
+  );
   String get activityDeleteBooksDetail => _text(
     'activityExtra.deleteBooksDetail',
     'Clear all history for the selected books, including visits outside the current filters? Reading progress will stay intact.',

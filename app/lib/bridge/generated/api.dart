@@ -659,6 +659,15 @@ Future<void> changeReviewedUpdates({
   bookmarked: bookmarked,
 );
 
+/// Hide only the selected additions from the local Updates feed.
+Future<void> dismissReviewedUpdates({
+  required String db,
+  required List<ReviewedUpdate> entries,
+}) => RustLib.instance.api.crateApiDismissReviewedUpdates(
+  db: db,
+  entries: entries,
+);
+
 Future<void> removeHistorySelected({
   required String db,
   required List<HistorySelection> entries,

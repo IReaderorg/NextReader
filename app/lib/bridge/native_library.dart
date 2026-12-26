@@ -68,6 +68,7 @@ class NativeLibrary
         BatchBookImporter,
         HistorySelectionRepository,
         ActivityWindowRepository,
+        UpdateDismissalRepository,
         CoverAccentReader,
         RefreshDownloads,
         BulkRefreshLibrary,
@@ -408,26 +409,45 @@ class NativeLibrary
     List<ReviewedUpdate> entries, {
     bool? read,
     bool? bookmarked,
-  }) async {
-    try {
-      await api.changeReviewedUpdates(
-        db: await _db,
-        entries: [
-          for (final entry in entries)
-            wire.ReviewedUpdate(
-              bookId: entry.bookId,
-              index: entry.index,
-              revision: entry.revision,
-              bookmarked: entry.bookmarked,
-            ),
-        ],
-        read: read,
-        bookmarked: bookmarked,
+  }) => _applyReviewedUpdates(
+    entries,
+    (db, rows) => api.changeReviewedUpdates(
+      db: db,
+      entries: rows,
+      read: read,
+      bookmarked: bookmarked,
+    ),
+  );
+
+  @override
+  Future<void> dismissReviewedUpdates(List<ReviewedUpdate> entries) =>
+      _applyReviewedUpdates(
+        entries,
+        (db, rows) => api.dismissReviewedUpdates(db: db, entries: rows),
       );
+
+  Future<void> _applyReviewedUpdates(
+    List<ReviewedUpdate> entries,
+    Future<void> Function(String db, List<wire.ReviewedUpdate> rows) apply,
+  ) async {
+    final rows = [
+      for (final entry in entries)
+        wire.ReviewedUpdate(
+          bookId: entry.bookId,
+          index: entry.index,
+          revision: entry.revision,
+          bookmarked: entry.bookmarked,
+        ),
+    ];
+    try {
+      await apply(await _db, rows);
     } catch (error, stack) {
-      if (error.toString() == 'updates.stale') {
-        Error.throwWithStackTrace(UpdateSelectionIssue.stale, stack);
-      }
+      final issue = switch (error.toString()) {
+        'updates.stale' => UpdateSelectionIssue.stale,
+        'updates.upgrade' => UpdateSelectionIssue.upgrade,
+        _ => null,
+      };
+      if (issue != null) Error.throwWithStackTrace(issue, stack);
       rethrow;
     }
   }

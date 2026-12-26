@@ -619,6 +619,11 @@ pub fn change_reviewed_updates(
     SqliteLibrary::open(&db)?.change_reviewed_updates(&entries, read, bookmarked)
 }
 
+/// Hide only the selected additions from the local Updates feed.
+pub fn dismiss_reviewed_updates(db: String, entries: Vec<ReviewedUpdate>) -> Result<(), String> {
+    SqliteLibrary::open(&db)?.dismiss_reviewed_updates(&entries)
+}
+
 pub fn remove_history_selected(
     db: String,
     entries: Vec<HistorySelection>,

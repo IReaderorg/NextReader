@@ -2,26 +2,64 @@ use super::{book, chapter_index, invalid, page};
 use crate::{CliError, CliResult, Context, files, transfer};
 use clap::{Args, Subcommand};
 use nextreader_engine::api;
-use nextreader_engine::domain::activity::{ActivityQuery, ActivityScope};
+use nextreader_engine::domain::activity::{ActivityQuery, ActivityScope, ActivityWindow};
 use nextreader_engine::domain::collection_page::{
     ChapterConstraint, ChapterFilter, ChapterOrder, ChapterQuery,
 };
 use nextreader_engine::domain::statistics::ReadingHour;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::path::PathBuf;
+
+#[derive(Args)]
+pub(crate) struct UpdatesPage {
+    #[arg(long, default_value_t = 0)]
+    offset: u32,
+    /// Restrict to books in one category ID.
+    #[arg(long, conflicts_with = "uncategorized")]
+    category: Option<u32>,
+    /// Restrict to books without any category.
+    #[arg(long)]
+    uncategorized: bool,
+    /// Match a literal phrase in the book or chapter title.
+    #[arg(long)]
+    search: Option<String>,
+}
+
+impl UpdatesPage {
+    fn query(self, ctx: &Context) -> CliResult<ActivityQuery> {
+        let scope = match (self.category, self.uncategorized) {
+            (Some(0), _) => return Err(invalid()),
+            (Some(_), _) => ActivityScope::Category,
+            (None, true) => ActivityScope::Uncategorized,
+            (None, false) => ActivityScope::All,
+        };
+        Ok(ActivityQuery {
+            history: false,
+            offset: self.offset,
+            limit: ctx.page_size,
+            scope,
+            category_id: self.category,
+            search: self.search,
+            group_by_novel: None,
+            since: None,
+            until: None,
+        })
+    }
+}
 
 #[derive(Subcommand)]
 pub(crate) enum UpdatesCommand {
     /// Most recently added chapters first, optionally filtered before paging.
-    List {
-        #[arg(long, default_value_t = 0)]
-        offset: u32,
-        /// Restrict to books in one category ID.
-        #[arg(long, conflicts_with = "uncategorized")]
-        category: Option<u32>,
-        /// Restrict to books without any category.
-        #[arg(long)]
-        uncategorized: bool,
+    List(UpdatesPage),
+    /// Hide selected updates on one page. Keep chapters and Date Fetched.
+    Dismiss {
+        #[command(flatten)]
+        page: UpdatesPage,
+        /// Repeat BOOK:CHAPTER (1-based) with --dry-run. Pass each returned
+        /// BOOK:CHAPTER:REVISION with --yes and the same page filters.
+        #[arg(long = "entry", required = true, value_name = "BOOK:CHAPTER[:REVISION]")]
+        entries: Vec<String>,
     },
     /// Clear the Updates feed while keeping books, chapters and Date Fetched. Requires --yes.
     Clear,
@@ -183,35 +221,16 @@ pub(super) fn stats(ctx: &Context, args: StatsArgs) -> CliResult<Value> {
 
 pub(super) fn updates(ctx: &Context, command: UpdatesCommand) -> CliResult<Value> {
     match command {
-        UpdatesCommand::List {
-            offset,
-            category,
-            uncategorized,
-        } => {
-            if category == Some(0) {
-                return Err(invalid());
-            }
-            let scope = match (category, uncategorized) {
-                (Some(_), _) => ActivityScope::Category,
-                (None, true) => ActivityScope::Uncategorized,
-                (None, false) => ActivityScope::All,
-            };
-            let query = ActivityQuery {
-                history: false,
-                offset,
-                limit: ctx.page_size,
-                scope,
-                category_id: category,
-                search: None,
-                group_by_novel: None,
-                since: None,
-                until: None,
-            };
+        UpdatesCommand::List(filters) => {
+            let query = filters.query(ctx)?;
             page(
                 ctx,
-                offset,
+                query.offset,
                 ctx.rpc("library_activity_query", json!({ "query": query }))?,
             )
+        }
+        UpdatesCommand::Dismiss { page, entries } => {
+            dismiss_updates(ctx, page.query(ctx)?, &entries)
         }
         UpdatesCommand::Clear => {
             ctx.confirm()?;
@@ -222,6 +241,76 @@ pub(super) fn updates(ctx: &Context, command: UpdatesCommand) -> CliResult<Value
             Ok(json!({ "cleared": true, "dryRun": false }))
         }
     }
+}
+
+fn valid_update_revision(id: &str) -> bool {
+    id.len() == 64 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn dismiss_updates(ctx: &Context, query: ActivityQuery, entries: &[String]) -> CliResult<Value> {
+    ctx.confirm()?;
+    if entries.is_empty() {
+        return Err(invalid());
+    }
+    if entries.len() > query.limit as usize {
+        return Err(CliError::new("limit"));
+    }
+    let mut selected = HashMap::with_capacity(entries.len());
+    for entry in entries {
+        let (book, rest) = entry.split_once(':').ok_or_else(invalid)?;
+        let (chapter, revision) = match (ctx.dry_run, rest.split_once(':')) {
+            (true, None) => (rest, None),
+            (false, Some((chapter, id))) if valid_update_revision(id) => (chapter, Some(id)),
+            _ => return Err(invalid()),
+        };
+        let book: u32 = book.parse().map_err(|_| invalid())?;
+        let chapter: u32 = chapter.parse().map_err(|_| invalid())?;
+        let key = (book, chapter_index(chapter)?);
+        if book == 0 || selected.insert(key, revision).is_some() {
+            return Err(invalid());
+        }
+    }
+
+    let response = ctx.rpc("library_activity_window", json!({ "query": query }))?;
+    let window: ActivityWindow = serde_json::from_value(response).map_err(|_| super::contract())?;
+    if window.events.len() > query.limit as usize || window.events.len() != window.updates.len() {
+        return Err(super::contract());
+    }
+    let mut reviewed = Vec::with_capacity(entries.len());
+    let mut items = Vec::with_capacity(entries.len());
+    for (event, update) in window.events.into_iter().zip(window.updates) {
+        let key = (event.book_id, event.index);
+        if key != (update.book_id, update.index) || !valid_update_revision(&update.revision) {
+            return Err(super::contract());
+        }
+        let Some(expected) = selected.remove(&key) else {
+            continue;
+        };
+        if expected.is_some_and(|id| id != update.revision.as_str()) {
+            return Err(CliError::new("conflict"));
+        }
+        if event.title.len() > super::MAX_HEADING_BYTES {
+            return Err(CliError::new("limit"));
+        }
+        let chapter = event.index + 1;
+        items.push(json!({
+            "bookId": event.book_id, "index": event.index, "chapter": chapter,
+            "title": event.title, "time": event.time,
+            "entry": format!("{}:{chapter}:{}", event.book_id, update.revision),
+        }));
+        reviewed.push(update);
+    }
+    if !selected.is_empty() {
+        return Err(CliError::new(if ctx.dry_run {
+            "not_found"
+        } else {
+            "conflict"
+        }));
+    }
+    if !ctx.dry_run {
+        ctx.rpc("dismiss_reviewed_updates", json!({ "entries": reviewed }))?;
+    }
+    Ok(json!({ "dismissed": !ctx.dry_run, "dryRun": ctx.dry_run, "items": items }))
 }
 
 pub(super) fn history(ctx: &Context, command: HistoryCommand) -> CliResult<Value> {

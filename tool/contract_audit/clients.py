@@ -284,7 +284,9 @@ _GROUPS = {
                 "shelf_", "mark_", "restore_shelf_", "change_shelf_", "unfile_", "categories", "category_",
                 "create_category", "delete_category", "set_", "apply_category", "preview_category",
                 "read_chapter", "cover", "contents", "chapter_", "reader_font_", "search_", "bookmark",
-                "batch_", "evict_", "clear_history", "remove_history_entry", "clear_updates", "reader_position"),
+                "batch_", "evict_", "clear_history", "remove_history_entry", "remove_history_selected",
+                "clear_updates", "change_reviewed_updates", "dismiss_reviewed_updates", "preview_activity_clear",
+                "clear_activity_reviewed", "reader_position"),
 }
 
 

@@ -53,6 +53,24 @@
     "fa": "حذف از تاریخچه",
     "ar": "إزالة من السجل"
   },
+  "activityExtra.dismissUpdates": {
+    "en": "Remove from Updates",
+    "es": "Quitar de Actualizaciones",
+    "fa": "حذف از به‌روزرسانی‌ها",
+    "ar": "إزالة من التحديثات"
+  },
+  "activityExtra.dismissUpdatesDetail": {
+    "en": "Remove only the selected entries ({0})? Chapters, downloads, Date Fetched and reading history will stay intact.",
+    "es": "¿Quitar solo las entradas seleccionadas ({0})? Se conservarán los capítulos, las descargas, la fecha de obtención y el historial de lectura.",
+    "fa": "فقط موارد انتخاب‌شده ({0}) حذف شوند؟ فصل‌ها، دانلودها، تاریخ دریافت و سابقهٔ مطالعه تغییری نمی‌کنند.",
+    "ar": "هل تريد إزالة العناصر المحدّدة فقط ({0})؟ ستبقى الفصول والتنزيلات وتاريخ الجلب وسجل القراءة كما هي."
+  },
+  "activityExtra.dismissUpdatesFailed": {
+    "en": "Could not remove the selected entries from Updates. Try again.",
+    "es": "No se pudieron quitar las entradas seleccionadas de Actualizaciones. Inténtalo de nuevo.",
+    "fa": "حذف موارد انتخاب‌شده از به‌روزرسانی‌ها ممکن نشد. دوباره تلاش کنید.",
+    "ar": "تعذّرت إزالة العناصر المحدّدة من التحديثات. حاول مجددًا."
+  },
   "activityExtra.deleteBooksDetail": {
     "en": "Clear all history for the selected books, including visits outside the current filters? Reading progress will stay intact.",
     "es": "¿Borrar todo el historial de los libros seleccionados, incluidas las visitas fuera de los filtros actuales? Se conservará el progreso de lectura.",

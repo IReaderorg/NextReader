@@ -1585,6 +1585,20 @@ Future<void> changeReviewedUpdates({
   });
 }
 
+Future<void> dismissReviewedUpdates({
+  required String db,
+  required List<ReviewedUpdate> entries,
+}) async {
+  try {
+    await httpApiClient.call('dismiss_reviewed_updates', {
+      'entries': entries.map((entry) => entry.toJson()).toList(),
+    });
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'dismiss_reviewed_updates'") rethrow;
+    throw const RpcFailure('updates.upgrade');
+  }
+}
+
 Future<void> removeHistorySelected({
   required String db,
   required List<HistorySelection> entries,

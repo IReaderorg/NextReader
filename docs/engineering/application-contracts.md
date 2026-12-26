@@ -11,6 +11,15 @@ book summaries together. The web client can read earlier servers with the two
 original calls. Review-bound edits require a matching server. Restore previews
 can include four new media notices. These changes remain unverified.
 
+Schema 51 records local Updates dismissals against a chapter and its original
+addition time. `dismiss_reviewed_updates` takes 1–5,000 distinct entries from
+`library_activity_window` over native, HTTP or the terminal. If any entry has
+changed, disappeared or already been dismissed, refresh before retrying.
+No chapter, fetch date, History entry or global cutoff changes. A later
+addition at that position can appear again. Dismissals stay out of portable
+backups. An older server must be upgraded for this action. Keep a backup
+from before the schema upgrade for rollback to an older binary.
+
 The reader previews the number of entries affected by clearing History or Updates.
 The Rust write compares the approved scope again in the same transaction. An
 older server must be updated to clear the whole list from this UI.
