@@ -1,6 +1,39 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCarePeerRevealSelected => _text(
+    'libraryCare.libraryCarePeerRevealSelected',
+    'Show all selected books',
+  );
+
+  String get libraryCarePeerSameChapter => _text(
+    'libraryCare.libraryCarePeerSameChapter',
+    'Same chapter',
+  );
+
+  String get libraryCarePeerChapterChange => _text(
+    'libraryCare.libraryCarePeerChapterChange',
+    'Chapter change',
+  );
+
+  String libraryCarePeerSelectLater(int count) => _text(
+    'libraryCare.libraryCarePeerSelectLater',
+    'Select visible forward moves ({0})',
+    [formatNumber(count)],
+  );
+
+  String libraryCarePeerClearLater(int count) => _text(
+    'libraryCare.libraryCarePeerClearLater',
+    'Deselect visible forward moves ({0})',
+    [formatNumber(count)],
+  );
+
+  String libraryCarePeerHidden(int count) => _text(
+    'libraryCare.libraryCarePeerHidden',
+    'Selected outside the filtered results · {0}',
+    [formatNumber(count)],
+  );
+
   String get libraryCareRuleSelection => _text(
     'libraryCare.libraryCareRuleSelection',
     'Select rules',

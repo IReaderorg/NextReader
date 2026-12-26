@@ -1,4 +1,40 @@
 {
+  "libraryCare.libraryCarePeerRevealSelected": {
+    "en": "Show all selected books",
+    "es": "Mostrar todos los libros seleccionados",
+    "fa": "نمایش همهٔ کتاب‌های انتخاب‌شده",
+    "ar": "عرض كل الكتب المحددة"
+  },
+  "libraryCare.libraryCarePeerSameChapter": {
+    "en": "Same chapter",
+    "es": "Mismo capítulo",
+    "fa": "همان فصل",
+    "ar": "الفصل نفسه"
+  },
+  "libraryCare.libraryCarePeerChapterChange": {
+    "en": "Chapter change",
+    "es": "Cambio de capítulo",
+    "fa": "تغییر فصل",
+    "ar": "تغيّر الفصل"
+  },
+  "libraryCare.libraryCarePeerSelectLater": {
+    "en": "Select visible forward moves ({0})",
+    "es": "Seleccionar avances visibles ({0})",
+    "fa": "انتخاب پیشروی‌های نمایان ({0})",
+    "ar": "تحديد مواضع التقدّم الظاهرة ({0})"
+  },
+  "libraryCare.libraryCarePeerClearLater": {
+    "en": "Deselect visible forward moves ({0})",
+    "es": "Deseleccionar avances visibles ({0})",
+    "fa": "لغو انتخاب پیشروی‌های نمایان ({0})",
+    "ar": "إلغاء تحديد مواضع التقدّم الظاهرة ({0})"
+  },
+  "libraryCare.libraryCarePeerHidden": {
+    "en": "Selected outside the filtered results · {0}",
+    "es": "Seleccionados fuera de los resultados filtrados · {0}",
+    "fa": "انتخاب‌شده خارج از نتایج فیلترشده · {0}",
+    "ar": "محدّد خارج النتائج المصفّاة · {0}"
+  },
   "libraryCare.libraryCareRuleSelection": {
     "en": "Select rules",
     "es": "Seleccionar reglas",
