@@ -1326,7 +1326,7 @@ class _BookPageState extends State<BookPage> {
     }
   }
 
-  Future<void> _chooseDownloads(_BookData current) async {
+  Future<void> _chooseDownloads(_BookData current, {bool downloadAll = false}) async {
     if (busy || _selection.active || !_canTransfer) return;
     final request = _refreshRequest;
     final sameSession = _transferGuard();
@@ -1352,6 +1352,7 @@ class _BookPageState extends State<BookPage> {
       indices = await chapterDownloads(
         context,
         current.rows,
+        downloadAll: downloadAll,
         startIndex: start >= 0 ? start : 0,
         mapped: current.mapped,
         pending: pending,
@@ -2285,7 +2286,7 @@ class _BookPageState extends State<BookPage> {
       if (action == 'website') {
         if (current.link case final link?) await _website(link);
       } else {
-        await _change(current, ChapterAction.download, targets: current.mapped);
+        await _chooseDownloads(current, downloadAll: true);
       }
       return;
     }

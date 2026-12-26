@@ -40,6 +40,7 @@ List<int> nextChapterIndices(
 Future<List<int>?> chapterDownloads(
   BuildContext context,
   List<ChapterInfo> rows, {
+  bool downloadAll = false,
   int startIndex = 0,
   Set<int>? mapped,
   Set<int>? pending,
@@ -54,12 +55,15 @@ Future<List<int>?> chapterDownloads(
   if (pending != null) eligible?.removeAll(pending);
   var unreadTotal = 0;
   var unreadCount = 0;
-  for (var i = 0; i < rows.length; i++) {
-    if (rows[i].wasRead) continue;
-    unreadTotal++;
-    if (eligible == null || eligible.contains(i)) unreadCount++;
+  if (!downloadAll) {
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].wasRead) continue;
+      unreadTotal++;
+      if (eligible == null || eligible.contains(i)) unreadCount++;
+    }
   }
-  final picked = await sheet<_Transfer>(
+  // The book menu already picked the scope. It still needs the same review.
+  final picked = downloadAll ? _Transfer.all : await sheet<_Transfer>(
     context,
     Builder(
       builder: (dialog) {
