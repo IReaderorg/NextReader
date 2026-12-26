@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show TextInputFormatter;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart' show ReadingScope;
@@ -9,8 +10,9 @@ import '../../../design/motion.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../preferences/presentation/reader_controls.dart'
-    show serifReaderFamily, sansReaderFamily;
+    show ReaderOptionSlider, serifReaderFamily, sansReaderFamily;
 import '../../security/security_controller.dart';
+import '../domain/bilingual.dart' show ReaderPreset;
 import '../domain/reader_font.dart';
 import '../domain/reader_fonts.dart';
 import 'reader_font_choice.dart';
@@ -1247,7 +1249,14 @@ class _SpecimenState extends State<_Specimen> {
   Widget _localPreview(BuildContext context, ReaderFont face) {
     final s = context.l10n;
     if (face.digest == widget.active || widget.compared.contains(face.digest)) {
+      final gate = SecurityScope.maybeOf(context);
+      final reading = ReadingScope.maybeOf(context);
+      if (!widget.current() || gate?.sealed == true) return const SizedBox.shrink();
       return _FontComparison(
+        key: ValueKey((
+          face.digest, widget.active, widget.fonts, reading, reading?.incognito,
+          gate, gate?.coverSession,
+        )),
         face: face,
         fonts: widget.fonts,
         family: widget.family,

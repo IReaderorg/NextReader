@@ -373,6 +373,14 @@ extension ReadingFlowStrings on AppStrings {
       _text('readingFlow.useTextTool', 'Use text tool');
   String get readingFlowSelectionActions =>
       _text('readingFlow.selectionActions', 'Selection actions');
+  String get readingFlowCustomizeFontSample =>
+      _text('readingFlow.customizeFontSample', 'Customize preview');
+  String get readingFlowFontSampleSize =>
+      _text('readingFlow.fontSampleSize', 'Preview size');
+  String get readingFlowFontSampleHint => _text(
+    'readingFlow.fontSampleHint',
+    'This text stays on this device and is cleared when you close the preview.',
+  );
   String get readingFlowDefaultLayout =>
       _text('readingFlow.defaultLayout', 'Use default layout');
   String get readingFlowLayoutSaved =>

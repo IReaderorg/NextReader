@@ -761,6 +761,24 @@
     "fa": "عملیات روی متن انتخاب‌شده",
     "ar": "إجراءات التحديد"
   },
+  "readingFlow.customizeFontSample": {
+    "en": "Customize preview",
+    "es": "Personalizar vista previa",
+    "fa": "شخصی‌سازی پیش‌نمایش",
+    "ar": "تخصيص المعاينة"
+  },
+  "readingFlow.fontSampleSize": {
+    "en": "Preview size",
+    "es": "Tamaño de la vista previa",
+    "fa": "اندازهٔ پیش‌نمایش",
+    "ar": "حجم المعاينة"
+  },
+  "readingFlow.fontSampleHint": {
+    "en": "This text stays on this device and is cleared when you close the preview.",
+    "es": "Este texto permanece en este dispositivo y se borra al cerrar la vista previa.",
+    "fa": "این متن فقط روی همین دستگاه می‌ماند و با بستن پیش‌نمایش پاک می‌شود.",
+    "ar": "يبقى هذا النص على هذا الجهاز فقط ويُمسح عند إغلاق المعاينة."
+  },
   "readingFlow.defaultLayout": {
     "en": "Use default layout",
     "es": "Usar el diseño predeterminado",
