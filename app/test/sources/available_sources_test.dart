@@ -291,21 +291,20 @@ void main() {
     },
   );
 
-  testWidgets(
-    'restoring adult access cannot revive a stale batch approval',
-    (tester) async {
-      final (backend, registry, _) = await _mountUpdates(tester);
-      await tester.tap(find.text('Update all (2)'));
-      await tester.pumpAndSettle();
-      registry.restrictAdult(true);
-      registry.restrictAdult(false);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Approve & update all'));
-      await tester.pumpAndSettle();
-      expect(backend.requests, isEmpty);
-      expect(tester.takeException(), isNull);
-    },
-  );
+  testWidgets('restoring adult access cannot revive a stale batch approval', (
+    tester,
+  ) async {
+    final (backend, registry, _) = await _mountUpdates(tester);
+    await tester.tap(find.text('Update all (2)'));
+    await tester.pumpAndSettle();
+    registry.restrictAdult(true);
+    registry.restrictAdult(false);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Approve & update all'));
+    await tester.pumpAndSettle();
+    expect(backend.requests, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'leaving during a batch publishes the first completed install and stops the rest',

@@ -250,8 +250,9 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
         );
       }
       final selection = snapshot.data;
-      if (selection == null || !selection.authorized)
+      if (selection == null || !selection.authorized) {
         return const SizedBox.shrink();
+      }
       Future<void> open() async {
         final owner = widget.bookContext ?? context;
         if (_opening || !owner.mounted) return;
@@ -263,8 +264,9 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
             .getInheritedWidgetOfExactType<DownloadScope>()
             ?.downloads;
         if (downloads == null ||
-            !identical(downloads.registry, selection.registry))
+            !identical(downloads.registry, selection.registry)) {
           return;
+        }
         bool current() =>
             mounted &&
             context.mounted &&
@@ -291,8 +293,9 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
                 selection.book.url,
               );
             } catch (_) {
-              if (context.mounted && current())
+              if (context.mounted && current()) {
                 notify(context, context.l10n.shelfLoadFailed);
+              }
               return;
             }
             if (!context.mounted || !current()) return;

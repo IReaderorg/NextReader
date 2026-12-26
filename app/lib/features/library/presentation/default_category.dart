@@ -324,8 +324,9 @@ class _PickerState extends State<_Picker> {
       if (!widget.current!()) {
         final route = ModalRoute.of(context);
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (route != null && route.isActive)
+          if (route != null && route.isActive) {
             route.navigator?.removeRoute(route);
+          }
         });
         return const SizedBox.shrink();
       }

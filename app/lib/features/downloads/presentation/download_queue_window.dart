@@ -446,14 +446,17 @@ final class _QueueWindow {
     }
     final settings = ReadingScope.maybeOf(context);
     if (settings == null || settings.incognito) return;
-    final openBook = context.getInheritedWidgetOfExactType<DownloadScope>()?.onOpenBook;
+    final openBook = context
+        .getInheritedWidgetOfExactType<DownloadScope>()
+        ?.onOpenBook;
     if (openBook == null) return;
     final permitted = _permission();
     final version = view.version;
     bool active() =>
         context.mounted &&
         permitted() &&
-        context.getInheritedWidgetOfExactType<DownloadScope>()?.onOpenBook == openBook &&
+        context.getInheritedWidgetOfExactType<DownloadScope>()?.onOpenBook ==
+            openBook &&
         !_busy &&
         !view.selection.active &&
         view.version == version &&

@@ -349,8 +349,9 @@ class _RepositoryPageState extends State<_RepositoryPage> {
                                 ),
                                 onChanged: (value) {
                                   final term = value.trim().toLowerCase();
-                                  if (term != _query)
+                                  if (term != _query) {
                                     setState(() => _query = term);
+                                  }
                                 },
                               ),
                               const SizedBox(height: Space.sm),

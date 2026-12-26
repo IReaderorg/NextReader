@@ -169,8 +169,9 @@ class _PluginsPageState extends State<PluginsPage> {
     }
     switch (command) {
       case _Command.run:
-        if (revision == null || !item.enabled || store is! PluginToolStore)
+        if (revision == null || !item.enabled || store is! PluginToolStore) {
           return;
+        }
         await Navigator.of(context).push<void>(
           MaterialPageRoute(
             builder: (_) => _ToolPage(

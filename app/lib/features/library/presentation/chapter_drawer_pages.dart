@@ -86,8 +86,9 @@ class _DrawerPages {
   }
 
   void _remember(int start, List<ChapterInfo>? rows) {
-    if (_pages.length == 3 && !_pages.containsKey(start))
+    if (_pages.length == 3 && !_pages.containsKey(start)) {
       _pages.remove(_pages.keys.first);
+    }
     _pages[start] = rows;
   }
 

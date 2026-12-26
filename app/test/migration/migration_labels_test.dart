@@ -73,12 +73,14 @@ void main() {
       await tester.scrollUntilVisible(
         chapter,
         160,
-        scrollable: find.descendant(
-          of: find.byType(Dialog),
-          matching: find.byWidgetPredicate(
-            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
-          ),
-        ).first,
+        scrollable: find
+            .descendant(
+              of: find.byType(Dialog),
+              matching: find.byWidgetPredicate(
+                (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+              ),
+            )
+            .first,
       );
       await tester.pumpAndSettle();
       expect(find.textContaining('1 nota'), findsOneWidget);

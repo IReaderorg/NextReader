@@ -236,8 +236,9 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
 
   Future<void> _preview({bool? translated, bool? images}) async {
     final source = widget.selected!;
-    if (_pending || _interrupted || ModalRoute.isCurrentOf(context) != true)
+    if (_pending || _interrupted || ModalRoute.isCurrentOf(context) != true) {
       return;
+    }
     if (!source.current()) {
       setState(() {
         _approvedContent = null;
@@ -327,8 +328,9 @@ class _EpubExportSheetState extends State<_EpubExportSheet> {
                   label: Text(label),
                   selected: _style.family == family,
                   onSelected: (selected) {
-                    if (selected)
+                    if (selected) {
                       setState(() => _style = _style.copyWith(family: family));
+                    }
                   },
                 ),
             ],

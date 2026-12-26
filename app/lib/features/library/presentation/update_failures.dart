@@ -104,8 +104,9 @@ class _ProblemReviewState extends State<_ProblemReview> {
     final visible = _visible;
     void toggle() {
       if (!identical(visible, _visible) ||
-          ModalRoute.isCurrentOf(context) != true)
+          ModalRoute.isCurrentOf(context) != true) {
         return;
+      }
       setState(() {
         if (!_selected.add(index)) _selected.remove(index);
       });
@@ -128,8 +129,9 @@ class _ProblemReviewState extends State<_ProblemReview> {
               tooltip: s.bookFlowOpenDetails(problem.title),
               icon: const Icon(Icons.menu_book_outlined),
               onPressed: () {
-                if (identical(visible, _visible))
+                if (identical(visible, _visible)) {
                   _finish((book: problem, retry: const []));
+                }
               },
             )
           : null,
@@ -234,8 +236,9 @@ class _ProblemReviewState extends State<_ProblemReview> {
                       ),
                       onPressed: () {
                         if (!identical(visible, _visible) ||
-                            ModalRoute.isCurrentOf(context) != true)
+                            ModalRoute.isCurrentOf(context) != true) {
                           return;
+                        }
                         setState(() {
                           if (all) {
                             _selected.removeAll(retryable);
@@ -275,8 +278,9 @@ class _ProblemReviewState extends State<_ProblemReview> {
                       ? null
                       : () {
                           if (!identical(visible, _visible) ||
-                              !chosen.every(_selected.contains))
+                              !chosen.every(_selected.contains)) {
                             return;
+                          }
                           _finish((
                             book: null,
                             retry: List<RefreshProblem>.unmodifiable([

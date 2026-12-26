@@ -129,8 +129,9 @@ class ReaderNavigationControls extends StatelessWidget {
                       : null,
                   selected: mode == options.mode,
                   onSelected: (selected) {
-                    if (!selected || mode == settings.readerOptions.mode)
+                    if (!selected || mode == settings.readerOptions.mode) {
                       return;
+                    }
                     savePreference(
                       context,
                       () => settings.saveReaderOptions(

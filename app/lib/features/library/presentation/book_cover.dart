@@ -621,8 +621,9 @@ class _CoverImageState extends State<_CoverImage> {
       context.getInheritedWidgetOfExactType<_LocalCovers>()?.window._schedule();
     }
     _listen(null);
-    if (w == null)
+    if (w == null) {
       return LayoutBuilder(builder: (_, box) => _image(box.maxWidth));
+    }
     return _image(w);
   }
 

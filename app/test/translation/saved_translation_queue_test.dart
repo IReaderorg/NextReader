@@ -47,10 +47,12 @@ final class _InterruptedRepository extends MemorySavedTranslationRepository {
 }
 
 void main() {
-  Finder listScroll() => find.descendant(
-    of: find.byType(CustomScrollView),
-    matching: find.byType(Scrollable),
-  ).first;
+  Finder listScroll() => find
+      .descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.byType(Scrollable),
+      )
+      .first;
 
   for (final language in ['ar', 'fa']) {
     testWidgets(
@@ -222,10 +224,7 @@ void main() {
     expect(service.actions, isEmpty);
     final dialog = find.byType(AlertDialog);
     expect(
-      find.descendant(
-        of: dialog,
-        matching: find.textContaining('Chapter 1'),
-      ),
+      find.descendant(of: dialog, matching: find.textContaining('Chapter 1')),
       findsOneWidget,
     );
     await tester.tap(find.descendant(of: dialog, matching: approval));
@@ -264,7 +263,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text(
-          s.communityPair(s.translationRemoveTask, s.savedTranslationChapter(1)),
+          s.communityPair(
+            s.translationRemoveTask,
+            s.savedTranslationChapter(1),
+          ),
         ),
         findsOneWidget,
       );
@@ -334,7 +336,10 @@ void main() {
     await tester.pumpAndSettle();
     final labels = tester.element(find.byType(SavedTranslationsPage)).l10n;
     Finder voyage(int index) => find.text(
-      labels.communityPair(labels.savedTranslationChapter(index + 1), 'Voyage $index'),
+      labels.communityPair(
+        labels.savedTranslationChapter(index + 1),
+        'Voyage $index',
+      ),
     );
     expect(voyage(0), findsOneWidget);
     final tiles = find.byType(ListTile, skipOffstage: false);

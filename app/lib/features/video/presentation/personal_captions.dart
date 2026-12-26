@@ -33,8 +33,9 @@ extension _PersonalSelection on SubtitleControls {
         if (lines.length % 96 == 0) await Future<void>.delayed(Duration.zero);
       }
       if (!approved()) return null;
-      if (lines.length != _cues.length)
+      if (lines.length != _cues.length) {
         throw StateError('video.incompleteTranslation');
+      }
     }
     return (
       cues: _cues,

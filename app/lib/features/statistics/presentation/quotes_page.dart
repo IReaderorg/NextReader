@@ -146,8 +146,11 @@ class _QuotesPageState extends State<QuotesPage> {
       unawaited(
         request.then<void>((_) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted || !identical(request, _quotes) || !_scroll.hasClients)
+            if (!mounted ||
+                !identical(request, _quotes) ||
+                !_scroll.hasClients) {
               return;
+            }
             _scroll.jumpTo(
               _unfilteredOffset
                   .clamp(0.0, _scroll.position.maxScrollExtent)
@@ -326,8 +329,9 @@ class _QuotesPageState extends State<QuotesPage> {
       [labels.statsRemove, quote.bookTitle, quote.text].join('\n\n'),
       action: labels.quoteDelete,
     );
-    if (!mounted || !accepted || !identical(repository, widget.repository))
+    if (!mounted || !accepted || !identical(repository, widget.repository)) {
       return;
+    }
     var removed = true;
     try {
       await repository.delete(quote);
@@ -549,8 +553,9 @@ class _QuotesPageState extends State<QuotesPage> {
       );
     }
     final list = snapshot.data;
-    if (list == null)
+    if (list == null) {
       return const Align(alignment: Alignment.topCenter, child: LoadingBar());
+    }
     if (list.isEmpty) {
       final filtered = _query.isNotEmpty;
       return EmptyPanel(

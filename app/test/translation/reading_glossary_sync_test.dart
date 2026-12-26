@@ -110,11 +110,13 @@ void main() {
       expect(
         find.descendant(
           of: dialog,
-          matching: find.text([
-            s.libraryCareGlossaryUpgrade,
-            s.readingRuleSyncConfirm(_destination),
-            s.libraryCareGlossaryTotal(1),
-          ].join('\n\n')),
+          matching: find.text(
+            [
+              s.libraryCareGlossaryUpgrade,
+              s.readingRuleSyncConfirm(_destination),
+              s.libraryCareGlossaryTotal(1),
+            ].join('\n\n'),
+          ),
         ),
         findsOneWidget,
       );

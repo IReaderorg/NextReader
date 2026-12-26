@@ -272,8 +272,9 @@ class _NextReaderState extends State<NextReader> {
     try {
       await registry.load();
     } catch (_) {
-      if (context.mounted && active())
+      if (context.mounted && active()) {
         notify(context, context.l10n.sourceHubLoadFailed);
+      }
       return;
     }
     if (!context.mounted || !active()) return;
@@ -295,7 +296,12 @@ class _NextReaderState extends State<NextReader> {
   }
 
   Future<void> _openDownloadedBook(BuildContext context, Book book) =>
-      openLibraryBook(context, book: book, library: downloads.library, settings: settings);
+      openLibraryBook(
+        context,
+        book: book,
+        library: downloads.library,
+        settings: settings,
+      );
 
   void _libraryCleared() {
     if (!mounted) return;
@@ -748,8 +754,9 @@ class _HomeState extends State<_Home> {
         );
       }
     } catch (_) {
-      if (mounted && current())
+      if (mounted && current()) {
         notify(context, context.l10n.appHomeUpdateFailed);
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -1525,8 +1532,9 @@ class _HomeState extends State<_Home> {
             control: !command,
             meta: command,
           ): () {
-            if (_shortcutAvailable)
+            if (_shortcutAvailable) {
               unawaited(showKeyboardShortcutsDialog(context));
+            }
           },
           for (final item in ReaderTab.values)
             SingleActivator(

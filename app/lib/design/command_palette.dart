@@ -332,8 +332,9 @@ class _CommandPaletteDialogState extends State<CommandPaletteDialog>
     _selected.value = target;
     final revision = _revision;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_active || revision != _revision || target != _selected.value)
+      if (!_active || revision != _revision || target != _selected.value) {
         return;
+      }
       final row = _highlight.currentContext;
       if (row == null) return;
       unawaited(Scrollable.ensureVisible(row, alignment: .5));

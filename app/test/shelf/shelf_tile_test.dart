@@ -565,7 +565,10 @@ void main() {
         if (layout == ShelfLayout.list) {
           expect(find.text(labels.bookLocal), findsOneWidget);
         } else {
-          expect(tester.widget<Icon>(localBadge).semanticLabel, labels.bookLocal);
+          expect(
+            tester.widget<Icon>(localBadge).semanticLabel,
+            labels.bookLocal,
+          );
         }
         expect(
           tester.getRect(localBadge).overlaps(tester.getRect(resume)),

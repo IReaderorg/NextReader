@@ -169,8 +169,9 @@ class _DiscoveryFiltersState extends State<_DiscoveryFilters> {
             ],
           );
         }
-        if (index <= schema.facets.length)
+        if (index <= schema.facets.length) {
           return _facet(schema.facets[index - 1], s);
+        }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

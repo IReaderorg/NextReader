@@ -56,8 +56,9 @@ class _RuleSelectionState extends State<_RuleSelection> {
     final target = _target;
     if (target == null ||
         _rows.isEmpty ||
-        ModalRoute.isCurrentOf(context) != true)
+        ModalRoute.isCurrentOf(context) != true) {
       return;
+    }
     Navigator.pop<_RuleChange>(context, (
       enabled: target,
       ids: List<String>.unmodifiable(_rows.map((entry) => entry.id)),

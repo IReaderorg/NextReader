@@ -118,8 +118,9 @@ class NativeLibrary
   ) async {
     try {
       final policy = await request(await _db);
-      if (policy.bookId != id)
+      if (policy.bookId != id) {
         throw const BookUpdateFailure(BookUpdateIssue.stale);
+      }
       return (
         bookId: policy.bookId,
         revision: policy.revision,
@@ -1595,8 +1596,9 @@ class NativeLibrary
           final plan = await inspect();
           // A portable backup has no unselected write path, even if a stale
           // client receives a response without book choices.
-          if (plan.choices == null && applyLegacy == null)
+          if (plan.choices == null && applyLegacy == null) {
             throw RestoreIssue.stale;
+          }
           choices = plan.choices
               ?.map<LegacyRecoveryBook>(
                 (row) => (
@@ -1644,8 +1646,9 @@ class NativeLibrary
       backup: true,
       local: (path) {
         final portable = isPortableBackupName(path);
-        if (illustrated && !portable)
+        if (illustrated && !portable) {
           throw const FormatException('restore.invalid');
+        }
         final inspect = illustrated
             ? api.recoverPortableIllustratedOptions
             : portable
@@ -1671,8 +1674,9 @@ class NativeLibrary
       },
       bytes: (name, data) {
         final portable = isPortableBackupName(name);
-        if (illustrated && !portable)
+        if (illustrated && !portable) {
           throw const FormatException('restore.invalid');
+        }
         final inspect = illustrated
             ? api.recoverPortableIllustratedOptionsUpload
             : portable

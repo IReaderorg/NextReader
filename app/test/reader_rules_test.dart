@@ -45,12 +45,14 @@ void main() {
       await tester.scrollUntilVisible(
         manage,
         220,
-        scrollable: find.descendant(
-          of: find.byType(PreferencesSheet),
-          matching: find.byWidgetPredicate(
-            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
-          ),
-        ).first,
+        scrollable: find
+            .descendant(
+              of: find.byType(PreferencesSheet),
+              matching: find.byWidgetPredicate(
+                (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+              ),
+            )
+            .first,
       );
       await tester.pumpAndSettle();
       await tester.tap(manage);

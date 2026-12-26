@@ -228,8 +228,9 @@ Future<void> clearSourceSession(
     );
     if (confirmed != true || !approved()) return;
     await backend.clearSession(source, approved: approved);
-    if (context.mounted && approved())
+    if (context.mounted && approved()) {
       notify(context, context.l10n.networkCleared);
+    }
   } catch (error) {
     if (context.mounted && approved()) {
       final s = context.l10n;

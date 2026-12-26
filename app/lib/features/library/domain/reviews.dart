@@ -110,8 +110,9 @@ extension ReviewEditing on ReviewStore {
       return edits.changeBookReview(expected, replacement);
     }
     // Existing single-client preview stores keep their original interface.
-    if (!(await getBookReview(id)).sameVersionAs(expected))
+    if (!(await getBookReview(id)).sameVersionAs(expected)) {
       throw ReviewEditIssue.changed;
+    }
     return replacement == null
         ? deleteBookReview(id)
         : saveBookReview(replacement);

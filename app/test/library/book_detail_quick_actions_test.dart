@@ -222,7 +222,10 @@ void main() {
       await tester.pumpAndSettle();
       final labels = tester.element(find.byType(ReadingHub)).l10n;
       expect(labels.locale.languageCode, 'ar');
-      await expectMetric(labels.insightPreferredSpeed, labels.optionsWpmValue(300));
+      await expectMetric(
+        labels.insightPreferredSpeed,
+        labels.optionsWpmValue(300),
+      );
       await expectMetric(labels.insightPerDay, labels.insightDuration(0));
       expect(tester.takeException(), isNull);
     },

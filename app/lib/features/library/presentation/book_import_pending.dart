@@ -58,8 +58,9 @@ class _PendingReviewState extends State<_PendingReview> {
         text == _query.text &&
         identical(remaining, widget.remaining);
     void includeMatches(bool include) {
-      if (current())
+      if (current()) {
         widget.onInclude(matches.map((file) => file.index), include);
+      }
     }
 
     return ListView.builder(

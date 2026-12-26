@@ -866,7 +866,10 @@ class _DownloadRow extends StatelessWidget {
         !player &&
             !selecting &&
             job.failure != DownloadFailure.changed &&
-            context.dependOnInheritedWidgetOfExactType<DownloadScope>()?.onOpenBook != null &&
+            context
+                    .dependOnInheritedWidgetOfExactType<DownloadScope>()
+                    ?.onOpenBook !=
+                null &&
             ReadingScope.maybeOf(context)?.incognito == false
         ? IconButton(
             tooltip: strings.bookFlowOpenDetails(job.title),

@@ -130,21 +130,26 @@ mixin _NativeStatistics
     final points = row.badgeXp;
     final awards = <int, int?>{};
     if (order != null || points != null) {
-      if (order == null || points == null || order.length != points.length ||
+      if (order == null ||
+          points == null ||
+          order.length != points.length ||
           order.length > row.badges.length) {
         throw const FormatException('statistics.invalid');
       }
       for (var i = 0; i < order.length; i++) {
         final index = order[i];
-        if (index < 0 || index >= row.badges.length || awards.containsKey(index)) {
+        if (index < 0 ||
+            index >= row.badges.length ||
+            awards.containsKey(index)) {
           throw const FormatException('statistics.invalid');
         }
         awards[index] = points[i];
       }
     } else {
       // Older snapshots include the order and points on individual badges.
-      final inline = row.badges.indexed.where((e) => e.$2.buddyOrder != null).toList()
-        ..sort((a, b) => a.$2.buddyOrder!.compareTo(b.$2.buddyOrder!));
+      final inline =
+          row.badges.indexed.where((e) => e.$2.buddyOrder != null).toList()
+            ..sort((a, b) => a.$2.buddyOrder!.compareTo(b.$2.buddyOrder!));
       for (final (index, badge) in inline) {
         awards[index] = badge.xpReward;
       }
@@ -187,10 +192,9 @@ mixin _NativeStatistics
       averageSessionSeconds: row.averageSessionSeconds,
       unlockedBadges: row.unlockedBadges,
       badges: List<ReadingBadge>.unmodifiable(
-        badges.map(
-          (pair) {
-            final (badge, reward) = pair;
-            return (
+        badges.map((pair) {
+          final (badge, reward) = pair;
+          return (
             id: badge.id,
             unit: BadgeUnit.values.byName(badge.unit.name),
             current: badge.current,
@@ -198,8 +202,7 @@ mixin _NativeStatistics
             unlocked: badge.unlocked,
             xpReward: reward,
           );
-          },
-        ),
+        }),
       ),
     );
   }

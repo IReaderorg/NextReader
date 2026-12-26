@@ -227,8 +227,9 @@ class _SourceReportSheetState extends State<_SourceReportSheet> {
     var applyingSet = false;
     try {
       final group = known == null ? await registry.recoverySet(before) : null;
-      if (group != null)
+      if (group != null) {
         restricted = group.members.any((row) => row.current.source.adult);
+      }
       if (!mounted || !current()) {
         notice = _Notice.changed;
         return;

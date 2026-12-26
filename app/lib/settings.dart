@@ -272,8 +272,9 @@ class ReadingPreferences extends ChangeNotifier {
   }
 
   Future<void> _writeView(String key, String? value) async {
-    if (value != null && value.length > 1024)
+    if (value != null && value.length > 1024) {
       throw ArgumentError('chapterView.limit');
+    }
     final store = _store;
     if (store == null) return;
     if (!_savingViews.add(key)) throw StateError('chapterView.busy');

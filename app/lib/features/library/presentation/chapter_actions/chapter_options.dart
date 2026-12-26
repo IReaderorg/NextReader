@@ -316,8 +316,9 @@ class ChapterTools extends StatelessWidget {
                   onOptions ??
                       () async {
                         final change = await chapterOptions(context, view);
-                        if (context.mounted && change != null)
+                        if (context.mounted && change != null) {
                           onView(change.view);
+                        }
                       },
                   selected: customView,
                 ),

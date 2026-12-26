@@ -100,8 +100,9 @@ class PlaybackLease {
     final finish = beforeClose;
     beforeClose = null;
     try {
-      if (finish != null)
+      if (finish != null) {
         await finish().timeout(const Duration(milliseconds: 900));
+      }
     } catch (_) {
       // A stalled decoder or disk must never prevent revocation.
     } finally {

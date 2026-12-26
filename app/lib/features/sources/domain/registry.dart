@@ -218,8 +218,9 @@ class SourceRegistry {
       final current = member.current;
       final id = current.source.id;
       final previous = member.previous;
-      if (!seen.add(id.toLowerCase()) || current.source.sha256.isEmpty)
+      if (!seen.add(id.toLowerCase()) || current.source.sha256.isEmpty) {
         throw _invalid;
+      }
       if (!allows(current.source.adult) ||
           (previous != null && !allows(previous.source.adult))) {
         throw const SourceFailure(
@@ -248,8 +249,9 @@ class SourceRegistry {
       members: members,
       restore: ({required bool consent}) async {
         if (_writing) throw const SourceFailure(SourceIssue.busy);
-        if (!consent || !identical(_entries, snapshot) || !_current(item))
+        if (!consent || !identical(_entries, snapshot) || !_current(item)) {
           throw _stale;
+        }
         _writing = true;
         try {
           await review.restore(consent: consent);

@@ -306,8 +306,9 @@ class _ToolPageState extends State<_ToolPage> {
     if (!mounted || (!_blocked && _installed)) return;
     final review = _review;
     _review = null;
-    if (review != null && review.isActive)
+    if (review != null && review.isActive) {
       review.navigator?.removeRoute(review);
+    }
     setState(_clear);
   }
 
@@ -417,8 +418,9 @@ class _ToolPageState extends State<_ToolPage> {
   Future<void> _save(PluginToolInfo info, PluginToolResult result) =>
       _perform(info, (current) async {
         final saved = await widget.store.saveResult(result, approved: current);
-        if (saved && current() && mounted)
+        if (saved && current() && mounted) {
           notify(context, context.l10n.pluginSaved);
+        }
       });
 
   @override

@@ -168,8 +168,9 @@ class _ReviewChaptersState extends State<_ReviewChapters> {
 
   void _initialPage() {
     _total = widget.review.plan.rows.length;
-    if (_first >= _total)
+    if (_first >= _total) {
       _first = _total == 0 ? 0 : ((_total - 1) ~/ _size) * _size;
+    }
     _page = List.generate(
       (_total - _first).clamp(0, _size).toInt(),
       (i) => _first + i,

@@ -142,8 +142,11 @@ class _LocalIssueSectionState extends State<_LocalIssueSection>
           expected: expected,
         );
       } on LocalIssueProblem catch (problem) {
-        if (!current() || action == null || problem != LocalIssueProblem.stale)
+        if (!current() ||
+            action == null ||
+            problem != LocalIssueProblem.stale) {
           rethrow;
+        }
         // Never repeat a write using a newly loaded revision.
         stale = true;
         next = await widget.store.issueCounts();

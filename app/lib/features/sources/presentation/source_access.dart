@@ -119,8 +119,9 @@ Future<void> reviewSourceAccess(
       notify(context, context.l10n.sourceAccessSaved);
     }
   } catch (_) {
-    if (context.mounted && current())
+    if (context.mounted && current()) {
       notify(context, context.l10n.networkFailed);
+    }
   }
 }
 

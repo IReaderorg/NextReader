@@ -615,11 +615,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('🌊 Morning'), findsOneWidget);
       store.failWrite = true;
-      await _confirmDelete(tester, find.text('Delete'), 'Delete chapter review');
+      await _confirmDelete(
+        tester,
+        find.text('Delete'),
+        'Delete chapter review',
+      );
       expect(find.text('Could not remove review.'), findsOneWidget);
       expect(await store.getChapterReview(7, 0), isNotNull);
       store.failWrite = false;
-      await _confirmDelete(tester, find.text('Delete'), 'Delete chapter review');
+      await _confirmDelete(
+        tester,
+        find.text('Delete'),
+        'Delete chapter review',
+      );
       expect(await store.getChapterReview(7, 0), isNull);
     },
   );

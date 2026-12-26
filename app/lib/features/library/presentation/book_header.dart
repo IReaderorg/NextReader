@@ -466,8 +466,9 @@ class BookHeader extends StatelessWidget {
       _ => local ? Icons.menu_book_rounded : Icons.info_rounded,
     };
     final progress = chapters == 0 ? 0.0 : (read / chapters).clamp(0.0, 1.0);
-    if (inLibrary)
+    if (inLibrary) {
       return _savedBook(context, statusLabel, statusIcon, progress);
+    }
     Widget stat(
       String value,
       String label, {

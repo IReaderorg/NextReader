@@ -169,8 +169,9 @@ class _SettingsPageState extends State<SettingsPage> {
         }
         final position = _results.position;
         if (!position.hasContentDimensions ||
-            position.isScrollingNotifier.value)
+            position.isScrollingNotifier.value) {
           return;
+        }
         final target = offset.clamp(
           position.minScrollExtent,
           position.maxScrollExtent,

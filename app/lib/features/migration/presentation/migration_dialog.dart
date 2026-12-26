@@ -200,8 +200,9 @@ class _MigrateState extends State<_Migrate> {
     final confirmation = _confirmation;
     if (confirmation != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (confirmation.isActive)
+        if (confirmation.isActive) {
           confirmation.navigator?.removeRoute(confirmation);
+        }
       });
     }
     query.dispose();
@@ -314,8 +315,9 @@ class _MigrateState extends State<_Migrate> {
   }
 
   Future<void> _pick(BookMatch match) => _perform(() async {
-    if (!_installed(match.source))
+    if (!_installed(match.source)) {
       throw const SourceFailure(SourceIssue.changed);
+    }
     await _confirmSavedTarget();
     if (!_active()) return;
     final next = await widget.service.prepareMigration(
@@ -332,8 +334,12 @@ class _MigrateState extends State<_Migrate> {
   });
 
   Future<void> _assign(MigrationRow row) async {
-    if (busy || _stale || !_active() || ModalRoute.isCurrentOf(context) != true)
+    if (busy ||
+        _stale ||
+        !_active() ||
+        ModalRoute.isCurrentOf(context) != true) {
       return;
+    }
     final current = review!;
     final choice = await sheet<int>(
       context,
@@ -343,16 +349,18 @@ class _MigrateState extends State<_Migrate> {
         _MatchPicker(current, row),
       ),
     );
-    if (!_active() || _stale || choice == null || !identical(current, review))
+    if (!_active() || _stale || choice == null || !identical(current, review)) {
       return;
+    }
     final choices = {...current.choices};
     if (choice == -2) {
       if (!choices.containsKey(row.index)) return;
       choices.remove(row.index);
     } else {
       final target = choice == -1 ? null : choice;
-      if (choices.containsKey(row.index) && choices[row.index] == target)
+      if (choices.containsKey(row.index) && choices[row.index] == target) {
         return;
+      }
       choices[row.index] = target;
     }
     await _revise(current, choices);
@@ -439,8 +447,9 @@ class _MigrateState extends State<_Migrate> {
   }
 
   Future<void> _back({bool close = false}) async {
-    if (writing || !_active() || ModalRoute.isCurrentOf(context) != true)
+    if (writing || !_active() || ModalRoute.isCurrentOf(context) != true) {
       return;
+    }
     if (review?.choices.isNotEmpty == true) {
       final s = context.l10n;
       final discard = await confirmReaderAction(
@@ -567,8 +576,9 @@ class _MigrateState extends State<_Migrate> {
                           onFiltered: (filtered) {
                             if (!mounted ||
                                 review == null ||
-                                _filtered == filtered)
+                                _filtered == filtered) {
                               return;
+                            }
                             setState(() {
                               _filtered = filtered;
                               approved = null;

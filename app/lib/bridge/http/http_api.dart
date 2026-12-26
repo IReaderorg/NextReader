@@ -173,8 +173,9 @@ final class HttpApiClient {
   }
 
   static void _checkEncoded(String method, Object? result, int limit) {
-    if (result == null && (method == 'cover' || method == 'shelf_cover'))
+    if (result == null && (method == 'cover' || method == 'shelf_cover')) {
       return;
+    }
     if (result is! String || (result.isEmpty && method != 'export_notebook')) {
       throw const RpcFailure('transfer.invalid');
     }
@@ -864,8 +865,9 @@ Future<ReadingPreferences> readingRulesSetEnabled({
       'revision': revision,
     });
   } on RpcFailure catch (error) {
-    if (error.message != "unknown RPC method 'reading_rules_set_enabled'")
+    if (error.message != "unknown RPC method 'reading_rules_set_enabled'") {
       rethrow;
+    }
     throw const RpcFailure('rules.unsupported');
   }
 }
@@ -1611,8 +1613,9 @@ Future<ActivityWindow> libraryActivityWindow({
       ActivityWindow.fromJson,
     );
   } on RpcFailure catch (error) {
-    if (error.message != "unknown RPC method 'library_activity_window'")
+    if (error.message != "unknown RPC method 'library_activity_window'") {
       rethrow;
+    }
     final events = await libraryActivityQuery(db: db, query: query);
     final ids = {for (final event in events) event.bookId};
     return ActivityWindow(
@@ -1685,8 +1688,9 @@ Future<void> dismissReviewedUpdates({
       'entries': entries.map((entry) => entry.toJson()).toList(),
     });
   } on RpcFailure catch (error) {
-    if (error.message != "unknown RPC method 'dismiss_reviewed_updates'")
+    if (error.message != "unknown RPC method 'dismiss_reviewed_updates'") {
       rethrow;
+    }
     throw const RpcFailure('updates.upgrade');
   }
 }
@@ -1945,8 +1949,9 @@ Future<List<String>?> downloadsReviewControls({
     }) as List;
     return List<String>.unmodifiable(values.cast<String>());
   } on RpcFailure catch (error) {
-    if (error.message != "unknown RPC method 'downloads_review_controls'")
+    if (error.message != "unknown RPC method 'downloads_review_controls'") {
       rethrow;
+    }
     return null;
   }
 }
@@ -2121,8 +2126,9 @@ Future<ReaderFontInfo?> readerFontDownloadRequest({
         ? null
         : _one<ReaderFontInfo>(data, ReaderFontInfo.fromJson);
   } on RpcFailure catch (error) {
-    if (error.message != "unknown RPC method 'reader_font_download_request'")
+    if (error.message != "unknown RPC method 'reader_font_download_request'") {
       rethrow;
+    }
     return readerFontDownload(db: db, family: family, variant: variant);
   }
 }
@@ -2509,8 +2515,9 @@ Future<List<ChapterMatch>?> chapterCatalogMatches({
     });
     return result == null ? null : _many(result, ChapterMatch.fromJson);
   } on RpcFailure catch (error) {
-    if (error.message != "unknown RPC method 'chapter_catalog_matches'")
+    if (error.message != "unknown RPC method 'chapter_catalog_matches'") {
       rethrow;
+    }
     return null;
   }
 }
@@ -3939,8 +3946,9 @@ Future<OfflineCaptionList?> offlineMediaCaptions({
     return _one<OfflineCaptionList>(value, OfflineCaptionList.fromJson);
   } on RpcFailure catch (error) {
     // Only the original one-track action is safe on an older server.
-    if (error.message == "unknown RPC method 'offline_media_captions'")
+    if (error.message == "unknown RPC method 'offline_media_captions'") {
       return null;
+    }
     rethrow;
   }
 }
@@ -3991,8 +3999,9 @@ Future<String?> offlinePersonalRevision({
     });
     return value as String?;
   } on RpcFailure catch (error) {
-    if (error.message != "unknown RPC method 'offline_personal_revision'")
+    if (error.message != "unknown RPC method 'offline_personal_revision'") {
       rethrow;
+    }
     throw const RpcFailure('video.unsupported');
   }
 }
@@ -6148,8 +6157,9 @@ Future<SpeechDownloadReview?> speechCacheReviewedPlan({
       SpeechDownloadReview.fromJson,
     );
   } on RpcFailure catch (error) {
-    if (error.message != "unknown RPC method 'speech_cache_reviewed_plan'")
+    if (error.message != "unknown RPC method 'speech_cache_reviewed_plan'") {
       rethrow;
+    }
     if (approval != null) throw const RpcFailure('speech.stale');
     return null;
   }
@@ -6244,8 +6254,9 @@ Future<Uint32List> speechCacheDownloadPlan({
     }) as List;
     return Uint32List.fromList([for (final value in values) value as int]);
   } on RpcFailure catch (error) {
-    if (error.message != "unknown RPC method 'speech_cache_download_plan'")
+    if (error.message != "unknown RPC method 'speech_cache_download_plan'") {
       rethrow;
+    }
     // Older engines check each cache entry during the approved download.
     return speechCachePlan(passage: passage, platform: platform);
   }
@@ -6470,8 +6481,10 @@ Future<PersonalRecoveryOptions?> personalSyncRecoveryOptions({
       PersonalRecoveryOptions.fromJson,
     );
   } on RpcFailure catch (error) {
-    if (error.message == "unknown RPC method 'personal_sync_recovery_options'")
+    if (error.message ==
+        "unknown RPC method 'personal_sync_recovery_options'") {
       return null;
+    }
     rethrow;
   }
 }

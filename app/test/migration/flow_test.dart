@@ -54,12 +54,14 @@ void main() {
       await tester.scrollUntilVisible(
         chapter,
         160,
-        scrollable: find.descendant(
-          of: find.byType(Dialog),
-          matching: find.byWidgetPredicate(
-            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
-          ),
-        ).first,
+        scrollable: find
+            .descendant(
+              of: find.byType(Dialog),
+              matching: find.byWidgetPredicate(
+                (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+              ),
+            )
+            .first,
       );
       await tester.pumpAndSettle();
       await tap(labels.healthChapterTitle(1, 'Spring'));
@@ -67,9 +69,11 @@ void main() {
       expect(library.previews, 3);
       expect(library.applied, isNull);
       expect(
-        tester.widget<FilledButton>(
-          find.widgetWithText(FilledButton, labels.migrate),
-        ).onPressed,
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, labels.migrate),
+            )
+            .onPressed,
         isNull,
       );
       await tap(labels.bookFlowReviewedMigration);

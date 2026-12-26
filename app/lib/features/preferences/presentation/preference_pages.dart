@@ -528,8 +528,9 @@ List<Widget> _performanceRows(
           ),
       ],
       onSelected: (value) {
-        if (settings.maxPerformanceMode || settings.thumbnailQuality == value)
+        if (settings.maxPerformanceMode || settings.thumbnailQuality == value) {
           return;
+        }
         savePreference(context, () => settings.update(thumbnailQuality: value));
       },
       child: ListTile(
@@ -1737,8 +1738,9 @@ class _ThemeManagementActions extends StatelessWidget {
                     }
                     await savePreference(context, () async {
                       await settings.deleteSavedTheme(theme.name);
-                      if (context.mounted)
+                      if (context.mounted) {
                         notify(context, context.l10n.themeWasDeleted);
+                      }
                     });
                   },
                 ),

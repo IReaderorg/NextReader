@@ -149,8 +149,9 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
             .length,
       );
     } finally {
-      if (mounted && generation == _generation)
+      if (mounted && generation == _generation) {
         setState(() => _loading = false);
+      }
     }
   }
 
@@ -187,8 +188,10 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
 
   Future<void> _policy(AvailableSourceItem item) async {
     final Object store = _backend;
-    if (store is! RepositoryPolicyStore || !_directory.active(item.repository))
+    if (store is! RepositoryPolicyStore ||
+        !_directory.active(item.repository)) {
       return;
+    }
     final changed = await editReleasePolicy(
       context,
       store: store,
@@ -205,8 +208,9 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
     bool canInstall = true,
   }) async {
     final entry = item.entry;
-    if (_busyId != null || _loading || !_directory.active(item.repository))
+    if (_busyId != null || _loading || !_directory.active(item.repository)) {
       return;
+    }
     if (!_registry.allows(entry.requiresAdultAccess)) return;
     if (entry.abi != supportedWasmAbi && entry.release == null) {
       notify(
@@ -268,8 +272,9 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
       for (final item in updates)
         if (item.entry.release == null) item.entry,
     ];
-    if (legacy.isNotEmpty && !await confirmSourceUpdates(context, legacy))
+    if (legacy.isNotEmpty && !await confirmSourceUpdates(context, legacy)) {
       return;
+    }
     for (final item in updates) {
       if (!mounted || !active()) return;
       if (item.entry.release == null) continue;

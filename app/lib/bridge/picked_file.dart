@@ -113,8 +113,9 @@ Future<PickedBooks?> pickLibraryBooks({
   if (batch == null) return null;
   final token = batch['token'];
   final count = batch['count'];
-  if (token is! String || token.isEmpty)
+  if (token is! String || token.isEmpty) {
     throw const FormatException('book.invalid');
+  }
   final names = <int, String>{};
   var closed = false;
   Future<void> release() async {

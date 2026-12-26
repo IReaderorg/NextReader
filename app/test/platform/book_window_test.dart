@@ -153,7 +153,10 @@ void main() {
     expect(find.byType(BookPage), findsOneWidget);
     await tester.tap(find.byType(FloatingActionButton));
     await tester.pumpAndSettle();
-    expect(books.lookups, [[2], [2]]);
+    expect(books.lookups, [
+      [2],
+      [2],
+    ]);
     expect(tester.widget<ReaderPage>(find.byType(ReaderPage)).book.id, 2);
   });
 

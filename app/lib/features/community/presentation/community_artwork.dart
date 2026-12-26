@@ -88,13 +88,15 @@ class _CommunityArtworkState extends State<_CommunityArtwork>
   // The list can retain a card just for its caption. Wait until scrolling
   // settles and the actual image intersects the viewport before requesting it.
   void _onIdle() {
-    if (!_enabled || _scheduled || _scroll?.isScrollingNotifier.value == true)
+    if (!_enabled || _scheduled || _scroll?.isScrollingNotifier.value == true) {
       return;
+    }
     _scheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scheduled = false;
-      if (!mounted || !_enabled || _scroll?.isScrollingNotifier.value == true)
+      if (!mounted || !_enabled || _scroll?.isScrollingNotifier.value == true) {
         return;
+      }
       final lifecycle = WidgetsBinding.instance.lifecycleState;
       if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
       final box = context.findRenderObject();
@@ -152,8 +154,9 @@ class _CommunityArtworkState extends State<_CommunityArtwork>
           onPressed: () {
             if (!_enabled ||
                 !_visible ||
-                ModalRoute.isCurrentOf(context) != true)
+                ModalRoute.isCurrentOf(context) != true) {
               return;
+            }
             setState(() {
               _release(widget);
               _failed = false;
