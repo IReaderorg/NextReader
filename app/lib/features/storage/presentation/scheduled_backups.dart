@@ -181,7 +181,9 @@ class _ScheduledBackupsState extends State<_ScheduledBackups>
           value: active,
           onChanged: _busy || (!active && !canEnable) ? null : _change,
         ),
-        if (_busy) LinearProgressIndicator(semanticsLabel: s.cloudSchedule),
+        // Keep the switch locked during review without animating behind it.
+        if (_busy && ModalRoute.isCurrentOf(context) == true)
+          LinearProgressIndicator(semanticsLabel: s.cloudSchedule),
         if (_draft != null && !_busy && canEnable)
           TextButton.icon(
             onPressed: () => _change(true),

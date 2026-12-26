@@ -44,6 +44,7 @@ class _Books extends PreviewLibrary {
 }
 
 Future<SecurityController> _locked(WidgetTester tester, _Books books) async {
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   final vault = TestVault();
   final first = AppLock(vault, TestVerifier());
   await first.open();
@@ -152,6 +153,7 @@ void main() {
     expect(find.byType(BookPage), findsOneWidget);
     await tester.tap(find.byType(FloatingActionButton));
     await tester.pumpAndSettle();
+    expect(books.lookups, [[2], [2]]);
     expect(tester.widget<ReaderPage>(find.byType(ReaderPage)).book.id, 2);
   });
 

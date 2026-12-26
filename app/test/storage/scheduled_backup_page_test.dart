@@ -105,16 +105,24 @@ void main() {
       expect(tester.widget<SwitchListTile>(tile).onChanged, isNotNull);
       expect(calls, isEmpty);
       await _press(tester, tile);
+      final dialog = find.byType(AlertDialog);
+      expect(tester.widget<SwitchListTile>(tile).onChanged, isNull);
+      expect(calls, isEmpty);
       expect(find.text(s.cloudScheduleConsent), findsOneWidget);
       expect(
         find.descendant(
-          of: find.byType(AlertDialog),
+          of: dialog,
           matching: find.textContaining('Download/NextReader Backups'),
         ),
         findsOneWidget,
       );
-      await _press(tester, find.text(s.cancel).last);
+      await _press(
+        tester,
+        find.descendant(of: dialog, matching: find.text(s.cancel)),
+      );
+      expect(dialog, findsNothing);
       expect(calls, isEmpty);
+      expect(tester.widget<SwitchListTile>(tile).onChanged, isNotNull);
       await _press(tester, tile);
       await _press(tester, find.byKey(accept));
       expect(calls.single.method, 'approveBackups');
@@ -184,6 +192,11 @@ void main() {
       await tester.pumpAndSettle();
       await _press(tester, find.byKey(accept));
       expect(calls, isEmpty);
+      expect(find.text(s.libraryCareScheduleReview), findsOneWidget);
+      expect(
+        tester.widget<SwitchListTile>(find.byKey(schedule)).value,
+        isFalse,
+      );
       expect(tester.takeException(), isNull);
     },
     variant: android,

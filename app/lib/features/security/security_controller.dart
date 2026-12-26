@@ -32,7 +32,7 @@ class SecurityController extends ChangeNotifier {
     _artRevision++;
   });
   PrivacyProfile get profile => session.profile;
-  bool get sealed => !ready || session.locked || obscured;
+  bool get sealed => _disposed || !ready || session.locked || obscured;
   late final Future<bool> deviceAvailable = _supports();
   Future<bool> _supports() async {
     try {
