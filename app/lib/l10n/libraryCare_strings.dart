@@ -1,6 +1,31 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCareSearchReceipts => _text(
+    'libraryCare.libraryCareSearchReceipts',
+    'Search recent posts',
+  );
+
+  String get discordPublicPrompt => _text(
+    'libraryCare.discordPublicPrompt',
+    'Generation prompt included in the public post',
+  );
+
+  String get discordOmittedPrompt => _text(
+    'libraryCare.discordOmittedPrompt',
+    'The generation prompt is excluded from this post.',
+  );
+
+  String get discordLocalDescription => _text(
+    'libraryCare.discordLocalDescription',
+    'The recent-post description is not sent as a separate field.',
+  );
+
+  String get discordArtCaption => _text(
+    'libraryCare.discordArtCaption',
+    'The server labels character art as generated, including images you pick.',
+  );
+
   String get libraryCareArchiveAll => _text(
     'libraryCare.libraryCareArchiveAll',
     'Individual book selection is unavailable. Recovery will include all matching books in this archive.',

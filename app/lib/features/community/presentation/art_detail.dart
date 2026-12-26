@@ -21,6 +21,7 @@ Future<bool> showArtDetail(
 }) async {
   if (art.status != ModerationStatus.approved ||
       art.id.isEmpty ||
+      ModalRoute.isCurrentOf(context) != true ||
       ReadingScope.maybeOf(context)?.incognito == true ||
       SecurityScope.maybeOf(context)?.sealed == true) {
     return false;
@@ -70,6 +71,7 @@ class _ArtDetailState extends State<_ArtDetail> {
   int _revision = 0;
   bool _started = false;
   bool _private = false;
+  ModalRoute<dynamic>? _dialog;
 
   String get _url => widget.art.imageUrl.isEmpty
       ? widget.art.thumbnailUrl
@@ -83,6 +85,23 @@ class _ArtDetailState extends State<_ArtDetail> {
       _security?.sealed != true &&
       _session == _security?.coverSession &&
       _artRevision == _security?.artRevision;
+
+  bool _visible(int revision) =>
+      _current(revision) &&
+      ModalRoute.isCurrentOf(context) == true &&
+      TickerMode.of(context);
+
+  bool _reviewing(int revision) =>
+      _current(revision) && _dialog?.isCurrent == true;
+
+  void _dismissDialog() {
+    final dialog = _dialog;
+    _dialog = null;
+    if (dialog == null) return;
+    scheduleMicrotask(() {
+      if (dialog.isActive) dialog.navigator?.removeRoute(dialog);
+    });
+  }
 
   @override
   void didChangeDependencies() {
@@ -99,8 +118,9 @@ class _ArtDetailState extends State<_ArtDetail> {
       _session = security?.coverSession;
       _artRevision = security?.artRevision;
       _revision++;
+      _dismissDialog();
       _loading = false;
-      _replace(null);
+      _replace(null, private: true);
     }
     if (!_started) {
       _started = true;
@@ -117,37 +137,41 @@ class _ArtDetailState extends State<_ArtDetail> {
     }
   }
 
-  void _replace(Uint8List? image, {bool detail = false}) {
+  void _replace(Uint8List? image, {bool detail = false, bool private = false}) {
     final old = _image;
+    // The gallery owns its supplied thumbnail and reuses the same MemoryImage
+    // when this page closes. Only purge it here on a privacy transition.
+    final evict = private || _detail || widget.thumbnail == null;
     _detail = detail;
     _image = image;
-    if (old != null && !identical(old, image)) {
+    if (evict && old != null && !identical(old, image)) {
       unawaited(MemoryImage(old).evict());
     }
   }
 
   @override
   void dispose() {
+    _dismissDialog();
     _replace(null);
     super.dispose();
   }
 
   Future<void> _load({CharacterArtDetails? details}) async {
     final revision = _revision;
-    final route = ModalRoute.of(context);
-    if (_loading || !_current(revision) || route?.isCurrent != true) return;
+    if (_loading || _detail || !_visible(revision) ||
+        _security?.hideArtwork == true) return;
     if (details != null) {
       final s = context.l10n;
-      if (_host.isEmpty ||
-          !await confirmReaderAction(
-            context,
-            s.artDetailLoad,
-            s.artDetailApproval(_host),
-            action: s.artDetailLoad,
-          )) {
-        return;
-      }
-      if (!mounted || !_current(revision) || route?.isCurrent != true) return;
+      if (_host.isEmpty) return;
+      final approved = await confirmReaderAction(
+        context,
+        s.artDetailLoad,
+        s.artDetailApproval(_host),
+        action: s.artDetailLoad,
+        onRoute: (route) => _dialog = route,
+      );
+      _dialog = null;
+      if (!approved || !_visible(revision) || _security?.hideArtwork == true) return;
     }
     setState(() => _loading = true);
     try {
@@ -156,17 +180,14 @@ class _ArtDetailState extends State<_ArtDetail> {
           : widget.thumbnail != null
           ? await widget.thumbnail
           : await widget.repository.artwork(widget.art.id);
-      if (!mounted || !_current(revision) || route?.isCurrent != true) return;
+      if (!_visible(revision) || _security?.hideArtwork == true) return;
       if (image == null || image.isEmpty) {
         notify(context, context.l10n.communityArtUnavailable);
         return;
       }
       _replace(image, detail: details != null);
     } catch (error) {
-      if (mounted &&
-          _current(revision) &&
-          route?.isCurrent == true &&
-          details != null) {
+      if (_visible(revision) && details != null) {
         notify(context, communityErrorText(context.l10n, error));
       }
     } finally {
@@ -177,15 +198,16 @@ class _ArtDetailState extends State<_ArtDetail> {
   Future<void> _save(DiscordSharing saver) async {
     final revision = _revision;
     final image = _image;
-    if (!_current(revision) || _saving || !_detail || image == null) return;
+    if (!_visible(revision) || _saving || !_detail || image == null ||
+        _security?.hideArtwork == true) return;
     setState(() => _saving = true);
     try {
       final saved = await saver.saveArtwork(image);
-      if (mounted && saved && _current(revision)) {
+      if (saved && _visible(revision)) {
         notify(context, context.l10n.artSaved);
       }
     } catch (_) {
-      if (mounted && _current(revision)) {
+      if (_visible(revision)) {
         notify(context, context.l10n.artSaveFailed);
       }
     } finally {
@@ -195,7 +217,7 @@ class _ArtDetailState extends State<_ArtDetail> {
 
   Future<void> _like() async {
     final revision = _revision;
-    if (_liking || !_current(revision)) return;
+    if (_liking || !_visible(revision)) return;
     setState(() => _liking = true);
     try {
       final liked = await widget.repository.toggleCharacterArtLike(
@@ -205,7 +227,7 @@ class _ArtDetailState extends State<_ArtDetail> {
       _liked = liked;
       widget.likesChanged();
     } catch (error) {
-      if (mounted && _current(revision)) {
+      if (_visible(revision)) {
         notify(context, communityErrorText(context.l10n, error));
       }
     } finally {
@@ -215,30 +237,35 @@ class _ArtDetailState extends State<_ArtDetail> {
 
   Future<void> _report(CharacterArtDetails details) async {
     final revision = _revision;
-    if (_reported || !_current(revision)) return;
+    if (_reported || !_visible(revision)) return;
     final sent = await showDialog<bool>(
       context: context,
-      builder: (_) => _ReportArt(
-        character: widget.art.characterName,
-        submit: (reason) {
-          if (!_current(revision)) {
-            throw const CommunityBackendException(
-              CommunityIssue.stale,
-              operation: 'report_art',
-            );
-          }
-          return details.reportArt(widget.art.id, reason, approved: true);
-        },
-      ),
+      builder: (dialog) {
+        _dialog = ModalRoute.of(dialog);
+        return _ReportArt(
+          character: widget.art.characterName,
+          submit: (reason) {
+            if (!_reviewing(revision)) {
+              throw const CommunityBackendException(
+                CommunityIssue.stale,
+                operation: 'report_art',
+              );
+            }
+            return details.reportArt(widget.art.id, reason, approved: true);
+          },
+        );
+      },
     );
-    if (mounted && sent == true && _current(revision)) {
+    _dialog = null;
+    if (sent == true && _current(revision)) {
       setState(() => _reported = true);
-      notify(context, context.l10n.artDetailReported);
+      if (_visible(revision)) notify(context, context.l10n.artDetailReported);
     }
   }
 
   Future<void> _share() async {
     final revision = _revision;
+    if (!_visible(revision)) return;
     final art = widget.art;
     final s = context.l10n;
     // The device handoff includes only visible public attribution. A remote
@@ -249,51 +276,56 @@ class _ArtDetailState extends State<_ArtDetail> {
       if (art.submitterUsername.isNotEmpty)
         s.communityByArtist(art.submitterUsername),
     ].join('\n');
-    await showDialog<void>(
+    final share = await showDialog<bool>(
       context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(s.artDetailShare),
-        content: SelectableText(text),
-        scrollable: true,
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: Text(s.cancel),
-          ),
-          TextButton.icon(
-            icon: const Icon(Icons.copy_rounded),
-            label: Text(s.copy),
-            onPressed: () {
-              Navigator.pop(dialog);
-              if (_current(revision)) unawaited(copyText(context, text));
-            },
-          ),
-          if (canShareText)
-            FilledButton.icon(
-              icon: const Icon(Icons.share_outlined),
-              label: Text(s.share),
-              onPressed: () async {
-                if (!_current(revision)) return;
-                final result = await shareText(text);
-                if (!dialog.mounted || !_current(revision)) return;
-                if (result == TextShareResult.unavailable) {
-                  notify(dialog, s.statsShareUnavailable);
-                } else if (result == TextShareResult.handedOff) {
-                  Navigator.pop(dialog);
-                }
-              },
+      builder: (dialog) {
+        _dialog = ModalRoute.of(dialog);
+        void choose(bool? value) {
+          if (_reviewing(revision)) Navigator.pop(dialog, value);
+        }
+        return AlertDialog(
+          title: Text(s.artDetailShare),
+          content: SelectableText(text),
+          scrollable: true,
+          actions: [
+            TextButton(
+              onPressed: () => choose(null),
+              child: Text(s.cancel),
             ),
-        ],
-      ),
+            TextButton.icon(
+              icon: const Icon(Icons.copy_rounded),
+              label: Text(s.copy),
+              onPressed: () => choose(false),
+            ),
+            if (canShareText)
+              FilledButton.icon(
+                icon: const Icon(Icons.share_outlined),
+                label: Text(s.share),
+                onPressed: () => choose(true),
+              ),
+          ],
+        );
+      },
     );
+    _dialog = null;
+    if (share == null || !_visible(revision)) return;
+    if (!share) {
+      await copyText(context, text);
+      return;
+    }
+    final result = await shareText(text);
+    if (_visible(revision) && result == TextShareResult.unavailable) {
+      notify(context, context.l10n.statsShareUnavailable);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
     final Object service = widget.repository;
-    final image = TickerMode.of(context) ? _image : null;
-    final approved = !_private && _security?.sealed != true;
+    final approved = _current(_revision);
+    final showArtwork = approved && _security?.hideArtwork != true;
+    final image = showArtwork && TickerMode.of(context) ? _image : null;
     final art = widget.art;
     final likeCount =
         art.likesCount + (_liked ? 1 : 0) - (art.likedByMe ? 1 : 0);
@@ -302,7 +334,7 @@ class _ArtDetailState extends State<_ArtDetail> {
       child: Scaffold(
         appBar: AppBar(
           title: Text(
-            art.characterName,
+            approved ? art.characterName : s.artGalleryDetail,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -362,7 +394,7 @@ class _ArtDetailState extends State<_ArtDetail> {
                             runSpacing: Space.sm,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              if (!_detail &&
+                              if (showArtwork && !_detail &&
                                   _host.isNotEmpty &&
                                   service is CharacterArtDetails)
                                 FilledButton.icon(
@@ -372,7 +404,7 @@ class _ArtDetailState extends State<_ArtDetail> {
                                   icon: const Icon(Icons.image_outlined),
                                   label: Text(s.artDetailLoad),
                                 )
-                              else if (_detail && service is DiscordSharing)
+                              else if (showArtwork && _detail && service is DiscordSharing)
                                 FilledButton.icon(
                                   onPressed: _saving
                                       ? null
@@ -410,6 +442,9 @@ class _ArtDetailState extends State<_ArtDetail> {
                         ],
                       ),
                     );
+                    if (!showArtwork) {
+                      return SingleChildScrollView(child: information);
+                    }
                     if (box.maxWidth >= Space.rail) {
                       return Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -631,14 +666,20 @@ class _ReportArtState extends State<_ReportArt> {
   CommunityIssue? _error;
 
   Future<void> _submit(String reason) async {
-    if (_sending || reason.isEmpty) return;
+    final route = ModalRoute.of(context);
+    if (_sending || reason.isEmpty || route == null || !route.isCurrent) return;
     setState(() {
       _error = null;
       _sending = true;
     });
     try {
       await widget.submit(reason);
-      if (mounted) Navigator.pop(context, true);
+      if (!mounted || !route.isActive) return;
+      if (route.isCurrent) {
+        Navigator.pop(context, true);
+      } else {
+        route.navigator?.removeRoute(route, true);
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {

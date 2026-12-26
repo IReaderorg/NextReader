@@ -1,4 +1,34 @@
 {
+  "libraryCare.libraryCareSearchReceipts": {
+    "en": "Search recent posts",
+    "es": "Buscar en publicaciones recientes",
+    "fa": "جست‌وجو در پست‌های اخیر",
+    "ar": "البحث في المنشورات الأخيرة"
+  },
+  "libraryCare.discordPublicPrompt": {
+    "en": "Generation prompt included in the public post",
+    "es": "Instrucciones de generación incluidas en la publicación pública",
+    "fa": "متن درخواست ساخت تصویر در پست عمومی درج می‌شود",
+    "ar": "يتضمن المنشور العام وصف توليد الصورة"
+  },
+  "libraryCare.discordOmittedPrompt": {
+    "en": "The generation prompt is excluded from this post.",
+    "es": "Se omitirán las instrucciones de generación en esta publicación.",
+    "fa": "متن درخواست ساخت تصویر در این پست درج نمی‌شود.",
+    "ar": "لن يتضمن هذا المنشور وصف توليد الصورة."
+  },
+  "libraryCare.discordLocalDescription": {
+    "en": "The recent-post description is not sent as a separate field.",
+    "es": "La descripción de las publicaciones recientes no se envía como campo independiente.",
+    "fa": "توضیح پست‌های اخیر به‌صورت فیلدی جداگانه ارسال نمی‌شود.",
+    "ar": "لا يُرسل وصف المنشورات الأخيرة كحقل مستقل."
+  },
+  "libraryCare.discordArtCaption": {
+    "en": "The server labels character art as generated, including images you pick.",
+    "es": "El servidor etiqueta las ilustraciones de personajes como generadas, incluso las imágenes que elijas.",
+    "fa": "سرور تصویر شخصیت را حتی اگر خودتان آن را انتخاب کرده باشید، با برچسب «تولیدشده» منتشر می‌کند.",
+    "ar": "يضع الخادم علامة «مولّدة» على رسومات الشخصيات، بما فيها الصور التي تختارها."
+  },
   "libraryCare.libraryCareArchiveAll": {
     "en": "Individual book selection is unavailable. Recovery will include all matching books in this archive.",
     "es": "No se pueden elegir libros por separado. Se recuperará el texto de todos los libros coincidentes de este archivo.",

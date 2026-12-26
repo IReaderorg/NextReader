@@ -7,6 +7,7 @@ import '../../../design/input_prompt.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../security/security_controller.dart';
+import '../../statistics/presentation/draft_guard.dart' show StatisticsDraftGuard;
 import '../art_generation.dart';
 
 Future<GeneratedArtwork?> generateArtwork(
@@ -26,21 +27,65 @@ class _ArtworkPage extends StatefulWidget {
 
 class _ArtworkPageState extends State<_ArtworkPage> {
   GeneratedArtwork? _result;
+  late final _prompt = TextEditingController(text: widget.initial);
+  int? _session;
+  bool _started = false;
+  bool _expired = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final security = SecurityScope.maybeOf(context);
+    final incognito = ReadingScope.maybeOf(context)?.incognito == true;
+    if (security?.sealed == true ||
+        incognito ||
+        (_started && _session != security?.coverSession)) {
+      _expired = true;
+      _result = null;
+      _prompt.clear();
+    }
+    _session = security?.coverSession;
+    _started = true;
+  }
+
+  @override
+  void dispose() {
+    _prompt.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
     final result = _result;
-    return Scaffold(
+    if (_expired) {
+      return Scaffold(
+        appBar: AppBar(title: Text(s.artGenerate)),
+        body: SafeArea(
+          child: Padding(
+            padding: Space.sheet,
+            child: Text(
+              SecurityScope.maybeOf(context)?.sealed == true ||
+                      ReadingScope.maybeOf(context)?.incognito == true
+                  ? s.discordRestricted
+                  : s.artCancelled,
+            ),
+          ),
+        ),
+      );
+    }
+    final editor = Scaffold(
       appBar: AppBar(title: Text(s.artGenerate)),
       body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
-            child: ListView(
+            child: SingleChildScrollView(
               padding: Space.sheet,
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (result != null) ...[
                   Image.memory(
@@ -52,7 +97,13 @@ class _ArtworkPageState extends State<_ArtworkPage> {
                   const SizedBox(height: Space.md),
                   Text(s.artLocal),
                   FilledButton(
-                    onPressed: () => Navigator.pop(context, result),
+                    onPressed: () {
+                      if (!_expired &&
+                          ModalRoute.isCurrentOf(context) == true &&
+                          identical(result, _result)) {
+                        Navigator.pop(context, result);
+                      }
+                    },
                     child: Text(s.artUse),
                   ),
                   TextButton(
@@ -60,17 +111,27 @@ class _ArtworkPageState extends State<_ArtworkPage> {
                     child: Text(s.edit),
                   ),
                 ],
-                Offstage(
-                  offstage: result != null,
+                Visibility(
+                  visible: result == null,
+                  maintainState: true,
                   child: ArtworkComposer(
-                    initialPrompt: widget.initial,
+                    promptController: _prompt,
                     onResult: (value) => setState(() => _result = value),
                   ),
                 ),
               ],
+              ),
             ),
           ),
         ),
+      ),
+    );
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: _prompt,
+      child: editor,
+      builder: (context, value, child) => StatisticsDraftGuard<GeneratedArtwork>(
+        dirty: result != null || value.text != widget.initial,
+        child: child!,
       ),
     );
   }
@@ -82,6 +143,7 @@ class ArtworkComposer extends StatefulWidget {
     super.key,
     required this.onResult,
     this.initialPrompt = '',
+    this.promptController,
     this.character,
     this.book,
     this.onBusy,
@@ -89,6 +151,9 @@ class ArtworkComposer extends StatefulWidget {
 
   final ValueChanged<GeneratedArtwork> onResult;
   final String initialPrompt;
+  // Only the description belongs to the surrounding draft. Credentials
+  // always belong to this particular mounted composer.
+  final TextEditingController? promptController;
   final TextEditingController? character;
   final TextEditingController? book;
   final ValueChanged<bool>? onBusy;
@@ -102,7 +167,8 @@ class _ArtworkComposerState extends State<ArtworkComposer> {
   final _address = TextEditingController();
   final _model = TextEditingController();
   final _secret = TextEditingController();
-  late final _prompt = TextEditingController(text: widget.initialPrompt);
+  late final _localPrompt = TextEditingController(text: widget.initialPrompt);
+  TextEditingController get _prompt => widget.promptController ?? _localPrompt;
   List<ArtworkModel> _catalog = const [];
   ArtworkModel? _selected;
   String _style = 'digital art';
@@ -110,6 +176,10 @@ class _ArtworkComposerState extends State<ArtworkComposer> {
   bool _busy = false;
   bool _loading = true;
   bool _refreshing = false;
+  int _revision = 0;
+  bool _restricted = false;
+  int? _session;
+  bool _initialized = false;
   bool get _portrait => widget.character != null;
   bool get _incomplete =>
       _portrait &&
@@ -126,6 +196,24 @@ class _ArtworkComposerState extends State<ArtworkComposer> {
   }
 
   late bool _missingFields;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final security = SecurityScope.maybeOf(context);
+    final hidden = security?.sealed == true ||
+        ReadingScope.maybeOf(context)?.incognito == true;
+    if (hidden != _restricted ||
+        (_initialized && _session != security?.coverSession)) {
+      _revision++;
+      _generator.cancel();
+      _secret.clear();
+      _failure = null;
+    }
+    _session = security?.coverSession;
+    _restricted = hidden;
+    _initialized = true;
+  }
 
   void _refresh() {
     final missing = _incomplete;
@@ -148,6 +236,7 @@ class _ArtworkComposerState extends State<ArtworkComposer> {
   }
 
   void _choose(ArtworkModel? model) {
+    if (_busy || _refreshing || _restricted) return;
     setState(() {
       if (_selected?.address != model?.address) _secret.clear();
       _selected = model;
@@ -160,13 +249,14 @@ class _ArtworkComposerState extends State<ArtworkComposer> {
     _generator.cancel();
     widget.character?.removeListener(_refresh);
     widget.book?.removeListener(_refresh);
-    for (final controller in [_address, _model, _secret, _prompt]) {
+    for (final controller in [_address, _model, _secret, _localPrompt]) {
       controller.dispose();
     }
     super.dispose();
   }
 
   Future<void> _refreshModels() async {
+    final revision = _revision;
     final choice = _selected;
     if (kIsWeb ||
         choice == null ||
@@ -182,6 +272,8 @@ class _ArtworkComposerState extends State<ArtworkComposer> {
     final session = security?.coverSession;
     bool allowed() =>
         mounted &&
+        revision == _revision &&
+        !_restricted &&
         route?.isCurrent == true &&
         security?.coverSession == session &&
         security?.sealed != true &&
@@ -196,8 +288,10 @@ class _ArtworkComposerState extends State<ArtworkComposer> {
       hint: '${s.modelsPrivate}\n\n${choice.address}',
       fields: [PromptField('art-model-secret', s.modelsKey, secret: true)],
     );
-    if (!mounted || entered == null || !allowed()) return;
+    if (entered == null) return;
     final key = entered.single.trim();
+    entered.clear();
+    if (!mounted || !allowed()) return;
     if (key.isEmpty || key.length > 4096) {
       notify(context, s.modelsKey);
       return;
@@ -216,8 +310,9 @@ class _ArtworkComposerState extends State<ArtworkComposer> {
             if (model.provider != choice.provider) model,
           ...models,
         ];
-        _selected =
-            models.where((m) => m.id == choice.id).firstOrNull ?? models.first;
+        final next = models.where((m) => m.id == choice.id).firstOrNull ?? models.first;
+        if (next.address != choice.address) _secret.clear();
+        _selected = next;
       });
       notify(context, s.artGalleryFound(s.formatNumber(models.length)));
     } catch (_) {
@@ -228,7 +323,11 @@ class _ArtworkComposerState extends State<ArtworkComposer> {
   }
 
   Future<void> _generate() async {
-    if (_busy || _incomplete) return;
+    if (_busy || _refreshing || _incomplete || _restricted) return;
+    final revision = _revision;
+    final draft = _prompt.text;
+    final character = widget.character?.text;
+    final book = widget.book?.text;
     final s = context.l10n;
     final route = ModalRoute.of(context);
     final security = SecurityScope.maybeOf(context);
@@ -236,6 +335,11 @@ class _ArtworkComposerState extends State<ArtworkComposer> {
     final session = security?.coverSession;
     bool allowed() =>
         mounted &&
+        !_restricted &&
+        revision == _revision &&
+        _prompt.text == draft &&
+        widget.character?.text == character &&
+        widget.book?.text == book &&
         route?.isCurrent == true &&
         security?.coverSession == session &&
         security?.sealed != true &&
@@ -275,7 +379,24 @@ class _ArtworkComposerState extends State<ArtworkComposer> {
       }
       final confirmed = await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (context) {
+          if (!mounted ||
+              revision != _revision ||
+              SecurityScope.maybeOf(context)?.sealed == true ||
+              ReadingScope.maybeOf(context)?.incognito == true ||
+              security?.coverSession != session) {
+            return AlertDialog(
+              scrollable: true,
+              content: Text(context.l10n.discordRestricted),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(context.l10n.close),
+                ),
+              ],
+            );
+          }
+          return AlertDialog(
           title: Text(s.artReview),
           scrollable: true,
           content: Column(
@@ -311,7 +432,8 @@ class _ArtworkComposerState extends State<ArtworkComposer> {
               child: Text(s.artGenerate),
             ),
           ],
-        ),
+          );
+        },
       );
       if (confirmed != true || !allowed()) return;
       _secret.clear();
@@ -325,9 +447,12 @@ class _ArtworkComposerState extends State<ArtworkComposer> {
         widget.onResult((bytes: bytes, model: model, prompt: prompt));
       }
     } on ArtGenerationFailure catch (failure) {
-      if (mounted) _failure = failure;
+      if (allowed()) _failure = failure;
+    } catch (_) {
+      if (allowed()) _failure = ArtGenerationFailure.provider;
     } finally {
       if (mounted) {
+        _secret.clear();
         setState(() => _busy = false);
         widget.onBusy?.call(false);
       }
@@ -342,9 +467,7 @@ class _ArtworkComposerState extends State<ArtworkComposer> {
     final selected = _selected;
     final issue = _failure;
     final requiresKey = selected?.requiresKey == true;
-    final locked =
-        SecurityScope.maybeOf(context)?.sealed == true ||
-        ReadingScope.maybeOf(context)?.incognito == true;
+    if (_restricted) return Text(s.discordRestricted);
     if (_loading) return const LinearProgressIndicator();
     final providers = <String, ArtworkModel>{};
     for (final m in _catalog) {
@@ -384,7 +507,7 @@ class _ArtworkComposerState extends State<ArtworkComposer> {
                     style: theme.textTheme.titleMedium?.copyWith(
                       color: colors.onPrimaryContainer,
                     ),
-                    onChanged: _busy
+                    onChanged: _busy || _refreshing
                         ? null
                         : (value) => _choose(providers[value]),
                     items: [
@@ -446,7 +569,7 @@ class _ArtworkComposerState extends State<ArtworkComposer> {
                       child: Text(model.label, overflow: TextOverflow.ellipsis),
                     ),
                 ],
-                onChanged: _busy
+                onChanged: _busy || _refreshing
                     ? null
                     : (value) {
                         if (value != null) {
@@ -470,6 +593,7 @@ class _ArtworkComposerState extends State<ArtworkComposer> {
                   controller: _secret,
                   enabled: !_busy,
                   obscureText: true,
+                  autofillHints: null,
                   enableSuggestions: false,
                   enableIMEPersonalizedLearning: false,
                   autocorrect: false,
@@ -486,7 +610,7 @@ class _ArtworkComposerState extends State<ArtworkComposer> {
                 Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: TextButton.icon(
-                    onPressed: _busy || locked ? null : _refreshModels,
+                    onPressed: _busy ? null : _refreshModels,
                     icon: const Icon(Icons.refresh),
                     label: Text(s.modelsRefresh),
                   ),
@@ -538,8 +662,7 @@ class _ArtworkComposerState extends State<ArtworkComposer> {
               LinearProgressIndicator(semanticsLabel: s.loading),
               TextButton(onPressed: _generator.cancel, child: Text(s.cancel)),
             ] else ...[
-              if (_incomplete || locked)
-                Text(locked ? s.discordRestricted : s.artModelsMissing),
+              if (_incomplete) Text(s.artModelsMissing),
               if (issue != null)
                 Semantics(
                   liveRegion: true,
@@ -554,7 +677,7 @@ class _ArtworkComposerState extends State<ArtworkComposer> {
                 ),
               const SizedBox(height: Space.sm),
               FilledButton.icon(
-                onPressed: _incomplete || (requiresKey && kIsWeb) || locked
+                onPressed: _refreshing || _incomplete || (requiresKey && kIsWeb)
                     ? null
                     : _generate,
                 icon: const Icon(Icons.auto_awesome_outlined),

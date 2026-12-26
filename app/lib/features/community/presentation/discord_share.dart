@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -46,12 +47,15 @@ class _PostSession {
     }
   }
 
-  bool current(BuildContext context) =>
+  bool valid(BuildContext context) =>
       context.mounted &&
       !expired &&
-      page?.isCurrent == true &&
+      page?.isActive == true &&
       identical(security, SecurityScope.maybeOf(context)) &&
       identical(reading, ReadingScope.maybeOf(context));
+
+  bool current(BuildContext context) =>
+      valid(context) && page?.isCurrent == true;
 
   void dispose() {
     security?.removeListener(_observe);
@@ -69,7 +73,7 @@ Future<void> shareDiscordActivity(
   int number = 0,
   List<String> titles = const [],
 }) async {
-  if (_sharingActivity) return;
+  if (_sharingActivity || _reviewingPost) return;
   final review = _PostSession(context);
   bool allowed() =>
       review.current(context) && review.security != null && review.reading != null;
@@ -133,6 +137,7 @@ Future<bool> shareToDiscord(
   String alias = '',
   VoidCallback? onUncertain,
   bool Function()? currentDraft,
+  Listenable? draftChanges,
   bool uncertain = false,
   DiscordSharing? sharing,
 }) async {
@@ -142,7 +147,13 @@ Future<bool> shareToDiscord(
       AppServicesScope.maybeOf(context)?.community ??
       communityRepository;
   final review = _PostSession(context);
-  bool allowed() => review.current(context) && (currentDraft?.call() ?? true);
+  bool valid() => review.valid(context) &&
+      (currentDraft?.call() ?? true) &&
+      identical(
+        repository,
+        sharing ?? AppServicesScope.maybeOf(context)?.community ?? communityRepository,
+      );
+  bool allowed() => valid() && review.page?.isCurrent == true;
   if (repository is! DiscordSharing || !allowed()) {
     review.dispose();
     notify(context, context.l10n.discordRestricted);
@@ -157,7 +168,8 @@ Future<bool> shareToDiscord(
     Widget dialog() => StatefulBuilder(
       builder: (context, update) {
         final s = context.l10n;
-        if (review.expired || currentDraft?.call() == false) {
+        if (!valid() || ModalRoute.isCurrentOf(context) != true) {
+          consent = false;
           return AlertDialog(
             scrollable: true,
             content: Text(s.discordRestricted),
@@ -191,7 +203,7 @@ Future<bool> shareToDiscord(
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               const SizedBox(height: Space.md),
-              if (alias.isNotEmpty) ...[
+              if (kind != 'share' && alias.isNotEmpty) ...[
                 Text(s.communityUsername, style: Theme.of(context).textTheme.labelLarge),
                 Text(alias),
                 const SizedBox(height: Space.sm),
@@ -206,20 +218,30 @@ Future<bool> shareToDiscord(
                   cacheHeight: 420,
                   fit: BoxFit.contain,
                 ),
-              for (final value in [
-                character,
-                title,
-                author,
-                text,
-                model,
-                prompt,
+              if (kind == 'character_art') ...[
+                const SizedBox(height: Space.sm),
+                Text(s.discordArtCaption),
+              ],
+              for (final (label, value) in [
+                (s.communityCharacterName, character),
+                (s.bookTitle, title),
+                (s.author, author),
+                if (kind == 'quote') (s.quoteText, text),
+                (s.communityModel, model),
+                (s.discordPublicPrompt, prompt),
               ])
-                if (kind != 'share' && value.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: Space.sm),
-                    child: Text(value),
-                  ),
-              if (text.characters.length > 2000) Text(s.discordExcerpt),
+                if (kind != 'share' && value.isNotEmpty) ...[
+                  const SizedBox(height: Space.md),
+                  Text(label, style: Theme.of(context).textTheme.labelLarge),
+                  Text(value),
+                ],
+              if (kind == 'quote' && text.runes.length > 2000)
+                Text(s.discordExcerpt),
+              if (kind == 'character_art') ...[
+                const Divider(),
+                if (prompt.isEmpty) Text(s.discordOmittedPrompt),
+                Text(s.discordLocalDescription),
+              ],
               const Divider(),
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
@@ -236,7 +258,13 @@ Future<bool> shareToDiscord(
               child: Text(s.cancel),
             ),
             FilledButton(
-              onPressed: consent ? () => Navigator.pop(context, true) : null,
+              onPressed: consent
+                  ? () {
+                      if (valid() && ModalRoute.isCurrentOf(context) == true) {
+                        Navigator.pop(context, true);
+                      }
+                    }
+                  : null,
               child: Text(s.discordPost),
             ),
           ],
@@ -246,7 +274,7 @@ Future<bool> shareToDiscord(
     final approved = await showDialog<bool>(
       context: context,
       builder: (_) => ListenableBuilder(
-        listenable: Listenable.merge([review.security, review.reading]),
+        listenable: Listenable.merge([review.security, review.reading, draftChanges]),
         builder: (_, _) => dialog(),
       ),
     );
@@ -269,24 +297,28 @@ Future<bool> shareToDiscord(
       model: model,
       prompt: prompt,
     );
-    if (context.mounted && allowed()) notify(context, context.l10n.discordSent);
-    return allowed();
+    if (!allowed()) return false;
+    notify(context, context.l10n.discordSent);
+    return true;
   } catch (error) {
+    final issue = communityIssue(error);
+    final unknown = sending && {
+      CommunityIssue.partial,
+      CommunityIssue.timeout,
+      CommunityIssue.stale,
+      CommunityIssue.unavailable,
+    }.contains(issue);
+    if (unknown) onUncertain?.call();
     if (context.mounted && allowed()) {
-      final issue = communityIssue(error);
-      final unknown = sending && {
-        CommunityIssue.partial,
-        CommunityIssue.timeout,
-        CommunityIssue.stale,
-        CommunityIssue.unavailable,
-      }.contains(issue);
-      if (unknown) onUncertain?.call();
       notify(context, unknown
           ? context.l10n.discordUncertain
           : context.l10n.communityFailure(issue));
     }
     return false;
   } finally {
+    if (image.isNotEmpty) {
+      unawaited(ResizeImage.resizeIfNeeded(null, 420, MemoryImage(image)).evict());
+    }
     review.dispose();
     _reviewingPost = false;
   }
@@ -316,6 +348,9 @@ class DiscordArtPage extends StatefulWidget {
 class _DiscordArtPageState extends State<DiscordArtPage> {
   final _character = TextEditingController();
   final _description = TextEditingController();
+  final _promptDraft = TextEditingController();
+  final _draftChanges = ValueNotifier<int>(0);
+  bool _seededPrompt = false;
   late final _book = TextEditingController(text: widget.bookTitle);
   late final _author = TextEditingController(text: widget.bookAuthor);
   final _preview = GlobalKey();
@@ -328,20 +363,45 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
   bool _generating = false;
   bool _uncertain = false;
   bool _restricted = false;
+  bool _reviewOpen = false;
+  bool _hardHidden = false;
+  SecurityController? _owner;
+  ReadingPreferences? _reading;
   bool get _blocked => _busy || _generating || _restricted;
+
+  void _privacyChanged() {
+    if (!mounted) return;
+    final hidden = _owner?.session.locked == true || _reading?.incognito == true;
+    if (hidden && !_hardHidden) {
+      setState(() {
+        _hardHidden = true;
+        _restricted = true;
+        _clearDraft();
+      });
+    }
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final security = SecurityScope.maybeOf(context);
     final reading = ReadingScope.maybeOf(context);
+    if (!identical(_owner, security) || !identical(_reading, reading)) {
+      if (_owner != null || _reading != null) _clearDraft();
+      _owner?.removeListener(_privacyChanged);
+      _reading?.removeListener(_privacyChanged);
+      _owner = security;
+      _reading = reading;
+      _owner?.addListener(_privacyChanged);
+      _reading?.addListener(_privacyChanged);
+    }
     _restricted = security?.sealed == true || reading?.incognito == true;
     if (_restricted) _generating = false;
     // A native picker may temporarily obscure the app. Conceal the editor
     // during that pause and discard the draft on an actual lock or privacy change.
-    if (security?.session.locked == true || reading?.incognito == true) {
-      _clearDraft();
-    }
+    final hidden = security?.session.locked == true || reading?.incognito == true;
+    if (hidden && !_hardHidden) _clearDraft();
+    _hardHidden = hidden;
   }
 
   @override
@@ -356,15 +416,32 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
 
   int _draft = 0;
 
+  void _dropImage() {
+    final old = _image;
+    _image = null;
+    _model = _prompt = '';
+    _includePrompt = false;
+    if (old != null) {
+      unawaited(ResizeImage.resizeIfNeeded(null, 640, MemoryImage(old)).evict());
+    }
+  }
+
   void _clearDraft() {
     _draft++;
+    if (_reviewOpen) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _draftChanges.value = _draft;
+      });
+    }
     _character.clear();
     _description.clear();
     _book.clear();
     _author.clear();
-    _image = null;
-    _model = _prompt = '';
-    _generate = _includePrompt = _generating = false;
+    _promptDraft.clear();
+    _seededPrompt = false;
+    _dropImage();
+    _generate = _generating = false;
+    _busy = _reviewOpen = false;
     _uncertain = false;
   }
 
@@ -377,6 +454,11 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
 
   @override
   void dispose() {
+    _owner?.removeListener(_privacyChanged);
+    _reading?.removeListener(_privacyChanged);
+    _dropImage();
+    _draftChanges.dispose();
+    _promptDraft.dispose();
     _character.dispose();
     _description.dispose();
     _book.dispose();
@@ -386,20 +468,21 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
 
   void _use(Uint8List bytes, {String model = '', String prompt = ''}) {
     setState(() {
+      _dropImage();
       _image = bytes;
       _model = model;
       _prompt = prompt;
       _includePrompt = false;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || !identical(_image, bytes) || !_current(_draft)) return;
       final target = _preview.currentContext;
       if (target != null) Scrollable.ensureVisible(target);
     });
   }
 
   Future<void> _select() async {
-    if (_blocked) return;
+    if (_blocked || !_current(_draft)) return;
     final draft = _draft;
     FocusScope.of(context).unfocus();
     setState(() => _busy = true);
@@ -409,14 +492,14 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
     } catch (error) {
       if (_current(draft)) notify(context, communityErrorText(context.l10n, error));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && draft == _draft) setState(() => _busy = false);
     }
   }
 
   Future<void> _save() async {
     final draft = _draft;
     final bytes = _image;
-    if (bytes == null || _blocked) return;
+    if (bytes == null || _blocked || !_current(draft)) return;
     setState(() => _busy = true);
     try {
       final saved = await widget.sharing.saveArtwork(bytes);
@@ -424,14 +507,15 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
     } catch (_) {
       if (_current(draft)) notify(context, context.l10n.artSaveFailed);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && draft == _draft) setState(() => _busy = false);
     }
   }
 
   Future<void> _post() async {
     final draft = _draft;
     final image = _image;
-    if (image == null || _blocked) return;
+    if (image == null || _blocked || !_current(draft)) return;
+    final prompt = _includePrompt ? _prompt : '';
     final receipt = (
       character: _character.text.trim(),
       title: _book.text.trim(),
@@ -444,7 +528,7 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
       return;
     }
     FocusScope.of(context).unfocus();
-    setState(() => _busy = true);
+    setState(() => _busy = _reviewOpen = true);
     final route = ModalRoute.of(context);
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
@@ -457,17 +541,26 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
       author: receipt.author,
       character: receipt.character,
       model: receipt.model,
-      prompt: _includePrompt ? _prompt : '',
+      prompt: prompt,
+      draftChanges: _draftChanges,
       uncertain: _uncertain,
       currentDraft: () => mounted &&
           draft == _draft &&
+          !_restricted &&
+          identical(image, _image) &&
+          receipt.character == _character.text.trim() &&
+          receipt.title == _book.text.trim() &&
+          receipt.author == _author.text.trim() &&
+          receipt.description == _description.text.trim() &&
+          receipt.model == _model &&
+          prompt == (_includePrompt ? _prompt : '') &&
           (widget.currentDraft?.call() ?? true),
       onUncertain: () {
-        if (_current(draft)) setState(() => _uncertain = true);
+        if (mounted && draft == _draft) setState(() => _uncertain = true);
       },
     );
-    if (!mounted) return;
-    setState(() => _busy = false);
+    if (!mounted || draft != _draft) return;
+    setState(() => _busy = _reviewOpen = false);
     if (posted &&
         _current(draft) &&
         route?.isCurrent == true &&
@@ -513,6 +606,7 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
     int lines = 1,
   }) => TextField(
     enabled: !_blocked,
+    enableIMEPersonalizedLearning: false,
     controller: controller,
     maxLength: max,
     minLines: lines,
@@ -616,10 +710,14 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
             constraints: const BoxConstraints(maxWidth: 620),
             // The preview and editor share a short form. Keep both mounted
             // when the user scrolls to the top to inspect a generated image.
-            child: SingleChildScrollView(
-              padding: Space.sheet,
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              child: Column(
+            child: Visibility(
+              visible: !_reviewOpen,
+              maintainState: true,
+              replacement: const Center(child: CircularProgressIndicator()),
+              child: SingleChildScrollView(
+                padding: Space.sheet,
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   SegmentedButton<bool>(
@@ -639,7 +737,13 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
                     showSelectedIcon: false,
                     onSelectionChanged: _blocked
                         ? null
-                        : (v) => setState(() => _generate = v.single),
+                        : (v) => setState(() {
+                            _generate = v.single;
+                            if (_generate && !_seededPrompt) {
+                              _promptDraft.text = _description.text;
+                              _seededPrompt = true;
+                            }
+                          }),
                   ),
                   const SizedBox(height: Space.lg),
                   if (_busy) const LinearProgressIndicator(),
@@ -658,7 +762,7 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
                       SwitchListTile(
                         value: _includePrompt,
                         title: Text(s.discordPrompt),
-                        subtitle: _includePrompt ? Text(_prompt) : null,
+                        subtitle: Text(_includePrompt ? _prompt : s.discordOmittedPrompt),
                         onChanged: _blocked
                             ? null
                             : (v) => setState(() => _includePrompt = v),
@@ -678,11 +782,7 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
                         TextButton(
                           onPressed: _blocked
                               ? null
-                              : () => setState(() {
-                                  _image = null;
-                                  _prompt = _model = '';
-                                  _includePrompt = false;
-                                }),
+                              : () => setState(_dropImage),
                           child: Text(s.remove),
                         ),
                       ],
@@ -712,7 +812,7 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
                         key: const ValueKey('character-generator'),
                         character: _character,
                         book: _book,
-                        initialPrompt: _description.text,
+                        promptController: _promptDraft,
                         onBusy: (busy) {
                           if (mounted && draft == _draft) {
                             setState(() => _generating = busy);
@@ -744,6 +844,7 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
                     label: Text(s.discordReview),
                   ),
                 ],
+                ),
               ),
             ),
           ),

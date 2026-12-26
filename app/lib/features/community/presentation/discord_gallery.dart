@@ -20,9 +20,57 @@ class CharacterArtGalleryPage extends StatefulWidget {
 }
 
 class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
+  final _filter = TextEditingController();
+  SecurityController? _owner;
+  Object? _reading;
+  int? _session;
+  int _scope = 0;
+  ModalRoute<dynamic>? _approval;
+
+  void _reset() {
+    _scope++;
+    _filter.clear();
+    final dialog = _approval;
+    _approval = null;
+    if (dialog != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (dialog.isActive) dialog.navigator?.removeRoute(dialog);
+      });
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final owner = SecurityScope.maybeOf(context);
+    final reading = ReadingScope.maybeOf(context);
+    if (!identical(owner, _owner) || !identical(reading, _reading) ||
+        owner?.coverSession != _session || owner?.sealed == true ||
+        reading?.incognito == true) {
+      _reset();
+    }
+    _owner = owner;
+    _reading = reading;
+    _session = owner?.coverSession;
+  }
+
+  @override
+  void didUpdateWidget(CharacterArtGalleryPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.repository, widget.repository) ||
+        oldWidget.bookTitle != widget.bookTitle ||
+        oldWidget.bookAuthor != widget.bookAuthor) _reset();
+  }
+
+  @override
+  void dispose() {
+    _reset();
+    _filter.dispose();
+    super.dispose();
+  }
+
   Future<void> _compose(DiscordSharing sharing) async {
     final owner = SecurityScope.maybeOf(context);
-    final session = owner?.coverSession;
     final reading = ReadingScope.maybeOf(context);
     if (owner?.sealed == true ||
         reading?.incognito == true ||
@@ -32,28 +80,26 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
     }
     final title = widget.bookTitle;
     final author = widget.bookAuthor;
+    bool attached() =>
+        mounted &&
+        identical(widget.repository, sharing) &&
+        identical(owner, SecurityScope.maybeOf(context)) &&
+        identical(reading, ReadingScope.maybeOf(context)) &&
+        owner?.sealed != true && reading?.incognito != true &&
+        widget.bookTitle == title && widget.bookAuthor == author;
+    FocusScope.of(context).unfocus();
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => DiscordArtPage(
           sharing: sharing,
           bookTitle: title,
           bookAuthor: author,
-          currentDraft: () =>
-              mounted &&
-              identical(widget.repository, sharing) &&
-              widget.bookTitle == title &&
-              widget.bookAuthor == author,
+          currentDraft: attached,
           onPosted: (receipt) {
-            if (!mounted ||
-                owner?.sealed == true ||
-                session != owner?.coverSession ||
-                !identical(owner, SecurityScope.maybeOf(context)) ||
-                !identical(reading, ReadingScope.maybeOf(context)) ||
-                reading?.incognito == true ||
-                !identical(sharing, widget.repository)) {
-              return;
-            }
-            final recent = sharing.recentArtwork(session);
+            if (!attached()) return;
+            // The picker can obscure the app before the composer obtains
+            // final approval. Record the receipt in that approved session.
+            final recent = sharing.recentArtwork(owner?.coverSession);
             setState(() {
               recent.insert(0, receipt);
               if (recent.length > 50) recent.removeLast();
@@ -65,11 +111,13 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
   }
 
   Future<void> _approved({bool book = false}) async {
-    if (ModalRoute.isCurrentOf(context) != true ||
+    if (_approval != null || ModalRoute.isCurrentOf(context) != true ||
         SecurityScope.maybeOf(context)?.sealed == true ||
         ReadingScope.maybeOf(context)?.incognito == true) return;
     final repository = widget.repository;
     final title = book ? widget.bookTitle : '';
+    final scope = _scope;
+    FocusScope.of(context).unfocus();
     if (book) {
       final owner = SecurityScope.maybeOf(context);
       final reading = ReadingScope.maybeOf(context);
@@ -77,6 +125,7 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
       final session = owner?.coverSession;
       bool allowed() =>
           mounted &&
+          scope == _scope &&
           identical(repository, widget.repository) &&
           identical(owner, SecurityScope.maybeOf(context)) &&
           identical(reading, ReadingScope.maybeOf(context)) &&
@@ -96,7 +145,9 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
         s.artGalleryTitleSearch,
         s.artGalleryTitleConsent(title),
         action: s.search,
+        onRoute: (route) => _approval = route,
       );
+      _approval = null;
       if (!confirmed || !mounted || !allowed()) return;
     }
     await Navigator.of(context).push<void>(
@@ -126,7 +177,18 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
     final receipts = private
         ? const <ArtworkReceipt>[]
         : sharing.recentArtwork(security?.coverSession);
-    final recent = List<ArtworkReceipt>.of(receipts, growable: false);
+    final query = _filter.text.trim().toLowerCase();
+    final scope = _scope;
+    final recent = [
+      for (final (index, post) in receipts.indexed)
+        if (query.isEmpty ||
+            post.character.toLowerCase().contains(query) ||
+            post.title.toLowerCase().contains(query) ||
+            post.author.toLowerCase().contains(query) ||
+            post.model.toLowerCase().contains(query) ||
+            post.description.toLowerCase().contains(query))
+          (index, post),
+    ];
     final hasBook =
         widget.bookTitle.isNotEmpty && repository is CharacterArtDetails;
     return Scaffold(
@@ -144,6 +206,8 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 760),
             child: ListView.builder(
+              key: ValueKey(scope),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: const EdgeInsets.fromLTRB(
                 Space.md,
                 Space.md,
@@ -227,7 +291,7 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
                         style: theme.textTheme.titleMedium,
                       ),
                       const SizedBox(height: Space.sm),
-                      if (private || recent.isEmpty)
+                      if (private || receipts.isEmpty)
                         Card(
                           margin: EdgeInsets.zero,
                           child: Padding(
@@ -238,15 +302,45 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
                             ),
                           ),
                         )
-                      else
+                      else ...[
                         Text(
                           s.artGallerySession,
                           style: theme.textTheme.bodySmall,
                         ),
+                        if (receipts.length > 1 || _filter.text.isNotEmpty) ...[
+                          const SizedBox(height: Space.md),
+                          TextField(
+                            controller: _filter,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            enableIMEPersonalizedLearning: false,
+                            textInputAction: TextInputAction.search,
+                            onChanged: (_) => setState(() {}),
+                            decoration: InputDecoration(
+                              labelText: s.libraryCareSearchReceipts,
+                              prefixIcon: const Icon(Icons.search_rounded),
+                              suffixIcon: _filter.text.isEmpty
+                                  ? null
+                                  : IconButton(
+                                      tooltip: s.clearSearch,
+                                      icon: const Icon(Icons.close_rounded),
+                                      onPressed: () => setState(_filter.clear),
+                                    ),
+                            ),
+                          ),
+                          if (query.isNotEmpty)
+                            Semantics(
+                              liveRegion: true,
+                              child: Text(recent.isEmpty
+                                  ? s.noResultsFound
+                                  : s.settingsResultCount(recent.length)),
+                            ),
+                        ],
+                      ],
                     ],
                   );
                 }
-                final receipt = recent[index - 1];
+                final (source, receipt) = recent[index - 1];
                 return ListTile(
                   leading: const Icon(Icons.image_outlined),
                   title: Text(receipt.character),
@@ -261,7 +355,19 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
                   trailing: IconButton(
                     tooltip: s.artModelsForget,
                     icon: const Icon(Icons.remove_circle_outline),
-                    onPressed: () => setState(() => receipts.remove(receipt)),
+                    onPressed: () {
+                      if (!mounted || scope != _scope ||
+                          ModalRoute.isCurrentOf(context) != true ||
+                          !identical(sharing, widget.repository) ||
+                          security?.sealed == true || security?.coverSession != _session ||
+                          ReadingScope.maybeOf(context)?.incognito == true ||
+                          !identical(receipts, sharing.recentArtwork(_session)) ||
+                          source >= receipts.length || receipts[source] != receipt) return;
+                      setState(() {
+                        receipts.removeAt(source);
+                        if (receipts.isEmpty) _filter.clear();
+                      });
+                    },
                   ),
                 );
               },
