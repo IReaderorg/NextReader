@@ -3,6 +3,7 @@ import 'package:nextreader/design/motion.dart';
 import 'dart:async';
 import 'dart:ui' show PointerDeviceKind;
 
+import 'package:flutter/rendering.dart' show RenderComparison;
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/chapter_body.dart';
 
@@ -24,6 +25,20 @@ typedef _Measure = ({
   TextScaler scaler,
   Locale? locale,
 });
+
+bool _sameLayout(_Measure previous, _Measure next) =>
+    previous == next ||
+    (previous.size == next.size &&
+        previous.spacing == next.spacing &&
+        previous.paragraphIndent == next.paragraphIndent &&
+        previous.bionic == next.bionic &&
+        previous.align == next.align &&
+        previous.direction == next.direction &&
+        previous.scaler == next.scaler &&
+        previous.locale == next.locale &&
+        previous.pictures == next.pictures &&
+        previous.text == next.text &&
+        previous.style.compareTo(next.style) != RenderComparison.layout);
 
 /// PageView owns horizontal gestures. The current text offset survives layout changes
 /// even when a new font or viewport changes page numbers.
@@ -55,6 +70,7 @@ class PagedChapter extends StatefulWidget {
 
 class PagedChapterState extends State<PagedChapter> {
   _Measure? _measure;
+  (_Measure, ChapterPages)? _previous;
   Future<ChapterPages>? _layout;
   ChapterPages? _pages;
   PageController? _controller;
@@ -63,11 +79,13 @@ class PagedChapterState extends State<PagedChapter> {
   double? _anchor;
   int _shownCount = 0;
   bool _pendingSeek = false;
-  bool _pendingForward = false;
+  int? _queuedPage;
+  int? _publishRevision;
   bool _jumping = false;
   int? _turnTarget;
   final _windows = <int, ChapterBody>{};
   double _overscroll = 0;
+  int? _edgePage;
   int _revision = 0;
   int _turnRevision = 0;
 
@@ -105,7 +123,7 @@ class PagedChapterState extends State<PagedChapter> {
   void _follow(int offset) {
     _turnRevision++;
     _turnTarget = null;
-    _pendingForward = false;
+    _queuedPage = null;
     _finger = null;
     _overscroll = 0;
     _offset = offset;
@@ -166,7 +184,6 @@ class PagedChapterState extends State<PagedChapter> {
     // Only an intentional page turn should replace it with a new page boundary.
     if (!reflow) {
       _pendingSeek = false;
-      if (_turnTarget == null) _pendingForward = false;
       _anchor = null;
       _offset = start;
       _picture = pages.imageAt(page);
@@ -207,9 +224,12 @@ class PagedChapterState extends State<PagedChapter> {
 
   void seek(double value) {
     _turnRevision++;
+    _turnTarget = null;
+    _finger = null;
+    _overscroll = 0;
     _offset = _picture = null;
     _anchor = value.clamp(0, 1);
-    _pendingForward = false;
+    _queuedPage = null;
     _pendingSeek = true;
     _applySeek();
   }
@@ -232,21 +252,25 @@ class PagedChapterState extends State<PagedChapter> {
         _controller!.page != target;
     _turnTarget = null;
     if (_page != target || interrupt) {
-      _jumping = true;
-      try {
-        _controller!.jumpToPage(target);
-      } finally {
-        _jumping = false;
-      }
+      _jumpSilently(_controller!, target);
     }
     _changed(target, reflow: true);
+  }
+
+  void _jumpSilently(PageController controller, int page) {
+    _jumping = true;
+    try {
+      controller.jumpToPage(page);
+    } finally {
+      _jumping = false;
+    }
   }
 
   /// Discard unfinished gestures and queued turns while preserving the
   /// measured pages and any explicit search or spoken-passage target.
   void pauseTurns() {
     final request = ++_turnRevision;
-    _pendingForward = false;
+    _queuedPage = null;
     _turnTarget = null;
     _overscroll = 0;
     _finger = null;
@@ -262,38 +286,40 @@ class PagedChapterState extends State<PagedChapter> {
           controller.positions.length != 1 || _pendingSeek) {
         return;
       }
-      _jumping = true;
-      try {
-        controller.jumpToPage(_page);
-      } finally {
-        _jumping = false;
-      }
+      _jumpSilently(controller, _page);
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   Future<void> step(bool forward) async {
     if (widget.canTurn?.call() == false) {
-      _pendingForward = false;
+      _queuedPage = null;
       return;
     }
     final pages = _pages;
     final controller = _controller;
-    if (pages == null || controller == null || !controller.hasClients) return;
-    final request = ++_turnRevision;
-    _pendingForward = false;
+    if (pages == null || controller == null || controller.positions.length != 1) return;
     _cancelSeek();
     final turning = _turnTarget;
-    final target = (turning ?? _page) + (forward ? 1 : -1);
+    final queued = _queuedPage;
+    final target = (queued ?? turning ?? _page) + (forward ? 1 : -1);
     if (target >= _shownCount && (!pages.complete || target < pages.count)) {
-      _pendingForward = true;
+      // Keep the intended destination even across multiple measurement
+      // batches. An opposite key press can retract an unshown turn.
+      _queuedPage = target;
       if (target < pages.count) _publish(pages);
-    } else if (target < 0 || target >= pages.count) {
-      if (turning != null) return;
+      return;
+    }
+    if (target < 0 || target >= pages.count) {
+      if (turning != null || queued != null) return;
       widget.onBoundary(
         forward ? ReadingAction.forward : ReadingAction.backward,
       );
-    } else if (turning != null) {
+      return;
+    }
+    final request = ++_turnRevision;
+    _queuedPage = null;
+    if (turning != null || queued != null) {
       // A repeated key press before the animation midpoint should advance
       // from the requested page instead of replaying the same transition.
       _turnTarget = null;
@@ -318,14 +344,17 @@ class PagedChapterState extends State<PagedChapter> {
   }
 
   void _arrange(_Measure measure) {
-    if (_measure == measure) return;
-    final pictures = measure.pictures;
-    final sameContent =
-        _measure?.text == measure.text && _measure?.pictures == pictures;
-    final resizing = sameContent &&
-        _measure?.size != measure.size &&
-        _pages?.complete != true;
+    final previous = _measure;
+    if (previous != null && _sameLayout(previous, measure)) return;
+    final pages = _pages;
+    final sameContent = previous != null &&
+        previous.text == measure.text && previous.pictures == measure.pictures;
+    final cached = _previous;
+    final reuse = sameContent && cached != null && _sameLayout(cached.$1, measure)
+        ? cached.$2
+        : null;
     if (!sameContent) {
+      _previous = null;
       _picture = null;
       final offset = _followOffset;
       if (offset == null) {
@@ -335,32 +364,49 @@ class PagedChapterState extends State<PagedChapter> {
       } else {
         _follow(offset);
       }
+    } else if (pages != null && pages.complete) {
+      // One reversible rotation or typography change. Keep only the measured
+      // edges of this chapter, never widgets, painters or unfinished prefixes.
+      _previous = pages.count <= 8192 ? (_measure!, pages) : null;
     }
     _measure = measure;
     final revision = ++_revision;
+    _turnRevision++;
     final old = _controller;
     _windows.clear();
     _pages = null;
     _controller = null;
     _turnTarget = null;
     _shownCount = 0;
-    _pendingForward = false;
+    _queuedPage = null;
     _finger = null;
     _overscroll = 0;
     if (old != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
     }
-    _layout = _paginate(measure, revision, resizing: resizing);
+    _layout = _paginate(
+      measure,
+      revision,
+      interrupted: sameContent && pages?.complete != true,
+      reuse: reuse,
+    );
   }
 
   Future<ChapterPages> _paginate(
     _Measure measure,
     int revision, {
-    required bool resizing,
+    required bool interrupted,
+    required ChapterPages? reuse,
   }) async {
-    // Only coalesce a resize that interrupted an unfinished layout. The
-    // first layout and a single resize of a measured chapter start at once.
-    if (resizing) {
+    if (reuse != null) {
+      await Future<void>.value();
+      if (revision != _revision) throw const PaginationCancelled();
+      _publish(reuse);
+      return reuse;
+    }
+    // Let an initial read start immediately. Coalesce only further changes
+    // that interrupt a reflow, including rapid type-size adjustments.
+    if (interrupted) {
       await Future<void>.delayed(const Duration(milliseconds: 48));
       if (revision != _revision) throw const PaginationCancelled();
     }
@@ -400,22 +446,46 @@ class PagedChapterState extends State<PagedChapter> {
       _pendingSeek = false;
       _controller = PageController(initialPage: target, keepPage: false);
     } else if (!pages.complete &&
-        !_pendingForward &&
+        _queuedPage == null &&
         (!_pendingSeek || _target(pages) == null) &&
         _page + 2 < _shownCount) {
       // Grow the visible list only near its measured edge. Distant layout
       // batches should never rebuild selectable text under the reader.
       return;
     }
-    setState(() {});
     final revision = _revision;
+    if (_publishRevision == revision) return;
+    _publishRevision = revision;
+    setState(() {});
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || revision != _revision) return;
+      _publishRevision = null;
+      final complete = _pages!.complete;
       if (_pendingSeek) {
         _applySeek();
-      } else if (_pendingForward && _page + 1 < _shownCount) {
-        unawaited(step(true));
-      } else if (pages.complete || (opening && _pages?.complete == false)) {
+        return;
+      }
+      if (_queuedPage case final requested?) {
+        final controller = _controller!;
+        // A held key can run past the actual end. Stop on the last measured
+        // page and require a fresh action before leaving the chapter.
+        if (complete || requested < _shownCount) _queuedPage = null;
+        if (widget.canTurn?.call() == false) {
+          _queuedPage = null;
+        } else if (controller.positions.length == 1 && _shownCount > 0) {
+          final target = requested.clamp(0, _shownCount - 1);
+          if (target != _page || _turnTarget != null) {
+            _turnRevision++;
+            _turnTarget = null;
+            _jumpSilently(controller, target);
+            if (target != _page) {
+              _changed(target);
+              return;
+            }
+          }
+        }
+      }
+      if (complete || opening) {
         _changed(_page, reflow: true);
       }
     });
@@ -430,6 +500,7 @@ class PagedChapterState extends State<PagedChapter> {
     if (widget.canTurn?.call() == false) return;
     _turnRevision++;
     _turnTarget = null;
+    _queuedPage = null;
     _moving = false;
     _finger = event.kind == PointerDeviceKind.touch && _finger == null
         ? event
@@ -465,8 +536,11 @@ class PagedChapterState extends State<PagedChapter> {
       return false;
     }
     if (notification is ScrollStartNotification) {
+      _edgePage = null;
       if (notification.dragDetails != null && widget.canTurn?.call() != false) {
+        _queuedPage = null;
         _cancelSeek();
+        if (_page == 0 || _page == _shownCount - 1) _edgePage = _page;
       }
       _finger = null;
       _overscroll = 0;
@@ -474,12 +548,16 @@ class PagedChapterState extends State<PagedChapter> {
         notification.dragDetails != null) {
       _overscroll += notification.overscroll;
     } else if (notification is ScrollEndNotification) {
-      if (_overscroll.abs() > 60) {
+      // Reaching an edge in a long swipe is not a second page turn.
+      final origin = _edgePage;
+      _edgePage = null;
+      if (origin == _page && _overscroll.abs() > 60) {
         final forward = _overscroll > 0;
         final revision = _revision;
         final turn = _turnRevision;
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted || revision != _revision || turn != _turnRevision) return;
+          if (!mounted || revision != _revision || turn != _turnRevision ||
+              origin != _page || _pendingSeek) return;
           unawaited(step(forward));
         });
       }
@@ -521,6 +599,7 @@ class PagedChapterState extends State<PagedChapter> {
             );
           }
           final pages = _pages!;
+          final controller = _controller!;
           _shownCount = pages.count;
           return Listener(
             onPointerDown: _down,
@@ -530,12 +609,15 @@ class PagedChapterState extends State<PagedChapter> {
             child: NotificationListener<ScrollNotification>(
               onNotification: _edge,
               child: PageView.builder(
-                controller: _controller,
+                key: ObjectKey(controller),
+                controller: controller,
                 physics: const ClampingScrollPhysics(
                   parent: AlwaysScrollableScrollPhysics(),
                 ),
                 itemCount: pages.count,
-                onPageChanged: _changed,
+                onPageChanged: (page) {
+                  if (controller == _controller && page != _page) _changed(page);
+                },
                 itemBuilder: (context, page) {
                   final image = pages.imageAt(page);
                   if (image != null) return widget.pictures!.page(image);

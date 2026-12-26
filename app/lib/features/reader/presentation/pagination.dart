@@ -75,8 +75,8 @@ final class ChapterPages {
 }
 
 /// TextPainter uses the platform's active typefaces and must run on the UI
-/// isolate. Shape bounded chunks, yielding and checking cancellation between
-/// them. Restart each chunk at the first unfinished page, never mid-line.
+/// isolate. Shape bounded chunks and yield during dense boundary scans.
+/// Restart each chunk at the first unfinished page, never mid-line.
 Future<ChapterPages> paginateChapter({
   required String text,
   required TextStyle style,
@@ -106,11 +106,28 @@ Future<ChapterPages> paginateChapter({
   final slice = Stopwatch()..start();
   var batch = 0;
   var imageStart = 0;
+  var published = 0;
+  Future<void> yieldSlice() async {
+    if (cancelled?.call() == true) throw const PaginationCancelled();
+    final count = edges.length - 1;
+    if (onPartial != null && count > published) {
+      published = count;
+      onPartial(ChapterPages._(edges, pictures, lastUnit, false));
+    }
+    await Future<void>.delayed(Duration.zero);
+    if (cancelled?.call() == true) throw const PaginationCancelled();
+    slice.reset();
+    batch = 0;
+    imageStart = pictures.length;
+  }
+
   // Narrow lines make a fixed sample expensive: each page boundary needs
   // a hit test and a line lookup. Start smaller for large type, retaining
   // the existing growth path when a whole sample fits on one page.
   final em = scaler.scale(style.fontSize ?? 14);
-  var chunkSize = width <= 12 * em
+  var chunkSize = width <= 6 * em || (width <= 12 * em && viewport.height <= 8 * em)
+      ? 512
+      : width <= 12 * em
       ? 1024
       : bionic || width <= 20 * em
       ? 2048
@@ -122,12 +139,7 @@ Future<ChapterPages> paginateChapter({
     if (batch >= chunkSize ||
         pictures.length - imageStart >= 32 ||
         (batch > 0 && slice.elapsedMicroseconds >= 3000)) {
-      onPartial?.call(ChapterPages._(edges, pictures, lastUnit, false));
-      await Future<void>.delayed(Duration.zero);
-      if (cancelled?.call() == true) throw const PaginationCancelled();
-      slice.reset();
-      batch = 0;
-      imageStart = pictures.length;
+      await yieldSlice();
     }
     final start = edges.last;
     // Give each illustration its own page, even if several share a text
@@ -179,10 +191,20 @@ Future<ChapterPages> paginateChapter({
       painter.layout(maxWidth: width);
       final lines = painter.computeLineMetrics();
       var top = 0.0;
+      var lookups = 0;
       for (var i = 1; i < lines.length; i++) {
         final line = lines[i];
         final bottom = line.baseline + line.descent;
         if (bottom - top <= viewport.height) continue;
+        // Count attempted hits, including repeated offsets inside indentation.
+        // Resume with this painter and line so no page gets shaped twice.
+        if (lookups >= 64 ||
+            (lookups > 0 && slice.elapsedMicroseconds >= 3000) ||
+            (onPartial != null && published == 0 && edges.length > 4)) {
+          await yieldSlice();
+          lookups = 0;
+        }
+        lookups++;
         final position = painter.getPositionForOffset(
           Offset(line.left + line.width / 2, line.baseline - line.ascent / 2),
         );

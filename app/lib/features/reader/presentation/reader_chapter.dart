@@ -83,6 +83,8 @@ class ReaderChapter extends StatelessWidget {
                     active: active,
                     pages: pages,
                     reserveSpace: pagedBarVisible,
+                    stabilizeWidth: paged &&
+                        (settings.showCurrentTime || elapsed != null),
                   ),
                 if (elapsed != null)
                   active
@@ -173,17 +175,18 @@ class ReaderCounter extends StatelessWidget {
     required this.pages,
     this.active = true,
     this.reserveSpace = false,
+    this.stabilizeWidth = false,
   });
 
   final int index, count;
-  final bool active, reserveSpace;
+  final bool active, reserveSpace, stabilizeWidth;
   final ValueListenable<PageProgress?>? pages;
 
   Widget _counter(BuildContext context, PageProgress? page) {
     final strings = context.l10n;
     final current = (page?.page ?? index) + 1;
     final total = page?.count ?? count;
-    return Semantics(
+    final counter = Semantics(
       container: true,
       child: Text(
         strings.chapterRatio(current, total),
@@ -194,6 +197,12 @@ class ReaderCounter extends StatelessWidget {
             ? strings.chapterPosition(current, total)
             : strings.setupPosition(current, total),
       ),
+    );
+    if (!stabilizeWidth) return counter;
+    return _CounterSlot(
+      key: ValueKey(index),
+      total: page?.count,
+      child: counter,
     );
   }
 
@@ -206,15 +215,66 @@ class ReaderCounter extends StatelessWidget {
             valueListenable: progress,
             builder: (context, value, _) => _counter(context, value),
           );
-    if (!reserveSpace) return value;
+    if (!reserveSpace && !stabilizeWidth) return value;
     return Visibility(
-      visible: false,
+      visible: !reserveSpace,
       maintainState: true,
       maintainAnimation: true,
       maintainSize: true,
       child: value,
     );
   }
+}
+
+/// Keep the clock on the same line across digit changes. Retain the last
+/// measured width during reflow, without displaying a stale page count.
+class _CounterSlot extends StatefulWidget {
+  const _CounterSlot({super.key, required this.total, required this.child});
+  final int? total;
+  final Widget child;
+
+  @override
+  State<_CounterSlot> createState() => _CounterSlotState();
+}
+
+class _CounterSlotState extends State<_CounterSlot> {
+  int? _total;
+  double _width = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _measure();
+  }
+
+  @override
+  void didUpdateWidget(_CounterSlot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.total != null && widget.total != _total) _measure();
+  }
+
+  void _measure() {
+    final total = widget.total ?? _total;
+    if (total == null) return;
+    _total = total;
+    final painter = TextPainter(
+      text: TextSpan(
+        text: context.l10n.chapterRatio(total, total),
+        style: DefaultTextStyle.of(context).style,
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+    )..layout();
+    _width = painter.width.ceilToDouble();
+    painter.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(minWidth: _width),
+    child: widget.child,
+  );
 }
 
 class ReaderChapterEnd extends StatelessWidget {
