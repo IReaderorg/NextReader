@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
@@ -254,6 +255,93 @@ void main() {
       expect(_prose(tester), ['Mar 🌊', 'luz']);
       expect(library.calls, hasLength(1));
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'wide pages turn by half and reverse independently in the vertical strip',
+    (tester) async {
+      final library = _Library([_image(0, 0, width: 20, height: 10)]);
+      await _open(tester, library);
+      final s = _labels(tester);
+
+      Future<void> choose(String label) async {
+        final menu = find.descendant(
+          of: find.byType(ImageChapterViewer),
+          matching: find.byTooltip(s.readerActions),
+        );
+        await tester.tap(menu);
+        await tester.pumpAndSettle();
+        final item = find.ancestor(
+          of: find.text(label),
+          matching: find.bySubtype<PopupMenuItem<Object>>(),
+        );
+        await _tapInChapter(tester, item);
+      }
+
+      await choose(s.readingFlowImageDisplay);
+      await _tapInChapter(tester, find.text(s.readingFlowSplitOrder).first);
+      await _tapInChapter(tester, find.text(s.readingFlowSplitOrder).last);
+      await _tapInChapter(tester, find.text(s.apply));
+
+      double center() {
+        final viewer = find.byType(InteractiveViewer);
+        final size = tester.getSize(viewer);
+        final zoom = tester.widget<InteractiveViewer>(viewer);
+        final point = zoom.transformationController!.toScene(
+          size.center(Offset.zero),
+        );
+        return point.dx / size.width;
+      }
+
+      expect(center(), closeTo(.25, .001));
+      await tester.tap(
+        find.widgetWithText(TextButton, s.readingFlowSecondHalf),
+      );
+      await tester.pumpAndSettle();
+      expect(center(), closeTo(.75, .001));
+      expect(find.byTooltip(s.readingFlowFirstHalf), findsOneWidget);
+
+      // Supply the decoded frame directly so codec timing cannot affect the
+      // check of which source rectangle the reader paints above the other.
+      final art = (await tester.runAsync(
+        () => createTestImage(width: 20, height: 10, cache: false),
+      ))!;
+      addTearDown(art.dispose);
+      void expectStrip(Rect top, Rect bottom) {
+        final image = find.byType(Image);
+        final size = tester.getSize(image);
+        expect(size.height, closeTo(size.width * 2, .001));
+        final frame = tester.widget<Image>(image).frameBuilder!(
+          tester.element(image),
+          RawImage(image: art),
+          0,
+          true,
+        );
+        final painter = (frame as CustomPaint).painter!;
+        expect(
+          (ui.Canvas canvas) => painter.paint(canvas, const Size(20, 40)),
+          paints
+            ..drawImageRect(
+              source: top,
+              destination: const Rect.fromLTWH(0, 0, 20, 20),
+            )
+            ..drawImageRect(
+              source: bottom,
+              destination: const Rect.fromLTWH(0, 20, 20, 20),
+            ),
+        );
+      }
+
+      const left = Rect.fromLTWH(0, 0, 10, 10);
+      const right = Rect.fromLTWH(10, 0, 10, 10);
+      await choose(s.imageReaderWebtoon);
+      expectStrip(left, right);
+      await choose(s.readingFlowImageDisplay);
+      await _tapInChapter(tester, find.text(s.readingFlowSplitReverse).last);
+      await _tapInChapter(tester, find.text(s.apply));
+      expectStrip(right, left);
+      expect(_viewer(tester).options.splitWideReversed, isFalse);
     },
   );
 

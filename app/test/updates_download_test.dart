@@ -124,6 +124,7 @@ class _Updates extends PreviewLibrary {
     WidgetTester tester, {
     bool history = false,
     bool narrow = false,
+    int revision = 0,
   }) async {
     if (narrow) {
       await tester.binding.setSurfaceSize(const Size(320, 800));
@@ -149,6 +150,7 @@ class _Updates extends PreviewLibrary {
               child: ActivityPage(
                 library: this,
                 history: history,
+                revision: revision,
                 books: [
                   const Book(id: 2, title: 'Tide', author: 'Artist', count: 8),
                   const Book(id: 5, title: 'Vale', author: 'Writer', count: 4),
@@ -169,8 +171,16 @@ class _Updates extends PreviewLibrary {
   }
 }
 
-class _ReviewedUpdates extends _Updates implements ActivityWindowRepository {
+class _ReviewedUpdates extends _Updates
+    implements ActivityWindowRepository, UpdateDismissalRepository {
   _ReviewedUpdates(QueueProbe queue) : super(queue: queue);
+
+  final dismissed = <List<ReviewedUpdate>>[];
+
+  @override
+  Future<void> dismissReviewedUpdates(List<ReviewedUpdate> entries) async {
+    dismissed.add(List.of(entries));
+  }
 
   List<ReviewedUpdate> reviews = const [
     (bookId: 2, index: 7, revision: 'seven', bookmarked: true),
@@ -218,6 +228,65 @@ void main() {
   late _Updates library;
   setUp(() => library = _Updates());
   tearDown(() => library.downloads.dispose());
+
+  testWidgets(
+    'Back from Updates removal keeps selected rows until a review changes',
+    (tester) async {
+      final feed = _ReviewedUpdates(ReviewedQueueProbe());
+      library = feed;
+      final s = await feed.show(tester);
+      final boxes = find.byType(Checkbox);
+      final dismiss = find.byTooltip(s.activityDismissUpdates);
+      for (final index in [0, 1]) {
+        await tester.tap(boxes.at(index));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(dismiss);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(s.activityDismissUpdatesDetail(s.formatNumber(2))),
+        findsOneWidget,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(tester.widgetList<Checkbox>(boxes).map((b) => b.value), [
+        true,
+        true,
+      ]);
+      expect(feed.selectionEvents, [true]);
+      expect(feed.dismissed, isEmpty);
+      expect(feed.changes, 0);
+
+      // The two Echo rows are unchanged except for the second review token.
+      final kept = feed.reviews.first;
+      feed.reviews = [
+        kept,
+        (bookId: 2, index: 2, revision: 'replacement', bookmarked: false),
+      ];
+      await feed.show(tester, revision: 1);
+      expect(tester.widgetList<Checkbox>(boxes).map((b) => b.value), [
+        true,
+        false,
+      ]);
+      expect(find.text(s.bookFlowActivityChanged), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+
+      await tester.tap(dismiss);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(s.activityDismissUpdatesDetail(s.formatNumber(1))),
+        findsOneWidget,
+      );
+      await tester.tap(find.widgetWithText(FilledButton, s.remove));
+      await tester.pumpAndSettle();
+      expect(feed.dismissed.single, [kept]);
+      expect(feed.selectionEvents, [true, false]);
+      expect(feed.changes, 1);
+      expect(feed.clearedUpdates, 0);
+    },
+  );
 
   testWidgets('a stale Updates row never retries by ordinal', (tester) async {
     final store = ReviewedQueueProbe()..stale = true;
