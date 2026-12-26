@@ -1906,6 +1906,50 @@ Future<List<AnnotationEntry>> annotationPage({
   AnnotationEntry.fromJson,
 );
 
+Future<TranslationView?> translationReadView({
+  required String db,
+  required int bookId,
+  required int chapterIndex,
+}) async {
+  try {
+    final result = await httpApiClient.call('translation_read_view', {
+      'bookId': bookId,
+      'chapterIndex': chapterIndex,
+    });
+    return result == null ? null : _one(result, TranslationView.fromJson);
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'translation_read_view'") rethrow;
+    throw const RpcFailure('translation.upgrade');
+  }
+}
+
+Future<SearchPage> translationFindText({
+  required String db,
+  required int bookId,
+  required int chapterIndex,
+  required String revision,
+  required String query,
+  required int fromUtf16,
+  required int limit,
+}) async {
+  try {
+    return _one(
+      await httpApiClient.call('translation_find_text', {
+        'bookId': bookId,
+        'chapterIndex': chapterIndex,
+        'revision': revision,
+        'query': query,
+        'fromUtf16': fromUtf16,
+        'limit': limit,
+      }),
+      SearchPage.fromJson,
+    );
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'translation_find_text'") rethrow;
+    throw const RpcFailure('translation.upgrade');
+  }
+}
+
 Future<SearchPage> searchBook({
   required String db,
   required int bookId,

@@ -5,18 +5,21 @@ mod jobs;
 use super::{ListArgs, guard_revision, page, preferences};
 use crate::{CliError, CliResult, Context};
 use clap::{Args, Subcommand};
+use nextreader_engine::data::translations;
 use nextreader_engine::domain::{
     translation_service::{
         TranslationAction as Action, TranslationIssue as Issue, TranslationRequest,
         TranslationState as State, TranslationTaskStatus as Status,
     },
-    translations::TranslationSummary,
+    translations::TranslationSummary, valid_position_revision,
 };
 use serde_json::{Value, json};
 use std::io::{BufRead, IsTerminal, Read};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 use zeroize::Zeroizing;
+
+const KEY_BYTES: usize = 4096;
 
 #[derive(Subcommand)]
 pub(crate) enum TranslationCommand {
@@ -27,6 +30,23 @@ pub(crate) enum TranslationCommand {
         /// Match a title, one-based chapter number or exact language code.
         #[arg(long)]
         search: Option<String>,
+    },
+    /// Find a literal phrase in one current saved translation. Local mode only.
+    Find {
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+        book: u32,
+        /// One-based chapter number.
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
+        chapter: u32,
+        /// Read one line of up to 256 UTF-8 bytes from a pipe.
+        #[arg(long)]
+        query_stdin: bool,
+        /// Resume at nextUtf16 from the previous page.
+        #[arg(long, default_value_t = 0)]
+        from_utf16: u32,
+        /// Revision returned by the first page. Required when resuming.
+        #[arg(long)]
+        if_revision: Option<String>,
     },
     /// List persistent jobs and their retry IDs. Foreground UI work stays private.
     Queue(ListArgs),
@@ -87,16 +107,17 @@ impl ProviderArgs {
 
 /// Keep a stalled pipe subject to the same interrupt and deadline as the job.
 /// The process can exit without joining a blocked stdin read.
-fn key(ctx: &Context) -> CliResult<String> {
+fn private_line(ctx: &Context, max_bytes: usize) -> CliResult<String> {
     if std::io::stdin().is_terminal() {
         return Err(CliError::new("permission"));
     }
     let (send, recv) = mpsc::sync_channel(0);
     std::thread::Builder::new().spawn(move || {
-        let mut bytes = Zeroizing::new(Vec::with_capacity(4099));
+        // Allow a CRLF terminator and one byte to detect an overlong line.
+        let mut bytes = Zeroizing::new(Vec::with_capacity(max_bytes + 3));
         let result = std::io::stdin()
             .lock()
-            .take(4099)
+            .take((max_bytes + 3) as u64)
             .read_until(b'\n', &mut bytes);
         let _ = send.send(result.map(|_| bytes));
     })?;
@@ -112,7 +133,7 @@ fn key(ctx: &Context) -> CliResult<String> {
                     .or_else(|| value.strip_suffix('\n'))
                     .unwrap_or(value);
                 if value.trim().is_empty()
-                    || value.len() > 4096
+                    || value.len() > max_bytes
                     || value.chars().any(char::is_control)
                 {
                     return Err(CliError::new("invalid_input"));
@@ -149,7 +170,7 @@ pub(crate) fn translate(ctx: &Context, args: TranslateArgs) -> CliResult<Value> 
     };
     jobs::run(ctx, |attempt| {
         if args.provider.key_stdin {
-            request.api_key = key(ctx)?;
+            request.api_key = private_line(ctx, KEY_BYTES)?;
             return attempt.start(&ctx.db(), request).map_err(CliError::engine);
         }
         Ok(serde_json::from_value(ctx.rpc(
@@ -204,7 +225,7 @@ fn retry(ctx: &Context, args: RetryArgs) -> CliResult<Value> {
     }
     jobs::run(ctx, |attempt| {
         if args.provider.key_stdin {
-            let secret = key(ctx)?;
+            let secret = private_line(ctx, KEY_BYTES)?;
             return attempt
                 .retry(&ctx.db(), args.id, Some(secret))
                 .map_err(CliError::engine);
@@ -217,8 +238,57 @@ fn retry(ctx: &Context, args: RetryArgs) -> CliResult<Value> {
     })
 }
 
+fn find(
+    ctx: &Context,
+    book: u32,
+    index: u32,
+    from_utf16: u32,
+    expected: Option<String>,
+) -> CliResult<Value> {
+    let db = ctx.db();
+    let revision = match expected {
+        Some(value) if valid_position_revision(&value) => value,
+        None if from_utf16 == 0 => translations::read_view(&db, book, index)
+            .map_err(CliError::engine)?
+            .ok_or_else(|| CliError::new("not_found"))?
+            .revision,
+        _ => return Err(CliError::new("invalid_input")),
+    };
+    ctx.check()?;
+    let query = Zeroizing::new(private_line(ctx, 256)?);
+    let page = translations::find_text(
+        &db,
+        book,
+        index,
+        &revision,
+        &query,
+        from_utf16,
+        ctx.page_size.min(100),
+    )
+    .map_err(|error| match error.as_str() {
+        "translation.changed" => CliError::new("conflict"),
+        "Refresh to search the current text." => CliError::new("invalid_input"),
+        _ => CliError::engine(error),
+    })?;
+    ctx.check()?;
+    let next = page.next_index.map(|_| page.next_utf16);
+    // The engine also returns titles and excerpts for the reader. Keep them private.
+    let hits = page
+        .hits
+        .into_iter()
+        .map(|hit| json!({"startUtf16":hit.start_utf16,"endUtf16":hit.end_utf16}))
+        .collect::<Vec<_>>();
+    Ok(json!({"index":index,"hits":hits,"nextUtf16":next,"revision":revision}))
+}
+
 pub(crate) fn run(ctx: &Context, command: TranslationCommand) -> CliResult<Value> {
     match command {
+        TranslationCommand::Find { book, chapter, query_stdin, from_utf16, if_revision } => {
+            if !query_stdin {
+                return Err(CliError::new("invalid_input"));
+            }
+            find(ctx, book, chapter - 1, from_utf16, if_revision)
+        }
         TranslationCommand::Retry(args) => retry(ctx, args),
         TranslationCommand::Queue(args) => {
             let state = state(ctx)?;

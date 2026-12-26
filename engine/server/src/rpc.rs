@@ -2668,6 +2668,26 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             let _guard = lock(&state.db_lock);
             encode(api::cloud_status(db())?)
         }
+        "translation_read_view" => {
+            drop(collection_lock(state)?);
+            encode(api::translation_read_view(
+                db(),
+                u32_of(params, "bookId")?,
+                u32_of(params, "chapterIndex")?,
+            )?)
+        }
+        "translation_find_text" => {
+            drop(collection_lock(state)?);
+            encode(api::translation_find_text(
+                db(),
+                u32_of(params, "bookId")?,
+                u32_of(params, "chapterIndex")?,
+                string(params, "revision")?,
+                string(params, "query")?,
+                u32_of(params, "fromUtf16")?,
+                u32_of(params, "limit")?,
+            )?)
+        }
         "translation_search_page" => {
             let _guard = lock(&state.db_lock);
             encode(api::translation_search_page(

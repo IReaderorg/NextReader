@@ -31,6 +31,14 @@ pub struct TranslationSummary {
     pub char_count: u32,
 }
 
+/// An immutable view used for paging through matches in one saved text.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TranslationView {
+    pub entry: TranslationRecord,
+    pub revision: String,
+}
+
 impl TranslationRecord {
     pub fn validate(&self) -> Result<(), String> {
         if self.text.len() > MAX_TEXT_BYTES

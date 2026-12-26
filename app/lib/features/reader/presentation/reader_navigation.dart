@@ -265,11 +265,13 @@ class ChapterFindBar extends StatefulWidget {
     required this.search,
     required this.field,
     required this.onClose,
+    this.hint,
   });
 
   final ChapterFind search;
   final FocusNode field;
   final VoidCallback onClose;
+  final String? hint;
 
   @override
   State<ChapterFindBar> createState() => _ChapterFindBarState();
@@ -351,7 +353,7 @@ class _ChapterFindBarState extends State<ChapterFindBar> {
       onEditingComplete: () {},
       onSubmitted: (_) => _step(true),
       decoration: InputDecoration(
-        labelText: s.readerSearchChapter,
+        labelText: widget.hint ?? s.readerSearchChapter,
         isDense: true,
         suffixIcon: ValueListenableBuilder<TextEditingValue>(
           valueListenable: _input,

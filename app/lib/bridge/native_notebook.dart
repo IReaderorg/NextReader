@@ -208,21 +208,7 @@ mixin _NativeNotebook implements Notebook, NotebookIndex, NotebookExporter {
       fromUtf16: from?.offset ?? 0,
       limit: limit,
     );
-    return (
-      hits: [
-        for (final hit in page.hits)
-          (
-            index: hit.index,
-            title: hit.title,
-            start: hit.startUtf16,
-            end: hit.endUtf16,
-            excerpt: hit.excerpt,
-          ),
-      ],
-      next: page.nextIndex == null
-          ? null
-          : (chapter: page.nextIndex!, offset: page.nextUtf16),
-    );
+    return textResults(page);
   }
 
   @override

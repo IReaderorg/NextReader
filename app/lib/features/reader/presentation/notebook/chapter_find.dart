@@ -4,15 +4,39 @@ part of 'notebook.dart';
 /// retaining the engine's excerpts or searching the chapter in the UI.
 class ChapterFind extends ChangeNotifier {
   ChapterFind({
-    required this.notebook,
+    required Notebook notebook,
     required this.bookId,
     required this.index,
     required this.original,
     required this.title,
     required this.current,
-  });
+  }) : notebook = notebook,
+       _lookup = (query, from, limit) => notebook.searchText(
+         bookId,
+         query,
+         index: index,
+         from: from,
+         limit: limit,
+       );
 
-  final Notebook notebook;
+  /// [original] is the displayed translation. The caller binds [lookup] to
+  /// that exact saved revision, never the underlying chapter's text index.
+  ChapterFind.saved({
+    required this.bookId,
+    required this.index,
+    required this.original,
+    required this.title,
+    required this.current,
+    required Future<TextResults> Function(
+      String query,
+      SearchCursor? from,
+      int limit,
+    ) lookup,
+  }) : notebook = null,
+       _lookup = lookup;
+
+  final Notebook? notebook;
+  final Future<TextResults> Function(String, SearchCursor?, int) _lookup;
   final int bookId, index;
   final String original, title;
   final bool Function() current;
@@ -39,7 +63,13 @@ class ChapterFind extends ChangeNotifier {
   int get total => _total;
   bool get more => _next != null;
   bool get loading => _loading || _timer != null;
-  String? error(AppStrings s) => _changed ? s.noteChanged : _issue?.message(s);
+  String? error(AppStrings s) {
+    if (notebook == null) {
+      if (_issue == _NoteIssue.upgrade) return s.savedTranslationUpgrade;
+      if (_changed) return s.sharingChanged;
+    }
+    return _changed ? s.noteChanged : _issue?.message(s);
+  }
   bool get empty =>
       _query.isNotEmpty && !loading && !_changed && _issue == null &&
       !more && _total == 0;
@@ -175,13 +205,7 @@ class ChapterFind extends ChangeNotifier {
       // The scanner may return an empty byte-limited batch. Yield control
       // after eight passes even when a chapter has very few matches.
       for (var pass = 0; pass < 8 && live(); pass++) {
-        final result = await notebook.searchText(
-          bookId,
-          _query,
-          index: index,
-          from: from,
-          limit: _limit,
-        );
+        final result = await _lookup(_query, from, _limit);
         if (!live()) return;
         final next = result.next;
         if (next != null &&
@@ -244,9 +268,10 @@ class ChapterFind extends ChangeNotifier {
         } else if (!counting) {
           _select(page, hits, last ? hits.length - 1 : 0);
         }
-        // Once the first match is visible, count a bounded number of extra
-        // pages while idle. Keep only the cursors, and let navigation win.
-        if (append && !_changed && next != null && _pages.length < 8) {
+        // Only ordinary chapters count ahead. Each saved-translation request
+        // rechecks the full displayed revision, so page those on demand.
+        if (notebook != null && append && !_changed &&
+            next != null && _pages.length < 8) {
           _countDelay = Timer(const Duration(milliseconds: 350), () {
             if (live() && !_loading) {
               unawaited(_read(revision, _pages.length, false, counting: true));
@@ -255,8 +280,18 @@ class ChapterFind extends ChangeNotifier {
         }
         return;
       }
-    } catch (_) {
-      if (!live() || counting || (seed != null && _hits.isNotEmpty)) return;
+    } catch (error) {
+      if (!live() || counting) return;
+      // Revoke earlier hits even when a selection scan had a first match.
+      // A retry must go back through the same revision-bound lookup.
+      if (notebook == null && error is SavedTranslationIndexIssue) {
+        _changed = true;
+        if (error == SavedTranslationIndexIssue.upgrade) {
+          _issue = _NoteIssue.upgrade;
+        }
+        return;
+      }
+      if (seed != null && _hits.isNotEmpty) return;
       _issue = _NoteIssue.search;
       _failed = (page: page, last: last);
     } finally {

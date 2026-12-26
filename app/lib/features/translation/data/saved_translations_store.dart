@@ -1,5 +1,7 @@
 import '../../../bridge/api_client.dart' as api;
 import '../../../bridge/engine.dart';
+import '../../../bridge/text_results.dart';
+import '../../library/domain/notebook.dart' show SearchCursor, TextResults;
 import '../../../bridge/wire.dart' as wire;
 import '../domain/saved_translation.dart';
 
@@ -9,7 +11,7 @@ SavedTranslationRepository createSavedTranslationRepository() => useTestStores
 
 /// Native and web use the same library database and chapter matching policy.
 final class EngineSavedTranslationRepository
-    implements SavedTranslationRepository, SavedTranslationIndex {
+    implements SavedTranslationRepository, SavedTranslationIndex, SavedTextSearch {
   EngineSavedTranslationRepository({String? database})
     : _location = EngineDatabase(database);
   final EngineDatabase _location;
@@ -27,8 +29,10 @@ final class EngineSavedTranslationRepository
       chapterIndex: chapterIndex,
       matching: matching,
     );
-    if (entry == null) return null;
-    return SavedTranslation(
+    return entry == null ? null : _saved(entry);
+  }
+
+  SavedTranslation _saved(wire.TranslationRecord entry) => SavedTranslation(
       bookId: entry.bookId,
       chapterIndex: entry.chapterIndex,
       title: entry.title,
@@ -38,7 +42,47 @@ final class EngineSavedTranslationRepository
       text: entry.text,
       updatedAtMs: entry.updatedAtMs,
     );
-  }
+
+  @override
+  Future<SavedTranslationView?> openSavedView(int bookId, int chapterIndex) =>
+      _indexed((db) async {
+        final view = await api.translationReadView(
+          db: db,
+          bookId: bookId,
+          chapterIndex: chapterIndex,
+        );
+        if (view == null) return null;
+        final row = view.entry;
+        if (row.bookId != bookId || row.chapterIndex != chapterIndex ||
+            view.revision.length != 64) {
+          throw SavedTranslationIndexIssue.changed;
+        }
+        return (entry: _saved(row), revision: view.revision);
+      });
+
+  @override
+  Future<TextResults> findSavedText(
+    SavedTranslationView view,
+    String query,
+    SearchCursor? from,
+    int limit,
+  ) => _indexed((db) async {
+    final entry = view.entry;
+    if (from != null && (from.chapter != entry.chapterIndex ||
+        from.offset < 0 || from.offset > entry.text.length)) {
+      throw SavedTranslationIndexIssue.changed;
+    }
+    final page = await api.translationFindText(
+      db: db,
+      bookId: entry.bookId,
+      chapterIndex: entry.chapterIndex,
+      revision: view.revision,
+      query: query,
+      fromUtf16: from?.offset ?? 0,
+      limit: limit,
+    );
+    return textResults(page);
+  });
 
   @override
   Future<void> save(

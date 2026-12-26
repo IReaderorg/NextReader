@@ -2837,6 +2837,34 @@ Future<void> translationSave({
   original: original,
 );
 
+Future<TranslationView?> translationReadView({
+  required String db,
+  required int bookId,
+  required int chapterIndex,
+}) => RustLib.instance.api.crateApiTranslationReadView(
+  db: db,
+  bookId: bookId,
+  chapterIndex: chapterIndex,
+);
+
+Future<SearchPage> translationFindText({
+  required String db,
+  required int bookId,
+  required int chapterIndex,
+  required String revision,
+  required String query,
+  required int fromUtf16,
+  required int limit,
+}) => RustLib.instance.api.crateApiTranslationFindText(
+  db: db,
+  bookId: bookId,
+  chapterIndex: chapterIndex,
+  revision: revision,
+  query: query,
+  fromUtf16: fromUtf16,
+  limit: limit,
+);
+
 Future<TranslationRecord?> translationGet({
   required String db,
   required int bookId,

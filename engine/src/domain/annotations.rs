@@ -600,6 +600,67 @@ fn literal_search(query: &str) -> Result<regex::Regex, String> {
         .map_err(|_| "Try a shorter search phrase.".into())
 }
 
+/// A compiled literal shared by book scans and single saved chapters.
+pub(crate) struct PassageSearch {
+    literal: regex::Regex,
+    limit: usize,
+}
+
+impl PassageSearch {
+    pub(crate) fn new(query: &str, limit: u32) -> Result<Self, String> {
+        if query.len() > 256 || query.trim().is_empty() || query.contains('\0') {
+            return Err("Search for a word or phrase up to 256 bytes.".into());
+        }
+        if !(1..=100).contains(&limit) {
+            return Err("Request between 1 and 100 search results.".into());
+        }
+        Ok(Self {
+            literal: literal_search(query)?,
+            limit: limit as usize,
+        })
+    }
+
+    /// False means the next unprocessed match is the continuation cursor.
+    pub(crate) fn scan(
+        &self,
+        page: &mut SearchPage,
+        index: u32,
+        title: &str,
+        body: &str,
+        mut utf16: u32,
+    ) -> Result<bool, String> {
+        let begin = byte_offset(body, utf16)
+            .filter(|&b| boundary(body, b))
+            .ok_or("Refresh to search the current text.")?;
+        let mut previous = begin;
+        for found in self.literal.find_iter(&body[begin..]) {
+            let start = begin + found.start();
+            let end = begin + found.end();
+            if !boundary(body, start) || !boundary(body, end) {
+                continue;
+            }
+            utf16 += body[previous..start].encode_utf16().count() as u32;
+            if page.hits.len() == self.limit {
+                page.next_index = Some(index);
+                page.next_utf16 = utf16;
+                return Ok(false);
+            }
+            let (left, right) = context(body, start, end);
+            let end_utf16 = utf16 + found.as_str().encode_utf16().count() as u32;
+            page.hits.push(SearchHit {
+                index,
+                title: heading(title),
+                start_utf16: utf16,
+                end_utf16,
+                excerpt: preview(body, start - left.len(), end + right.len()).to_owned(),
+            });
+            previous = end;
+            utf16 = end_utf16;
+        }
+        Ok(true)
+    }
+}
+
 /// Queries are literal, case-insensitive and constrained to complete graphemes.
 /// The cursor points to the next unprocessed match or chapter, never a row ID.
 pub fn search_book(
@@ -611,13 +672,7 @@ pub fn search_book(
     from_utf16: u32,
     limit: u32,
 ) -> Result<SearchPage, String> {
-    if query.len() > 256 || query.trim().is_empty() || query.contains('\0') {
-        return Err("Search for a word or phrase up to 256 bytes.".into());
-    }
-    if !(1..=100).contains(&limit) {
-        return Err("Request between 1 and 100 search results.".into());
-    }
-    let literal = literal_search(query)?;
+    let search = PassageSearch::new(query, limit)?;
     let mut page = SearchPage::default();
     let mut chapters = 0;
     let mut bytes = 0;
@@ -628,36 +683,8 @@ pub fn search_book(
         }
         chapters += 1;
         bytes += body.len();
-        let mut utf16 = if i == from_index { from_utf16 } else { 0 };
-        let begin = byte_offset(body, utf16)
-            .filter(|&b| boundary(body, b))
-            .ok_or("Refresh to search the current text.")?;
-        let mut previous = begin;
-        for found in literal.find_iter(&body[begin..]) {
-            let start = begin + found.start();
-            let end = begin + found.end();
-            if !boundary(body, start) || !boundary(body, end) {
-                continue;
-            }
-            utf16 += body[previous..start].encode_utf16().count() as u32;
-            if page.hits.len() == limit as usize {
-                page.next_index = Some(i);
-                page.next_utf16 = utf16;
-                return Ok(false);
-            }
-            let (left, right) = context(body, start, end);
-            let end_utf16 = utf16 + found.as_str().encode_utf16().count() as u32;
-            page.hits.push(SearchHit {
-                index: i,
-                title: heading(title),
-                start_utf16: utf16,
-                end_utf16,
-                excerpt: preview(body, start - left.len(), end + right.len()).to_owned(),
-            });
-            previous = end;
-            utf16 = end_utf16;
-        }
-        Ok(true)
+        let utf16 = if i == from_index { from_utf16 } else { 0 };
+        search.scan(&mut page, i, title, body, utf16)
     })?;
     Ok(page)
 }

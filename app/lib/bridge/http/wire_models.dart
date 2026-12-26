@@ -4387,6 +4387,26 @@ class TranslationSummary {
   };
 }
 
+class TranslationView {
+  final TranslationRecord entry;
+  final String revision;
+
+  const TranslationView({required this.entry, required this.revision});
+
+  factory TranslationView.fromJson(Map<String, dynamic> json) =>
+      TranslationView(
+        entry: TranslationRecord.fromJson(
+          json['entry'] as Map<String, dynamic>,
+        ),
+        revision: json['revision'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'entry': entry.toJson(),
+    'revision': revision,
+  };
+}
+
 class NextTranslation {
   final int chapterIndex;
   final String title;

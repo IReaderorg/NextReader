@@ -467,6 +467,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TranslationTuning dco_decode_box_autoadd_translation_tuning(dynamic raw);
 
   @protected
+  TranslationView dco_decode_box_autoadd_translation_view(dynamic raw);
+
+  @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
 
   @protected
@@ -1550,6 +1553,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TranslationTuning? dco_decode_opt_box_autoadd_translation_tuning(dynamic raw);
 
   @protected
+  TranslationView? dco_decode_opt_box_autoadd_translation_view(dynamic raw);
+
+  @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
 
   @protected
@@ -2074,6 +2080,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TranslationTuning dco_decode_translation_tuning(dynamic raw);
+
+  @protected
+  TranslationView dco_decode_translation_view(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -2743,6 +2752,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TranslationTuning sse_decode_box_autoadd_translation_tuning(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TranslationView sse_decode_box_autoadd_translation_view(
     SseDeserializer deserializer,
   );
 
@@ -4190,6 +4204,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  TranslationView? sse_decode_opt_box_autoadd_translation_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
@@ -4800,6 +4819,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TranslationTuning sse_decode_translation_tuning(SseDeserializer deserializer);
+
+  @protected
+  TranslationView sse_decode_translation_view(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -5651,6 +5673,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_translation_tuning(
     TranslationTuning self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_translation_view(
+    TranslationView self,
     SseSerializer serializer,
   );
 
@@ -7503,6 +7531,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_translation_view(
+    TranslationView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
@@ -8345,6 +8379,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_translation_tuning(
     TranslationTuning self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_translation_view(
+    TranslationView self,
     SseSerializer serializer,
   );
 

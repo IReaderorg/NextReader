@@ -1,3 +1,5 @@
+import '../../library/domain/notebook.dart' show SearchCursor, TextResults;
+
 /// Persistent translated text for a single chapter.
 final class SavedTranslation {
   const SavedTranslation({
@@ -58,6 +60,20 @@ abstract interface class SavedTranslationRepository {
 }
 
 enum SavedTranslationIndexIssue { changed, upgrade }
+
+/// The revision belongs to this exact saved text. A notebook range from
+/// the original book cannot be used to address a translated chapter.
+typedef SavedTranslationView = ({SavedTranslation entry, String revision});
+
+abstract interface class SavedTextSearch {
+  Future<SavedTranslationView?> openSavedView(int bookId, int chapterIndex);
+  Future<TextResults> findSavedText(
+    SavedTranslationView view,
+    String query,
+    SearchCursor? from,
+    int limit,
+  );
+}
 
 /// Optional engine-backed search and deletion of a reviewed chapter version.
 abstract interface class SavedTranslationIndex {

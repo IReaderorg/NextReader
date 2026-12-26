@@ -40,6 +40,7 @@ pub(crate) fn run(ctx: &Context, command: IntegrationsCommand) -> CliResult<Valu
     let local_preview = matches!(
         &command,
         Glossary(RulesCommand::Preview(_)) | Rules(RulesCommand::Preview(_))
+            | Translation(translation::TranslationCommand::Find { .. })
     );
     if local_preview && ctx.is_server() {
         return Err(CliError::new("unavailable"));

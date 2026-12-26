@@ -2371,7 +2371,7 @@ pub fn kv_clear(db: String, prefix: String, allow_list: Option<Vec<String>>) -> 
 }
 
 use crate::data::translations;
-use crate::domain::translations::{TranslationRecord, TranslationSummary};
+use crate::domain::translations::{TranslationRecord, TranslationSummary, TranslationView};
 
 pub fn translation_save(
     db: String,
@@ -2379,6 +2379,26 @@ pub fn translation_save(
     original: Option<String>,
 ) -> Result<(), String> {
     translations::save(&db, entry, original)
+}
+
+pub fn translation_read_view(
+    db: String,
+    book_id: u32,
+    chapter_index: u32,
+) -> Result<Option<TranslationView>, String> {
+    translations::read_view(&db, book_id, chapter_index)
+}
+
+pub fn translation_find_text(
+    db: String,
+    book_id: u32,
+    chapter_index: u32,
+    revision: String,
+    query: String,
+    from_utf16: u32,
+    limit: u32,
+) -> Result<SearchPage, String> {
+    translations::find_text(&db, book_id, chapter_index, &revision, &query, from_utf16, limit)
 }
 
 pub fn translation_get(

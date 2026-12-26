@@ -13,6 +13,8 @@ import '../../../../l10n/app_strings.dart';
 import '../../../library/domain/library.dart' show LibraryRepository;
 import '../../../library/domain/notebook.dart';
 import '../../../security/security_controller.dart' show SecurityScope;
+import '../../../translation/domain/saved_translation.dart'
+    show SavedTranslationIndexIssue;
 import '../../domain/reader_options.dart' show ReadingMode;
 import '../reader_navigation.dart' show ReaderTouchSurface;
 import 'anchors.dart';

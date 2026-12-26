@@ -96,3 +96,22 @@ class TranslationSummary {
           updatedAtMs == other.updatedAtMs &&
           charCount == other.charCount;
 }
+
+/// An immutable view used for paging through matches in one saved text.
+class TranslationView {
+  final TranslationRecord entry;
+  final String revision;
+
+  const TranslationView({required this.entry, required this.revision});
+
+  @override
+  int get hashCode => entry.hashCode ^ revision.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TranslationView &&
+          runtimeType == other.runtimeType &&
+          entry == other.entry &&
+          revision == other.revision;
+}

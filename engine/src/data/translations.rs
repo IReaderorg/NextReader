@@ -3,10 +3,11 @@ use super::{
     collection_page,
     sqlite::{SqliteLibrary, db_error},
 };
+use crate::domain::annotations::{PassageSearch, SearchPage};
 use crate::domain::collection_page::{INVALID, LIMIT, validate_page};
 use crate::domain::hex_digest;
 use crate::domain::translations::{
-    MAX_TEXT_BYTES, TranslationRecord, TranslationSummary, source_hash,
+    MAX_TEXT_BYTES, TranslationRecord, TranslationSummary, TranslationView, source_hash,
 };
 use rusqlite::{Connection, Row, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
@@ -113,6 +114,72 @@ pub fn get(
     matching: bool,
 ) -> Result<Option<TranslationRecord>, String> {
     get_in(library(db)?.connection(), book_id, chapter_index, matching)
+}
+
+fn record_digest(mut digest: Sha256, fields: [&str; 5]) -> String {
+    for field in fields {
+        digest.update((field.len() as u64).to_be_bytes());
+        digest.update(field.as_bytes());
+    }
+    hex_digest(&digest.finalize())
+}
+
+/// Read the displayed copy and its identity together. A search must never
+/// create a library, migrate legacy files or request a new translation.
+pub fn read_view(
+    db: &str,
+    book_id: u32,
+    chapter_index: u32,
+) -> Result<Option<TranslationView>, String> {
+    let Some(entry) = collection_page::read(db, |conn| get_in(conn, book_id, chapter_index, true))
+        .map_err(|_| STORAGE)?
+    else {
+        return Ok(None);
+    };
+    let digest = Sha256::new()
+        .chain_update(b"translation.view.v1\0")
+        .chain_update(entry.book_id.to_be_bytes())
+        .chain_update(entry.chapter_index.to_be_bytes())
+        .chain_update(entry.updated_at_ms.to_be_bytes());
+    let revision = record_digest(
+        digest,
+        [
+            &entry.title,
+            &entry.source_lang,
+            &entry.target_lang,
+            &entry.source_hash,
+            &entry.text,
+        ],
+    );
+    Ok(Some(TranslationView { entry, revision }))
+}
+
+pub fn find_text(
+    db: &str,
+    book_id: u32,
+    chapter_index: u32,
+    revision: &str,
+    query: &str,
+    from_utf16: u32,
+    limit: u32,
+) -> Result<SearchPage, String> {
+    if !crate::domain::valid_position_revision(revision) {
+        return Err(CHANGED.into());
+    }
+    let search = PassageSearch::new(query, limit)?;
+    let view = read_view(db, book_id, chapter_index)?.ok_or(CHANGED)?;
+    if view.revision != revision {
+        return Err(CHANGED.into());
+    }
+    let mut page = SearchPage::default();
+    search.scan(
+        &mut page,
+        chapter_index,
+        &view.entry.title,
+        &view.entry.text,
+        from_utf16,
+    )?;
+    Ok(page)
 }
 
 pub(super) fn get_in(
@@ -367,17 +434,16 @@ fn deletion_id(conn: &Connection, expected: &TranslationSummary) -> Result<Strin
     digest.update(expected.chapter_index.to_be_bytes());
     digest.update(expected.updated_at_ms.to_be_bytes());
     digest.update(expected.char_count.to_be_bytes());
-    for field in [
-        expected.title.as_str(),
-        expected.source_lang.as_str(),
-        expected.target_lang.as_str(),
-        original,
-        text,
-    ] {
-        digest.update((field.len() as u64).to_be_bytes());
-        digest.update(field.as_bytes());
-    }
-    Ok(hex_digest(&digest.finalize()))
+    Ok(record_digest(
+        digest,
+        [
+            &expected.title,
+            &expected.source_lang,
+            &expected.target_lang,
+            original,
+            text,
+        ],
+    ))
 }
 
 pub fn review_delete(db: &str, expected: TranslationSummary) -> Result<String, String> {

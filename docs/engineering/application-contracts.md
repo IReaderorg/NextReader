@@ -18,7 +18,12 @@ older server must be updated to clear the whole list from this UI.
 Saved translations use `translation_search_page` for metadata and
 `translation_review_delete` followed by `translation_delete_reviewed`
 for one chapter. The UI offers an explicit read-only listing on earlier
-servers. Only paged search is exposed to the terminal.
+servers. The optional `translation_read_view` returns the matching text and
+its revision. `translation_find_text` accepts that revision and a UTF-16
+cursor for one chapter. The book and saved-text searches share grapheme
+boundaries. Original offsets remain separate. Earlier hosts can read saved
+chapters without translated Find. Local CLI search returns only positions
+and a continuation revision. It never needs a provider.
 
 The notebook uses `find_annotations` for filtered pages and `chapter_page`
 for book-specific bookmarks. The terminal uses `annotation_search_page`

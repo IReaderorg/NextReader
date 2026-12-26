@@ -17,6 +17,7 @@ import '../features/storage/domain/destination.dart';
 import '../features/sources/domain/source.dart';
 import '../platform/backup_schedule.dart';
 import 'api_client.dart' as api;
+import 'text_results.dart';
 import 'wire.dart' as wire;
 import 'engine.dart';
 import 'picked_file.dart';
