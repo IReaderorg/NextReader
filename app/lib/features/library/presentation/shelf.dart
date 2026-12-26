@@ -197,10 +197,12 @@ class LibraryShelfState extends State<LibraryShelf> {
   final selection = ShelfSelection();
   final _selectionEdits = ValueNotifier(0);
   final _searchScroll = ScrollController(keepScrollOffset: false);
-  List<int> scope = const [];
+  // Only a completed query owns actionable IDs. Preview tiles are read-only.
+  List<int> get scope => _pages?.snapshot.ids ?? const [];
   List<ShelfTab> _tabs = const [];
   ShelfPages? _pages;
   SecurityController? _security;
+  bool _sealed = false;
   int? _cacheEpoch;
   Timer? _debounce;
   int _request = 0;
@@ -222,22 +224,36 @@ class LibraryShelfState extends State<LibraryShelf> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _security = SecurityScope.maybeOf(context);
+    final security = SecurityScope.maybeOf(context);
+    final sealed = security?.sealed == true;
+    final changed = _security != null && !identical(_security, security);
+    _security = security;
+    if (changed || sealed != _sealed) {
+      _sealed = sealed;
+      _resetSelection();
+      _reload();
+    }
   }
+
+  void _resetSelection() {
+    _downloadIssue = null;
+    if (!selection.active) return;
+    selection.clear();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !selection.active) widget.onSelectionChanged?.call(false);
+    });
+  }
+
+  bool _active(int request) => mounted && request == _request &&
+      !_sealed && _security?.sealed != true && _security?.busy != true &&
+      ModalRoute.isCurrentOf(context) != false;
 
   @override
   void didUpdateWidget(LibraryShelf oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(widget.library, oldWidget.library)) {
       _tabs = const [];
-      scope = const [];
-      _downloadIssue = null;
-      if (selection.active) {
-        selection.clear();
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && !selection.active) widget.onSelectionChanged?.call(false);
-        });
-      }
+      _resetSelection();
     }
     var changed = false;
     if (_savedView != widget.settings.shelfView) {
@@ -286,6 +302,10 @@ class LibraryShelfState extends State<LibraryShelf> {
   }
 
   void _search(String? query) {
+    if (busy || selection.active || _sealed) {
+      if (_searchText.text != (_query ?? '')) _searchText.text = _query ?? '';
+      return;
+    }
     if (query == _query) return;
     final keepPreview = searching && query != null;
     // The field already renders the edit. While the same read-only preview
@@ -325,6 +345,7 @@ class LibraryShelfState extends State<LibraryShelf> {
     _pages = null;
     _failed = false;
     final request = ++_request;
+    if (_sealed) return;
     void run() {
       if (!mounted || request != _request) return;
       if (!searching) {
@@ -384,18 +405,24 @@ class LibraryShelfState extends State<LibraryShelf> {
       return;
     }
     if (!mounted || request != _request) return;
-    final wasSelecting = selection.active;
+    final previousCount = selection.count;
+    final categoryChanged = !searching && !_archiveOpen && result.category != view.category;
     setState(() {
       _searchPreview.clear();
       if (searching) _shownSearch = request;
       if (!searching && !_archiveOpen) {
         _tabs = result.tabs;
-        if (result.category != view.category) {
+        if (categoryChanged) {
           view = view.inCategory(result.category);
         }
       }
-      scope = result.ids;
-      if (selection.active) selection.restrict(scope);
+      if (selection.active) {
+        selection.restrict(result.ids);
+        if (selection.count != previousCount) {
+          _selectionEdits.value++;
+          _downloadIssue = null;
+        }
+      }
       _pages = ShelfPages(
         result,
         load: library.shelfPage,
@@ -404,7 +431,12 @@ class LibraryShelfState extends State<LibraryShelf> {
       widget.returnCache?.clear();
       _cacheEpoch = widget.returnCache?._epoch;
     });
-    if (wasSelecting && !selection.active) {
+    if (previousCount > selection.count && _security?.sealed != true) {
+      notify(context, context.l10n.bookFlowShelfDropped(previousCount - selection.count));
+    } else if (categoryChanged && selection.active && _security?.sealed != true) {
+      notify(context, context.l10n.bookFlowShelfChanged);
+    }
+    if (previousCount > 0 && !selection.active) {
       widget.onSelectionChanged?.call(false);
     }
   }
@@ -477,6 +509,7 @@ class LibraryShelfState extends State<LibraryShelf> {
     setState(() {
       _downloadIssue = null;
       change();
+      _selectionEdits.value++;
     });
     if (before != selection.active) {
       // Move focus out of the hidden search field without losing the
@@ -487,7 +520,7 @@ class LibraryShelfState extends State<LibraryShelf> {
   }
 
   void _toggle(Book book, ShelfWindow origin) {
-    if (busy || !identical(origin, _pages)) return;
+    if (busy || !identical(origin, _pages) || !_active(_request)) return;
     if (widget.library is! ShelfMutations) {
       _categories(bookId: book.id);
       return;
@@ -529,26 +562,30 @@ class LibraryShelfState extends State<LibraryShelf> {
   }
 
   Future<void> _edit(ShelfAction action) async {
-    if (busy || !selection.active || _pages == null) return;
+    if (busy || !selection.active || _pages == null || !_active(_request)) return;
     final ids = selection.ids;
-    final initialView = view.encode();
+    final editsAtOpen = _selectionEdits.value;
+    var request = _request;
     final repo = widget.library as ShelfMutations;
     final revision = widget.revision;
+    final settings = widget.settings;
+    final private = settings.incognito;
     final route = ModalRoute.of(context);
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
     bool attached() =>
         mounted &&
         identical(repo, widget.library) &&
-        security?.sealed != true &&
+        identical(settings, widget.settings) && settings.incognito == private &&
+        security?.sealed != true && security?.busy != true &&
         security?.coverSession == session &&
         identical(security, context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier);
     bool visible() => attached() && route?.isCurrent != false;
-    bool sameSelection() =>
-        revision == widget.revision &&
-        initialView == view.encode() &&
-        selection.count == ids.length &&
-        ids.every(selection.contains);
+    // Display options (including language badges) do not replace the query.
+    // These generations also catch a change back to an earlier search or set.
+    bool sameSelection() => revision == widget.revision &&
+        request == _request && editsAtOpen == _selectionEdits.value &&
+        selection.count == ids.length;
 
     // The shelf can refresh behind a dialog. Never apply the old selection
     // or silently retarget its approval to the books that remain.
@@ -557,12 +594,11 @@ class LibraryShelfState extends State<LibraryShelf> {
       if (sameSelection() && (!submitting || _pages != null)) {
         return true;
       }
-      if (submitting) notify(context, context.l10n.shelfUpdateFailed);
+      if (submitting) notify(context, context.l10n.bookFlowShelfChanged);
       return false;
     }
 
-    if (!visible()) return;
-    final strings = context.l10n;
+    if (!current(submitting: true)) return;
     setState(() {
       busy = true;
       _downloadIssue = null;
@@ -576,7 +612,7 @@ class LibraryShelfState extends State<LibraryShelf> {
         case ShelfAction.unpin:
           if (repo is! BookOrganizer || !current(submitting: true)) return;
           if (ids.length > 10000) {
-            notify(context, strings.organizeLimit);
+            notify(context, context.l10n.organizeLimit);
             return;
           }
           final archiving =
@@ -586,7 +622,8 @@ class LibraryShelfState extends State<LibraryShelf> {
             archived: archiving ? action == ShelfAction.archive : null,
             pinned: archiving ? null : action == ShelfAction.pin,
           );
-          if (mounted && visible()) {
+          if (mounted && current()) {
+            final strings = context.l10n;
             notify(context, switch (action) {
               ShelfAction.archive => strings.organizeArchivedDone,
               ShelfAction.unarchive => strings.organizeRestored,
@@ -597,28 +634,21 @@ class LibraryShelfState extends State<LibraryShelf> {
         case ShelfAction.categories:
           final library = widget.library;
           final frozen = List<int>.unmodifiable(ids);
-          final settings = widget.settings;
-          final private = settings.incognito;
           final access = security?.artRevision;
-          final editsAtOpen = _selectionEdits.value;
-          var request = _request;
           // The editor covers the shelf and checks its own topmost route.
           // A new shelf query must not retarget an open review.
           bool filingCurrent() =>
               attached() && route?.isActive == true && busy &&
-              security?.busy != true && security?.artRevision == access &&
-              identical(settings, widget.settings) && settings.incognito == private &&
-              request == _request && editsAtOpen == _selectionEdits.value &&
-              sameSelection();
+              security?.artRevision == access && sameSelection();
           if (!filingCurrent()) return;
           var review = await library.reviewShelfFiling(frozen);
           if (review.memberships.isEmpty) {
             if (!current() || !filingCurrent()) return;
             await _categories();
-            if (!current()) return;
             // Returning from category creation intentionally reloads the shelf.
+            if (!mounted || request + 1 != _request) return;
             request = _request;
-            if (!filingCurrent()) return;
+            if (!current() || !filingCurrent()) return;
             review = await library.reviewShelfFiling(frozen);
           }
           if (!mounted || review.memberships.isEmpty || !current() || !filingCurrent()) return;
@@ -655,17 +685,20 @@ class LibraryShelfState extends State<LibraryShelf> {
           await repo.unfileShelf(ids.toList(), revision: removal.revision);
         case ShelfAction.download:
         case ShelfAction.downloadUnread:
-          await _transfer(
+          final completed = await _transfer(
             ids,
             action == ShelfAction.download
                 ? TransferKind.all
                 : TransferKind.unread,
+            current: () => current() && _pages != null,
           );
+          if (!completed) return;
       }
-      if (!mounted || !identical(repo, widget.library)) return;
+      if (!mounted || !current()) return;
       _changeSelection(selection.clear);
       _changed();
       if (undo != null && visible()) {
+        final strings = context.l10n;
         final token = undo;
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
@@ -689,28 +722,33 @@ class LibraryShelfState extends State<LibraryShelf> {
     } catch (error) {
       if (mounted && current()) {
         if (error is StaleShelf) setState(_reload);
-        notify(context, strings.shelfUpdateFailed);
+        notify(context, context.l10n.shelfUpdateFailed);
       }
     } finally {
       if (mounted) setState(() => busy = false);
     }
   }
 
-  Future<void> _transfer(Iterable<int> ids, TransferKind kind) async {
+  Future<bool> _transfer(
+    Iterable<int> ids,
+    TransferKind kind, {
+    required bool Function() current,
+  }) async {
     final service = downloads;
-    if (service == null) return;
+    if (service == null || !current()) return false;
+    bool valid() => current() && identical(service, downloads);
     stopped = false;
     setState(() => transferring = true);
     try {
       final result = await ShelfTransfer(
         download: service.queue.addBooks,
         refresh: service.refreshAll,
-      ).run(ids, kind, cancelled: () => !mounted || stopped);
-      if (!mounted) return;
+      ).run(ids, kind, cancelled: () => stopped || !valid());
+      if (!mounted || !valid()) return false;
       final s = context.l10n;
       final messages = [
         if (result.stopped)
-          s.shelfStopped
+          kind == TransferKind.refresh ? s.shelfStopped : s.bookFlowShelfStopped(result.amount)
         else if (result.amount > 0)
           kind == TransferKind.refresh
               ? s.shelfNewChapters(result.amount)
@@ -723,29 +761,42 @@ class LibraryShelfState extends State<LibraryShelf> {
               : s.downloadSkippedBooks(result.failed),
       ];
       notify(context, messages.join('\n'));
+      return !result.stopped;
     } finally {
       if (mounted) setState(() => transferring = false);
     }
   }
 
   Future<void> _updateCategory() async {
-    if (busy) return;
+    if (busy || selection.active || !_active(_request)) return;
+    final request = _request;
+    final security = _security;
+    final session = security?.coverSession;
+    final settings = widget.settings;
+    final private = settings.incognito;
+    bool current() => _active(request) && !selection.active &&
+        identical(security, _security) && security?.coverSession == session &&
+        identical(settings, widget.settings) && settings.incognito == private;
     setState(() => busy = true);
     try {
       final rows = await widget.library.collections();
-      if (!mounted) return;
+      if (!mounted || !current()) return;
       if (rows.isEmpty) {
         notify(context, context.l10n.shelfCreateFirst);
         return;
       }
       final selected = await chooseUpdateCategory(context, rows);
-      if (!mounted || selected == null) return;
+      if (!mounted || selected == null || !current()) return;
       final members = await widget.library.members(selected.id);
-      if (!mounted) return;
-      await _transfer(members, TransferKind.refresh);
-      if (mounted) _changed();
+      if (!current()) return;
+      if (members.isEmpty) {
+        notify(context, context.l10n.noNewChapters);
+        return;
+      }
+      await _transfer(members, TransferKind.refresh, current: current);
+      if (current()) _changed();
     } catch (_) {
-      if (mounted) {
+      if (mounted && current()) {
         notify(context, context.l10n.shelfCategoryUpdateFailed);
       }
     } finally {
@@ -753,14 +804,15 @@ class LibraryShelfState extends State<LibraryShelf> {
     }
   }
 
-  void _action(_Action action) {
+  void _action(_Action action, int request) {
+    if (busy || selection.active || !_active(request)) return;
     switch (action) {
       case _Action.archive:
         _archive(!_archiveOpen);
       case _Action.savedMedia:
         unawaited(SavedMediaShelf.open(context));
       case _Action.updateVisible:
-        if (!busy && scope.isNotEmpty) {
+        if (_pages != null && scope.isNotEmpty) {
           widget.onRefreshBooks?.call(List.of(scope));
         }
       case _Action.updateLibrary:
@@ -802,8 +854,9 @@ class LibraryShelfState extends State<LibraryShelf> {
 
   Widget _shelf(BuildContext context) {
     final request = _request;
-    void selectVisible(void Function(List<int>) change) {
-      if (request != _request || busy || _pages == null || !selection.active) {
+    void selectMatching(int edits, void Function(List<int>) change) {
+      if (!_active(request) || busy || _pages == null || !selection.active ||
+          edits != _selectionEdits.value) {
         return;
       }
       _changeSelection(() => change(scope));
@@ -829,17 +882,19 @@ class LibraryShelfState extends State<LibraryShelf> {
           if (selection.active)
             SizedBox(
               height: kToolbarHeight,
-              child: ListenableBuilder(
-                listenable: _selectionEdits,
-                builder: (context, _) => chapterSelectionBar(
+              child: ValueListenableBuilder<int>(
+                valueListenable: _selectionEdits,
+                builder: (context, edits, _) => chapterSelectionBar(
                   context,
                   count: selection.count,
                   busy: busy,
                   loading: _pages == null,
-                  close: () => _changeSelection(selection.clear),
-                  selectAll: () => selectVisible(selection.all),
-                  invert: () => selectVisible(selection.invert),
-                  between: () => selectVisible(selection.between),
+                  close: () {
+                    if (!busy && selection.active) _changeSelection(selection.clear);
+                  },
+                  selectAll: () => selectMatching(edits, selection.all),
+                  invert: () => selectMatching(edits, selection.invert),
+                  between: () => selectMatching(edits, selection.between),
                 ),
               ),
             ),
@@ -855,9 +910,11 @@ class LibraryShelfState extends State<LibraryShelf> {
                 hint: strings.shelfSearch,
                 controller: _searchText,
                 searchFocus: _searchFocus,
-                onSearch: _search,
+                onSearch: (text) {
+                  if (searching) _search(text);
+                },
                 onSubmit: (_) {
-                  if (_debounce?.isActive == true) {
+                  if (!busy && !selection.active && !_sealed && _debounce?.isActive == true) {
                     setState(() => _reload(keepPreview: true));
                   }
                 },
@@ -891,16 +948,16 @@ class LibraryShelfState extends State<LibraryShelf> {
                     icon: const Icon(Icons.search_rounded),
                     onPressed: openSearch,
                   ),
-                  PopupMenuButton<_Action>(
+                  PopupMenuButton<(int, _Action)>(
                     tooltip: strings.moreOptions,
-                    onSelected: _action,
+                    onSelected: (choice) => _action(choice.$2, choice.$1),
                     itemBuilder: (_) {
-                      PopupMenuItem<_Action> item(
+                      PopupMenuItem<(int, _Action)> item(
                         _Action value,
                         IconData icon,
                         String label,
                       ) => PopupMenuItem(
-                        value: value,
+                        value: (request, value),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -942,7 +999,7 @@ class LibraryShelfState extends State<LibraryShelf> {
                             item(
                               _Action.updateVisible,
                               Icons.filter_list_rounded,
-                              strings.activityUpdateVisible,
+                              strings.bookFlowShelfUpdateMatches(scope.length),
                             ),
                           item(
                             _Action.updateCategory,
@@ -989,9 +1046,16 @@ class LibraryShelfState extends State<LibraryShelf> {
           if (transferring)
             Row(
               children: [
-                const Expanded(child: LoadingBar()),
+                Expanded(
+                  child: stopped
+                      ? Semantics(
+                          liveRegion: true,
+                          child: Text(strings.bookFlowShelfStopping),
+                        )
+                      : const LoadingBar(),
+                ),
                 TextButton(
-                  onPressed: () => stopped = true,
+                  onPressed: stopped ? null : () => setState(() => stopped = true),
                   child: Text(strings.stop),
                 ),
               ],
@@ -1046,13 +1110,14 @@ class LibraryShelfState extends State<LibraryShelf> {
             ),
           if (selection.active)
             ShelfActionBar(
+              matchingCount: scope.length > 1 ? scope.length : null,
               canDownload: downloads != null,
               canOrganize: widget.library is BookOrganizer,
               archived: _archived,
               onAction: busy || _pages == null
                   ? null
                   : (action) {
-                      if (request == _request) _edit(action);
+                      if (_active(request)) unawaited(_edit(action));
                     },
             ),
         ],

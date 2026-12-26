@@ -28,15 +28,19 @@ class ShelfActionBar extends StatelessWidget {
     super.key,
     required this.onAction,
     required this.canDownload,
+    this.matchingCount,
     this.canOrganize = false,
     this.archived = false,
   });
   final ValueChanged<ShelfAction>? onAction;
+  final int? matchingCount;
   final bool canDownload, canOrganize, archived;
 
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
+    final count = matchingCount;
+    final hint = count == null ? null : s.bookFlowShelfMatches(count);
     Widget action(ShelfAction item, IconData icon, String label) => IconButton(
       tooltip: label,
       icon: Icon(icon),
@@ -49,6 +53,24 @@ class ShelfActionBar extends StatelessWidget {
         child: Wrap(
           alignment: WrapAlignment.spaceEvenly,
           children: [
+            if (hint != null)
+              SizedBox(
+                width: double.infinity,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+                  child: Tooltip(
+                    message: hint,
+                    excludeFromSemantics: true,
+                    child: Text(
+                      hint,
+                      textAlign: TextAlign.center,
+                      maxLines: MediaQuery.sizeOf(context).height < 480 ? 2 : 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                ),
+              ),
             action(
               ShelfAction.categories,
               Icons.label_outline_rounded,

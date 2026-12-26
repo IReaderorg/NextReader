@@ -685,6 +685,40 @@ extension BookFlowStrings on AppStrings {
     [formatNumber(chapters), formatNumber(images)],
   );
 
+  String bookFlowShelfMatches(int count) => _text(
+    'bookFlow.shelfMatches',
+    'Select all includes every matching book ({0}), even off screen.',
+    [formatNumber(count)],
+  );
+
+  String bookFlowShelfDropped(int count) => _text(
+    'bookFlow.shelfDropped',
+    'Books no longer in these results were deselected ({0}). Review your selection.',
+    [formatNumber(count)],
+  );
+
+  String get bookFlowShelfChanged => _text(
+    'bookFlow.shelfChanged',
+    'The library view changed. Review your selection and try again.',
+  );
+
+  String bookFlowShelfUpdateMatches(int count) => _text(
+    'bookFlow.shelfUpdateMatches',
+    'Update all matching books ({0})',
+    [formatNumber(count)],
+  );
+
+  String get bookFlowShelfStopping => _text(
+    'bookFlow.shelfStopping',
+    'Stopping after the current batch…',
+  );
+
+  String bookFlowShelfStopped(int count) => _text(
+    'bookFlow.shelfStopped',
+    'Stopped. Chapters already queued: {0}.',
+    [formatNumber(count)],
+  );
+
   String get bookFlowFlagsUnavailable => _text(
     'bookFlow.flagsUnavailable',
     'Could not update chapter flags. Reload the book and try again.',

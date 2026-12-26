@@ -773,6 +773,42 @@
     "fa": "فصل‌ها · {0}   تصاویر · {1}",
     "ar": "الفصول · {0}   الرسوم التوضيحية · {1}"
   },
+  "bookFlow.shelfMatches": {
+    "en": "Select all includes every matching book ({0}), even off screen.",
+    "es": "«Seleccionar todo» incluye todos los libros que coinciden ({0}), incluso los que no se ven en pantalla.",
+    "fa": "«انتخاب همه» تمام کتاب‌های مطابق با جست‌وجو و فیلترها ({0}) را در بر می‌گیرد، حتی آن‌هایی که روی صفحه دیده نمی‌شوند.",
+    "ar": "يشمل «تحديد الكل» جميع الكتب المطابقة ({0})، حتى التي لا تظهر على الشاشة."
+  },
+  "bookFlow.shelfDropped": {
+    "en": "Books no longer in these results were deselected ({0}). Review your selection.",
+    "es": "Se desmarcaron los libros que ya no aparecen en estos resultados ({0}). Revisa tu selección.",
+    "fa": "کتاب‌هایی که دیگر در این نتایج نیستند ({0}) از انتخاب خارج شدند. انتخابتان را بررسی کنید.",
+    "ar": "أُلغي تحديد الكتب التي لم تعد تظهر في هذه النتائج ({0}). راجع اختيارك."
+  },
+  "bookFlow.shelfChanged": {
+    "en": "The library view changed. Review your selection and try again.",
+    "es": "La vista de la biblioteca ha cambiado. Revisa tu selección e inténtalo de nuevo.",
+    "fa": "نمای کتابخانه تغییر کرده است. انتخابتان را بررسی کنید و دوباره تلاش کنید.",
+    "ar": "تغيّر عرض المكتبة. راجع اختيارك وحاول مجددًا."
+  },
+  "bookFlow.shelfUpdateMatches": {
+    "en": "Update all matching books ({0})",
+    "es": "Actualizar todos los libros que coinciden ({0})",
+    "fa": "به‌روزرسانی همهٔ کتاب‌های مطابق ({0})",
+    "ar": "تحديث جميع الكتب المطابقة ({0})"
+  },
+  "bookFlow.shelfStopping": {
+    "en": "Stopping after the current batch…",
+    "es": "Se detendrá al terminar el lote actual…",
+    "fa": "توقف پس از پایان دستهٔ فعلی…",
+    "ar": "سيتوقف العمل بعد انتهاء الدفعة الحالية…"
+  },
+  "bookFlow.shelfStopped": {
+    "en": "Stopped. Chapters already queued: {0}.",
+    "es": "Se ha detenido el proceso. Capítulos ya añadidos a la cola: {0}.",
+    "fa": "عملیات متوقف شد. تعداد فصل‌های افزوده‌شده به صف: {0}.",
+    "ar": "توقفت العملية. عدد الفصول التي أُضيفت إلى قائمة الانتظار: {0}."
+  },
   "bookFlow.flagsUnavailable": {
     "en": "Could not update chapter flags. Reload the book and try again.",
     "es": "No se pudieron actualizar las marcas de los capítulos. Vuelve a cargar el libro e inténtalo de nuevo.",
