@@ -30,29 +30,81 @@ final class ReaderAutoScroll extends ChangeNotifier {
   int _request = 0;
   int _speedChange = 0;
   ScrollPosition? _moving;
+  late double _viewport, _minimum, _target;
+  double? _section;
 
-  void report(ScrollMetrics metrics) {
+  bool _attached(ScrollPosition pos) =>
+      scroll.positions.length == 1 &&
+      identical(scroll.position, pos) &&
+      pos.hasPixels &&
+      pos.hasViewportDimension &&
+      pos.hasContentDimensions &&
+      pos.viewportDimension > 0 &&
+      pos.viewportDimension.isFinite &&
+      pos.maxScrollExtent.isFinite;
+
+  bool _sameLayout(ScrollPosition pos) {
+    if (!_attached(pos) ||
+        pos.viewportDimension != _viewport ||
+        pos.minScrollExtent != _minimum) {
+      return false;
+    }
+    // Appending later chapters changes the estimated list extent. Only the
+    // active chapter's measured boundary determines whether its run is valid.
+    final limit = sectionEnd?.call();
+    final previous = _section;
+    if ((limit == null) != (previous == null) ||
+        (limit != null && previous != null &&
+            (!limit.isFinite || (limit - previous).abs() > .01))) return false;
+    final end = limit?.clamp(_minimum, pos.maxScrollExtent) ?? pos.maxScrollExtent;
+    return (end - _target).abs() <= .01;
+  }
+
+  void report(ScrollMetrics metrics, {bool moved = false}) {
     final next = metrics.maxScrollExtent > 0 && metrics.extentAfter > .5;
-    if (available == next) return;
+    final changed = available != next;
     available = next;
-    if (!running) notifyListeners();
+    final pos = _moving;
+    // Dimension notifications arrive after layout. Never measure a section
+    // or interrupt a driven scroll from its per-tick update notification.
+    if (!moved && pos != null && !_sameLayout(pos)) {
+      stop();
+    } else if (changed && !running) {
+      notifyListeners();
+    }
   }
 
   Future<void> start(double ratio) async {
-    if (canRun?.call() == false || scroll.positions.length != 1) return;
+    if (canRun?.call() == false || scroll.positions.length != 1) {
+      stop();
+      return;
+    }
     final pos = scroll.position;
-    if (!pos.hasContentDimensions || !pos.maxScrollExtent.isFinite ||
-        pos.extentAfter <= .5) {
+    if (!_attached(pos) || pos.extentAfter <= .5 ||
+        (_moving != null && !_sameLayout(_moving!))) {
+      stop();
       return;
     }
     final limit = sectionEnd?.call();
-    final end = limit?.clamp(0.0, pos.maxScrollExtent) ?? pos.maxScrollExtent;
-    if (end - pos.pixels <= .01) return;
+    final end = limit?.clamp(pos.minScrollExtent, pos.maxScrollExtent) ??
+        pos.maxScrollExtent;
+    if (limit?.isFinite == false || end - pos.pixels <= .01) {
+      stop();
+      return;
+    }
     final current = ++_request;
     _moving = pos;
+    _viewport = pos.viewportDimension;
+    _minimum = pos.minScrollExtent;
+    _section = limit;
+    _target = end;
     running = true;
     notifyListeners();
     if (current != _request) return;
+    if (canRun?.call() == false || !_attached(pos)) {
+      stop();
+      return;
+    }
     try {
       await pos.animateTo(
         end,
@@ -69,10 +121,9 @@ final class ReaderAutoScroll extends ChangeNotifier {
     if (current == _request &&
         limit == null &&
         canRun?.call() != false &&
-        scroll.positions.length == 1 &&
-        identical(scroll.position, pos) &&
-        (pos.maxScrollExtent - end).abs() < .5 &&
-        pos.extentAfter <= .5) {
+        _sameLayout(pos) &&
+        (pos.pixels - end).abs() <= .01 &&
+        !pos.isScrollingNotifier.value) {
       onEnd();
     }
   }
@@ -117,7 +168,7 @@ class ReaderScrollEvents extends StatelessWidget {
   final VoidCallback? onViewport;
 
   void _report(ScrollMetrics metrics, {required bool moved}) {
-    controller.report(metrics);
+    controller.report(metrics, moved: moved);
     onViewport?.call();
     if (moved && metrics.maxScrollExtent > 0) {
       onFraction?.call(metrics.pixels / metrics.maxScrollExtent);

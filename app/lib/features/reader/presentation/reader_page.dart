@@ -469,8 +469,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   void _syncDisplay() {
     final active = _displayActive;
+    _stream.currentState?.syncActivity();
     _syncOfflinePreload();
     if (!active ||
+        _infinite ||
+        _cachePressure ||
         widget.settings.incognito ||
         !widget.settings.preloadOnWifi ||
         !widget.settings.preloadNextChapter) {
@@ -1560,8 +1563,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   @override
   void didHaveMemoryPressure() {
+    final update = !_cachePressure && _infinite;
     _cachePressure = true;
     _clearOfflinePreload();
+    _cancelWifiPreload();
+    _stream.currentState?.trimMemory();
+    if (update && mounted) setState(() {});
   }
 
   ReaderSection? _prefetched;
@@ -1886,7 +1893,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   void _visibleSection(ReaderSection section, double next) {
-    if (!mounted || closing || !_infinite || chapter == null) return;
+    if (!_displayActive || !_infinite) return;
     if (_find?.previewingSelection == true) return;
     if (section.index != index) {
       _auto.stop();
@@ -2111,7 +2118,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final target = (pos.pixels + pos.viewportDimension * (forward ? .85 : -.85))
         .clamp(0.0, pos.maxScrollExtent);
     if ((pos.pixels - target).abs() < .5) {
-      _boundary(action);
+      if (forward && _infinite) {
+        unawaited(_stream.currentState?.advance());
+      } else {
+        _boundary(action);
+      }
     } else if (widget.settings.readerOptions.animate &&
         !MediaQuery.disableAnimationsOf(context)) {
       unawaited(
@@ -2717,6 +2728,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   Widget _content(Chapter part, bool last) {
     final settings = widget.settings;
     final revision = generation;
+    final stream = _stream;
+    final owner = widget.library;
+    final bookId = widget.book.id;
+    bool streamActive() => _displayActive && revision == generation &&
+        _infinite && identical(stream, _stream) &&
+        identical(owner, widget.library) && bookId == widget.book.id;
     final currentEdition = _editionGuard();
     final ReaderSection anchor = (
       index: index,
@@ -2903,30 +2920,40 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       onFraction: _infinite
           ? null
           : (next) {
-              if (mounted && revision == generation && !_paged &&
-                  !_viewingImages && !_infinite) {
+              if (_canScroll && revision == generation && !_infinite) {
                 _record(next);
               }
             },
       onViewport: _infinite
-          ? () => _stream.currentState?.viewportChanged()
+          ? () => stream.currentState?.viewportChanged()
           : null,
       child: _infinite
           ? InfiniteReader(
-              key: _stream,
+              key: stream,
+              active: streamActive,
+              preload: settings.preloadNextChapter && !_cachePressure &&
+                  !_needsReview && !settings.incognito,
               controller: scroll,
               anchor: anchor,
               focus: _match ?? _speechFocus,
               initialFraction: _focus == null && _speechFocus == null ? fraction : 0,
               count: marks.length,
               available: (next) => widget.chapters[next].available,
-              read: (next) => _readSection(
-                next,
-                active: () => mounted && revision == generation && _infinite,
-              ),
+              read: (next) async {
+                if (!streamActive() || !widget.chapters[next].available) {
+                  throw const SourceFailure(SourceIssue.cancelled);
+                }
+                final title = widget.chapters[next].title;
+                final section = await _readSection(next, active: streamActive);
+                if (!streamActive()) throw const SourceFailure(SourceIssue.cancelled);
+                if (section.original.title != title || widget.chapters[next].title != title) {
+                  throw const SourceFailure(SourceIssue.changed);
+                }
+                return section;
+              },
               body: section,
               progress: (data, next) {
-                if (revision == generation) _visibleSection(data, next);
+                if (streamActive()) _visibleSection(data, next);
               },
               horizontal: settings.sideMargin,
               vertical: settings.verticalMargin,

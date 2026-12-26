@@ -172,4 +172,14 @@ extension ReadingFlowStrings on AppStrings {
     'Retry image {0}',
     [formatNumber(number)],
   );
+  String readingFlowChapterRetry(int number) => _text(
+    'readingFlow.chapterRetry',
+    'Could not open chapter {0} on this device.',
+    [formatNumber(number)],
+  );
+  String readingFlowChapterMissing(int number) => _text(
+    'readingFlow.chapterMissing',
+    'Chapter {0} isn’t saved on this device. Opening it may contact the book’s source.',
+    [formatNumber(number)],
+  );
 }

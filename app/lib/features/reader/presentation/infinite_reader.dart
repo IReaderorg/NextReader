@@ -21,6 +21,8 @@ class InfiniteReader extends StatefulWidget {
     required this.anchor,
     this.initialFraction = 0,
     this.focus,
+    this.active,
+    this.preload = false,
     required this.count,
     required this.available,
     required this.read,
@@ -35,6 +37,8 @@ class InfiniteReader extends StatefulWidget {
   final ScrollController controller;
   final ReaderSection anchor;
   final double initialFraction;
+  final bool Function()? active;
+  final bool preload;
   /// The active chapter's speech return. NotebookBody owns the actual reveal.
   final TextRange? focus;
   final int count;
@@ -58,11 +62,16 @@ class InfiniteReaderState extends State<InfiniteReader> {
   late final _stream = ChapterStream(
     anchor: widget.anchor,
     count: widget.count,
-    available: widget.available,
-    read: widget.read,
+    available: (index) => widget.available(index),
+    read: _readLocal,
   );
   final _mounted = <int, _BlockState>{};
   final _heights = <int, double>{};
+  Completer<void>? _resume;
+  int _epoch = 0;
+  bool _enabled = false, _disposed = false, _advancing = false;
+  bool get _active => mounted && !_disposed && _enabled &&
+      widget.active?.call() != false;
   bool _queued = false;
   _RevealPhase? _reveal;
   double? _revealedPixels;
@@ -71,6 +80,7 @@ class InfiniteReaderState extends State<InfiniteReader> {
   @override
   void initState() {
     super.initState();
+    _enabled = widget.active?.call() != false;
     if (widget.focus != null) {
       _beginReveal();
     } else if (widget.initialFraction > 0) {
@@ -81,24 +91,79 @@ class InfiniteReaderState extends State<InfiniteReader> {
       );
     }
     viewportChanged();
-    // Let the active chapter finish its first layout before reserving a
-    // local read slot for the next chapters. A short viewport may already
-    // have requested them from viewportChanged.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _stream.last == _stream.first) unawaited(_append());
-    });
   }
 
   @override
   void didUpdateWidget(InfiniteReader oldWidget) {
     super.didUpdateWidget(oldWidget);
+    syncActivity();
+    if (widget.preload != oldWidget.preload) viewportChanged();
     if (oldWidget.focus == widget.focus &&
         oldWidget.anchor.index == widget.anchor.index) {
       return;
     }
     _revealedPixels = null;
     _reveal = null;
+    if (_restore?.index != widget.anchor.index) _restore = null;
     if (widget.focus != null) _beginReveal();
+  }
+
+  // The reader also calls this for lifecycle events that do not rebuild
+  // the list. A covered route cannot start the next read in a stream batch.
+  void syncActivity() {
+    if (_disposed) return;
+    final active = widget.active?.call() != false;
+    if (_enabled == active && (!active || _resume == null)) return;
+    _enabled = active;
+    _epoch++;
+    if (!active) return;
+    _resume?.complete();
+    _resume = null;
+    viewportChanged();
+  }
+
+  void trimMemory() {
+    _heights.removeWhere((index, _) => !_mounted.containsKey(index));
+  }
+
+  double _placeholderHeight(int index) {
+    final measured = _heights[index];
+    if (measured != null) return measured;
+    // A distant reverse jump should mount roughly one screen of unknown
+    // content, not queue a chapter read for every button-height gap.
+    final controller = widget.controller;
+    if (controller.positions.length == 1 &&
+        controller.position.hasViewportDimension &&
+        controller.position.viewportDimension > Space.target) {
+      return controller.position.viewportDimension;
+    }
+    return Space.target;
+  }
+
+  Future<ReaderSection> _readLocal(int index) async {
+    // ChapterStream treats a thrown read as a permanent boundary. Suspend
+    // only during a cover, then re-read the interrupted local section under
+    // the new foreground session. A real failure still stops at the gap.
+    while (!_disposed) {
+      if (!_active) {
+        await (_resume ??= Completer<void>()).future;
+        continue;
+      }
+      if (index <= _stream.last && !_mounted.containsKey(index) &&
+          !(_advancing && index == _stream.last)) {
+        // A backward fling can discard a row before its read lane opens.
+        // Recall errors release just that lane, unlike an append failure.
+        throw StateError('Chapter no longer visible');
+      }
+      final epoch = _epoch;
+      try {
+        final part = await widget.read(index);
+        if (_active && epoch == _epoch) return part;
+      } catch (_) {
+        if (_active && epoch == _epoch) rethrow;
+      }
+    }
+    throw StateError('Reader closed');
   }
 
   void _beginReveal() {
@@ -109,12 +174,15 @@ class InfiniteReaderState extends State<InfiniteReader> {
 
   @override
   void dispose() {
+    _disposed = true;
+    _resume?.complete();
+    _resume = null;
     _stream.dispose();
     super.dispose();
   }
 
   Future<void> _append() async {
-    if (_stream.loading || !_stream.hasMore) return;
+    if (!_active || _stream.loading || !_stream.hasMore) return;
     await _stream.append();
     if (mounted) {
       setState(() {});
@@ -131,7 +199,16 @@ class InfiniteReaderState extends State<InfiniteReader> {
         box.size.height == 0) {
       return null;
     }
-    _heights[row.widget.index] = box.size.height;
+    final index = row.widget.index;
+    if (_heights[index] != box.size.height) {
+      _heights.remove(index);
+      _heights[index] = box.size.height;
+      // Older placeholders are measured again on recall. Keep nearby sizes
+      // for backward navigation without retaining the whole book's layout.
+      if (_heights.length > ChapterStream.maxResident * 4) {
+        _heights.remove(_heights.keys.first);
+      }
+    }
     return box;
   }
 
@@ -157,11 +234,11 @@ class InfiniteReaderState extends State<InfiniteReader> {
   }
 
   void viewportChanged() {
-    if (_queued || !mounted) return;
+    if (_queued || !_active) return;
     _queued = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _queued = false;
-      if (!mounted || widget.controller.positions.length != 1) return;
+      if (!_active || widget.controller.positions.length != 1) return;
       if (_reveal == _RevealPhase.waitingForCaret) {
         // ChapterBody reveals its caret after layout, possibly later in this
         // same callback queue. Measure next frame even if no scroll occurred.
@@ -178,18 +255,22 @@ class InfiniteReaderState extends State<InfiniteReader> {
         _revealedPixels = null;
       }
       final restore = _restore;
-      _restore = null;
       final anchor = _mounted[widget.anchor.index];
       final anchorBounds = anchor == null ? null : _measure(anchor);
       if (restore != null &&
           restore.index == widget.anchor.index &&
           !pos.isScrollingNotifier.value &&
-          (restore.pixels == null || restore.pixels == pos.pixels)) {
+          (restore.pixels == null || restore.pixels!.clamp(
+            pos.minScrollExtent, pos.maxScrollExtent,
+          ) == pos.pixels)) {
+        if (anchorBounds == null && anchor != null && !anchor.failed) return;
+        _restore = null;
         if (anchorBounds != null && _jump(pos, anchorBounds, restore.fraction)) {
           viewportChanged();
           return;
         }
       }
+      _restore = null;
       final top = pos.pixels.clamp(0.0, pos.maxScrollExtent);
       final bottom = top + pos.viewportDimension;
       final focused = _revealedPixels != null;
@@ -203,7 +284,9 @@ class InfiniteReaderState extends State<InfiniteReader> {
           : last != null && (prefetch || atEnd)
           ? _measure(last)
           : null;
-      if (tail != null && prefetch && tail.start + tail.height * .75 <= bottom) {
+      final early = widget.preload && _stream.first == _stream.last;
+      if (prefetch && (early || (tail != null &&
+          tail.start + tail.height * (widget.preload ? .75 : 1) <= bottom + .5))) {
         unawaited(_append());
       }
       if (atEnd && tail != null) {
@@ -254,6 +337,7 @@ class InfiniteReaderState extends State<InfiniteReader> {
   }
 
   void seek(double fraction) {
+    if (!_active) return;
     _reveal = null;
     _revealedPixels = null;
     _restore = null;
@@ -267,18 +351,35 @@ class InfiniteReaderState extends State<InfiniteReader> {
     viewportChanged();
   }
 
-  Future<void> _advance() async {
+  Future<void> advance() async {
+    if (!_active || _advancing || _stream.loading) return;
+    if (_stream.hasMore) {
+      await _append();
+      return;
+    }
     // A tall viewport can show the end of the book and several whole chapters
     // at once. The footer acts on the final section visible above that button.
     final last = _stream.last;
-    ReaderSection section;
+    final epoch = _epoch;
+    final anchor = widget.anchor.index;
+    final position = widget.controller.positions.length == 1
+        ? widget.controller.position : null;
+    final pixels = position?.pixels;
+    bool current() => _active && epoch == _epoch && _stream.last == last &&
+        widget.anchor.index == anchor && position != null &&
+        widget.controller.positions.length == 1 &&
+        identical(position, widget.controller.position) && position.pixels == pixels;
+    final ReaderSection section;
+    _advancing = true;
     try {
       section = _mounted[last]?.part ?? await _stream.recall(last);
     } on Object {
-      if (mounted) notify(context, context.l10n.tryAgain);
+      if (current()) notify(context, context.l10n.tryAgain);
       return;
+    } finally {
+      _advancing = false;
     }
-    if (!mounted || _stream.last != last) return;
+    if (!current()) return;
     widget.progress(section, 1);
     widget.onBoundary();
   }
@@ -294,7 +395,9 @@ class InfiniteReaderState extends State<InfiniteReader> {
     return ReaderChapterEnd(
       complete: complete,
       interrupted: !complete,
-      onPressed: _advance,
+      interruptedChapter: complete ? null : _stream.last + 1,
+      retryLocal: !complete && widget.available(_stream.last + 1),
+      onPressed: advance,
     );
   }
 
@@ -330,6 +433,7 @@ class _Block extends StatefulWidget {
 class _BlockState extends State<_Block> {
   ReaderSection? part;
   bool failed = false;
+  bool _recalling = false;
   bool _sizeQueued = false;
 
   // Keep the placeholder height for backward jumps even for neighboring
@@ -359,12 +463,16 @@ class _BlockState extends State<_Block> {
   }
 
   Future<void> _recall() async {
+    if (_recalling || part != null || (failed && !widget.owner._active)) return;
+    _recalling = true;
     if (failed) setState(() => failed = false);
     try {
       final loaded = await widget.owner._stream.recall(widget.index);
       if (mounted) setState(() => part = loaded);
     } on Object {
       if (mounted) setState(() => failed = true);
+    } finally {
+      _recalling = false;
     }
     if (mounted) widget.owner.viewportChanged();
   }
@@ -382,7 +490,7 @@ class _BlockState extends State<_Block> {
     final owner = widget.owner;
     if (section == null) {
       return SizedBox(
-        height: owner._heights[widget.index] ?? Space.target,
+        height: owner._placeholderHeight(widget.index),
         child: Center(
           child: failed
               ? TextButton(onPressed: _recall, child: Text(context.l10n.retry))

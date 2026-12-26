@@ -223,11 +223,15 @@ class ReaderChapterEnd extends StatelessWidget {
     required this.complete,
     required this.onPressed,
     this.interrupted = false,
+    this.interruptedChapter,
+    this.retryLocal = false,
     this.title,
     this.comments,
     this.pullHint = false,
   });
   final bool complete, interrupted, pullHint;
+  final int? interruptedChapter;
+  final bool retryLocal;
   final String? title;
   final VoidCallback? comments;
   final VoidCallback onPressed;
@@ -238,6 +242,8 @@ class ReaderChapterEnd extends StatelessWidget {
     final theme = Theme.of(context);
     final ink = theme.colorScheme.onSurface;
     final muted = ink.withValues(alpha: .76);
+    final chapter = interrupted && !complete ? interruptedChapter : null;
+    final retry = chapter != null && retryLocal;
     return Padding(
       padding: const EdgeInsets.only(top: Space.section, bottom: 64),
       child: Column(
@@ -288,10 +294,17 @@ class ReaderChapterEnd extends StatelessWidget {
             const SizedBox(height: Space.lg),
           ],
           if (interrupted) ...[
-            Text(strings.endOfAllLoadedChapters, textAlign: TextAlign.center),
+            Text(
+              chapter == null
+                  ? strings.endOfAllLoadedChapters
+                  : retry
+                  ? strings.readingFlowChapterRetry(chapter + 1)
+                  : strings.readingFlowChapterMissing(chapter + 1),
+              textAlign: TextAlign.center,
+            ),
             const SizedBox(height: Space.md),
           ],
-          if (pullHint && !complete)
+          if (pullHint && !complete && chapter == null)
             Tooltip(
               message: strings.readerPullNext,
               child: TextButton(
@@ -308,7 +321,13 @@ class ReaderChapterEnd extends StatelessWidget {
           else
             FilledButton.tonal(
               onPressed: onPressed,
-              child: Text(complete ? strings.bookFinish : strings.nextChapter),
+              child: Text(
+                complete
+                    ? strings.bookFinish
+                    : retry
+                    ? strings.retry
+                    : strings.nextChapter,
+              ),
             ),
         ],
       ),
@@ -327,22 +346,78 @@ class PullToContinue extends StatefulWidget {
   State<PullToContinue> createState() => _PullToContinueState();
 }
 
-class _PullToContinueState extends State<PullToContinue> {
+class _PullToContinueState extends State<PullToContinue>
+    with WidgetsBindingObserver {
   double? _travel;
+  VoidCallback? _advance;
+  Object? _pending;
+  ModalRoute<dynamic>? _route;
+
+  bool get _enabled =>
+      widget.onNext != null &&
+      _route?.isCurrent == true &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+  void _cancel() {
+    _travel = null;
+    _advance = null;
+    _pending = null;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route != _route || route?.isCurrent != true) _cancel();
+    _route = route;
+  }
+
+  @override
+  void didUpdateWidget(PullToContinue oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onNext == null ||
+        _pending != null && widget.onNext != oldWidget.onNext) {
+      _cancel();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _cancel();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
 
   bool _scroll(ScrollNotification event) {
     if (event.depth != 0 || event.metrics.axis != Axis.vertical) return false;
     if (event is ScrollStartNotification) {
-      _travel = event.dragDetails != null && event.metrics.extentAfter <= 0.5
-          ? 0
-          : null;
+      _cancel();
+      if (_enabled && event.dragDetails != null && event.metrics.extentAfter <= 0.5) {
+        _travel = 0;
+        // Keep the chapter generation captured by the original callback.
+        _advance = widget.onNext;
+      }
     } else if (_travel != null) {
       if (event is ScrollEndNotification) {
-        final advance = _travel! >= 72 && event.metrics.extentAfter <= 0.5;
-        _travel = null;
-        if (advance) {
+        final advance = _advance;
+        final reached = _travel! >= 72 && event.metrics.extentAfter <= 0.5;
+        _cancel();
+        if (reached && advance != null && _enabled) {
+          final ticket = _pending = Object();
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) widget.onNext?.call();
+            if (!mounted || !identical(ticket, _pending)) return;
+            _pending = null;
+            if (_enabled) advance();
           });
           WidgetsBinding.instance.scheduleFrame();
         }
@@ -358,7 +433,8 @@ class _PullToContinueState extends State<PullToContinue> {
 
   @override
   Widget build(BuildContext context) => Listener(
-    onPointerCancel: (_) => _travel = null,
+    onPointerDown: (_) => _cancel(),
+    onPointerCancel: (_) => _cancel(),
     child: NotificationListener<ScrollNotification>(
       onNotification: _scroll,
       child: widget.child,

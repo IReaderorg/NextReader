@@ -322,5 +322,17 @@
     "es": "Reintentar cargar la imagen {0}",
     "fa": "تلاش دوباره برای بارگیری تصویر {0}",
     "ar": "إعادة محاولة تحميل الصورة {0}"
+  },
+  "readingFlow.chapterRetry": {
+    "en": "Could not open chapter {0} on this device.",
+    "es": "No se pudo abrir el capítulo {0} en este dispositivo.",
+    "fa": "فصل {0} در این دستگاه باز نشد.",
+    "ar": "تعذّر فتح الفصل {0} على هذا الجهاز."
+  },
+  "readingFlow.chapterMissing": {
+    "en": "Chapter {0} isn’t saved on this device. Opening it may contact the book’s source.",
+    "es": "El capítulo {0} no está guardado en este dispositivo. Al abrirlo, es posible que la aplicación se conecte a la fuente del libro.",
+    "fa": "فصل {0} در این دستگاه ذخیره نشده است. برای باز کردن آن ممکن است برنامه به منبع کتاب متصل شود.",
+    "ar": "الفصل {0} غير محفوظ على هذا الجهاز. قد يتصل التطبيق بمصدر الكتاب عند فتحه."
   }
 }
