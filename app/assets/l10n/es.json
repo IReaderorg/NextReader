@@ -3580,6 +3580,7 @@
     "one": "{0} capítulo en cola",
     "other": "{0} capítulos en cola"
   },
+  "readingRule.batchUpgrade": "Actualiza el servidor del lector para cambiar varias reglas a la vez.",
   "referencePalette.tachiyomiLight": "Tachiyomi (claro)",
   "referencePalette.tachiyomiDark": "Tachiyomi (oscuro)",
   "referencePalette.blueLight": "Azul (claro)",

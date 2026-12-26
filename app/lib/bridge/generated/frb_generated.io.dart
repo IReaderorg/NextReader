@@ -1376,6 +1376,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   OpdsPage dco_decode_opds_page(dynamic raw);
 
   @protected
+  OpdsSaved dco_decode_opds_saved(dynamic raw);
+
+  @protected
   OpenedChapter dco_decode_opened_chapter(dynamic raw);
 
   @protected
@@ -4004,6 +4007,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   OpdsPage sse_decode_opds_page(SseDeserializer deserializer);
+
+  @protected
+  OpdsSaved sse_decode_opds_saved(SseDeserializer deserializer);
 
   @protected
   OpenedChapter sse_decode_opened_chapter(SseDeserializer deserializer);
@@ -7353,6 +7359,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opds_page(OpdsPage self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opds_saved(OpdsSaved self, SseSerializer serializer);
 
   @protected
   void sse_encode_opened_chapter(OpenedChapter self, SseSerializer serializer);

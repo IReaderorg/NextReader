@@ -212,6 +212,21 @@ Future<void> webdavFinish({
   apply: apply,
 );
 
+Future<OpdsSaved> opdsSaved({required String db}) =>
+    RustLib.instance.api.crateApiOpdsSaved(db: db);
+
+Future<OpdsSaved> opdsChangeSaved({
+  required String db,
+  required String url,
+  required bool remove,
+  required String revision,
+}) => RustLib.instance.api.crateApiOpdsChangeSaved(
+  db: db,
+  url: url,
+  remove: remove,
+  revision: revision,
+);
+
 Future<OpdsPage> browseOpds({required String url}) =>
     RustLib.instance.api.crateApiBrowseOpds(url: url);
 
@@ -3510,6 +3525,18 @@ Future<ReadingPreferences> readingRulePut({
 }) => RustLib.instance.api.crateApiReadingRulePut(
   db: db,
   entry: entry,
+  revision: revision,
+);
+
+Future<ReadingPreferences> readingRulesSetEnabled({
+  required String db,
+  required List<String> ids,
+  required bool enabled,
+  required PlatformInt64 revision,
+}) => RustLib.instance.api.crateApiReadingRulesSetEnabled(
+  db: db,
+  ids: ids,
+  enabled: enabled,
   revision: revision,
 );
 

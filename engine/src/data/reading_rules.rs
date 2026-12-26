@@ -324,6 +324,65 @@ pub fn put(db: &str, entry: TextRule, revision: i64) -> Result<ReadingPreference
     })
 }
 
+/// One reviewed selection from a single rule list. Preserve the ordinal and
+/// every field other than enabled, including disabled legacy expressions.
+pub fn set_enabled(
+    db: &str,
+    ids: Vec<String>,
+    enabled: bool,
+    revision: i64,
+) -> Result<ReadingPreferences, String> {
+    if ids.len() > MAX_RULES {
+        return Err(FULL.into());
+    }
+    let mut pending = HashSet::with_capacity(ids.len());
+    if ids.is_empty()
+        || ids.iter().any(|id| {
+            !reading_rules::valid_selected_id(id) || !pending.insert(id.as_str())
+        })
+    {
+        return Err("rules.invalid".into());
+    }
+    preferences(db, Some(revision), |conn| {
+        let mut rows = rules_in(conn, None)?;
+        let mut scope = None;
+        let mut changed = 0;
+        for rule in &mut rows {
+            if !pending.remove(rule.id.as_str()) {
+                continue;
+            }
+            let key = (rule.kind, rule.book_id);
+            if scope.is_some_and(|previous| previous != key) {
+                return Err("rules.invalid".into());
+            }
+            scope = Some(key);
+            if rule.enabled != enabled {
+                rule.enabled = enabled;
+                changed += 1;
+            }
+        }
+        let (_, book) = scope.ok_or(STALE)?;
+        if !pending.is_empty() || !book_exists(conn, book)? {
+            return Err(STALE.into());
+        }
+        // Compiles every enabled expression individually and as a set.
+        // Disabled legacy patterns can still be switched off safely.
+        reading_rules::validate(&rows)?;
+        if changed != 0 {
+            let slots = vec!["?"; ids.len()].join(",");
+            let sql = format!(
+                "UPDATE reading_rules SET enabled=?1 WHERE enabled<>?1 AND id IN ({slots})"
+            );
+            let values = std::iter::once(&enabled as &dyn rusqlite::ToSql)
+                .chain(ids.iter().map(|id| id as &dyn rusqlite::ToSql));
+            if conn.execute(&sql, rusqlite::params_from_iter(values)).map_err(db_error)? != changed {
+                return Err(STALE.into());
+            }
+        }
+        Ok(())
+    })
+}
+
 /// Preview an explicit local sample without reading chapter text, translation
 /// credentials or provider settings. A draft never changes the saved revision.
 pub fn preview_set(

@@ -10,6 +10,20 @@ typedef OpdsEntry = ({
 
 typedef OpdsPage = ({String title, List<OpdsEntry> entries, String? next});
 
+typedef OpdsSaved = ({String revision, List<String> urls});
+
+enum OpdsSaveIssue { stale, invalid, limit, storage, unsupported }
+
+abstract interface class SavedOpdsCatalogs {
+  /// Hosts predating local catalog shortcuts return null.
+  Future<OpdsSaved?> savedCatalogs();
+  Future<OpdsSaved> changeSavedCatalog(
+    String url, {
+    required bool remove,
+    required String revision,
+  });
+}
+
 abstract interface class OpdsCatalog {
   Future<OpdsPage> browseOpds(String url);
   Future<Book> importOpds(OpdsEntry entry);

@@ -46,6 +46,22 @@ Translation submits the original chapter to the saved endpoint. Add `--glossary`
 
 For a provider requiring a key, pipe one line from your secret manager into `nextreader --mode local translate ... --key-stdin --consent`. The key must fit in 4,096 UTF-8 bytes. The local process sends it directly to the Rust job, keeps it transient and requires another pipe on retry. Interactive terminal entry and server-mode key input are unavailable. Never type a key in command arguments. Keyless jobs can run against the registered loopback reader server.
 
+## Enable or disable saved rules
+
+```sh
+nextreader --mode local --json rules list --include-ids
+# Save only the reviewed IDs in selected.txt, one per line. Use result.revision.
+nextreader --mode local --json rules disable --ids-stdin --revision "$REVISION" --dry-run < selected.txt
+nextreader --mode local --json rules disable --ids-stdin --revision "$REVISION" --yes < selected.txt
+```
+
+Use `enable` to turn entries on or `glossary` in place of `rules` to
+restrict selection to glossary entries. Pipe 1 to 512 distinct saved IDs
+of one kind, all global or all from the same book. Keep IDs private.
+The edit reports only the number selected, the number changed and the
+settings revision. A stale revision needs a fresh review. These commands
+work locally without contacting a provider.
+
 ## Find speech offsets in a file
 
 ```sh

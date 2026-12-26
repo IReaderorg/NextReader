@@ -33,23 +33,29 @@ pub(crate) struct PreviewArgs {
 
 // Read off the command thread so an unclosed pipe still respects Ctrl+C
 // and the normal CLI deadline. Preserve whitespace for line filters.
-fn pipe(ctx: &Context) -> CliResult<Vec<u8>> {
+pub(super) fn pipe(ctx: &Context, limit: u64) -> CliResult<Vec<u8>> {
     if std::io::stdin().is_terminal() {
         return Err(CliError::new("permission"));
     }
     let (send, receive) = mpsc::sync_channel(0);
     std::thread::Builder::new().spawn(move || {
-        let mut bytes = Vec::with_capacity(SAMPLE_BYTES as usize + 1);
+        let mut bytes = Vec::new();
         let result = std::io::stdin()
             .lock()
-            .take(SAMPLE_BYTES + 1)
+            .take(limit + 1)
             .read_to_end(&mut bytes);
         let _ = send.send(result.map(|_| bytes));
     })?;
     loop {
         ctx.check()?;
         match receive.recv_timeout(Duration::from_millis(75)) {
-            Ok(result) => return Ok(result?),
+            Ok(result) => {
+                let bytes = result?;
+                if bytes.len() as u64 > limit {
+                    return Err(CliError::new("limit"));
+                }
+                return Ok(bytes);
+            }
             Err(RecvTimeoutError::Timeout) => (),
             Err(RecvTimeoutError::Disconnected) => return Err(CliError::new("storage")),
         }
@@ -62,12 +68,9 @@ pub(super) fn run(ctx: &Context, args: PreviewArgs, glossary: bool) -> CliResult
     }
     let bytes = match (&args.input, args.stdin) {
         (Some(path), false) => files::read(path, SAMPLE_BYTES)?,
-        (None, true) => pipe(ctx)?,
+        (None, true) => pipe(ctx, SAMPLE_BYTES)?,
         _ => return Err(CliError::new("invalid_input")),
     };
-    if bytes.len() as u64 > SAMPLE_BYTES {
-        return Err(CliError::new("limit"));
-    }
     let text = String::from_utf8(bytes).map_err(|_| CliError::new("invalid_input"))?;
     ctx.check()?;
     let revision = match args.revision {
@@ -82,11 +85,7 @@ pub(super) fn run(ctx: &Context, args: PreviewArgs, glossary: bool) -> CliResult
         None,
         revision,
     )
-    .map_err(|code| match code.as_str() {
-        "rules.invalid" | "rules.pattern" | "rules.duplicate" => CliError::new("invalid_input"),
-        "rules.tooLong" | "rules.expansion" | "rules.complexity" => CliError::new("limit"),
-        _ => CliError::engine(code),
-    })?;
+    .map_err(super::rule_error)?;
     ctx.check()?;
     if let Some(path) = &args.output
         && !ctx.dry_run

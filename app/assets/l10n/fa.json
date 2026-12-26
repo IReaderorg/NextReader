@@ -3537,6 +3537,7 @@
     "one": "{0} فصل در صف",
     "other": "{0} فصل در صف"
   },
+  "readingRule.batchUpgrade": "برای تغییر هم‌زمان چند قانون، سرور کتاب‌خوان را به‌روزرسانی کنید.",
   "referencePalette.tachiyomiLight": "تاکیومی (روشن)",
   "referencePalette.tachiyomiDark": "تاکیومی (تیره)",
   "referencePalette.blueLight": "آبی (روشن)",

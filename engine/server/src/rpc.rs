@@ -241,6 +241,19 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             string(params, "currentVersion")?,
             bool_of(params, "approved")?,
         )?),
+        "opds_saved" => {
+            let _guard = collection_lock(state)?;
+            encode(api::opds_saved(db())?)
+        }
+        "opds_change_saved" => {
+            let _guard = collection_lock(state)?;
+            encode(api::opds_change_saved(
+                db(),
+                string(params, "url")?,
+                bool_of(params, "remove")?,
+                string(params, "revision")?,
+            )?)
+        }
         "browse_opds" => {
             let url = string(params, "url")?;
             match opt_string(params, "operationId")? {
@@ -449,6 +462,15 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             encode(api::reading_rule_put(
                 db(),
                 typed(params, "entry")?,
+                typed(params, "revision")?,
+            )?)
+        }
+        "reading_rules_set_enabled" => {
+            let _guard = collection_lock(state)?;
+            encode(api::reading_rules_set_enabled(
+                db(),
+                typed(params, "ids")?,
+                bool_of(params, "enabled")?,
                 typed(params, "revision")?,
             )?)
         }

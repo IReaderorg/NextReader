@@ -678,5 +678,11 @@
       "many": "{0} فصلًا في قائمة الانتظار",
       "other": "{0} فصل في قائمة الانتظار"
     }
+  },
+  "readingRule.batchUpgrade": {
+    "en": "Update the reader server to change several rules at once.",
+    "es": "Actualiza el servidor del lector para cambiar varias reglas a la vez.",
+    "fa": "برای تغییر هم‌زمان چند قانون، سرور کتاب‌خوان را به‌روزرسانی کنید.",
+    "ar": "حدّث خادم القارئ لتغيير عدة قواعد معًا."
   }
 }

@@ -13,8 +13,13 @@ pub const MAX_KEY_BYTES: usize = 256;
 pub const MAX_VALUE_JSON_BYTES: usize = 512 * 1024;
 pub const MAX_LEGACY_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_LEGACY_ENTRIES: usize = 16 * 1024;
-// This row belongs to the local diagnostics owner, never to client preferences.
+// These profile-local rows are never client preferences.
 pub(super) const LOCAL_ISSUES: &str = "private.localIssues.v1";
+pub(super) const LOCAL_OPDS: &str = "private.opdsCatalogs.v1";
+
+fn private_key(key: &str) -> bool {
+    matches!(key, LOCAL_ISSUES | LOCAL_OPDS)
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -60,10 +65,10 @@ pub fn native_previously_active(db: &str) -> Result<bool, String> {
     let id = LegacySource::Native.id();
     conn.execute(
         "INSERT INTO preference_imports(source, previously_active, completed_at)
-         VALUES (?1, EXISTS(SELECT 1 FROM app_kv WHERE key<>?2) OR
+         VALUES (?1, EXISTS(SELECT 1 FROM app_kv WHERE key NOT IN (?2,?3)) OR
             EXISTS(SELECT 1 FROM feature_imports WHERE from_sqlite=1), NULL)
          ON CONFLICT(source) DO NOTHING",
-        [id, LOCAL_ISSUES],
+        [id, LOCAL_ISSUES, LOCAL_OPDS],
     )
     .map_err(db_error)?;
     conn.query_row(
@@ -90,7 +95,7 @@ pub fn import_legacy(db: &str, source: LegacySource, entries: Vec<KvEntry>) -> R
                 .checked_sub(field.len())
                 .ok_or("Legacy preferences exceed the import limit.")?;
         }
-        if entry.key == LOCAL_ISSUES {
+        if private_key(&entry.key) {
             continue;
         }
         validate_key(&entry.key)?;
@@ -134,7 +139,7 @@ pub fn import_legacy(db: &str, source: LegacySource, entries: Vec<KvEntry>) -> R
             )
             .map_err(db_error)?;
         for entry in entries {
-            if entry.key == LOCAL_ISSUES {
+            if private_key(&entry.key) {
                 continue;
             }
             if let Some(name) = feature_preferences::name(&entry.key) {
@@ -150,7 +155,7 @@ pub fn import_legacy(db: &str, source: LegacySource, entries: Vec<KvEntry>) -> R
 }
 
 fn validate_key(key: &str) -> Result<(), String> {
-    if key.is_empty() || key.len() > MAX_KEY_BYTES || key.contains('\0') || key == LOCAL_ISSUES {
+    if key.is_empty() || key.len() > MAX_KEY_BYTES || key.contains('\0') || private_key(key) {
         return Err("invalid preference key".into());
     }
     Ok(())
@@ -182,10 +187,10 @@ pub fn get_all(db: &str) -> Result<Vec<KvEntry>, String> {
     let mut library = SqliteLibrary::open(db)?;
     let conn = library.connection();
     let mut stmt = conn
-        .prepare("SELECT key, value_type, value_json FROM app_kv WHERE key<>?1 ORDER BY key")
+        .prepare("SELECT key, value_type, value_json FROM app_kv WHERE key NOT IN (?1,?2) ORDER BY key")
         .map_err(db_error)?;
     let rows = stmt
-        .query_map([LOCAL_ISSUES], |row| {
+        .query_map([LOCAL_ISSUES, LOCAL_OPDS], |row| {
             Ok(KvEntry {
                 key: row.get(0)?,
                 value_type: row.get(1)?,
@@ -243,14 +248,14 @@ pub fn clear(db: &str, prefix: String, allow_list: Option<Vec<String>>) -> Resul
             .prepare("DELETE FROM app_kv WHERE key=?1")
             .map_err(db_error)?;
         for key in keys {
-            if key != LOCAL_ISSUES && key.starts_with(&prefix) {
+            if !private_key(&key) && key.starts_with(&prefix) {
                 delete.execute([key]).map_err(db_error)?;
             }
         }
     } else {
         tx.execute(
-            "DELETE FROM app_kv WHERE instr(key,?1)=1 AND key<>?2",
-            params![prefix, LOCAL_ISSUES],
+            "DELETE FROM app_kv WHERE instr(key,?1)=1 AND key NOT IN (?2,?3)",
+            params![prefix, LOCAL_ISSUES, LOCAL_OPDS],
         )
         .map_err(db_error)?;
     }

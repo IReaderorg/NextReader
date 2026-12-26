@@ -3640,6 +3640,7 @@
     "many": "{0} فصلًا في قائمة الانتظار",
     "other": "{0} فصل في قائمة الانتظار"
   },
+  "readingRule.batchUpgrade": "حدّث خادم القارئ لتغيير عدة قواعد معًا.",
   "referencePalette.tachiyomiLight": "تاتشيومي (فاتح)",
   "referencePalette.tachiyomiDark": "تاتشيومي (داكن)",
   "referencePalette.blueLight": "الأزرق (فاتح)",

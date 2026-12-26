@@ -3580,6 +3580,7 @@
     "one": "{0} chapter queued",
     "other": "{0} chapters queued"
   },
+  "readingRule.batchUpgrade": "Update the reader server to change several rules at once.",
   "referencePalette.tachiyomiLight": "Tachiyomi Light",
   "referencePalette.tachiyomiDark": "Tachiyomi Dark",
   "referencePalette.blueLight": "Blue Light",

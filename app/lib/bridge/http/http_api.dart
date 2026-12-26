@@ -388,6 +388,36 @@ Future<ReleaseCheck> checkAppUpdate({
   ReleaseCheck.fromJson,
 );
 
+Future<OpdsSaved?> opdsSaved({required String db}) async {
+  try {
+    return _one(await httpApiClient.call('opds_saved'), OpdsSaved.fromJson);
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'opds_saved'") rethrow;
+    return null;
+  }
+}
+
+Future<OpdsSaved> opdsChangeSaved({
+  required String db,
+  required String url,
+  required bool remove,
+  required String revision,
+}) async {
+  try {
+    return _one(
+      await httpApiClient.call('opds_change_saved', {
+        'url': url,
+        'remove': remove,
+        'revision': revision,
+      }),
+      OpdsSaved.fromJson,
+    );
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'opds_change_saved'") rethrow;
+    throw const RpcFailure('opds.unsupported');
+  }
+}
+
 Future<OpdsPage> browseOpds({required String url}) async => _one(
   await httpApiClient.call('browse_opds', {'url': url}),
   OpdsPage.fromJson,
@@ -800,6 +830,24 @@ Future<ReadingPreferences> readingRulePut({
   'entry': entry.toJson(),
   'revision': revision,
 });
+
+Future<ReadingPreferences> readingRulesSetEnabled({
+  required String db,
+  required List<String> ids,
+  required bool enabled,
+  required int revision,
+}) async {
+  try {
+    return await _readingSettings('reading_rules_set_enabled', {
+      'ids': ids,
+      'enabled': enabled,
+      'revision': revision,
+    });
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'reading_rules_set_enabled'") rethrow;
+    throw const RpcFailure('rules.unsupported');
+  }
+}
 
 Future<ReadingPreferences> readingRuleRemove({
   required String db,

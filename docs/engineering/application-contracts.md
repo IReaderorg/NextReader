@@ -130,6 +130,15 @@ A review binds the threshold, full inventory and matching clips. An older
 host cannot apply an age-limited removal. Nothing expires automatically.
 All four operations are shared by native, server and local CLI clients.
 
+`opds_saved` and `opds_change_saved` manage up to 24 public HTTPS shortcuts
+on the local profile. No network request or permission follows from a saved
+address. Old hosts can still open a catalog manually. These calls are app-only.
+
+`reading_rules_set_enabled` changes 1–512 selected IDs in one kind and book
+scope using the current settings revision. Native, server and local CLI
+clients share the edit. Older servers support one rule at a time. Never
+emulate a batch with successive edits.
+
 `shelf_by_author` matches a saved book’s entire byline in the same archive
 scope, omits the original and returns a bounded first page. Native and HTTP
 clients can page the ordered IDs with `shelf_page`. Older hosts retain the

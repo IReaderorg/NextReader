@@ -8,7 +8,13 @@ mod translation;
 
 use crate::{CliError, CliResult, Context};
 use clap::{Args, Subcommand};
-use nextreader_engine::domain::{reading_preferences::ReadingPreferences, reading_rules::RuleKind};
+use nextreader_engine::{
+    api,
+    domain::{
+        reading_preferences::ReadingPreferences,
+        reading_rules::{self, MAX_RULES, RuleKind},
+    },
+};
 use serde_json::{Value, json};
 
 #[derive(Subcommand)]
@@ -18,10 +24,10 @@ pub(crate) enum IntegrationsCommand {
     /// Inspect saved results or retry an individual translation.
     #[command(subcommand)]
     Translation(translation::TranslationCommand),
-    /// Inspect glossary metadata or preview the input to translation locally.
+    /// Inspect or toggle glossary entries and preview translation input locally.
     #[command(subcommand)]
     Glossary(RulesCommand),
-    /// Inspect reading rule metadata or preview display cleanup locally.
+    /// Inspect or toggle saved reading rules and preview display cleanup locally.
     #[command(subcommand)]
     Rules(RulesCommand),
     /// Find speech offsets, manage local audio, inspect voices or synthesize a passage.
@@ -51,8 +57,12 @@ pub(crate) fn run(ctx: &Context, command: IntegrationsCommand) -> CliResult<Valu
         Glossary(RulesCommand::Preview(_)) | Rules(RulesCommand::Preview(_))
             | Translation(translation::TranslationCommand::Find { .. })
     );
-    let local_cache = matches!(&command, Speech(speech::SpeechCommand::Cache(_)));
-    if (local_preview || local_cache) && ctx.is_server() {
+    let local_only = match &command {
+        Glossary(cmd) | Rules(cmd) => !matches!(cmd, RulesCommand::List { include_ids: false, .. }),
+        Speech(speech::SpeechCommand::Cache(_)) => true,
+        _ => local_preview,
+    };
+    if local_only && ctx.is_server() {
         return Err(CliError::new("unavailable"));
     }
     if ctx.dry_run || local_preview {
@@ -73,10 +83,8 @@ pub(crate) fn run(ctx: &Context, command: IntegrationsCommand) -> CliResult<Valu
     match command {
         Translate(args) => translation::translate(ctx, args),
         Translation(command) => translation::run(ctx, command),
-        Glossary(RulesCommand::List(args)) => rules(ctx, args, true),
-        Rules(RulesCommand::List(args)) => rules(ctx, args, false),
-        Glossary(RulesCommand::Preview(args)) => preview::run(ctx, args, true),
-        Rules(RulesCommand::Preview(args)) => preview::run(ctx, args, false),
+        Glossary(cmd) => rules(ctx, cmd, true),
+        Rules(cmd) => rules(ctx, cmd, false),
         Speech(command) => speech::run(ctx, command),
         Sync(command) => sync::run(ctx, command),
         Tracking(command) => tracking::run(ctx, command),
@@ -98,9 +106,29 @@ fn search_offsets(page: nextreader_engine::domain::annotations::SearchPage) -> V
 #[derive(Subcommand)]
 pub(crate) enum RulesCommand {
     /// List metadata in editor order. Use --book to include global and book rules.
-    List(ListArgs),
+    List {
+        #[command(flatten)]
+        args: ListArgs,
+        /// Include saved IDs for selecting a batch. Local mode only.
+        #[arg(long)]
+        include_ids: bool,
+    },
+    /// Enable selected rules locally. Review with --dry-run, apply with --yes.
+    Enable(RuleBatch),
+    /// Disable selected rules locally. Review with --dry-run, apply with --yes.
+    Disable(RuleBatch),
     /// Apply saved rules to a local UTF-8 sample. The report omits all text.
     Preview(preview::PreviewArgs),
+}
+
+#[derive(Args)]
+pub(crate) struct RuleBatch {
+    /// Pipe one exact ID per line for 1 to 512 rules in the same kind and scope.
+    #[arg(long)]
+    ids_stdin: bool,
+    /// Require the settings revision from list --include-ids.
+    #[arg(long, value_parser = clap::value_parser!(i64).range(0..))]
+    revision: i64,
 }
 
 #[derive(Args)]
@@ -140,8 +168,18 @@ fn preferences(ctx: &Context) -> CliResult<ReadingPreferences> {
     )?)?)
 }
 
-fn rules(ctx: &Context, args: ListArgs, glossary: bool) -> CliResult<Value> {
-    let prefs = preferences(ctx)?;
+fn rules(ctx: &Context, command: RulesCommand, glossary: bool) -> CliResult<Value> {
+    let (args, include_ids) = match command {
+        RulesCommand::List { args, include_ids } => (args, include_ids),
+        RulesCommand::Preview(args) => return preview::run(ctx, args, glossary),
+        RulesCommand::Enable(args) => return set_rules(ctx, args, glossary, true),
+        RulesCommand::Disable(args) => return set_rules(ctx, args, glossary, false),
+    };
+    let prefs = if include_ids {
+        api::reading_preferences(ctx.db()).map_err(rule_error)?
+    } else {
+        preferences(ctx)?
+    };
     let rows = prefs
         .rules
         .iter()
@@ -149,14 +187,83 @@ fn rules(ctx: &Context, args: ListArgs, glossary: bool) -> CliResult<Value> {
         .filter(|(_, r)| !glossary || r.kind == RuleKind::Glossary)
         .filter(|(_, r)| args.book.is_none() || r.book_id.is_none() || r.book_id == args.book)
         .map(|(index, r)| {
-            json!({
+            let mut item = json!({
                 "position":index+1,"kind":r.kind,"bookId":r.book_id,"enabled":r.enabled,
                 "matchCase":r.match_case,"isRegex":r.is_regex,"hasNote":!r.note.is_empty(),
                 "termType":(r.kind==RuleKind::Glossary).then_some(r.term_type),
-            })
+            });
+            if include_ids {
+                item["id"] = r.id.as_str().into();
+            }
+            item
         });
     let mut result = page(ctx, args.offset, rows);
     result["revision"] = json!(prefs.revision);
     result["translationConfigured"] = json!(prefs.server.is_some());
     Ok(result)
+}
+
+fn rule_error(code: String) -> CliError {
+    match code.as_str() {
+        "rules.invalid" | "rules.pattern" | "rules.duplicate" => CliError::new("invalid_input"),
+        "rules.tooLong" | "rules.expansion" | "rules.complexity" => CliError::new("limit"),
+        _ => CliError::engine(code),
+    }
+}
+
+fn set_rules(ctx: &Context, args: RuleBatch, glossary: bool, enabled: bool) -> CliResult<Value> {
+    if !args.ids_stdin {
+        return Err(CliError::new("invalid_input"));
+    }
+    ctx.confirm()?;
+    // Keep whitespace in opaque IDs. A malformed line must invalidate the entire batch.
+    let bytes = preview::pipe(ctx, MAX_RULES as u64 * 512)?;
+    let text = std::str::from_utf8(&bytes).map_err(|_| CliError::new("invalid_input"))?;
+    let mut pending = std::collections::HashSet::new();
+    for id in text.lines() {
+        if pending.len() == MAX_RULES {
+            return Err(CliError::new("limit"));
+        }
+        if !reading_rules::valid_selected_id(id) || !pending.insert(id) {
+            return Err(CliError::new("invalid_input"));
+        }
+    }
+    let selected = pending.len();
+    if selected == 0 {
+        return Err(CliError::new("invalid_input"));
+    }
+    ctx.check()?;
+    let mut prefs = api::reading_preferences(ctx.db()).map_err(rule_error)?;
+    guard_revision(Some(args.revision), prefs.revision)?;
+    let mut scope = None;
+    let mut changed = 0;
+    for rule in &mut prefs.rules {
+        if !pending.remove(rule.id.as_str()) {
+            continue;
+        }
+        let key = (rule.kind, rule.book_id);
+        if (glossary && rule.kind != RuleKind::Glossary) || scope.is_some_and(|s| s != key) {
+            return Err(CliError::new("invalid_input"));
+        }
+        scope = Some(key);
+        if rule.enabled != enabled {
+            rule.enabled = enabled;
+            changed += 1;
+        }
+    }
+    if !pending.is_empty() {
+        return Err(CliError::new("conflict"));
+    }
+    ctx.check()?;
+    let revision = if ctx.dry_run {
+        reading_rules::validate(&prefs.rules).map_err(rule_error)?;
+        ctx.check()?;
+        prefs.revision
+    } else {
+        let ids = text.lines().map(str::to_owned).collect();
+        api::reading_rules_set_enabled(ctx.db(), ids, enabled, args.revision)
+            .map_err(rule_error)?
+            .revision
+    };
+    Ok(json!({"selected":selected,"changed":changed,"revision":revision}))
 }

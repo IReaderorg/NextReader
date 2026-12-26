@@ -127,6 +127,19 @@ pub fn webdav_finish(db: String, preview_id: String, apply: bool) -> Result<(), 
     crate::data::webdav::finish(&db, &preview_id, apply)
 }
 
+pub fn opds_saved(db: String) -> Result<crate::domain::OpdsSaved, String> {
+    crate::data::opds::saved(&db)
+}
+
+pub fn opds_change_saved(
+    db: String,
+    url: String,
+    remove: bool,
+    revision: String,
+) -> Result<crate::domain::OpdsSaved, String> {
+    crate::data::opds::change_saved(&db, url, remove, revision)
+}
+
 pub fn browse_opds(url: String) -> Result<crate::domain::OpdsPage, String> {
     crate::data::opds::browse(&url)
 }
@@ -2985,6 +2998,15 @@ pub fn reading_rule_put(
     revision: i64,
 ) -> Result<ReadingPreferences, String> {
     reading_rules::put(&db, entry, revision)
+}
+
+pub fn reading_rules_set_enabled(
+    db: String,
+    ids: Vec<String>,
+    enabled: bool,
+    revision: i64,
+) -> Result<ReadingPreferences, String> {
+    reading_rules::set_enabled(&db, ids, enabled, revision)
 }
 
 pub fn reading_rule_remove(

@@ -17,6 +17,9 @@ use std::sync::{
 };
 use url::Url;
 
+mod bookmarks;
+pub use bookmarks::{change_saved, saved};
+
 const INVALID: &str = "opds.invalid";
 const LIMIT: &str = "opds.limit";
 const NETWORK: &str = "opds.network";

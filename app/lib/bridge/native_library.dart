@@ -73,6 +73,7 @@ class NativeLibrary
         BulkRefreshLibrary,
         BookUpdatePolicyStore,
         CancellableOpdsCatalog,
+        SavedOpdsCatalogs,
         LibraryDiagnosticsReader,
         LocalIssueStore,
         BookImageLayouts,
@@ -456,6 +457,50 @@ class NativeLibrary
   @override
   Future<List<Book>> books() async =>
       (await api.listBooks(db: await _db)).map(_book).toList();
+
+  OpdsSaved _savedCatalogs(wire.OpdsSaved data) => (
+    revision: data.revision,
+    urls: List<String>.unmodifiable(data.urls),
+  );
+
+  Never _catalogError(Object error, StackTrace stack) => Error.throwWithStackTrace(
+    switch (error.toString()) {
+      'opds.stale' => OpdsSaveIssue.stale,
+      'opds.invalid' => OpdsSaveIssue.invalid,
+      'opds.limit' => OpdsSaveIssue.limit,
+      'opds.unsupported' => OpdsSaveIssue.unsupported,
+      _ => OpdsSaveIssue.storage,
+    },
+    stack,
+  );
+
+  @override
+  Future<OpdsSaved?> savedCatalogs() async {
+    try {
+      final wire.OpdsSaved? data = await api.opdsSaved(db: await _db);
+      return data == null ? null : _savedCatalogs(data);
+    } catch (error, stack) {
+      _catalogError(error, stack);
+    }
+  }
+
+  @override
+  Future<OpdsSaved> changeSavedCatalog(
+    String url, {
+    required bool remove,
+    required String revision,
+  }) async {
+    try {
+      return _savedCatalogs(await api.opdsChangeSaved(
+        db: await _db,
+        url: url,
+        remove: remove,
+        revision: revision,
+      ));
+    } catch (error, stack) {
+      _catalogError(error, stack);
+    }
+  }
 
   @override
   Future<OpdsPage> browseOpds(String url) async =>

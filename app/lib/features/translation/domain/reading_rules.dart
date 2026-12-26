@@ -62,6 +62,7 @@ enum RuleIssue {
   expansion,
   complexity,
   stale,
+  unsupported,
   storage,
 }
 
@@ -87,6 +88,15 @@ abstract interface class RuleSetPreview {
     required int? bookId,
     required bool glossary,
     TextRule? draft,
+    required int revision,
+  });
+}
+
+/// One reviewed change to a single book scope and rule kind.
+abstract interface class ReadingRuleSelection {
+  Future<void> setRulesEnabled(
+    List<String> ids, {
+    required bool enabled,
     required int revision,
   });
 }

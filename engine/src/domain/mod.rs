@@ -82,6 +82,13 @@ pub struct OpdsPage {
     pub next: Option<String>,
 }
 
+/// Explicit, profile-local shortcuts. Opening a feed requires a separate action.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct OpdsSaved {
+    pub revision: String,
+    pub urls: Vec<String>,
+}
+
 /// Options for the shared EPUB writer. Readers still require the EPUB 2
 /// navigation index even when no separate contents page is requested.
 #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]

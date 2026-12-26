@@ -74,6 +74,7 @@ extension RuleIssueMessage on RuleIssue {
     RuleIssue.expansion => s.readingRuleExpansion,
     RuleIssue.complexity => s.readingRuleComplexity,
     RuleIssue.stale => s.readingRuleStale,
+    RuleIssue.unsupported => s.readingRuleBatchUpgrade,
     RuleIssue.storage => s.readingRuleStorage,
   };
 }

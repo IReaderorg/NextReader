@@ -275,6 +275,10 @@ extension ReadingRuleStrings on AppStrings {
     'readingRule.serverConflict',
     'Settings changed elsewhere. Copy any edits you want to keep, then close this draft to reload.',
   );
+  String get readingRuleBatchUpgrade => _text(
+    'readingRule.batchUpgrade',
+    'Update the reader server to change several rules at once.',
+  );
   String get readingRuleStorage =>
       _text('readingRule.storage', 'Could not save changes. Try again.');
   String get readingRuleReloadFailed =>

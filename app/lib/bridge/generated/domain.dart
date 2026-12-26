@@ -377,6 +377,25 @@ class OpdsPage {
           next == other.next;
 }
 
+/// Explicit, profile-local shortcuts. Opening a feed requires a separate action.
+class OpdsSaved {
+  final String revision;
+  final List<String> urls;
+
+  const OpdsSaved({required this.revision, required this.urls});
+
+  @override
+  int get hashCode => revision.hashCode ^ urls.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is OpdsSaved &&
+          runtimeType == other.runtimeType &&
+          revision == other.revision &&
+          urls == other.urls;
+}
+
 /// When saved is false the caller must review the newer position before retrying.
 class PositionUpdate {
   final bool saved;

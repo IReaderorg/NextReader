@@ -13,6 +13,7 @@ pub struct RuleBook {
 
 pub const MAX_RULES: usize = 512;
 pub const MAX_CHARACTERS: usize = 2_000_000;
+const MAX_ID_UNITS: usize = 128;
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "camelCase")]
@@ -173,9 +174,17 @@ fn trim(value: &str) -> &str {
     value.trim_matches(spacing)
 }
 
+/// Batch edits refer to exact saved IDs. Never trim an identifier into
+/// another selection or treat a blank one as a request to create a rule.
+pub fn valid_selected_id(value: &str) -> bool {
+    fits(value, MAX_ID_UNITS)
+        && !trim(value).is_empty()
+        && !value.chars().any(char::is_control)
+}
+
 fn fields(rule: &TextRule) -> Result<(), String> {
     if rule.id.is_empty()
-        || !fits(&rule.id, 128)
+        || !fits(&rule.id, MAX_ID_UNITS)
         || rule.book_id == Some(0)
         || !fits(&rule.source, 256)
         || trim(&rule.source).is_empty()

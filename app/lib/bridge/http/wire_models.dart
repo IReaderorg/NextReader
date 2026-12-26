@@ -568,6 +568,23 @@ class OpdsPage {
   };
 }
 
+class OpdsSaved {
+  final String revision;
+  final List<String> urls;
+
+  const OpdsSaved({required this.revision, required this.urls});
+
+  factory OpdsSaved.fromJson(Map<String, dynamic> json) => OpdsSaved(
+    revision: json['revision'] as String,
+    urls: List<String>.from(json['urls'] as List),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'revision': revision,
+    'urls': List<String>.from(urls),
+  };
+}
+
 class PositionUpdate {
   final bool saved;
   final ReaderPosition current;
