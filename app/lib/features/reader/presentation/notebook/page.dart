@@ -178,6 +178,9 @@ class _NotebookPageState extends State<_NotebookPage> {
   int _seen = 0;
   double? _returnPixels;
   _RowAnchor? _returnAnchor;
+  // An edit refresh may be interrupted by a tab change or retried after
+  // failure. Retain its location independently of the active tab's request.
+  ({double pixels, _RowAnchor? anchor})? _noteRefresh;
   final _rowKeys = <int, GlobalKey>{};
   int _scrollIntent = 0;
   bool _editedNotes = false;
@@ -333,10 +336,15 @@ class _NotebookPageState extends State<_NotebookPage> {
     }
   }
 
-  void _top() {
+  void _cancelRestore() {
     _scrollIntent++;
     _returnPixels = null;
     _returnAnchor = null;
+    if (_mode == _NotebookMode.notes) _noteRefresh = null;
+  }
+
+  void _top() {
+    _cancelRestore();
     if (_scroll.positions.length == 1 && _scroll.offset > 0) _scroll.jumpTo(0);
   }
 
@@ -375,10 +383,12 @@ class _NotebookPageState extends State<_NotebookPage> {
   }
 
   Future<void> _restoreList(int request) async {
-    final pixels = _returnPixels;
-    final anchor = _returnAnchor;
+    final refresh = _mode == _NotebookMode.notes ? _noteRefresh : null;
+    final pixels = refresh?.pixels ?? _returnPixels;
+    final anchor = refresh == null ? _returnAnchor : refresh.anchor;
     if (pixels == null) return;
     final intent = _scrollIntent;
+    if (refresh != null) _noteRefresh = null;
     _returnPixels = null;
     _returnAnchor = null;
     final index = anchor == null ? null :
@@ -493,6 +503,7 @@ class _NotebookPageState extends State<_NotebookPage> {
     setState(() {
       _resetSearch();
       _positions = PageStorageBucket();
+      _noteRefresh = null;
       _notePage.reset();
       _visibleNotes = const [];
       _index = chapter ? widget.index : null;
@@ -796,10 +807,15 @@ class _NotebookPageState extends State<_NotebookPage> {
   }
 
   Future<void> _refreshNotes(_RowAnchor? anchor) {
-    if (_scroll.positions.length == 1) {
-      _returnPixels = _scroll.offset;
-      _returnAnchor = anchor;
-    }
+    _noteRefresh = (
+      pixels: _scroll.positions.length == 1 ? _scroll.offset : 0.0,
+      anchor: anchor,
+    );
+    // A changed or removed row must never become actionable again if the
+    // read is cancelled. A null batch makes re-entry reload the same offset.
+    _notePage.items = null;
+    _notePage.more = false;
+    _visibleNotes = const [];
     return _loadNotes(_notePage.offset);
   }
 
@@ -1430,11 +1446,7 @@ class _NotebookPageState extends State<_NotebookPage> {
                     bucket: _bookmarks ? _bookmarkPositions : _positions,
                     child: NotificationListener<UserScrollNotification>(
                       onNotification: (event) {
-                        if (event.depth == 0) {
-                          _scrollIntent++;
-                          _returnPixels = null;
-                          _returnAnchor = null;
-                        }
+                        if (event.depth == 0) _cancelRestore();
                         return false;
                       },
                       child: CallbackShortcuts(
