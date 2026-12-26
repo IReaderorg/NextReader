@@ -25,8 +25,7 @@ class _IllustratedBook extends PreviewLibrary
   final requests = <(int, int, int, String)>[];
 
   @override
-  Future<({Chapter original, Chapter prepared, ChapterImages? images})>
-  readPrepared(
+  Future<PreparedReading> readPrepared(
     int id,
     int index, {
     void Function(ReaderPosition)? onPosition,

@@ -49,8 +49,19 @@ extension IllustratedContent on ChapterIllustrations {
     int Function()? quarterTurn,
     void Function(int page, double heightOverWidth)? onAspect,
   }) => _Illustration(
-    this, ordinal, zoomable, strip, onAspect, alignment, visibleWindow, priorityPage, transform,
-    filter, trim && reader is ChapterImagePreviewReader, quarterTurn, splitRightFirst,
+    this,
+    ordinal,
+    zoomable,
+    strip,
+    onAspect,
+    alignment,
+    visibleWindow,
+    priorityPage,
+    transform,
+    filter,
+    trim && reader is ChapterImagePreviewReader,
+    quarterTurn,
+    splitRightFirst,
   );
 
   Widget flow(ChapterBody content) {
@@ -68,7 +79,9 @@ extension IllustratedContent on ChapterIllustrations {
             maxHeight: _displayEdge.toDouble(),
           ),
           child: AspectRatio(
-            aspectRatio: item.width > 0 && item.height > 0 ? item.width / item.height : .75,
+            aspectRatio: item.width > 0 && item.height > 0
+                ? item.width / item.height
+                : .75,
             child: page(ordinal),
           ),
         ),
@@ -99,8 +112,10 @@ final class ChapterImageRequests {
     String revision,
     bool Function() visible,
     void Function(Future<void> Function()) onCancel,
-  )? readOnline;
-  final void Function(int chapter, int page, String revision, bool ready)? onPageStatus;
+  )?
+  readOnline;
+  final void Function(int chapter, int page, String revision, bool ready)?
+  onPageStatus;
 
   final _waiting = <_IllustrationState>{};
   final _active = <(int, int, int, String, bool)>{};
@@ -164,10 +179,21 @@ final class ChapterImageRequests {
 }
 
 class _Illustration extends StatefulWidget {
-  _Illustration(this.section, this.ordinal, this.zoomable, this.strip, this.onAspect,
-      this.alignment, this.visibleWindow, this.priorityPage, this.transform, this.filter, this.trim,
-      this.quarterTurn, this.splitRightFirst)
-    : super(key: ValueKey((section, ordinal, trim)));
+  _Illustration(
+    this.section,
+    this.ordinal,
+    this.zoomable,
+    this.strip,
+    this.onAspect,
+    this.alignment,
+    this.visibleWindow,
+    this.priorityPage,
+    this.transform,
+    this.filter,
+    this.trim,
+    this.quarterTurn,
+    this.splitRightFirst,
+  ) : super(key: ValueKey((section, ordinal, trim)));
 
   final ChapterIllustrations section;
   final int ordinal;
@@ -219,7 +245,9 @@ class _SplitStripPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SplitStripPainter old) =>
-      image != old.image || rightFirst != old.rightFirst || quality != old.quality;
+      image != old.image ||
+      rightFirst != old.rightFirst ||
+      quality != old.quality;
 }
 
 class _IllustrationState extends State<_Illustration>
@@ -241,8 +269,13 @@ class _IllustrationState extends State<_Illustration>
 
   (int, int, int, String, bool) get _readKey {
     final part = widget.section;
-    return (part.bookId, part.index, widget.item.sequence, part.images.revision,
-        widget.trim && !part.requests.trimUnsupported);
+    return (
+      part.bookId,
+      part.index,
+      widget.item.sequence,
+      part.images.revision,
+      widget.trim && !part.requests.trimUnsupported,
+    );
   }
 
   bool get _priority =>
@@ -250,14 +283,20 @@ class _IllustrationState extends State<_Illustration>
 
   bool get _inWindow {
     final window = widget.visibleWindow?.value;
-    return window == null || widget.ordinal >= window.first && widget.ordinal <= window.last;
+    return window == null ||
+        widget.ordinal >= window.first && widget.ordinal <= window.last;
   }
 
-  bool get _active => _route?.isCurrent != false &&
+  bool get _active =>
+      _route?.isCurrent != false &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
   bool get _eligible => mounted && _visible && _enabled && _inWindow && _active;
-  bool get _keepLocalRead => _reading && widget.section.reader != null &&
-      _enabled && _active && !widget.section.requests.lowMemory;
+  bool get _keepLocalRead =>
+      _reading &&
+      widget.section.reader != null &&
+      _enabled &&
+      _active &&
+      !widget.section.requests.lowMemory;
 
   @override
   void initState() {
@@ -273,7 +312,9 @@ class _IllustrationState extends State<_Illustration>
     _enabled = TickerMode.valuesOf(context).enabled;
     // Both image viewers publish a shared range. Inline illustrations still
     // use their surrounding prose viewport.
-    final position = widget.visibleWindow == null ? Scrollable.maybeOf(context)?.position : null;
+    final position = widget.visibleWindow == null
+        ? Scrollable.maybeOf(context)?.position
+        : null;
     if (position != _scroll) {
       _scroll?.removeListener(_check);
       _scroll = position;
@@ -314,7 +355,9 @@ class _IllustrationState extends State<_Illustration>
   // but stop queued work and reject late requests until the route returns.
   void _suspend() {
     if (_image == null) {
-      if (_reading || _settle != null || widget.section.requests._waiting.contains(this)) {
+      if (_reading ||
+          _settle != null ||
+          widget.section.requests._waiting.contains(this)) {
         _clear();
       }
     } else {
@@ -335,7 +378,9 @@ class _IllustrationState extends State<_Illustration>
       _settle?.cancel();
       _settle = null;
     }
-    if (image == null || (image.width ?? 0) <= 1024 && (image.height ?? 0) <= 1024) return;
+    if (image == null ||
+        (image.width ?? 0) <= 1024 && (image.height ?? 0) <= 1024)
+      return;
     // Release the large decode without another file read or network request.
     // Reuse the same compressed bytes for the reduced visible image.
     unawaited(image.evict());
@@ -366,7 +411,8 @@ class _IllustrationState extends State<_Illustration>
     _settle = null;
     final cancel = _cancelPending;
     _cancelPending = null;
-    if (cancel != null) unawaited(Future<void>.sync(cancel).catchError((Object _) {}));
+    if (cancel != null)
+      unawaited(Future<void>.sync(cancel).catchError((Object _) {}));
     widget.section.requests._waiting.remove(this);
     final image = _image;
     if (image != null) unawaited(image.evict());
@@ -405,8 +451,9 @@ class _IllustrationState extends State<_Illustration>
     final viewport = RenderAbstractViewport.maybeOf(box);
     if (viewport == null) return false;
     final start = viewport.getOffsetToReveal(box, 0).offset - scroll.pixels;
-    final extent =
-        scroll.axis == Axis.horizontal ? box.size.width : box.size.height;
+    final extent = scroll.axis == Axis.horizontal
+        ? box.size.width
+        : box.size.height;
     return start < scroll.viewportDimension && start + extent > 0;
   }
 
@@ -436,8 +483,13 @@ class _IllustrationState extends State<_Illustration>
         return;
       }
       if (visible == _visible &&
-          (!visible || _image != null || _reading || _settle != null ||
-              widget.section.requests._waiting.contains(this))) return;
+          (!visible ||
+              _image != null ||
+              _reading ||
+              _settle != null ||
+              widget.section.requests._waiting.contains(this))) {
+        return;
+      }
       _visible = visible;
       if (!visible) {
         if (!_keepLocalRead) _hide();
@@ -464,10 +516,14 @@ class _IllustrationState extends State<_Illustration>
     final size = context.size;
     final previous = _decodedFor;
     final image = _image;
-    if (size == null || size.isEmpty || previous == null || image == null) return;
+    if (size == null || size.isEmpty || previous == null || image == null)
+      return;
     final density = MediaQuery.devicePixelRatioOf(context);
-    if (previous.density == density && previous.size.width == size.width &&
-        (widget.strip || previous.size.height == size.height)) return;
+    if (previous.density == density &&
+        previous.size.width == size.width &&
+        (widget.strip || previous.size.height == size.height)) {
+      return;
+    }
     _settle?.cancel();
     _settle = Timer(const Duration(milliseconds: 180), () {
       _settle = null;
@@ -476,35 +532,46 @@ class _IllustrationState extends State<_Illustration>
       final next = _decode(image.imageProvider, size, density);
       final before = image.width! * image.height!;
       final after = next.width! * next.height!;
-      final larger = after > before * 1.65 && !widget.section.requests._lowMemory;
+      final larger =
+          after > before * 1.65 && !widget.section.requests._lowMemory;
       if (!larger && after * 2 > before) return;
       setState(() => _image = next);
       unawaited(image.evict());
     });
   }
 
-  ResizeImage _decode(ImageProvider<Object> provider, Size viewport, double ratio) {
+  ResizeImage _decode(
+    ImageProvider<Object> provider,
+    Size viewport,
+    double ratio,
+  ) {
     // Only the decode target changes axes. Resize tracking uses the outer
     // viewport so a rotation preference alone never requests another decode.
     final split = widget.strip && widget.splitRightFirst != null;
     final turn = split ? null : widget.quarterTurn?.call();
     final size = split
         ? Size(viewport.width * 2, viewport.height / 2)
-        : turn == 1 || turn == -1 ? viewport.flipped : viewport;
+        : turn == 1 || turn == -1
+        ? viewport.flipped
+        : viewport;
     // Leave detail for zoom, without decoding again during the gesture.
     final lean = widget.section.requests._lowMemory;
     final density = !lean && widget.zoomable && ratio < 2 ? ratio * 1.5 : ratio;
     final edge = lean ? 1024 : _displayEdge;
     var width = (size.width * density).ceil().clamp(1, edge);
     var height = widget.onAspect != null && (widget.strip || !widget.zoomable)
-        ? edge : (size.height * density).ceil().clamp(1, edge);
+        ? edge
+        : (size.height * density).ceil().clamp(1, edge);
     // Once a panel's real proportions have been learned, its slot also
     // provides the fitted ratio when revisiting an unmeasured page.
     final item = widget.item;
-    final aspect = _trimmed ? null
-        : item.width > 0 && item.height > 0 ? item.width / item.height
+    final aspect = _trimmed
+        ? null
+        : item.width > 0 && item.height > 0
+        ? item.width / item.height
         : widget.strip && widget.onAspect == null && !size.isEmpty
-        ? size.width / size.height : null;
+        ? size.width / size.height
+        : null;
     if (aspect != null) {
       width = math.min(width, (height * aspect).ceil());
       height = math.min(height, (width / aspect).ceil());
@@ -517,7 +584,12 @@ class _IllustrationState extends State<_Illustration>
       width = math.max(1, (width * factor).floor());
       height = math.max(1, (height * factor).floor());
     }
-    return ResizeImage(provider, width: width, height: height, policy: ResizeImagePolicy.fit);
+    return ResizeImage(
+      provider,
+      width: width,
+      height: height,
+      policy: ResizeImagePolicy.fit,
+    );
   }
 
   Future<void> _read() async {
@@ -535,7 +607,7 @@ class _IllustrationState extends State<_Illustration>
               widget.item.sequence,
               part.images.revision,
             );
-        if (!_eligible || revision != _revision) return;
+        if (!mounted || !_eligible || revision != _revision) return;
         // Only a null response means this host lacks the preview operation.
         // Keep the requested variant mounted while using the original bytes.
         if (preview == null && !part.requests.trimUnsupported) {
@@ -543,29 +615,36 @@ class _IllustrationState extends State<_Illustration>
           notify(context, context.l10n.readingFlowTrimUnavailable);
         }
       }
-      final data = preview ?? (online == null
-          ? await part.reader?.readChapterImage(
-              part.bookId,
-              part.index,
-              widget.item.sequence,
-              part.images.revision,
-            )
-          : await online(
-              part.index,
-              widget.item.sequence,
-              part.images.revision,
-              () => _eligible && revision == _revision,
-              (cancel) {
-                if (_eligible && revision == _revision) {
-                  _cancelPending = cancel;
-                } else {
-                  unawaited(Future<void>.sync(cancel).catchError((Object _) {}));
-                }
-              },
-            ));
-      if (!_eligible || revision != _revision) return;
-      if (data == null || data.isEmpty ||
-          (online == null && preview == null && data.length != widget.item.bytes)) {
+      final data =
+          preview ??
+          (online == null
+              ? await part.reader?.readChapterImage(
+                  part.bookId,
+                  part.index,
+                  widget.item.sequence,
+                  part.images.revision,
+                )
+              : await online(
+                  part.index,
+                  widget.item.sequence,
+                  part.images.revision,
+                  () => _eligible && revision == _revision,
+                  (cancel) {
+                    if (_eligible && revision == _revision) {
+                      _cancelPending = cancel;
+                    } else {
+                      unawaited(
+                        Future<void>.sync(cancel).catchError((Object _) {}),
+                      );
+                    }
+                  },
+                ));
+      if (!mounted || !_eligible || revision != _revision) return;
+      if (data == null ||
+          data.isEmpty ||
+          (online == null &&
+              preview == null &&
+              data.length != widget.item.bytes)) {
         _fail();
         return;
       }
@@ -574,7 +653,8 @@ class _IllustrationState extends State<_Illustration>
       _trimmed = preview != null;
       final image = _decode(MemoryImage(data), size, density);
       setState(() {
-        final height = !_trimmed && widget.item.width > 0 && widget.item.height > 0
+        final height =
+            !_trimmed && widget.item.width > 0 && widget.item.height > 0
             ? size.width * widget.item.height / widget.item.width
             : double.infinity;
         _fit = widget.strip && (size.height - height).abs() < .5
@@ -612,11 +692,19 @@ class _IllustrationState extends State<_Illustration>
     if (rightFirst != null) {
       final panels = CustomPaint(
         size: Size.infinite,
-        painter: _SplitStripPainter(child.image!, rightFirst, child.filterQuality),
+        painter: _SplitStripPainter(
+          child.image!,
+          rightFirst,
+          child.filterQuality,
+        ),
       );
-      return filter == null ? panels : ColorFiltered(colorFilter: filter, child: panels);
+      return filter == null
+          ? panels
+          : ColorFiltered(colorFilter: filter, child: panels);
     }
-    final artwork = filter == null ? child : ColorFiltered(colorFilter: filter, child: child);
+    final artwork = filter == null
+        ? child
+        : ColorFiltered(colorFilter: filter, child: child);
     final turn = widget.quarterTurn?.call();
     if (turn == null || (turn != 1 && turn != -1)) return artwork;
     return RotatedBox(quarterTurns: turn, child: artwork);
@@ -627,7 +715,10 @@ class _IllustrationState extends State<_Illustration>
     _reported = true;
     final part = widget.section;
     part.requests.onPageStatus?.call(
-      part.index, widget.item.sequence, part.images.revision, ready,
+      part.index,
+      widget.item.sequence,
+      part.images.revision,
+      ready,
     );
   }
 
@@ -655,7 +746,8 @@ class _IllustrationState extends State<_Illustration>
   void _watchRetry() {
     // Inline illustrations already listen to their surrounding viewport.
     final scroll = widget.visibleWindow == null
-        ? null : Scrollable.maybeOf(context)?.position;
+        ? null
+        : Scrollable.maybeOf(context)?.position;
     if (_retryScroll == scroll) return;
     _retryScroll?.removeListener(_check);
     _retryScroll = scroll;
@@ -673,20 +765,25 @@ class _IllustrationState extends State<_Illustration>
   // Only failed pages need to track the visible rectangle of their action.
   void _placeRetry() {
     final box = context.findRenderObject();
-    if (box is! RenderBox || !box.attached || !box.hasSize || box.size.isEmpty) return;
+    if (box is! RenderBox || !box.attached || !box.hasSize || box.size.isEmpty)
+      return;
     var bounds = Offset.zero & MediaQuery.sizeOf(context);
     final viewport = RenderAbstractViewport.maybeOf(box);
     if (viewport case final RenderBox clip when clip.hasSize) {
-      bounds = bounds.intersect(Rect.fromPoints(
-        clip.localToGlobal(Offset.zero),
-        clip.localToGlobal(clip.size.bottomRight(Offset.zero)),
-      ));
+      bounds = bounds.intersect(
+        Rect.fromPoints(
+          clip.localToGlobal(Offset.zero),
+          clip.localToGlobal(clip.size.bottomRight(Offset.zero)),
+        ),
+      );
     }
     if (bounds.isEmpty) return;
-    final area = (Offset.zero & box.size).intersect(Rect.fromPoints(
-      box.globalToLocal(bounds.topLeft),
-      box.globalToLocal(bounds.bottomRight),
-    ));
+    final area = (Offset.zero & box.size).intersect(
+      Rect.fromPoints(
+        box.globalToLocal(bounds.topLeft),
+        box.globalToLocal(bounds.bottomRight),
+      ),
+    );
     if (area.isFinite && !area.isEmpty && area != _retryArea) {
       setState(() => _retryArea = area);
     }
@@ -707,8 +804,8 @@ class _IllustrationState extends State<_Illustration>
   }
 
   Widget _error(BuildContext context) => LayoutBuilder(
-    builder: (context, box) => box.maxHeight < Space.target * 2 ||
-            box.maxWidth < Space.target * 2
+    builder: (context, box) =>
+        box.maxHeight < Space.target * 2 || box.maxWidth < Space.target * 2
         ? Center(
             child: FittedBox(
               fit: BoxFit.scaleDown,
@@ -716,7 +813,8 @@ class _IllustrationState extends State<_Illustration>
                   ? _retryButton(context)
                   : Icon(
                       Icons.broken_image_outlined,
-                      semanticLabel: context.l10n.chapterIllustrationUnavailable,
+                      semanticLabel:
+                          context.l10n.chapterIllustrationUnavailable,
                     ),
             ),
           )
@@ -731,18 +829,21 @@ class _IllustrationState extends State<_Illustration>
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              if (_canRetry) _retryButton(
-                context,
-                expanded: box.maxWidth >= Space.target * 5 &&
-                    box.maxHeight >= Space.target * 3 &&
-                    MediaQuery.textScalerOf(context).scale(14) <= 22,
-              ),
+              if (_canRetry)
+                _retryButton(
+                  context,
+                  expanded:
+                      box.maxWidth >= Space.target * 5 &&
+                      box.maxHeight >= Space.target * 3 &&
+                      MediaQuery.textScalerOf(context).scale(14) <= 22,
+                ),
             ],
           ),
   );
 
   bool get _canRetry =>
-      widget.section.reader != null || widget.section.requests.readOnline != null;
+      widget.section.reader != null ||
+      widget.section.requests.readOnline != null;
 
   Widget _retryButton(BuildContext context, {bool expanded = false}) {
     final revision = _revision;
@@ -750,6 +851,7 @@ class _IllustrationState extends State<_Illustration>
     void retry() {
       if (mounted && revision == _revision) _retry();
     }
+
     const icon = Icon(Icons.refresh_rounded);
     return ReaderTouchSurface.action(
       child: expanded
@@ -771,25 +873,36 @@ class _IllustrationState extends State<_Illustration>
           : alt,
       child: _failed
           ? area == null
-              ? _error(context)
-              : Stack(children: [Positioned.fromRect(rect: area, child: _error(context))])
+                ? _error(context)
+                : Stack(
+                    children: [
+                      Positioned.fromRect(rect: area, child: _error(context)),
+                    ],
+                  )
           : image == null
           ? const Icon(Icons.image_outlined)
           : Image(
               image: image,
-              gaplessPlayback: widget.zoomable && !widget.section.requests._lowMemory,
+              gaplessPlayback:
+                  widget.zoomable && !widget.section.requests._lowMemory,
               // A strip can turn without reloading. The old fill decision
               // only applied to the unrotated slot's exact aspect ratio.
-              fit: widget.strip && widget.quarterTurn != null ? BoxFit.contain : _fit,
+              fit: widget.strip && widget.quarterTurn != null
+                  ? BoxFit.contain
+                  : _fit,
               alignment: widget.alignment,
               filterQuality: widget.section.requests._lowMemory
-                  ? FilterQuality.low : FilterQuality.medium,
+                  ? FilterQuality.low
+                  : FilterQuality.medium,
               excludeFromSemantics: true,
-              frameBuilder: widget.filter == null && widget.quarterTurn == null &&
+              frameBuilder:
+                  widget.filter == null &&
+                      widget.quarterTurn == null &&
                       (!widget.strip || widget.splitRightFirst == null) &&
                       widget.onAspect == null &&
                       widget.section.requests.onPageStatus == null
-                  ? null : _frame,
+                  ? null
+                  : _frame,
               errorBuilder: (context, _, _) => _decodeError(context, image),
             ),
     );

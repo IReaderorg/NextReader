@@ -98,7 +98,8 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
     }
     final security = SecurityScope.maybeOf(context);
     // A native font chooser also backgrounds an unprotected reader.
-    final session = security?.ready == true && security?.profile.protected == true
+    final session =
+        security?.ready == true && security?.profile.protected == true
         ? security?.coverSession
         : null;
     final next = (security, session, security?.sealed == true);
@@ -154,7 +155,10 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
 
   bool _current(int owner) {
     final session = _session;
-    return mounted && _owner == owner && session != null && !session.$3 &&
+    return mounted &&
+        _owner == owner &&
+        session != null &&
+        !session.$3 &&
         session.$1?.sealed != true &&
         (session.$2 == null || session.$2 == session.$1?.coverSession);
   }
@@ -219,7 +223,9 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
         (_offline[face.family] ??= {})[face.variant] = face.font;
       }
     }
-    _savedBytes = consistent ? sizes.values.fold<int>(0, (a, b) => a + b) : null;
+    _savedBytes = consistent
+        ? sizes.values.fold<int>(0, (a, b) => a + b)
+        : null;
     if (!sizes.containsKey(widget.fonts.active?.digest)) _currentOnly = false;
     _orderSaved();
   }
@@ -266,8 +272,12 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
   }
 
   void _approachingEnd() {
-    if (_list.positions.length != 1 || _section != _Section.google ||
-        _loading || _failed || _shown >= _total || _shown == 0) {
+    if (_list.positions.length != 1 ||
+        _section != _Section.google ||
+        _loading ||
+        _failed ||
+        _shown >= _total ||
+        _shown == 0) {
       return;
     }
     final position = _list.position;
@@ -281,8 +291,11 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
   void _request(int offset) {
     if (_failedOffset == offset) return;
     final rows = _pages[offset];
-    if (_section == _Section.google && rows != null &&
-        (rows.length >= _pageSize || offset + rows.length >= _shown)) return;
+    if (_section == _Section.google &&
+        rows != null &&
+        (rows.length >= _pageSize || offset + rows.length >= _shown)) {
+      return;
+    }
     _wanted.add(offset);
     if (_wanted.length > 3) _wanted.remove(_wanted.first);
     if (_queued || _fetching != null) return;
@@ -299,7 +312,8 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
     // A previous filter may still own the local catalog read. Only queue
     // the latest revision, even if it also starts at offset zero.
     if (_fetching != null) {
-      if (_section == _Section.saved || _loading && _shown == 0) _wanted.add(offset);
+      if (_section == _Section.saved || _loading && _shown == 0)
+        _wanted.add(offset);
       return;
     }
     final revision = _revision;
@@ -377,7 +391,8 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
     _stopBrowsing();
     setState(() {
       _section = next;
-      _loading = next == _Section.google && _shown == 0 ||
+      _loading =
+          next == _Section.google && _shown == 0 ||
           next == _Section.saved && !_savedKnown;
     });
     if (_loading) unawaited(_load(0));
@@ -392,7 +407,8 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
       await widget.catalog.favorite(entry.name, !entry.favorite);
       if (!_current(owner)) return;
       if (_favorites) {
-        if (filters != (_catalogQuery, _script, _category, _order, _favorites)) {
+        if (filters !=
+            (_catalogQuery, _script, _category, _order, _favorites)) {
           // A different filter can have a different insertion point. Do
           // not reuse the previous list's ordinal in that result set.
           if (_section == _Section.google) {
@@ -425,7 +441,9 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
         }
       }
     } on ReaderFontFailure {
-      if (_current(owner)) notify(context, context.l10n.fontCatalogError);
+      if (mounted && _current(owner)) {
+        notify(context, context.l10n.fontCatalogError);
+      }
     } finally {
       if (_current(owner)) setState(() => _busy = false);
     }
@@ -441,14 +459,15 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
       if (widget.fonts.active?.digest != font.digest) {
         await widget.fonts.use(font);
       }
-      if (_current(owner) &&
+      if (mounted &&
+          _current(owner) &&
           route?.isCurrent == true &&
           identical(ModalRoute.of(context), route) &&
           Navigator.canPop(context)) {
         Navigator.pop(context);
       }
     } on ReaderFontFailure {
-      if (_current(owner) && route?.isCurrent == true) {
+      if (mounted && _current(owner) && route?.isCurrent == true) {
         notify(context, context.l10n.fontApplyError);
       }
     } finally {
@@ -460,15 +479,17 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
     final owner = _owner;
     final result = await sheet<T>(
       context,
-      Builder(builder: (context) {
-        final route = ModalRoute.of(context);
-        if (!_current(owner)) {
-          _dismiss(route);
-          return const SizedBox.shrink();
-        }
-        _childRoute = route;
-        return child;
-      }),
+      Builder(
+        builder: (context) {
+          final route = ModalRoute.of(context);
+          if (!_current(owner)) {
+            _dismiss(route);
+            return const SizedBox.shrink();
+          }
+          _childRoute = route;
+          return child;
+        },
+      ),
     );
     if (!_current(owner)) return null;
     _childRoute = null;
@@ -480,8 +501,13 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
     List<String> variants, {
     SavedFace? local,
   }) async {
-    if (_busy || widget.fonts.busy || !_current(_owner) || variants.isEmpty ||
-        ModalRoute.isCurrentOf(context) != true) return;
+    if (_busy ||
+        widget.fonts.busy ||
+        !_current(_owner) ||
+        variants.isEmpty ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     FocusScope.of(context).unfocus();
     final owner = _owner;
     final private = _incognito;
@@ -501,7 +527,8 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
             : _saved.where((face) => face.family == family).toList(),
         fonts: widget.fonts,
         compared: _compared,
-        preferred: local?.variant ??
+        preferred:
+            local?.variant ??
             (_lastStyle?.$1 == family ? _lastStyle?.$2 : null),
         onStyle: (variant) {
           if (current()) _lastStyle = (family, variant);
@@ -524,7 +551,8 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
             () => _setSaved([
               for (final item in _saved)
                 if (item.font.digest != face.font.digest &&
-                    (item.family != face.family || item.variant != face.variant))
+                    (item.family != face.family ||
+                        item.variant != face.variant))
                   item,
               face,
             ]),
@@ -537,14 +565,22 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
       await _apply(selected);
     } else if (position != null && offset != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!current() || section != _section || revision != _revision ||
+        if (!current() ||
+            section != _section ||
+            revision != _revision ||
             ModalRoute.isCurrentOf(context) != true ||
-            _list.positions.length != 1 || !identical(position, _list.position) ||
-            !position.hasContentDimensions || position.isScrollingNotifier.value) {
+            _list.positions.length != 1 ||
+            !identical(position, _list.position) ||
+            !position.hasContentDimensions ||
+            position.isScrollingNotifier.value) {
           return;
         }
-        final target = offset.clamp(position.minScrollExtent, position.maxScrollExtent);
-        if ((target - position.pixels).abs() > .5) position.jumpTo(target.toDouble());
+        final target = offset.clamp(
+          position.minScrollExtent,
+          position.maxScrollExtent,
+        );
+        if ((target - position.pixels).abs() > .5)
+          position.jumpTo(target.toDouble());
       });
     }
   }
@@ -726,7 +762,10 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
             ],
           ),
         ),
-        Text(s.readingFlowFontPrivacy, style: Theme.of(context).textTheme.bodySmall),
+        Text(
+          s.readingFlowFontPrivacy,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
         const SizedBox(height: Space.sm),
       ],
     );
@@ -737,8 +776,11 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
     final active = widget.fonts.active?.digest == row.font.digest;
     final owner = _owner;
     final enabled = !_busy && !_loading && !widget.fonts.busy;
-    bool current() => _current(owner) && _section == _Section.saved &&
-        !_loading && _saved.contains(row);
+    bool current() =>
+        _current(owner) &&
+        _section == _Section.saved &&
+        !_loading &&
+        _saved.contains(row);
     return ListTile(
       key: ValueKey((row.family, row.variant, row.font.digest)),
       contentPadding: EdgeInsets.zero,
@@ -767,10 +809,12 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(s.communityPair(
-            _style(s, row.variant),
-            s.pluginSize(s.formatNumber(row.font.size)),
-          )),
+          Text(
+            s.communityPair(
+              _style(s, row.variant),
+              s.pluginSize(s.formatNumber(row.font.size)),
+            ),
+          ),
           if (active) ...[
             Text(s.readingFlowActiveFont),
             Text(
@@ -783,9 +827,11 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
           ],
         ],
       ),
-      onTap: enabled ? () {
-        if (current()) _apply(row.font);
-      } : null,
+      onTap: enabled
+          ? () {
+              if (current()) _apply(row.font);
+            }
+          : null,
       trailing: IconButton(
         tooltip: s.deleteFont,
         icon: const Icon(Icons.delete_outline_rounded),
@@ -806,33 +852,45 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
                     }
                   }
                   _compared.remove(row.font.digest);
-                  setState(() => _setSaved([
-                    for (final face in _saved)
-                      if (face.font.digest != row.font.digest) face,
-                  ]));
+                  setState(
+                    () => _setSaved([
+                      for (final face in _saved)
+                        if (face.font.digest != row.font.digest) face,
+                    ]),
+                  );
                 }
               },
       ),
     );
   }
 
-  Widget _familyRow(FontFamilyEntry row, int index, Map<String, String> categories) {
+  Widget _familyRow(
+    FontFamilyEntry row,
+    int index,
+    Map<String, String> categories,
+  ) {
     final s = context.l10n;
     final saved = _offline[row.name];
-    final count = saved == null ? 0 : row.variants.where(saved.containsKey).length;
+    final count = saved == null
+        ? 0
+        : row.variants.where(saved.containsKey).length;
     final digest = widget.fonts.active?.digest;
-    final active = digest != null && saved != null &&
+    final active =
+        digest != null &&
+        saved != null &&
         row.variants.any((variant) => saved[variant]?.digest == digest);
     return ListTile(
       key: ValueKey(row.name),
       selected: active,
       contentPadding: EdgeInsets.zero,
       title: Text(row.name, textDirection: context.labelDirection(row.name)),
-      subtitle: Text([
-        categories[row.category] ?? row.category,
-        if (count > 0) s.readingFlowOfflineStyles(count, row.variants.length),
-        if (active) s.readingFlowActiveFont,
-      ].join('\n')),
+      subtitle: Text(
+        [
+          categories[row.category] ?? row.category,
+          if (count > 0) s.readingFlowOfflineStyles(count, row.variants.length),
+          if (active) s.readingFlowActiveFont,
+        ].join('\n'),
+      ),
       leading: IconButton(
         tooltip: row.favorite ? s.bookUnfavorite : s.bookFavorite,
         onPressed: _busy ? null : () => _favorite(row, index),
@@ -882,20 +940,28 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
     final categories = _categories(s);
     final query = _savedSearch.text.trim().toLowerCase();
     final active = widget.fonts.active?.digest;
-    final hasCurrent = mine && active != null &&
+    final hasCurrent =
+        mine &&
+        active != null &&
         _saved.any((face) => face.font.digest == active);
     final currentOnly = hasCurrent && _currentOnly;
     final saved = currentOnly
-        ? _saved.where((face) => face.font.digest == active).toList(growable: false)
+        ? _saved
+              .where((face) => face.font.digest == active)
+              .toList(growable: false)
         : !mine || query.isEmpty
         ? _ordered
-        : _ordered.where((face) {
-            final family = face.family.toLowerCase();
-            return family.contains(query) ||
-                face.font.name.toLowerCase().contains(query) ||
-                '$family ${face.variant}'.contains(query) ||
-                '$family ${_style(s, face.variant)}'.toLowerCase().contains(query);
-          }).toList(growable: false);
+        : _ordered
+              .where((face) {
+                final family = face.family.toLowerCase();
+                return family.contains(query) ||
+                    face.font.name.toLowerCase().contains(query) ||
+                    '$family ${face.variant}'.contains(query) ||
+                    '$family ${_style(s, face.variant)}'.toLowerCase().contains(
+                      query,
+                    );
+              })
+              .toList(growable: false);
     final count = mine ? saved.length : _shown;
     final hasFooter =
         _loading || _busy || _failed || count == 0 || (!mine && count < _total);
@@ -947,7 +1013,8 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
                                   fonts: widget.fonts,
                                   enabled: !_busy,
                                   onImported: () {
-                                    if (_current(owner) && _section == _Section.saved) {
+                                    if (_current(owner) &&
+                                        _section == _Section.saved) {
                                       // A pre-import read at the same offset must
                                       // not consume the queued refresh in finally.
                                       _stopBrowsing();
@@ -963,11 +1030,21 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
                                   s.fontLimits,
                                   style: Theme.of(context).textTheme.bodySmall,
                                 ),
-                                if (!_loading && !_failed && !_busy && _saved.isNotEmpty &&
+                                if (!_loading &&
+                                    !_failed &&
+                                    !_busy &&
+                                    _saved.isNotEmpty &&
                                     _savedBytes != null)
                                   Text(
-                                    s.communityPair(s.fontMine, s.pluginSize(s.formatNumber(_savedBytes!))),
-                                    style: Theme.of(context).textTheme.labelLarge,
+                                    s.communityPair(
+                                      s.fontMine,
+                                      s.pluginSize(
+                                        s.formatNumber(_savedBytes!),
+                                      ),
+                                    ),
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelLarge,
                                   ),
                                 const Divider(),
                                 if (transfer != null) ...[
@@ -986,24 +1063,31 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
                                           selected: currentOnly,
                                           onSelected: (value) {
                                             FocusScope.of(context).unfocus();
-                                            setState(() => _currentOnly = value);
+                                            setState(
+                                              () => _currentOnly = value,
+                                            );
                                           },
                                         ),
                                       if (_saved.length > 1)
                                         FilterChip(
-                                          label: Text(s.libraryCareDriveLargest),
+                                          label: Text(
+                                            s.libraryCareDriveLargest,
+                                          ),
                                           selected: _largest,
-                                          onSelected: currentOnly ? null : (value) {
-                                            setState(() {
-                                              _largest = value;
-                                              _orderSaved();
-                                            });
-                                          },
+                                          onSelected: currentOnly
+                                              ? null
+                                              : (value) {
+                                                  setState(() {
+                                                    _largest = value;
+                                                    _orderSaved();
+                                                  });
+                                                },
                                         ),
                                     ],
                                   ),
                                 if (!currentOnly &&
-                                    (_saved.isNotEmpty || _savedSearch.text.isNotEmpty))
+                                    (_saved.isNotEmpty ||
+                                        _savedSearch.text.isNotEmpty))
                                   _searchBox(_savedSearch, mine: true),
                               ],
                             )
@@ -1032,7 +1116,9 @@ class _FontBrowserState extends State<FontBrowser> with WidgetsBindingObserver {
                       return Padding(
                         padding: const EdgeInsets.all(Space.lg),
                         child: Text(
-                          mine && query.isEmpty ? s.fontEmpty : s.noMatchesFound,
+                          mine && query.isEmpty
+                              ? s.fontEmpty
+                              : s.noMatchesFound,
                           textAlign: TextAlign.center,
                         ),
                       );
@@ -1061,7 +1147,8 @@ class _PreviewWindow {
     _PreviewKey key,
     Future<Uint8List?> result,
     Future<void> Function()? cancel,
-  })? _pending;
+  })?
+  _pending;
   int generation = 0;
   int _bytes = 0;
 
@@ -1085,23 +1172,32 @@ class _PreviewWindow {
         ? catalog.previewRequest(key.$1, key.$2, key.$3)
         : null;
     late final Future<Uint8List?> request;
-    request = Future<Uint8List?>.sync(
-      () => transfer?.result ?? catalog.preview(key.$1, key.$2, key.$3),
-    ).then((bytes) {
-      if (bytes == null || !identical(_pending?.result, request)) return null;
-      final size = bytes.buffer.lengthInBytes;
-      if (size <= _budget) {
-        while (_images.length >= 8 || _bytes + size > _budget) {
-          _drop(_images.keys.first);
-        }
-        _bytes += size;
-        _images[key] = bytes;
-      }
-      return bytes;
-    }).whenComplete(() {
-      if (identical(_pending?.result, request)) _pending = null;
-    });
-    _pending = (owner: owner, key: key, result: request, cancel: transfer?.cancel);
+    request =
+        Future<Uint8List?>.sync(
+              () => transfer?.result ?? catalog.preview(key.$1, key.$2, key.$3),
+            )
+            .then((bytes) {
+              if (bytes == null || !identical(_pending?.result, request))
+                return null;
+              final size = bytes.buffer.lengthInBytes;
+              if (size <= _budget) {
+                while (_images.length >= 8 || _bytes + size > _budget) {
+                  _drop(_images.keys.first);
+                }
+                _bytes += size;
+                _images[key] = bytes;
+              }
+              return bytes;
+            })
+            .whenComplete(() {
+              if (identical(_pending?.result, request)) _pending = null;
+            });
+    _pending = (
+      owner: owner,
+      key: key,
+      result: request,
+      cancel: transfer?.cancel,
+    );
     return request;
   }
 
@@ -1217,12 +1313,14 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
     _lastSavedStyle = _styles.containsKey(preferred)
         ? preferred
         : _styles.entries
-            .where((item) => item.value.digest == widget.active)
-            .firstOrNull?.key ?? _styles.keys.firstOrNull;
+                  .where((item) => item.value.digest == widget.active)
+                  .firstOrNull
+                  ?.key ??
+              _styles.keys.firstOrNull;
     _variant = preferred != null && widget.variants.contains(preferred)
         ? preferred
         : _lastSavedStyle ??
-            (widget.variants.contains('400') ? '400' : widget.variants.first);
+              (widget.variants.contains('400') ? '400' : widget.variants.first);
     _reusePreview();
   }
 
@@ -1238,9 +1336,15 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
   }
 
   void _selectStyle(String? variant) {
-    if (!mounted || !widget.current() || _downloading || _comparing ||
-        variant == null || variant == _variant ||
-        ModalRoute.of(context)?.isCurrent != true) return;
+    if (!mounted ||
+        !widget.current() ||
+        _downloading ||
+        _comparing ||
+        variant == null ||
+        variant == _variant ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
     _detachPreview();
     widget.onStyle(variant);
     setState(() {
@@ -1251,11 +1355,21 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
   }
 
   Future<void> _compare(ReaderFont face, ReaderFontRepository local) async {
-    if (_comparing || _downloading || widget.fonts.busy || !widget.current() ||
-        ModalRoute.isCurrentOf(context) != true || face != _saved) return;
+    if (_comparing ||
+        _downloading ||
+        widget.fonts.busy ||
+        !widget.current() ||
+        ModalRoute.isCurrentOf(context) != true ||
+        face != _saved) {
+      return;
+    }
     final ticket = ++_ticket;
-    bool current() => mounted && ticket == _ticket && widget.current() &&
-        ModalRoute.isCurrentOf(context) == true && face == _saved;
+    bool current() =>
+        mounted &&
+        ticket == _ticket &&
+        widget.current() &&
+        ModalRoute.isCurrentOf(context) == true &&
+        face == _saved;
     setState(() {
       _comparing = true;
       _localFailed = false;
@@ -1295,7 +1409,9 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.detached ||
         state == AppLifecycleState.hidden ||
-        state == AppLifecycleState.paused) _releaseSample();
+        state == AppLifecycleState.paused) {
+      _releaseSample();
+    }
   }
 
   @override
@@ -1306,7 +1422,8 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
   }
 
   void _stopPreview(int ticket) {
-    if (!mounted || ticket != _ticket || !widget.current() || _downloading) return;
+    if (!mounted || ticket != _ticket || !widget.current() || _downloading)
+      return;
     _detachPreview();
     setState(() {
       _previewStopped = true;
@@ -1321,9 +1438,12 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
     final generation = cache.generation;
     final cached = cache.cached(key);
     if (cached != null) return cached;
-    if (!mounted || ticket != _ticket || !widget.current() ||
+    if (!mounted ||
+        ticket != _ticket ||
+        !widget.current() ||
         ModalRoute.isCurrentOf(context) != true ||
-        _downloading || _saved != null) {
+        _downloading ||
+        _saved != null) {
       return null;
     }
     if (generation != cache.generation) {
@@ -1345,8 +1465,12 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
 
   Future<void> _cancel() async {
     final stop = _stop;
-    if (stop == null || _transfer != _Transfer.downloading ||
-        !widget.current() || ModalRoute.isCurrentOf(context) != true) return;
+    if (stop == null ||
+        _transfer != _Transfer.downloading ||
+        !widget.current() ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     setState(() => _transfer = _Transfer.stopping);
     try {
       await stop();
@@ -1358,8 +1482,14 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
   }
 
   Future<void> _download(String variant) async {
-    if (!mounted || variant != _variant || _downloading || _saved != null || !widget.current() ||
-        ModalRoute.isCurrentOf(context) != true) return;
+    if (!mounted ||
+        variant != _variant ||
+        _downloading ||
+        _saved != null ||
+        !widget.current() ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     final catalog = widget.catalog;
     final family = widget.family;
     final onSaved = widget.onSaved;
@@ -1405,9 +1535,14 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
   void _loadSample(int ticket, {Uint8List? rejected}) {
     // The first tap advances the ticket synchronously. A queued retry from
     // an older error must never start a request for the newly selected face.
-    if (!mounted || ticket != _ticket || !widget.current() ||
-        _downloading || _saved != null ||
-        ModalRoute.isCurrentOf(context) != true) return;
+    if (!mounted ||
+        ticket != _ticket ||
+        !widget.current() ||
+        _downloading ||
+        _saved != null ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     if (rejected != null) widget.previews.reject(_key, rejected);
     widget.onStyle(_variant);
     setState(() {
@@ -1426,10 +1561,14 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
           child: Text(_previewStopped ? s.cancelled : s.fontPreviewError),
         ),
         TextButton(
-          onPressed: _downloading ? null : () => _loadSample(ticket, rejected: rejected),
-          child: Text(_previewStopped
-              ? s.readingFlowFontPreviewRequest
-              : s.readingFlowRetryFontPreview),
+          onPressed: _downloading
+              ? null
+              : () => _loadSample(ticket, rejected: rejected),
+          child: Text(
+            _previewStopped
+                ? s.readingFlowFontPreviewRequest
+                : s.readingFlowRetryFontPreview,
+          ),
         ),
         if (saved != null && !_downloading)
           OutlinedButton.icon(
@@ -1448,11 +1587,17 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
     if (face.digest == widget.active || widget.compared.contains(face.digest)) {
       final gate = SecurityScope.maybeOf(context);
       final reading = ReadingScope.maybeOf(context);
-      if (!widget.current() || gate?.sealed == true) return const SizedBox.shrink();
+      if (!widget.current() || gate?.sealed == true)
+        return const SizedBox.shrink();
       return _FontComparison(
         key: ValueKey((
-          face.digest, widget.active, widget.fonts, reading, reading?.incognito,
-          gate, gate?.coverSession,
+          face.digest,
+          widget.active,
+          widget.fonts,
+          reading,
+          reading?.incognito,
+          gate,
+          gate?.coverSession,
         )),
         face: face,
         fonts: widget.fonts,
@@ -1468,10 +1613,15 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
           const LoadingBar()
         else if (local case final ReaderFontRepository repository) ...[
           if (_localFailed)
-            Semantics(liveRegion: true, child: Text(s.readingFlowFontLocalError)),
+            Semantics(
+              liveRegion: true,
+              child: Text(s.readingFlowFontLocalError),
+            ),
           OutlinedButton.icon(
             onPressed: () => _compare(face, repository),
-            icon: Icon(_localFailed ? Icons.refresh_rounded : Icons.compare_rounded),
+            icon: Icon(
+              _localFailed ? Icons.refresh_rounded : Icons.compare_rounded,
+            ),
             label: Text(_localFailed ? s.retry : s.readingFlowFontCompare),
           ),
         ] else
@@ -1503,13 +1653,19 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
       key: ValueKey(ticket),
       future: image,
       builder: (context, snapshot) {
-        if (_previewStopped || (snapshot.connectionState == ConnectionState.done &&
-            !snapshot.hasData)) return _previewError(s, ticket);
+        if (_previewStopped ||
+            (snapshot.connectionState == ConnectionState.done &&
+                !snapshot.hasData)) {
+          return _previewError(s, ticket);
+        }
         if (!snapshot.hasData) {
           return Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const SizedBox(height: 48, child: Center(child: LoadingSpinner())),
+              const SizedBox(
+                height: 48,
+                child: Center(child: LoadingSpinner()),
+              ),
               if (!_downloading)
                 TextButton(
                   onPressed: () => _stopPreview(ticket),
@@ -1531,9 +1687,13 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
               color: theme.colorScheme.onSurface,
               colorBlendMode: BlendMode.srcIn,
               semanticLabel: s.fontPreview,
-              errorBuilder: (_, _, _) => _previewError(s, ticket, rejected: snapshot.data),
+              errorBuilder: (_, _, _) =>
+                  _previewError(s, ticket, rejected: snapshot.data),
             ),
-            Text(s.readingFlowFontCompareHint, style: theme.textTheme.bodySmall),
+            Text(
+              s.readingFlowFontCompareHint,
+              style: theme.textTheme.bodySmall,
+            ),
           ],
         );
       },
@@ -1608,7 +1768,8 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
           if (_downloading) const LoadingBar(),
           if (_transfer == _Transfer.cancelled)
             Semantics(liveRegion: true, child: Text(s.cancelled)),
-          if (_transfer == _Transfer.failed || _transfer == _Transfer.cannotStop)
+          if (_transfer == _Transfer.failed ||
+              _transfer == _Transfer.cannotStop)
             Semantics(
               liveRegion: true,
               child: Text(
@@ -1636,7 +1797,9 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
               ),
               if (_downloading && _stop != null)
                 OutlinedButton.icon(
-                  onPressed: _transfer == _Transfer.downloading ? _cancel : null,
+                  onPressed: _transfer == _Transfer.downloading
+                      ? _cancel
+                      : null,
                   icon: const Icon(Icons.stop_rounded),
                   label: Text(s.cancelDownload),
                 )
@@ -1657,7 +1820,9 @@ class _SpecimenState extends State<_Specimen> with WidgetsBindingObserver {
                       : face == null
                       ? () => _download(variant)
                       : () {
-                          if (mounted && variant == _variant && face == _saved &&
+                          if (mounted &&
+                              variant == _variant &&
+                              face == _saved &&
                               widget.current() &&
                               ModalRoute.isCurrentOf(context) == true) {
                             widget.onStyle(variant);

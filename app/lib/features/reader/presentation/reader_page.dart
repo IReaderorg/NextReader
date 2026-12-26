@@ -19,8 +19,10 @@ import 'package:nextreader/l10n/app_strings.dart';
 
 import '../../downloads/download_services.dart';
 import '../../plugins/plugin_scope.dart';
-import '../../plugins/presentation/plugins_page.dart' show readerImageTool, readerTextTool;
-import '../../preferences/presentation/reader_controls.dart' show savePreference;
+import '../../plugins/presentation/plugins_page.dart'
+    show readerImageTool, readerTextTool;
+import '../../preferences/presentation/reader_controls.dart'
+    show savePreference;
 import '../../../platform/validated_wifi.dart';
 import '../../sources/domain/source.dart';
 import '../../sources/presentation/source_report_sheet.dart';
@@ -78,10 +80,14 @@ Future<void> openChapter(
   final session = gate?.coverSession;
   final adultLocked = gate?.session.adultLocked;
   final private = settings.incognito;
-  bool owns() => context.mounted && route?.isCurrent != false &&
+  bool owns() =>
+      context.mounted &&
+      route?.isCurrent != false &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
-      gate?.sealed != true && gate?.coverSession == session &&
-      gate?.session.adultLocked == adultLocked && settings.incognito == private &&
+      gate?.sealed != true &&
+      gate?.coverSession == session &&
+      gate?.session.adultLocked == adultLocked &&
+      settings.incognito == private &&
       identical(gate, SecurityScope.maybeOf(context)) &&
       stillCurrent?.call() != false;
   if (!owns()) return;
@@ -100,12 +106,18 @@ Future<void> openChapter(
       notify(context, context.l10n.noteChanged);
       return;
     }
-    if (chapters == null && focus?.isBookmark != true &&
-        (linked ? book.downloaded != 0 && library is ReaderBookmarkStore : book.isLocal) &&
-        book.count > 2048 && book.count <= 100000 &&
-        index >= 0 && index < book.count &&
+    if (chapters == null &&
+        focus?.isBookmark != true &&
+        (linked
+            ? book.downloaded != 0 && library is ReaderBookmarkStore
+            : book.isLocal) &&
+        book.count > 2048 &&
+        book.count <= 100000 &&
+        index >= 0 &&
+        index < book.count &&
         !_needsReaderCatalog(library, settings) &&
-        library is ReviewedChapters && library is ReaderChapterOpener &&
+        library is ReviewedChapters &&
+        library is ReaderChapterOpener &&
         library is ChapterHeadingReader) {
       final read = focus != null
           ? _passageHeading(library, book, focus, current)
@@ -134,26 +146,30 @@ Future<void> openChapter(
     }
     ChapterCatalog? catalog;
     if (chapters == null && library is ReviewedChapters) {
-      final read = (library as ReviewedChapters).chapterCatalog(book.id, current: current);
-      catalog = await (opening?.waitFor(read) ?? read);
+      final read = (library as ReviewedChapters).chapterCatalog(
+        book.id,
+        current: current,
+      );
+      catalog = await (opening?.waitFor<ChapterCatalog?>(read) ?? read);
       if (!context.mounted || !current()) return;
     }
     final supplied = chapters ?? catalog?.rows;
-    final List<ChapterInfo>? rows;
+    final List<ChapterInfo>? loaded;
     if (supplied != null) {
-      rows = supplied;
+      loaded = supplied;
     } else {
       final read = library.contents(book.id);
-      rows = await (opening?.waitFor(read) ?? read);
+      loaded = await (opening?.waitFor(read) ?? read);
     }
+    final rows = loaded;
     if (!context.mounted || !current() || rows == null) return;
     if (index < 0 || index >= rows.length) {
       notify(context, context.l10n.safeSourceBackupMissing);
       return;
     }
-    if (focus != null && (
-        (focus.title != null && focus.title != rows[index].title) ||
-        (!focus.isBookmark && !rows[index].available))) {
+    if (focus != null &&
+        ((focus.title != null && focus.title != rows[index].title) ||
+            (!focus.isBookmark && !rows[index].available))) {
       notify(context, context.l10n.noteChanged);
       return;
     }
@@ -188,7 +204,9 @@ Future<void> openChapter(
         context,
         error == ChapterFlagsIssue.stale && focus != null
             ? s.noteChanged
-            : error is SourceFailure ? error.issue.label(s) : s.safeSourceReadTitle,
+            : error is SourceFailure
+            ? error.issue.label(s)
+            : s.safeSourceReadTitle,
       );
     }
   } finally {
@@ -248,9 +266,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   late int index = widget.start;
   late List<ChapterInfo> _chapters = widget.chapters;
   late ChapterInfo? _singleHeading = widget.initialHeading;
-  int get _chapterCount => _singleHeading == null
-      ? _chapters.length
-      : widget.book.count;
+  int get _chapterCount =>
+      _singleHeading == null ? _chapters.length : widget.book.count;
   ChapterInfo get _currentHeading => _singleHeading ?? _chapters[index];
   Future<bool>? _catalogRead;
   ChapterHeadingWindow? _drawerWindow;
@@ -273,7 +290,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       // explicit user action before any network request.
       if (next < _chapterCount &&
           (widget.settings.readerOptions.filteredSteps ||
-              _singleHeading != null || _chapters[next].available)) {
+              _singleHeading != null ||
+              _chapters[next].available)) {
         fraction = 1;
         unawaited(_stepChapter(true, automatic: true));
       } else {
@@ -322,7 +340,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool get _viewingImages =>
       _hasImages && (_imagePreview || original?.text.isEmpty == true);
   bool get _infinite =>
-      _singleHeading == null && !_viewingImages &&
+      _singleHeading == null &&
+      !_viewingImages &&
       widget.settings.readerOptions.mode == ReadingMode.infinite &&
       translated == null;
   final _position = ValueNotifier<double>(0);
@@ -347,25 +366,33 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   // While bilingual layout is being prepared the translation can appear
   // alone for a frame. Only a selected, saved single edition is searchable.
   bool get _savedFindAvailable =>
-      _visibleEdition == ReaderEdition.translated && !_bilingualMode &&
-      _translationPreview == null && _savedText?.isNotEmpty == true &&
+      _visibleEdition == ReaderEdition.translated &&
+      !_bilingualMode &&
+      _translationPreview == null &&
+      _savedText?.isNotEmpty == true &&
       savedTranslations is SavedTextSearch;
 
   bool get _showingPrepared =>
-      !showOriginal && translated == null && _translationPreview == null &&
+      !showOriginal &&
+      translated == null &&
+      _translationPreview == null &&
       !_viewingImages;
 
   bool get _preparedFindAvailable =>
-      _showingPrepared && chapter?.text.isNotEmpty == true &&
+      _showingPrepared &&
+      chapter?.text.isNotEmpty == true &&
       chapter?.text != original?.text;
 
   ValueChanged<TextRange>? _findSelection(Chapter part) {
     final saved = _savedFindAvailable;
     final cleaned = _preparedFindAvailable;
-    if (_find != null || _awaitingReveal || !_canFind ||
+    if (_find != null ||
+        _awaitingReveal ||
+        !_canFind ||
         !widget.settings.readerOptions.selectable ||
-        (!saved && (_visibleEdition != ReaderEdition.original ||
-            part != (cleaned ? chapter : original)))) {
+        (!saved &&
+            (_visibleEdition != ReaderEdition.original ||
+                part != (cleaned ? chapter : original)))) {
       return null;
     }
     final owns = _editionGuard();
@@ -375,11 +402,19 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     return (range) async {
       // The selection sheet completes before route visibility is updated.
       await WidgetsBinding.instance.endOfFrame;
-      if (!owns() || !_displayActive || _find != null || _awaitingReveal ||
-          _selectionSettings != settings || _rulesVersion != rules ||
-          showOriginal != plain || displayed != part || saved != _savedFindAvailable ||
+      if (!owns() ||
+          !_displayActive ||
+          _find != null ||
+          _awaitingReveal ||
+          _selectionSettings != settings ||
+          _rulesVersion != rules ||
+          showOriginal != plain ||
+          displayed != part ||
+          saved != _savedFindAvailable ||
           cleaned != _preparedFindAvailable ||
-          (!saved && _visibleEdition != ReaderEdition.original)) return;
+          (!saved && _visibleEdition != ReaderEdition.original)) {
+        return;
+      }
       await _startFind(selection: range);
     };
   }
@@ -391,7 +426,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       return;
     }
     if (_openingSavedFind != null ||
-        (_savedFindAvailable || _preparedFindAvailable) && _awaitingReveal) return;
+        (_savedFindAvailable || _preparedFindAvailable) && _awaitingReveal) {
+      return;
+    }
     _pauseReading();
     final raw = original!;
     final shown = displayed!;
@@ -404,12 +441,22 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final preferences = _selectionSettings;
     final rules = _rulesVersion;
     final edition = _visibleEdition;
-    bool sameChapter() => owns() && original == raw && !_viewingImages &&
-        identical(route, _readerRoute) && identical(settings, widget.settings);
-    bool sameOpening() => sameChapter() && _find == null && !_awaitingReveal &&
-        preferences == _selectionSettings && rules == _rulesVersion &&
-        edition == _visibleEdition && shown == displayed;
-    if (selection != null && !validRange(shown.text, selection.start, selection.end)) {
+    bool sameChapter() =>
+        owns() &&
+        original == raw &&
+        !_viewingImages &&
+        identical(route, _readerRoute) &&
+        identical(settings, widget.settings);
+    bool sameOpening() =>
+        sameChapter() &&
+        _find == null &&
+        !_awaitingReveal &&
+        preferences == _selectionSettings &&
+        rules == _rulesVersion &&
+        edition == _visibleEdition &&
+        shown == displayed;
+    if (selection != null &&
+        !validRange(shown.text, selection.start, selection.end)) {
       return;
     }
 
@@ -421,8 +468,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           index: chapterIndex,
           original: shown.text,
           title: shown.title,
-          current: () => sameChapter() && rules == _rulesVersion &&
-              _preparedFindAvailable && displayed == shown && route?.isCurrent == true,
+          current: () =>
+              sameChapter() &&
+              rules == _rulesVersion &&
+              _preparedFindAvailable &&
+              displayed == shown &&
+              route?.isCurrent == true,
           lookup: (query, from, limit) =>
               findSpokenText(shown.text, query, from: from, limit: limit),
         );
@@ -430,40 +481,54 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         notify(context, context.l10n.readerFindCleanedUnavailable);
         return;
       }
-    } else if (savedTranslations case final SavedTextSearch owner when _savedFindAvailable) {
+    } else if (savedTranslations case final SavedTextSearch owner
+        when _savedFindAvailable) {
       final request = _openingSavedFind = Object();
-      bool current() => identical(request, _openingSavedFind) &&
-          sameOpening() && _displayActive && _savedFindAvailable;
+      bool current() =>
+          identical(request, _openingSavedFind) &&
+          sameOpening() &&
+          _displayActive &&
+          _savedFindAvailable;
       try {
         final view = await owner.openSavedView(bookId, chapterIndex);
         if (!current()) return;
-        if (view != null && view.entry.bookId == bookId &&
-            view.entry.chapterIndex == chapterIndex && view.entry.text == shown.text) {
+        if (view != null &&
+            view.entry.bookId == bookId &&
+            view.entry.chapterIndex == chapterIndex &&
+            view.entry.text == shown.text) {
           scoped = ChapterFind.saved(
             bookId: bookId,
             index: chapterIndex,
             original: view.entry.text,
             title: view.entry.title,
-            current: () => sameChapter() && _savedFindAvailable &&
-                displayed == shown && route?.isCurrent == true,
-            lookup: (query, from, limit) => owner.findSavedText(view, query, from, limit),
+            current: () =>
+                sameChapter() &&
+                _savedFindAvailable &&
+                displayed == shown &&
+                route?.isCurrent == true,
+            lookup: (query, from, limit) =>
+                owner.findSavedText(view, query, from, limit),
           );
         }
       } on SavedTranslationIndexIssue {
         if (!current()) return;
         // A changed or unsupported snapshot cannot supply display offsets.
       } catch (_) {
-        if (!current()) return;
+        if (!mounted || !current()) return;
         notify(context, context.l10n.savedTranslationLoadFailed);
       } finally {
         if (identical(request, _openingSavedFind)) _openingSavedFind = null;
       }
     }
 
-    final switchEdition = scoped == null && !showOriginal &&
+    if (!mounted) return;
+    final switchEdition =
+        scoped == null &&
+        !showOriginal &&
         (translated != null || chapter != raw);
     // Never use another edition's selection to seed the original search.
-    if (selection != null && scoped == null && (switchEdition || shown != raw)) return;
+    if (selection != null && scoped == null && (switchEdition || shown != raw))
+      return;
     if (switchEdition) {
       final s = context.l10n;
       final approved = await confirmReaderAction(
@@ -474,14 +539,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       );
       if (!approved || !sameOpening() || route?.isCurrent != true) return;
     }
-    final search = scoped ?? ChapterFind(
-      notebook: library,
-      bookId: bookId,
-      index: chapterIndex,
-      original: raw.text,
-      title: raw.title,
-      current: () => sameChapter() && displayed == raw,
-    );
+    final search =
+        scoped ??
+        ChapterFind(
+          notebook: library,
+          bookId: bookId,
+          index: chapterIndex,
+          original: raw.text,
+          title: raw.title,
+          current: () => sameChapter() && displayed == raw,
+        );
     search.addListener(_matchChanged);
     setState(() {
       if (switchEdition) {
@@ -489,8 +556,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         showOriginal = true;
       }
       _find = search;
-      if ((selection != null || search.prepared) && !_paged && !_infinite &&
-          scroll.positions.length == 1 && scroll.position.hasPixels) {
+      if ((selection != null || search.prepared) &&
+          !_paged &&
+          !_infinite &&
+          scroll.positions.length == 1 &&
+          scroll.position.hasPixels) {
         _findOrigin = (pixels: scroll.offset, viewport: _viewport);
       }
     });
@@ -526,7 +596,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   void _closeFind() {
     final search = _find;
     if (!mounted || search == null) return;
-    final restore = (search.prepared || search.previewingSelection) && search.current();
+    final restore =
+        (search.prepared || search.previewingSelection) && search.current();
     final shown = displayed;
     final origin = _findOrigin;
     final progress = fraction;
@@ -536,16 +607,26 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final current = _editionGuard();
     final request = ++_layoutRequest;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!current() || !_displayActive || _find != null ||
-          request != _layoutRequest || _viewingImages || displayed != shown) {
+      if (!current() ||
+          !_displayActive ||
+          _find != null ||
+          request != _layoutRequest ||
+          _viewingImages ||
+          displayed != shown) {
         return;
       }
-      if (origin != null && !_paged && !_infinite &&
-          origin.viewport == _viewport && scroll.positions.length == 1 &&
+      if (origin != null &&
+          !_paged &&
+          !_infinite &&
+          origin.viewport == _viewport &&
+          scroll.positions.length == 1 &&
           scroll.position.hasContentDimensions) {
         final pos = scroll.position;
         if (!pos.isScrollingNotifier.value) {
-          final target = origin.pixels.clamp(pos.minScrollExtent, pos.maxScrollExtent);
+          final target = origin.pixels.clamp(
+            pos.minScrollExtent,
+            pos.maxScrollExtent,
+          );
           if ((pos.pixels - target).abs() > .01) pos.jumpTo(target.toDouble());
         }
       } else {
@@ -683,7 +764,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     } else if (_singleHeading != null && !_catalogFailed && !marking) {
       if (_drawerOpen && _drawerWindow == null) {
         unawaited(_requireCatalog(drawerOnly: true));
-      } else if (active && _needsReaderCatalog(widget.library, widget.settings)) {
+      } else if (active &&
+          _needsReaderCatalog(widget.library, widget.settings)) {
         unawaited(_requireCatalog());
       }
     }
@@ -740,11 +822,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _showSaved = _editionPreferences.$1;
       showOriginal = false;
     }
-    final refreshTranslation = previous != _editionPreferences ||
+    final refreshTranslation =
+        previous != _editionPreferences ||
         (_bilingualMode && _bilingualLayout != _effectiveLayout);
     // Applying a preset can change both visibility and layout together.
     // Keep only the active representation and pair it once.
-    if (refreshTranslation && _edition != null &&
+    if (refreshTranslation &&
+        _edition != null &&
         (visibilityChanged || (!showOriginal && _showSaved))) {
       _displayTranslation(_showSaved);
     }
@@ -758,8 +842,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   void _preserveLayoutPosition() {
     final request = ++_layoutRequest;
-    if (chapter == null || closing || _paged || _viewingImages ||
-        _match != null || _awaitingReveal || _auto.running) {
+    if (chapter == null ||
+        closing ||
+        _paged ||
+        _viewingImages ||
+        _match != null ||
+        _awaitingReveal ||
+        _auto.running) {
       return;
     }
     if (_infinite) {
@@ -774,14 +863,22 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ? before.maxScrollExtent
         : null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || closing || request != _layoutRequest ||
-          revision != generation || current != index || _paged || _infinite ||
-          _viewingImages || _auto.running || fraction != value ||
+      if (!mounted ||
+          closing ||
+          request != _layoutRequest ||
+          revision != generation ||
+          current != index ||
+          _paged ||
+          _infinite ||
+          _viewingImages ||
+          _auto.running ||
+          fraction != value ||
           scroll.positions.length != 1) {
         return;
       }
       final after = scroll.position;
-      if (!after.hasContentDimensions || after.isScrollingNotifier.value ||
+      if (!after.hasContentDimensions ||
+          after.isScrollingNotifier.value ||
           (identical(before, after) && extent == after.maxScrollExtent)) {
         return;
       }
@@ -809,7 +906,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
     _visible = visible;
     if (!visible || _find?.current() == false) _clearFind();
-    final viewport = (MediaQuery.sizeOf(context), MediaQuery.textScalerOf(context));
+    final viewport = (
+      MediaQuery.sizeOf(context),
+      MediaQuery.textScalerOf(context),
+    );
     if (_viewport != null && _viewport != viewport) {
       // Stop the run against the old extent before reflow. Waiting for
       // scroll metrics would leave the old pixel offset in the new layout.
@@ -863,10 +963,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       ? widget.settings.bilingualMode
       : _editionChoice != ReaderEdition.translated;
   BilingualLayout get _effectiveLayout => switch (_editionChoice) {
-          ReaderEdition.sideBySide => BilingualLayout.sideBySide,
-          ReaderEdition.interleaved => BilingualLayout.interleaved,
-          _ => widget.settings.bilingualLayout,
-        };
+    ReaderEdition.sideBySide => BilingualLayout.sideBySide,
+    ReaderEdition.interleaved => BilingualLayout.interleaved,
+    _ => widget.settings.bilingualLayout,
+  };
   ReaderEdition get _visibleEdition {
     if (showOriginal || translated == null) return ReaderEdition.original;
     if (_columns != null) return ReaderEdition.sideBySide;
@@ -917,17 +1017,26 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final gate = _security;
     final session = gate?.coverSession;
     final private = widget.settings.incognito;
-    return () => mounted && !closing && revision == generation &&
-        version == _translationVersion && target == index &&
-        bookId == widget.book.id && identical(owner, widget.library) &&
-        identical(gate, _security) && gate?.sealed != true &&
-        gate?.coverSession == session && private == widget.settings.incognito;
+    return () =>
+        mounted &&
+        !closing &&
+        revision == generation &&
+        version == _translationVersion &&
+        target == index &&
+        bookId == widget.book.id &&
+        identical(owner, widget.library) &&
+        identical(gate, _security) &&
+        gate?.sealed != true &&
+        gate?.coverSession == session &&
+        private == widget.settings.incognito;
   }
 
   void _chooseEdition(ReaderEdition choice) {
     if (_edition == null || _viewingImages || _awaitingReveal) return;
     if (choice == _visibleEdition &&
-        !(choice == ReaderEdition.translated && _bilingualMode)) return;
+        !(choice == ReaderEdition.translated && _bilingualMode)) {
+      return;
+    }
     _pauseReading();
     setState(() {
       _focus = null;
@@ -955,7 +1064,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           source,
           target,
         );
-        if (!current() || showOriginal) return;
+        if (!mounted || !current() || showOriginal) return;
         if (bounds.isEmpty) {
           notify(context, context.l10n.translationPairFailed);
           return;
@@ -964,7 +1073,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         _columns = BilingualRows(source, target, bounds);
       } else {
         final paired = await translationService.bilingual(source, target);
-        if (!current() || showOriginal) return;
+        if (!mounted || !current() || showOriginal) return;
         if (paired.isEmpty) {
           notify(context, context.l10n.translationPairFailed);
           return;
@@ -973,7 +1082,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       }
       _settingsChanged();
     } catch (_) {
-      if (current() && !showOriginal) {
+      if (mounted && current() && !showOriginal) {
         notify(context, context.l10n.translationPairFailed);
       }
     }
@@ -1042,13 +1151,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   Future<void> _loadEdition() async {
     if (_loadingEdition || _edition != null || _awaitingReveal) return;
     final owns = _editionGuard();
-    bool current() => owns() && _readerRoute?.isCurrent == true &&
-        !_viewingImages && _find == null;
+    bool current() =>
+        owns() &&
+        _readerRoute?.isCurrent == true &&
+        !_viewingImages &&
+        _find == null;
     if (!current()) return;
     _loadingEdition = true;
     try {
       final snapshot = await _localPassage(index, current);
-      if (!current()) return;
+      if (!mounted || !current()) return;
       if (snapshot.reading.original != original) {
         notify(context, context.l10n.translationStale);
         return;
@@ -1070,7 +1182,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       });
       _preserveLayoutPosition();
     } catch (_) {
-      if (current()) notify(context, context.l10n.savedTranslationLoadFailed);
+      if (mounted && current()) {
+        notify(context, context.l10n.savedTranslationLoadFailed);
+      }
     } finally {
       _loadingEdition = false;
     }
@@ -1084,13 +1198,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     _checkingTranslation = true;
     _auto.stop();
     final owns = _editionGuard();
-    bool current() =>
-        owns() &&
-        ModalRoute.of(context)?.isCurrent == true;
+    bool current() => owns() && ModalRoute.of(context)?.isCurrent == true;
     try {
       final row = await widget.library.headingAt(widget.book.id, target);
       if (!mounted || !current()) return;
-      if (row == null || !row.available ||
+      if (row == null ||
+          !row.available ||
           (_singleHeading == null && row.title != _chapters[target].title)) {
         notify(context, context.l10n.translationDownloadFirst);
         return;
@@ -1108,9 +1221,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           matching: true,
         );
         if (!mounted || !current()) return;
-        notify(context, matching == null
-            ? context.l10n.readingFlowOldTranslation
-            : context.l10n.readerAlreadyTranslated);
+        notify(
+          context,
+          matching == null
+              ? context.l10n.readingFlowOldTranslation
+              : context.l10n.readerAlreadyTranslated,
+        );
         return;
       }
       final queued = await showBatchChapterTranslation(
@@ -1165,7 +1281,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           final owner = DownloadScope.of(context);
           final bookId = widget.book.id;
           if (owner.library != widget.library) return;
-          final link = (await owner.library.refreshTargets([bookId])).firstOrNull;
+          final link = (await owner.library.refreshTargets([bookId]))
+              .firstOrNull;
           if (!mounted ||
               closing ||
               revision != generation ||
@@ -1223,19 +1340,35 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         );
         if (!mounted || result == null) return;
         await WidgetsBinding.instance.endOfFrame;
-        bool current() => mounted && revision == generation && index == start &&
-            identical(owner, widget.library) && result.bookId == widget.book.id &&
-            identical(gate, _security) && gate?.coverSession == session &&
-            private == widget.settings.incognito && _displayActive;
+        bool current() =>
+            mounted &&
+            revision == generation &&
+            index == start &&
+            identical(owner, widget.library) &&
+            result.bookId == widget.book.id &&
+            identical(gate, _security) &&
+            gate?.coverSession == session &&
+            private == widget.settings.incognito &&
+            _displayActive;
         if (!current()) return;
-        if (result.isBookmark && _singleHeading != null &&
-            (!await _requireCatalog() || !current())) return;
+        if (result.isBookmark &&
+            _singleHeading != null &&
+            (!await _requireCatalog() || !current())) {
+          return;
+        }
+        if (!mounted) return;
         final target = result.index;
-        if (target < 0 || target >= _chapterCount ||
-            (_singleHeading == null && result.title != null &&
+        if (target < 0 ||
+            target >= _chapterCount ||
+            (_singleHeading == null &&
+                result.title != null &&
                 result.title != _chapters[target].title)) {
-          notify(context, result.isBookmark
-              ? context.l10n.readingFlowBookmarkChanged : context.l10n.noteChanged);
+          notify(
+            context,
+            result.isBookmark
+                ? context.l10n.readingFlowBookmarkChanged
+                : context.l10n.noteChanged,
+          );
           return;
         }
         if (result.isBookmark) {
@@ -1269,9 +1402,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           bookId: widget.book.id,
           chapterIndex: index,
         );
-        if (current() && _readerRoute?.isCurrent == true &&
+        if (current() &&
+            _readerRoute?.isCurrent == true &&
             result != null &&
-            result.isNotEmpty && original == raw) {
+            result.isNotEmpty &&
+            original == raw) {
           setState(() {
             _focus = null;
             _setTranslation(result);
@@ -1292,8 +1427,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           title: raw.title,
           text: raw.text,
         );
-        if (current() && _readerRoute?.isCurrent == true &&
-            result != null && result.isNotEmpty &&
+        if (current() &&
+            _readerRoute?.isCurrent == true &&
+            result != null &&
+            result.isNotEmpty &&
             original == raw) {
           setState(() {
             _focus = null;
@@ -1307,7 +1444,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         try {
           await savedTranslations.delete(widget.book.id, chapterIndex: index);
         } catch (_) {
-          if (current() && original == raw) {
+          if (mounted && current() && original == raw) {
             notify(context, context.l10n.savedTranslationRemoveFailed);
           }
           return;
@@ -1371,7 +1508,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       case 'share':
         final shareTitle = (chapter ?? raw).title;
         final shareText =
-            (showOriginal ? raw.text : translated ?? (chapter ?? raw).text).trim();
+            (showOriginal ? raw.text : translated ?? (chapter ?? raw).text)
+                .trim();
         final excerpt = shareText.length > 600
             ? '${shareText.substring(0, 600).trimRight()}…'
             : shareText;
@@ -1405,8 +1543,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final gate = _security;
     final session = gate?.coverSession;
     final privacy = _privacyRevision;
-    return () => identical(gate, _security) && gate?.sealed != true &&
-        gate?.coverSession == session && privacy == _privacyRevision;
+    return () =>
+        identical(gate, _security) &&
+        gate?.sealed != true &&
+        gate?.coverSession == session &&
+        privacy == _privacyRevision;
   }
 
   Future<void> _leave() async {
@@ -1459,8 +1600,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   Future<void> _quote(String text, String title) async {
-    if (!mounted || closing || _security?.sealed == true ||
-        _readerRoute?.isCurrent == false) return;
+    if (!mounted ||
+        closing ||
+        _security?.sealed == true ||
+        _readerRoute?.isCurrent == false) {
+      return;
+    }
     _pauseReading();
     await showQuoteEditor(
       context,
@@ -1495,16 +1640,25 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   // prefer another language, but its offsets cannot be inferred from this one.
   ValueChanged<TextRange>? _listenSelection(Chapter part) {
     final settings = widget.settings;
-    if (!speechSupported || !settings.readerOptions.selectable ||
-        part.text.isEmpty || _viewingImages || original == null) return null;
-    final speaksSaved = settings.readTranslatedAloud && _savedText?.isNotEmpty == true;
+    if (!speechSupported ||
+        !settings.readerOptions.selectable ||
+        part.text.isEmpty ||
+        _viewingImages ||
+        original == null) {
+      return null;
+    }
+    final speaksSaved =
+        settings.readTranslatedAloud && _savedText?.isNotEmpty == true;
     final showsTranslation = !showOriginal && translated != null;
     if (showsTranslation != speaksSaved) return null;
     if (showsTranslation &&
-        (_bilingualMode || _translationPreview != null || part.text != _savedText)) {
+        (_bilingualMode ||
+            _translationPreview != null ||
+            part.text != _savedText)) {
       return null;
     }
-    if (!showsTranslation && part != (showOriginal ? original : chapter)) return null;
+    if (!showsTranslation && part != (showOriginal ? original : chapter))
+      return null;
 
     final book = widget.book;
     final owner = widget.library;
@@ -1522,14 +1676,25 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       // The note sheet returns before the reader's route visibility updates.
       // Recheck the captured selection after that transition, even for offset 0.
       await WidgetsBinding.instance.endOfFrame;
-      if (!_displayActive || _viewingImages || revision != generation ||
-          request != _listeningRequest || chapterIndex != index ||
-          !identical(book, widget.book) || !identical(owner, widget.library) ||
-          !identical(settings, widget.settings) || preferences != _selectionSettings ||
-          private != settings.incognito || !identical(gate, _security) ||
-          session != gate?.coverSession || version != _translationVersion ||
-          rules != _rulesVersion || plain != showOriginal || part != displayed ||
-          range.start < 0 || range.end <= range.start || range.end > part.text.length) {
+      if (!_displayActive ||
+          _viewingImages ||
+          revision != generation ||
+          request != _listeningRequest ||
+          chapterIndex != index ||
+          !identical(book, widget.book) ||
+          !identical(owner, widget.library) ||
+          !identical(settings, widget.settings) ||
+          preferences != _selectionSettings ||
+          private != settings.incognito ||
+          !identical(gate, _security) ||
+          session != gate?.coverSession ||
+          version != _translationVersion ||
+          rules != _rulesVersion ||
+          plain != showOriginal ||
+          part != displayed ||
+          range.start < 0 ||
+          range.end <= range.start ||
+          range.end > part.text.length) {
         return;
       }
       await _listen(part, listenFrom: range.start);
@@ -1555,28 +1720,46 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final plain = showOriginal;
     final mode = settings.readerOptions.mode;
     bool ownsReader() =>
-        mounted && request == _listeningRequest && revision == generation &&
-        start == index && identical(route, _readerRoute) && _displayActive &&
-        identical(gate, _security) && gate?.coverSession == session &&
-        identical(widget.library, owner) && identical(widget.settings, settings) &&
-        widget.book.id == book.id && widget.book.sourceId == book.sourceId &&
-        widget.book.title == book.title && !_viewingImages;
+        mounted &&
+        request == _listeningRequest &&
+        revision == generation &&
+        start == index &&
+        identical(route, _readerRoute) &&
+        _displayActive &&
+        identical(gate, _security) &&
+        gate?.coverSession == session &&
+        identical(widget.library, owner) &&
+        identical(widget.settings, settings) &&
+        widget.book.id == book.id &&
+        widget.book.sourceId == book.sourceId &&
+        widget.book.title == book.title &&
+        !_viewingImages;
     ListeningCatalog? catalog;
     if (_singleHeading != null) {
-      bool preparing() => ownsReader() && widget.book.count == book.count &&
-          settings.incognito == private && part == displayed && original != null &&
-          settings.readerOptions.mode == mode && _translationVersion == version &&
-          rules == _rulesVersion && showOriginal == plain &&
-          _headingRequest == null && _chapterStep == null;
+      bool preparing() =>
+          ownsReader() &&
+          widget.book.count == book.count &&
+          settings.incognito == private &&
+          part == displayed &&
+          original != null &&
+          settings.readerOptions.mode == mode &&
+          _translationVersion == version &&
+          rules == _rulesVersion &&
+          showOriginal == plain &&
+          _headingRequest == null &&
+          _chapterStep == null;
       if (!preparing()) return;
       if (owner case final ChapterWindowReader reader) {
         try {
           catalog = await _listeningWindow(reader, preparing);
         } catch (issue) {
           if (mounted && preparing()) {
-            notify(context, issue == ChapterFlagsIssue.stale
-                ? context.l10n.catalogChanged
-                : context.l10n.safeSourceReadTitle);
+            notify(
+              context,
+              issue == ChapterFlagsIssue.stale
+                  ? context.l10n.catalogChanged
+                  : context.l10n.safeSourceReadTitle,
+            );
           }
           return;
         }
@@ -1615,23 +1798,36 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final before = fraction;
     final layout = _layoutRequest;
     bool current() =>
-        ownsReader() && settings.incognito == private &&
-        settings.readerOptions.mode == mode && layout == _layoutRequest &&
-        version == _translationVersion && rules == _rulesVersion &&
-        showOriginal == plain && part == displayed && fraction == before &&
-        (catalog == null || widget.book.count == book.count &&
-            _headingRequest == null && _chapterStep == null) &&
+        ownsReader() &&
+        settings.incognito == private &&
+        settings.readerOptions.mode == mode &&
+        layout == _layoutRequest &&
+        version == _translationVersion &&
+        rules == _rulesVersion &&
+        showOriginal == plain &&
+        part == displayed &&
+        fraction == before &&
+        (catalog == null ||
+            widget.book.count == book.count &&
+                _headingRequest == null &&
+                _chapterStep == null) &&
         !_auto.running;
     void unavailable() {
-      if (ownsReader()) notify(context, context.l10n.readingFlowPassageUnavailable);
+      if (ownsReader())
+        notify(context, context.l10n.readingFlowPassageUnavailable);
     }
 
     final (narration, offset) = selection;
     final target = narration.chapterIndex;
     final text = narration.text;
-    if (!current() || narration.bookId != book.id || narration.remember != remember ||
-        target == null || target < 0 || target >= _chapterCount ||
-        offset < 0 || offset >= text.length) {
+    if (!current() ||
+        narration.bookId != book.id ||
+        narration.remember != remember ||
+        target == null ||
+        target < 0 ||
+        target >= _chapterCount ||
+        offset < 0 ||
+        offset >= text.length) {
       unavailable();
       return;
     }
@@ -1641,20 +1837,28 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       unavailable();
       return;
     }
-    final range = TextRange(start: offset, end: text.length - cluster.stringAfterLength);
+    final range = TextRange(
+      start: offset,
+      end: text.length - cluster.stringAfterLength,
+    );
     final ChapterInfo row;
     final OpenedReading snapshot;
     try {
       final reviewed = catalog == null
           ? (target < _chapters.length ? _chapters[target] : null)
-          : catalog.heading(target) ?? await catalog.headingAt(target, current: current);
-      if (!current() || reviewed == null || catalog != null && !reviewed.available) {
+          : catalog.heading(target) ??
+                await catalog.headingAt(target, current: current);
+      if (!current() ||
+          reviewed == null ||
+          catalog != null && !reviewed.available) {
         unavailable();
         return;
       }
       final matches = await owner.shelfPage([book.id]);
-      if (!current() || matches.length != 1 ||
-          matches.single.id != book.id || matches.single.title != book.title ||
+      if (!current() ||
+          matches.length != 1 ||
+          matches.single.id != book.id ||
+          matches.single.title != book.title ||
           matches.single.author != book.author ||
           (catalog != null && matches.single.count != book.count) ||
           matches.single.sourceId != book.sourceId ||
@@ -1663,8 +1867,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         return;
       }
       final latest = await owner.headingAt(book.id, target);
-      if (!current() || latest == null || !latest.available ||
-          latest.title != reviewed.title || latest.addedAt != reviewed.addedAt ||
+      if (!current() ||
+          latest == null ||
+          !latest.available ||
+          latest.title != reviewed.title ||
+          latest.addedAt != reviewed.addedAt ||
           latest.uploadedAtMs != reviewed.uploadedAtMs) {
         unavailable();
         return;
@@ -1680,21 +1887,36 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final useRaw = !narration.translated && plain && raw.text == text;
     final expected = narration.translated
         ? snapshot.translation
-        : useRaw ? raw.text : section.prepared.text;
-    if (!current() || raw.title != row.title || raw.text.isEmpty ||
-        (target == start && raw != original) || expected != text ||
-        narration.title != Narration.forChapter(
-          book, target, raw, remember: remember,
-        ).title || (narration.translated && snapshot.translationUnavailable)) {
+        : useRaw
+        ? raw.text
+        : section.prepared.text;
+    if (!current() ||
+        raw.title != row.title ||
+        raw.text.isEmpty ||
+        (target == start && raw != original) ||
+        expected != text ||
+        narration.title !=
+            Narration.forChapter(book, target, raw, remember: remember).title ||
+        (narration.translated && snapshot.translationUnavailable)) {
       unavailable();
       return;
     }
-    _revealPassage(target, snapshot, range, narration.translated, useRaw, heading: row);
+    _revealPassage(
+      target,
+      snapshot,
+      range,
+      narration.translated,
+      useRaw,
+      heading: row,
+    );
   }
 
   // Stage a local snapshot without disturbing the current viewport or
   // falling through to the download path used by ordinary chapter navigation.
-  Future<OpenedReading> _localPassage(int target, bool Function() current) async {
+  Future<OpenedReading> _localPassage(
+    int target,
+    bool Function() current,
+  ) async {
     final id = widget.book.id;
     if (widget.library case final ReaderChapterOpener reader) {
       return reader.openReading(id, target);
@@ -1728,53 +1950,81 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final layout = _layoutRequest;
     final version = _translationVersion;
     final before = fraction;
-    bool current() => ownsReader() && version == _translationVersion &&
-        layout == _layoutRequest && fraction == before && !_auto.running &&
-        _headingRequest == null && _chapterStep == null && !marking;
+    bool current() =>
+        ownsReader() &&
+        version == _translationVersion &&
+        layout == _layoutRequest &&
+        fraction == before &&
+        !_auto.running &&
+        _headingRequest == null &&
+        _chapterStep == null &&
+        !marking;
     if (!current()) return;
     final ChapterInfo heading;
     final OpenedReading snapshot;
     try {
       final active = _singleHeading;
-      final reviewed = active == null ? null : await _passageHeading(
-        widget.library,
-        widget.book,
-        target,
-        current,
-        active: (index: index, heading: active),
-      );
+      final reviewed = active == null
+          ? null
+          : await _passageHeading(
+              widget.library,
+              widget.book,
+              target,
+              current,
+              active: (index: index, heading: active),
+            );
       if (!current()) return;
-      if (reviewed == null && _singleHeading != null &&
-          (!await _requireCatalog() || !current())) return;
-      final row = reviewed ?? await widget.library.headingAt(target.bookId, target.index);
+      if (reviewed == null &&
+          _singleHeading != null &&
+          (!await _requireCatalog() || !current())) {
+        return;
+      }
+      final row =
+          reviewed ??
+          await widget.library.headingAt(target.bookId, target.index);
       if (!current()) return;
-      if (row == null || !row.available ||
+      if (row == null ||
+          !row.available ||
           target.title != null && target.title != row.title ||
-          _singleHeading == null && !_samePassageHeading(row, _chapters[target.index])) {
+          _singleHeading == null &&
+              !_samePassageHeading(row, _chapters[target.index])) {
         throw ChapterFlagsIssue.stale;
       }
       heading = row;
       snapshot = await _localPassage(target.index, current);
     } catch (error) {
-      if (current()) {
-        notify(context, error == ChapterFlagsIssue.stale
-            ? context.l10n.noteChanged : context.l10n.noteLoadFailed);
+      if (mounted && current()) {
+        notify(
+          context,
+          error == ChapterFlagsIssue.stale
+              ? context.l10n.noteChanged
+              : context.l10n.noteLoadFailed,
+        );
       }
       return;
     }
-    if (!current()) return;
+    if (!mounted || !current()) return;
     final raw = snapshot.reading.original;
     final range = target.resolve(
-      raw.text, bookId: widget.book.id, index: target.index,
+      raw.text,
+      bookId: widget.book.id,
+      index: target.index,
     );
-    if (raw.title != heading.title || range == null ||
-        _singleHeading == null && !_samePassageHeading(heading, _chapters[target.index])) {
+    if (raw.title != heading.title ||
+        range == null ||
+        _singleHeading == null &&
+            !_samePassageHeading(heading, _chapters[target.index])) {
       notify(context, context.l10n.noteChanged);
       return;
     }
     _revealPassage(
-      target.index, snapshot, range, false, true,
-      notebook: target, heading: heading,
+      target.index,
+      snapshot,
+      range,
+      false,
+      true,
+      notebook: target,
+      heading: heading,
     );
   }
 
@@ -1839,12 +2089,20 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     if (!_paged && !_infinite) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted || revision != generation || !_awaitingReveal ||
-              !_canScroll || _infinite || _speechFocus != range ||
-              scroll.positions.length != 1) return;
+          if (!mounted ||
+              revision != generation ||
+              !_awaitingReveal ||
+              !_canScroll ||
+              _infinite ||
+              _speechFocus != range ||
+              scroll.positions.length != 1) {
+            return;
+          }
           final pos = scroll.position;
           if (!pos.hasContentDimensions) return;
-          _record(pos.maxScrollExtent > 0 ? pos.pixels / pos.maxScrollExtent : 0);
+          _record(
+            pos.maxScrollExtent > 0 ? pos.pixels / pos.maxScrollExtent : 0,
+          );
         });
         WidgetsBinding.instance.ensureVisualUpdate();
       });
@@ -1865,8 +2123,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     progress: widget.book.progress,
   );
   List<bool>? _editedMarks;
-  bool _marked(int target) => _editedMarks?[target] ??
-      (_singleHeading ?? _chapters[target]).bookmarked;
+  bool _marked(int target) =>
+      _editedMarks?[target] ?? (_singleHeading ?? _chapters[target]).bookmarked;
   List<bool> get marks =>
       _editedMarks ??= [for (final row in _chapters) row.bookmarked];
 
@@ -1876,7 +2134,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _privateReading = widget.settings.incognito;
     // The initial open starts before didChangeDependencies subscribes.
-    _security = context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier;
+    _security = context
+        .getInheritedWidgetOfExactType<SecurityScope>()
+        ?.notifier;
     _editionPreferences = _configuredEdition;
     _bilingualLayout = _effectiveLayout;
     readingRulesChanged.addListener(_rulesChanged);
@@ -1960,7 +2220,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       try {
         if (!await onValidatedWifi() || !active()) return;
         final latest = await widget.library.headingAt(widget.book.id, next);
-        if (!active() || latest == null || latest.available ||
+        if (!active() ||
+            latest == null ||
+            latest.available ||
             latest.title != expectedTitle) {
           return;
         }
@@ -1996,11 +2258,17 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (target != index + 1 || _preparedNext == null) _clearOfflinePreload();
       final request = Object();
       _headingRequest = request;
-      nextHeading = await _nextHeading(target, expectedHeading, request, localOnly: localOnly);
+      nextHeading = await _nextHeading(
+        target,
+        expectedHeading,
+        request,
+        localOnly: localOnly,
+      );
       if (!_acceptsInput || !identical(request, _headingRequest)) return;
       _headingRequest = null;
       if (nextHeading == null ||
-          (_singleHeading == null && nextHeading.title != _chapters[target].title)) {
+          (_singleHeading == null &&
+              nextHeading.title != _chapters[target].title)) {
         // The failed jump left the original chapter on screen after
         // cancelling its delayed local read. Reuse the normal opt-in gate.
         if (widget.book.isLocal && widget.book.sourceId == null) {
@@ -2018,8 +2286,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       unawaited(_save());
     }
     final nextChapter = target == index + 1;
-    final continuingTranslation = (following || nextChapter) && focus == null &&
-        !showOriginal && translated != null && _translationPreview == null;
+    final continuingTranslation =
+        (following || nextChapter) &&
+        focus == null &&
+        !showOriginal &&
+        translated != null &&
+        _translationPreview == null;
     final canReuse =
         nextChapter &&
         focus == null &&
@@ -2047,7 +2319,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _previewPage = null;
       _previewPosition = null;
       fraction = target == _resume.chapter ? _resume.progress : 0;
-      if (_singleHeading != null && target != index) _singleHeading = nextHeading;
+      if (_singleHeading != null && target != index)
+        _singleHeading = nextHeading;
       index = target;
       _spoken = null;
       chapter = null;
@@ -2069,8 +2342,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       // before its result arrives. Dispatch just the latest replacement.
       if (replacing) {
         await WidgetsBinding.instance.endOfFrame;
-        if (!mounted || revision != generation) return;
       }
+      if (!mounted || revision != generation) return;
       if (!localOnly && !_currentHeading.available) {
         final downloads = DownloadScope.of(context);
         final owner = _security;
@@ -2162,15 +2435,21 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         cached = null;
         translationUnavailable = true;
       }
-      if (_singleHeading != null && section.original.title != _currentHeading.title) {
+      if (_singleHeading != null &&
+          section.original.title != _currentHeading.title) {
         if (focus != null) notify(context, context.l10n.noteChanged);
         throw const SourceFailure(SourceIssue.changed);
       }
       if (_lastRequested == null) _opened ??= opened;
       if (focus != null && !focus.isBookmark) {
         final raw = section.original;
-        final range = focus.resolve(raw.text, bookId: widget.book.id, index: target);
-        if (range == null || raw.title != _currentHeading.title ||
+        final range = focus.resolve(
+          raw.text,
+          bookId: widget.book.id,
+          index: target,
+        );
+        if (range == null ||
+            raw.title != _currentHeading.title ||
             (focus.title != null && focus.title != raw.title)) {
           notify(context, context.l10n.noteChanged);
           throw const SourceFailure(SourceIssue.changed);
@@ -2190,8 +2469,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         );
         return;
       }
-      final expectedTranslation = continuingTranslation &&
-          widget.settings.autoTranslateNext && section.original.text.isNotEmpty;
+      final expectedTranslation =
+          continuingTranslation &&
+          widget.settings.autoTranslateNext &&
+          section.original.text.isNotEmpty;
       final missing = expectedTranslation && (cached == null || cached.isEmpty);
       if (_security?.sealed != true && _readerRoute?.isCurrent == true) {
         if (translationUnavailable) {
@@ -2217,7 +2498,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       });
       _syncActivity();
       final next = target + 1;
-      if (_singleHeading == null && !_infinite &&
+      if (_singleHeading == null &&
+          !_infinite &&
           !widget.settings.readerOptions.filteredSteps &&
           widget.settings.preloadNextChapter &&
           next < _chapterCount &&
@@ -2298,8 +2580,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   Future<void> _save() {
-    if (chapter == null || _awaitingReveal ||
-        widget.settings.incognito || _security?.sealed == true ||
+    if (chapter == null ||
+        _awaitingReveal ||
+        widget.settings.incognito ||
+        _security?.sealed == true ||
         _lastRequested == (index, fraction)) {
       return _writing;
     }
@@ -2308,7 +2592,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   void _reportPositionIssue() {
-    if (!mounted || closing || widget.settings.incognito || _security?.sealed == true) return;
+    if (!mounted ||
+        closing ||
+        widget.settings.incognito ||
+        _security?.sealed == true)
+      return;
     final labels = context.l10n;
     notify(
       context,
@@ -2334,6 +2622,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (identical(_writing, pending)) _lastRequested = null;
       return false;
     }
+
     pending = _writing
         .then((_) async {
           if (!canWrite() || _needsReview) return;
@@ -2369,7 +2658,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           } else {
             await repo.position(id, current, value);
           }
-          if (value >= 1 && trackingSupported && session() && !preferences.incognito) {
+          if (value >= 1 &&
+              trackingSupported &&
+              session() &&
+              !preferences.incognito) {
             unawaited(
               recordTrackingProgress(
                 bookId: id,
@@ -2388,7 +2680,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   void _record(double next) {
-    if (chapter == null || closing || _imagePreview || _security?.sealed == true) return;
+    if (chapter == null ||
+        closing ||
+        _imagePreview ||
+        _security?.sealed == true)
+      return;
     // A cleaned or translated hit is a transient location. Its reveal can
     // generate scroll and page callbacks, including during IME reflow.
     if (_find?.temporary == true) {
@@ -2477,7 +2773,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _stream.currentState?.seek(value);
     } else if (scroll.positions.length == 1) {
       final position = scroll.position;
-      if (!position.hasContentDimensions || !position.maxScrollExtent.isFinite) {
+      if (!position.hasContentDimensions ||
+          !position.maxScrollExtent.isFinite) {
         return;
       }
       final target = value.clamp(0.0, 1.0) * position.maxScrollExtent;
@@ -2560,15 +2857,20 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final private = widget.settings.incognito;
     final ticket = Object();
     _chapterStep = ticket;
-    bool current() => _acceptsInput && _find == null &&
-        identical(ticket, _chapterStep) && index == anchor &&
-        revision == generation && identical(library, widget.library) &&
+    bool current() =>
+        _acceptsInput &&
+        _find == null &&
+        identical(ticket, _chapterStep) &&
+        index == anchor &&
+        revision == generation &&
+        identical(library, widget.library) &&
         identical(options, widget.settings.readerOptions) &&
-        identical(security, _security) && security?.coverSession == session &&
+        identical(security, _security) &&
+        security?.coverSession == session &&
         private == widget.settings.incognito;
     try {
       final local = automatic || options.offlineChapterSteps;
-      final row = await library.adjacentChapter(
+      final row = await (library as ChapterStepReader).adjacentChapter(
         widget.book.id,
         anchor,
         forward: forward,
@@ -2576,13 +2878,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         offlineOnly: local,
         skipRepeat: options.skipRepeatedTitles,
       );
-      if (!current()) return;
+      if (!mounted || !current()) return;
       if (row == null) {
         if (automatic) unawaited(_save());
         notify(context, context.l10n.stepNoMatch);
         return;
       }
-      if (row.index < 0 || row.index >= _chapterCount ||
+      if (row.index < 0 ||
+          row.index >= _chapterCount ||
           (_singleHeading == null && row.title != _chapters[row.index].title)) {
         throw ChapterStepIssue.stale;
       }
@@ -2594,7 +2897,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         expectedHeading: row.title,
       );
     } catch (error) {
-      if (!current()) return;
+      if (!mounted || !current()) return;
       final s = context.l10n;
       notify(context, switch (error) {
         ChapterStepIssue.upgrade => s.stepUpgrade,
@@ -2678,18 +2981,35 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   void _jumpToTextPage() {
-    if (!_displayActive || !_paged || _viewingImages || _find != null ||
-        _awaitingReveal || (_pages.value?.count ?? 0) < 2) return;
+    if (!_displayActive ||
+        !_paged ||
+        _viewingImages ||
+        _find != null ||
+        _awaitingReveal ||
+        (_pages.value?.count ?? 0) < 2) {
+      return;
+    }
     unawaited(_pager.currentState?.jumpToPage(current: _editionGuard()));
   }
 
   Future<void> _mark(int target, bool shown, bool Function() owns) async {
-    if (marking || !owns() || !_displayActive || target != index ||
-        _marked(target) != shown) return;
+    if (marking ||
+        !owns() ||
+        !_displayActive ||
+        target != index ||
+        _marked(target) != shown) {
+      return;
+    }
     if (_singleHeading != null &&
         (widget.library is! ChapterWindowReader || _catalogRead != null)) {
-      if (!await _requireCatalog() || !mounted || !owns() || !_displayActive ||
-          target != index || marking) return;
+      if (!await _requireCatalog() ||
+          !mounted ||
+          !owns() ||
+          !_displayActive ||
+          target != index ||
+          marking) {
+        return;
+      }
       if (_marked(target) != shown) {
         notify(context, context.l10n.readingFlowBookmarksRefreshed);
         return;
@@ -2704,20 +3024,33 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       notify(context, context.l10n.readingFlowBookmarkCatalogChanged);
       return;
     }
-    bool current() => owns() && _displayActive &&
-        identical(route, _readerRoute) && identical(book, widget.book) &&
-        identical(rows, _chapters) && target == index && raw == original;
+    bool current() =>
+        owns() &&
+        _displayActive &&
+        identical(route, _readerRoute) &&
+        identical(book, widget.book) &&
+        identical(rows, _chapters) &&
+        target == index &&
+        raw == original;
     setState(() => marking = true);
     try {
-      if (_singleHeading != null && _rowBookmarkSupport != false &&
+      if (_singleHeading != null &&
+          _rowBookmarkSupport != false &&
           library is ReaderBookmarkStore &&
-          await _markDirect(library as ReaderBookmarkStore, target, shown, current)) {
+          await _markDirect(
+            library as ReaderBookmarkStore,
+            target,
+            shown,
+            current,
+          )) {
         return;
       }
       if (!current()) return;
       if (library case final ReviewedChapters reviewed
           when _reviewSupport != false || _singleHeading != null) {
-        if (_singleHeading != null || _bookmarkRevision == null || _refreshBookmarks) {
+        if (_singleHeading != null ||
+            _bookmarkRevision == null ||
+            _refreshBookmarks) {
           if (!await _reviewBookmarks(reviewed, target, shown, current)) return;
         }
         if (!current() || _marked(target) != shown) return;
@@ -2732,7 +3065,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               revision: revision,
             );
             if (!current()) return;
-            if (result.revision.isEmpty || result.changed.length != 1 ||
+            if (result.revision.isEmpty ||
+                result.changed.length != 1 ||
                 result.changed.single != target) {
               _refreshBookmarks = true;
             } else {
@@ -2744,7 +3078,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             if (!current()) return;
             _refreshBookmarks = true;
           }
-          if (_refreshBookmarks) await _reviewBookmarks(reviewed, target, shown, current);
+          if (_refreshBookmarks)
+            await _reviewBookmarks(reviewed, target, shown, current);
           return;
         }
       }
@@ -2755,9 +3090,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       await library.bookmark(book.id, target, !shown);
       if (current()) _setBookmark(target, !shown);
     } on ChapterFlagsIssue {
-      if (current()) notify(context, context.l10n.bookFlowFlagsUnavailable);
+      if (mounted && current()) {
+        notify(context, context.l10n.bookFlowFlagsUnavailable);
+      }
     } catch (_) {
-      if (current()) notify(context, context.l10n.readerBookmarkFailed);
+      if (mounted && current()) {
+        notify(context, context.l10n.readerBookmarkFailed);
+      }
     } finally {
       if (mounted) {
         setState(() => marking = false);
@@ -2776,12 +3115,19 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   ) async {
     final id = widget.book.id;
     if (_singleHeading != null && reviewed is ChapterWindowReader) {
-      return _reviewCurrentBookmark(reviewed as ChapterWindowReader, target, shown, current);
+      return _reviewCurrentBookmark(
+        reviewed as ChapterWindowReader,
+        target,
+        shown,
+        current,
+      );
     }
     final snapshot = await reviewed.chapterCatalog(id, current: current);
     // Remember host support even if the user left this chapter mid-read.
     // The returned rows and revision still require the original tap owner.
-    if (snapshot != null && mounted && id == widget.book.id &&
+    if (snapshot != null &&
+        mounted &&
+        id == widget.book.id &&
         identical(reviewed, widget.library)) {
       _reviewSupport = true;
     }
@@ -2807,6 +3153,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         }
       }
     }
+    if (!mounted || !current()) return false;
     if (next.length != rows.length) {
       _catalogChanged = true;
       notify(context, context.l10n.readingFlowBookmarkCatalogChanged);
@@ -2816,7 +3163,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     _bookmarkRevision = snapshot.bookmarkRevision;
     _refreshBookmarks = false;
     _editedMarks = next;
-    if (changed) notify(context, context.l10n.readingFlowBookmarksRefreshed);
+    if (changed) {
+      notify(context, context.l10n.readingFlowBookmarksRefreshed);
+    }
     return !changed;
   }
 
@@ -2878,58 +3227,65 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             ? const {}
             : {
                 if (_canFind) ...{
-                  const SingleActivator(LogicalKeyboardKey.keyF, control: true): _startFind,
-                  const SingleActivator(LogicalKeyboardKey.keyF, meta: true): _startFind,
+                  const SingleActivator(LogicalKeyboardKey.keyF, control: true):
+                      _startFind,
+                  const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
+                      _startFind,
                 },
                 if (_find != null)
                   const SingleActivator(LogicalKeyboardKey.escape): _closeFind
                 else ...{
                   if (_paged && !_viewingImages)
-                    const SingleActivator(LogicalKeyboardKey.keyG, includeRepeats: false):
-                        _jumpToTextPage,
-                for (final key in [
-                  LogicalKeyboardKey.pageDown,
-                  LogicalKeyboardKey.arrowDown,
-                  LogicalKeyboardKey.space,
-                ])
-                  SingleActivator(key): () => _move(ReadingAction.forward),
-                for (final key in [
-                  LogicalKeyboardKey.pageUp,
-                  LogicalKeyboardKey.arrowUp,
-                ])
-                  SingleActivator(key): () => _move(ReadingAction.backward),
-                if (!_paged && !_viewingImages)
-                  for (final shortcut in const [
-                    SingleActivator(LogicalKeyboardKey.pause, includeRepeats: false),
-                    SingleActivator(
-                      LogicalKeyboardKey.space,
-                      control: true,
+                    const SingleActivator(
+                      LogicalKeyboardKey.keyG,
                       includeRepeats: false,
-                    ),
+                    ): _jumpToTextPage,
+                  for (final key in [
+                    LogicalKeyboardKey.pageDown,
+                    LogicalKeyboardKey.arrowDown,
+                    LogicalKeyboardKey.space,
                   ])
-                    shortcut: _toggleAutoScroll,
-                const SingleActivator(LogicalKeyboardKey.home): () {
-                  if (_displayActive) _seek(0);
-                },
-                const SingleActivator(LogicalKeyboardKey.end): () {
-                  if (_displayActive) _seek(1);
-                },
-                const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
-                    _horizontal(false),
-                const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
-                    _horizontal(true),
-                const SingleActivator(
-                  LogicalKeyboardKey.arrowLeft,
-                  control: true,
-                ): () {
-                  if (_acceptsInput) unawaited(_stepChapter(false));
-                },
-                const SingleActivator(
-                  LogicalKeyboardKey.arrowRight,
-                  control: true,
-                ): () {
-                  if (_acceptsInput) unawaited(_stepChapter(true));
-                },
+                    SingleActivator(key): () => _move(ReadingAction.forward),
+                  for (final key in [
+                    LogicalKeyboardKey.pageUp,
+                    LogicalKeyboardKey.arrowUp,
+                  ])
+                    SingleActivator(key): () => _move(ReadingAction.backward),
+                  if (!_paged && !_viewingImages)
+                    for (final shortcut in const [
+                      SingleActivator(
+                        LogicalKeyboardKey.pause,
+                        includeRepeats: false,
+                      ),
+                      SingleActivator(
+                        LogicalKeyboardKey.space,
+                        control: true,
+                        includeRepeats: false,
+                      ),
+                    ])
+                      shortcut: _toggleAutoScroll,
+                  const SingleActivator(LogicalKeyboardKey.home): () {
+                    if (_displayActive) _seek(0);
+                  },
+                  const SingleActivator(LogicalKeyboardKey.end): () {
+                    if (_displayActive) _seek(1);
+                  },
+                  const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
+                      _horizontal(false),
+                  const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
+                      _horizontal(true),
+                  const SingleActivator(
+                    LogicalKeyboardKey.arrowLeft,
+                    control: true,
+                  ): () {
+                    if (_acceptsInput) unawaited(_stepChapter(false));
+                  },
+                  const SingleActivator(
+                    LogicalKeyboardKey.arrowRight,
+                    control: true,
+                  ): () {
+                    if (_acceptsInput) unawaited(_stepChapter(true));
+                  },
                 },
               },
         child: Focus(
@@ -2938,97 +3294,106 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           child: Scaffold(
             key: _scaffold,
             // A page-number dialog must not repaginate the book underneath it.
-            resizeToAvoidBottomInset: !_paged || _viewingImages || _find != null || _drawerOpen,
+            resizeToAvoidBottomInset:
+                !_paged || _viewingImages || _find != null || _drawerOpen,
             backgroundColor: _viewingImages
                 ? Theme.of(context).colorScheme.surfaceContainerLowest
                 : null,
-            drawerEnableOpenDragGesture: _find == null && !_paged && !_viewingImages,
+            drawerEnableOpenDragGesture:
+                _find == null && !_paged && !_viewingImages,
             onDrawerChanged: _drawerChanged,
             drawer: _chapterDrawer(),
             // Keep transient notices above chapter controls without changing
             // the reading viewport when the controls appear or disappear.
             extendBody: true,
             bottomNavigationBar: chrome && !_viewingImages && _find == null
-                ? _toolbarKeys(ReaderNavigationBar(
-                    index: index,
-                    count: _chapterCount,
-                    chapterTitle: title,
-                    titleAt: (i) => i == index
-                        ? title
-                        : _singleHeading == null
-                            ? _chapters[i].title
-                            : context.l10n.chapterPosition(i + 1, _chapterCount),
-                    jumpToChapter: part == null ? null : (i) => _open(i),
-                    progress: _position,
-                    autoScroll: _paged ? null : _auto,
-                    seek: part == null ? null : _seek,
-                    previous: index == 0 ? null : () => _stepChapter(false),
-                    next: last ? null : () => _stepChapter(true),
-                    chapters: () => _scaffold.currentState?.openDrawer(),
-                    onListen:
-                        speechSupported && part != null && part.text.isNotEmpty
-                        ? () => _listen(part)
-                        : null,
-                    onSettings: _showPreferences,
-                  ))
+                ? _toolbarKeys(
+                    ReaderNavigationBar(
+                      index: index,
+                      count: _chapterCount,
+                      chapterTitle: title,
+                      titleAt: (i) => i == index
+                          ? title
+                          : _singleHeading == null
+                          ? _chapters[i].title
+                          : context.l10n.chapterPosition(i + 1, _chapterCount),
+                      jumpToChapter: part == null ? null : (i) => _open(i),
+                      progress: _position,
+                      autoScroll: _paged ? null : _auto,
+                      seek: part == null ? null : _seek,
+                      previous: index == 0 ? null : () => _stepChapter(false),
+                      next: last ? null : () => _stepChapter(true),
+                      chapters: () => _scaffold.currentState?.openDrawer(),
+                      onListen:
+                          speechSupported &&
+                              part != null &&
+                              part.text.isNotEmpty
+                          ? () => _listen(part)
+                          : null,
+                      onSettings: _showPreferences,
+                    ),
+                  )
                 : null,
             body: MediaQuery(
               data: MediaQuery.of(context),
-              child: _findLayout(Stack(
-                children: [
-                  Positioned.fill(
-                    child: SafeArea(
-                      top: _find == null,
-                      child: part == null
-                          ? error == null
-                                ? const Center(child: LoadingSpinner())
-                                : EmptyPanel(
-                                    title: context.l10n.safeSourceReadTitle,
-                                    message: error!.label(context.l10n),
-                                    action: FilledButton(
-                                      onPressed: () =>
-                                          _open(index, focus: _focus),
-                                      child: Text(context.l10n.retry),
-                                    ),
-                                  )
-                          : _viewingImages
-                          ? _imageContent(last)
-                          : ReaderBackdropSurface(
-                              settings: settings,
-                              child: _content(part, last),
-                            ),
+              child: _findLayout(
+                Stack(
+                  children: [
+                    Positioned.fill(
+                      child: SafeArea(
+                        top: _find == null,
+                        child: part == null
+                            ? error == null
+                                  ? const Center(child: LoadingSpinner())
+                                  : EmptyPanel(
+                                      title: context.l10n.safeSourceReadTitle,
+                                      message: error!.label(context.l10n),
+                                      action: FilledButton(
+                                        onPressed: () =>
+                                            _open(index, focus: _focus),
+                                        child: Text(context.l10n.retry),
+                                      ),
+                                    )
+                            : _viewingImages
+                            ? _imageContent(last)
+                            : ReaderBackdropSurface(
+                                settings: settings,
+                                child: _content(part, last),
+                              ),
+                      ),
                     ),
-                  ),
-                  if (_find == null) Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    child: chrome
-                        ? _toolbarKeys(_topBar(part))
-                        // Keep the heading reachable beyond the first viewport.
-                        // A sibling leaves the text and scroll semantics intact.
-                        : SafeArea(
-                            bottom: false,
-                            child: Semantics(
-                              container: true,
-                              header: true,
-                              button: true,
-                              label: strings.readerShowControls(
-                                title.isEmpty
-                                    ? strings.bookOrdinal(
-                                        strings.formatNumber(index + 1),
-                                      )
-                                    : title,
+                    if (_find == null)
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        child: chrome
+                            ? _toolbarKeys(_topBar(part))
+                            // Keep the heading reachable beyond the first viewport.
+                            // A sibling leaves the text and scroll semantics intact.
+                            : SafeArea(
+                                bottom: false,
+                                child: Semantics(
+                                  container: true,
+                                  header: true,
+                                  button: true,
+                                  label: strings.readerShowControls(
+                                    title.isEmpty
+                                        ? strings.bookOrdinal(
+                                            strings.formatNumber(index + 1),
+                                          )
+                                        : title,
+                                  ),
+                                  onTap: _showControls,
+                                  child: const SizedBox(
+                                    height: kMinInteractiveDimension,
+                                  ),
+                                ),
                               ),
-                              onTap: _showControls,
-                              child: const SizedBox(
-                                height: kMinInteractiveDimension,
-                              ),
-                            ),
-                          ),
-                  ),
-                ],
-              )),
+                      ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
@@ -3043,9 +3408,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (_find case final search?)
         ConstrainedBox(
           constraints: BoxConstraints(
-            maxHeight: (MediaQuery.sizeOf(context).height -
-                    MediaQuery.viewInsetsOf(context).bottom)
-                .clamp(0.0, double.infinity).toDouble() * .65,
+            maxHeight:
+                (MediaQuery.sizeOf(context).height -
+                        MediaQuery.viewInsetsOf(context).bottom)
+                    .clamp(0.0, double.infinity)
+                    .toDouble() *
+                .65,
           ),
           child: SingleChildScrollView(
             primary: false,
@@ -3054,7 +3422,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               field: _findField,
               hint: search.prepared
                   ? context.l10n.readerFindCleaned
-                  : search.temporary ? context.l10n.readingFlowFindSaved : null,
+                  : search.temporary
+                  ? context.l10n.readingFlowFindSaved
+                  : null,
               onClose: _closeFind,
             ),
           ),
@@ -3100,7 +3470,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             ? settings.showTranslatedContent
             : _showSaved && !showOriginal,
         displayTranslation: (enabled) {
-          if (!mounted || closing || revision != generation || _edition == null) {
+          if (!mounted ||
+              closing ||
+              revision != generation ||
+              _edition == null) {
             return;
           }
           setState(() {
@@ -3116,16 +3489,26 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   Widget _topBar(Chapter? part) {
-    final canChoose = part != null && !_viewingImages && _edition != null &&
-        !_awaitingReveal && _find == null;
+    final canChoose =
+        part != null &&
+        !_viewingImages &&
+        _edition != null &&
+        !_awaitingReveal &&
+        _find == null;
     final current = _editionGuard();
     final target = index;
     final shown = _marked(target);
     final book = widget.book;
     final rows = widget.chapters;
     return ReaderTopBar(
-      key: ValueKey((generation, index, _translationVersion,
-          _security?.coverSession, widget.settings.incognito, _paged)),
+      key: ValueKey((
+        generation,
+        index,
+        _translationVersion,
+        _security?.coverSession,
+        widget.settings.incognito,
+        _paged,
+      )),
       title: widget.book.title,
       edition: canChoose ? _visibleEdition : null,
       onEditionOpened: _pauseReading,
@@ -3158,8 +3541,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       bookmarkBusy: marking,
       onBookmark: marking || part == null
           ? null
-          : () => _mark(target, shown, () => current() &&
-              identical(widget.book, book) && identical(widget.chapters, rows)),
+          : () => _mark(
+              target,
+              shown,
+              () =>
+                  current() &&
+                  identical(widget.book, book) &&
+                  identical(widget.chapters, rows),
+            ),
       onActions: part == null ? null : () => _showActions(part),
     );
   }
@@ -3172,7 +3561,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       context,
       Builder(builder: (context) => _readerActions(context, part)),
     );
-    if (!current() || selected == null ||
+    if (!mounted ||
+        !current() ||
+        selected == null ||
         ModalRoute.isCurrentOf(context) != true) {
       return;
     }
@@ -3195,8 +3586,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           Icons.swap_horiz_rounded,
           showOriginal ? s.translationApplyReplacements : s.showOriginal,
         ),
-      if (canTranslate && _edition == null && (_translationUnavailable || _infinite))
-        ('load_translation', Icons.refresh_rounded, s.readingFlowLoadTranslation),
+      if (canTranslate &&
+          _edition == null &&
+          (_translationUnavailable || _infinite))
+        (
+          'load_translation',
+          Icons.refresh_rounded,
+          s.readingFlowLoadTranslation,
+        ),
       if (index + 1 < _chapterCount)
         ('translate_next', Icons.skip_next_rounded, s.readerTranslateNext),
       if (!widget.settings.incognito && canTranslate)
@@ -3204,40 +3601,57 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (_translationPreview != null)
         ('close_preview', Icons.close_rounded, s.chapterLanguageClosePreview)
       else if (_savedText != null)
-        ('clear_translation', Icons.delete_outline_rounded, s.savedTranslationClear),
+        (
+          'clear_translation',
+          Icons.delete_outline_rounded,
+          s.savedTranslationClear,
+        ),
     ];
     return ReaderActionSheet(
       groups: [
-        (s.chapter, [
-          if (_imagePreview)
-            ('pictures', Icons.subject_rounded, s.imageReaderText)
-          else if (_hasImages && !_viewingImages)
-            ('pictures', Icons.photo_library_outlined, s.imageReaderOpen),
-          if (!_viewingImages)
-            ('search', Icons.search_rounded, s.readingFlowSearchResults),
-          ('notes', Icons.edit_note_rounded, s.bookNotes),
-          ('reload', Icons.refresh_rounded, s.readerReloadChapter),
-        ]),
+        (
+          s.chapter,
+          [
+            if (_imagePreview)
+              ('pictures', Icons.subject_rounded, s.imageReaderText)
+            else if (_hasImages && !_viewingImages)
+              ('pictures', Icons.photo_library_outlined, s.imageReaderOpen),
+            if (!_viewingImages)
+              ('search', Icons.search_rounded, s.readingFlowSearchResults),
+            ('notes', Icons.edit_note_rounded, s.bookNotes),
+            ('reload', Icons.refresh_rounded, s.readerReloadChapter),
+          ],
+        ),
         if (!_imagePreview && translations.isNotEmpty)
           (s.translation, translations),
         if (hasText)
-          (_visibleEdition == ReaderEdition.sideBySide ||
-              _visibleEdition == ReaderEdition.interleaved
-              ? s.readingFlowShareTranslation : s.share, [
-            ('quote', Icons.format_quote_rounded, s.readerSaveQuote),
-            ('copy_quote', Icons.copy_rounded, s.quoteCopy),
-            ('share', Icons.ios_share_rounded, s.readerShareChapter),
-            ('art', Icons.brush_outlined, s.readerArtPrompt),
-          ]),
-        (s.community, [
-          ('comments', Icons.chat_bubble_outline_rounded, s.readerComments),
-          ('review', Icons.rate_review_outlined, s.reviewChapter),
-        ]),
+          (
+            _visibleEdition == ReaderEdition.sideBySide ||
+                    _visibleEdition == ReaderEdition.interleaved
+                ? s.readingFlowShareTranslation
+                : s.share,
+            [
+              ('quote', Icons.format_quote_rounded, s.readerSaveQuote),
+              ('copy_quote', Icons.copy_rounded, s.quoteCopy),
+              ('share', Icons.ios_share_rounded, s.readerShareChapter),
+              ('art', Icons.brush_outlined, s.readerArtPrompt),
+            ],
+          ),
+        (
+          s.community,
+          [
+            ('comments', Icons.chat_bubble_outline_rounded, s.readerComments),
+            ('review', Icons.rate_review_outlined, s.reviewChapter),
+          ],
+        ),
         if (widget.book.sourceId != null)
-          (s.source, [
-            ('book_website', Icons.public_rounded, s.bookWebsite),
-            ('source_report', Icons.flag_outlined, s.sourceReportTitle),
-          ]),
+          (
+            s.source,
+            [
+              ('book_website', Icons.public_rounded, s.bookWebsite),
+              ('source_report', Icons.flag_outlined, s.sourceReportTitle),
+            ],
+          ),
       ],
     );
   }
@@ -3303,15 +3717,22 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   (Record, Record) get _layoutOwner => (
     (ObjectKey(widget.library), widget.book.id, widget.settings.incognito),
-    (ObjectKey(_security), _security?.coverSession,
-        _security?.session.adultLocked, _security?.sealed),
+    (
+      ObjectKey(_security),
+      _security?.coverSession,
+      _security?.session.adultLocked,
+      _security?.sealed,
+    ),
   );
 
-  bool get _layoutAccess => widget.library is BookImageLayouts &&
-      widget.library is ChapterImageReader && !widget.settings.incognito &&
+  bool get _layoutAccess =>
+      widget.library is BookImageLayouts &&
+      widget.library is ChapterImageReader &&
+      !widget.settings.incognito &&
       _security?.sealed == false;
 
-  String get _imageMode => _layouts.choice?.mode ?? widget.settings.imageReadingMode;
+  String get _imageMode =>
+      _layouts.choice?.mode ?? widget.settings.imageReadingMode;
 
   void _syncBookLayout(bool active) {
     final owner = _layoutOwner;
@@ -3329,7 +3750,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     unawaited(_loadBookLayout(_layouts, widget.library as BookImageLayouts));
   }
 
-  Future<void> _loadBookLayout(_BookLayoutSession session, BookImageLayouts library) async {
+  Future<void> _loadBookLayout(
+    _BookLayoutSession session,
+    BookImageLayouts library,
+  ) async {
     final id = widget.book.id;
     final mode = widget.settings.imageReadingMode;
     ImageBookLayoutState? review;
@@ -3340,8 +3764,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       // to global preferences just because the local review failed.
       session.localOnly = true;
     }
-    if (!mounted || closing || !identical(session, _layouts) ||
-        session.owner != _layoutOwner || !_layoutAccess) return;
+    if (!mounted ||
+        closing ||
+        !identical(session, _layouts) ||
+        session.owner != _layoutOwner ||
+        !_layoutAccess) {
+      return;
+    }
     final snapshot = review;
     void accept() {
       session.ready = true;
@@ -3353,6 +3782,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         session.choice = snapshot.layout;
       }
     }
+
     // Inline illustrations share this book-wide snapshot, but completing
     // the read must not rebuild prose or move its reading position.
     if (_viewingImages) {
@@ -3368,43 +3798,64 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     bool Function() currentView,
   ) async {
     final review = session.review;
-    if (session.saving || review == null || !_layoutAccess ||
-        (choice == null && review.layout == null)) return;
+    if (session.saving ||
+        review == null ||
+        !_layoutAccess ||
+        (choice == null && review.layout == null)) {
+      return;
+    }
     final library = widget.library as BookImageLayouts;
     final id = widget.book.id;
     final edits = session.edits;
     final viewer = _imageViewer.currentState;
     final mode = _imageMode;
-    bool current() => currentView() && identical(session, _layouts) &&
-        viewer != null && identical(viewer, _imageViewer.currentState) && mode == _imageMode &&
-        session.owner == _layoutOwner && _layoutAccess && edits == session.edits &&
-        session.review == review && !_drawerOpen && _readerRoute?.isCurrent == true &&
+    bool current() =>
+        currentView() &&
+        identical(session, _layouts) &&
+        viewer != null &&
+        identical(viewer, _imageViewer.currentState) &&
+        mode == _imageMode &&
+        session.owner == _layoutOwner &&
+        _layoutAccess &&
+        edits == session.edits &&
+        session.review == review &&
+        !_drawerOpen &&
+        _readerRoute?.isCurrent == true &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     if (!current()) return;
     setState(() => session.saving = true);
     try {
       final saved = await library.saveImageBookLayout(
-        id, review.revision, choice, current: current,
+        id,
+        review.revision,
+        choice,
+        current: current,
       );
-      if (!current()) return;
+      if (!mounted || !current()) return;
       if (saved.revision.isEmpty || saved.layout != choice) {
         throw ImageLayoutIssue.stale;
       }
       session.review = saved;
       session.choice = saved.layout;
       final labels = context.l10n;
-      notify(context, choice == null
-          ? labels.readingFlowLayoutReset
-          : labels.readingFlowLayoutSaved);
+      notify(
+        context,
+        choice == null
+            ? labels.readingFlowLayoutReset
+            : labels.readingFlowLayoutSaved,
+      );
     } catch (issue) {
-      if (!current()) return;
+      if (!mounted || !current()) return;
       final stale = issue == ImageLayoutIssue.stale;
       // Never replay a rejected choice against another device's revision.
       if (stale || issue == ImageLayoutIssue.unavailable) session.review = null;
       final labels = context.l10n;
-      notify(context, stale
-          ? labels.readingFlowLayoutChanged
-          : labels.readingFlowLayoutFailed);
+      notify(
+        context,
+        stale
+            ? labels.readingFlowLayoutChanged
+            : labels.readingFlowLayoutFailed,
+      );
     } finally {
       if (mounted && identical(session, _layouts)) {
         setState(() => session.saving = false);
@@ -3420,27 +3871,41 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       return const Center(child: LoadingSpinner());
     }
     final mode = _imageMode;
-    final controlled = settings.incognito || layouts.choice != null ||
-        layouts.localOnly || (_layoutAccess && !layouts.ready);
+    final controlled =
+        settings.incognito ||
+        layouts.choice != null ||
+        layouts.localOnly ||
+        (_layoutAccess && !layouts.ready);
     final pictures = _pictures(_images!, index, prepared: false);
     final count = pictures.images.items.length;
-    final preview = _previewPosition ?? (count < 2
-        ? 0.0
-        : (_previewPage ?? 0) / (mode == 'webtoon' ? count : count - 1));
+    final preview =
+        _previewPosition ??
+        (count < 2
+            ? 0.0
+            : (_previewPage ?? 0) / (mode == 'webtoon' ? count : count - 1));
     final local = pictures.reader;
-    final canTrim = !_imagePreview && original?.text.isEmpty == true &&
-        widget.book.isLocal && widget.book.sourceId?.isNotEmpty != true &&
+    final canTrim =
+        !_imagePreview &&
+        original?.text.isEmpty == true &&
+        widget.book.isLocal &&
+        widget.book.sourceId?.isNotEmpty != true &&
         local is ChapterImagePreviewReader;
     final options = layouts.display.options(settings);
     final owns = _editionGuard();
-    final onPageTool = local == null || !widget.book.isLocal ||
-            settings.incognito || _security?.sealed != false
+    final onPageTool =
+        local == null ||
+            !widget.book.isLocal ||
+            settings.incognito ||
+            _security?.sealed != false
         ? null
         : readerImageTool(
             context,
             count: pictures.images.items.length,
             size: (page) => pictures.images.items[page].bytes,
-            current: () => owns() && _viewingImages && widget.book.isLocal &&
+            current: () =>
+                owns() &&
+                _viewingImages &&
+                widget.book.isLocal &&
                 identical(_images, pictures.images),
             read: (page) => local.readChapterImage(
               pictures.bookId,
@@ -3457,7 +3922,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         identical(layouts, _layouts) &&
         identical(_images, pictures.images) &&
         _security?.sealed != true;
-    bool layoutCurrent() => current() && owns() && layouts.owner == _layoutOwner;
+    bool layoutCurrent() =>
+        current() && owns() && layouts.owner == _layoutOwner;
     void choose(ImageBookLayout layout) {
       if (!layoutCurrent() || layout == layouts.choice) return;
       setState(() {
@@ -3465,6 +3931,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         layouts.choice = layout;
       });
     }
+
     return LayoutBuilder(
       builder: (context, box) => ImageChapterViewer(
         key: _imageViewer,
@@ -3477,19 +3944,27 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         hasSavedLayout: layouts.review?.layout != null,
         savingLayout: layouts.saving,
         onSaveLayout: _layoutAccess && layouts.review != null
-            ? (choice) => unawaited(_saveBookLayout(layouts, choice, layoutCurrent))
+            ? (choice) =>
+                  unawaited(_saveBookLayout(layouts, choice, layoutCurrent))
             : null,
         options: options,
-        trimBorders: canTrim &&
-            (mode == 'webtoon' ? options.trimStripBorders : options.trimPageBorders),
-        onImageDisplay: () => unawaited(layouts.display.edit(
-          context,
-          settings,
-          canTrim: canTrim && !pictures.requests.trimUnsupported,
-          current: () => layoutCurrent() && !_drawerOpen &&
-              identical(widget.settings, settings),
-          refresh: () => setState(() {}),
-        )),
+        trimBorders:
+            canTrim &&
+            (mode == 'webtoon'
+                ? options.trimStripBorders
+                : options.trimPageBorders),
+        onImageDisplay: () => unawaited(
+          layouts.display.edit(
+            context,
+            settings,
+            canTrim: canTrim && !pictures.requests.trimUnsupported,
+            current: () =>
+                layoutCurrent() &&
+                !_drawerOpen &&
+                identical(widget.settings, settings),
+            refresh: () => setState(() {}),
+          ),
+        ),
         initialFraction: _imagePreview ? preview : fraction,
         chrome: chrome,
         firstChapter: index == 0,
@@ -3540,8 +4015,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   _SideBySideBilingualBody _buildColumns(BilingualRows rows, String title) {
     final owns = _editionGuard();
     final preferences = _selectionSettings;
-    bool current() => owns() && preferences == _selectionSettings &&
-        identical(rows, _columns) && !_viewingImages &&
+    bool current() =>
+        owns() &&
+        preferences == _selectionSettings &&
+        identical(rows, _columns) &&
+        !_viewingImages &&
         _visibleEdition == ReaderEdition.sideBySide;
     return _SideBySideBilingualBody(
       rows: rows,
@@ -3553,12 +4031,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       onTranslate: (passage) {
         if (!current()) return;
         _pauseReading();
-        unawaited(showPassageTranslation(
-          context,
-          bookId: widget.book.id,
-          passage: passage,
-          current: current,
-        ));
+        unawaited(
+          showPassageTranslation(
+            context,
+            bookId: widget.book.id,
+            passage: passage,
+            current: current,
+          ),
+        );
       },
     );
   }
@@ -3569,16 +4049,24 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final stream = _stream;
     final owner = widget.library;
     final bookId = widget.book.id;
-    bool streamActive() => _displayActive && revision == generation &&
-        _infinite && identical(stream, _stream) &&
-        identical(owner, widget.library) && bookId == widget.book.id;
+    bool streamActive() =>
+        _displayActive &&
+        revision == generation &&
+        _infinite &&
+        identical(stream, _stream) &&
+        identical(owner, widget.library) &&
+        bookId == widget.book.id;
     final currentEdition = _editionGuard();
     final preferences = _selectionSettings;
     final rules = _rulesVersion;
     bool passageCurrent() =>
-        currentEdition() && _selectionSettings == preferences &&
-        _rulesVersion == rules && identical(settings, widget.settings) &&
-        displayed == part && !_viewingImages && !settings.incognito &&
+        currentEdition() &&
+        _selectionSettings == preferences &&
+        _rulesVersion == rules &&
+        identical(settings, widget.settings) &&
+        displayed == part &&
+        !_viewingImages &&
+        !settings.incognito &&
         _security?.sealed == false;
     final textTool = settings.incognito || _security?.sealed != false
         ? null
@@ -3588,18 +4076,26 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _pauseReading();
       unawaited(textTool(text));
     }
+
     void addTerm(String text) {
-      if (!passageCurrent() || !_displayActive || original != part ||
-          _visibleEdition != ReaderEdition.original) return;
+      if (!passageCurrent() ||
+          !_displayActive ||
+          original != part ||
+          _visibleEdition != ReaderEdition.original) {
+        return;
+      }
       _pauseReading();
-      unawaited(showReaderGlossaryDraft(
-        context,
-        bookId: bookId,
-        bookTitle: widget.book.title,
-        term: text,
-        current: passageCurrent,
-      ));
+      unawaited(
+        showReaderGlossaryDraft(
+          context,
+          bookId: bookId,
+          bookTitle: widget.book.title,
+          term: text,
+          current: passageCurrent,
+        ),
+      );
     }
+
     final ReaderSection anchor = (
       index: index,
       original: original!,
@@ -3643,24 +4139,35 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         buildPairPage: columnBody?.page,
         initialFraction: fraction,
         transitions: settings.readerOptions.animate,
-        canTurn: () => revision == generation &&
-            _displayActive && _paged && !_viewingImages,
+        canTurn: () =>
+            revision == generation &&
+            _displayActive &&
+            _paged &&
+            !_viewingImages,
         onBoundary: (action) {
           if (revision == generation && _paged && !_viewingImages) {
             _boundary(action);
           }
         },
         onPartialProgress: (next) {
-          if (!currentEdition() || displayed != shown ||
-              !_paged || _viewingImages) return;
+          if (!currentEdition() ||
+              displayed != shown ||
+              !_paged ||
+              _viewingImages) {
+            return;
+          }
           _pages.value = null;
           if (next != null && (_awaitingReveal || next != fraction)) {
             _record(next);
           }
         },
         onProgress: (progress) {
-          if (!currentEdition() || displayed != shown ||
-              !_paged || _viewingImages) return;
+          if (!currentEdition() ||
+              displayed != shown ||
+              !_paged ||
+              _viewingImages) {
+            return;
+          }
           _pages.value = progress;
           _record(progress.fraction);
         },
@@ -3668,7 +4175,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       // Paired ranges belong to their own cells. They must never become
       // notebook anchors or search offsets in the original chapter.
       final Widget body = columnBody != null
-          ? (_paged ? paginate(ChapterBody(text: shown.text)) : const SizedBox.shrink())
+          ? (_paged
+                ? paginate(ChapterBody(text: shown.text))
+                : const SizedBox.shrink())
           : NotebookBody(
               notebook: widget.library,
               bookId: widget.book.id,
@@ -3677,27 +4186,45 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               original: data.original.text,
               mixedEdition: mixed,
               highlightOffsets: data.highlightOffsets,
-              allowPreparedHighlights: _showingPrepared && prepared &&
-                  shown == data.prepared && shown.text.isNotEmpty,
-              target: active && _visibleEdition == ReaderEdition.original &&
-                  shown == data.original ? _focus : null,
+              allowPreparedHighlights:
+                  _showingPrepared &&
+                  prepared &&
+                  shown == data.prepared &&
+                  shown.text.isNotEmpty,
+              target:
+                  active &&
+                      _visibleEdition == ReaderEdition.original &&
+                      shown == data.original
+                  ? _focus
+                  : null,
               findMatch: active && _find?.current() == true ? _match : null,
-              findInset: active ? MediaQuery.viewInsetsOf(this.context).bottom : 0,
+              findInset: active ? MediaQuery.viewInsetsOf(context).bottom : 0,
               readFromHere: active ? _speechFocus : null,
-              onGlossary: active && _visibleEdition == ReaderEdition.original &&
+              onGlossary:
+                  active &&
+                      _visibleEdition == ReaderEdition.original &&
                       shown == data.original &&
-                      !settings.incognito && _security?.sealed == false
+                      !settings.incognito &&
+                      _security?.sealed == false
                   ? addTerm
                   : null,
-              onTextTool: active && !mixed && textTool != null ? useTextTool : null,
+              onTextTool: active && !mixed && textTool != null
+                  ? useTextTool
+                  : null,
               onFind: active && !mixed ? _findSelection(shown) : null,
               onListen: active && !mixed ? _listenSelection(shown) : null,
-              onQuote: mixed ? null : (text) {
-                if (!mounted || revision != generation || closing ||
-                    (active && !currentEdition()) ||
-                    (data.index == index && shown != displayed)) return;
-                unawaited(_quote(text, shown.title));
-              },
+              onQuote: mixed
+                  ? null
+                  : (text) {
+                      if (!mounted ||
+                          revision != generation ||
+                          closing ||
+                          (active && !currentEdition()) ||
+                          (data.index == index && shown != displayed)) {
+                        return;
+                      }
+                      unawaited(_quote(text, shown.title));
+                    },
               spoken: active && !mixed && shown.text.isNotEmpty
                   ? _paragraphs(shown)
                   : null,
@@ -3800,7 +4327,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       onFraction: _infinite
           ? null
           : (next) {
-              if (_canScroll && currentEdition() && displayed == part && !_infinite) {
+              if (_canScroll &&
+                  currentEdition() &&
+                  displayed == part &&
+                  !_infinite) {
                 _record(next);
               }
             },
@@ -3811,12 +4341,17 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           ? InfiniteReader(
               key: stream,
               active: streamActive,
-              preload: settings.preloadNextChapter && !_cachePressure &&
-                  !_needsReview && !settings.incognito,
+              preload:
+                  settings.preloadNextChapter &&
+                  !_cachePressure &&
+                  !_needsReview &&
+                  !settings.incognito,
               controller: scroll,
               anchor: anchor,
               focus: _match ?? _speechFocus,
-              initialFraction: _focus == null && _speechFocus == null ? fraction : 0,
+              initialFraction: _focus == null && _speechFocus == null
+                  ? fraction
+                  : 0,
               count: _chapterCount,
               available: (next) => _chapters[next].available,
               read: (next) async {
@@ -3825,8 +4360,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 }
                 final title = _chapters[next].title;
                 final section = await _readSection(next, active: streamActive);
-                if (!streamActive()) throw const SourceFailure(SourceIssue.cancelled);
-                if (section.original.title != title || _chapters[next].title != title) {
+                if (!streamActive())
+                  throw const SourceFailure(SourceIssue.cancelled);
+                if (section.original.title != title ||
+                    _chapters[next].title != title) {
                   throw const SourceFailure(SourceIssue.changed);
                 }
                 return section;
@@ -3847,7 +4384,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: _paged && columns != null ? 1440 : 720),
+        constraints: BoxConstraints(
+          maxWidth: _paged && columns != null ? 1440 : 720,
+        ),
         child: _paged ? section(anchor) : flow(),
       ),
     );
@@ -3892,7 +4431,8 @@ class _ResumedPosition extends ScrollPositionWithSingleContext {
     if (!hasContentDimensions &&
         maxScrollExtent.isFinite &&
         maxScrollExtent > minScrollExtent) {
-      final target = minScrollExtent + fraction * (maxScrollExtent - minScrollExtent);
+      final target =
+          minScrollExtent + fraction * (maxScrollExtent - minScrollExtent);
       if ((pixels - target).abs() > .01) {
         correctPixels(target);
         super.applyContentDimensions(minScrollExtent, maxScrollExtent);

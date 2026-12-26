@@ -43,8 +43,11 @@ class _FontComparisonState extends State<_FontComparison>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused ||
-        state == AppLifecycleState.detached) _reset();
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _reset();
+    }
   }
 
   @override
@@ -61,9 +64,13 @@ class _FontComparisonState extends State<_FontComparison>
     final active = widget.fonts.active;
     final face = widget.face;
     final family = widget.family;
-    final builtin = reading?.serif == true ? serifReaderFamily : sansReaderFamily;
+    final builtin = reading?.serif == true
+        ? serifReaderFamily
+        : sansReaderFamily;
     final draft = _draft;
-    final sample = draft == null || draft.trim().isEmpty ? s.readerFontExample : draft;
+    final sample = draft == null || draft.trim().isEmpty
+        ? s.readerFontExample
+        : draft;
     final direction = context.labelDirection(sample);
     final size = _size ?? ReaderPreset.boundedSize(reading?.size ?? 18.0);
     final large = MediaQuery.textScalerOf(context).scale(size) > 48;

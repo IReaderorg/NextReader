@@ -33,11 +33,14 @@ Future<ChapterInfo?> _passageHeading(
 }) async {
   if (library is! ChapterWindowReader) return null;
   final view = await (library as ChapterWindowReader).headingWindow(
-    book.id, current: current,
+    book.id,
+    current: current,
   );
   if (!current()) throw ChapterFlagsIssue.stale;
   if (view == null) return null;
-  if (view.total != book.count || target.index < 0 || target.index >= view.total) {
+  if (view.total != book.count ||
+      target.index < 0 ||
+      target.index >= view.total) {
     throw ChapterFlagsIssue.stale;
   }
   var start = 0;
@@ -47,7 +50,9 @@ Future<ChapterInfo?> _passageHeading(
       start = index - index % ChapterHeadingWindow.pageSize;
       rows = await view.page(start, current: current);
     }
-    if (!current() || index < start || index >= start + rows.length ||
+    if (!current() ||
+        index < start ||
+        index >= start + rows.length ||
         !rows[index - start].available) {
       throw ChapterFlagsIssue.stale;
     }
@@ -63,7 +68,9 @@ Future<ChapterInfo?> _passageHeading(
     throw ChapterFlagsIssue.stale;
   }
   final latest = await library.headingAt(book.id, target.index);
-  if (!current() || latest == null || !latest.available ||
+  if (!current() ||
+      latest == null ||
+      !latest.available ||
       !_samePassageHeading(latest, row)) {
     throw ChapterFlagsIssue.stale;
   }
@@ -74,8 +81,11 @@ Future<ChapterInfo?> _passageHeading(
 /// Only consumers of the whole table of contents pay for assembling it.
 extension _DirectChapter on _ReaderPageState {
   bool get _inReader =>
-      mounted && _visible && !closing &&
-      _security?.sealed != true && _readerRoute?.isCurrent != false &&
+      mounted &&
+      _visible &&
+      !closing &&
+      _security?.sealed != true &&
+      _readerRoute?.isCurrent != false &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
   void _retireHeadingWindow() {
@@ -102,7 +112,10 @@ extension _DirectChapter on _ReaderPageState {
     }
     final catalog = ListeningCatalog.window(view);
     final row = await catalog.around(start, current: current);
-    if (!current() || row == null || !row.available || row.title != _currentHeading.title ||
+    if (!current() ||
+        row == null ||
+        !row.available ||
+        row.title != _currentHeading.title ||
         row.title != original?.title) {
       throw ChapterFlagsIssue.stale;
     }
@@ -121,15 +134,20 @@ extension _DirectChapter on _ReaderPageState {
     final owner = _security;
     final private = widget.settings.incognito;
     final revision = generation;
-    bool current() => _acceptsInput && revision == generation &&
+    bool current() =>
+        _acceptsInput &&
+        revision == generation &&
         identical(ticket, _headingRequest) &&
-        identical(owner, _security) && session == _security?.coverSession &&
-        identical(library, widget.library) && identical(book, widget.book) &&
+        identical(owner, _security) &&
+        session == _security?.coverSession &&
+        identical(library, widget.library) &&
+        identical(book, widget.book) &&
         private == widget.settings.incognito;
     try {
       final row = await library.headingAt(book.id, target);
-      if (!current()) return null;
-      if (row == null || !row.available && book.sourceId == null ||
+      if (!mounted || !current()) return null;
+      if (row == null ||
+          !row.available && book.sourceId == null ||
           expected != null && row.title != expected ||
           _singleHeading == null && row.title != _chapters[target].title) {
         notify(context, context.l10n.catalogChanged);
@@ -143,7 +161,9 @@ extension _DirectChapter on _ReaderPageState {
       }
       return row;
     } catch (_) {
-      if (current()) notify(context, context.l10n.safeSourceReadTitle);
+      if (mounted && current()) {
+        notify(context, context.l10n.safeSourceReadTitle);
+      }
       return null;
     }
   }
@@ -163,10 +183,14 @@ extension _DirectChapter on _ReaderPageState {
     final ticket = Object();
     _catalogTicket = ticket;
     _catalogForDrawer = _drawerOpen;
-    bool current() => _inReader && identical(ticket, _catalogTicket) &&
+    bool current() =>
+        _inReader &&
+        identical(ticket, _catalogTicket) &&
         (!_catalogForDrawer || _drawerOpen) &&
-        identical(owner, _security) && owner?.coverSession == session &&
-        identical(library, widget.library) && identical(book, widget.book) &&
+        identical(owner, _security) &&
+        owner?.coverSession == session &&
+        identical(library, widget.library) &&
+        identical(book, widget.book) &&
         private == widget.settings.incognito;
     try {
       // Let the caller store the in-flight read even for immediate failures.
@@ -178,14 +202,18 @@ extension _DirectChapter on _ReaderPageState {
         full = await open.collect(current: current);
       } else if (drawerOnly && library is ChapterWindowReader) {
         final view = await (library as ChapterWindowReader).headingWindow(
-          book.id, current: current,
+          book.id,
+          current: current,
         );
         if (!current()) return false;
         if (view != null && view.total > view.first.rows.length) {
           final first = view.first.rows;
-          if (view.total != book.count || index < 0 || index >= view.total ||
-              index < first.length && (first[index].title != _currentHeading.title ||
-                  !first[index].available)) {
+          if (view.total != book.count ||
+              index < 0 ||
+              index >= view.total ||
+              index < first.length &&
+                  (first[index].title != _currentHeading.title ||
+                      !first[index].available)) {
             throw ChapterFlagsIssue.stale;
           }
           _catalogResult(null, null, window: view);
@@ -195,25 +223,31 @@ extension _DirectChapter on _ReaderPageState {
         full = view?.first;
       } else {
         full = await (library as ReviewedChapters).chapterCatalog(
-          book.id, current: current,
+          book.id,
+          current: current,
         );
       }
       if (!current()) return false;
       final rows = full?.rows ?? await library.contents(book.id);
       if (!current()) return false;
-      if (rows.length != book.count || index >= rows.length ||
-          rows[index].title != _currentHeading.title || !rows[index].available) {
+      if (rows.length != book.count ||
+          index >= rows.length ||
+          rows[index].title != _currentHeading.title ||
+          !rows[index].available) {
         throw ChapterFlagsIssue.stale;
       }
       _catalogResult(rows, full?.bookmarkRevision);
       return true;
     } catch (error) {
-      if (current()) {
+      if (mounted && current()) {
         _catalogResult(null, null);
         if (!_drawerOpen) {
-          notify(context, error == ChapterFlagsIssue.stale
-              ? context.l10n.catalogChanged
-              : context.l10n.safeSourceReadTitle);
+          notify(
+            context,
+            error == ChapterFlagsIssue.stale
+                ? context.l10n.catalogChanged
+                : context.l10n.safeSourceReadTitle,
+          );
         }
       }
       return false;
@@ -222,8 +256,10 @@ extension _DirectChapter on _ReaderPageState {
         _catalogTicket = null;
         _catalogRead = null;
         _catalogForDrawer = false;
-        if (_drawerOpen && _singleHeading != null &&
-            _drawerWindow == null && !_catalogFailed) {
+        if (_drawerOpen &&
+            _singleHeading != null &&
+            _drawerWindow == null &&
+            !_catalogFailed) {
           _catalogResult(null, null);
         }
       }
@@ -258,8 +294,10 @@ extension _DirectChapter on _ReaderPageState {
     final heading = _singleHeading!;
     bool accept(ReaderBookmark review) {
       final row = review.row;
-      if (review.total != book.count || !row.available ||
-          row.title != heading.title || row.addedAt != heading.addedAt ||
+      if (review.total != book.count ||
+          !row.available ||
+          row.title != heading.title ||
+          row.addedAt != heading.addedAt ||
           row.uploadedAtMs != heading.uploadedAtMs) {
         _catalogChanged = true;
         notify(context, context.l10n.readingFlowBookmarkCatalogChanged);
@@ -271,7 +309,7 @@ extension _DirectChapter on _ReaderPageState {
     }
 
     final before = await store.reviewReaderBookmark(book.id, target);
-    if (!current()) return true;
+    if (!mounted || !current()) return true;
     if (before == null) {
       if (_rowBookmarkSupport == true) throw ChapterFlagsIssue.unavailable;
       _rowBookmarkSupport = false;
@@ -291,14 +329,14 @@ extension _DirectChapter on _ReaderPageState {
         value: !shown,
         revision: before.revision,
       );
-      if (current()) accept(after);
+      if (mounted && current()) accept(after);
     } on ChapterFlagsIssue catch (issue) {
       if (issue != ChapterFlagsIssue.stale) rethrow;
       if (!current()) return true;
       // Refresh the icon, but require a new tap for a changed review.
       _refreshBookmarks = true;
       final fresh = await store.reviewReaderBookmark(book.id, target);
-      if (!current()) return true;
+      if (!mounted || !current()) return true;
       if (fresh == null) throw ChapterFlagsIssue.unavailable;
       if (accept(fresh)) {
         _refreshBookmarks = false;
@@ -318,7 +356,9 @@ extension _DirectChapter on _ReaderPageState {
   ) async {
     final book = widget.book;
     final view = await reader.headingWindow(book.id, current: current);
-    if (view != null && mounted && identical(book, widget.book) &&
+    if (view != null &&
+        mounted &&
+        identical(book, widget.book) &&
         identical(reader, widget.library)) {
       _reviewSupport = true;
     }
@@ -328,14 +368,15 @@ extension _DirectChapter on _ReaderPageState {
       if (_reviewSupport == true) throw ChapterFlagsIssue.unavailable;
       row = await widget.library.headingAt(book.id, target);
     } else if (view.total == book.count && target < view.total) {
-      if (view.first.bookmarkRevision.isEmpty) throw ChapterFlagsIssue.unavailable;
+      if (view.first.bookmarkRevision.isEmpty)
+        throw ChapterFlagsIssue.unavailable;
       final start = view.first.rows.length == view.total
           ? 0
           : target - target % ChapterHeadingWindow.pageSize;
       final page = await view.page(start, current: current);
       if (target - start < page.length) row = page[target - start];
     }
-    if (!current()) return false;
+    if (!mounted || !current()) return false;
     if (row == null || !row.available || row.title != _currentHeading.title) {
       _catalogChanged = true;
       notify(context, context.l10n.readingFlowBookmarkCatalogChanged);
@@ -346,7 +387,9 @@ extension _DirectChapter on _ReaderPageState {
     _reviewSupport = view != null;
     _bookmarkRevision = view?.first.bookmarkRevision;
     _singleHeading = row;
-    if (changed) notify(context, context.l10n.readingFlowBookmarksRefreshed);
+    if (changed) {
+      notify(context, context.l10n.readingFlowBookmarksRefreshed);
+    }
     return !changed;
   }
 
@@ -357,9 +400,13 @@ extension _DirectChapter on _ReaderPageState {
     final revision = generation;
     final private = widget.settings.incognito;
     void select() {
-      if (!_acceptsInput || generation != revision ||
-          !identical(owner, _security) || session != owner?.coverSession ||
-          widget.settings.incognito != private) return;
+      if (!_acceptsInput ||
+          generation != revision ||
+          !identical(owner, _security) ||
+          session != owner?.coverSession ||
+          widget.settings.incognito != private) {
+        return;
+      }
       unawaited(_open(target, expectedHeading: row?.title));
     }
 
@@ -389,7 +436,8 @@ extension _DirectChapter on _ReaderPageState {
       width: (MediaQuery.sizeOf(context).width * .825).clamp(0.0, 420.0),
       shape: const RoundedRectangleBorder(),
       backgroundColor:
-          DrawerTheme.of(context).backgroundColor ?? Theme.of(context).colorScheme.surface,
+          DrawerTheme.of(context).backgroundColor ??
+          Theme.of(context).colorScheme.surface,
       semanticLabel: s.content,
       child: SafeArea(
         child: Column(

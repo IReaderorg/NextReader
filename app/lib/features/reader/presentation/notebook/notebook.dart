@@ -11,7 +11,8 @@ import '../../../../design/theme.dart';
 import '../../../../design/motion.dart';
 import '../../../translation/translation.dart' show showChapterTranslation;
 import '../../../../l10n/app_strings.dart';
-import '../../../library/domain/library.dart' show ChapterLookup, LibraryRepository;
+import '../../../library/domain/library.dart'
+    show ChapterLookup, LibraryRepository;
 import '../../../library/domain/notebook.dart';
 import '../../../security/security_controller.dart' show SecurityScope;
 import '../../../translation/domain/saved_translation.dart'
@@ -41,9 +42,11 @@ Future<NotebookTarget?> _resolveNotebookSelection(
   if (!result.isBookmark || notebook is! LibraryRepository) return result;
   try {
     final row = result.bookId == bookId
-        ? await (notebook as LibraryRepository).headingAt(bookId, result.index)
+        ? await notebook.headingAt(bookId, result.index)
         : null;
-    if (!context.mounted || !current() || ModalRoute.isCurrentOf(context) == false) {
+    if (!context.mounted ||
+        !current() ||
+        ModalRoute.isCurrentOf(context) == false) {
       return null;
     }
     if (row != null && row.bookmarked && row.title == result.title) {
@@ -51,7 +54,9 @@ Future<NotebookTarget?> _resolveNotebookSelection(
     }
     notify(context, context.l10n.readingFlowBookmarkChanged);
   } catch (_) {
-    if (context.mounted && current() && ModalRoute.isCurrentOf(context) != false) {
+    if (context.mounted &&
+        current() &&
+        ModalRoute.isCurrentOf(context) != false) {
       notify(context, context.l10n.noteBookmarkFailed);
     }
   }
@@ -82,12 +87,13 @@ enum _NoteIssue {
   };
 }
 
-final _changes = ValueNotifier<({int bookId, int index, int noteId, int revision})>((
-  bookId: -1,
-  index: -1,
-  noteId: -1,
-  revision: 0,
-));
+final _changes =
+    ValueNotifier<({int bookId, int index, int noteId, int revision})>((
+      bookId: -1,
+      index: -1,
+      noteId: -1,
+      revision: 0,
+    ));
 
 void _changed(Note note) {
   _changes.value = (

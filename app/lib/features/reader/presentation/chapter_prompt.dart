@@ -77,8 +77,12 @@ Future<void> showChapterPrompt(
       );
     },
   );
-  if (focus == null || !context.mounted || !sameSession() ||
-      route?.isCurrent == false) return;
+  if (focus == null ||
+      !context.mounted ||
+      !sameSession() ||
+      route?.isCurrent == false) {
+    return;
+  }
   final s = context.l10n;
   final excerpt = _excerpt(text, 800);
   final title = _excerpt(chapter, 140);
@@ -92,8 +96,12 @@ Future<void> showChapterPrompt(
     useRootNavigator: false,
     builder: (_) => _PromptEditor(initial: draft, sameSession: sameSession),
   );
-  if (!context.mounted || approved == null || !sameSession() ||
-      route?.isCurrent == false) return;
+  if (!context.mounted ||
+      approved == null ||
+      !sameSession() ||
+      route?.isCurrent == false) {
+    return;
+  }
   final result = approved.artwork;
   if (result == null) {
     await copyText(context, approved.prompt);
@@ -105,12 +113,15 @@ Future<void> showChapterPrompt(
     context.l10n.artSaveHint,
     action: context.l10n.save,
   );
-  if (!context.mounted || !save || !sameSession() || route?.isCurrent == false) return;
+  if (!context.mounted || !save || !sameSession() || route?.isCurrent == false)
+    return;
   try {
     final saved = await saveGeneratedArtwork(result.bytes);
-    if (context.mounted && saved && sameSession()) notify(context, context.l10n.artSaved);
+    if (context.mounted && saved && sameSession())
+      notify(context, context.l10n.artSaved);
   } on ArtGenerationFailure {
-    if (context.mounted && sameSession()) notify(context, context.l10n.artSaveFailed);
+    if (context.mounted && sameSession())
+      notify(context, context.l10n.artSaveFailed);
   }
 }
 
@@ -142,7 +153,8 @@ class _PromptEditorState extends State<_PromptEditor> {
         s.providerDiscard,
         action: s.readerLeaveUnsaved,
       );
-      if (!mounted || !discard || ModalRoute.isCurrentOf(context) != true) return;
+      if (!mounted || !discard || ModalRoute.isCurrentOf(context) != true)
+        return;
     }
     Navigator.pop(context);
   }
@@ -187,40 +199,37 @@ class _PromptEditorState extends State<_PromptEditor> {
   }
 
   Widget _editor(AppStrings s) => AlertDialog(
-      scrollable: true,
-      title: Text(s.readerArtPrompt),
-      content: TextField(
-        controller: _text,
-        minLines: 5,
-        maxLines: 10,
-        maxLength: 3000,
-        enableSuggestions: false,
-        autocorrect: false,
-        decoration: InputDecoration(labelText: s.readerPromptLabel),
+    scrollable: true,
+    title: Text(s.readerArtPrompt),
+    content: TextField(
+      controller: _text,
+      minLines: 5,
+      maxLines: 10,
+      maxLength: 3000,
+      enableSuggestions: false,
+      autocorrect: false,
+      decoration: InputDecoration(labelText: s.readerPromptLabel),
+    ),
+    actions: [
+      TextButton(onPressed: _leave, child: Text(s.cancel)),
+      ValueListenableBuilder<TextEditingValue>(
+        valueListenable: _text,
+        builder: (context, value, _) => TextButton(
+          onPressed: value.text.trim().isEmpty
+              ? null
+              : () => _submit(generate: true),
+          child: Text(s.artGenerate),
+        ),
       ),
-      actions: [
-        TextButton(
-          onPressed: _leave,
-          child: Text(s.cancel),
+      ValueListenableBuilder<TextEditingValue>(
+        valueListenable: _text,
+        builder: (context, value, _) => FilledButton(
+          onPressed: value.text.trim().isEmpty
+              ? null
+              : () => _submit(generate: false),
+          child: Text(s.copy),
         ),
-        ValueListenableBuilder<TextEditingValue>(
-          valueListenable: _text,
-          builder: (context, value, _) => TextButton(
-            onPressed: value.text.trim().isEmpty
-                ? null
-                : () => _submit(generate: true),
-            child: Text(s.artGenerate),
-          ),
-        ),
-        ValueListenableBuilder<TextEditingValue>(
-          valueListenable: _text,
-          builder: (context, value, _) => FilledButton(
-            onPressed: value.text.trim().isEmpty
-                ? null
-                : () => _submit(generate: false),
-            child: Text(s.copy),
-          ),
-        ),
-      ],
-    );
+      ),
+    ],
+  );
 }

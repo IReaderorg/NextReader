@@ -19,16 +19,17 @@ final class NotebookTarget {
     this.isBookmark = false,
     this.title,
   });
-  factory NotebookTarget.bookmark(int bookId, int index, {String? title}) => NotebookTarget._(
-    bookId,
-    index,
-    0,
-    0,
-    '',
-    false,
-    isBookmark: true,
-    title: title,
-  );
+  factory NotebookTarget.bookmark(int bookId, int index, {String? title}) =>
+      NotebookTarget._(
+        bookId,
+        index,
+        0,
+        0,
+        '',
+        false,
+        isBookmark: true,
+        title: title,
+      );
   factory NotebookTarget.note(Note note) => NotebookTarget._(
     note.bookId,
     note.index,
@@ -39,7 +40,13 @@ final class NotebookTarget {
   );
   factory NotebookTarget.search(int bookId, TextHit hit, String query) =>
       NotebookTarget._(
-        bookId, hit.index, hit.start, hit.end, query, true, title: hit.title,
+        bookId,
+        hit.index,
+        hit.start,
+        hit.end,
+        query,
+        true,
+        title: hit.title,
       );
   final int bookId;
   final int index;
@@ -158,11 +165,17 @@ class ChapterHighlights {
           ? row.start
           : highlightOffsets[(row.start, row.end)];
       final quote = row.quote;
-      if (start == null || quote == null || quote.isEmpty || row.color < 0 ||
-          row.color >= HighlightColor.values.length || !row.updatedAt.isFinite ||
+      if (start == null ||
+          quote == null ||
+          quote.isEmpty ||
+          row.color < 0 ||
+          row.color >= HighlightColor.values.length ||
+          !row.updatedAt.isFinite ||
           row.end - row.start != quote.length ||
           !validRange(source, row.start, row.end) ||
-          !source.startsWith(quote, row.start)) continue;
+          !source.startsWith(quote, row.start)) {
+        continue;
+      }
       final end = start + quote.length;
       if (highlightOffsets != null &&
           (!validRange(text, start, end) || !text.startsWith(quote, start))) {
@@ -207,7 +220,9 @@ class ChapterHighlights {
         final from = (focus.start - start).clamp(0, piece.length);
         final to = (focus.end - start).clamp(0, piece.length);
         if (from > 0) {
-          result.add(TextSpan(text: piece.substring(0, from), style: span.style));
+          result.add(
+            TextSpan(text: piece.substring(0, from), style: span.style),
+          );
         }
         result.add(TextSpan(text: piece.substring(from, to), style: style));
         if (to < piece.length) {

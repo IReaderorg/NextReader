@@ -25,32 +25,39 @@ class _SideBySideBilingualBody extends StatelessWidget {
     if (!settings.readerOptions.selectable ||
         state.textEditingValue.text != text ||
         !validRange(text, selection.start, selection.end)) {
-      return AdaptiveTextSelectionToolbar.editableText(editableTextState: state);
+      return AdaptiveTextSelectionToolbar.editableText(
+        editableTextState: state,
+      );
     }
     final selected = selection.textInside(text);
     final trimmed = selected.trim();
     final translate = settings.readerOptions.paragraphTranslation;
-    final paragraph = translate && whole && text.length <= 4096 ? text.trim() : null;
-    ContextMenuButtonItem action(String label, String passage, {bool quote = false}) =>
-        ContextMenuButtonItem(
-          label: label,
-          onPressed: () {
-            if (!state.mounted ||
-                ModalRoute.isCurrentOf(state.context) != true ||
-                !settings.readerOptions.selectable ||
-                (!quote && !settings.readerOptions.paragraphTranslation) ||
-                state.textEditingValue.selection != selection ||
-                state.textEditingValue.text != text) {
-              return;
-            }
-            state.hideToolbar();
-            if (quote) {
-              onQuote(passage);
-            } else {
-              onTranslate(passage);
-            }
-          },
-        );
+    final paragraph = translate && whole && text.length <= 4096
+        ? text.trim()
+        : null;
+    ContextMenuButtonItem action(
+      String label,
+      String passage, {
+      bool quote = false,
+    }) => ContextMenuButtonItem(
+      label: label,
+      onPressed: () {
+        if (!state.mounted ||
+            ModalRoute.isCurrentOf(state.context) != true ||
+            !settings.readerOptions.selectable ||
+            (!quote && !settings.readerOptions.paragraphTranslation) ||
+            state.textEditingValue.selection != selection ||
+            state.textEditingValue.text != text) {
+          return;
+        }
+        state.hideToolbar();
+        if (quote) {
+          onQuote(passage);
+        } else {
+          onTranslate(passage);
+        }
+      },
+    );
     return AdaptiveTextSelectionToolbar.buttonItems(
       anchors: state.contextMenuAnchors,
       buttonItems: [
@@ -68,7 +75,8 @@ class _SideBySideBilingualBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _render(context, null);
 
-  Widget page(BuildContext context, BilingualPage page) => _render(context, page);
+  Widget page(BuildContext context, BilingualPage page) =>
+      _render(context, page);
 
   Widget _render(BuildContext context, BilingualPage? window) {
     final baseStyle = settings.withReaderShadow(
@@ -83,12 +91,11 @@ class _SideBySideBilingualBody extends StatelessWidget {
     final dividerColor = Theme.of(context).colorScheme.outlineVariant;
     final edge = BorderSide(color: dividerColor, width: 2);
     final selectable = settings.readerOptions.selectable;
-    final size = MediaQuery.textScalerOf(context).scale(baseStyle.fontSize ?? 16);
+    final size = MediaQuery.textScalerOf(context)
+        .scale(baseStyle.fontSize ?? 16);
     final labels = context.l10n;
-    final captionStyle = Theme.of(context).textTheme.labelMedium?.copyWith(
-      color: baseStyle.color,
-      shadows: baseStyle.shadows,
-    );
+    final captionStyle = Theme.of(context).textTheme.labelMedium
+        ?.copyWith(color: baseStyle.color, shadows: baseStyle.shadows);
     Widget cell(
       String paragraph, {
       required bool original,
@@ -97,7 +104,8 @@ class _SideBySideBilingualBody extends StatelessWidget {
       required TextRange? range,
     }) {
       final direction = ChapterBody(text: paragraph).directionOf(context);
-      final whole = range == null || range.start == 0 && range.end == paragraph.length;
+      final whole =
+          range == null || range.start == 0 && range.end == paragraph.length;
       final text = range?.textInside(paragraph) ?? paragraph;
       final mark = stacked && !original;
       final label = original ? labels.readingFlowOriginal : labels.translated;
@@ -122,12 +130,15 @@ class _SideBySideBilingualBody extends StatelessWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(
             border: mark
-                ? (direction == TextDirection.rtl ? Border(right: edge) : Border(left: edge))
+                ? (direction == TextDirection.rtl
+                      ? Border(right: edge)
+                      : Border(left: edge))
                 : null,
           ),
           child: Padding(
             padding: mark
-                ? const EdgeInsetsDirectional.only(start: Space.md).resolve(direction)
+                ? const EdgeInsetsDirectional.only(start: Space.md)
+                      .resolve(direction)
                 : EdgeInsets.zero,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -183,13 +194,15 @@ class _SideBySideBilingualBody extends StatelessWidget {
               return SizedBox(
                 key: ValueKey(original),
                 width: stacked ? width : column,
-                child: empty ? null : cell(
-                  text,
-                  original: original,
-                  stacked: stacked,
-                  first: caption,
-                  range: range,
-                ),
+                child: empty
+                    ? null
+                    : cell(
+                        text,
+                        original: original,
+                        stacked: stacked,
+                        first: caption,
+                        range: range,
+                      ),
               );
             }
 
@@ -199,8 +212,7 @@ class _SideBySideBilingualBody extends StatelessWidget {
                   spacing: Space.lg,
                   runSpacing: Space.sm,
                   children: [
-                    for (final original in const [true, false])
-                      if (side(original) case final panel?) panel,
+                    for (final original in const [true, false]) ?side(original),
                   ],
                 ),
                 if (!stacked)
@@ -209,7 +221,10 @@ class _SideBySideBilingualBody extends StatelessWidget {
                       child: Center(
                         child: ColoredBox(
                           color: dividerColor,
-                          child: const SizedBox(width: 1, height: double.infinity),
+                          child: const SizedBox(
+                            width: 1,
+                            height: double.infinity,
+                          ),
                         ),
                       ),
                     ),

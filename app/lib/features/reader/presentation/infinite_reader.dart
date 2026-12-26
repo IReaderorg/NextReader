@@ -39,6 +39,7 @@ class InfiniteReader extends StatefulWidget {
   final double initialFraction;
   final bool Function()? active;
   final bool preload;
+
   /// The active chapter's speech return. NotebookBody owns the actual reveal.
   final TextRange? focus;
   final int count;
@@ -70,8 +71,8 @@ class InfiniteReaderState extends State<InfiniteReader> {
   Completer<void>? _resume;
   int _epoch = 0;
   bool _enabled = false, _disposed = false, _advancing = false;
-  bool get _active => mounted && !_disposed && _enabled &&
-      widget.active?.call() != false;
+  bool get _active =>
+      mounted && !_disposed && _enabled && widget.active?.call() != false;
   bool _queued = false;
   _RevealPhase? _reveal;
   double? _revealedPixels;
@@ -149,7 +150,8 @@ class InfiniteReaderState extends State<InfiniteReader> {
         await (_resume ??= Completer<void>()).future;
         continue;
       }
-      if (index <= _stream.last && !_mounted.containsKey(index) &&
+      if (index <= _stream.last &&
+          !_mounted.containsKey(index) &&
           !(_advancing && index == _stream.last)) {
         // A backward fling can discard a row before its read lane opens.
         // Recall errors release just that lane, unlike an append failure.
@@ -260,12 +262,13 @@ class InfiniteReaderState extends State<InfiniteReader> {
       if (restore != null &&
           restore.index == widget.anchor.index &&
           !pos.isScrollingNotifier.value &&
-          (restore.pixels == null || restore.pixels!.clamp(
-            pos.minScrollExtent, pos.maxScrollExtent,
-          ) == pos.pixels)) {
+          (restore.pixels == null ||
+              restore.pixels!.clamp(pos.minScrollExtent, pos.maxScrollExtent) ==
+                  pos.pixels)) {
         if (anchorBounds == null && anchor != null && !anchor.failed) return;
         _restore = null;
-        if (anchorBounds != null && _jump(pos, anchorBounds, restore.fraction)) {
+        if (anchorBounds != null &&
+            _jump(pos, anchorBounds, restore.fraction)) {
           viewportChanged();
           return;
         }
@@ -274,7 +277,8 @@ class InfiniteReaderState extends State<InfiniteReader> {
       final top = pos.pixels.clamp(0.0, pos.maxScrollExtent);
       final bottom = top + pos.viewportDimension;
       final focused = _revealedPixels != null;
-      final atEnd = !focused && !_stream.hasMore && top > 0 && pos.extentAfter < .5;
+      final atEnd =
+          !focused && !_stream.hasMore && top > 0 && pos.extentAfter < .5;
       // Only the trailing section can trigger another read. Avoid walking
       // the render tree for every cached chapter on each scroll tick.
       final last = _mounted[_stream.last];
@@ -285,8 +289,11 @@ class InfiniteReaderState extends State<InfiniteReader> {
           ? _measure(last)
           : null;
       final early = widget.preload && _stream.first == _stream.last;
-      if (prefetch && (early || (tail != null &&
-          tail.start + tail.height * (widget.preload ? .75 : 1) <= bottom + .5))) {
+      if (prefetch &&
+          (early ||
+              (tail != null &&
+                  tail.start + tail.height * (widget.preload ? .75 : 1) <=
+                      bottom + .5))) {
         unawaited(_append());
       }
       if (atEnd && tail != null) {
@@ -313,7 +320,9 @@ class InfiniteReaderState extends State<InfiniteReader> {
       // own progress. Its measured position always wins over a size estimate.
       for (final row in _mounted.values) {
         if (identical(row, anchor)) continue;
-        final bounds = identical(row, last) && tail != null ? tail : _measure(row);
+        final bounds = identical(row, last) && tail != null
+            ? tail
+            : _measure(row);
         if (report(row, bounds)) return;
       }
     });
@@ -330,7 +339,10 @@ class InfiniteReaderState extends State<InfiniteReader> {
 
   bool _jump(ScrollPosition pos, _Bounds bounds, double fraction) {
     final end = bounds.height - (fraction >= 1 ? .1 : 0);
-    final target = (bounds.start + fraction * end).clamp(0.0, pos.maxScrollExtent);
+    final target = (bounds.start + fraction * end).clamp(
+      0.0,
+      pos.maxScrollExtent,
+    );
     if ((target - pos.pixels).abs() <= .01) return false;
     pos.jumpTo(target);
     return true;
@@ -363,18 +375,26 @@ class InfiniteReaderState extends State<InfiniteReader> {
     final epoch = _epoch;
     final anchor = widget.anchor.index;
     final position = widget.controller.positions.length == 1
-        ? widget.controller.position : null;
+        ? widget.controller.position
+        : null;
     final pixels = position?.pixels;
-    bool current() => _active && epoch == _epoch && _stream.last == last &&
-        widget.anchor.index == anchor && position != null &&
+    bool current() =>
+        _active &&
+        epoch == _epoch &&
+        _stream.last == last &&
+        widget.anchor.index == anchor &&
+        position != null &&
         widget.controller.positions.length == 1 &&
-        identical(position, widget.controller.position) && position.pixels == pixels;
+        identical(position, widget.controller.position) &&
+        position.pixels == pixels;
     final ReaderSection section;
     _advancing = true;
     try {
       section = _mounted[last]?.part ?? await _stream.recall(last);
     } on Object {
-      if (current()) notify(context, context.l10n.tryAgain);
+      if (mounted && current()) {
+        notify(context, context.l10n.tryAgain);
+      }
       return;
     } finally {
       _advancing = false;
@@ -446,6 +466,7 @@ class _BlockState extends State<_Block> {
       if (mounted) widget.owner._laidOutBox(this);
     });
   }
+
   @override
   void initState() {
     super.initState();

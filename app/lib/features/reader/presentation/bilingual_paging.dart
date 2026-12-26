@@ -15,9 +15,14 @@ typedef _PairWindow = ({BilingualPage page, double fraction});
 /// A published prefix has a fixed count while the backing list grows.
 class _PageLayout {
   _PageLayout.single(ChapterPages pages)
-      : prose = pages, pairs = null, count = pages.count, complete = pages.complete;
+    : prose = pages,
+      pairs = null,
+      count = pages.count,
+      complete = pages.complete;
   _PageLayout.paired(List<_PairWindow> windows, this.complete)
-      : prose = null, pairs = windows, count = windows.length;
+    : prose = null,
+      pairs = windows,
+      count = windows.length;
 
   final ChapterPages? prose;
   final List<_PairWindow>? pairs;
@@ -72,16 +77,34 @@ Future<_PageLayout> _paginatePairs(
   }
 
   final notice = stacked
-      ? height(labels.readingFlowPagedBilingualNarrow, caption, width, measure.direction) + Space.sm
+      ? height(
+              labels.readingFlowPagedBilingualNarrow,
+              caption,
+              width,
+              measure.direction,
+            ) +
+            Space.sm
       : 0.0;
   final available = measure.size.height - notice;
-  final leftLabel = height(labels.readingFlowOriginal, caption, cell, measure.direction) + Space.xs;
-  final rightLabel = height(labels.translated, caption, second, measure.direction) + Space.xs;
+  final leftLabel =
+      height(labels.readingFlowOriginal, caption, cell, measure.direction) +
+      Space.xs;
+  final rightLabel =
+      height(labels.translated, caption, second, measure.direction) + Space.xs;
   final heading = leftLabel > rightLabel ? leftLabel : rightLabel;
-  late final soloLeft = stacked ? leftLabel :
-      height(labels.readingFlowOriginal, caption, width, measure.direction) + Space.xs;
-  late final soloRight = stacked ? rightLabel :
-      height(labels.translated, caption, width - Space.md, measure.direction) + Space.xs;
+  late final soloLeft = stacked
+      ? leftLabel
+      : height(labels.readingFlowOriginal, caption, width, measure.direction) +
+            Space.xs;
+  late final soloRight = stacked
+      ? rightLabel
+      : height(
+              labels.translated,
+              caption,
+              width - Space.md,
+              measure.direction,
+            ) +
+            Space.xs;
   final windows = <_PairWindow>[];
   var first = 0;
   var used = 0.0;
@@ -89,7 +112,13 @@ Future<_PageLayout> _paginatePairs(
   void finish(int end) {
     if (first == end) return;
     windows.add((
-      page: (start: first, end: end, original: null, translated: null, stacked: stacked),
+      page: (
+        start: first,
+        end: end,
+        original: null,
+        translated: null,
+        stacked: stacked,
+      ),
       fraction: first / rows.length,
     ));
     first = end;
@@ -107,6 +136,7 @@ Future<_PageLayout> _paginatePairs(
       publish(_PageLayout.paired(windows, false));
     }
   }
+
   Future<void> yieldSlice() async {
     if (cancelled()) throw const PaginationCancelled();
     publishPrefix();
@@ -117,14 +147,19 @@ Future<_PageLayout> _paginatePairs(
 
   for (var i = 0; i < rows.length; i++) {
     if (cancelled()) throw const PaginationCancelled();
-    if (slice.elapsedMicroseconds >= 3000 || (published == 0 && windows.isNotEmpty)) {
+    if (slice.elapsedMicroseconds >= 3000 ||
+        (published == 0 && windows.isNotEmpty)) {
       await yieldSlice();
     }
     if (!context.mounted) throw const PaginationCancelled();
     final pair = rows[i];
     final a = pair.original, b = pair.translated;
-    final aDir = a.isEmpty ? measure.direction : ChapterBody(text: a).directionOf(context);
-    final bDir = b.isEmpty ? measure.direction : ChapterBody(text: b).directionOf(context);
+    final aDir = a.isEmpty
+        ? measure.direction
+        : ChapterBody(text: a).directionOf(context);
+    final bDir = b.isEmpty
+        ? measure.direction
+        : ChapterBody(text: b).directionOf(context);
     final full = stacked || a.isEmpty || b.isEmpty;
     final leftWidth = full ? width : cell;
     final rightWidth = full ? width - Space.md : second;
@@ -136,8 +171,11 @@ Future<_PageLayout> _paginatePairs(
       final ah = height(a, measure.style, leftWidth - 4, aDir);
       final bh = height(b, measure.style, rightWidth - 4, bDir);
       final row = full
-          ? ah + bh + (a.isEmpty ? 0 : soloLeft) + (b.isEmpty ? 0 : soloRight) +
-              (a.isEmpty || b.isEmpty ? 0 : Space.sm)
+          ? ah +
+                bh +
+                (a.isEmpty ? 0 : soloLeft) +
+                (b.isEmpty ? 0 : soloRight) +
+                (a.isEmpty || b.isEmpty ? 0 : Space.sm)
           : (ah > bh ? ah : bh);
       final alone = full ? row : row + heading;
       final extra = measure.spacing + (columnsLabelled ? row : alone);
@@ -163,15 +201,22 @@ Future<_PageLayout> _paginatePairs(
       final count = stacked ? n + m : (n > m ? n : m);
       for (var batch = 0; page < count && batch < 64; page++, batch++) {
         final other = stacked ? page - n : page;
-        if ((page >= n && !leftDone) || (other >= m && !rightDone)) return false;
+        if ((page >= n && !leftDone) || (other >= m && !rightDone))
+          return false;
         final source = page < n
             ? original!.range(page)
-            : TextRange.collapsed(offset: a.length);
+            : TextRange.collapsed(a.length);
         final target = other >= 0 && other < m
             ? translated!.range(other)
-            : TextRange.collapsed(offset: other < 0 ? 0 : b.length);
+            : TextRange.collapsed(other < 0 ? 0 : b.length);
         windows.add((
-          page: (start: i, end: i + 1, original: source, translated: target, stacked: stacked),
+          page: (
+            start: i,
+            end: i + 1,
+            original: source,
+            translated: target,
+            stacked: stacked,
+          ),
           fraction: (i + (source.start + target.start) / units) / rows.length,
         ));
       }
@@ -191,18 +236,21 @@ Future<_PageLayout> _paginatePairs(
         appendBatch();
         if (longRow && (!pages.complete || published == 0)) publishPrefix();
       }
+
       final label = full ? (left ? soloLeft : soloRight) : heading;
-      accept(await paginateChapter(
-        text: text,
-        style: measure.style,
-        viewport: Size(left ? leftWidth : rightWidth, available - label),
-        direction: left ? aDir : bDir,
-        scaler: measure.scaler,
-        alignment: measure.align,
-        locale: measure.locale,
-        cancelled: cancelled,
-        onPartial: longRow ? accept : null,
-      ));
+      accept(
+        await paginateChapter(
+          text: text,
+          style: measure.style,
+          viewport: Size(left ? leftWidth : rightWidth, available - label),
+          direction: left ? aDir : bDir,
+          scaler: measure.scaler,
+          alignment: measure.align,
+          locale: measure.locale,
+          cancelled: cancelled,
+          onPartial: longRow ? accept : null,
+        ),
+      );
     }
 
     if (full || !longRow) {

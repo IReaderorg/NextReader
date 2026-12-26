@@ -39,10 +39,13 @@ typedef _ImageDisplay = ({
 // it after grayscale and inversion, leaving the original alpha untouched.
 ColorFilter? _imageFilter(_ImageColors colors) {
   final amount = colors.strength / 100;
-  if (!colors.grayscale && !colors.inverted &&
+  if (!colors.grayscale &&
+      !colors.inverted &&
       (amount == 0 ||
           colors.blend == ImageTintBlend.multiply && colors.rgb == 0xffffff ||
-          colors.blend == ImageTintBlend.screen && colors.rgb == 0)) return null;
+          colors.blend == ImageTintBlend.screen && colors.rgb == 0)) {
+    return null;
+  }
   final matrix = List<double>.filled(20, 0)..[18] = 1;
   for (var channel = 0; channel < 3; channel++) {
     final tint = (colors.rgb >> (16 - channel * 8)) & 0xff;
@@ -89,28 +92,29 @@ class ImageDisplaySession {
     padding: options.stripSidePadding,
   );
 
-  ReaderOptions _merge(ReaderOptions options, _ImageDisplay choice) => options.copyWith(
-    imageGrayscale: choice.colors.grayscale,
-    imageInverted: choice.colors.inverted,
-    imageTintRgb: choice.colors.rgb,
-    imageTintStrength: choice.colors.strength,
-    imageTintBlend: choice.colors.blend,
-    trimPageBorders: choice.trimPageBorders,
-    trimStripBorders: choice.trimStripBorders,
-    imageQuarterTurn: choice.splitWidePage ? 0 : choice.quarterTurn,
-    splitWidePage: choice.splitWidePage,
-    splitWideReversed: choice.splitWideReversed,
-    stripQuarterTurn: choice.splitWideStrip ? 0 : choice.stripQuarterTurn,
-    splitWideStrip: choice.splitWideStrip,
-    splitWideStripReversed: choice.splitWideStripReversed,
-    pageTapZones: choice.pageTapZones,
-    stripTapZones: choice.stripTapZones,
-    invertPageTaps: choice.invertPageTaps,
-    invertStripTaps: choice.invertStripTaps,
-    stripDoubleTapZoom: choice.doubleTap,
-    doubleTapZoomMs: choice.doubleTapZoomMs,
-    stripSidePadding: choice.padding,
-  );
+  ReaderOptions _merge(ReaderOptions options, _ImageDisplay choice) =>
+      options.copyWith(
+        imageGrayscale: choice.colors.grayscale,
+        imageInverted: choice.colors.inverted,
+        imageTintRgb: choice.colors.rgb,
+        imageTintStrength: choice.colors.strength,
+        imageTintBlend: choice.colors.blend,
+        trimPageBorders: choice.trimPageBorders,
+        trimStripBorders: choice.trimStripBorders,
+        imageQuarterTurn: choice.splitWidePage ? 0 : choice.quarterTurn,
+        splitWidePage: choice.splitWidePage,
+        splitWideReversed: choice.splitWideReversed,
+        stripQuarterTurn: choice.splitWideStrip ? 0 : choice.stripQuarterTurn,
+        splitWideStrip: choice.splitWideStrip,
+        splitWideStripReversed: choice.splitWideStripReversed,
+        pageTapZones: choice.pageTapZones,
+        stripTapZones: choice.stripTapZones,
+        invertPageTaps: choice.invertPageTaps,
+        invertStripTaps: choice.invertStripTaps,
+        stripDoubleTapZoom: choice.doubleTap,
+        doubleTapZoomMs: choice.doubleTapZoomMs,
+        stripSidePadding: choice.padding,
+      );
 
   ReaderOptions options(ReadingPreferences settings) {
     final temporary = _temporary;
@@ -130,9 +134,12 @@ class ImageDisplaySession {
     final route = ModalRoute.of(context);
     final private = settings.incognito;
     final initial = _values(options(settings));
-    bool active() => context.mounted && route?.isCurrent == true &&
+    bool active() =>
+        context.mounted &&
+        route?.isCurrent == true &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
-        current() && settings.incognito == private;
+        current() &&
+        settings.incognito == private;
     if (!active()) return;
     _open = true;
     try {
@@ -143,15 +150,23 @@ class ImageDisplaySession {
         private: private,
         canTrim: canTrim,
       );
-      if (choice == null || choice == initial || !context.mounted ||
-          !active() || initial != _values(options(settings))) return;
+      if (choice == null ||
+          choice == initial ||
+          !context.mounted ||
+          !active() ||
+          initial != _values(options(settings))) {
+        return;
+      }
       if (private) {
         _temporary = choice;
         refresh();
       } else {
-        await savePreference(context, () => settings.saveReaderOptions(
-          _merge(settings.readerOptions, choice),
-        ));
+        await savePreference(
+          context,
+          () => settings.saveReaderOptions(
+            _merge(settings.readerOptions, choice),
+          ),
+        );
       }
     } finally {
       _open = false;
@@ -222,8 +237,10 @@ Future<_ImageDisplay?> _showImageDisplay(
             rtl: strip && Directionality.of(context) == TextDirection.rtl,
           );
           String movement(ReadingAction action) => switch (action) {
-            ReadingAction.forward => strip ? s.imageReaderScreenDown : s.nextPage,
-            ReadingAction.backward => strip ? s.imageReaderScreenUp : s.imageReaderPrevious,
+            ReadingAction.forward =>
+              strip ? s.imageReaderScreenDown : s.nextPage,
+            ReadingAction.backward =>
+              strip ? s.imageReaderScreenUp : s.imageReaderPrevious,
             ReadingAction.controls => s.navigationControls,
           };
           final start = edge(0), end = edge(1);
@@ -246,7 +263,10 @@ Future<_ImageDisplay?> _showImageDisplay(
                     DropdownMenuItem(
                       value: choice,
                       child: Text(switch (choice) {
-                        ImageTapZones.inherit => strip ? s.readingFlowTapDefault : s.readingFlowTapText,
+                        ImageTapZones.inherit =>
+                          strip
+                              ? s.readingFlowTapDefault
+                              : s.readingFlowTapText,
                         ImageTapZones.horizontal => s.readingFlowTapHorizontal,
                         ImageTapZones.vertical => s.readingFlowTapVertical,
                         ImageTapZones.disabled => s.disabled,
@@ -287,13 +307,15 @@ Future<_ImageDisplay?> _showImageDisplay(
                   controlsOnly
                       ? s.readingFlowTapControlsOnly
                       : vertical
-                      ? s.readingFlowVerticalTapGuide(movement(start), movement(end))
+                      ? s.readingFlowVerticalTapGuide(
+                          movement(start),
+                          movement(end),
+                        )
                       : s.readingFlowTapGuide(movement(start), movement(end)),
                   style: hint,
                 ),
               ),
-              if (showDirection)
-                Text(s.readingFlowTapSidesRtl, style: hint),
+              if (showDirection) Text(s.readingFlowTapSidesRtl, style: hint),
             ],
           );
         }
@@ -304,7 +326,9 @@ Future<_ImageDisplay?> _showImageDisplay(
             Semantics(
               header: true,
               child: Text(
-                strip ? s.readingFlowStripWideDisplay : s.readingFlowWideDisplay,
+                strip
+                    ? s.readingFlowStripWideDisplay
+                    : s.readingFlowWideDisplay,
                 style: theme.textTheme.titleSmall,
               ),
             ),
@@ -320,7 +344,10 @@ Future<_ImageDisplay?> _showImageDisplay(
               runSpacing: Space.xs,
               children: [
                 for (final (choice, label) in [
-                  ((0, null), strip ? s.readingFlowStripWhole : s.readingFlowWideFit),
+                  (
+                    (0, null),
+                    strip ? s.readingFlowStripWhole : s.readingFlowWideFit,
+                  ),
                   ((1, null), s.readingFlowRotateClockwise),
                   ((-1, null), s.readingFlowRotateCounterclockwise),
                   ((0, false), s.readingFlowSplitOrder),
@@ -352,11 +379,16 @@ Future<_ImageDisplay?> _showImageDisplay(
             children: [
               Semantics(
                 header: true,
-                child: Text(s.readingFlowImageDisplay, style: theme.textTheme.titleLarge),
+                child: Text(
+                  s.readingFlowImageDisplay,
+                  style: theme.textTheme.titleLarge,
+                ),
               ),
               const SizedBox(height: Space.sm),
               Text(
-                private ? s.readingFlowImageSession : s.readingFlowImageDefaults,
+                private
+                    ? s.readingFlowImageSession
+                    : s.readingFlowImageDefaults,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -379,7 +411,8 @@ Future<_ImageDisplay?> _showImageDisplay(
                 label: s.readingFlowTintStrength,
                 value: strength.toDouble(),
                 max: 80,
-                format: (value) => value == 0 ? s.off : s.readerProgressPercent(value),
+                format: (value) =>
+                    value == 0 ? s.off : s.readerProgressPercent(value),
                 onCommit: (value) => update(() => strength = value.round()),
               ),
               Wrap(
@@ -440,12 +473,16 @@ Future<_ImageDisplay?> _showImageDisplay(
                       value: zoomMs.toDouble(),
                       max: 500,
                       divisions: 50,
-                      format: (ms) => ms == 0 ? s.readingFlowInstantZoom : s.optionsMsValue(ms),
+                      format: (ms) => ms == 0
+                          ? s.readingFlowInstantZoom
+                          : s.optionsMsValue(ms),
                       onCommit: (value) => update(() => zoomMs = value.round()),
                     ),
                   ),
                   IconButton(
-                    tooltip: s.readingFlowRestoreZoomDuration(s.optionsMsValue(defaultZoomMs)),
+                    tooltip: s.readingFlowRestoreZoomDuration(
+                      s.optionsMsValue(defaultZoomMs),
+                    ),
                     icon: const Icon(Icons.restore_rounded),
                     onPressed: zoomMs == defaultZoomMs
                         ? null
@@ -522,7 +559,8 @@ Future<_ImageDisplay?> _showImageDisplay(
                       splitWideReversed: wide.$2 ?? initial.splitWideReversed,
                       stripQuarterTurn: stripWide.$1,
                       splitWideStrip: stripWide.$2 != null,
-                      splitWideStripReversed: stripWide.$2 ?? initial.splitWideStripReversed,
+                      splitWideStripReversed:
+                          stripWide.$2 ?? initial.splitWideStripReversed,
                       pageTapZones: pageTapZones,
                       stripTapZones: stripTapZones,
                       invertPageTaps: invertPageTaps,

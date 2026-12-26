@@ -61,8 +61,7 @@ class _Library extends PreviewLibrary
   Future<Uint8List> Function() reply = () async => Uint8List.fromList(_png);
 
   @override
-  Future<({Chapter original, Chapter prepared, ChapterImages? images})>
-  readPrepared(
+  Future<PreparedReading> readPrepared(
     int id,
     int index, {
     void Function(ReaderPosition)? onPosition,

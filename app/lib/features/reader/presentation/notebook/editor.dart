@@ -1,7 +1,12 @@
 part of 'notebook.dart';
 
 enum _EditorResult {
-  saved, quote, listen, find, glossary, textTool;
+  saved,
+  quote,
+  listen,
+  find,
+  glossary,
+  textTool;
 
   String label(AppStrings s, {bool original = true}) => switch (this) {
     _EditorResult.saved => s.save,
@@ -106,7 +111,8 @@ class _NoteEditorState extends State<_NoteEditor> {
   bool _stale = false;
 
   bool get _dirty => _edited || _color != (_prior?.color ?? 0);
-  bool get _ready => !_busy && !_confirming && ModalRoute.isCurrentOf(context) == true;
+  bool get _ready =>
+      !_busy && !_confirming && ModalRoute.isCurrentOf(context) == true;
 
   @override
   void initState() {
@@ -116,8 +122,12 @@ class _NoteEditorState extends State<_NoteEditor> {
 
   void _changedElsewhere() {
     final change = _changes.value;
-    if (_prior?.id != change.noteId || change.bookId != widget.bookId ||
-        change.index != widget.index || _stale) return;
+    if (_prior?.id != change.noteId ||
+        change.bookId != widget.bookId ||
+        change.index != widget.index ||
+        _stale) {
+      return;
+    }
     // Keep the draft and its original revision together. Never silently
     // rebase a user edit onto a newer note.
     _stale = true;
@@ -135,8 +145,14 @@ class _NoteEditorState extends State<_NoteEditor> {
   }
 
   void _selectionAction(_EditorResult action) {
-    if (!mounted || _prior != null || _dirty || _note.text.isNotEmpty ||
-        !widget.actions.contains(action) || !_canWrite()) return;
+    if (!mounted ||
+        _prior != null ||
+        _dirty ||
+        _note.text.isNotEmpty ||
+        !widget.actions.contains(action) ||
+        !_canWrite()) {
+      return;
+    }
     if (action == _EditorResult.find && !_within(widget.quote.trim(), 256)) {
       setState(() => _error = _NoteIssue.query);
       return;
@@ -172,12 +188,16 @@ class _NoteEditorState extends State<_NoteEditor> {
 
   void _typing(String text) {
     final edited = text != (_prior?.note ?? '');
-    if (edited == _edited && _hasText == text.isNotEmpty &&
-        _error != _NoteIssue.length) return;
+    if (edited == _edited &&
+        _hasText == text.isNotEmpty &&
+        _error != _NoteIssue.length) {
+      return;
+    }
     setState(() {
       _edited = edited;
       _hasText = text.isNotEmpty;
-      if (_error == _NoteIssue.length || _error == _NoteIssue.query) _error = null;
+      if (_error == _NoteIssue.length || _error == _NoteIssue.query)
+        _error = null;
     });
   }
 
@@ -189,7 +209,8 @@ class _NoteEditorState extends State<_NoteEditor> {
   }
 
   Future<void> _copyDraft() async {
-    if (!mounted || !_ready || !widget.canRetain(context) || _note.text.isEmpty) return;
+    if (!mounted || !_ready || !widget.canRetain(context) || _note.text.isEmpty)
+      return;
     await copyText(context, _note.text);
   }
 
@@ -200,7 +221,8 @@ class _NoteEditorState extends State<_NoteEditor> {
       widget.quote,
       success: context.l10n.noteCopied,
       onFailure: () {
-        if (mounted && _ready) notify(context, _NoteIssue.copy.message(context.l10n));
+        if (mounted && _ready)
+          notify(context, _NoteIssue.copy.message(context.l10n));
       },
     );
   }
@@ -275,7 +297,8 @@ class _NoteEditorState extends State<_NoteEditor> {
     if (!widget.canRetain(context)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final dialog = _discardDialog;
-        if (dialog != null && dialog.isActive) dialog.navigator?.removeRoute(dialog);
+        if (dialog != null && dialog.isActive)
+          dialog.navigator?.removeRoute(dialog);
         if (mounted && route != null && route.isActive) {
           route.navigator?.removeRoute(route);
         }
@@ -297,11 +320,12 @@ class _NoteEditorState extends State<_NoteEditor> {
           const SingleActivator(LogicalKeyboardKey.escape): _leave,
           const SingleActivator(LogicalKeyboardKey.keyS, control: true): _save,
           const SingleActivator(LogicalKeyboardKey.keyS, meta: true): _save,
-          if (_prior == null && widget.actions.contains(_EditorResult.find)) ...{
-            const SingleActivator(LogicalKeyboardKey.keyF, control: true):
-                () => _selectionAction(_EditorResult.find),
-            const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
-                () => _selectionAction(_EditorResult.find),
+          if (_prior == null &&
+              widget.actions.contains(_EditorResult.find)) ...{
+            const SingleActivator(LogicalKeyboardKey.keyF, control: true): () =>
+                _selectionAction(_EditorResult.find),
+            const SingleActivator(LogicalKeyboardKey.keyF, meta: true): () =>
+                _selectionAction(_EditorResult.find),
           },
         },
         child: Focus(
@@ -314,11 +338,15 @@ class _NoteEditorState extends State<_NoteEditor> {
   }
 
   Widget _form(ThemeData theme, AppStrings labels) {
-    final actions = _prior == null && !_stale ? widget.actions : const <_EditorResult>[];
+    final actions = _prior == null && !_stale
+        ? widget.actions
+        : const <_EditorResult>[];
     final recover = _stale || _error != null;
-    final compact = actions.length > 3 || actions.length > 1 &&
-        (MediaQuery.sizeOf(context).width < 600 ||
-            MediaQuery.textScalerOf(context).scale(14) > 18);
+    final compact =
+        actions.length > 3 ||
+        actions.length > 1 &&
+            (MediaQuery.sizeOf(context).width < 600 ||
+                MediaQuery.textScalerOf(context).scale(14) > 18);
     final enabled = !_busy && !_dirty && !_stale && !_confirming;
     return ListView(
       shrinkWrap: true,
@@ -363,25 +391,26 @@ class _NoteEditorState extends State<_NoteEditor> {
           ),
         ],
         if (!_stale) const SizedBox(height: Space.lg),
-        if (!_stale) Wrap(
-          spacing: Space.sm,
-          runSpacing: Space.xs,
-          children: [
-            for (final (index, item) in HighlightColor.values.indexed)
-              ChoiceChip(
-                label: Text(item.label(labels)),
-                showCheckmark: false,
-                avatar: Icon(
-                  index == _color ? Icons.check_circle : Icons.circle,
-                  color: item.color,
+        if (!_stale)
+          Wrap(
+            spacing: Space.sm,
+            runSpacing: Space.xs,
+            children: [
+              for (final (index, item) in HighlightColor.values.indexed)
+                ChoiceChip(
+                  label: Text(item.label(labels)),
+                  showCheckmark: false,
+                  avatar: Icon(
+                    index == _color ? Icons.check_circle : Icons.circle,
+                    color: item.color,
+                  ),
+                  selected: index == _color,
+                  onSelected: _busy
+                      ? null
+                      : (_) => setState(() => _color = index),
                 ),
-                selected: index == _color,
-                onSelected: _busy
-                    ? null
-                    : (_) => setState(() => _color = index),
-              ),
-          ],
-        ),
+            ],
+          ),
         const SizedBox(height: Space.lg),
         TextField(
           key: const ValueKey('notebook-draft'),
@@ -396,11 +425,13 @@ class _NoteEditorState extends State<_NoteEditor> {
             labelText: labels.notesOptional,
             hintText: labels.noteHint,
             hintMaxLines: 3,
-            suffixIcon: !_hasText || recover ? null : IconButton(
-              tooltip: labels.readingFlowCopyDraft,
-              onPressed: _busy ? null : _copyDraft,
-              icon: const Icon(Icons.copy_rounded),
-            ),
+            suffixIcon: !_hasText || recover
+                ? null
+                : IconButton(
+                    tooltip: labels.readingFlowCopyDraft,
+                    onPressed: _busy ? null : _copyDraft,
+                    icon: const Icon(Icons.copy_rounded),
+                  ),
           ),
         ),
         if (recover && !_busy)
@@ -410,7 +441,9 @@ class _NoteEditorState extends State<_NoteEditor> {
               liveRegion: true,
               child: Text(
                 _stale
-                    ? (_hasText ? labels.readingFlowDraftDetached : labels.noteChanged)
+                    ? (_hasText
+                          ? labels.readingFlowDraftDetached
+                          : labels.noteChanged)
                     : _error!.message(labels),
                 style: TextStyle(color: theme.colorScheme.error),
               ),
@@ -439,16 +472,17 @@ class _NoteEditorState extends State<_NoteEditor> {
               onPressed: _busy ? null : _leave,
               child: Text(labels.cancel),
             ),
-            if (!_stale) FilledButton(
-              onPressed: _busy || (_prior != null && !_dirty)
-                  ? null
-                  : _save,
-              child: Text(
-                _error == _NoteIssue.insert || _error == _NoteIssue.edit
-                    ? labels.retry
-                    : _hasText ? labels.save : labels.readingFlowHighlight,
+            if (!_stale)
+              FilledButton(
+                onPressed: _busy || (_prior != null && !_dirty) ? null : _save,
+                child: Text(
+                  _error == _NoteIssue.insert || _error == _NoteIssue.edit
+                      ? labels.retry
+                      : _hasText
+                      ? labels.save
+                      : labels.readingFlowHighlight,
+                ),
               ),
-            ),
           ],
         ),
       ],

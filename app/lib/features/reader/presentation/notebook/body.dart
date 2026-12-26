@@ -32,9 +32,11 @@ class NotebookBody extends StatefulWidget {
   final bool allowPreparedHighlights;
   final PreparedOffsets? highlightOffsets;
   final NotebookTarget? target;
+
   /// Temporary UTF-16 match in the displayed edition, never an annotation.
   final TextRange? findMatch;
   final double findInset;
+
   /// Explicit return from listening, in UTF-16 offsets of [text].
   /// The reader clears this when live speech or notebook navigation resumes.
   final TextRange? readFromHere;
@@ -73,11 +75,15 @@ class _NotebookBodyState extends State<NotebookBody> {
   bool _failed = false;
   Stream<TextRange?>? _spoken;
 
-  bool get _original => !widget.mixedEdition &&
-      !widget.allowPreparedHighlights && widget.text == widget.original;
+  bool get _original =>
+      !widget.mixedEdition &&
+      !widget.allowPreparedHighlights &&
+      widget.text == widget.original;
 
-  bool get _canLoadHighlights => _original ||
-      (!widget.mixedEdition && widget.allowPreparedHighlights &&
+  bool get _canLoadHighlights =>
+      _original ||
+      (!widget.mixedEdition &&
+          widget.allowPreparedHighlights &&
           widget.text != widget.original &&
           widget.notebook is ChapterHighlightReader &&
           widget.highlightOffsets?.isNotEmpty == true);
@@ -146,7 +152,8 @@ class _NotebookBodyState extends State<NotebookBody> {
 
   void _updateMatch() {
     final range = widget.findMatch;
-    final next = range != null && validRange(widget.text, range.start, range.end)
+    final next =
+        range != null && validRange(widget.text, range.start, range.end)
         ? range
         : null;
     if (_match == next) return;
@@ -155,7 +162,9 @@ class _NotebookBodyState extends State<NotebookBody> {
     // Keep an underlying note or narration highlighted when search closes.
     // Only a new destination should move the reader again.
     _followFocus = next != null;
-    if (next != null && _content?.focus == next && _content?.followFocus == true) {
+    if (next != null &&
+        _content?.focus == next &&
+        _content?.followFocus == true) {
       // A new search can land on the same range as a previously followed
       // note after the reader has manually moved elsewhere.
       _rearm(() => _match == next);
@@ -220,8 +229,11 @@ class _NotebookBodyState extends State<NotebookBody> {
     // Keep the editable mounted so selection and note spans stay intact.
     _resize?.cancel();
     _resize = Timer(const Duration(milliseconds: 100), () {
-      if (!current() || _spanFocus != focus ||
-          ModalRoute.isCurrentOf(context) == false) return;
+      if (!current() ||
+          _spanFocus != focus ||
+          ModalRoute.isCurrentOf(context) == false) {
+        return;
+      }
       final scroll = Scrollable.maybeOf(context, axis: Axis.vertical);
       if (scroll?.position.isScrollingNotifier.value == true) return;
       setState(() => _rearm(current));
@@ -231,7 +243,8 @@ class _NotebookBodyState extends State<NotebookBody> {
   void _updateReturn() {
     final previous = _returnRange;
     final range = widget.mixedEdition ? null : widget.readFromHere;
-    _returnRange = range != null && validRange(widget.text, range.start, range.end)
+    _returnRange =
+        range != null && validRange(widget.text, range.start, range.end)
         ? range
         : null;
     if (previous == _returnRange) return;
@@ -256,7 +269,9 @@ class _NotebookBodyState extends State<NotebookBody> {
     if (_focus == null) {
       final current = _chapter;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && current == _chapter && widget.target == target &&
+        if (mounted &&
+            current == _chapter &&
+            widget.target == target &&
             ModalRoute.isCurrentOf(context) == true) {
           notify(context, context.l10n.noteChanged);
         }
@@ -288,9 +303,13 @@ class _NotebookBodyState extends State<NotebookBody> {
         final int count;
         final void Function(int) add;
         if (notebook is ChapterHighlightReader) {
-          final page = await (notebook as ChapterHighlightReader).chapterHighlights(
-            widget.bookId, widget.index, offset: offset, limit: 250,
-          );
+          final page = await (notebook as ChapterHighlightReader)
+              .chapterHighlights(
+                widget.bookId,
+                widget.index,
+                offset: offset,
+                limit: 250,
+              );
           count = page.length;
           add = (start) => marks.addAnchors(
             widget.text,
@@ -300,13 +319,20 @@ class _NotebookBodyState extends State<NotebookBody> {
           );
         } else {
           final page = await notebook.notes(
-            widget.bookId, index: widget.index, offset: offset, limit: 250,
+            widget.bookId,
+            index: widget.index,
+            offset: offset,
+            limit: 250,
           );
           count = page.length;
-          add = (start) => marks.add(validHighlights(
-            widget.text, page.skip(start).take(32),
-            bookId: widget.bookId, index: widget.index,
-          ));
+          add = (start) => marks.add(
+            validHighlights(
+              widget.text,
+              page.skip(start).take(32),
+              bookId: widget.bookId,
+              index: widget.index,
+            ),
+          );
         }
         if (!current()) return;
         if (count > 250) throw StateError('notebook.limit');
@@ -341,7 +367,9 @@ class _NotebookBodyState extends State<NotebookBody> {
   }
 
   Future<void> _annotate(TextRange range, bool Function() current) async {
-    if (_editing || !current() || widget.mixedEdition ||
+    if (_editing ||
+        !current() ||
+        widget.mixedEdition ||
         ModalRoute.isCurrentOf(context) != true) {
       return;
     }
@@ -351,7 +379,11 @@ class _NotebookBodyState extends State<NotebookBody> {
     final find = widget.onFind;
     final glossary = original ? widget.onGlossary : null;
     final tool = widget.onTextTool;
-    if (!original && onQuote == null && listen == null && find == null && tool == null) {
+    if (!original &&
+        onQuote == null &&
+        listen == null &&
+        find == null &&
+        tool == null) {
       notify(context, context.l10n.noteOriginal);
       return;
     }
@@ -369,7 +401,8 @@ class _NotebookBodyState extends State<NotebookBody> {
       if (onQuote != null) _EditorResult.quote,
       if (listen != null) _EditorResult.listen,
       if (find != null) _EditorResult.find,
-      if (glossary != null && quote.length <= 256 &&
+      if (glossary != null &&
+          quote.length <= 256 &&
           !quote.contains(RegExp(r'[\r\n\v\f\u0085\u2028\u2029]')))
         _EditorResult.glossary,
       if (tool != null) _EditorResult.textTool,
@@ -382,8 +415,11 @@ class _NotebookBodyState extends State<NotebookBody> {
     final settings = ReadingScope.maybeOf(context);
     final private = settings?.incognito;
     bool ownsSelection() =>
-        mounted && current() && identical(notebook, widget.notebook) &&
-        !widget.mixedEdition && _original == original &&
+        mounted &&
+        current() &&
+        identical(notebook, widget.notebook) &&
+        !widget.mixedEdition &&
+        _original == original &&
         identical(security, SecurityScope.maybeOf(context)) &&
         security?.session.adultLocked == adultLocked &&
         identical(settings, ReadingScope.maybeOf(context)) &&
@@ -401,7 +437,9 @@ class _NotebookBodyState extends State<NotebookBody> {
           start: range.start,
           end: range.end,
           quote: quote,
-          sameBook: () => mounted && identical(widget.notebook, notebook) &&
+          sameBook: () =>
+              mounted &&
+              identical(widget.notebook, notebook) &&
               widget.bookId == bookId,
           current: ownsSelection,
           actions: actions,
@@ -430,22 +468,30 @@ class _NotebookBodyState extends State<NotebookBody> {
                 ],
               ),
               actions: [
-                TextButton(onPressed: () => Navigator.pop(dialog), child: Text(s.cancel)),
+                TextButton(
+                  onPressed: () => Navigator.pop(dialog),
+                  child: Text(s.cancel),
+                ),
               ],
             );
           },
         );
       }
       if (result == null || !actions.contains(result)) return;
-      if (result == _EditorResult.glossary || result == _EditorResult.textTool) {
+      if (result == _EditorResult.glossary ||
+          result == _EditorResult.textTool) {
         // Let the reader restore its visible state before opening another route.
         await WidgetsBinding.instance.endOfFrame;
       }
-      if (!ownsSelection() ||
-          route?.isCurrent != true || !identical(route, ModalRoute.of(context)) ||
+      if (!mounted ||
+          !ownsSelection() ||
+          route?.isCurrent != true ||
+          !identical(route, ModalRoute.of(context)) ||
           WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
           !validRange(widget.text, range.start, range.end) ||
-          !widget.text.startsWith(quote, range.start)) return;
+          !widget.text.startsWith(quote, range.start)) {
+        return;
+      }
       // Use the callbacks captured with this passage, never a new edition's
       // destinations. The parent can withdraw a capability while editing.
       switch (result) {
@@ -478,8 +524,8 @@ class _NotebookBodyState extends State<NotebookBody> {
           : null;
       if (range != _spokenRange) {
         _spokenRange = range;
-        _validSpeech = range != null &&
-                validRange(widget.text, range.start, range.end)
+        _validSpeech =
+            range != null && validRange(widget.text, range.start, range.end)
             ? range
             : null;
         if (_match == null && _returnRange == null) {
@@ -495,7 +541,9 @@ class _NotebookBodyState extends State<NotebookBody> {
     final photo = ReaderPaper.hasPhoto(context);
     final security = SecurityScope.maybeOf(context);
     final session = (security, security?.coverSession);
-    if (_colors != colors || _spanFocus != focus || _photo != photo ||
+    if (_colors != colors ||
+        _spanFocus != focus ||
+        _photo != photo ||
         _selectionSession != session) {
       _selectionSession = session;
       _spanFocus = focus;
@@ -521,28 +569,35 @@ class _NotebookBodyState extends State<NotebookBody> {
       focus: focus,
       followFocus: follow,
       focusStyle: focus == null ? null : ChapterHighlights.focusStyle(colors),
-      onAnnotate: widget.mixedEdition ? null : (range) {
-        if (current()) unawaited(_annotate(range, current));
-      },
-      onTranslate: widget.mixedEdition ? null : (passage) {
-        if (!current()) return;
-        unawaited(
-          showPassageTranslation(
-            context,
-            bookId: widget.bookId,
-            passage: passage,
-            current: current,
-          ),
-        );
-      },
+      onAnnotate: widget.mixedEdition
+          ? null
+          : (range) {
+              if (current()) unawaited(_annotate(range, current));
+            },
+      onTranslate: widget.mixedEdition
+          ? null
+          : (passage) {
+              if (!current()) return;
+              unawaited(
+                showPassageTranslation(
+                  context,
+                  bookId: widget.bookId,
+                  passage: passage,
+                  current: current,
+                ),
+              );
+            },
     );
     // Let ChapterBody build its own menu so windowed pages and indented
     // paragraphs keep their original selection offsets for every action.
     void showSelectionMenu() {
-      if (!current() || _editing || ModalRoute.isCurrentOf(context) != true) return;
+      if (!current() || _editing || ModalRoute.isCurrentOf(context) != true)
+        return;
       final focused = FocusManager.instance.primaryFocus?.context;
       if (focused == null ||
-          focused.findAncestorStateOfType<_NotebookBodyState>() != this) return;
+          focused.findAncestorStateOfType<_NotebookBodyState>() != this) {
+        return;
+      }
       final editor = focused.findAncestorStateOfType<EditableTextState>();
       if (editor == null) return;
       final selection = editor.textEditingValue.selection;
@@ -552,8 +607,10 @@ class _NotebookBodyState extends State<NotebookBody> {
     final body = CallbackShortcuts(
       key: ValueKey(widget.mixedEdition),
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.contextMenu): showSelectionMenu,
-        const SingleActivator(LogicalKeyboardKey.f10, shift: true): showSelectionMenu,
+        const SingleActivator(LogicalKeyboardKey.contextMenu):
+            showSelectionMenu,
+        const SingleActivator(LogicalKeyboardKey.f10, shift: true):
+            showSelectionMenu,
       },
       child: widget.compose?.call(content) ?? content,
     );
@@ -581,7 +638,9 @@ Future<void> showPassageTranslation(
   required String passage,
   required bool Function() current,
 }) async {
-  if (!context.mounted || passage.isEmpty || !current() ||
+  if (!context.mounted ||
+      passage.isEmpty ||
+      !current() ||
       ModalRoute.isCurrentOf(context) != true) {
     return;
   }

@@ -12,7 +12,6 @@ import '../../translation/translation.dart';
 import '../domain/bilingual.dart';
 import '../domain/reader_font.dart';
 import 'reader_appearance_controls.dart';
-import 'reader_backdrop_choice.dart' show ReaderBackdropChoice;
 import 'reader_font_choice.dart';
 import 'font_browser.dart';
 import 'reader_navigation_controls.dart';
@@ -52,7 +51,8 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
   final _lists = List.generate(3, (_) => _SettingList());
   bool _finding = false;
 
-  bool get _reduceMotion => widget.settings.readerOptions.reducedMotion ||
+  bool get _reduceMotion =>
+      widget.settings.readerOptions.reducedMotion ||
       widget.settings.palette == Palette.ink;
 
   // Keep the tab controller, open font browser and translation editor intact
@@ -169,11 +169,11 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
   }
 
   List<String> _tabNames(AppStrings strings) => [
-      strings.reader,
-      strings.general,
-      strings.readerColors,
-      strings.readerFonts,
-    ];
+    strings.reader,
+    strings.general,
+    strings.readerColors,
+    strings.readerFonts,
+  ];
 
   Widget _tabBar(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -213,13 +213,15 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
     final selectedPreset = presets.where(settings.matchesPreset).firstOrNull;
     final family = selectedPreset?.fontName;
     final fonts = settings.fonts;
-    final suggested = family != serifReaderFamily &&
+    final suggested =
+        family != serifReaderFamily &&
             family != sansReaderFamily &&
             fonts?.catalog != null &&
             fonts?.active == null
         ? family
         : null;
-    final active = fonts?.active?.name ??
+    final active =
+        fonts?.active?.name ??
         (settings.serif ? serifReaderFamily : sansReaderFamily);
     return [
       Text(
@@ -231,157 +233,169 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
       const SizedBox(height: Space.sm),
       SizedBox(
         height: Space.sm * 2 + 4 * scale,
-        child: LayoutBuilder(builder: (context, box) {
-          // Leave a glimpse of the next preset while giving the description
-          // most of the sheet width on phones, including at large type.
-          final width = (box.maxWidth * (scale > 20 ? .9 : .76))
-              .clamp(0.0, 20 * scale).toDouble();
-          return ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: presets.length,
-          separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
-          itemBuilder: (context, i) {
-            final preset = presets[i];
-            final selected = identical(preset, selectedPreset);
-            final (name, description) = switch (preset.id) {
-              ReaderPresetId.standard => (
-                strings.readerPresetDefault,
-                strings.readerDefaultDetail,
-              ),
-              ReaderPresetId.comfortable => (
-                strings.readerPresetComfort,
-                strings.readerComfortDetail,
-              ),
-              ReaderPresetId.compact => (
-                strings.readerPresetCompact,
-                strings.readerCompactDetail,
-              ),
-              ReaderPresetId.novel => (
-                strings.presetNovel,
-                strings.presetNovelDetail,
-              ),
-              ReaderPresetId.manga => (
-                strings.presetManga,
-                strings.presetMangaDetail,
-              ),
-              ReaderPresetId.minimal => (
-                strings.presetMinimal,
-                strings.presetMinimalDetail,
-              ),
-              ReaderPresetId.eInk => (
-                strings.readerInk,
-                strings.readerInkDetail,
-              ),
-              ReaderPresetId.nightFocus => (
-                strings.readerPresetNight,
-                strings.readerNightDetail,
-              ),
-            };
-            return SizedBox(
-              width: width,
-              child: Semantics(
-                button: true,
-                selected: selected,
-                child: Material(
-                  color: selected
-                      ? colors.primaryContainer.withValues(alpha: .62)
-                      : colors.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(16),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    key: Key('reader-preset-${preset.id.name}'),
-                    onTap: () => savePreference(
-                      context,
-                      () => settings.applyPreset(preset),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: Space.md,
-                        vertical: Space.sm,
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Row(
+        child: LayoutBuilder(
+          builder: (context, box) {
+            // Leave a glimpse of the next preset while giving the description
+            // most of the sheet width on phones, including at large type.
+            final width = (box.maxWidth * (scale > 20 ? .9 : .76))
+                .clamp(0.0, 20 * scale)
+                .toDouble();
+            return ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: presets.length,
+              separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
+              itemBuilder: (context, i) {
+                final preset = presets[i];
+                final selected = identical(preset, selectedPreset);
+                final (name, description) = switch (preset.id) {
+                  ReaderPresetId.standard => (
+                    strings.readerPresetDefault,
+                    strings.readerDefaultDetail,
+                  ),
+                  ReaderPresetId.comfortable => (
+                    strings.readerPresetComfort,
+                    strings.readerComfortDetail,
+                  ),
+                  ReaderPresetId.compact => (
+                    strings.readerPresetCompact,
+                    strings.readerCompactDetail,
+                  ),
+                  ReaderPresetId.novel => (
+                    strings.presetNovel,
+                    strings.presetNovelDetail,
+                  ),
+                  ReaderPresetId.manga => (
+                    strings.presetManga,
+                    strings.presetMangaDetail,
+                  ),
+                  ReaderPresetId.minimal => (
+                    strings.presetMinimal,
+                    strings.presetMinimalDetail,
+                  ),
+                  ReaderPresetId.eInk => (
+                    strings.readerInk,
+                    strings.readerInkDetail,
+                  ),
+                  ReaderPresetId.nightFocus => (
+                    strings.readerPresetNight,
+                    strings.readerNightDetail,
+                  ),
+                };
+                return SizedBox(
+                  width: width,
+                  child: Semantics(
+                    button: true,
+                    selected: selected,
+                    child: Material(
+                      color: selected
+                          ? colors.primaryContainer.withValues(alpha: .62)
+                          : colors.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(16),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        key: Key('reader-preset-${preset.id.name}'),
+                        onTap: () => savePreference(
+                          context,
+                          () => settings.applyPreset(preset),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: Space.md,
+                            vertical: Space.sm,
+                          ),
+                          child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.labelLarge
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                  ),
+                                  if (selected) ...[
+                                    const SizedBox(width: Space.xs),
+                                    Icon(
+                                      Icons.check_rounded,
+                                      size: 16,
+                                      color: colors.primary,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              const SizedBox(height: 4),
                               Flexible(
                                 child: Text(
-                                  name,
-                                  maxLines: 1,
+                                  description,
+                                  textAlign: TextAlign.center,
+                                  maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.labelLarge?.copyWith(
-                                    fontWeight: FontWeight.w600,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
                                   ),
                                 ),
                               ),
-                              if (selected) ...[
-                                const SizedBox(width: Space.xs),
-                                Icon(
-                                  Icons.check_rounded,
-                                  size: 16,
-                                  color: colors.primary,
-                                ),
-                              ],
                             ],
                           ),
-                          const SizedBox(height: 4),
-                          Flexible(
-                            child: Text(
-                              description,
-                              textAlign: TextAlign.center,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ),
+                );
+              },
             );
           },
-          );
-        }),
+        ),
       ),
       const SizedBox(height: Space.sm),
       if (settings.fonts?.active != null) ...[
         Text(strings.readerPresetFontKept, style: theme.textTheme.bodySmall),
         const SizedBox(height: Space.sm),
       ],
-      _KeepSettings(child: ReaderTypeControls(
-        key: ObjectKey(settings),
-        serif: settings.serif,
-        fonts: fonts,
-        size: settings.size,
-        leading: settings.leading,
-        prose: settings.prose,
-        onChanged: settings.update,
-        options: settings.readerOptions,
-        saveOptions: settings.saveReaderOptions,
-        fontPicker: ListTile(
-          key: Key(suggested != null ? 'reader-preset-font' : 'reader-font-choice'),
-          contentPadding: EdgeInsets.zero,
-          leading: Icon(suggested != null
-              ? Icons.font_download_outlined
-              : Icons.text_fields_rounded),
-          title: Text(suggested == null ? strings.font : strings.presetFont(suggested)),
-          subtitle: suggested != null
-              ? Text(strings.presetFontHint)
-              : Text(
-                  active,
-                  textDirection: context.labelDirection(active),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-          trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: () => _openFonts(context, suggested),
+      _KeepSettings(
+        child: ReaderTypeControls(
+          key: ObjectKey(settings),
+          serif: settings.serif,
+          fonts: fonts,
+          size: settings.size,
+          leading: settings.leading,
+          prose: settings.prose,
+          onChanged: settings.update,
+          options: settings.readerOptions,
+          saveOptions: settings.saveReaderOptions,
+          fontPicker: ListTile(
+            key: Key(
+              suggested != null ? 'reader-preset-font' : 'reader-font-choice',
+            ),
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(
+              suggested != null
+                  ? Icons.font_download_outlined
+                  : Icons.text_fields_rounded,
+            ),
+            title: Text(
+              suggested == null ? strings.font : strings.presetFont(suggested),
+            ),
+            subtitle: suggested != null
+                ? Text(strings.presetFontHint)
+                : Text(
+                    active,
+                    textDirection: context.labelDirection(active),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => _openFonts(context, suggested),
+          ),
         ),
-      )),
+      ),
       if (widget.navigation != null) ...[
         const SizedBox(height: Space.sm),
         ...widget.navigation!(context, settings),
@@ -490,10 +504,8 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
         title: Text(strings.bilingualMode),
         subtitle: Text(strings.translationBilingualHint),
         value: settings.bilingualMode,
-        onChanged: (v) => savePreference(
-          context,
-          () => settings.update(bilingualMode: v),
-        ),
+        onChanged: (v) =>
+            savePreference(context, () => settings.update(bilingualMode: v)),
       ),
       if (settings.bilingualMode) ...[
         const SizedBox(height: Space.xs),
@@ -582,7 +594,9 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
     final settings = widget.settings;
     final theme = Theme.of(context);
     return [
-      for (final row in ReaderAppearanceControls(settings: settings).sections(context))
+      for (final row in ReaderAppearanceControls(
+        settings: settings,
+      ).sections(context))
         if (row is ReaderBackdropChoice) _KeepSettings(child: row) else row,
       const Divider(height: 28),
       Text(context.l10n.theme, style: theme.textTheme.titleSmall),
@@ -623,9 +637,11 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
 
     final fonts = settings.fonts;
     final activeCustom = fonts?.active;
-    final activeFamily = activeCustom?.family ??
+    final activeFamily =
+        activeCustom?.family ??
         (settings.serif ? serifReaderFamily : sansReaderFamily);
-    final showCurrent = activeCustom != null ||
+    final showCurrent =
+        activeCustom != null ||
         !filteredBuiltins.any((font) => font.serif == settings.serif);
     Widget name(String label, String family) => Text(
       label,
@@ -789,10 +805,10 @@ class _PreferencesSheetState extends State<PreferencesSheet> {
 
   Widget _sheet(BuildContext context, bool reduced) => CallbackShortcuts(
     bindings: {
-      const SingleActivator(LogicalKeyboardKey.keyF, control: true):
-          () => _findSetting(context),
-      const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
-          () => _findSetting(context),
+      const SingleActivator(LogicalKeyboardKey.keyF, control: true): () =>
+          _findSetting(context),
+      const SingleActivator(LogicalKeyboardKey.keyF, meta: true): () =>
+          _findSetting(context),
     },
     child: Focus(
       focusNode: _sheetFocus,

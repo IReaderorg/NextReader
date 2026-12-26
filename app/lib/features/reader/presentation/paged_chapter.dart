@@ -3,7 +3,6 @@ import 'package:nextreader/design/motion.dart';
 import 'dart:async';
 import 'dart:ui' show PointerDeviceKind;
 
-import 'package:flutter/rendering.dart' show RenderComparison;
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/chapter_body.dart';
 import 'package:nextreader/design/theme.dart';
@@ -115,8 +114,11 @@ class PagedChapterState extends State<PagedChapter> {
     if (widget.rows != null) return null;
     final content = widget.content;
     final focus = content.focus;
-    if (!content.followFocus || focus == null || !focus.isValid ||
-        focus.end <= focus.start || focus.end > content.text.length) {
+    if (!content.followFocus ||
+        focus == null ||
+        !focus.isValid ||
+        focus.end <= focus.start ||
+        focus.end > content.text.length) {
       return null;
     }
     return focus.start;
@@ -185,7 +187,8 @@ class PagedChapterState extends State<PagedChapter> {
     // A new spoken passage changes the target, not the measured typography.
     _follow(offset);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _followOffset != offset || _seekTarget?.offset != offset) return;
+      if (!mounted || _followOffset != offset || _seekTarget?.offset != offset)
+        return;
       _applySeek();
     });
   }
@@ -274,9 +277,12 @@ class PagedChapterState extends State<PagedChapter> {
       return;
     }
     if (_controller!.positions.length != 1 ||
-        !_controller!.position.hasContentDimensions) return;
+        !_controller!.position.hasContentDimensions) {
+      return;
+    }
     _commitSeek();
-    final interrupt = _turnTarget != null ||
+    final interrupt =
+        _turnTarget != null ||
         _controller!.position.isScrollingNotifier.value ||
         _controller!.page != target;
     _turnTarget = null;
@@ -305,38 +311,62 @@ class PagedChapterState extends State<PagedChapter> {
   Future<void> jumpToPage({required bool Function() current}) async {
     final pages = _pages;
     final controller = _controller;
-    if (!mounted || _jumpCurrent != null || pages == null ||
-        !pages.complete || pages.count < 2 || controller == null) return;
+    if (!mounted ||
+        _jumpCurrent != null ||
+        pages == null ||
+        !pages.complete ||
+        pages.count < 2 ||
+        controller == null) {
+      return;
+    }
     final revision = _revision;
     final from = _page;
     final host = ModalRoute.of(context);
     final canTurn = widget.canTurn;
     bool owns() => mounted && revision == _revision && current();
     bool ready() =>
-        owns() && _page == from &&
-        controller == _controller && _shownCount == pages.count &&
-        !_pendingSeek && _turnTarget == null && _queuedPage == null &&
-        _finger == null && !_jumping && _publishRevision == null &&
+        owns() &&
+        _page == from &&
+        controller == _controller &&
+        _shownCount == pages.count &&
+        !_pendingSeek &&
+        _turnTarget == null &&
+        _queuedPage == null &&
+        _finger == null &&
+        !_jumping &&
+        _publishRevision == null &&
         controller.positions.length == 1 &&
         controller.position.hasContentDimensions &&
         !controller.position.isScrollingNotifier.value &&
-        host?.isCurrent == true && host == ModalRoute.of(context) &&
+        host?.isCurrent == true &&
+        host == ModalRoute.of(context) &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
-        canTurn?.call() != false && widget.canTurn?.call() != false;
+        canTurn?.call() != false &&
+        widget.canTurn?.call() != false;
     if (!ready()) return;
 
     _jumpCurrent = owns;
-    final lifecycle = AppLifecycleListener(onStateChange: (state) {
-      if (state != AppLifecycleState.resumed && _jumpCurrent == owns) {
-        _cancelPageJump();
-      }
-    });
+    final lifecycle = AppLifecycleListener(
+      onStateChange: (state) {
+        if (state != AppLifecycleState.resumed && _jumpCurrent == owns) {
+          _cancelPageJump();
+        }
+      },
+    );
     try {
       final number = await _pageDialog.show(
-        context, current: from + 1, total: pages.count, textChapter: true,
+        context,
+        current: from + 1,
+        total: pages.count,
+        textChapter: true,
       );
-      if (number == null || number == from + 1 || number < 1 ||
-          number > pages.count || _jumpCurrent != owns) return;
+      if (number == null ||
+          number == from + 1 ||
+          number < 1 ||
+          number > pages.count ||
+          _jumpCurrent != owns) {
+        return;
+      }
       // The parent restores its route visibility in didChangeDependencies.
       await WidgetsBinding.instance.endOfFrame;
       if (_jumpCurrent != owns || !ready()) return;
@@ -361,11 +391,16 @@ class PagedChapterState extends State<PagedChapter> {
     if (controller == null || controller.positions.length != 1) return;
     final position = controller.position;
     if (!position.isScrollingNotifier.value &&
-        (!position.hasContentDimensions || controller.page == _page)) return;
+        (!position.hasContentDimensions || controller.page == _page)) {
+      return;
+    }
     // Route and lifecycle notifications may arrive during a build.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || request != _turnRevision || controller != _controller ||
-          controller.positions.length != 1 || _pendingSeek) {
+      if (!mounted ||
+          request != _turnRevision ||
+          controller != _controller ||
+          controller.positions.length != 1 ||
+          _pendingSeek) {
         return;
       }
       _jumpSilently(controller, _page);
@@ -381,7 +416,8 @@ class PagedChapterState extends State<PagedChapter> {
     if (_jumpCurrent != null) _cancelPageJump();
     final pages = _pages;
     final controller = _controller;
-    if (pages == null || controller == null || controller.positions.length != 1) return;
+    if (pages == null || controller == null || controller.positions.length != 1)
+      return;
     _seekTarget = null;
     final turning = _turnTarget;
     final queued = _queuedPage;
@@ -416,7 +452,8 @@ class PagedChapterState extends State<PagedChapter> {
           curve: Curves.easeOutCubic,
         );
       } finally {
-        if (request == _turnRevision && controller == _controller &&
+        if (request == _turnRevision &&
+            controller == _controller &&
             _turnTarget == target) {
           _turnTarget = null;
         }
@@ -432,7 +469,10 @@ class PagedChapterState extends State<PagedChapter> {
   int _projectTurn(_PageLayout? pages) {
     if (_pendingSeek || widget.canTurn?.call() == false) return 0;
     final requested = _queuedPage ?? _turnTarget;
-    if (requested == null || pages == null || pages.count == 0 || _controller == null) {
+    if (requested == null ||
+        pages == null ||
+        pages.count == 0 ||
+        _controller == null) {
       return _remainingTurns;
     }
     final measured = requested.clamp(0, pages.count - 1);
@@ -447,10 +487,17 @@ class PagedChapterState extends State<PagedChapter> {
     final request = _turnRevision;
     final controller = _controller;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || request != _turnRevision || _turnTarget != target ||
-          controller == null || controller != _controller ||
-          controller.positions.length != 1 || !controller.position.hasContentDimensions ||
-          _pendingSeek || widget.canTurn?.call() == false) return;
+      if (!mounted ||
+          request != _turnRevision ||
+          _turnTarget != target ||
+          controller == null ||
+          controller != _controller ||
+          controller.positions.length != 1 ||
+          !controller.position.hasContentDimensions ||
+          _pendingSeek ||
+          widget.canTurn?.call() == false) {
+        return;
+      }
       _turnTarget = null;
       _jumpSilently(controller, target);
       if (target != _page) _changed(target);
@@ -461,21 +508,25 @@ class PagedChapterState extends State<PagedChapter> {
     final previous = _measure;
     if (previous != null && _sameLayout(previous, measure)) {
       final turn = _turnTarget;
-      if (turn != null && (!widget.transitions || MediaQuery.disableAnimationsOf(context))) {
+      if (turn != null &&
+          (!widget.transitions || MediaQuery.disableAnimationsOf(context))) {
         _settleTurn(turn);
       }
       return;
     }
     _cancelPageJump();
     final pages = _pages;
-    final sameContent = previous != null &&
+    final sameContent =
+        previous != null &&
         previous.rows == measure.rows &&
-        previous.text == measure.text && previous.pictures == measure.pictures;
+        previous.text == measure.text &&
+        previous.pictures == measure.pictures;
     final remaining = sameContent ? _projectTurn(pages) : 0;
     _clearTurns();
     _remainingTurns = remaining;
     final cached = _previous;
-    final reuse = sameContent && cached != null && _sameLayout(cached.$1, measure)
+    final reuse =
+        sameContent && cached != null && _sameLayout(cached.$1, measure)
         ? cached.$2
         : null;
     if (!sameContent) {
@@ -534,31 +585,37 @@ class PagedChapterState extends State<PagedChapter> {
     final pictures = measure.pictures;
     bool cancelled() => revision != _revision;
     if (measure.rows != null) {
+      if (!mounted) throw const PaginationCancelled();
       final result = await _paginatePairs(
-        context, measure, cancelled: cancelled, publish: _publish,
+        context,
+        measure,
+        cancelled: cancelled,
+        publish: _publish,
       );
       if (!cancelled()) _publish(result);
       return result;
     }
-    final result = _PageLayout.single(await paginateChapter(
-      text: measure.text,
-      imageOffsets: pictures == null
-          ? const []
-          : List.generate(pictures.images.items.length, pictures.offsetOf),
-      style: measure.style,
-      paragraphSpace: measure.spacing,
-      paragraphIndent: measure.paragraphIndent,
-      bionic: measure.bionic,
-      viewport: measure.size,
-      direction: measure.direction,
-      scaler: measure.scaler,
-      alignment: measure.align,
-      locale: measure.locale,
-      cancelled: cancelled,
-      onPartial: (pages) {
-        if (!cancelled()) _publish(_PageLayout.single(pages));
-      },
-    ));
+    final result = _PageLayout.single(
+      await paginateChapter(
+        text: measure.text,
+        imageOffsets: pictures == null
+            ? const []
+            : List.generate(pictures.images.items.length, pictures.offsetOf),
+        style: measure.style,
+        paragraphSpace: measure.spacing,
+        paragraphIndent: measure.paragraphIndent,
+        bionic: measure.bionic,
+        viewport: measure.size,
+        direction: measure.direction,
+        scaler: measure.scaler,
+        alignment: measure.align,
+        locale: measure.locale,
+        cancelled: cancelled,
+        onPartial: (pages) {
+          if (!cancelled()) _publish(_PageLayout.single(pages));
+        },
+      ),
+    );
     if (mounted && revision == _revision) _publish(result);
     return result;
   }
@@ -703,8 +760,13 @@ class PagedChapterState extends State<PagedChapter> {
         final revision = _revision;
         final turn = _turnRevision;
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted || revision != _revision || turn != _turnRevision ||
-              origin != _page || _pendingSeek) return;
+          if (!mounted ||
+              revision != _revision ||
+              turn != _turnRevision ||
+              origin != _page ||
+              _pendingSeek) {
+            return;
+          }
           _swipe(forward, beganAtEnd);
         });
       }
@@ -750,10 +812,14 @@ class PagedChapterState extends State<PagedChapter> {
             if (rows != null) {
               return ListView.builder(
                 itemCount: rows.length,
-                itemBuilder: (context, index) => widget.buildPairPage!(context, (
-                  start: index, end: index + 1, original: null,
-                  translated: null, stacked: true,
-                )),
+                itemBuilder: (context, index) =>
+                    widget.buildPairPage!(context, (
+                      start: index,
+                      end: index + 1,
+                      original: null,
+                      translated: null,
+                      stacked: true,
+                    )),
               );
             }
             return SingleChildScrollView(
@@ -769,7 +835,8 @@ class PagedChapterState extends State<PagedChapter> {
             onPointerUp: _up,
             onPointerCancel: (_) => _finger = null,
             child: NotificationListener<ScrollNotification>(
-              onNotification: (event) => controller == _controller && _edge(event),
+              onNotification: (event) =>
+                  controller == _controller && _edge(event),
               child: PageView.builder(
                 key: ObjectKey(controller),
                 controller: controller,
@@ -778,7 +845,8 @@ class PagedChapterState extends State<PagedChapter> {
                 ),
                 itemCount: pages.count,
                 onPageChanged: (page) {
-                  if (controller == _controller && page != _page) _changed(page);
+                  if (controller == _controller && page != _page)
+                    _changed(page);
                 },
                 itemBuilder: (context, page) {
                   if (pages.pairs case final pairs?) {

@@ -12,13 +12,13 @@ class ChapterFind extends ChangeNotifier {
     required this.current,
   }) : notebook = notebook,
        prepared = false,
-       _lookup = (query, from, limit) => notebook.searchText(
+       _lookup = ((query, from, limit) => notebook.searchText(
          bookId,
          query,
          index: index,
          from: from,
          limit: limit,
-       );
+       ));
 
   /// [original] is the displayed translation. The caller binds [lookup] to
   /// that exact saved revision, never the underlying chapter's text index.
@@ -28,14 +28,9 @@ class ChapterFind extends ChangeNotifier {
     required this.original,
     required this.title,
     required this.current,
-    required Future<TextResults> Function(
-      String query,
-      SearchCursor? from,
-      int limit,
-    ) lookup,
+    required this._lookup,
   }) : notebook = null,
-       prepared = false,
-       _lookup = lookup;
+       prepared = false;
 
   /// This lookup scans just the displayed string. Its sole chapter is zero
   /// with an empty title, while the reader still owns the actual chapter.
@@ -45,17 +40,21 @@ class ChapterFind extends ChangeNotifier {
     required this.original,
     required this.title,
     required this.current,
-    required Future<TextResults> Function(String query, int from, int limit) lookup,
+    required Future<TextResults> Function(String query, int from, int limit)
+    lookup,
   }) : notebook = null,
        prepared = true,
-       _lookup = (query, from, limit) => lookup(query, from?.offset ?? 0, limit);
+       _lookup = ((query, from, limit) =>
+           lookup(query, from?.offset ?? 0, limit));
 
   static bool canSearchPrepared(String text) {
     const bytes = 2 * 1024 * 1024;
     if (text.isEmpty || text.length > bytes) return false;
     // At most three UTF-8 bytes per UTF-16 unit. Most chapters therefore
     // need no encoded copy just to open the field.
-    return text.length <= bytes ~/ 3 ? !text.contains('\u0000') : _within(text, bytes);
+    return text.length <= bytes ~/ 3
+        ? !text.contains('\u0000')
+        : _within(text, bytes);
   }
 
   final Notebook? notebook;
@@ -88,8 +87,13 @@ class ChapterFind extends ChangeNotifier {
   int get total => _total;
   bool get more => _next != null;
   bool get loading => _loading || _timer != null;
-  bool get canJump => !loading && !more && _issue == null &&
-      _total > 1 && match != null && _active;
+  bool get canJump =>
+      !loading &&
+      !more &&
+      _issue == null &&
+      _total > 1 &&
+      match != null &&
+      _active;
   String? error(AppStrings s) {
     if (prepared && _issue == _NoteIssue.search) {
       return s.readerFindCleanedUnavailable;
@@ -100,9 +104,14 @@ class ChapterFind extends ChangeNotifier {
     }
     return _changed ? s.noteChanged : _issue?.message(s);
   }
+
   bool get empty =>
-      _query.isNotEmpty && !loading && !_changed && _issue == null &&
-      !more && _total == 0;
+      _query.isNotEmpty &&
+      !loading &&
+      !_changed &&
+      _issue == null &&
+      !more &&
+      _total == 0;
 
   bool get _active => !_disposed && current();
 
@@ -151,7 +160,8 @@ class ChapterFind extends ChangeNotifier {
   }
 
   void jumpTo(int number) {
-    if (!canJump || number < 1 || number > _total || number == this.number) return;
+    if (!canJump || number < 1 || number > _total || number == this.number)
+      return;
     // Byte-limited batches need not contain 50 matches. Find the last
     // retained cursor whose first match is at or before this ordinal.
     final target = number - 1;
@@ -243,7 +253,10 @@ class ChapterFind extends ChangeNotifier {
     unawaited(_read(revision, page, last, position: position));
   }
 
-  Future<void> _read(int revision, int page, bool last, {
+  Future<void> _read(
+    int revision,
+    int page,
+    bool last, {
     bool counting = false,
     int? position,
   }) async {
@@ -261,11 +274,13 @@ class ChapterFind extends ChangeNotifier {
         final next = result.next;
         final chapter = prepared ? 0 : index;
         if (next != null &&
-            (next.chapter != chapter || next.offset <= (from?.offset ?? 0) ||
+            (next.chapter != chapter ||
+                next.offset <= (from?.offset ?? 0) ||
                 prepared && next.offset > original.length)) {
           throw const FormatException();
         }
-        if (prepared && result.hits.length > _limit) throw const FormatException();
+        if (prepared && result.hits.length > _limit)
+          throw const FormatException();
         if (result.hits.isEmpty) {
           if (!append) {
             _changed = true;
@@ -287,9 +302,12 @@ class ChapterFind extends ChangeNotifier {
         }
         final hits = <TextRange>[];
         for (final hit in result.hits.take(_limit)) {
-          if (hit.index != chapter || hit.title != (prepared ? '' : title) ||
+          if (hit.index != chapter ||
+              hit.title != (prepared ? '' : title) ||
               prepared && hit.start < (from?.offset ?? 0) ||
-              hit.start < 0 || hit.end <= hit.start || hit.end > original.length ||
+              hit.start < 0 ||
+              hit.end <= hit.start ||
+              hit.end > original.length ||
               hits.isNotEmpty && hit.start <= hits.last.start) {
             _changed = true;
             return;
@@ -314,8 +332,11 @@ class ChapterFind extends ChangeNotifier {
           if (selected >= 0 || page == 0) {
             _select(page, hits, selected < 0 ? 0 : selected);
           }
-          if (!_changed && next != null && hits.last.start < seed.start &&
-              pass < 7 && _pages.length < 4) {
+          if (!_changed &&
+              next != null &&
+              hits.last.start < seed.start &&
+              pass < 7 &&
+              _pages.length < 4) {
             from = next;
             page++;
             continue;
@@ -325,8 +346,11 @@ class ChapterFind extends ChangeNotifier {
         }
         // Counting ahead would repeatedly transfer or validate a whole
         // displayed edition. Page those searches only on demand.
-        if (notebook != null && append && !_changed &&
-            next != null && _pages.length < 8) {
+        if (notebook != null &&
+            append &&
+            !_changed &&
+            next != null &&
+            _pages.length < 8) {
           _countDelay = Timer(const Duration(milliseconds: 350), () {
             if (live() && !_loading) {
               unawaited(_read(revision, _pages.length, false, counting: true));

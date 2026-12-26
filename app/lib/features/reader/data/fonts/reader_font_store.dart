@@ -24,7 +24,10 @@ Future<void> _registerSystemFont(ReaderFont font, Uint8List bytes) async {
 /// Native and web use the same Rust library. Only picking a source and
 /// registering the verified face with the renderer depend on Flutter.
 final class ReaderFontStore
-    implements ReaderFontRepository, CancellableFontCatalog, CancellableFontPreviews {
+    implements
+        ReaderFontRepository,
+        CancellableFontCatalog,
+        CancellableFontPreviews {
   ReaderFontStore({
     String? database,
     this._pick = pickFontStream,
@@ -58,18 +61,22 @@ final class ReaderFontStore
     if (active != null) return active;
     if (_registrations.length >= 32 ||
         _loadedBytes + font.size > 64 * 1024 * 1024) {
-      return Future.error(const ReaderFontFailure(ReaderFontOperation.register));
+      return Future.error(
+        const ReaderFontFailure(ReaderFontOperation.register),
+      );
     }
     // A specimen and the reader may activate the same face concurrently.
     // Reserve its slot before yielding and release it if the renderer fails.
     _loadedBytes += font.size;
     return _registrations[font.digest] =
-        _run(ReaderFontOperation.register, () => _register(font, bytes))
-            .onError<Object>((error, stack) {
-              _registrations.remove(font.digest);
-              _loadedBytes -= font.size;
-              Error.throwWithStackTrace(error, stack);
-            });
+        _run(
+          ReaderFontOperation.register,
+          () => _register(font, bytes),
+        ).onError<Object>((error, stack) {
+          _registrations.remove(font.digest);
+          _loadedBytes -= font.size;
+          Error.throwWithStackTrace(error, stack);
+        });
   }
 
   @override
@@ -121,7 +128,7 @@ final class ReaderFontStore
       try {
         return await request;
       } finally {
-        _reading.remove(key);
+        unawaited(_reading.remove(key));
       }
     });
     if (current?.call() == false) return;
@@ -192,12 +199,20 @@ final class ReaderFontStore
   Future<void> Function()? _stopPreview;
 
   @override
-  Future<Uint8List> preview(String family, String variant, String script) async =>
+  Future<Uint8List> preview(
+    String family,
+    String variant,
+    String script,
+  ) async =>
       await previewRequest(family, variant, script).result ??
       (throw const ReaderFontFailure(ReaderFontOperation.read));
 
   @override
-  FontPreviewRequest previewRequest(String family, String variant, String script) {
+  FontPreviewRequest previewRequest(
+    String family,
+    String variant,
+    String script,
+  ) {
     final previous = _stopPreview;
     if (previous != null) {
       unawaited(previous().onError<ReaderFontFailure>((_, _) {}));
@@ -239,19 +254,15 @@ final class ReaderFontStore
 
   @override
   FontDownloadRequest downloadRequest(String family, String variant) =>
-      _request<ReaderFont>(
-        ReaderFontOperation.save,
-        (db, id) async {
-          final info = await api.readerFontDownloadRequest(
-            db: db,
-            family: family,
-            variant: variant,
-            operationId: id,
-          );
-          return info == null ? null : _saved(info);
-        },
-        (db, id) => api.readerFontDownloadCancel(db: db, operationId: id),
-      );
+      _request<ReaderFont>(ReaderFontOperation.save, (db, id) async {
+        final info = await api.readerFontDownloadRequest(
+          db: db,
+          family: family,
+          variant: variant,
+          operationId: id,
+        );
+        return info == null ? null : _saved(info);
+      }, (db, id) => api.readerFontDownloadCancel(db: db, operationId: id));
 
   ({Future<T?> result, Future<void> Function() cancel}) _request<T>(
     ReaderFontOperation operation,

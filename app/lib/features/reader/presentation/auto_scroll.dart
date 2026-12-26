@@ -54,9 +54,13 @@ final class ReaderAutoScroll extends ChangeNotifier {
     final limit = sectionEnd?.call();
     final previous = _section;
     if ((limit == null) != (previous == null) ||
-        (limit != null && previous != null &&
-            (!limit.isFinite || (limit - previous).abs() > .01))) return false;
-    final end = limit?.clamp(_minimum, pos.maxScrollExtent) ?? pos.maxScrollExtent;
+        (limit != null &&
+            previous != null &&
+            (!limit.isFinite || (limit - previous).abs() > .01))) {
+      return false;
+    }
+    final end =
+        limit?.clamp(_minimum, pos.maxScrollExtent) ?? pos.maxScrollExtent;
     return (end - _target).abs() <= .01;
   }
 
@@ -80,13 +84,15 @@ final class ReaderAutoScroll extends ChangeNotifier {
       return;
     }
     final pos = scroll.position;
-    if (!_attached(pos) || pos.extentAfter <= .5 ||
+    if (!_attached(pos) ||
+        pos.extentAfter <= .5 ||
         (_moving != null && !_sameLayout(_moving!))) {
       stop();
       return;
     }
     final limit = sectionEnd?.call();
-    final end = limit?.clamp(pos.minScrollExtent, pos.maxScrollExtent) ??
+    final end =
+        limit?.clamp(pos.minScrollExtent, pos.maxScrollExtent) ??
         pos.maxScrollExtent;
     if (limit?.isFinite == false || end - pos.pixels <= .01) {
       stop();
@@ -108,7 +114,10 @@ final class ReaderAutoScroll extends ChangeNotifier {
     try {
       await pos.animateTo(
         end,
-        duration: settings.readerOptions.scrollDuration(end - pos.pixels, ratio),
+        duration: settings.readerOptions.scrollDuration(
+          end - pos.pixels,
+          ratio,
+        ),
         curve: Curves.linear,
       );
     } finally {
@@ -213,9 +222,11 @@ class AutomaticScrollBar extends StatelessWidget {
             settings.readerOptions.copyWith(scrollSpeed: value),
           ),
         );
-        if (!context.mounted || change != controller._speedChange ||
+        if (!context.mounted ||
+            change != controller._speedChange ||
             request != controller._request ||
-            !controller.running || settings.readerOptions.scrollSpeed != value) {
+            !controller.running ||
+            settings.readerOptions.scrollSpeed != value) {
           return;
         }
         unawaited(controller.start(MediaQuery.devicePixelRatioOf(context)));

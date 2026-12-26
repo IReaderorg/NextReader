@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart' show PointerDeviceKind, kPrecisePointerHitSlop;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kPrecisePointerHitSlop;
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyRepeatEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/motion.dart' show LoadingBar, LoadingSpinner;
-import 'package:nextreader/design/navigation.dart' show HomeToolbar, SectionHeader;
+import 'package:nextreader/design/navigation.dart'
+    show HomeToolbar, SectionHeader;
 import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/design/reading_bottom_bar.dart';
 import 'package:nextreader/l10n/app_strings.dart';
@@ -59,8 +61,12 @@ class _ReaderTouchSurfaceState extends State<ReaderTouchSurface> {
     final editor = focus.findAncestorStateOfType<EditableTextState>();
     if (editor == null || !editor.widget.readOnly) return false;
     final range = editor.textEditingValue.selection;
-    return range.isValid && !range.isCollapsed &&
-        identical(focus.findAncestorStateOfType<_ReaderTouchSurfaceState>(), this);
+    return range.isValid &&
+        !range.isCollapsed &&
+        identical(
+          focus.findAncestorStateOfType<_ReaderTouchSurfaceState>(),
+          this,
+        );
   }
 
   bool _systemEdge(PointerDownEvent event) {
@@ -70,12 +76,16 @@ class _ReaderTouchSurfaceState extends State<ReaderTouchSurface> {
     // Insets belong to the window, not the centered chapter or RTL text.
     final size = MediaQuery.sizeOf(context);
     final at = event.position;
-    return at.dx < edges.left || at.dx >= size.width - edges.right ||
-        at.dy < edges.top || at.dy >= size.height - edges.bottom;
+    return at.dx < edges.left ||
+        at.dx >= size.width - edges.right ||
+        at.dy < edges.top ||
+        at.dy >= size.height - edges.bottom;
   }
 
   bool _moved(PointerDownEvent down, Offset at) {
-    final slop = down.kind == PointerDeviceKind.mouse ? kPrecisePointerHitSlop : 12.0;
+    final slop = down.kind == PointerDeviceKind.mouse
+        ? kPrecisePointerHitSlop
+        : 12.0;
     return (at - down.position).distanceSquared > slop * slop;
   }
 
@@ -109,8 +119,10 @@ class _ReaderTouchSurfaceState extends State<ReaderTouchSurface> {
     behavior: HitTestBehavior.opaque,
     onPointerDown: (event) {
       _contacts.add(event.pointer);
-      if (_contacts.length != 1 || event.buttons != 1 ||
-          _systemEdge(event) || _selecting) {
+      if (_contacts.length != 1 ||
+          event.buttons != 1 ||
+          _systemEdge(event) ||
+          _selecting) {
         _clear();
         return;
       }
@@ -119,7 +131,8 @@ class _ReaderTouchSurfaceState extends State<ReaderTouchSurface> {
     },
     onPointerMove: (event) {
       final down = _start;
-      if (down != null && (event.buttons != 1 || _moved(down, event.position))) {
+      if (down != null &&
+          (event.buttons != 1 || _moved(down, event.position))) {
         _clear();
       }
     },
@@ -188,7 +201,8 @@ class ReaderTopBar extends StatelessWidget {
       ReaderEdition.interleaved => s.optionsBilingualInterleaved,
       ReaderEdition.sideBySide => s.optionsBilingualSideBySide,
     };
-    final subtitle = counter ??
+    final subtitle =
+        counter ??
         (selected != null && choose != null
             ? Text(
                 label(selected),
@@ -199,11 +213,12 @@ class ReaderTopBar extends StatelessWidget {
                 ),
               )
             : null);
-    final height = (MediaQuery.textScalerOf(context).scale(16) *
-                (subtitle == null ? 1.5 : 3) +
-            Space.sm)
-        .clamp(kToolbarHeight, 104.0)
-        .toDouble();
+    final height =
+        (MediaQuery.textScalerOf(context).scale(16) *
+                    (subtitle == null ? 1.5 : 3) +
+                Space.sm)
+            .clamp(kToolbarHeight, 104.0)
+            .toDouble();
     final heading = Text(
       title,
       textDirection: context.labelDirection(title),
@@ -283,11 +298,16 @@ class ReaderTopBar extends StatelessWidget {
                 ? s.readerRemoveBookmark
                 : s.readerBookmarkChapter,
             isSelected: bookmarked,
-            selectedIcon: bookmarkBusy ? null : const Icon(Icons.bookmark_rounded),
+            selectedIcon: bookmarkBusy
+                ? null
+                : const Icon(Icons.bookmark_rounded),
             icon: bookmarkBusy
                 ? Semantics(
                     liveRegion: true,
-                    child: const SizedBox.square(dimension: 24, child: LoadingSpinner()),
+                    child: const SizedBox.square(
+                      dimension: 24,
+                      child: LoadingSpinner(),
+                    ),
                   )
                 : const Icon(Icons.bookmark_border_rounded),
           ),
@@ -367,7 +387,8 @@ class _ChapterFindBarState extends State<ChapterFindBar> {
   void _changed() {
     // Composition can finish without a text change, so observe the editing
     // value but ignore cursor movement and unfinished conversion candidates.
-    if (_jump != null && (_composing || _input.text != _committed)) _invalidateJump();
+    if (_jump != null && (_composing || _input.text != _committed))
+      _invalidateJump();
     if (_composing || _input.text == _committed) return;
     _committed = _input.text;
     widget.search.change(_committed);
@@ -377,8 +398,13 @@ class _ChapterFindBarState extends State<ChapterFindBar> {
   // and invalidate the saved-translation lookup.
   void _startJump() {
     final search = widget.search;
-    if (_jump != null || _composing || !search.canJump ||
-        _input.text.trim() != search.query || ModalRoute.isCurrentOf(context) != true) return;
+    if (_jump != null ||
+        _composing ||
+        !search.canJump ||
+        _input.text.trim() != search.query ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     final value = search.number.toString();
     _number.value = TextEditingValue(
       text: value,
@@ -408,7 +434,9 @@ class _ChapterFindBarState extends State<ChapterFindBar> {
   void _submitJump() {
     final search = _jump;
     if (search == null || !_number.value.composing.isCollapsed) return;
-    if (!search.canJump || _composing || _input.text.trim() != search.query ||
+    if (!search.canJump ||
+        _composing ||
+        _input.text.trim() != search.query ||
         ModalRoute.isCurrentOf(context) != true ||
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
       _invalidateJump();
@@ -418,7 +446,10 @@ class _ChapterFindBarState extends State<ChapterFindBar> {
     if (target == null || target > search.total) {
       setState(() => _invalid = true);
       _numberFocus.requestFocus();
-      _number.selection = TextSelection(baseOffset: 0, extentOffset: _number.text.length);
+      _number.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _number.text.length,
+      );
       return;
     }
     _cancelJump();
@@ -512,13 +543,17 @@ class _ChapterFindBarState extends State<ChapterFindBar> {
       child: SafeArea(
         bottom: false,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Space.sm, vertical: Space.xs),
+          padding: const EdgeInsets.symmetric(
+            horizontal: Space.sm,
+            vertical: Space.xs,
+          ),
           child: ListenableBuilder(
             listenable: search,
             child: _field(s),
             builder: (context, field) {
               final error = search.error(s);
-              final status = error ??
+              final status =
+                  error ??
                   (search.empty
                       ? s.noMatchesFound
                       : search.more && search.total == 0
@@ -530,95 +565,108 @@ class _ChapterFindBarState extends State<ChapterFindBar> {
                       : search.loading
                       ? s.loading
                       : '');
-              final canStep = !search.loading && error == null &&
+              final canStep =
+                  !search.loading &&
+                  error == null &&
                   (search.total > 1 || search.more);
               final actions = Row(
                 mainAxisSize: MainAxisSize.min,
-                children: _jump != null ? [
-                  IconButton(
-                    tooltip: s.cancel,
-                    onPressed: _cancelJump,
-                    icon: const Icon(Icons.cancel_outlined),
-                  ),
-                  IconButton.filled(
-                    tooltip: s.readingFlowGoToMatch,
-                    onPressed: _submitJump,
-                    icon: const Icon(Icons.check_rounded),
-                  ),
-                ] : [
-                  IconButton(
-                    tooltip: s.readingFlowPreviousMatch,
-                    onPressed: canStep && (!search.more || search.number > 1)
-                        ? () => _step(false) : null,
-                    icon: const Icon(Icons.keyboard_arrow_up_rounded),
-                  ),
-                  IconButton(
-                    tooltip: s.readingFlowNextMatch,
-                    onPressed: canStep ? () => _step(true) : null,
-                    icon: const Icon(Icons.keyboard_arrow_down_rounded),
-                  ),
-                ],
-              );
-              final message = _jump != null ? _jumpField(s) : Semantics(
-                liveRegion: true,
-                child: search.canJump
-                    ? Tooltip(
-                        message: s.readingFlowGoToMatch,
-                        child: TextButton(
-                          onPressed: _startJump,
-                          child: Text(status),
+                children: _jump != null
+                    ? [
+                        IconButton(
+                          tooltip: s.cancel,
+                          onPressed: _cancelJump,
+                          icon: const Icon(Icons.cancel_outlined),
                         ),
-                      )
-                    : Text(
-                  status,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: error == null
-                        ? theme.colorScheme.onSurfaceVariant
-                        : theme.colorScheme.error,
-                  ),
-                ),
+                        IconButton.filled(
+                          tooltip: s.readingFlowGoToMatch,
+                          onPressed: _submitJump,
+                          icon: const Icon(Icons.check_rounded),
+                        ),
+                      ]
+                    : [
+                        IconButton(
+                          tooltip: s.readingFlowPreviousMatch,
+                          onPressed:
+                              canStep && (!search.more || search.number > 1)
+                              ? () => _step(false)
+                              : null,
+                          icon: const Icon(Icons.keyboard_arrow_up_rounded),
+                        ),
+                        IconButton(
+                          tooltip: s.readingFlowNextMatch,
+                          onPressed: canStep ? () => _step(true) : null,
+                          icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                        ),
+                      ],
               );
+              final message = _jump != null
+                  ? _jumpField(s)
+                  : Semantics(
+                      liveRegion: true,
+                      child: search.canJump
+                          ? Tooltip(
+                              message: s.readingFlowGoToMatch,
+                              child: TextButton(
+                                onPressed: _startJump,
+                                child: Text(status),
+                              ),
+                            )
+                          : Text(
+                              status,
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: error == null
+                                    ? theme.colorScheme.onSurfaceVariant
+                                    : theme.colorScheme.error,
+                              ),
+                            ),
+                    );
               return CallbackShortcuts(
                 bindings: {
                   if (_jump != null)
-                    const SingleActivator(LogicalKeyboardKey.escape): _cancelJump,
+                    const SingleActivator(LogicalKeyboardKey.escape):
+                        _cancelJump,
                 },
                 child: LayoutBuilder(
-                builder: (context, box) {
-                  final unit = MediaQuery.textScalerOf(context).scale(14);
-                  final compact = box.maxWidth < Space.target * 3 + unit * 24;
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
-                        children: [
-                          CloseButton(onPressed: widget.onClose),
-                          Expanded(child: field!),
-                          if (!compact && error == null && status.isNotEmpty) ...[
-                            const SizedBox(width: Space.sm),
-                            Flexible(child: message),
-                          ],
-                          if (!compact) actions,
-                        ],
-                      ),
-                      if (compact || error != null)
+                  builder: (context, box) {
+                    final unit = MediaQuery.textScalerOf(context).scale(14);
+                    final compact = box.maxWidth < Space.target * 3 + unit * 24;
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
                         Row(
                           children: [
-                            Expanded(child: message),
-                            if (error != null)
-                              IconButton(
-                                tooltip: s.retry,
-                                onPressed: search.loading ? null : search.retry,
-                                icon: const Icon(Icons.refresh_rounded),
-                              )
-                            else
-                              actions,
+                            CloseButton(onPressed: widget.onClose),
+                            Expanded(child: field!),
+                            if (!compact &&
+                                error == null &&
+                                status.isNotEmpty) ...[
+                              const SizedBox(width: Space.sm),
+                              Flexible(child: message),
+                            ],
+                            if (!compact) actions,
                           ],
                         ),
-                      if (search.loading) const LoadingBar(),
-                    ],
-                  );
-                },
+                        if (compact || error != null)
+                          Row(
+                            children: [
+                              Expanded(child: message),
+                              if (error != null)
+                                IconButton(
+                                  tooltip: s.retry,
+                                  onPressed: search.loading
+                                      ? null
+                                      : search.retry,
+                                  icon: const Icon(Icons.refresh_rounded),
+                                )
+                              else
+                                actions,
+                            ],
+                          ),
+                        if (search.loading) const LoadingBar(),
+                      ],
+                    );
+                  },
                 ),
               );
             },
@@ -673,14 +721,20 @@ class _ReaderActionSheetState extends State<ReaderActionSheet> {
     final scale = MediaQuery.textScalerOf(context).scale(16);
     final s = context.l10n;
     final query = _query.text.trim().toLowerCase();
-    final groups = widget.groups.map((group) {
-      final (label, items) = group;
-      if (query.isEmpty || label.toLowerCase().contains(query)) return group;
-      return (
-        label,
-        items.where((item) => item.$3.toLowerCase().contains(query)).toList(),
-      );
-    }).where((group) => group.$2.isNotEmpty).toList(growable: false);
+    final groups = widget.groups
+        .map((group) {
+          final (label, items) = group;
+          if (query.isEmpty || label.toLowerCase().contains(query))
+            return group;
+          return (
+            label,
+            items
+                .where((item) => item.$3.toLowerCase().contains(query))
+                .toList(),
+          );
+        })
+        .where((group) => group.$2.isNotEmpty)
+        .toList(growable: false);
     void search() => _filter(searching: true);
     void closeSearch() => _filter(searching: false, clear: true);
     final toolbar = HomeToolbar(
@@ -754,16 +808,13 @@ class _ReaderActionSheetState extends State<ReaderActionSheet> {
         );
         return CallbackShortcuts(
           bindings: {
-            const SingleActivator(LogicalKeyboardKey.keyF, control: true): search,
+            const SingleActivator(LogicalKeyboardKey.keyF, control: true):
+                search,
             const SingleActivator(LogicalKeyboardKey.keyF, meta: true): search,
             if (_searching)
               const SingleActivator(LogicalKeyboardKey.escape): closeSearch,
           },
-          child: Focus(
-            autofocus: true,
-            skipTraversal: true,
-            child: list,
-          ),
+          child: Focus(autofocus: true, skipTraversal: true, child: list),
         );
       },
     );
@@ -873,9 +924,7 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
         ),
         Expanded(
           child: SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-              trackHeight: 6,
-            ),
+            data: SliderTheme.of(context).copyWith(trackHeight: 6),
             child: Listener(
               onPointerCancel: (_) {
                 if (_scrubbing) _cancelScrub();
@@ -885,52 +934,57 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                 child: ListenableBuilder(
                   listenable: chapters ? _drag : _positionChanges,
                   builder: (_, _) => Slider(
-                key: Key(
-                  chapters ? 'reader-chapter-slider' : 'reader-progress',
-                ),
-                value:
-                    (_drag.value ??
-                            (chapters
-                                ? widget.index / last
-                                : widget.progress.value))
-                        .clamp(0.0, 1.0),
-                divisions: chapters && last <= 100 ? last : null,
-                onChangeStart: widget.seek == null
-                    ? null
-                    : (_) {
-                        _scrubbing = mounted && ModalRoute.isCurrentOf(context) != false;
-                        if (_scrubbing) autoScroll?.stop();
-                      },
-                semanticFormatterCallback: (candidate) => chapters
-                    ? labels.chapterPosition(
-                        preview(candidate) + 1,
-                        widget.count,
-                      )
-                    : labels.readerProgressPercent((candidate * 100).round()),
-                onChanged: widget.seek == null
-                    ? null
-                    : (n) {
-                        if (!_scrubbing) return;
-                        _drag.value = n;
-                        if (chapters) _headingIndex.value = preview(n);
-                      },
-                onChangeEnd: widget.seek == null
-                    ? null
-                    : (n) {
-                        // Slider callbacks can outlive the chapter or the
-                        // track geometry where this interaction started.
-                        if (!_scrubbing) return;
-                        _cancelScrub();
-                        if (ModalRoute.isCurrentOf(context) == false) return;
-                        if (!chapters) {
-                          widget.seek?.call(n);
-                          return;
-                        }
-                        final target = preview(n);
-                        if (target != widget.index) {
-                          widget.jumpToChapter?.call(target);
-                        }
-                      },
+                    key: Key(
+                      chapters ? 'reader-chapter-slider' : 'reader-progress',
+                    ),
+                    value:
+                        (_drag.value ??
+                                (chapters
+                                    ? widget.index / last
+                                    : widget.progress.value))
+                            .clamp(0.0, 1.0),
+                    divisions: chapters && last <= 100 ? last : null,
+                    onChangeStart: widget.seek == null
+                        ? null
+                        : (_) {
+                            _scrubbing =
+                                mounted &&
+                                ModalRoute.isCurrentOf(context) != false;
+                            if (_scrubbing) autoScroll?.stop();
+                          },
+                    semanticFormatterCallback: (candidate) => chapters
+                        ? labels.chapterPosition(
+                            preview(candidate) + 1,
+                            widget.count,
+                          )
+                        : labels.readerProgressPercent(
+                            (candidate * 100).round(),
+                          ),
+                    onChanged: widget.seek == null
+                        ? null
+                        : (n) {
+                            if (!_scrubbing) return;
+                            _drag.value = n;
+                            if (chapters) _headingIndex.value = preview(n);
+                          },
+                    onChangeEnd: widget.seek == null
+                        ? null
+                        : (n) {
+                            // Slider callbacks can outlive the chapter or the
+                            // track geometry where this interaction started.
+                            if (!_scrubbing) return;
+                            _cancelScrub();
+                            if (ModalRoute.isCurrentOf(context) == false)
+                              return;
+                            if (!chapters) {
+                              widget.seek?.call(n);
+                              return;
+                            }
+                            final target = preview(n);
+                            if (target != widget.index) {
+                              widget.jumpToChapter?.call(target);
+                            }
+                          },
                   ),
                 ),
               ),
@@ -964,7 +1018,9 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                 builder: (context, _) {
                   final value = _drag.value ?? widget.progress.value;
                   return Text(
-                    labels.readerProgressPercent((value.clamp(0.0, 1.0) * 100).round()),
+                    labels.readerProgressPercent(
+                      (value.clamp(0.0, 1.0) * 100).round(),
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.labelMedium,
@@ -980,7 +1036,9 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                   name.isNotEmpty
                       ? name
                       : labels.bookOrdinal(labels.formatNumber(target + 1)),
-                  textDirection: name.isEmpty ? null : context.labelDirection(name),
+                  textDirection: name.isEmpty
+                      ? null
+                      : context.labelDirection(name),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleSmall,
@@ -993,7 +1051,9 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                     maxWidth: 152,
                   ),
                   child: Tooltip(
-                    message: chapters ? labels.readerSeekText : labels.readerSeekChapter,
+                    message: chapters
+                        ? labels.readerSeekText
+                        : labels.readerSeekChapter,
                     child: TextButton.icon(
                       onPressed: () {
                         autoScroll?.stop();
@@ -1003,7 +1063,9 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
                         });
                       },
                       icon: Icon(
-                        chapters ? Icons.menu_book_rounded : Icons.subject_rounded,
+                        chapters
+                            ? Icons.menu_book_rounded
+                            : Icons.subject_rounded,
                         size: 18,
                       ),
                       label: position,
@@ -1031,14 +1093,18 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
           if (autoScroll == null)
             progressSlider
           else
-            AutomaticScrollBar(controller: autoScroll, progress: progressSlider),
+            AutomaticScrollBar(
+              controller: autoScroll,
+              progress: progressSlider,
+            ),
       ],
     );
 
     final short = MediaQuery.sizeOf(context).height < 460;
     final largeText = MediaQuery.textScalerOf(context).scale(12) > 16;
     Widget actions(BuildContext context, BoxConstraints box) {
-      final count = 1 +
+      final count =
+          1 +
           (widget.onListen == null ? 0 : 1) +
           (autoScroll == null ? 0 : 1) +
           (widget.onSettings == null ? 0 : 1);
@@ -1064,7 +1130,9 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
               foregroundColor: active == true
                   ? colors.onSecondaryContainer
                   : colors.onSurface,
-              backgroundColor: active == true ? colors.secondaryContainer : null,
+              backgroundColor: active == true
+                  ? colors.secondaryContainer
+                  : null,
               minimumSize: const Size.square(Space.target),
               padding: const EdgeInsets.symmetric(
                 vertical: Space.xs,
@@ -1113,20 +1181,28 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
               child: ListenableBuilder(
                 listenable: autoScroll,
                 builder: (context, _) => action(
-                  key: autoScroll.running ? const Key('reader-stop-scroll') : null,
-                  icon: autoScroll.running ? Icons.pause_rounded : Icons.speed_rounded,
+                  key: autoScroll.running
+                      ? const Key('reader-stop-scroll')
+                      : null,
+                  icon: autoScroll.running
+                      ? Icons.pause_rounded
+                      : Icons.speed_rounded,
                   label: autoScroll.running
                       ? labels.pause
                       : slot < 82
                       ? labels.auto
                       : labels.autoScroll,
-                  tooltip: autoScroll.running ? labels.pause : labels.autoScroll,
+                  tooltip: autoScroll.running
+                      ? labels.pause
+                      : labels.autoScroll,
                   active: autoScroll.running,
                   onTap: autoScroll.running
                       ? autoScroll.stop
                       : autoScroll.available
                       ? () => unawaited(
-                          autoScroll.start(MediaQuery.devicePixelRatioOf(context)),
+                          autoScroll.start(
+                            MediaQuery.devicePixelRatioOf(context),
+                          ),
                         )
                       : null,
                 ),
@@ -1147,7 +1223,12 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
 
     return ReadingBottomBar(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(Space.sm, Space.xs, Space.sm, Space.sm),
+        padding: const EdgeInsets.fromLTRB(
+          Space.sm,
+          Space.xs,
+          Space.sm,
+          Space.sm,
+        ),
         child: LayoutBuilder(
           builder: (context, box) {
             final shortcuts = LayoutBuilder(builder: actions);

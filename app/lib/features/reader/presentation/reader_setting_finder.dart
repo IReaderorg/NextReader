@@ -56,12 +56,17 @@ class _SettingList {
 
   // Rows have variable heights. Advance past the last laid-out row towards
   // the target, then align its actual top. Never assume a fixed tile size.
-  Future<void> reveal(int index, String? detail, bool Function() current) async {
+  Future<void> reveal(
+    int index,
+    String? detail,
+    bool Function() current,
+  ) async {
     final count = _count;
     for (var pass = 0; pass <= count && current(); pass++) {
       if (scroll.positions.length != 1 || count != _count) return;
       final position = scroll.position;
-      if (!position.hasContentDimensions || position.isScrollingNotifier.value) return;
+      if (!position.hasContentDimensions || position.isScrollingNotifier.value)
+        return;
       final row = _nodes[index];
       final target = row.context;
       if (target != null && target.mounted && row.parent != null) {
@@ -70,10 +75,14 @@ class _SettingList {
         if (rows == null) {
           final box = target.findRenderObject();
           if (box is! RenderBox || !box.attached || !box.hasSize) return;
-          final top = RenderAbstractViewport.of(box).getOffsetToReveal(box, 0).offset;
-          if (top < position.pixels || box.size.height > position.viewportDimension) {
+          final top = RenderAbstractViewport.of(box)
+              .getOffsetToReveal(box, 0)
+              .offset;
+          if (top < position.pixels ||
+              box.size.height > position.viewportDimension) {
             await position.ensureVisible(box);
-          } else if (top + box.size.height > position.pixels + position.viewportDimension) {
+          } else if (top + box.size.height >
+              position.pixels + position.viewportDimension) {
             await position.ensureVisible(box, alignment: 1);
           }
           return;
@@ -93,6 +102,7 @@ class _SettingList {
             element.visitChildElements(locate);
           }
         }
+
         if (detail != null) target.visitChildElements(locate);
         row.requestFocus();
         await position.ensureVisible((heading ?? target).findRenderObject()!);
@@ -109,11 +119,16 @@ class _SettingList {
         if (box is! RenderBox || !box.attached || !box.hasSize) continue;
         final viewport = RenderAbstractViewport.of(box);
         final top = viewport.getOffsetToReveal(box, 0).offset;
-        offset = i < index ? top + box.size.height : top - position.viewportDimension;
+        offset = i < index
+            ? top + box.size.height
+            : top - position.viewportDimension;
         distance = (i - index).abs();
       }
       if (offset == null) return;
-      final next = offset.clamp(position.minScrollExtent, position.maxScrollExtent);
+      final next = offset.clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      );
       if ((position.pixels - next).abs() < .5) return;
       scroll.jumpTo(next);
       await WidgetsBinding.instance.endOfFrame;
@@ -129,8 +144,14 @@ extension _ReaderSettingsSearch on _PreferencesSheetState {
     final item = row is _KeepSettings ? row.child : row;
     if (item is ReaderTypeControls) {
       return [
-        s.fontSize, s.font, s.lineHeight, s.fontWeight, s.paragraphSpacing,
-        s.paragraphIndent, s.optionsLetterSpacing, s.optionsReadingSpeed,
+        s.fontSize,
+        s.font,
+        s.lineHeight,
+        s.fontWeight,
+        s.paragraphSpacing,
+        s.paragraphIndent,
+        s.optionsLetterSpacing,
+        s.optionsReadingSpeed,
       ];
     }
     final title = switch (item) {
@@ -144,7 +165,8 @@ extension _ReaderSettingsSearch on _PreferencesSheetState {
       return [
         label,
         if (label == s.translationSettingsTitle) ...[
-          s.readerTranslationOrigin, s.readerTranslationTarget,
+          s.readerTranslationOrigin,
+          s.readerTranslationTarget,
         ],
       ];
     }
@@ -153,11 +175,16 @@ extension _ReaderSettingsSearch on _PreferencesSheetState {
       return [
         ...navigation,
         if (widget.settings.readerOptions.separateMargins) ...[
-          s.readerLeftMargin, s.readerRightMargin, s.readerTopMargin, s.readerBottomMargin,
+          s.readerLeftMargin,
+          s.readerRightMargin,
+          s.readerTopMargin,
+          s.readerBottomMargin,
         ] else ...[
-          s.readerHorizontalMargin, s.readerVerticalMargin,
+          s.readerHorizontalMargin,
+          s.readerVerticalMargin,
         ],
-        s.readerContentTop, s.readerContentBottom,
+        s.readerContentTop,
+        s.readerContentBottom,
       ];
     }
     if (navigation.isNotEmpty) return navigation;
@@ -181,10 +208,18 @@ extension _ReaderSettingsSearch on _PreferencesSheetState {
         if (labels.isNotEmpty) hits.add((tab: tab, labels: labels));
       }
     }
-    hits.add((tab: 3, labels: [
-      s.readerFonts, s.readerFontHint,
-      if (owner.fonts?.catalog != null) ...[s.fontBuiltIn, s.fontGoogle, s.fontMine],
-    ]));
+    hits.add((
+      tab: 3,
+      labels: [
+        s.readerFonts,
+        s.readerFontHint,
+        if (owner.fonts?.catalog != null) ...[
+          s.fontBuiltIn,
+          s.fontGoogle,
+          s.fontMine,
+        ],
+      ],
+    ));
     _finding = true;
     try {
       final result = await showDialog<(_SettingHit, String)>(
@@ -194,11 +229,17 @@ extension _ReaderSettingsSearch on _PreferencesSheetState {
             : null,
         builder: (_) => _SettingFinder(hits: hits, tabs: names),
       );
-      bool current() => context.mounted && host?.isCurrent == true &&
-          identical(widget.settings, owner) && DefaultTabController.of(context) == tabs;
+      bool current() =>
+          context.mounted &&
+          host?.isCurrent == true &&
+          identical(widget.settings, owner) &&
+          DefaultTabController.of(context) == tabs;
       if (!current()) return;
-      if (result == null && previous != null && previous.context?.mounted == true &&
-          previous.canRequestFocus && previous.ancestors.contains(_sheetFocus)) {
+      if (result == null &&
+          previous != null &&
+          previous.context?.mounted == true &&
+          previous.canRequestFocus &&
+          previous.ancestors.contains(_sheetFocus)) {
         previous.requestFocus();
         return;
       }
@@ -214,8 +255,9 @@ extension _ReaderSettingsSearch on _PreferencesSheetState {
       } while (tabs.indexIsChanging && !list.scroll.hasClients);
       final rows = list.rows;
       if (rows == null) return;
-      final index = rows.indexWhere((item) =>
-          _labels(context, item).firstOrNull == hit.labels.first);
+      final index = rows.indexWhere(
+        (item) => _labels(context, item).firstOrNull == hit.labels.first,
+      );
       if (index >= 0) {
         await list.reveal(
           index,
@@ -270,7 +312,9 @@ class _SettingFinderState extends State<_SettingFinder> {
     final term = _query.trim().toLowerCase();
     _matches.clear();
     for (final hit in widget.hits) {
-      final label = hit.labels.where((v) => v.toLowerCase().contains(term)).firstOrNull;
+      final label = hit.labels
+          .where((v) => v.toLowerCase().contains(term))
+          .firstOrNull;
       if (label != null || widget.tabs[hit.tab].toLowerCase().contains(term)) {
         _matches.add((hit, label ?? hit.labels.first));
       }
@@ -291,13 +335,14 @@ class _SettingFinderState extends State<_SettingFinder> {
     final ticket = ++_reveal;
     if (_matches.isEmpty) return;
     await WidgetsBinding.instance.endOfFrame;
-    bool current() => mounted && ticket == _reveal &&
-        ModalRoute.isCurrentOf(context) == true;
+    bool current() =>
+        mounted && ticket == _reveal && ModalRoute.isCurrentOf(context) == true;
     if (current()) await _results.reveal(_active, null, current);
   }
 
   void _choose(int index) {
-    if (!_composing && index < _matches.length &&
+    if (!_composing &&
+        index < _matches.length &&
         ModalRoute.isCurrentOf(context) == true) {
       Navigator.pop(context, _matches[index]);
     }
@@ -309,22 +354,33 @@ class _SettingFinderState extends State<_SettingFinder> {
       canRequestFocus: false,
       onKeyEvent: (_, event) {
         final keyboard = HardwareKeyboard.instance;
-        if (!_field.hasPrimaryFocus || keyboard.isControlPressed ||
-            keyboard.isAltPressed || keyboard.isMetaPressed || keyboard.isShiftPressed ||
+        if (!_field.hasPrimaryFocus ||
+            keyboard.isControlPressed ||
+            keyboard.isAltPressed ||
+            keyboard.isMetaPressed ||
+            keyboard.isShiftPressed ||
             (event is! KeyDownEvent && event is! KeyRepeatEvent)) {
           return KeyEventResult.ignored;
         }
         final key = event.logicalKey;
-        final enter = key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter;
+        final enter =
+            key == LogicalKeyboardKey.enter ||
+            key == LogicalKeyboardKey.numpadEnter;
         final down = key == LogicalKeyboardKey.arrowDown;
-        if (!down && key != LogicalKeyboardKey.arrowUp && !enter &&
-            key != LogicalKeyboardKey.escape) return KeyEventResult.ignored;
+        if (!down &&
+            key != LogicalKeyboardKey.arrowUp &&
+            !enter &&
+            key != LogicalKeyboardKey.escape) {
+          return KeyEventResult.ignored;
+        }
         if (_composing) return KeyEventResult.skipRemainingHandlers;
         if (key == LogicalKeyboardKey.escape) return KeyEventResult.ignored;
         if (enter) {
           if (event is KeyDownEvent) _choose(_active);
         } else if (_matches.isNotEmpty) {
-          final next = (_active + (down ? 1 : -1)).clamp(0, _matches.length - 1).toInt();
+          final next = (_active + (down ? 1 : -1))
+              .clamp(0, _matches.length - 1)
+              .toInt();
           if (_active != next) setState(() => _active = next);
           _showActive();
         }
@@ -372,7 +428,9 @@ class _SettingFinderState extends State<_SettingFinder> {
       },
       child: Semantics(
         liveRegion: selected,
-        value: selected ? context.l10n.readingFlowMatch(index + 1, _matches.length) : null,
+        value: selected
+            ? context.l10n.readingFlowMatch(index + 1, _matches.length)
+            : null,
         child: ListTile(
           selected: selected,
           selectedTileColor: colors.secondaryContainer,
@@ -388,10 +446,16 @@ class _SettingFinderState extends State<_SettingFinder> {
   @override
   Widget build(BuildContext context) => CallbackShortcuts(
     bindings: {
-      const SingleActivator(LogicalKeyboardKey.keyF, control: true): _field.requestFocus,
-      const SingleActivator(LogicalKeyboardKey.keyF, meta: true): _field.requestFocus,
-      const SingleActivator(LogicalKeyboardKey.escape, includeRepeats: false): () {
-        if (ModalRoute.isCurrentOf(context) == true) Navigator.maybePop(context);
+      const SingleActivator(LogicalKeyboardKey.keyF, control: true):
+          _field.requestFocus,
+      const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
+          _field.requestFocus,
+      const SingleActivator(
+        LogicalKeyboardKey.escape,
+        includeRepeats: false,
+      ): () {
+        if (ModalRoute.isCurrentOf(context) == true)
+          Navigator.maybePop(context);
       },
     },
     child: Dialog(
@@ -416,7 +480,8 @@ class _SettingFinderState extends State<_SettingFinder> {
                       onNotification: (event) {
                         // Lazy rows refine the extent as we scroll. Only a
                         // viewport resize should bring the selection back.
-                        if (event.depth == 0 && _viewport != event.metrics.viewportDimension) {
+                        if (event.depth == 0 &&
+                            _viewport != event.metrics.viewportDimension) {
                           _viewport = event.metrics.viewportDimension;
                           if (_field.hasFocus) _showActive();
                         }
@@ -424,7 +489,8 @@ class _SettingFinderState extends State<_SettingFinder> {
                       },
                       child: ListView.builder(
                         controller: _results.scroll,
-                        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
                         itemCount: _matches.length,
                         itemBuilder: _result,
                       ),
