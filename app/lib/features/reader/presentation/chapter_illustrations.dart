@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show Listenable, ValueListenable;
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/chapter_body.dart';
@@ -39,8 +39,11 @@ extension IllustratedContent on ChapterIllustrations {
     bool strip = false,
     Alignment alignment = Alignment.center,
     ValueListenable<({int first, int last})>? visibleWindow,
+    Listenable? transform,
     void Function(int page, double heightOverWidth)? onAspect,
-  }) => _Illustration(this, ordinal, zoomable, strip, onAspect, alignment, visibleWindow);
+  }) => _Illustration(
+    this, ordinal, zoomable, strip, onAspect, alignment, visibleWindow, transform,
+  );
 
   Widget flow(ChapterBody content) {
     final children = <Widget>[];
@@ -79,7 +82,7 @@ extension IllustratedContent on ChapterIllustrations {
 /// One limit across all mounted sections. A seek drops queued slots before
 /// asking for the next screen. An in-flight read keeps its lane until done.
 final class ChapterImageRequests {
-  ChapterImageRequests({this.readOnline});
+  ChapterImageRequests({this.readOnline, this.onPageStatus});
 
   // Only for the online viewer. Its engine checks image sizes at fetch time.
   final Future<Uint8List> Function(
@@ -89,10 +92,18 @@ final class ChapterImageRequests {
     bool Function() visible,
     void Function(Future<void> Function()) onCancel,
   )? readOnline;
+  final void Function(int chapter, int page, String revision, bool ready)? onPageStatus;
 
   final _waiting = <_IllustrationState>{};
   int _active = 0;
   bool _lowMemory = false;
+  bool get lowMemory => _lowMemory;
+
+  void trimMemory() {
+    if (_lowMemory) return;
+    _lowMemory = true;
+    _waiting.removeWhere((slot) => !slot._eligible);
+  }
 
   void _enqueue(_IllustrationState slot) {
     _waiting.add(slot);
@@ -117,7 +128,7 @@ final class ChapterImageRequests {
 
 class _Illustration extends StatefulWidget {
   _Illustration(this.section, this.ordinal, this.zoomable, this.strip, this.onAspect,
-      this.alignment, this.visibleWindow)
+      this.alignment, this.visibleWindow, this.transform)
     : super(key: ValueKey((section, ordinal)));
 
   final ChapterIllustrations section;
@@ -126,6 +137,7 @@ class _Illustration extends StatefulWidget {
   final bool strip;
   final Alignment alignment;
   final ValueListenable<({int first, int last})>? visibleWindow;
+  final Listenable? transform;
   final void Function(int page, double heightOverWidth)? onAspect;
   ChapterImage get item => section.images.items[ordinal];
 
@@ -136,6 +148,10 @@ class _Illustration extends StatefulWidget {
 class _IllustrationState extends State<_Illustration>
     with WidgetsBindingObserver {
   ScrollPosition? _scroll;
+  ModalRoute<dynamic>? _route;
+  ScrollPosition? _retryScroll;
+  Rect? _retryArea;
+  bool _decoded = false, _reported = false;
   ResizeImage? _image;
   ({Size size, double density})? _decodedFor;
   BoxFit _fit = BoxFit.contain;
@@ -150,7 +166,9 @@ class _IllustrationState extends State<_Illustration>
     return window == null || widget.ordinal >= window.first && widget.ordinal <= window.last;
   }
 
-  bool get _eligible => mounted && _visible && _enabled && _inWindow;
+  bool get _active => _route?.isCurrent != false &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+  bool get _eligible => mounted && _visible && _enabled && _inWindow && _active;
 
   @override
   void initState() {
@@ -162,6 +180,7 @@ class _IllustrationState extends State<_Illustration>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _route = ModalRoute.of(context);
     _enabled = TickerMode.valuesOf(context).enabled;
     // Both image viewers publish a shared range. Inline illustrations still
     // use their surrounding prose viewport.
@@ -171,6 +190,8 @@ class _IllustrationState extends State<_Illustration>
       _scroll = position;
       _scroll?.addListener(_check);
     }
+    if (_failed) _watchRetry();
+    if (!_enabled || !_active) _suspend();
     _check();
   }
 
@@ -181,6 +202,10 @@ class _IllustrationState extends State<_Illustration>
       oldWidget.visibleWindow?.removeListener(_check);
       widget.visibleWindow?.addListener(_check);
     }
+    if (_failed && oldWidget.transform != widget.transform) {
+      oldWidget.transform?.removeListener(_check);
+      widget.transform?.addListener(_check);
+    }
     _check();
   }
 
@@ -189,15 +214,30 @@ class _IllustrationState extends State<_Illustration>
     if (state == AppLifecycleState.resumed) {
       _check();
       WidgetsBinding.instance.ensureVisualUpdate();
-    } else if (_visible && state != AppLifecycleState.inactive) {
+    } else if (state == AppLifecycleState.inactive) {
+      _suspend();
+    } else if (_visible) {
       _hide();
+    }
+  }
+
+  // A transient sheet may still show the underlying page. Keep its frame,
+  // but stop queued work and reject late requests until the route returns.
+  void _suspend() {
+    if (_image == null) {
+      if (_reading || _settle != null || widget.section.requests._waiting.contains(this)) {
+        _clear();
+      }
+    } else {
+      _settle?.cancel();
+      _settle = null;
     }
   }
 
   @override
   void didHaveMemoryPressure() {
-    widget.section.requests._lowMemory = true;
-    if (!_eligible) {
+    widget.section.requests.trimMemory();
+    if (!_eligible || !_onScreen()) {
       _hide();
       return;
     }
@@ -222,6 +262,7 @@ class _IllustrationState extends State<_Illustration>
 
   @override
   void dispose() {
+    _stopWatchingRetry();
     _clear();
     widget.visibleWindow?.removeListener(_check);
     _scroll?.removeListener(_check);
@@ -242,6 +283,7 @@ class _IllustrationState extends State<_Illustration>
     if (image != null) unawaited(image.evict());
     _image = null;
     _decodedFor = null;
+    _decoded = _reported = false;
   }
 
   void _hide() {
@@ -279,12 +321,26 @@ class _IllustrationState extends State<_Illustration>
   }
 
   void _check() {
+    // The viewer publishes its window synchronously. Release the old read
+    // lane immediately, even if several page turns land in one frame.
+    if (_visible && !_inWindow && _image == null) _suspend();
     if (_queued) return;
     _queued = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _queued = false;
       if (!mounted) return;
       final visible = _onScreen();
+      if (visible && !_active) {
+        _suspend();
+        return;
+      }
+      if (visible && _failed) {
+        _visible = true;
+        _placeRetry();
+        _report(false);
+        return;
+      }
+      if (visible && _decoded) _report(true);
       if (visible && _visible && _image != null && widget.zoomable) {
         _adaptDecode();
         return;
@@ -322,11 +378,11 @@ class _IllustrationState extends State<_Illustration>
     final density = MediaQuery.devicePixelRatioOf(context);
     if (previous.density == density && previous.size.width == size.width &&
         (widget.strip || previous.size.height == size.height)) return;
-    _decodedFor = (size: size, density: density);
     _settle?.cancel();
     _settle = Timer(const Duration(milliseconds: 180), () {
       _settle = null;
       if (!_eligible || !identical(_image, image)) return;
+      _decodedFor = (size: size, density: density);
       final next = _decode(image.imageProvider, size, density);
       final before = image.width! * image.height!;
       final after = next.width! * next.height!;
@@ -395,7 +451,7 @@ class _IllustrationState extends State<_Illustration>
       if (!_eligible || revision != _revision) return;
       if (data == null || data.isEmpty ||
           (online == null && data.length != widget.item.bytes)) {
-        setState(() => _failed = true);
+        _fail();
         return;
       }
       final size = context.size!;
@@ -412,7 +468,7 @@ class _IllustrationState extends State<_Illustration>
         _image = image;
       });
     } catch (_) {
-      if (_eligible && revision == _revision) setState(() => _failed = true);
+      if (revision == _revision && _eligible) _fail();
     } finally {
       if (revision == _revision) {
         _reading = false;
@@ -424,7 +480,11 @@ class _IllustrationState extends State<_Illustration>
   Widget _frame(BuildContext context, Widget child, int? frame, bool sync) {
     // Image owns the frame and its lifetime. Only copy the ratio, without
     // resolving the provider again or holding on to any image handles.
-    if (frame == 0 && _visible && _enabled && child is RawImage) {
+    if (frame != null && !_decoded && _visible && _enabled) {
+      _decoded = true;
+      if (widget.section.requests.onPageStatus != null) _check();
+    }
+    if (frame == 0 && _eligible && child is RawImage) {
       final image = child.image;
       if (image != null && image.width > 0 && image.height > 0) {
         widget.onAspect?.call(widget.ordinal, image.height / image.width);
@@ -433,15 +493,83 @@ class _IllustrationState extends State<_Illustration>
     return child;
   }
 
+  void _report(bool ready) {
+    if (_reported || !_eligible) return;
+    _reported = true;
+    final part = widget.section;
+    part.requests.onPageStatus?.call(
+      part.index, widget.item.sequence, part.images.revision, ready,
+    );
+  }
+
+  void _fail() {
+    if (_failed) return;
+    _cancelPending = null;
+    setState(() {
+      _clear();
+      _failed = true;
+    });
+    _watchRetry();
+    widget.transform?.addListener(_check);
+    _check();
+  }
+
+  Widget _decodeError(BuildContext context, ResizeImage failed) {
+    // Image reports decode failures during build. Release just its provider
+    // after the frame, even when the error belongs to an oversized panel.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && identical(failed, _image)) _fail();
+    });
+    return _error(context);
+  }
+
+  void _watchRetry() {
+    // Inline illustrations already listen to their surrounding viewport.
+    final scroll = widget.visibleWindow == null
+        ? null : Scrollable.maybeOf(context)?.position;
+    if (_retryScroll == scroll) return;
+    _retryScroll?.removeListener(_check);
+    _retryScroll = scroll;
+    scroll?.addListener(_check);
+  }
+
+  void _stopWatchingRetry() {
+    _retryScroll?.removeListener(_check);
+    _retryScroll = null;
+    widget.transform?.removeListener(_check);
+    _retryArea = null;
+  }
+
+  // The center of a tall strip or zoomed page may be many screens away.
+  // Only failed pages need to track the visible rectangle of their action.
+  void _placeRetry() {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize || box.size.isEmpty) return;
+    var bounds = Offset.zero & MediaQuery.sizeOf(context);
+    final viewport = RenderAbstractViewport.maybeOf(box);
+    if (viewport case final RenderBox clip when clip.hasSize) {
+      bounds = bounds.intersect(Rect.fromPoints(
+        clip.localToGlobal(Offset.zero),
+        clip.localToGlobal(clip.size.bottomRight(Offset.zero)),
+      ));
+    }
+    if (bounds.isEmpty) return;
+    final area = (Offset.zero & box.size).intersect(Rect.fromPoints(
+      box.globalToLocal(bounds.topLeft),
+      box.globalToLocal(bounds.bottomRight),
+    ));
+    if (area.isFinite && !area.isEmpty && area != _retryArea) {
+      setState(() => _retryArea = area);
+    }
+  }
+
   void _retry() {
     // Both failed reads and failed decodes reach this button. A queued
     // activation must not cancel a retry or reload an off-screen page.
-    if (!_eligible || !_canRetry || _reading || (!_failed && _image == null) ||
-        ModalRoute.isCurrentOf(context) == false ||
-        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
-        !_onScreen()) {
+    if (!_eligible || !_canRetry || _reading || !_failed || !_onScreen()) {
       return;
     }
+    _stopWatchingRetry();
     setState(() {
       _clear();
       _failed = false;
@@ -474,7 +602,12 @@ class _IllustrationState extends State<_Illustration>
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              if (_canRetry) _retryButton(context),
+              if (_canRetry) _retryButton(
+                context,
+                expanded: box.maxWidth >= Space.target * 5 &&
+                    box.maxHeight >= Space.target * 3 &&
+                    MediaQuery.textScalerOf(context).scale(14) <= 22,
+              ),
             ],
           ),
   );
@@ -482,22 +615,25 @@ class _IllustrationState extends State<_Illustration>
   bool get _canRetry =>
       widget.section.reader != null || widget.section.requests.readOnline != null;
 
-  Widget _retryButton(BuildContext context) {
+  Widget _retryButton(BuildContext context, {bool expanded = false}) {
     final revision = _revision;
+    final label = context.l10n.readingFlowRetryImage(widget.ordinal + 1);
+    void retry() {
+      if (mounted && revision == _revision) _retry();
+    }
+    const icon = Icon(Icons.refresh_rounded);
     return ReaderTouchSurface.action(
-      child: IconButton(
-        onPressed: () {
-          if (mounted && revision == _revision) _retry();
-        },
-        tooltip: context.l10n.retry,
-        icon: const Icon(Icons.refresh_rounded),
-      ),
+      child: expanded
+          ? TextButton.icon(onPressed: retry, icon: icon, label: Text(label))
+          : IconButton(onPressed: retry, tooltip: label, icon: icon),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final alt = widget.item.alt;
+    final image = _image;
+    final area = _retryArea;
     return Semantics(
       container: true,
       image: true,
@@ -505,19 +641,23 @@ class _IllustrationState extends State<_Illustration>
           ? context.l10n.chapterIllustration(widget.ordinal + 1)
           : alt,
       child: _failed
-          ? _error(context)
-          : _image == null
+          ? area == null
+              ? _error(context)
+              : Stack(children: [Positioned.fromRect(rect: area, child: _error(context))])
+          : image == null
           ? const Icon(Icons.image_outlined)
           : Image(
-              image: _image!,
+              image: image,
               gaplessPlayback: widget.zoomable && !widget.section.requests._lowMemory,
               fit: _fit,
               alignment: widget.alignment,
               filterQuality: widget.section.requests._lowMemory
                   ? FilterQuality.low : FilterQuality.medium,
               excludeFromSemantics: true,
-              frameBuilder: widget.onAspect == null ? null : _frame,
-              errorBuilder: (context, _, _) => _error(context),
+              frameBuilder: widget.onAspect == null &&
+                      widget.section.requests.onPageStatus == null
+                  ? null : _frame,
+              errorBuilder: (context, _, _) => _decodeError(context, image),
             ),
     );
   }

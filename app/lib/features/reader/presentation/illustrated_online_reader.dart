@@ -23,7 +23,12 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     final action = _options.volume(up: up);
     if (action != null) _move(action);
   });
-  late final _requests = ChapterImageRequests(readOnline: _read);
+  late final _requests = ChapterImageRequests(
+    readOnline: _read,
+    onPageStatus: _pageStatus,
+  );
+  late final _IllustratedBook _owner;
+  bool _tickerEnabled = false;
   IllustratedIndex? _resolved;
   Future<void> Function()? _cancelLookup;
   String? _reopenChapter;
@@ -80,6 +85,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
   };
   bool get _authorized =>
       mounted &&
+      identical(widget.selection, _owner) &&
       !_expired &&
       _security?.sealed != true &&
       _security?.coverSession == _session &&
@@ -95,6 +101,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
   @override
   void initState() {
     super.initState();
+    _owner = widget.selection;
     WidgetsBinding.instance.addObserver(this);
     _changes = widget.selection.registry.changes.listen((_) => _guard());
   }
@@ -103,6 +110,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _route = ModalRoute.of(context);
+    _tickerEnabled = TickerMode.of(context);
     final security = SecurityScope.maybeOf(context);
     final settings = ReadingScope.maybeOf(context);
     if (!_ready) {
@@ -343,6 +351,10 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
   void _schedule() {
     if (_progress?.writable != true || _expired) return;
     _dirty = true;
+    // Retain the intent while waiting for the visible page's first frame.
+    // Neighboring pages can finish in any order.
+    final plan = _plan;
+    if (plan == null || !_loaded.contains(_location(plan).page)) return;
     _checkpoint ??= Timer(const Duration(milliseconds: 1200), _flush);
   }
 
@@ -574,6 +586,36 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     _syncDisplay();
   }
 
+  // Opening the chapter drawer pauses controls, not image requests.
+  bool _currentPage(int chapter, int page, String revision) =>
+      _tickerEnabled &&
+      _canLookup(_revision) &&
+      _approved != null &&
+      chapter == _chapter &&
+      revision == _pictures?.images.revision &&
+      revision == _revision.toString() &&
+      page >= 0 &&
+      page < (_plan?.pages.length ?? 0);
+
+  void _pageStatus(int chapter, int page, String revision, bool ready) {
+    final plan = _plan;
+    final progress = _progress;
+    if (plan == null || progress == null ||
+        !_currentPage(chapter, page, revision)) {
+      return;
+    }
+    final changed = ready ? _loaded.add(page) : _loaded.remove(page);
+    if (!changed || _location(plan).page != page) return;
+    _updateBookmark(plan);
+    if (!ready) {
+      _checkpoint?.cancel();
+      _checkpoint = null;
+    } else if (!_positionMoved &&
+        (_dirty || progress.resume?.chapterKey != plan.chapter.key)) {
+      _schedule();
+    }
+  }
+
   Future<Uint8List> _read(
     int chapter,
     int page,
@@ -586,12 +628,9 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     final story = _readingStory;
     bool current() =>
         visible() &&
-        _authorized &&
-        _route?.isActive == true &&
+        _currentPage(chapter, page, revision) &&
         identical(plan, _plan) &&
         story == _readingStory &&
-        chapter == _chapter &&
-        revision == _pictures?.images.revision &&
         identical(_approved, origins);
     const cancelled = SourceFailure(SourceIssue.cancelled);
     if (plan == null ||
@@ -619,20 +658,17 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
         );
       }
       if (!current()) throw cancelled;
-      if (_progress case final progress?) {
-        if (_loaded.add(page)) _updateBookmark(plan);
-        if (!_positionMoved &&
-            (_dirty || progress.resume?.chapterKey != plan.chapter.key) &&
-            _location(plan).page == page) {
-          _schedule();
-        }
-      }
       return data;
     } on SourceFailure catch (failure) {
       if (current() &&
           (failure.issue == SourceIssue.staleModule ||
               failure.issue == SourceIssue.expired ||
               failure.issue == SourceIssue.permissionDenied)) {
+        _checkpoint?.cancel();
+        _checkpoint = null;
+        _dirty = false;
+        _loaded.clear();
+        _bookmarkReady.value = false;
         selection.close(plan);
         setState(() {
           _revision++;

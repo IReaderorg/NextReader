@@ -221,7 +221,7 @@ class ImageChapterViewer extends StatefulWidget {
 }
 
 class ImageChapterViewerState extends State<ImageChapterViewer>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   // The reader can recreate its viewer between chapters. Only this route's
   // page storage remembers the choice, independently of reading direction.
   static final _spreadChoice = Object();
@@ -288,6 +288,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _twoPages = PageStorage.maybeOf(context)?.readState(
       context,
       identifier: _spreadChoice,
@@ -560,7 +561,14 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   );
 
   @override
+  void didHaveMemoryPressure() {
+    widget.pictures.requests.trimMemory();
+    if (_paired && _zoomed) _pagedWindow(trim: true);
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _dismissJump();
     _scroll.dispose();
     _zoomMotion.dispose();
@@ -615,10 +623,46 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     return math.min(half, size.height * item.width / item.height);
   }
 
-  void _pagedWindow() {
+  void _spreadWindow(int spread, {bool trim = false}) {
+    final first = _first(spread);
+    final last = _last(spread);
+    final matrix = _zoom.value;
+    final scale = matrix.getMaxScaleOnAxis();
+    if (first != last && scale > 1.001 && widget.pictures.requests.lowMemory) {
+      final size = widget.size;
+      final view = Rect.fromLTWH(
+        -matrix.storage[12] / scale,
+        -matrix.storage[13] / scale,
+        size.width / scale,
+        size.height / scale,
+      );
+      // Reopen as soon as art enters view. Keep a small exit margin during
+      // pans so jitter at the gutter doesn't repeatedly release the decoder.
+      final previous = _visible.value;
+      bool visible(int page) {
+        final retained = !trim && previous.first <= page && page <= previous.last;
+        final art = this._panelArt(page, size, first, last, _rtl);
+        return art.overlaps(retained ? view.inflate(Space.xs / scale) : view);
+      }
+
+      final a = visible(first);
+      final b = visible(last);
+      if (a != b) {
+        final page = a ? first : last;
+        _visible.value = (first: page, last: page);
+        return;
+      }
+    }
+    _visible.value = (first: first, last: last);
+  }
+
+  void _pagedWindow({bool trim = false}) {
     final controller = _scroll;
-    if (controller is! PageController || !controller.hasClients ||
-        !controller.position.hasContentDimensions || widget.size.isEmpty) return;
+    if (controller is! PageController || widget.size.isEmpty) return;
+    if (!controller.hasClients || !controller.position.hasContentDimensions) {
+      _spreadWindow(_spread(_location.value.page), trim: trim);
+      return;
+    }
     final page = controller.page;
     if (page == null) return;
     // Logical reading order is the same in both directions. Only the
@@ -627,7 +671,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     final position = page.clamp(0.0, _spread(_count - 1).toDouble());
     final nearest = position.round();
     if ((position - nearest).abs() * width < .5) {
-      _visible.value = (first: _first(nearest), last: _last(nearest));
+      _spreadWindow(nearest, trim: trim);
       return;
     }
     final departing = position.floor();
@@ -736,6 +780,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
         return;
       }
     }
+    if (_paired && widget.pictures.requests.lowMemory) _pagedWindow();
     _panRoom.value = (
       up: active && limits.maxY - y > .5,
       down: active && y - limits.minY > .5,
@@ -1012,6 +1057,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
       return widget.pictures.page(
         first,
         zoomable: true,
+        transform: _zoom,
         visibleWindow: _visible,
         onAspect: _aspectListener(first),
       );
@@ -1027,6 +1073,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
           child: widget.pictures.page(
             page,
             zoomable: true,
+            transform: _zoom,
             visibleWindow: _visible,
             alignment: (page == first) != _rtl ? Alignment.centerRight : Alignment.centerLeft,
             onAspect: _aspectListener(page),
@@ -1077,6 +1124,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
             page,
             zoomable: true,
             strip: true,
+            transform: _zoom,
             visibleWindow: _visible,
             onAspect: _aspectListener(page),
           ),

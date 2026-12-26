@@ -3023,6 +3023,7 @@
   "readingFlow.fontLocal": "ذخیره‌شده در این دستگاه",
   "readingFlow.fontCompareHint": "این سبک را ذخیره کنید تا آن را با قلم فعلی خود روی یک متن نمونه مقایسه کنید.",
   "readingFlow.fontLocalError": "پیش‌نمایش این قلم ذخیره‌شده ممکن نیست. قلم فعلی شما تغییری نکرده است.",
+  "readingFlow.retryImage": "تلاش دوباره برای بارگیری تصویر {0}",
   "readingInsights.resetDetail": "جلسه‌ها، مجموع‌ها و روزهای پیاپی پاک می‌شوند. کتاب‌ها و هدف‌های مطالعه باقی می‌مانند.",
   "readingInsights.resetFailed": "بازنشانی آمار ممکن نشد. دوباره تلاش کنید.",
   "readingInsights.unavailable": "آمار مطالعه در دسترس نیست",

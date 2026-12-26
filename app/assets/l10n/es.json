@@ -3065,6 +3065,7 @@
   "readingFlow.fontLocal": "Guardado en este dispositivo",
   "readingFlow.fontCompareHint": "Guarda este estilo para compararlo con tu fuente actual usando la misma muestra.",
   "readingFlow.fontLocalError": "No se pudo mostrar la vista previa de esta fuente guardada. Tu fuente actual no ha cambiado.",
+  "readingFlow.retryImage": "Reintentar cargar la imagen {0}",
   "readingInsights.resetDetail": "Se borran las sesiones, los totales y las rachas. Se conservan tus libros y objetivos de lectura.",
   "readingInsights.resetFailed": "No se pudieron restablecer las estadísticas. Vuelve a intentarlo.",
   "readingInsights.unavailable": "Estadísticas de lectura no disponibles",

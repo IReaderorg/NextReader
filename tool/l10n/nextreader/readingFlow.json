@@ -316,5 +316,11 @@
     "es": "No se pudo mostrar la vista previa de esta fuente guardada. Tu fuente actual no ha cambiado.",
     "fa": "پیش‌نمایش این قلم ذخیره‌شده ممکن نیست. قلم فعلی شما تغییری نکرده است.",
     "ar": "تعذّرت معاينة هذا الخط المحفوظ. لم يتغيّر خطك الحالي."
+  },
+  "readingFlow.retryImage": {
+    "en": "Retry image {0}",
+    "es": "Reintentar cargar la imagen {0}",
+    "fa": "تلاش دوباره برای بارگیری تصویر {0}",
+    "ar": "إعادة محاولة تحميل الصورة {0}"
   }
 }

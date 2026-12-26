@@ -167,4 +167,9 @@ extension ReadingFlowStrings on AppStrings {
     'readingFlow.fontLocalError',
     'Could not preview this saved font. Your current font hasn’t changed.',
   );
+  String readingFlowRetryImage(int number) => _text(
+    'readingFlow.retryImage',
+    'Retry image {0}',
+    [formatNumber(number)],
+  );
 }

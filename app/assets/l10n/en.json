@@ -3065,6 +3065,7 @@
   "readingFlow.fontLocal": "Saved on this device",
   "readingFlow.fontCompareHint": "Save this style to compare it with your current font using the same sample.",
   "readingFlow.fontLocalError": "Could not preview this saved font. Your current font hasn’t changed.",
+  "readingFlow.retryImage": "Retry image {0}",
   "readingInsights.resetDetail": "This clears recorded sessions, totals and streaks. Your books and reading goals stay in place.",
   "readingInsights.resetFailed": "Could not reset statistics. Try again.",
   "readingInsights.unavailable": "Reading statistics unavailable",

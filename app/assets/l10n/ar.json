@@ -3108,6 +3108,7 @@
   "readingFlow.fontLocal": "محفوظ على هذا الجهاز",
   "readingFlow.fontCompareHint": "احفظ هذا النمط لمقارنته بخطك الحالي باستخدام العيّنة نفسها.",
   "readingFlow.fontLocalError": "تعذّرت معاينة هذا الخط المحفوظ. لم يتغيّر خطك الحالي.",
+  "readingFlow.retryImage": "إعادة محاولة تحميل الصورة {0}",
   "readingInsights.resetDetail": "تُمحى الجلسات والمجاميع وسلاسل القراءة. تبقى كتبك وأهدافك محفوظة.",
   "readingInsights.resetFailed": "تعذّرت إعادة ضبط الإحصاءات. أعد المحاولة.",
   "readingInsights.unavailable": "إحصاءات القراءة غير متاحة",
