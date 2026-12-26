@@ -13,6 +13,7 @@ import '../device_translation.dart';
 import '../domain/translation_service.dart';
 import '../domain/translation_settings.dart';
 import 'editors.dart' show TranslationEngineLabel;
+import 'reader_translation_controls.dart';
 import 'translation_credentials.dart';
 import 'translation_messages.dart';
 
@@ -26,6 +27,7 @@ final class SubtitleTranslationSession {
     this.target,
     this.revision,
   ) {
+    _coverSession = _security.coverSession;
     _security.addListener(_privacyChanged);
     _reading.addListener(_privacyChanged);
     _changes.addListener(close);
@@ -34,6 +36,7 @@ final class SubtitleTranslationSession {
   final SubtitleTranslator _service;
   final SecurityController _security;
   final ReadingPreferences _reading;
+  late final int _coverSession;
   final Listenable _changes;
   final String target;
   // The engine advances this revision for translation configuration edits.
@@ -42,7 +45,11 @@ final class SubtitleTranslationSession {
   bool _closed = false;
   VoidCallback? _cancelReview;
 
-  bool get _allowed => !_closed && !_security.sealed && !_reading.incognito;
+  bool get _allowed =>
+      !_closed &&
+      _security.coverSession == _coverSession &&
+      !_security.sealed &&
+      !_reading.incognito;
   bool get active => _allowed && _token != null;
 
   void _privacyChanged() {
@@ -79,7 +86,7 @@ final class SubtitleTranslationSession {
   }
 }
 
-enum _Choice { configure, approve }
+enum _Choice { configure, advanced, approve }
 
 Future<SubtitleTranslationSession?> reviewSubtitleTranslation(
   BuildContext context, {
@@ -112,16 +119,40 @@ Future<SubtitleTranslationSession?> reviewSubtitleTranslation(
 
   var configured = false;
   while (context.mounted && current()) {
+    // Protect the gap before the session owns its listeners. A privacy or
+    // settings change during load invalidates even a successful response.
+    final coverSession = security.coverSession;
+    var stale = false;
+    void invalidate() => stale = true;
+    void privacyChanged() {
+      if (security.coverSession != coverSession ||
+          security.sealed ||
+          reading.incognito) {
+        invalidate();
+      }
+    }
+
+    changes.addListener(invalidate);
+    security.addListener(privacyChanged);
+    reading.addListener(privacyChanged);
     final TranslationSettings settings;
     try {
       settings = await repository.load();
     } catch (_) {
-      if (context.mounted && current()) {
+      if (context.mounted && current() && !stale) {
         notify(context, context.l10n.readingRuleLoadFailed);
       }
       return null;
+    } finally {
+      changes.removeListener(invalidate);
+      security.removeListener(privacyChanged);
+      reading.removeListener(privacyChanged);
     }
     if (!context.mounted || !current()) return null;
+    if (stale) {
+      notify(context, context.l10n.translationStale);
+      return null;
+    }
     final server = settings.server;
     if (server == null) {
       if (configured) return null;
@@ -154,8 +185,55 @@ Future<SubtitleTranslationSession?> reviewSubtitleTranslation(
         if (!accepted) session.close();
       }
     }
+    // Leave the previous approval and its credential behind before editing
+    // the shared preferences. Always load a fresh snapshot for the new review.
+    final next = await sheet<_Choice>(
+      context,
+      Builder(
+        builder: (context) {
+          final s = context.l10n;
+          if (security.coverSession != coverSession ||
+              SecurityScope.maybeOf(context)?.sealed == true ||
+              ReadingScope.maybeOf(context)?.incognito == true) {
+            return Padding(
+              padding: Space.sheet,
+              child: Text(s.subtitleTranslationPrivacy),
+            );
+          }
+          return SingleChildScrollView(
+            padding: Space.sheet,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  s.subtitleReviewSettings,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: Space.md),
+                ReaderTranslationControls(repository: repository, changes: changes),
+                TextButton.icon(
+                  onPressed: () => Navigator.pop(context, _Choice.advanced),
+                  icon: const Icon(Icons.settings_outlined),
+                  label: Text(s.translationSettingsTitle),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, _Choice.configure),
+                  child: Text(s.done),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    if (!context.mounted ||
+        next == null ||
+        security.coverSession != coverSession ||
+        !current()) {
+      return null;
+    }
     configured = true;
-    await configure();
+    if (next == _Choice.advanced) await configure();
   }
   return null;
 }
@@ -180,6 +258,8 @@ class _SubtitleReviewState extends State<_SubtitleReview> {
   bool _consent = false;
   bool _busy = false;
   TranslationIssue? _issue;
+  DeviceModelState? _modelIssue;
+  bool _stale = false;
 
   bool get _current =>
       mounted &&
@@ -189,7 +269,9 @@ class _SubtitleReviewState extends State<_SubtitleReview> {
   @override
   void initState() {
     super.initState();
+    _key.addListener(_credentialChanged);
     widget.session._cancelReview = () {
+      _stale = true;
       _key.clear();
       if (mounted && ModalRoute.of(context)?.isActive == true) {
         setState(() => _consent = false);
@@ -197,9 +279,18 @@ class _SubtitleReviewState extends State<_SubtitleReview> {
     };
   }
 
+  void _credentialChanged() {
+    if (_busy || _stale || !_consent && _issue == null) return;
+    setState(() {
+      _consent = false;
+      _issue = null;
+    });
+  }
+
   @override
   void dispose() {
     widget.session._cancelReview = null;
+    _key.removeListener(_credentialChanged);
     _key.dispose();
     super.dispose();
   }
@@ -215,6 +306,7 @@ class _SubtitleReviewState extends State<_SubtitleReview> {
     setState(() {
       _busy = true;
       _issue = null;
+      _modelIssue = null;
     });
     try {
       if (server.provider.onDevice) {
@@ -226,7 +318,10 @@ class _SubtitleReviewState extends State<_SubtitleReview> {
         );
         if (!mounted || !_current) return;
         if (status != DeviceModelState.ready) {
-          notify(context, status.messageForModel(context.l10n, nano: nano));
+          setState(() {
+            _modelIssue = status;
+            _consent = false;
+          });
           return;
         }
         await DeviceTranslation.bindWorker();
@@ -246,9 +341,23 @@ class _SubtitleReviewState extends State<_SubtitleReview> {
       session._token = token;
       Navigator.pop(context, _Choice.approve);
     } on TranslationFailure catch (failure) {
-      if (_current) setState(() => _issue = failure.issue);
+      if (_current) {
+        if (failure.issue == TranslationIssue.stale) {
+          session.close();
+        } else {
+          setState(() {
+            _issue = failure.issue;
+            _consent = false;
+          });
+        }
+      }
     } catch (_) {
-      if (_current) setState(() => _issue = TranslationIssue.unavailable);
+      if (_current) {
+        setState(() {
+          _issue = TranslationIssue.unavailable;
+          _consent = false;
+        });
+      }
     } finally {
       if (mounted && session._allowed && !session.active) {
         setState(() => _busy = false);
@@ -280,23 +389,36 @@ class _SubtitleReviewState extends State<_SubtitleReview> {
                   : s.translationStale,
             )
           else ...[
-            ActionTile(
-              icon: Icons.translate_rounded,
-              title: provider.localizedLabel(s),
-              subtitle: [
-                if (server.model.isNotEmpty) server.model,
-                s.readingRuleLanguagePair(server.source, server.target),
-              ].join(' · '),
-              onTap: _busy
-                  ? null
-                  : () => Navigator.pop(context, _Choice.configure),
-            ),
-            if (!provider.onDevice)
-              Text(
-                server.origin,
-                textDirection: TextDirection.ltr,
-                style: theme.textTheme.bodyMedium,
+            Card(
+              margin: EdgeInsets.zero,
+              child: Padding(
+                padding: const EdgeInsets.all(Space.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(s.readingRuleEngine, style: theme.textTheme.labelLarge),
+                    Text(provider.localizedLabel(s), style: theme.textTheme.titleMedium),
+                    if (server.model.isNotEmpty)
+                      Text(server.model, textDirection: TextDirection.ltr),
+                    if (!provider.onDevice)
+                      Text(server.origin, textDirection: TextDirection.ltr),
+                    const SizedBox(height: Space.sm),
+                    Text(
+                      s.readingRuleLanguagePair(server.source, server.target),
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: Space.sm),
+                    OutlinedButton.icon(
+                      onPressed: _busy
+                          ? null
+                          : () => Navigator.pop(context, _Choice.configure),
+                      icon: const Icon(Icons.tune_rounded),
+                      label: Text(s.subtitleReviewSettings),
+                    ),
+                  ],
+                ),
               ),
+            ),
             const SizedBox(height: Space.md),
             if (provider.onDevice && !DeviceTranslation.supported)
               Text(s.deviceUnsupported)
@@ -307,6 +429,10 @@ class _SubtitleReviewState extends State<_SubtitleReview> {
                 enabled: !_busy,
                 helperText: s.readingRuleApiKeyHint,
               ),
+            if (available && !provider.onDevice) ...[
+              const SizedBox(height: Space.md),
+              Text(s.subtitleReviewCost),
+            ],
             if (available)
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
@@ -320,6 +446,16 @@ class _SubtitleReviewState extends State<_SubtitleReview> {
                 onChanged: _busy
                     ? null
                     : (value) => setState(() => _consent = value == true),
+              ),
+            if (_modelIssue case final status?)
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  status.messageForModel(
+                    s,
+                    nano: provider == TranslationProviderKind.geminiNano,
+                  ),
+                ),
               ),
             if (_issue case final issue?)
               Semantics(

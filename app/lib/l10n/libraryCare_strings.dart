@@ -1,6 +1,31 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get subtitleReviewCost => _text(
+    'libraryCare.subtitleReviewCost',
+    'The provider may charge for each batch of subtitle text, including retries.',
+  );
+
+  String get subtitleReviewSettings => _text(
+    'libraryCare.subtitleReviewSettings',
+    'Change engine or languages',
+  );
+
+  String get libraryCarePreviousModels => _text(
+    'libraryCare.libraryCarePreviousModels',
+    'Showing the previous model list.',
+  );
+
+  String get libraryCareEngine => _text(
+    'libraryCare.libraryCareEngine',
+    'Translation engine',
+  );
+
+  String get libraryCareServer => _text(
+    'libraryCare.libraryCareServer',
+    'Translation server',
+  );
+
   String get libraryCareStopFailed => _text(
     'libraryCare.libraryCareStopFailed',
     'Could not confirm that sharing stopped. Try again or wait for the code to expire.',

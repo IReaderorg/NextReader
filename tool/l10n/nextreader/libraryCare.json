@@ -1,4 +1,34 @@
 {
+  "libraryCare.subtitleReviewCost": {
+    "en": "The provider may charge for each batch of subtitle text, including retries.",
+    "es": "El proveedor puede cobrar por cada lote de subtítulos, incluidos los reintentos.",
+    "fa": "ممکن است ارائه‌دهنده برای هر دسته از زیرنویس‌ها، از جمله تلاش‌های مجدد، هزینه دریافت کند.",
+    "ar": "قد يفرض مزوّد الخدمة رسومًا على كل دفعة من نصوص الترجمة، بما في ذلك إعادة المحاولة."
+  },
+  "libraryCare.subtitleReviewSettings": {
+    "en": "Change engine or languages",
+    "es": "Cambiar motor o idiomas",
+    "fa": "تغییر موتور یا زبان‌ها",
+    "ar": "تغيير المحرّك أو اللغات"
+  },
+  "libraryCare.libraryCarePreviousModels": {
+    "en": "Showing the previous model list.",
+    "es": "Se muestra la lista de modelos anterior.",
+    "fa": "فهرست قبلی مدل‌ها نمایش داده می‌شود.",
+    "ar": "تظهر قائمة النماذج السابقة."
+  },
+  "libraryCare.libraryCareEngine": {
+    "en": "Translation engine",
+    "es": "Motor de traducción",
+    "fa": "موتور ترجمه",
+    "ar": "محرّك الترجمة"
+  },
+  "libraryCare.libraryCareServer": {
+    "en": "Translation server",
+    "es": "Servidor de traducción",
+    "fa": "سرور ترجمه",
+    "ar": "خادم الترجمة"
+  },
   "libraryCare.libraryCareStopFailed": {
     "en": "Could not confirm that sharing stopped. Try again or wait for the code to expire.",
     "es": "No se pudo confirmar que se haya dejado de compartir. Inténtalo de nuevo o espera a que caduque el código.",

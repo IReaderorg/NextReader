@@ -3,6 +3,7 @@ part of 'translation_sheet.dart';
 typedef _FollowingApproval = ({
   NextTranslation chapter,
   TranslationSettings settings,
+  bool useGlossary,
 });
 
 extension _FollowingChapter on _TranslationSheetState {
@@ -34,11 +35,34 @@ extension _FollowingChapter on _TranslationSheetState {
           return CheckboxListTile(
             key: const ValueKey('translate-following'),
             contentPadding: EdgeInsets.zero,
-            title: Text(s.chapterLanguageAdd(chapter.title)),
-            subtitle: Text(s.chapterLanguageDisclosure),
-            value: _nextApproval?.chapter == chapter,
+            title: Text(
+              s.chapterLanguageAdd(
+                chapter.title.isEmpty
+                    ? s.savedTranslationChapter(chapter.chapterIndex + 1)
+                    : chapter.title,
+              ),
+            ),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (settings.server case final server?) ...[
+                  Text(server.provider.localizedLabel(s)),
+                  Text(s.readingRuleLanguagePair(server.source, server.target)),
+                ],
+                Text(s.chapterLanguageDisclosure),
+              ],
+            ),
+            value: _nextApproval?.chapter == chapter &&
+                _nextApproval?.useGlossary == _useGlossary &&
+                identical(_nextApproval?.settings, settings),
             onChanged: (value) => _approveNext(
-              value == true ? (chapter: chapter, settings: settings) : null,
+              value == true
+                  ? (
+                      chapter: chapter,
+                      settings: settings,
+                      useGlossary: _useGlossary,
+                    )
+                  : null,
             ),
           );
         },
@@ -50,16 +74,20 @@ extension _FollowingChapter on _TranslationSheetState {
   ) async {
     bool current() =>
         _canQueueNext &&
+        _save &&
         _queueing &&
         task.id == _job &&
         task.id.isNotEmpty &&
         task.foreground &&
         task.saved &&
         task.status == TranslationTaskStatus.completed &&
-        task.bookId == widget.bookId &&
-        task.chapterIndex == widget.chapterIndices.single &&
-        approval.chapter.chapterIndex == widget.chapterIndices.single + 1 &&
+        task.bookId == _opened.bookId &&
+        task.chapterIndex == _originalSelection.single &&
+        approval.chapter.identity.isNotEmpty &&
+        approval.chapter.chapterIndex == _originalSelection.single + 1 &&
+        task.revision == _requestRevision &&
         task.revision == approval.settings.rules.revision &&
+        task.useGlossary == approval.useGlossary &&
         task.useGlossary == _useGlossary;
     if (!current()) return;
     try {
@@ -72,7 +100,7 @@ extension _FollowingChapter on _TranslationSheetState {
       if (mounted && current()) {
         notify(context, context.l10n.chapterLanguageQueued);
       }
-    } on TranslationFailure {
+    } catch (_) {
       // Keep the completed foreground translation even on uncertain delivery.
       if (mounted && current()) {
         notify(context, context.l10n.chapterLanguageSkipped);

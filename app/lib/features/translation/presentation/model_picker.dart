@@ -18,10 +18,13 @@ class _ModelPicker extends StatefulWidget {
   State<_ModelPicker> createState() => _ModelPickerState();
 }
 
-class _ModelPickerState extends State<_ModelPicker> {
+class _ModelPickerState extends State<_ModelPicker> with WidgetsBindingObserver {
   List<TranslationModel> models = const [];
   int revision = 0;
   bool loading = false;
+  bool _dialogOpen = false;
+  bool _previous = false;
+  bool _empty = false;
   late String endpoint;
 
   bool get requiresKey => switch (widget.provider) {
@@ -35,18 +38,33 @@ class _ModelPickerState extends State<_ModelPicker> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     endpoint = widget.address.text;
     widget.address.addListener(_addressChanged);
   }
 
   void _addressChanged() {
     if (endpoint == widget.address.text) return;
-    setState(() {
-      revision++;
-      endpoint = widget.address.text;
-      models = const [];
-      loading = false;
-    });
+    setState(_invalidate);
+  }
+
+  void _invalidate() {
+    revision++;
+    endpoint = widget.address.text;
+    models = const [];
+    loading = false;
+    _previous = false;
+    _empty = false;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused && mounted && loading) {
+      setState(() {
+        revision++;
+        loading = false;
+      });
+    }
   }
 
   @override
@@ -57,23 +75,23 @@ class _ModelPickerState extends State<_ModelPicker> {
       widget.address.addListener(_addressChanged);
     }
     if (endpoint != widget.address.text ||
+        widget.model != oldWidget.model ||
+        widget.address != oldWidget.address ||
         widget.provider != oldWidget.provider ||
         !identical(widget.catalog, oldWidget.catalog)) {
-      revision++;
-      endpoint = widget.address.text;
-      models = const [];
-      loading = false;
+      _invalidate();
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.address.removeListener(_addressChanged);
     super.dispose();
   }
 
   Future<void> _refresh() async {
-    if (loading) return;
+    if (loading || _dialogOpen || ModalRoute.isCurrentOf(context) != true) return;
     final s = context.l10n;
     final destination = endpoint.trim();
     final uri = Uri.tryParse(destination);
@@ -94,14 +112,20 @@ class _ModelPickerState extends State<_ModelPicker> {
         request == revision &&
         identical(catalog, widget.catalog) &&
         ModalRoute.of(context)?.isCurrent == true;
-    final key = await showDialog<String>(
-      context: context,
-      builder: (_) => _ModelConsent(
-        destination: uri.origin,
-        provider: provider,
-        requiresKey: requiresKey,
-      ),
-    );
+    _dialogOpen = true;
+    final String? key;
+    try {
+      key = await showDialog<String>(
+        context: context,
+        builder: (_) => _ModelConsent(
+          destination: uri.origin,
+          provider: provider,
+          requiresKey: requiresKey,
+        ),
+      );
+    } finally {
+      _dialogOpen = false;
+    }
     if (key == null || !current()) return;
     setState(() => loading = true);
     try {
@@ -111,10 +135,17 @@ class _ModelPickerState extends State<_ModelPicker> {
         apiKey: key,
       );
       if (!mounted || !current()) return;
-      setState(() => models = result);
-      if (result.isEmpty) notify(context, context.l10n.noResultsFound);
+      setState(() {
+        models = result;
+        _previous = false;
+        _empty = result.isEmpty;
+      });
     } catch (error) {
       if (!mounted || !current()) return;
+      setState(() {
+        _empty = false;
+        _previous = models.isNotEmpty;
+      });
       notify(
         context,
         error is TranslationFailure
@@ -127,12 +158,28 @@ class _ModelPickerState extends State<_ModelPicker> {
   }
 
   Future<void> _choose() async {
+    if (loading || _dialogOpen || models.isEmpty ||
+        ModalRoute.isCurrentOf(context) != true) return;
     final request = revision;
     final current = widget.model.text;
-    final id = await showDialog<String>(
-      context: context,
-      builder: (_) => _ModelSearch(models: models, current: current),
-    );
+    final choices = models;
+    final provider = widget.provider;
+    final previous = _previous;
+    _dialogOpen = true;
+    final String? id;
+    try {
+      id = await showDialog<String>(
+        context: context,
+        builder: (_) => _ModelSearch(
+          models: choices,
+          current: current,
+          provider: provider,
+          previous: previous,
+        ),
+      );
+    } finally {
+      _dialogOpen = false;
+    }
     if (!mounted ||
         id == null ||
         revision != request ||
@@ -140,7 +187,12 @@ class _ModelPickerState extends State<_ModelPicker> {
         ModalRoute.of(context)?.isCurrent != true) {
       return;
     }
-    widget.model.text = id;
+    if (id != current) {
+      widget.model.value = TextEditingValue(
+        text: id,
+        selection: TextSelection.collapsed(offset: id.length),
+      );
+    }
   }
 
   @override
@@ -149,7 +201,13 @@ class _ModelPickerState extends State<_ModelPicker> {
     if (kIsWeb && requiresKey) return Text(s.modelsNative);
     return Wrap(
       spacing: Space.sm,
+      runSpacing: Space.xs,
       children: [
+        if (!loading && (_previous || _empty))
+          Semantics(
+            liveRegion: true,
+            child: Text(_previous ? s.libraryCarePreviousModels : s.noResultsFound),
+          ),
         OutlinedButton.icon(
           key: const Key('models-refresh'),
           onPressed: loading ? null : _refresh,
@@ -187,11 +245,26 @@ class _ModelConsent extends StatefulWidget {
   State<_ModelConsent> createState() => _ModelConsentState();
 }
 
-class _ModelConsentState extends State<_ModelConsent> {
+class _ModelConsentState extends State<_ModelConsent> with WidgetsBindingObserver {
   final secret = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused && mounted) {
+      secret.clear();
+      if (ModalRoute.isCurrentOf(context) == true) Navigator.pop(context);
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     secret.dispose();
     super.dispose();
   }
@@ -246,10 +319,13 @@ class _ModelConsentState extends State<_ModelConsent> {
             key: const Key('models-confirm'),
             onPressed: widget.requiresKey && value.text.trim().isEmpty
                 ? null
-                : () => Navigator.pop(
-                    context,
-                    acceptsKey ? value.text.trim() : '',
-                  ),
+                : () {
+                    if (ModalRoute.isCurrentOf(context) != true) return;
+                    final key = acceptsKey ? secret.text.trim() : '';
+                    if (widget.requiresKey && key.isEmpty) return;
+                    secret.clear();
+                    Navigator.pop(context, key);
+                  },
             child: Text(s.refresh),
           ),
         ),
@@ -259,9 +335,16 @@ class _ModelConsentState extends State<_ModelConsent> {
 }
 
 class _ModelSearch extends StatefulWidget {
-  const _ModelSearch({required this.models, required this.current});
+  const _ModelSearch({
+    required this.models,
+    required this.current,
+    required this.provider,
+    required this.previous,
+  });
   final List<TranslationModel> models;
   final String current;
+  final TranslationProviderKind provider;
+  final bool previous;
 
   @override
   State<_ModelSearch> createState() => _ModelSearchState();
@@ -301,7 +384,7 @@ class _ModelSearchState extends State<_ModelSearch> {
     return Dialog.fullscreen(
       child: Scaffold(
         appBar: AppBar(
-          title: Text(s.modelsSearch),
+          title: Text(widget.provider.localizedLabel(s)),
           leading: const CloseButton(),
         ),
         body: SafeArea(
@@ -316,7 +399,7 @@ class _ModelSearchState extends State<_ModelSearch> {
                   onChanged: _filter,
                   textInputAction: TextInputAction.search,
                   onSubmitted: (_) {
-                    if (visible.length == 1) {
+                    if (visible.length == 1 && ModalRoute.isCurrentOf(context) == true) {
                       Navigator.pop(context, visible.single.id);
                     }
                   },
@@ -338,6 +421,11 @@ class _ModelSearchState extends State<_ModelSearch> {
                   ),
                 ),
               ),
+              if (widget.previous)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Space.md),
+                  child: Text(s.libraryCarePreviousModels),
+                ),
               Expanded(
                 child: visible.isEmpty
                     ? Center(child: Text(s.noResultsFound))
@@ -352,6 +440,9 @@ class _ModelSearchState extends State<_ModelSearch> {
                           return ListTile(
                             title: Text(
                               entry.name.isEmpty ? entry.id : entry.name,
+                              textDirection: entry.name.isEmpty || entry.name == entry.id
+                                  ? TextDirection.ltr
+                                  : null,
                             ),
                             subtitle:
                                 entry.name.isEmpty || entry.name == entry.id
@@ -362,7 +453,11 @@ class _ModelSearchState extends State<_ModelSearch> {
                                   ),
                             selected: selected,
                             trailing: selected ? const Icon(Icons.check) : null,
-                            onTap: () => Navigator.pop(context, entry.id),
+                            onTap: () {
+                              if (ModalRoute.isCurrentOf(context) == true) {
+                                Navigator.pop(context, entry.id);
+                              }
+                            },
                           );
                         },
                       ),

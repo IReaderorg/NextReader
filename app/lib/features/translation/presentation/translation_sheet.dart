@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart';
@@ -78,13 +78,25 @@ class _TranslationSheetState extends State<TranslationSheet>
   bool _queueing = false;
   bool _replaceRetry = false;
   bool _closed = false;
+  late final TranslationSheet _opened;
+  late final List<int> _originalSelection;
+  int? _requestRevision;
   String? _job;
   TranslationTask? _progress;
   Timer? _timer;
   TranslationIssue? _issue;
 
   bool get _batch => widget.text == null;
-  late final _chapters = widget.chapterIndices.toSet().toList(growable: false);
+  late final _chapters = _originalSelection.toSet().toList(growable: false);
+  bool get _sameSelection =>
+      widget.bookId == _opened.bookId &&
+      widget.text == _opened.text &&
+      listEquals(_originalSelection, widget.chapterIndices) &&
+      identical(widget.service, _opened.service) &&
+      identical(widget.repository, _opened.repository) &&
+      identical(widget.reading, _opened.reading) &&
+      identical(widget.publication, _opened.publication) &&
+      identical(widget.retry, _opened.retry);
   late int _count = _chapters.length;
   bool _alreadyQueued = false;
   bool _configuring = false;
@@ -99,12 +111,13 @@ class _TranslationSheetState extends State<TranslationSheet>
   int? _session;
   ModalRoute<dynamic>? _route;
 
-  bool get _watchConsent => widget.publication != null || _offerNext;
+  bool get _watchConsent => _opened.publication != null || _offerNext;
 
   bool get _activeReview =>
       mounted &&
       !_closed &&
       !_revoked &&
+      _sameSelection &&
       !_batch &&
       widget.chapterIndices.length == 1 &&
       widget.retry == null &&
@@ -119,6 +132,8 @@ class _TranslationSheetState extends State<TranslationSheet>
   @override
   void initState() {
     super.initState();
+    _opened = widget;
+    _originalSelection = List<int>.unmodifiable(widget.chapterIndices);
     _options = widget.reading?.sharedTranslation;
     _offerNext =
         widget.reading?.queueNextTranslation == true &&
@@ -130,6 +145,15 @@ class _TranslationSheetState extends State<TranslationSheet>
     if (_watchConsent) {
       WidgetsBinding.instance.addObserver(this);
       widget.reading?.addListener(_checkPublication);
+    }
+  }
+
+  @override
+  void didUpdateWidget(TranslationSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_sameSelection) {
+      _abort();
+      _key.clear();
     }
   }
 
@@ -183,7 +207,7 @@ class _TranslationSheetState extends State<TranslationSheet>
   Future<void> _dismiss(TranslationService service, String id) async {
     try {
       await service.control(TranslationAction.dismiss, id: id);
-    } on TranslationFailure {
+    } catch (_) {
       // The sheet may already be gone. A failed cleanup must never resubmit.
     }
   }
@@ -192,8 +216,9 @@ class _TranslationSheetState extends State<TranslationSheet>
     _timer?.cancel();
     final id = _job;
     _job = null;
+    _requestRevision = null;
     _progress = null;
-    if (id != null) unawaited(_dismiss(widget.service, id));
+    if (id != null) unawaited(_dismiss(_opened.service, id));
   }
 
   void _abort() {
@@ -206,7 +231,7 @@ class _TranslationSheetState extends State<TranslationSheet>
   void dispose() {
     if (_watchConsent) {
       WidgetsBinding.instance.removeObserver(this);
-      widget.reading?.removeListener(_checkPublication);
+      _opened.reading?.removeListener(_checkPublication);
       _security?.removeListener(_checkPublication);
     }
     _abort();
@@ -215,6 +240,7 @@ class _TranslationSheetState extends State<TranslationSheet>
   }
 
   void _reload() {
+    _submitted = false;
     _alreadyQueued = false;
     _approvalToPublish = null;
     _review = null;
@@ -278,6 +304,7 @@ class _TranslationSheetState extends State<TranslationSheet>
     setState(() {
       _approvalToPublish = null;
       _nextApproval = null;
+      if (_job == null) _submitted = false;
       if (_queueing && issue == TranslationIssue.stale) _replaceRetry = true;
       _busy = _queueing = false;
       _issue = issue;
@@ -292,6 +319,7 @@ class _TranslationSheetState extends State<TranslationSheet>
     if (_busy || _configuring || _closed || queue && (!_save || _count == 0)) {
       return;
     }
+    if (!_sameSelection || ModalRoute.isCurrentOf(context) != true) return;
     if (queue ||
         _submitted ||
         !_canPublish ||
@@ -334,12 +362,24 @@ class _TranslationSheetState extends State<TranslationSheet>
         );
         if (!mounted || _closed) return;
         if (status != DeviceModelState.ready) {
-          setState(() => _busy = _queueing = false);
+          setState(() {
+            _busy = _queueing = _submitted = false;
+            _nextApproval = null;
+            _approvalToPublish = null;
+          });
           notify(context, status.messageForModel(context.l10n, nano: nano));
           return;
         }
       }
       final previous = widget.retry;
+      if (previous != null &&
+          (previous.foreground ||
+              previous.bookId != _opened.bookId ||
+              _chapters.length != 1 ||
+              previous.chapterIndex != _chapters.single)) {
+        _fail(TranslationIssue.stale);
+        return;
+      }
       final id = _job;
       if (!queue && id != null) {
         // A transport failure during a poll or result fetch leaves the
@@ -362,6 +402,25 @@ class _TranslationSheetState extends State<TranslationSheet>
       if (queue) {
         final snapshot = await service.state();
         if (!mounted || _closed) return;
+        if (!_sameSelection || ModalRoute.isCurrentOf(context) != true) {
+          _fail(TranslationIssue.cancelled);
+          return;
+        }
+        if (previous != null) {
+          final existing = snapshot.tasks
+              .where((task) => task.id == previous.id)
+              .firstOrNull;
+          if (existing == null ||
+              existing.foreground ||
+              existing.bookId != previous.bookId ||
+              existing.chapterIndex != previous.chapterIndex ||
+              existing.revision != previous.revision ||
+              existing.useGlossary != previous.useGlossary ||
+              existing.status == TranslationTaskStatus.completed) {
+            _fail(TranslationIssue.stale);
+            return;
+          }
+        }
         final active = snapshot.tasks
             .where((task) => task.bookId == widget.bookId && task.isActive)
             .map((task) => task.chapterIndex)
@@ -388,16 +447,20 @@ class _TranslationSheetState extends State<TranslationSheet>
           apiKey: _key.text,
         );
         if (mounted && !_closed) {
-          Navigator.pop(context, (text: null, queued: 1));
+          _finish((text: null, queued: 1));
         }
         return;
       }
 
+      if (!_sameSelection || ModalRoute.isCurrentOf(context) != true) {
+        _fail(TranslationIssue.cancelled);
+        return;
+      }
       final state = await service.submit(
-        bookId: widget.bookId,
+        bookId: _opened.bookId,
         chapterIndices: selected,
         revision: revision,
-        text: queue ? null : widget.text,
+        text: queue ? null : _opened.text,
         useGlossary: _useGlossary,
         apiKey: _key.text,
       );
@@ -410,7 +473,7 @@ class _TranslationSheetState extends State<TranslationSheet>
           unawaited(_dismiss(service, previous.id));
         }
         if (mounted && !_closed) {
-          Navigator.pop(context, (text: null, queued: state.submitted.length));
+          _finish((text: null, queued: state.submitted.length));
         }
         return;
       }
@@ -420,9 +483,12 @@ class _TranslationSheetState extends State<TranslationSheet>
         return;
       }
       _job = submitted;
+      _requestRevision = revision;
       await _observe(state);
     } on TranslationFailure catch (failure) {
       _fail(failure.issue);
+    } catch (_) {
+      _fail(TranslationIssue.unavailable);
     }
   }
 
@@ -432,6 +498,8 @@ class _TranslationSheetState extends State<TranslationSheet>
       await _observe(await widget.service.state());
     } on TranslationFailure catch (failure) {
       _fail(failure.issue);
+    } catch (_) {
+      _fail(TranslationIssue.unavailable);
     }
   }
 
@@ -440,7 +508,16 @@ class _TranslationSheetState extends State<TranslationSheet>
     final task = state.tasks
         .where((entry) => entry.foreground && entry.id == _job)
         .firstOrNull;
-    if (task == null) {
+    if (task == null ||
+        !_sameSelection ||
+        task.id.isEmpty ||
+        task.bookId != _opened.bookId ||
+        task.chapterIndex != (_save ? _chapters.firstOrNull : null) ||
+        task.revision != _requestRevision ||
+        task.useGlossary != _useGlossary ||
+        (!_save && task.saved)) {
+      // Never dismiss a task whose metadata belongs to another request.
+      if (task != null) _job = null;
       _fail(TranslationIssue.stale);
       return;
     }
@@ -458,6 +535,10 @@ class _TranslationSheetState extends State<TranslationSheet>
       case TranslationTaskStatus.completed:
         final text = await widget.service.result(task.id);
         if (_closed || !mounted) return;
+        if (!_sameSelection || _job != task.id) {
+          _fail(TranslationIssue.stale);
+          return;
+        }
         if (!task.saved && widget.chapterIndices.isNotEmpty && _save) {
           notify(context, context.l10n.savedTranslationSaveFailed);
         }
@@ -480,17 +561,41 @@ class _TranslationSheetState extends State<TranslationSheet>
         } else if (task.saved) {
           widget.onSaved?.call(_chat);
         }
-        Navigator.pop(context, (text: text, queued: 0));
+        _finish((text: text, queued: 0));
+    }
+  }
+
+  void _finish(TranslationReceipt receipt) {
+    final route = ModalRoute.of(context);
+    if (route == null || !route.isActive) return;
+    if (route.isCurrent) {
+      Navigator.pop(context, receipt);
+    } else {
+      route.navigator?.removeRoute(route, receipt);
     }
   }
 
   @override
   Widget build(BuildContext context) => PopScope<TranslationReceipt>(
-    canPop: !_queueing && !_publishing,
+    canPop: _closed || !_queueing && !_publishing,
     onPopInvokedWithResult: (popped, _) {
       if (popped) _abort();
     },
-    child: FutureBuilder<TranslationSettings>(
+    child: _closed || !_sameSelection
+        ? Padding(
+            padding: Space.sheet,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(context.l10n.translationStale),
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(context.l10n.close),
+                ),
+              ],
+            ),
+          )
+        : FutureBuilder<TranslationSettings>(
       future: _settings,
       builder: (context, result) {
         final s = context.l10n;

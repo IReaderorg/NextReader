@@ -80,6 +80,7 @@ class _ReaderTranslationControlsState extends State<ReaderTranslationControls> {
     bool current() =>
         mounted &&
         identical(_data, before) &&
+        identical(SecurityScope.maybeOf(context), security) &&
         security?.sealed != true &&
         security?.coverSession == session;
     if (!current()) return;
@@ -221,34 +222,32 @@ class _ReaderTranslationControlsState extends State<ReaderTranslationControls> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _ReaderChoice<TranslationProviderKind>(
-            title: s.suiteModel,
+            key: ObjectKey(data),
+            title: s.libraryCareEngine,
             id: 'provider',
             selection: provider,
             label: provider?.localizedLabel(s) ?? s.select,
             choices: () => [
-              for (final kind in TranslationProviderKind.values)
-                PopupMenuItem(
+              for (final kind in [
+                for (final device in [true, false])
+                  for (final kind in TranslationProviderKind.values)
+                    if (kind.onDevice == device) kind,
+              ])
+                (
                   value: kind,
                   enabled: !kind.onDevice || DeviceTranslation.supported,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(kind.localizedLabel(s)),
-                      if (kind.onDevice && !DeviceTranslation.supported)
-                        Text(
-                          s.deviceUnsupported,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        )
-                      else if (data.savedModels[kind] case final saved?)
-                        Text(
-                          saved.model,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                    ],
-                  ),
+                  name: kind.localizedLabel(s),
+                  detail: [
+                    if (kind.onDevice)
+                      DeviceTranslation.supported
+                          ? s.readerTranslationLocal
+                          : s.deviceUnsupported
+                    else
+                      s.libraryCareServer,
+                    if (data.savedModels[kind] case final saved?
+                        when saved.model.isNotEmpty)
+                      saved.model,
+                  ].join(' · '),
                 ),
             ],
             onSelect: enabled
@@ -260,6 +259,7 @@ class _ReaderTranslationControlsState extends State<ReaderTranslationControls> {
             onTap: enabled ? () => _change(data, provider: provider) : null,
           ),
           ReaderTranslationLanguages(
+            key: ObjectKey(data.rules),
             server: server,
             onSelect: enabled
                 ? (origin, tag) => _change(data, origin: origin, language: tag)
@@ -309,6 +309,7 @@ class ReaderTranslationLanguages extends StatelessWidget {
     }
 
     return _ReaderChoice<String>(
+      key: ValueKey((server, origin)),
       id: origin ? 'origin' : 'target',
       title: origin ? s.readerTranslationOrigin : s.readerTranslationTarget,
       selection: selected,
@@ -319,15 +320,21 @@ class ReaderTranslationLanguages extends StatelessWidget {
           for (final locale in AppStrings.supportedLocales)
             if (!pair || locale.languageCode.length == 2)
               pair ? locale.languageCode : locale.toLanguageTag().toLowerCase(),
-          ?selected,
+          if (selected != null && selected != 'auto') selected,
         };
         return [
-          PopupMenuItem(value: _custom, child: Text(s.readerTranslationCustom)),
+          (
+            value: _custom,
+            name: s.readerTranslationCustom,
+            detail: '',
+            enabled: true,
+          ),
           for (final tag in tags)
-            PopupMenuItem(
+            (
               value: tag,
-              enabled: tag != other,
-              child: Text(label(tag)),
+              enabled: tag.toLowerCase() != other?.toLowerCase(),
+              name: label(tag),
+              detail: tag,
             ),
         ];
       },
@@ -336,8 +343,11 @@ class ReaderTranslationLanguages extends StatelessWidget {
   }
 }
 
-class _ReaderChoice<T> extends StatelessWidget {
+typedef _Option<T> = ({T value, String name, String detail, bool enabled});
+
+class _ReaderChoice<T extends Object> extends StatelessWidget {
   const _ReaderChoice({
+    super.key,
     required this.id,
     required this.title,
     required this.selection,
@@ -350,8 +360,35 @@ class _ReaderChoice<T> extends StatelessWidget {
   final String title;
   final T? selection;
   final String label;
-  final List<PopupMenuEntry<T>> Function() choices;
+  final List<_Option<T>> Function() choices;
   final ValueChanged<T>? onSelect;
+
+  Future<void> _open(BuildContext context) async {
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    if (security?.sealed == true || onSelect == null) return;
+    final next = await sheet<T>(
+      context,
+      _ChoiceList<T>(
+        title: title,
+        selection: selection,
+        options: choices(),
+        languages: id != 'provider',
+      ),
+    );
+    if (next == null ||
+        !context.mounted ||
+        !identical(SecurityScope.maybeOf(context), security) ||
+        security?.sealed == true ||
+        security?.coverSession != session ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
+    final latest = context.widget;
+    if (latest is _ReaderChoice<T> && latest.selection == selection) {
+      latest.onSelect?.call(next);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -369,14 +406,14 @@ class _ReaderChoice<T> extends StatelessWidget {
                 color: theme.colorScheme.surfaceContainerHigh,
                 borderRadius: Space.pill,
                 clipBehavior: Clip.antiAlias,
-                child: PopupMenuButton<T>(
+                child: InkWell(
                   key: ValueKey('reader-translation-$id'),
-                  tooltip: title,
-                  enabled: onSelect != null,
-                  initialValue: selection,
-                  itemBuilder: (_) => choices(),
-                  onSelected: onSelect,
-                  child: ConstrainedBox(
+                  onTap: onSelect == null ? null : () => _open(context),
+                  child: Semantics(
+                    button: true,
+                    enabled: onSelect != null,
+                    label: title,
+                    child: ConstrainedBox(
                     constraints: const BoxConstraints(minHeight: Space.target),
                     child: Padding(
                       padding: const EdgeInsetsDirectional.only(
@@ -389,13 +426,14 @@ class _ReaderChoice<T> extends StatelessWidget {
                           Flexible(
                             child: Text(
                               label,
-                              maxLines: 1,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           const Icon(Icons.arrow_drop_down),
                         ],
                       ),
+                    ),
                     ),
                   ),
                 ),
@@ -404,6 +442,115 @@ class _ReaderChoice<T> extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _ChoiceList<T extends Object> extends StatefulWidget {
+  const _ChoiceList({
+    required this.title,
+    required this.selection,
+    required this.options,
+    required this.languages,
+  });
+
+  final String title;
+  final T? selection;
+  final List<_Option<T>> options;
+  final bool languages;
+
+  @override
+  State<_ChoiceList<T>> createState() => _ChoiceListState<T>();
+}
+
+class _ChoiceListState<T extends Object> extends State<_ChoiceList<T>> {
+  final _query = TextEditingController();
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final query = _query.text.trim().toLowerCase();
+    final matches = widget.options.where((option) {
+      return query.isEmpty ||
+          option.name.toLowerCase().contains(query) ||
+          option.detail.toLowerCase().contains(query);
+    }).toList(growable: false);
+    void choose(_Option<T> option) {
+      if (option.enabled && ModalRoute.isCurrentOf(context) == true) {
+        Navigator.pop(context, option.value);
+      }
+    }
+
+    return ListView.builder(
+      shrinkWrap: true,
+      padding: Space.sheet,
+      itemCount: matches.isEmpty ? 2 : matches.length + 1,
+      itemBuilder: (context, index) {
+        if (index == 0) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  widget.title,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              const SizedBox(height: Space.md),
+              TextField(
+                controller: _query,
+                autocorrect: false,
+                enableSuggestions: false,
+                textInputAction: TextInputAction.search,
+                onChanged: (_) => setState(() {}),
+                onSubmitted: (_) {
+                  if (matches.length == 1) choose(matches.single);
+                },
+                decoration: InputDecoration(
+                  labelText: widget.languages ? s.searchLanguages : s.search,
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: _query.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: s.clear,
+                          onPressed: () => setState(_query.clear),
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                ),
+              ),
+              const SizedBox(height: Space.sm),
+            ],
+          );
+        }
+        if (matches.isEmpty) {
+          return Semantics(
+            liveRegion: true,
+            child: ListTile(title: Text(s.noResultsFound)),
+          );
+        }
+        final option = matches[index - 1];
+        final selected = option.value == widget.selection;
+        return ListTile(
+          selected: selected,
+          enabled: option.enabled,
+          title: Text(option.name),
+          subtitle: option.detail.isEmpty || option.detail == option.name
+              ? null
+              : Text(
+                  option.detail,
+                  textDirection: widget.languages ? TextDirection.ltr : null,
+                ),
+          trailing: selected ? const Icon(Icons.check_rounded) : null,
+          onTap: option.enabled ? () => choose(option) : null,
+        );
+      },
     );
   }
 }
@@ -459,6 +606,14 @@ class _EngineStatus extends StatelessWidget {
                         current.model,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onPrimaryContainer,
+                        ),
+                      ),
+                    if (current != null && !current.provider.onDevice)
+                      Text(
+                        current.origin,
+                        textDirection: TextDirection.ltr,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colors.onPrimaryContainer,
                         ),
