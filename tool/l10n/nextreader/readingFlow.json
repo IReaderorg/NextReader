@@ -797,6 +797,18 @@
     "fa": "این متن فقط روی همین دستگاه می‌ماند و با بستن پیش‌نمایش پاک می‌شود.",
     "ar": "يبقى هذا النص على هذا الجهاز فقط ويُمسح عند إغلاق المعاينة."
   },
+  "readingFlow.unreadOffline": {
+    "en": "Unread offline",
+    "es": "Sin leer y sin conexión",
+    "fa": "خوانده‌نشده و آفلاین",
+    "ar": "غير مقروءة ومتاحة بلا إنترنت"
+  },
+  "readingFlow.bookmarkedOffline": {
+    "en": "Bookmarked offline",
+    "es": "Con marcador y sin conexión",
+    "fa": "نشان‌شده و آفلاین",
+    "ar": "ذات إشارة مرجعية ومتاحة بلا إنترنت"
+  },
   "readingFlow.defaultLayout": {
     "en": "Use default layout",
     "es": "Usar el diseño predeterminado",

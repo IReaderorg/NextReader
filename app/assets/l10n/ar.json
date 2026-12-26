@@ -3494,6 +3494,8 @@
   "readingFlow.customizeFontSample": "تخصيص المعاينة",
   "readingFlow.fontSampleSize": "حجم المعاينة",
   "readingFlow.fontSampleHint": "يبقى هذا النص على هذا الجهاز فقط ويُمسح عند إغلاق المعاينة.",
+  "readingFlow.unreadOffline": "غير مقروءة ومتاحة بلا إنترنت",
+  "readingFlow.bookmarkedOffline": "ذات إشارة مرجعية ومتاحة بلا إنترنت",
   "readingFlow.defaultLayout": "استخدام التخطيط الافتراضي",
   "readingFlow.layoutSaved": "حُفظ التخطيط لهذا الكتاب.",
   "readingFlow.layoutReset": "يستخدم هذا الكتاب الآن التخطيط الافتراضي.",

@@ -390,6 +390,10 @@ extension ReadingFlowStrings on AppStrings {
     'readingFlow.fontSampleHint',
     'This text stays on this device and is cleared when you close the preview.',
   );
+  String get readingFlowUnreadOffline =>
+      _text('readingFlow.unreadOffline', 'Unread offline');
+  String get readingFlowBookmarkedOffline =>
+      _text('readingFlow.bookmarkedOffline', 'Bookmarked offline');
   String get readingFlowDefaultLayout =>
       _text('readingFlow.defaultLayout', 'Use default layout');
   String get readingFlowLayoutSaved =>

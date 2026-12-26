@@ -3451,6 +3451,8 @@
   "readingFlow.customizeFontSample": "Personalizar vista previa",
   "readingFlow.fontSampleSize": "Tamaño de la vista previa",
   "readingFlow.fontSampleHint": "Este texto permanece en este dispositivo y se borra al cerrar la vista previa.",
+  "readingFlow.unreadOffline": "Sin leer y sin conexión",
+  "readingFlow.bookmarkedOffline": "Con marcador y sin conexión",
   "readingFlow.defaultLayout": "Usar el diseño predeterminado",
   "readingFlow.layoutSaved": "Se guardó el diseño para este libro.",
   "readingFlow.layoutReset": "Este libro ahora usa el diseño predeterminado.",

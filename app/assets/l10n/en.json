@@ -3451,6 +3451,8 @@
   "readingFlow.customizeFontSample": "Customize preview",
   "readingFlow.fontSampleSize": "Preview size",
   "readingFlow.fontSampleHint": "This text stays on this device and is cleared when you close the preview.",
+  "readingFlow.unreadOffline": "Unread offline",
+  "readingFlow.bookmarkedOffline": "Bookmarked offline",
   "readingFlow.defaultLayout": "Use default layout",
   "readingFlow.layoutSaved": "Layout saved for this book.",
   "readingFlow.layoutReset": "This book now uses the default layout.",
