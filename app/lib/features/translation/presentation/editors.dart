@@ -496,10 +496,35 @@ class _ServerEditorState extends State<TranslationServerEditor> {
         TextField(
           controller: source,
           autocorrect: false,
+          enableSuggestions: false,
+          textDirection: TextDirection.ltr,
           maxLength: 12,
           textInputAction: TextInputAction.next,
           decoration: InputDecoration(
             labelText: s.readingRuleFrom,
+            suffixIcon: ListenableBuilder(
+              listenable: Listenable.merge([source, target]),
+              builder: (context, _) {
+                final from = source.text.trim().toLowerCase();
+                final to = target.text.trim().toLowerCase();
+                final canSwap = from.isNotEmpty &&
+                    to.isNotEmpty &&
+                    from != 'auto' &&
+                    to != 'auto' &&
+                    from != to;
+                return IconButton(
+                  tooltip: s.languageFlowSwapLanguages,
+                  icon: const Icon(Icons.swap_vert),
+                  onPressed: canSwap
+                      ? () {
+                          final previous = source.text;
+                          source.text = target.text;
+                          target.text = previous;
+                        }
+                      : null,
+                );
+              },
+            ),
             helperText: local || provider == TranslationProviderKind.huggingFace
                 ? s.devicePairHint
                 : s.readingRuleFromHint,
@@ -510,6 +535,8 @@ class _ServerEditorState extends State<TranslationServerEditor> {
         TextField(
           controller: target,
           autocorrect: false,
+          enableSuggestions: false,
+          textDirection: TextDirection.ltr,
           maxLength: 12,
           decoration: InputDecoration(
             labelText: s.readingRuleTo,

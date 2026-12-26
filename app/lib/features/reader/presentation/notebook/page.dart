@@ -44,7 +44,9 @@ class _NotebookPage extends StatefulWidget {
 class _NotebookPageState extends State<_NotebookPage> {
   static const _limit = 50;
   final _query = TextEditingController();
-  final _scroll = ScrollController(keepScrollOffset: false);
+  final _filter = TextEditingController();
+  final _scroll = ScrollController();
+  PageStorageBucket _positions = PageStorageBucket();
   late bool _search = widget.search;
   late int? _index = widget.index;
   int _generation = 0;
@@ -58,9 +60,12 @@ class _NotebookPageState extends State<_NotebookPage> {
   int _requestedOffset = 0;
   bool _moreNotes = false;
   List<Note> _notes = const [];
+  List<Note> _visibleNotes = const [];
   final _history = <SearchCursor?>[];
   TextResults? _results;
   SearchCursor? _currentPage;
+  SearchCursor? _requestedCursor;
+  bool _requestedBack = false;
   String _term = '';
 
   @override
@@ -73,6 +78,7 @@ class _NotebookPageState extends State<_NotebookPage> {
   void dispose() {
     _scroll.dispose();
     _query.dispose();
+    _filter.dispose();
     super.dispose();
   }
 
@@ -99,7 +105,7 @@ class _NotebookPageState extends State<_NotebookPage> {
 
   void _changeMode() {
     if (_blocked) return;
-    _top();
+    FocusScope.of(context).unfocus();
     setState(() {
       // Keep the last complete page when returning to the same scope.
       _interrupt();
@@ -108,12 +114,26 @@ class _NotebookPageState extends State<_NotebookPage> {
     if (!_search && _notes.isEmpty) unawaited(_loadNotes(_offset));
   }
 
+  // Only filter the bounded page already on screen. Full-book text search
+  // uses the notebook scanner and keeps its own query and cursor history.
+  void _filterPage() {
+    final term = _filter.text.trim().toLowerCase();
+    _visibleNotes = term.isEmpty
+        ? _notes
+        : _notes.where((note) {
+            return note.note.toLowerCase().contains(term) ||
+                note.quote.toLowerCase().contains(term);
+          }).toList(growable: false);
+  }
+
   void _changeScope(bool chapter) {
     if (_blocked || chapter == (_index != null)) return;
     _top();
     setState(() {
       _resetSearch();
+      _positions = PageStorageBucket();
       _notes = const [];
+      _visibleNotes = const [];
       _moreNotes = false;
       _offset = 0;
       _index = chapter ? widget.index : null;
@@ -181,6 +201,7 @@ class _NotebookPageState extends State<_NotebookPage> {
         if (_offset != start) _top();
         setState(() {
           _notes = notes.take(_limit).toList(growable: false);
+          _filterPage();
           _offset = start;
           _moreNotes = notes.length > _limit;
           _loading = false;
@@ -205,6 +226,8 @@ class _NotebookPageState extends State<_NotebookPage> {
       return;
     }
     if ((cursor != null || back) && query != _term) return;
+    _requestedCursor = cursor;
+    _requestedBack = back;
     FocusScope.of(context).unfocus();
     _top();
     final scope = _index;
@@ -451,17 +474,19 @@ class _NotebookPageState extends State<_NotebookPage> {
           children: [
             Text(issue.message(s), textAlign: TextAlign.center),
             TextButton(
-              onPressed: () => _search ? _find() : _loadNotes(_requestedOffset),
+              onPressed: () => _search
+                  ? _find(cursor: _requestedCursor, back: _requestedBack)
+                  : _loadNotes(_requestedOffset),
               child: Text(s.retry),
             ),
           ],
         ),
       );
     }
-    final count = _search ? (_results?.hits.length ?? 0) : _notes.length;
+    final count = _search ? (_results?.hits.length ?? 0) : _visibleNotes.length;
     if (count == 0) {
       final message = !_search
-          ? s.noteEmpty
+          ? (_notes.isEmpty ? s.noteEmpty : s.noMatchesFound)
           : _results == null
           ? s.noteSearchHint
           : _results!.next != null
@@ -473,7 +498,7 @@ class _NotebookPageState extends State<_NotebookPage> {
       itemCount: count,
       separatorBuilder: (_, _) => const Divider(height: 1),
       itemBuilder: (_, i) =>
-          _search ? _hit(_results!.hits[i]) : _note(_notes[i]),
+          _search ? _hit(_results!.hits[i]) : _note(_visibleNotes[i]),
     );
   }
 
@@ -497,40 +522,49 @@ class _NotebookPageState extends State<_NotebookPage> {
                 ),
             ],
           ),
-        if (_search) ...[
+        if (_search || _notes.isNotEmpty) ...[
           if (widget.index != null) const SizedBox(height: Space.sm),
           TextField(
-            controller: _query,
-            autofocus: true,
+            key: ValueKey(_search),
+            controller: _search ? _query : _filter,
+            autofocus: _search && _results == null,
+            enabled: !_deleting,
             autocorrect: false,
             enableSuggestions: false,
             enableIMEPersonalizedLearning: false,
-            textInputAction: TextInputAction.search,
+            textInputAction: _search ? TextInputAction.search : TextInputAction.done,
             decoration: InputDecoration(
-              labelText: s.search,
+              labelText: _search ? s.search : s.languageFlowFilterNotes,
               errorText: _error == _NoteIssue.query ? s.noteQueryLength : null,
               errorMaxLines: 4,
-              prefixIcon: IconButton(
-                tooltip: s.search,
-                onPressed: _loading ? null : _find,
-                icon: const Icon(Icons.search_rounded),
-              ),
+              prefixIcon: _search
+                  ? IconButton(
+                      tooltip: s.search,
+                      onPressed: _loading ? null : _find,
+                      icon: const Icon(Icons.search_rounded),
+                    )
+                  : const Icon(Icons.filter_list_rounded),
               suffixIcon: ValueListenableBuilder<TextEditingValue>(
-                valueListenable: _query,
+                valueListenable: _search ? _query : _filter,
                 builder: (context, value, _) => value.text.isEmpty
                     ? const SizedBox.shrink()
                     : IconButton(
                         tooltip: s.clearSearch,
                         icon: const Icon(Icons.clear_rounded),
                         onPressed: () {
-                          _query.clear();
-                          setState(_resetSearch);
+                          if (_search) {
+                            _query.clear();
+                            setState(_resetSearch);
+                          } else {
+                            _filter.clear();
+                            setState(_filterPage);
+                          }
                         },
                       ),
               ),
             ),
-            onChanged: _typed,
-            onSubmitted: (_) => _find(),
+            onChanged: _search ? _typed : (_) => setState(_filterPage),
+            onSubmitted: _search ? (_) => _find() : null,
           ),
         ],
       ],
@@ -570,14 +604,18 @@ class _NotebookPageState extends State<_NotebookPage> {
               constraints: const BoxConstraints(maxWidth: Space.rail),
               child: Stack(
                 children: [
-                  CustomScrollView(
-                    controller: _scroll,
-                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                    slivers: [
-                      if (widget.index != null || _search)
-                        SliverToBoxAdapter(child: _filters(s)),
-                      _resultsList(),
-                    ],
+                  PageStorage(
+                    bucket: _positions,
+                    child: CustomScrollView(
+                      key: PageStorageKey((_search, _index)),
+                      controller: _scroll,
+                      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                      slivers: [
+                        if (widget.index != null || _search || _notes.isNotEmpty)
+                          SliverToBoxAdapter(child: _filters(s)),
+                        _resultsList(),
+                      ],
+                    ),
                   ),
                   if (_loading && !_search && _notes.isNotEmpty)
                     const LinearProgressIndicator(),
@@ -592,6 +630,7 @@ class _NotebookPageState extends State<_NotebookPage> {
                 top: false,
                 child: Wrap(
                   alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: Space.md,
                   children: [
                     if (back)
@@ -599,6 +638,14 @@ class _NotebookPageState extends State<_NotebookPage> {
                         onPressed: () => _page(forward: false),
                         child: Text(s.optionsPrevious),
                       ),
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        s.savedMediaPage(
+                          _search ? _history.length + 1 : _offset ~/ _limit + 1,
+                        ),
+                      ),
+                    ),
                     if (next)
                       TextButton(
                         onPressed: () => _page(forward: true),

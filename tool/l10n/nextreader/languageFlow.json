@@ -1,0 +1,38 @@
+{
+  "languageFlow.filterNotes": {
+    "en": "Filter notes on this page",
+    "es": "Filtrar notas de esta página",
+    "fa": "فیلتر یادداشت‌های این صفحه",
+    "ar": "تصفية ملاحظات هذه الصفحة"
+  },
+  "languageFlow.showPassage": {
+    "en": "Show full passage",
+    "es": "Mostrar el pasaje completo",
+    "fa": "نمایش کامل متن",
+    "ar": "عرض المقطع كاملًا"
+  },
+  "languageFlow.hidePassage": {
+    "en": "Collapse passage",
+    "es": "Contraer el pasaje",
+    "fa": "جمع کردن متن",
+    "ar": "طي المقطع"
+  },
+  "languageFlow.swapLanguages": {
+    "en": "Swap languages",
+    "es": "Intercambiar idiomas",
+    "fa": "جابه‌جایی زبان‌ها",
+    "ar": "تبديل اللغتين"
+  },
+  "languageFlow.firstChapters": {
+    "en": "First {0} selected chapters",
+    "es": "Primeros {0} capítulos seleccionados",
+    "fa": "{0} فصل اول از فصل‌های انتخاب‌شده",
+    "ar": "أول {0} فصول من التحديد"
+  },
+  "languageFlow.alreadyQueued": {
+    "en": "These chapters are already in the translation queue.",
+    "es": "Estos capítulos ya están en la cola de traducción.",
+    "fa": "این فصل‌ها از قبل در صف ترجمه هستند.",
+    "ar": "هذه الفصول موجودة بالفعل في قائمة انتظار الترجمة."
+  }
+}

@@ -53,6 +53,7 @@ class _NoteEditorState extends State<_NoteEditor> {
   bool _busy = false;
   bool _confirming = false;
   bool _edited = false;
+  bool _expanded = false;
 
   bool get _dirty => _edited || _color != (widget.prior?.color ?? 0);
 
@@ -179,11 +180,38 @@ class _NoteEditorState extends State<_NoteEditor> {
           ],
         ),
         const SizedBox(height: Space.md),
-        Text(
-          widget.quote,
-          maxLines: 4,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.bodyMedium,
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final style = theme.textTheme.bodyMedium;
+            final preview = TextPainter(
+              text: TextSpan(text: widget.quote, style: style),
+              textDirection: Directionality.of(context),
+              textScaler: MediaQuery.textScalerOf(context),
+              maxLines: 4,
+            )..layout(maxWidth: constraints.maxWidth);
+            final truncated = preview.didExceedMaxLines;
+            preview.dispose();
+            if (!truncated) return Text(widget.quote, style: style);
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  widget.quote,
+                  maxLines: _expanded ? null : 4,
+                  overflow: _expanded ? TextOverflow.clip : TextOverflow.ellipsis,
+                  style: style,
+                ),
+                TextButton(
+                  onPressed: () => setState(() => _expanded = !_expanded),
+                  child: Text(
+                    _expanded
+                        ? labels.languageFlowHidePassage
+                        : labels.languageFlowShowPassage,
+                  ),
+                ),
+              ],
+            );
+          },
         ),
         const SizedBox(height: Space.lg),
         Wrap(
@@ -217,18 +245,16 @@ class _NoteEditorState extends State<_NoteEditor> {
             labelText: labels.notesOptional,
             hintText: labels.noteHint,
             hintMaxLines: 3,
-            suffixIcon: _error == null
-                ? null
-                : ValueListenableBuilder<TextEditingValue>(
-                    valueListenable: _note,
-                    builder: (context, value, _) => value.text.isEmpty
-                        ? const SizedBox.shrink()
-                        : IconButton(
-                            tooltip: labels.copy,
-                            onPressed: () => copyText(context, value.text),
-                            icon: const Icon(Icons.copy_rounded),
-                          ),
-                  ),
+            suffixIcon: ValueListenableBuilder<TextEditingValue>(
+              valueListenable: _note,
+              builder: (context, value, _) => value.text.isEmpty
+                  ? const SizedBox.shrink()
+                  : IconButton(
+                      tooltip: labels.copy,
+                      onPressed: _busy ? null : () => copyText(context, value.text),
+                      icon: const Icon(Icons.copy_rounded),
+                    ),
+            ),
           ),
         ),
         if (_error case final error?)
@@ -254,7 +280,9 @@ class _NoteEditorState extends State<_NoteEditor> {
               child: Text(labels.cancel),
             ),
             FilledButton(
-              onPressed: _busy ? null : _save,
+              onPressed: _busy || (widget.prior != null && !_dirty)
+                  ? null
+                  : _save,
               child: Text(_error == _NoteIssue.insert || _error == _NoteIssue.edit
                   ? labels.retry
                   : labels.save),

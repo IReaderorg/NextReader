@@ -50,6 +50,23 @@ class _ModelPickerState extends State<_ModelPicker> {
   }
 
   @override
+  void didUpdateWidget(_ModelPicker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.address != oldWidget.address) {
+      oldWidget.address.removeListener(_addressChanged);
+      widget.address.addListener(_addressChanged);
+    }
+    if (endpoint != widget.address.text ||
+        widget.provider != oldWidget.provider ||
+        !identical(widget.catalog, oldWidget.catalog)) {
+      revision++;
+      endpoint = widget.address.text;
+      models = const [];
+      loading = false;
+    }
+  }
+
+  @override
   void dispose() {
     widget.address.removeListener(_addressChanged);
     super.dispose();
@@ -253,9 +270,11 @@ class _ModelSearch extends StatefulWidget {
 class _ModelSearchState extends State<_ModelSearch> {
   late List<TranslationModel> visible = widget.models;
   final scroll = ScrollController();
+  final queryController = TextEditingController();
 
   @override
   void dispose() {
+    queryController.dispose();
     scroll.dispose();
     super.dispose();
   }
@@ -292,11 +311,29 @@ class _ModelSearchState extends State<_ModelSearch> {
                 padding: const EdgeInsets.all(Space.md),
                 child: TextField(
                   key: const Key('models-filter'),
+                  controller: queryController,
+                  autofocus: true,
                   onChanged: _filter,
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (_) {
+                    if (visible.length == 1) {
+                      Navigator.pop(context, visible.single.id);
+                    }
+                  },
                   autocorrect: false,
                   enableSuggestions: false,
                   decoration: InputDecoration(
                     prefixIcon: const Icon(Icons.search),
+                    suffixIcon: queryController.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: s.clearSearch,
+                            icon: const Icon(Icons.clear),
+                            onPressed: () {
+                              queryController.clear();
+                              _filter('');
+                            },
+                          ),
                     labelText: s.search,
                   ),
                 ),

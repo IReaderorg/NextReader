@@ -259,24 +259,41 @@ class _ReaderTranslationControlsState extends State<ReaderTranslationControls> {
             server: server,
             onTap: enabled ? () => _change(data, provider: provider) : null,
           ),
-          for (final origin in [true, false])
-            _language(s, data, origin, enabled),
+          ReaderTranslationLanguages(
+            server: server,
+            onSelect: enabled
+                ? (origin, tag) => _change(data, origin: origin, language: tag)
+                : null,
+          ),
         ],
       );
     },
   );
 
-  static const _custom = '';
-  static bool _pairOnly(TranslationProviderKind? kind) =>
-      kind?.onDevice == true || kind == TranslationProviderKind.huggingFace;
+}
 
-  Widget _language(
-    AppStrings s,
-    TranslationSettings data,
-    bool origin,
-    bool enabled,
-  ) {
-    final server = data.server;
+const _custom = '';
+bool _pairOnly(TranslationProviderKind? kind) =>
+    kind?.onDevice == true || kind == TranslationProviderKind.huggingFace;
+
+class ReaderTranslationLanguages extends StatelessWidget {
+  const ReaderTranslationLanguages({
+    super.key,
+    required this.server,
+    required this.onSelect,
+  });
+
+  final TranslationServer? server;
+  final void Function(bool origin, String tag)? onSelect;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      for (final origin in [true, false]) _language(context.l10n, origin),
+    ],
+  );
+
+  Widget _language(AppStrings s, bool origin) {
     final selected = origin ? server?.source : server?.target;
     final other = origin ? server?.target : server?.source;
     final pair = _pairOnly(server?.provider);
@@ -314,9 +331,7 @@ class _ReaderTranslationControlsState extends State<ReaderTranslationControls> {
             ),
         ];
       },
-      onSelect: enabled
-          ? (tag) => _change(data, origin: origin, language: tag)
-          : null,
+      onSelect: onSelect == null ? null : (tag) => onSelect!(origin, tag),
     );
   }
 }

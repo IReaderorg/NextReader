@@ -14,6 +14,7 @@ import '../domain/shared_translation.dart';
 import '../domain/translation_service.dart';
 import '../domain/translation_settings.dart';
 import 'editors.dart';
+import 'reader_translation_controls.dart';
 import 'shared_settings.dart' show sharingError;
 import 'translation_credentials.dart';
 import 'translation_messages.dart';
@@ -83,6 +84,10 @@ class _TranslationSheetState extends State<TranslationSheet>
   TranslationIssue? _issue;
 
   bool get _batch => widget.text == null;
+  late final _chapters = widget.chapterIndices.toSet().toList(growable: false);
+  late int _count = _chapters.length;
+  bool _alreadyQueued = false;
+  bool _configuring = false;
   late final SharingOptions? _options;
   late final bool _offerNext;
   Future<NextTranslation?>? _nextReview;
@@ -210,6 +215,7 @@ class _TranslationSheetState extends State<TranslationSheet>
   }
 
   void _reload() {
+    _alreadyQueued = false;
     _approvalToPublish = null;
     _review = null;
     _nextApproval = null;
@@ -220,18 +226,51 @@ class _TranslationSheetState extends State<TranslationSheet>
     _settings = widget.repository.load();
   }
 
-  Future<void> _configure(TranslationSettings data) async {
-    final changed = await configureServer(
-      context,
-      widget.repository,
-      data.server,
-      savedModels: data.savedModels,
-    );
-    if (!mounted || _closed || changed != true) return;
-    setState(() {
-      _issue = null;
-      _reload();
-    });
+  Future<void> _configure(
+    TranslationSettings data, {
+    bool origin = false,
+    String? language,
+  }) async {
+    if (_configuring || _busy || _closed) return;
+    final server = data.server;
+    if (language != null &&
+        language == (origin ? server?.source : server?.target)) {
+      return;
+    }
+    final before = _settings;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    bool current() =>
+        mounted &&
+        !_closed &&
+        identical(before, _settings) &&
+        security?.sealed != true &&
+        security?.coverSession == session;
+    if (!current()) return;
+    _configuring = true;
+    try {
+      final changed = await configureServer(
+        context,
+        widget.repository,
+        server,
+        savedModels: data.savedModels,
+        choice: language == null || server == null
+            ? null
+            : (
+                provider: server.provider,
+                source: origin && language.isNotEmpty ? language : server.source,
+                target: !origin && language.isNotEmpty ? language : server.target,
+                current: current,
+              ),
+      );
+      if (!mounted || _closed || changed != true) return;
+      setState(() {
+        _issue = null;
+        _reload();
+      });
+    } finally {
+      _configuring = false;
+    }
   }
 
   void _fail(TranslationIssue issue) {
@@ -250,7 +289,9 @@ class _TranslationSheetState extends State<TranslationSheet>
     TranslationSettings settings, {
     required bool queue,
   }) async {
-    if (_busy || _closed || queue && !_save) return;
+    if (_busy || _configuring || _closed || queue && (!_save || _count == 0)) {
+      return;
+    }
     if (queue ||
         _submitted ||
         !_canPublish ||
@@ -268,6 +309,7 @@ class _TranslationSheetState extends State<TranslationSheet>
     setState(() {
       _busy = true;
       _queueing = queue;
+      _alreadyQueued = false;
       _issue = null;
     });
     final service = widget.service;
@@ -302,7 +344,10 @@ class _TranslationSheetState extends State<TranslationSheet>
       if (!queue && id != null) {
         // A transport failure during a poll or result fetch leaves the
         // engine job intact. Only retry work the engine marked as failed.
-        final state = _progress?.status == TranslationTaskStatus.failed
+        final retry = _progress?.status == TranslationTaskStatus.failed;
+        // If a retry response is lost, check its state before retrying again.
+        if (retry) _progress = null;
+        final state = retry
             ? await service.control(
                 TranslationAction.retry,
                 id: id,
@@ -311,6 +356,24 @@ class _TranslationSheetState extends State<TranslationSheet>
             : await service.state();
         await _observe(state);
         return;
+      }
+
+      final selected = _save ? _chapters.take(_count).toList() : <int>[];
+      if (queue) {
+        final snapshot = await service.state();
+        if (!mounted || _closed) return;
+        final active = snapshot.tasks
+            .where((task) => task.bookId == widget.bookId && task.isActive)
+            .map((task) => task.chapterIndex)
+            .toSet();
+        selected.removeWhere(active.contains);
+        if (selected.isEmpty) {
+          setState(() {
+            _busy = _queueing = false;
+            _alreadyQueued = true;
+          });
+          return;
+        }
       }
 
       if (queue &&
@@ -332,7 +395,7 @@ class _TranslationSheetState extends State<TranslationSheet>
 
       final state = await service.submit(
         bookId: widget.bookId,
-        chapterIndices: _save ? widget.chapterIndices : const [],
+        chapterIndices: selected,
         revision: revision,
         text: queue ? null : widget.text,
         useGlossary: _useGlossary,
@@ -441,7 +504,7 @@ class _TranslationSheetState extends State<TranslationSheet>
             !(kIsWeb && data?.server?.provider.requiresKey == true) &&
             (data?.server?.provider.onDevice != true ||
                 DeviceTranslation.supported);
-        final count = widget.chapterIndices.length;
+        final count = _count;
         final done = _progress?.done ?? 0;
         final total = _progress?.total ?? 0;
         final checkOnly =
@@ -478,6 +541,11 @@ class _TranslationSheetState extends State<TranslationSheet>
                 ),
               ] else if (data != null && !checkOnly)
                 ..._approval(context, data),
+              if (_alreadyQueued)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(s.languageFlowAlreadyQueued),
+                ),
               if (_issue case final issue?) ...[
                 const SizedBox(height: Space.md),
                 Semantics(
@@ -560,6 +628,38 @@ class _TranslationSheetState extends State<TranslationSheet>
         onTap: () => _configure(data),
       ),
       if (server != null) ...[
+        ReaderTranslationLanguages(
+          server: server,
+          onSelect: (origin, tag) =>
+              _configure(data, origin: origin, language: tag),
+        ),
+        if (_batch && _chapters.length > 1)
+          Wrap(
+            spacing: Space.sm,
+            children: [
+              for (final size in [
+                1,
+                for (final preset in [5, 10, 25])
+                  if (preset < _chapters.length) preset,
+                _chapters.length,
+              ])
+                ChoiceChip(
+                  selected: _count == size,
+                  label: Text(
+                    size == 1
+                        ? s.savedTranslationChapter(_chapters.first + 1)
+                        : size == _chapters.length
+                        ? s.selectAll
+                        : s.languageFlowFirstChapters(size),
+                  ),
+                  onSelected: (_) => setState(() {
+                    _count = size;
+                    _alreadyQueued = false;
+                    _issue = null;
+                  }),
+                ),
+            ],
+          ),
         const SizedBox(height: Space.md),
         if (server.provider.onDevice)
           Text(
