@@ -26,18 +26,48 @@ String _orderLabel(AppStrings strings, ChapterOrder order) => switch (order) {
   ChapterOrder.read => strings.read,
 };
 
-Future<ChapterView?> chapterOptions(BuildContext context, ChapterView view) =>
-    sheet<ChapterView>(context, _Options(view));
+enum ChapterViewAction { apply, saveDefault, useDefault }
+
+typedef ChapterViewChoice = ({ChapterViewAction action, ChapterView view});
+
+Future<ChapterViewChoice?> chapterOptions(
+  BuildContext context,
+  ChapterView view, {
+  ChapterView? defaults,
+  bool hasOverride = false,
+}) => sheet<ChapterViewChoice>(context, _Options(view, defaults, hasOverride));
 
 class _Options extends StatefulWidget {
-  const _Options(this.initial);
+  const _Options(this.initial, this.defaults, this.hasOverride);
   final ChapterView initial;
+  final ChapterView? defaults;
+  final bool hasOverride;
   @override
   State<_Options> createState() => _OptionsState();
 }
 
 class _OptionsState extends State<_Options> {
   late ChapterView view = widget.initial;
+
+  Future<void> _defaults(ChapterViewAction action) async {
+    final save = action == ChapterViewAction.saveDefault;
+    final chosen = save ? view.copyWith(filters: const {}) : widget.defaults!;
+    final s = context.l10n;
+    final label = save ? s.bookFlowSaveChapterDefaults : s.bookFlowUseChapterDefaults;
+    final approved = await confirmReaderAction(
+      context,
+      label,
+      s.bookFlowChapterDefaultsReview(
+        _orderLabel(s, chosen.order),
+        chosen.descending ? s.descending : s.ascending,
+        chosen.numbersOnly ? s.chapterNumber : s.sourceTitle,
+      ),
+      action: label,
+    );
+    if (approved && mounted && ModalRoute.isCurrentOf(context) == true) {
+      Navigator.pop(context, (action: action, view: chosen));
+    }
+  }
 
   Widget _choice(String label, bool selected, ChapterView next) =>
       BookChoiceTile(
@@ -88,9 +118,25 @@ class _OptionsState extends State<_Options> {
           view.numbersOnly,
           view.copyWith(numbersOnly: true),
         ),
+        if (widget.defaults != null) ...[
+          const Divider(),
+          ActionTile(
+            icon: Icons.save_outlined,
+            title: strings.bookFlowSaveChapterDefaults,
+            subtitle: strings.bookFlowSaveChapterDefaultsHint,
+            onTap: () => _defaults(ChapterViewAction.saveDefault),
+          ),
+          if (widget.hasOverride)
+            ActionTile(
+              icon: Icons.restore_rounded,
+              title: strings.bookFlowUseChapterDefaults,
+              subtitle: strings.bookFlowUseChapterDefaultsHint,
+              onTap: () => _defaults(ChapterViewAction.useDefault),
+            ),
+        ],
       ],
       onReset: () => setState(() => view = const ChapterView()),
-      onApply: () => Navigator.pop(context, view),
+      onApply: () => Navigator.pop(context, (action: ChapterViewAction.apply, view: view)),
       applyLabel: strings.done,
     );
   }
@@ -108,6 +154,7 @@ class ChapterTools extends StatelessWidget {
     this.onSubmit,
     required this.onQuery,
     required this.onView,
+    this.onOptions,
     required this.onDownload,
     required this.onLocate,
     this.onFirstUnread,
@@ -123,6 +170,7 @@ class ChapterTools extends StatelessWidget {
   final ValueChanged<String>? onSubmit;
   final ValueChanged<String> onQuery;
   final ValueChanged<ChapterView> onView;
+  final VoidCallback? onOptions;
   final VoidCallback? onDownload, onLocate, onFirstUnread, onJump;
   final bool active, editingDuringRefresh;
 
@@ -226,9 +274,9 @@ class ChapterTools extends StatelessWidget {
                 tool(
                   strings.filterAndSort,
                   Icons.tune_rounded,
-                  () async {
+                  onOptions ?? () async {
                     final change = await chapterOptions(context, view);
-                    if (context.mounted && change != null) onView(change);
+                    if (context.mounted && change != null) onView(change.view);
                   },
                   selected: customView,
                 ),

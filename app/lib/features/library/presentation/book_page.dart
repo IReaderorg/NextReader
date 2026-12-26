@@ -713,30 +713,84 @@ class _BookPageState extends State<BookPage> {
     });
   }
 
-  Future<void> _setView(ChapterView view) async {
+  // Direct toolbar edits apply to this book. Only the options sheet can
+  // request a broader change or remove an existing personal view.
+  Future<void> _setView([ChapterView? edit]) async {
     if (busy || _selection.active || !_canTransfer) return;
     final session = _transferGuard();
+    final settings = widget.settings;
+    final privacy = _flagPrivacy;
+    final source = data;
+    final id = book.id;
+    final saved = settings.chapterView(id);
+    final defaults = settings.defaultChapterView;
+    final personal = settings.hasChapterView(id);
+    final choice = edit != null
+        ? (action: ChapterViewAction.apply, view: edit)
+        : await chapterOptions(
+            context,
+            _view,
+            defaults: settings.incognito
+                ? null
+                : ChapterView.restore(defaults).copyWith(filters: const {}),
+            hasOverride: personal,
+          );
+    if (choice == null || !mounted || !session() || privacy != _flagPrivacy ||
+        busy || _selection.active || !identical(source, data)) return;
+    final (:action, :view) = choice;
+    final visit = _flagVisit;
+    final saveDefault = action == ChapterViewAction.saveDefault;
+    if (action != ChapterViewAction.apply && settings.incognito) return;
+    if (action == ChapterViewAction.useDefault && !personal) return;
+    final encoded = view.encode();
+    if (action == ChapterViewAction.apply && encoded == _view.encode()) return;
+    bool active() => session() && privacy == _flagPrivacy && visit == _flagVisit &&
+        identical(settings, widget.settings) && !_selection.active;
+    bool unchanged() {
+      if (settings.hasChapterView(id) == personal && settings.chapterView(id) == saved &&
+          (action == ChapterViewAction.apply || settings.defaultChapterView == defaults)) {
+        return true;
+      }
+      notify(context, context.l10n.bookFlowChapterDefaultsChanged);
+      return false;
+    }
+
+    if (!unchanged()) return;
     setState(() => _applying = true);
     try {
+      // Saving a default never replaces an existing personal view or its filters.
+      if (saveDefault && personal) {
+        await settings.saveDefaultChapterView(encoded);
+        if (mounted && active()) notify(context, context.l10n.bookFlowChapterDefaultsSaved);
+        return;
+      }
       // Reorder the same immutable chapter snapshot. A concurrent library
       // refresh still wins and must have its own rows prepared.
-      final source = data;
       final current = await source;
-      if (!session()) return;
+      if (!active()) return;
       final prepared = view.order == _view.order &&
               view.descending == _view.descending &&
               mapEquals(view.filters, _view.filters)
           ? current.prepared
           : await _prepare(view, current.rows);
-      if (!session()) return;
-      await widget.settings.saveChapterView(book.id, view.encode());
-      if (mounted && identical(source, data) && _searching) {
-        await _prepareSearch(current.rows, prepared, () => identical(source, data));
+      if (!mounted || !active() || !unchanged()) return;
+      if (!settings.incognito) {
+        switch (action) {
+          case ChapterViewAction.apply:
+            await settings.saveChapterView(id, encoded);
+          case ChapterViewAction.saveDefault:
+            await settings.saveDefaultChapterView(encoded);
+          case ChapterViewAction.useDefault:
+            await settings.clearChapterView(id);
+        }
       }
-      if (mounted) {
+      if (!active()) return;
+      if (identical(source, data) && _searching) {
+        await _prepareSearch(current.rows, prepared, () => active() && identical(source, data));
+      }
+      if (mounted && active()) {
         setState(() {
           _view = view;
-          _selection.indices.clear();
           if (identical(source, data)) {
             final visible = _query.value.results(current.rows, prepared);
             if (_anchor != null && _anchorIn(visible) == null) _anchor = null;
@@ -745,9 +799,10 @@ class _BookPageState extends State<BookPage> {
             data = _load(previous: data, viewChanged: true)..ignore();
           }
         });
+        if (saveDefault) notify(context, context.l10n.bookFlowChapterDefaultsSaved);
       }
     } catch (_) {
-      if (mounted) notify(context, context.l10n.error);
+      if (mounted && active()) notify(context, context.l10n.shelfSaveFailed);
     } finally {
       if (mounted) setState(() => _applying = false);
     }
@@ -2887,6 +2942,9 @@ class _BookPageState extends State<BookPage> {
           },
           onQuery: (value) {
             if (identical(source, data)) _searchChapters(value, current);
+          },
+          onOptions: () {
+            if (identical(source, data)) unawaited(_setView());
           },
           onView: (view) {
             if (mounted && identical(source, data) && !_selection.active) {

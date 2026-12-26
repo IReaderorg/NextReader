@@ -1,6 +1,42 @@
 part of 'app_strings.dart';
 
 extension BookFlowStrings on AppStrings {
+  String get bookFlowSaveChapterDefaults => _text(
+    'bookFlow.saveChapterDefaults',
+    'Save as chapter defaults',
+  );
+
+  String get bookFlowSaveChapterDefaultsHint => _text(
+    'bookFlow.saveChapterDefaultsHint',
+    'Use this order and title display for books without custom settings. Filters are excluded.',
+  );
+
+  String get bookFlowUseChapterDefaults => _text(
+    'bookFlow.useChapterDefaults',
+    'Use defaults for this book',
+  );
+
+  String get bookFlowUseChapterDefaultsHint => _text(
+    'bookFlow.useChapterDefaultsHint',
+    'Remove the custom order, title display and saved filters for this book only.',
+  );
+
+  String bookFlowChapterDefaultsReview(String order, String direction, String display) => _text(
+    'bookFlow.chapterDefaultsReview',
+    'Sort by {0} ({1})\nShow {2}',
+    [order, direction, display],
+  );
+
+  String get bookFlowChapterDefaultsSaved => _text(
+    'bookFlow.chapterDefaultsSaved',
+    'Chapter defaults saved.',
+  );
+
+  String get bookFlowChapterDefaultsChanged => _text(
+    'bookFlow.chapterDefaultsChanged',
+    'Chapter settings changed. Reopen chapter options and try again.',
+  );
+
   String get bookFlowDrawerChanged => _text(
     'bookFlow.drawerChanged',
     'The chapter list changed. Reopen the book to see the latest chapters.',

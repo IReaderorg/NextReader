@@ -1,4 +1,46 @@
 {
+  "bookFlow.saveChapterDefaults": {
+    "en": "Save as chapter defaults",
+    "es": "Guardar como ajustes predeterminados de capítulos",
+    "fa": "ذخیره به‌عنوان پیش‌فرض فصل‌ها",
+    "ar": "حفظ كإعدادات افتراضية للفصول"
+  },
+  "bookFlow.saveChapterDefaultsHint": {
+    "en": "Use this order and title display for books without custom settings. Filters are excluded.",
+    "es": "Usa este orden y esta forma de mostrar los títulos en los libros sin ajustes personalizados. Los filtros se excluyen de los ajustes predeterminados.",
+    "fa": "از این ترتیب و شیوهٔ نمایش عنوان در کتاب‌های بدون تنظیمات سفارشی استفاده کنید. فیلترها در پیش‌فرض‌ها ذخیره نمی‌شوند.",
+    "ar": "استخدم هذا الترتيب وطريقة عرض العناوين للكتب التي ليس لها إعدادات مخصصة. لن تُحفظ عوامل التصفية ضمن الإعدادات الافتراضية."
+  },
+  "bookFlow.useChapterDefaults": {
+    "en": "Use defaults for this book",
+    "es": "Usar los ajustes predeterminados en este libro",
+    "fa": "استفاده از پیش‌فرض‌ها برای این کتاب",
+    "ar": "استخدام الإعدادات الافتراضية لهذا الكتاب"
+  },
+  "bookFlow.useChapterDefaultsHint": {
+    "en": "Remove the custom order, title display and saved filters for this book only.",
+    "es": "Elimina el orden personalizado, la forma de mostrar los títulos y los filtros guardados solo de este libro.",
+    "fa": "ترتیب سفارشی، شیوهٔ نمایش عنوان و فیلترهای ذخیره‌شده را فقط برای این کتاب حذف کنید.",
+    "ar": "أزل الترتيب المخصص وطريقة عرض العناوين وعوامل التصفية المحفوظة لهذا الكتاب فقط."
+  },
+  "bookFlow.chapterDefaultsReview": {
+    "en": "Sort by {0} ({1})\nShow {2}",
+    "es": "Ordenar por {0} ({1})\nMostrar {2}",
+    "fa": "مرتب‌سازی بر اساس {0} ({1})\nنمایش {2}",
+    "ar": "الترتيب حسب {0} ({1})\nعرض {2}"
+  },
+  "bookFlow.chapterDefaultsSaved": {
+    "en": "Chapter defaults saved.",
+    "es": "Se guardaron los ajustes predeterminados de capítulos.",
+    "fa": "پیش‌فرض‌های فصل‌ها ذخیره شد.",
+    "ar": "تم حفظ الإعدادات الافتراضية للفصول."
+  },
+  "bookFlow.chapterDefaultsChanged": {
+    "en": "Chapter settings changed. Reopen chapter options and try again.",
+    "es": "Los ajustes de capítulos cambiaron. Vuelve a abrir las opciones de capítulos e inténtalo de nuevo.",
+    "fa": "تنظیمات فصل‌ها تغییر کرده است. گزینه‌های فصل‌ها را دوباره باز کنید و دوباره تلاش کنید.",
+    "ar": "تغيّرت إعدادات الفصول. افتح خيارات الفصول مجددًا وحاول مرة أخرى."
+  },
   "bookFlow.drawerChanged": {
     "en": "The chapter list changed. Reopen the book to see the latest chapters.",
     "es": "La lista de capítulos ha cambiado. Vuelve a abrir el libro para ver los capítulos actualizados.",

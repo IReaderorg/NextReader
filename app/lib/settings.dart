@@ -230,19 +230,56 @@ class ReadingPreferences extends ChangeNotifier {
   final SharedPreferences? _store;
   final ReaderBackdropStore? backdrop;
 
+  static const _defaultChapterViewKey = 'defaultChapterView.v1';
   final _sessionViews = <int, String>{};
+  final _savingViews = <String>{};
+  late String? _defaultChapterView = switch (_store?.get(_defaultChapterViewKey)) {
+    final String value when value.length <= 1024 => value,
+    _ => null,
+  };
 
-  String? chapterView(int bookId) {
+  String? get defaultChapterView => _defaultChapterView;
+
+  String? _ownChapterView(int bookId) {
     final stored = _store?.get('chapterView.v1.$bookId');
     return stored is String ? stored : _sessionViews[bookId];
   }
 
+  bool hasChapterView(int bookId) => _ownChapterView(bookId) != null;
+
+  String? chapterView(int bookId) => _ownChapterView(bookId) ?? defaultChapterView;
+
+  Future<void> saveDefaultChapterView(String value) async {
+    if (incognito) throw StateError('chapterView.private');
+    if (defaultChapterView == value) return;
+    await _writeView(_defaultChapterViewKey, value);
+    _defaultChapterView = value;
+    notifyListeners();
+  }
+
+  Future<void> clearChapterView(int bookId) async {
+    if (incognito) throw StateError('chapterView.private');
+    await _writeView('chapterView.v1.$bookId', null);
+    _sessionViews.remove(bookId);
+  }
+
   Future<void> saveChapterView(int bookId, String value) async {
+    await _writeView('chapterView.v1.$bookId', value);
+    if (_store == null) _sessionViews[bookId] = value;
+  }
+
+  Future<void> _writeView(String key, String? value) async {
+    if (value != null && value.length > 1024) throw ArgumentError('chapterView.limit');
     final store = _store;
-    if (store == null) {
-      _sessionViews[bookId] = value;
-    } else if (!await store.setString('chapterView.v1.$bookId', value)) {
-      throw StateError('Could not save the chapter view.');
+    if (store == null) return;
+    if (!_savingViews.add(key)) throw StateError('chapterView.busy');
+    try {
+      final saved = value == null
+          ? await store.remove(key)
+          : await store.setString(key, value);
+      if (!saved) throw StateError('chapterView.unavailable');
+    } finally {
+      _savingViews.remove(key);
     }
   }
 
