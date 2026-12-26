@@ -26,6 +26,7 @@ class ListeningText extends StatefulWidget {
     this.position,
     this.speechActive = true,
     this.canSeek = true,
+    this.seeking = false,
     required this.focus,
     required this.highlight,
     this.followSpeech = true,
@@ -47,6 +48,7 @@ class ListeningText extends StatefulWidget {
   final ValueListenable<int>? position;
   final bool speechActive;
   final bool canSeek;
+  final bool seeking;
   final SpokenRange? focus;
   final ReadingPreferences settings;
   final ListeningStyle style;
@@ -70,6 +72,7 @@ class _ListeningTextState extends State<ListeningText> {
   final _pages = ValueNotifier<PageProgress?>(null);
   bool _choosingPage = false;
   int? _progressPointer;
+  bool _browsedDuringSeek = false;
   Offset? _down;
   bool _browsing = false;
   bool _stopped = false;
@@ -77,10 +80,12 @@ class _ListeningTextState extends State<ListeningText> {
   TextRange? _match;
 
   bool get _following => !_stopped && !_browsing && !_choosingPage &&
+      _progressPointer == null && !widget.seeking &&
       (widget.followSpeech || _returned != null || _match != null);
 
   bool get _canReturn {
-    if (_choosingPage || !widget.speechActive) return false;
+    if (_choosingPage || widget.seeking || _progressPointer != null ||
+        !widget.speechActive) return false;
     if (_browsing) return true;
     final match = _match;
     if (match != null) {
@@ -119,18 +124,26 @@ class _ListeningTextState extends State<ListeningText> {
       widget.pageJumps?.addListener(_jumpToPage);
     }
     if (changedText || widget.paged != oldWidget.paged) _pages.value = null;
-    if (!widget.paged || widget.fullscreen || changedText) _progressPointer = null;
+    if (widget.seeking != oldWidget.seeking) _body = null;
+    if (_progressPointer != null && (!widget.canSeek || widget.fullscreen ||
+        changedText || widget.paged != oldWidget.paged)) {
+      _progressPointer = null;
+      _body = null;
+    }
+    final reveal = widget.revealRequest != oldWidget.revealRequest && !_browsedDuringSeek;
+    if (!widget.seeking || changedText) _browsedDuringSeek = false;
     // Reveal the exact match once, even when continuous follow is off.
     // Subsequent speech ranges and manual browsing resume normal behavior.
-    if (widget.revealRequest != oldWidget.revealRequest && !changedText) {
+    if (reveal && !changedText) {
       _match = widget.findRange;
-    } else if (_match != null && (changedText || widget.focus != oldWidget.focus ||
+    } else if (_match != null && (widget.findRange == null ||
+        changedText || widget.focus != oldWidget.focus ||
         widget.speechActive != oldWidget.speechActive)) {
       _match = null;
       _body = null;
     }
     if (changedText ||
-        widget.revealRequest != oldWidget.revealRequest ||
+        reveal ||
         widget.followSpeech != oldWidget.followSpeech ||
         widget.paged != oldWidget.paged) {
       _browsing = false;
@@ -141,7 +154,7 @@ class _ListeningTextState extends State<ListeningText> {
     // An idle transport falls back to the first paragraph. Leave the
     // viewport where it was until a real start or a new selection.
     if (changedText || widget.speechActive ||
-        widget.revealRequest != oldWidget.revealRequest ||
+        reveal ||
         (_stopped && widget.offset != oldWidget.offset)) {
       if (_stopped) _body = null;
       _stopped = false;
@@ -165,6 +178,7 @@ class _ListeningTextState extends State<ListeningText> {
   }
 
   void _browse() {
+    if (widget.seeking) _browsedDuringSeek = true;
     _browsing = true;
     _match = null;
     _returned = null;
@@ -208,7 +222,8 @@ class _ListeningTextState extends State<ListeningText> {
   }
 
   bool _onScroll(ScrollNotification event) {
-    if (_browsing || _choosingPage || event.depth != 0) return false;
+    if (_browsing && (!widget.seeking || _browsedDuringSeek) ||
+        _choosingPage || event.depth != 0) return false;
     // Take ownership as soon as the drag starts, before another passage
     // can interrupt it. Scrollbar and keyboard jumps originate in input
     // callbacks. The shared text and page reveals run after layout.
@@ -242,23 +257,10 @@ class _ListeningTextState extends State<ListeningText> {
     });
   }
 
-  void _seek(int offset) {
-    if (_browsing || _stopped || _returned != null || _match != null) {
-      setState(() {
-        _match = null;
-        _stopped = false;
-        _returned = null;
-        _browsing = false;
-        _body = null;
-      });
-    }
-    widget.onSeek(offset);
-  }
-
   void _seekParagraph(int offset) {
     if (widget.fullscreen || !widget.canSeek) return;
     final target = widget.passages.atOrNear(offset);
-    if (target != null) _seek(target.start);
+    if (target != null) widget.onSeek(target.start);
   }
 
   ChapterBody _content(BuildContext context) {
@@ -373,13 +375,32 @@ class _ListeningTextState extends State<ListeningText> {
     );
   }
 
+  void _scrub(int? pointer) {
+    if (pointer == _progressPointer) return;
+    setState(() {
+      _progressPointer = pointer;
+      _body = null;
+    });
+  }
+
   Widget _progress(BuildContext context) {
-    final progress = _ListeningProgress(
-      passages: widget.passages,
-      offset: widget.offset,
-      position: widget.position,
-      translated: widget.translated,
-      seek: widget.canSeek ? _seek : null,
+    final progress = Listener(
+      onPointerDown: (event) {
+        if (widget.canSeek && _progressPointer == null) _scrub(event.pointer);
+      },
+      onPointerUp: (event) {
+        if (_progressPointer == event.pointer) _scrub(null);
+      },
+      onPointerCancel: (event) {
+        if (_progressPointer == event.pointer) _scrub(null);
+      },
+      child: _ListeningProgress(
+        passages: widget.passages,
+        offset: widget.offset,
+        position: widget.position,
+        translated: widget.translated,
+        seek: widget.canSeek ? widget.onSeek : null,
+      ),
     );
     if (!widget.paged) return progress;
     // Reserve the same height during measurement and after the count arrives.
@@ -387,15 +408,7 @@ class _ListeningTextState extends State<ListeningText> {
       constraints: const BoxConstraints(maxWidth: 680),
       child: Row(
         children: [
-          Expanded(
-            flex: 2,
-            child: Listener(
-              onPointerDown: (event) => _progressPointer = event.pointer,
-              onPointerUp: (_) => _progressPointer = null,
-              onPointerCancel: (_) => _progressPointer = null,
-              child: progress,
-            ),
-          ),
+          Expanded(flex: 2, child: progress),
           Flexible(
             child: SizedBox(
               height: Space.target,
@@ -458,6 +471,7 @@ class _ListeningProgress extends StatefulWidget {
 
 class _ListeningProgressState extends State<_ListeningProgress> {
   double? _drag;
+  ValueChanged<int>? _commit;
   final _thumb = ValueNotifier<double>(0);
 
   @override
@@ -497,8 +511,10 @@ class _ListeningProgressState extends State<_ListeningProgress> {
     }
     if (widget.passages != oldWidget.passages ||
         widget.position != oldWidget.position ||
+        widget.translated != oldWidget.translated ||
         widget.seek == null) {
       _drag = null;
+      _commit = null;
     }
     _updateThumb();
   }
@@ -507,12 +523,14 @@ class _ListeningProgressState extends State<_ListeningProgress> {
       (fraction * (widget.passages.text.length - 1)).round();
 
   void _release(double value) {
-    if (_drag == null) return;
+    final commit = _commit;
+    _commit = null;
+    if (_drag == null || commit == null) return;
     setState(() => _drag = null);
     _updateThumb();
     if (widget.seek == null) return;
     final target = widget.passages.atOrNear(_offset(value));
-    if (target != null) widget.seek!(target.start);
+    if (target != null) commit(target.start);
   }
 
   @override
@@ -557,17 +575,28 @@ class _ListeningProgressState extends State<_ListeningProgress> {
         child: Row(
           children: [
             Expanded(
-              child: ValueListenableBuilder<double>(
-                valueListenable: _thumb,
-                builder: (context, fraction, _) => Slider(
-                  key: const Key('listening-progress'),
-                  value: _drag ?? fraction,
-                  semanticFormatterCallback: (value) =>
-                      labels.readerProgressPercent((value * 100).round()),
-                  onChanged: widget.seek == null
-                      ? null
-                      : (value) => setState(() => _drag = value),
-                  onChangeEnd: widget.seek == null ? null : _release,
+              child: Listener(
+                onPointerCancel: (_) {
+                  _commit = null;
+                  if (_drag == null) return;
+                  setState(() => _drag = null);
+                  _updateThumb();
+                },
+                child: ValueListenableBuilder<double>(
+                  valueListenable: _thumb,
+                  builder: (context, fraction, _) => Slider(
+                    key: const Key('listening-progress'),
+                    value: _drag ?? fraction,
+                    semanticFormatterCallback: (value) =>
+                        labels.readerProgressPercent((value * 100).round()),
+                    // A rebuild can replace the callback while the pointer
+                    // is held. Keep the original chapter and session guards.
+                    onChangeStart: widget.seek == null ? null : (_) => _commit = widget.seek,
+                    onChanged: widget.seek == null ? null : (value) {
+                      if (_commit != null) setState(() => _drag = value);
+                    },
+                    onChangeEnd: widget.seek == null ? null : _release,
+                  ),
                 ),
               ),
             ),

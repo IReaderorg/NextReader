@@ -267,6 +267,8 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
   }
 
   int _revealRequest = 0;
+  bool _seeking = false;
+  bool _awaitingCursor = false;
   TextRange? _findRange;
   _SpokenFindMemory? _lastFind;
   bool _finding = false;
@@ -417,6 +419,8 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
   void _onSpeech(SpeechState state) {
     if (!mounted || _leaving) return;
     final previous = _latest;
+    final afterSeek = _awaitingCursor;
+    _awaitingCursor = false;
     final selected = _controls.selected;
     if (previous?.engine != state.engine || previous?.voice != state.voice ||
         previous?.online != state.online) {
@@ -483,7 +487,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       _olderFor = null;
       _resumeRequest++;
     }
-    final refresh = _streamFailed ||
+    final refresh = afterSeek || _streamFailed ||
         previous == null ||
         !identical(selected, _controls.selected) ||
         !_sameTransport(previous, state);
@@ -782,7 +786,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       (!_busy || _retarget) &&
       (_controls.canJump(target) || (_retarget && target == _controls.offset));
 
-  void _selectChapter(int target, {String? rejoinId, bool retry = false}) {
+  void _selectChapter(int target, {String? rejoinId}) {
     if (!_present || !_canSelect(target) || target == _jumpTarget) return;
     final permitted = _permission();
     if (!permitted()) return;
@@ -830,7 +834,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
               book != null && identical(speechServers.forBook(book.book.id), server);
           // Check again after local loading, before the existing guarded
           // switch. Once accepted, let the new chapter bind its own queue.
-          bool allowed() => retry && request == initial && identical(anchor, _controls.selected)
+          bool allowed() => identical(anchor, _controls.selected)
               ? _present && unchanged() && authorized()
               : current();
           try {
@@ -847,7 +851,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                 retry: !retryable ? null : () {
                   if (_busy || !_present || !unchanged() ||
                       !authorized() || !_canSelect(next)) return;
-                  _selectChapter(next, rejoinId: join, retry: true);
+                  _selectChapter(next, rejoinId: join);
                 },
               );
               rethrow;
@@ -865,21 +869,32 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
   Future<void> _toggle() async {
     final target = _server;
     final permitted = _permission();
-    final id = _controls.selected.id;
-    if (!permitted()) return;
-    if (target != null &&
-        !target.offline &&
-        _controls.action == SpeechAction.start) {
-      final approved = await confirmSynthesis(context, target);
-      if (!approved ||
-          !permitted() ||
-          _controls.selected.id != id ||
-          _server != target ||
-          _controls.action != SpeechAction.start) {
-        return;
-      }
+    final chapter = _controls.selected;
+    final before = _latest;
+    final revision = _cacheRevision.value;
+    if (before == null || !permitted()) return;
+    if (_controls.action != SpeechAction.start) {
+      await _controls.toggle(server: target, permitted: permitted);
+      return;
     }
-    await _controls.toggle(server: target, permitted: permitted);
+    bool current() => permitted() && !_streamFailed &&
+        ModalRoute.of(context)?.isCurrent != false &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+        identical(chapter, _controls.selected) && identical(target, _server);
+    bool unchanged() => current() && revision == _cacheRevision.value &&
+        _controls.action == SpeechAction.start && _latest?.chapterId == before.chapterId &&
+        _latest?.engine == before.engine && _latest?.voice == before.voice &&
+        _latest?.online == before.online && _latest?.resumeOnFocus == before.resumeOnFocus;
+    if (target != null && !target.offline &&
+        !await confirmSynthesis(context, target)) return;
+    if (!unchanged()) return;
+    // Disabling an old queue may yield to a pause or another player. After
+    // Play, allow this chapter's own acknowledgement to bind auto-next.
+    await _controls.toggle(
+      server: target,
+      permitted: () => unchanged() || current() &&
+          _latest?.chapterId == chapter.id && _latest?.playWhenReady == true,
+    );
   }
 
   void _finishStartWait() {
@@ -1018,24 +1033,52 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
           hit.index != 0 || !_validOffset(narration, hit.start) ||
           hit.end <= hit.start || hit.end != narration.text.length &&
               !_validOffset(narration, hit.end)) return;
-      await _run(() async {
-        await _controls.seek(hit.start);
-        if (permitted() && selection == _selection && identical(narration, _controls.selected)) {
-          _findRange = TextRange(start: hit.start, end: hit.end);
-          _lastHighlight = null;
-          _revealRequest++;
-        }
-      });
+      await _movePassage(
+        () => _controls.seek(hit.start),
+        match: TextRange(start: hit.start, end: hit.end),
+      );
     } finally {
       _finding = false;
     }
+  }
+
+  // Don't rejoin the old highlight while a paragraph command is in flight.
+  // Only an accepted move on this narration can end manual browsing.
+  Future<void> _movePassage(Future<void> Function() move, {TextRange? match}) {
+    final permitted = _permission();
+    final selection = _selection;
+    final narration = _controls.selected;
+    final active = _controls.active;
+    bool current() => permitted() && !_streamFailed && !_fromReader &&
+        selection == _selection && identical(narration, _controls.selected) &&
+        active == _controls.active && ModalRoute.of(context)?.isCurrent != false &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    return _run(() async {
+      if (!current()) return;
+      final before = _latest;
+      _seeking = true;
+      try {
+        await move();
+        if (!current()) return;
+        // A successful platform command can precede its position event.
+        // Never hand the pre-seek offset back to the reader in that gap.
+        _awaitingCursor = active && identical(before, _latest);
+        _restored = null;
+        _findRange = match;
+        _lastHighlight = null;
+        _revealRequest++;
+      } finally {
+        _seeking = false;
+      }
+    });
   }
 
   _ReadPoint? _readPoint() {
     final book = widget.book;
     final state = _latest;
     if (widget.onReadFromHere == null || book == null || state == null ||
-        _streamFailed || !_present || book.remember == _settings.incognito) {
+        _awaitingCursor || _streamFailed || !_present ||
+        book.remember == _settings.incognito) {
       return null;
     }
     final narration = _controls.selected;
@@ -1257,9 +1300,11 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     };
 
     void toggleControls() => setState(() => _fullscreen = !_fullscreen);
+    final selection = _selection;
     bool samePlayback() =>
         _present &&
         permitted() &&
+        selection == _selection &&
         !_streamFailed &&
         identical(selected, _controls.selected) &&
         _latest?.chapterId == state.chapterId &&
@@ -1272,7 +1317,6 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       unawaited(_run(() => widget.repository.configure(minutes: minutes)));
     }
 
-    final selection = _selection;
     final stopping = _controls.stopAtChapterEnd;
     bool ownsChapter() =>
         permitted() && !_fromReader && !_streamFailed &&
@@ -1318,7 +1362,13 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
 
     VoidCallback? jump(int direction) {
       final target = chapterCursor + direction;
-      if (_canSelect(target)) return () => _selectChapter(target);
+      if (_canSelect(target)) {
+        return () {
+          if (samePlayback() && chapterCursor == (_jumpTarget ?? _controls.offset)) {
+            _selectChapter(target);
+          }
+        };
+      }
       if (!unavailable(target)) return null;
       return () {
         if (!_busy && samePlayback() && unavailable(target)) openChapters();
@@ -1341,13 +1391,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         if (!samePlayback()) return;
         final adjacent = _controls.step(forward);
         if (adjacent == null) return;
-        unawaited(_run(() async {
-          await adjacent();
-          if (samePlayback()) {
-            _findRange = null;
-            _revealRequest++;
-          }
-        }));
+        unawaited(_movePassage(adjacent));
       };
     }
 
@@ -1694,6 +1738,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                   position: _position,
                   speechActive: !_fromReader && active && !_streamFailed,
                   canSeek: !_fromReader && !awaiting && _present,
+                  seeking: _seeking,
                   focus: marker?.focus,
                   highlight: options.highlight,
                   followSpeech: _fromReader || options.followSpeech,
@@ -1707,7 +1752,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                   translated: book?.isTranslated == true,
                   onSeek: (offset) {
                     if (awaiting || !samePlayback()) return;
-                    unawaited(_run(() => _controls.seek(offset)));
+                    unawaited(_movePassage(() => _controls.seek(offset)));
                   },
                   onBoundary: (action) {
                     if (!_fromReader && _present && identical(selected, _controls.selected)) {
