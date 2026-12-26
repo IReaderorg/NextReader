@@ -155,20 +155,38 @@ fn next_pair(rows: &mut Rows<'_>) -> Result<Option<(u32, u32)>, String> {
         .map_err(db_error)
 }
 
-// Keep the full-library scan cheap for the existing sorts. Resolve metadata
-// only for the requested page or when it actually determines the order.
-fn with_info(conn: &Connection, sql: &str) -> Result<String, String> {
-    let legacy = if super::restore::table_exists(conn, "legacy_books").map_err(db_error)? {
+// A visible page needs every badge. The ID scan discards the summary after
+// filtering and sorting, so only project the inputs used by ShelfScope.
+fn with_info(
+    conn: &Connection,
+    sql: &str,
+    scan: Option<(ShelfOrder, bool)>,
+) -> Result<String, String> {
+    let source = scan.is_none_or(|(order, _)| order == ShelfOrder::Source);
+    let updated = scan.is_none_or(|(order, _)| order == ShelfOrder::LastUpdated);
+    let status = scan.is_none_or(|(_, completed)| completed);
+    let linked = if source {
+        "(SELECT source_id FROM linked_books WHERE book_id=b.id)"
+    } else {
+        "NULL"
+    };
+    let legacy = if source && super::restore::table_exists(conn, "legacy_books").map_err(db_error)? {
         "(SELECT source_id FROM legacy_books WHERE book_id=b.id)"
     } else {
         "NULL"
     };
+    let fetched = if scan.is_none_or(|(order, _)| order == ShelfOrder::DateFetched) {
+        "COALESCE((SELECT MAX(added_at) FROM chapters WHERE book_id=b.id),0)"
+    } else {
+        "0"
+    };
+    let join = if status || updated { "JOIN books metadata USING(id)" } else { "" };
+    let publication = if status { "metadata.publication_status" } else { "0" };
+    let last_updated = if updated { "metadata.last_updated" } else { "0" };
     Ok(format!(
-        "SELECT b.*, metadata.publication_status, metadata.last_updated,
-        (SELECT source_id FROM linked_books WHERE book_id=b.id) AS linked_source,
-        {legacy} AS legacy_source,
-        COALESCE((SELECT MAX(added_at) FROM chapters WHERE book_id=b.id),0) AS fetched_at
-        FROM ({sql}) b JOIN books metadata USING(id)"
+        "SELECT b.*, {publication} AS publication_status, {last_updated} AS last_updated,
+        {linked} AS linked_source, {legacy} AS legacy_source, {fetched} AS fetched_at
+        FROM ({sql}) b {join}"
     ))
 }
 
@@ -218,13 +236,14 @@ pub(super) fn scan(
     query: ShelfQuery,
 ) -> Result<(ShelfSnapshot, Option<u32>), String> {
     let grouped = query.search.is_none();
-    let needs_info = matches!(
-        query.order,
-        ShelfOrder::Source | ShelfOrder::DateFetched | ShelfOrder::LastUpdated
-    ) || query
+    let order = query.order;
+    let completed = query
         .filters
         .iter()
         .any(|constraint| constraint.filter == ShelfFilter::Completed);
+    let needs_info = completed || matches!(
+        order, ShelfOrder::Source | ShelfOrder::DateFetched | ShelfOrder::LastUpdated
+    );
     let categories = if grouped {
         let archived = query
             .filters
@@ -245,7 +264,7 @@ pub(super) fn scan(
     let mut ids = Vec::new();
     let fields = shelf_fields(conn)?;
     let projection = if needs_info {
-        with_info(conn, fields)?
+        with_info(conn, fields, Some((order, completed)))?
     } else {
         fields.to_owned()
     };
@@ -296,7 +315,7 @@ pub(super) fn hydrate(
         placeholders(ids.len())
     );
     if shelf_db.is_some() {
-        sql = with_info(conn, &sql)?;
+        sql = with_info(conn, &sql, None)?;
     }
     let registry = OnceCell::new();
     let mut by_id = conn

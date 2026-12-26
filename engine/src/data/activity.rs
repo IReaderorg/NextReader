@@ -75,10 +75,21 @@ fn query_filtered(
     let mut rows = stmt
         .query(params_from_iter(args.iter()))
         .map_err(db_error)?;
+    // Without a search, grouped history streams just the indexed keys. Fetch
+    // details for the chosen page while that same SQLite snapshot is active.
+    let mut visit = if group_by_novel && needle.is_none() {
+        Some(conn.prepare_cached(
+            "SELECT book_id,ordinal,title,visited_at,available,was_read
+             FROM chapters WHERE book_id=?1 AND ordinal=?2",
+        ).map_err(db_error)?)
+    } else {
+        None
+    };
     let mut seen_books = HashSet::new();
     // In a long history, the same book title can occur thousands of times.
     // Cache the result of the comparison, never a copy of the title.
     let mut matches = HashMap::<u32, bool>::new();
+    let mut folded = String::new();
     let mut skipped = 0u32;
     let target = limit as usize;
     let mut items = Vec::with_capacity(target.min(64));
@@ -86,10 +97,22 @@ fn query_filtered(
         let book_id: u32 = row.get(0).map_err(db_error)?;
         if group_by_novel && seen_books.contains(&book_id) { continue; }
         if let Some(q) = needle {
-            let contains = |column: usize| -> Result<bool, String> {
+            let mut contains = |column: usize| -> Result<bool, String> {
                 let text = row.get_ref(column).map_err(db_error)?
                     .as_str().map_err(|_| "collection.invalid")?;
-                Ok(text.to_lowercase().contains(q))
+                // Reuse a bounded buffer for the common ASCII case. Keep
+                // Rust's full string lowercase rules for Unicode titles.
+                if text.len() <= 4096 && text.is_ascii() {
+                    if text.len() < q.len() || !q.is_ascii() {
+                        return Ok(false);
+                    }
+                    folded.clear();
+                    folded.push_str(text);
+                    folded.make_ascii_lowercase();
+                    Ok(folded.contains(q))
+                } else {
+                    Ok(text.to_lowercase().contains(q))
+                }
             };
             let book_matches = if let Some(hit) = matches.get(&book_id) {
                 *hit
@@ -106,7 +129,12 @@ fn query_filtered(
             skipped += 1;
             continue;
         }
-        items.push(map_activity(row).map_err(db_error)?);
+        items.push(if let Some(visit) = &mut visit {
+            let ordinal: u32 = row.get(1).map_err(db_error)?;
+            visit.query_row([book_id, ordinal], map_activity).map_err(db_error)?
+        } else {
+            map_activity(row).map_err(db_error)?
+        });
         if items.len() == target {
             break;
         }
@@ -315,11 +343,14 @@ fn read_activity(conn: &Connection, query: &ActivityQuery) -> Result<Vec<Activit
                 }
             };
         }
-        let mut sql = String::from(
-            "SELECT c.book_id,c.ordinal,c.title,c.visited_at,c.available,c.was_read,b.title
-             FROM chapters c JOIN books b ON b.id=c.book_id
-             WHERE c.visited_at>0",
-        );
+        let mut sql = String::from("SELECT c.book_id,c.ordinal");
+        if needle.is_some() || !group_by_novel {
+            sql.push_str(",c.title,c.visited_at,c.available,c.was_read");
+        }
+        if needle.is_some() {
+            sql.push_str(",b.title");
+        }
+        sql.push_str(" FROM chapters c JOIN books b ON b.id=c.book_id WHERE c.visited_at>0");
         let mut args = Vec::new();
         if let Some(since) = query.since {
             sql.push_str(" AND c.visited_at>=?");
@@ -401,10 +432,13 @@ fn read_activity(conn: &Connection, query: &ActivityQuery) -> Result<Vec<Activit
             };
         }
         let mut sql = String::from(
-            "SELECT c.book_id,c.ordinal,c.title,c.added_at,c.available,c.was_read,b.title
-             FROM chapters c JOIN books b ON b.id=c.book_id
-             WHERE c.added_at>0 AND c.added_at>?",
+            "SELECT c.book_id,c.ordinal,c.title,c.added_at,c.available,c.was_read",
         );
+        if needle.is_some() {
+            sql.push_str(",b.title");
+        }
+        sql.push_str(" FROM chapters c JOIN books b ON b.id=c.book_id
+                       WHERE c.added_at>0 AND c.added_at>?");
         let mut args = vec![Value::from(after)];
         if let Some(since) = query.since {
             sql.push_str(" AND c.added_at>=?");
