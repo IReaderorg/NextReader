@@ -252,22 +252,47 @@ fn samples(
     width: u32,
     height: u32,
     components: u8,
+    bits: u8,
 ) -> Result<DynamicImage, String> {
+    // Budget the final 8-bit samples even when the PDF stores fewer bits.
     let size = u64::from(width) * u64::from(height) * u64::from(components);
     if size > MAX_STREAM as u64 {
         return Err(LIMIT.into());
     }
-    let expected = size as usize;
-    let pixels = if compressed {
+    let stride = (width as usize * usize::from(components) * usize::from(bits)).div_ceil(8);
+    let expected = stride * height as usize;
+    let mut pixels = if compressed {
         inflate(input, expected)?
     } else if input.len() == expected {
-        input.to_vec()
+        let mut pixels = Vec::with_capacity(size as usize);
+        pixels.extend_from_slice(input);
+        pixels
     } else {
         return Err(INVALID.into());
     };
-    // ImageBuffer permits trailing bytes. PDF rows here must be tightly packed.
+    // Rows start on byte boundaries. Only the final byte of a row may
+    // contain padding, and even a single extra byte is invalid.
     if pixels.len() != expected {
         return Err(INVALID.into());
+    }
+    if bits < 8 {
+        // Only DeviceGray reaches this path. Expand backwards in the same
+        // buffer so writes never cover an unread sample. Each row restarts
+        // at the most significant bits, ignoring its low padding bits.
+        let mask = (1u8 << bits) - 1;
+        let scale = 255 / mask;
+        let bits = usize::from(bits);
+        let cols = width as usize;
+        pixels.try_reserve_exact(size as usize - expected).map_err(|_| LIMIT)?;
+        pixels.resize(size as usize, 0);
+        for y in (0..height as usize).rev() {
+            for x in (0..cols).rev() {
+                let bit = x * bits;
+                let byte = pixels[y * stride + bit / 8];
+                let sample = (byte >> (8 - bits - bit % 8)) & mask;
+                pixels[y * cols + x] = sample * scale;
+            }
+        }
     }
     match components {
         1 => GrayImage::from_raw(width, height, pixels).map(DynamicImage::ImageLuma8),
@@ -313,13 +338,17 @@ pub(super) fn page_scan(doc: &Document, page: ObjectId) -> Result<(ScanRaster<'_
     ])?;
     if (dict.has(b"Type") && get(doc, dict, b"Type")?.as_name().map_err(|_| INVALID)? != b"XObject")
         || (dict.has(b"ImageMask") && get(doc, dict, b"ImageMask")?.as_bool().map_err(|_| INVALID)?)
-        || get(doc, dict, b"BitsPerComponent")?.as_i64().map_err(|_| INVALID)? != 8
     {
         return Err(UNSUPPORTED_SCAN.into());
     }
+    let bits = match get(doc, dict, b"BitsPerComponent")?.as_i64().map_err(|_| INVALID)? {
+        8 => 8,
+        n @ (1 | 2 | 4) if matches!(encoding, None | Some(b"FlateDecode")) => n as u8,
+        _ => return Err(UNSUPPORTED_SCAN.into()),
+    };
     let components = match get(doc, dict, b"ColorSpace")?.as_name().map_err(|_| UNSUPPORTED_SCAN)? {
         b"DeviceGray" => 1,
-        b"DeviceRGB" => 3,
+        b"DeviceRGB" if bits == 8 => 3,
         _ => return Err(UNSUPPORTED_SCAN.into()),
     };
     let dimension = |key: &[u8]| -> Result<u32, String> {
@@ -344,6 +373,7 @@ pub(super) fn page_scan(doc: &Document, page: ObjectId) -> Result<(ScanRaster<'_
             width,
             height,
             components,
+            bits,
         )?),
         _ => return Err(UNSUPPORTED_SCAN.into()),
     };
