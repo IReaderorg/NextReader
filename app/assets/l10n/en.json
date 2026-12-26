@@ -3287,6 +3287,8 @@
   "readerBackdrop.limits": "Choose a still PNG or JPEG up to {0} MiB, with up to {1} pixels per side and {2} pixels in total.",
   "readerBackdrop.conflict": "The background changed. Check the latest copy before trying again.",
   "readerBackdrop.failed": "Could not open or save the background. Retry to check the saved copy.",
+  "readerExtra.findCleaned": "Find in cleaned text",
+  "readerExtra.findCleanedUnavailable": "Can’t search this cleaned chapter. Choose Show original to search the original text.",
   "readerExtra.decreaseSize": "Decrease font size",
   "readerExtra.increaseSize": "Increase font size",
   "readerExtra.seekText": "Switch slider to reading progress",

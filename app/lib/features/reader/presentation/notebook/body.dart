@@ -9,6 +9,8 @@ class NotebookBody extends StatefulWidget {
     required this.text,
     required this.original,
     this.mixedEdition = false,
+    this.allowPreparedHighlights = false,
+    this.highlightOffsets,
     this.target,
     this.findMatch,
     this.findInset = 0,
@@ -27,6 +29,8 @@ class NotebookBody extends StatefulWidget {
   final String text;
   final String original;
   final bool mixedEdition;
+  final bool allowPreparedHighlights;
+  final PreparedOffsets? highlightOffsets;
   final NotebookTarget? target;
   /// Temporary UTF-16 match in the displayed edition, never an annotation.
   final TextRange? findMatch;
@@ -69,7 +73,14 @@ class _NotebookBodyState extends State<NotebookBody> {
   bool _failed = false;
   Stream<TextRange?>? _spoken;
 
-  bool get _original => !widget.mixedEdition && widget.text == widget.original;
+  bool get _original => !widget.mixedEdition &&
+      !widget.allowPreparedHighlights && widget.text == widget.original;
+
+  bool get _canLoadHighlights => _original ||
+      (!widget.mixedEdition && widget.allowPreparedHighlights &&
+          widget.text != widget.original &&
+          widget.notebook is ChapterHighlightReader &&
+          widget.highlightOffsets?.isNotEmpty == true);
 
   @override
   void initState() {
@@ -86,6 +97,9 @@ class _NotebookBodyState extends State<NotebookBody> {
     if (editionChanged || widget.spoken != oldWidget.spoken) _bindSpeech();
     if (widget.notebook != oldWidget.notebook ||
         editionChanged ||
+        widget.allowPreparedHighlights != oldWidget.allowPreparedHighlights ||
+        (widget.allowPreparedHighlights &&
+            !identical(widget.highlightOffsets, oldWidget.highlightOffsets)) ||
         widget.bookId != oldWidget.bookId ||
         widget.index != oldWidget.index ||
         widget.text != oldWidget.text ||
@@ -127,7 +141,7 @@ class _NotebookBodyState extends State<NotebookBody> {
     _target();
     _updateReturn();
     _updateMatch();
-    if (_original) unawaited(_load());
+    if (_canLoadHighlights) unawaited(_load());
   }
 
   void _updateMatch() {
@@ -254,16 +268,17 @@ class _NotebookBodyState extends State<NotebookBody> {
     final event = _changes.value;
     if (event.bookId == widget.bookId &&
         event.index == widget.index &&
-        _original) {
+        _canLoadHighlights) {
       _generation++;
       unawaited(_load());
     }
   }
 
   Future<void> _load() async {
-    if (_loading) return;
+    if (_loading || !_canLoadHighlights) return;
     _loading = true;
     final revision = _generation;
+    final offsets = _original ? null : widget.highlightOffsets;
     bool current() => mounted && revision == _generation;
     try {
       final marks = ChapterHighlights();
@@ -277,7 +292,12 @@ class _NotebookBodyState extends State<NotebookBody> {
             widget.bookId, widget.index, offset: offset, limit: 250,
           );
           count = page.length;
-          add = (start) => marks.addAnchors(widget.text, page.skip(start).take(32));
+          add = (start) => marks.addAnchors(
+            widget.text,
+            page.skip(start).take(32),
+            original: offsets == null ? null : widget.original,
+            highlightOffsets: offsets,
+          );
         } else {
           final page = await notebook.notes(
             widget.bookId, index: widget.index, offset: offset, limit: 250,
@@ -314,7 +334,7 @@ class _NotebookBodyState extends State<NotebookBody> {
       if (current()) setState(() => _failed = true);
     } finally {
       _loading = false;
-      if (mounted && revision != _generation && _original) {
+      if (mounted && revision != _generation && _canLoadHighlights) {
         unawaited(_load());
       }
     }

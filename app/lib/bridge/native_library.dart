@@ -1039,9 +1039,16 @@ class NativeLibrary
     final raw = (title: result.title, text: result.original);
     final display = result.display;
     final images = result.images;
+    final offsets = result.highlightOffsets;
     return (
       original: raw,
       prepared: display == null ? raw : (title: result.title, text: display),
+      highlightOffsets: offsets == null || offsets.isEmpty || offsets.length > 1000
+          ? null
+          : {
+              for (final row in offsets)
+                (row.startUtf16, row.endUtf16): row.preparedStartUtf16,
+            },
       images: images == null
           ? null
           : (

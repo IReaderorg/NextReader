@@ -3245,6 +3245,8 @@
   "readerBackdrop.limits": "یک تصویر ثابت PNG یا JPEG تا {0} مِبی‌بایت با حداکثر {1} پیکسل در هر ضلع و در مجموع {2} پیکسل انتخاب کنید.",
   "readerBackdrop.conflict": "پس‌زمینه تغییر کرد. پیش از تلاش دوباره آخرین نسخه را بررسی کنید.",
   "readerBackdrop.failed": "باز کردن یا ذخیرهٔ پس‌زمینه ممکن نشد. برای بررسی نسخهٔ ذخیره‌شده دوباره تلاش کنید.",
+  "readerExtra.findCleaned": "جستجو در متن پاک‌سازی‌شده",
+  "readerExtra.findCleanedUnavailable": "جستجو در متن پاک‌سازی‌شدهٔ این فصل ممکن نیست. برای جستجو در متن اصلی، «نمایش متن اصلی» را انتخاب کنید.",
   "readerExtra.decreaseSize": "کاهش اندازه قلم",
   "readerExtra.increaseSize": "افزایش اندازه قلم",
   "readerExtra.seekText": "تغییر نوار به پیشرفت مطالعه",

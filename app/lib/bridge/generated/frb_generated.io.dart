@@ -1129,6 +1129,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<PluginOffer> dco_decode_list_plugin_offer(dynamic raw);
 
   @protected
+  List<PreparedHighlight> dco_decode_list_prepared_highlight(dynamic raw);
+
+  @protected
   List<int> dco_decode_list_prim_u_32_loose(dynamic raw);
 
   @protected
@@ -1691,6 +1694,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<PreparedHighlight>? dco_decode_opt_list_prepared_highlight(dynamic raw);
+
+  @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
 
   @protected
@@ -1790,6 +1796,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PreparedChapter dco_decode_prepared_chapter(dynamic raw);
+
+  @protected
+  PreparedHighlight dco_decode_prepared_highlight(dynamic raw);
 
   @protected
   ProfileActivityItem dco_decode_profile_activity_item(dynamic raw);
@@ -3736,6 +3745,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<PluginOffer> sse_decode_list_plugin_offer(SseDeserializer deserializer);
 
   @protected
+  List<PreparedHighlight> sse_decode_list_prepared_highlight(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<int> sse_decode_list_prim_u_32_loose(SseDeserializer deserializer);
 
   @protected
@@ -4502,6 +4516,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<PreparedHighlight>? sse_decode_opt_list_prepared_highlight(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
@@ -4615,6 +4634,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PreparedChapter sse_decode_prepared_chapter(SseDeserializer deserializer);
+
+  @protected
+  PreparedHighlight sse_decode_prepared_highlight(SseDeserializer deserializer);
 
   @protected
   ProfileActivityItem sse_decode_profile_activity_item(
@@ -7055,6 +7077,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_prepared_highlight(
+    List<PreparedHighlight> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_u_32_loose(
     List<int> self,
     SseSerializer serializer,
@@ -8024,6 +8052,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_list_prepared_highlight(
+    List<PreparedHighlight>? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_list_prim_u_8_strict(
     Uint8List? self,
     SseSerializer serializer,
@@ -8194,6 +8228,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_prepared_chapter(
     PreparedChapter self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_prepared_highlight(
+    PreparedHighlight self,
     SseSerializer serializer,
   );
 

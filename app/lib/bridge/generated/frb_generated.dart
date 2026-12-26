@@ -30113,6 +30113,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<PreparedHighlight> dco_decode_list_prepared_highlight(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_prepared_highlight).toList();
+  }
+
+  @protected
   List<int> dco_decode_list_prim_u_32_loose(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as List<int>;
@@ -31394,6 +31400,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<PreparedHighlight>? dco_decode_opt_list_prepared_highlight(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_list_prepared_highlight(raw);
+  }
+
+  @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_list_prim_u_8_strict(raw);
@@ -31854,14 +31866,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PreparedChapter dco_decode_prepared_chapter(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return PreparedChapter(
       title: dco_decode_String(arr[0]),
       original: dco_decode_String(arr[1]),
       display: dco_decode_opt_String(arr[2]),
       position: dco_decode_opt_box_autoadd_reader_position(arr[3]),
       images: dco_decode_opt_box_autoadd_chapter_images(arr[4]),
+      highlightOffsets: dco_decode_opt_list_prepared_highlight(arr[5]),
+    );
+  }
+
+  @protected
+  PreparedHighlight dco_decode_prepared_highlight(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return PreparedHighlight(
+      startUtf16: dco_decode_u_32(arr[0]),
+      endUtf16: dco_decode_u_32(arr[1]),
+      preparedStartUtf16: dco_decode_u_32(arr[2]),
     );
   }
 
@@ -38786,6 +38812,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<PreparedHighlight> sse_decode_list_prepared_highlight(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <PreparedHighlight>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_prepared_highlight(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<int> sse_decode_list_prim_u_32_loose(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
@@ -41028,6 +41068,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<PreparedHighlight>? sse_decode_opt_list_prepared_highlight(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_list_prepared_highlight(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -41602,12 +41655,31 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_display = sse_decode_opt_String(deserializer);
     var var_position = sse_decode_opt_box_autoadd_reader_position(deserializer);
     var var_images = sse_decode_opt_box_autoadd_chapter_images(deserializer);
+    var var_highlightOffsets = sse_decode_opt_list_prepared_highlight(
+      deserializer,
+    );
     return PreparedChapter(
       title: var_title,
       original: var_original,
       display: var_display,
       position: var_position,
       images: var_images,
+      highlightOffsets: var_highlightOffsets,
+    );
+  }
+
+  @protected
+  PreparedHighlight sse_decode_prepared_highlight(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_startUtf16 = sse_decode_u_32(deserializer);
+    var var_endUtf16 = sse_decode_u_32(deserializer);
+    var var_preparedStartUtf16 = sse_decode_u_32(deserializer);
+    return PreparedHighlight(
+      startUtf16: var_startUtf16,
+      endUtf16: var_endUtf16,
+      preparedStartUtf16: var_preparedStartUtf16,
     );
   }
 
@@ -48252,6 +48324,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_prepared_highlight(
+    List<PreparedHighlight> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_prepared_highlight(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_prim_u_32_loose(
     List<int> self,
     SseSerializer serializer,
@@ -50340,6 +50424,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_list_prepared_highlight(
+    List<PreparedHighlight>? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_list_prepared_highlight(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_list_prim_u_8_strict(
     Uint8List? self,
     SseSerializer serializer,
@@ -50763,6 +50860,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.display, serializer);
     sse_encode_opt_box_autoadd_reader_position(self.position, serializer);
     sse_encode_opt_box_autoadd_chapter_images(self.images, serializer);
+    sse_encode_opt_list_prepared_highlight(self.highlightOffsets, serializer);
+  }
+
+  @protected
+  void sse_encode_prepared_highlight(
+    PreparedHighlight self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.startUtf16, serializer);
+    sse_encode_u_32(self.endUtf16, serializer);
+    sse_encode_u_32(self.preparedStartUtf16, serializer);
   }
 
   @protected

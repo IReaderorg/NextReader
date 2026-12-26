@@ -66,6 +66,7 @@ typedef ChapterImages = ({String revision, List<ChapterImage> items});
 typedef PreparedReading = ({
   Chapter original,
   Chapter prepared,
+  PreparedOffsets? highlightOffsets,
   ChapterImages? images,
 });
 

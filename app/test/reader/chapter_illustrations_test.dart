@@ -71,6 +71,7 @@ class _Library extends PreviewLibrary
     return (
       original: raw,
       prepared: (title: raw.title, text: edited ?? raw.text),
+      highlightOffsets: null,
       images: (revision: 'part-$index', items: images),
     );
   }

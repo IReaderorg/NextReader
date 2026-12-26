@@ -14,6 +14,10 @@ typedef Note = ({
 });
 /// A display anchor carries only the quoted text needed to confirm its location.
 /// Unresolvable rows keep their page slot with a null quote.
+/// Original half-open UTF-16 range to its start in one prepared chapter.
+/// The engine returns only unchanged quotes with unchanged UTF-16 lengths.
+typedef PreparedOffsets = Map<(int, int), int>;
+
 typedef HighlightAnchor = ({
   int id,
   int start,

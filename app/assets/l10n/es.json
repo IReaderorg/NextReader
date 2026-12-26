@@ -3287,6 +3287,8 @@
   "readerBackdrop.limits": "Elige un PNG o JPEG sin animación de hasta {0} MiB, con un máximo de {1} píxeles por lado y {2} píxeles en total.",
   "readerBackdrop.conflict": "El fondo cambió. Comprueba la última copia antes de volver a intentarlo.",
   "readerBackdrop.failed": "No se pudo abrir o guardar el fondo. Vuelve a intentarlo para comprobar la copia guardada.",
+  "readerExtra.findCleaned": "Buscar en el texto depurado",
+  "readerExtra.findCleanedUnavailable": "No se puede buscar en este capítulo depurado. Elige «Mostrar original» para buscar en el texto original.",
   "readerExtra.decreaseSize": "Reducir el tamaño de letra",
   "readerExtra.increaseSize": "Aumentar el tamaño de letra",
   "readerExtra.seekText": "Cambiar el control al progreso de lectura",

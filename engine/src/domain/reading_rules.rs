@@ -85,6 +85,17 @@ pub struct PreparedChapter {
     pub position: Option<ReaderPosition>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub images: Option<ChapterImages>,
+    /// Display-only mappings for unchanged highlights in this exact preparation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub highlight_offsets: Option<Vec<PreparedHighlight>>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PreparedHighlight {
+    pub start_utf16: u32,
+    pub end_utf16: u32,
+    pub prepared_start_utf16: u32,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]

@@ -16,6 +16,7 @@ use crate::domain::{
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
+mod highlights;
 pub(crate) mod position;
 #[cfg(test)]
 mod preload_tests;
@@ -26,6 +27,8 @@ struct Snapshot {
     raw: Chapter,
     rules: Vec<TextRule>,
     manifest: Option<Manifest>,
+    // None skips display cleanup entirely. Empty ranges still allow cleanup.
+    highlight_ranges: Option<Vec<(u32, u32)>>,
 }
 
 fn snapshot(
@@ -45,10 +48,15 @@ fn snapshot(
     }
     // A damaged or oversized rule must not make an offline book unreadable.
     let rules = rules_in(conn, Some(id)).unwrap_or_default();
+    let highlight_ranges = rules
+        .iter()
+        .any(|rule| rule.enabled && rule.kind != RuleKind::Glossary)
+        .then(|| super::annotations::highlight_ranges(conn, id, index).unwrap_or_default());
     Ok(Snapshot {
         raw,
         rules,
         manifest,
+        highlight_ranges,
     })
 }
 
@@ -222,6 +230,14 @@ fn candidate(
         .as_ref()
         .map_or("", |m| m.revision.as_str());
     field(&mut digest, images.as_bytes());
+    if let Some(ranges) = &snapshot.highlight_ranges {
+        field(&mut digest, b"highlight-ranges/v1");
+        digest.update((ranges.len() as u32).to_be_bytes());
+        for &(start, end) in ranges {
+            digest.update(start.to_be_bytes());
+            digest.update(end.to_be_bytes());
+        }
+    }
     // Include ordering and content even if the user's rule revision was
     // restored from an older backup. Reuse one buffer for the scoped rules.
     let mut buffer = Vec::new();
@@ -242,14 +258,12 @@ fn prepare_chapter(
         raw,
         rules,
         manifest,
+        highlight_ranges,
     } = snapshot;
     // Glossary terms participate in preload identity but never change the
     // display. Only a display edit needs a second set of image boundaries.
     let mut offsets = Vec::new();
-    let display = if rules
-        .iter()
-        .any(|rule| rule.enabled && rule.kind != RuleKind::Glossary)
-    {
+    let (display, highlight_offsets) = if let Some(ranges) = highlight_ranges {
         if let Some(set) = &manifest {
             offsets.extend(
                 set
@@ -258,11 +272,13 @@ fn prepare_chapter(
                     .map(|location| Some(location.text_offset as usize)),
             );
         }
-        apply_with_offsets(&rules, id, &raw.text, false, &mut offsets)
-            .ok()
-            .filter(|text| text != &raw.text)
+        highlights::prepare(&raw.text, &ranges, &mut offsets, |points| {
+            apply_with_offsets(&rules, id, &raw.text, false, points)
+                .ok()
+                .filter(|text| text != &raw.text)
+        })
     } else {
-        None
+        (None, None)
     };
     let images = manifest
         .map(|m| prepared_images(m, &raw.text, display.as_deref(), offsets))
@@ -273,6 +289,7 @@ fn prepare_chapter(
         display,
         position,
         images,
+        highlight_offsets,
     })
 }
 

@@ -3330,6 +3330,8 @@
   "readerBackdrop.limits": "اختر صورة PNG أو JPEG ثابتة بحجم يصل إلى {0} ميبيبايت، وبحد أقصى {1} بكسل لكل جانب و{2} بكسل إجمالًا.",
   "readerBackdrop.conflict": "تغيّرت الخلفية. تحقّق من أحدث نسخة قبل المحاولة مجددًا.",
   "readerBackdrop.failed": "تعذّر فتح الخلفية أو حفظها. حاول مجددًا للتحقق من النسخة المحفوظة.",
+  "readerExtra.findCleaned": "البحث في النص المنقّح",
+  "readerExtra.findCleanedUnavailable": "يتعذّر البحث في النص المنقّح لهذا الفصل. اختر «عرض الأصل» للبحث في النص الأصلي.",
   "readerExtra.decreaseSize": "تصغير الخط",
   "readerExtra.increaseSize": "تكبير الخط",
   "readerExtra.seekText": "تبديل شريط التمرير إلى تقدم القراءة",

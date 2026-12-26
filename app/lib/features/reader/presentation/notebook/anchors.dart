@@ -143,18 +143,35 @@ class ChapterHighlights {
     _base = null;
   }
 
-  void addAnchors(String text, Iterable<HighlightAnchor> anchors) {
+  void addAnchors(
+    String text,
+    Iterable<HighlightAnchor> anchors, {
+    String? original,
+    PreparedOffsets? highlightOffsets,
+  }) {
+    if ((original == null) != (highlightOffsets == null)) return;
+    final source = original ?? text;
     for (final row in anchors) {
+      // Only the preparation that produced this text can identify a range.
+      // A repeated quote elsewhere is never a substitute for a missing map.
+      final start = highlightOffsets == null
+          ? row.start
+          : highlightOffsets[(row.start, row.end)];
       final quote = row.quote;
-      if (quote == null || quote.isEmpty || row.color < 0 ||
+      if (start == null || quote == null || quote.isEmpty || row.color < 0 ||
           row.color >= HighlightColor.values.length || !row.updatedAt.isFinite ||
           row.end - row.start != quote.length ||
-          !validRange(text, row.start, row.end) ||
-          !text.startsWith(quote, row.start)) continue;
+          !validRange(source, row.start, row.end) ||
+          !source.startsWith(quote, row.start)) continue;
+      final end = start + quote.length;
+      if (highlightOffsets != null &&
+          (!validRange(text, start, end) || !text.startsWith(quote, start))) {
+        continue;
+      }
       _marks.add((
         id: row.id,
-        start: row.start,
-        end: row.end,
+        start: start,
+        end: end,
         color: row.color,
         updatedAt: row.updatedAt,
       ));

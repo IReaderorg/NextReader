@@ -88,6 +88,11 @@ The reading surface uses `chapter_highlights` to fetch up to 250 display anchors
 without note bodies. The editor still requests full records. On an exact missing
 method response an older server can serve `list_annotations` for the same page.
 The CLI retains its privacy-preserving annotation listing.
+Prepared chapters may include `highlightOffsets` for unchanged passages after
+text cleanup. A mapped start is valid only for the paired original range in
+that preparation. The reader still matches the quote against both texts and
+writes notes only against the original. Older hosts omit the map. No extra
+operation, cloud access or saved annotation format is required.
 
 The notebook uses `find_annotations` for filtered pages and `chapter_page`
 for book-specific bookmarks. The terminal uses `annotation_search_page`

@@ -152,12 +152,16 @@ class PreparedChapter {
   final ReaderPosition? position;
   final ChapterImages? images;
 
+  /// Display-only mappings for unchanged highlights in this exact preparation.
+  final List<PreparedHighlight>? highlightOffsets;
+
   const PreparedChapter({
     required this.title,
     required this.original,
     this.display,
     this.position,
     this.images,
+    this.highlightOffsets,
   });
 
   @override
@@ -166,7 +170,8 @@ class PreparedChapter {
       original.hashCode ^
       display.hashCode ^
       position.hashCode ^
-      images.hashCode;
+      images.hashCode ^
+      highlightOffsets.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -177,7 +182,33 @@ class PreparedChapter {
           original == other.original &&
           display == other.display &&
           position == other.position &&
-          images == other.images;
+          images == other.images &&
+          highlightOffsets == other.highlightOffsets;
+}
+
+class PreparedHighlight {
+  final int startUtf16;
+  final int endUtf16;
+  final int preparedStartUtf16;
+
+  const PreparedHighlight({
+    required this.startUtf16,
+    required this.endUtf16,
+    required this.preparedStartUtf16,
+  });
+
+  @override
+  int get hashCode =>
+      startUtf16.hashCode ^ endUtf16.hashCode ^ preparedStartUtf16.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PreparedHighlight &&
+          runtimeType == other.runtimeType &&
+          startUtf16 == other.startUtf16 &&
+          endUtf16 == other.endUtf16 &&
+          preparedStartUtf16 == other.preparedStartUtf16;
 }
 
 class RuleBook {

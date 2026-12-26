@@ -237,6 +237,30 @@ fn resolved_page(
     })
 }
 
+/// The caller already holds the chapter snapshot. Keep notes, quotes and
+/// historical context out of display-rule processing and preload identity.
+pub(super) fn highlight_ranges(
+    conn: &Connection,
+    book_id: u32,
+    index: u32,
+) -> rusqlite::Result<Vec<(u32, u32)>> {
+    let mut statement = conn.prepare_cached(
+        "SELECT start_utf16,end_utf16 FROM annotations
+         WHERE book_id=?1 AND ordinal=?2 ORDER BY start_utf16,id LIMIT ?3",
+    )?;
+    let mut rows = statement.query(params![book_id, index, MAX_ANNOTATIONS])?;
+    let mut ranges = Vec::new();
+    while let Some(row) = rows.next()? {
+        if let (Ok(start), Ok(end)) = (row.get::<_, u32>(0), row.get::<_, u32>(1))
+            && start < end
+        {
+            ranges.push((start, end));
+        }
+    }
+    ranges.sort_unstable();
+    Ok(ranges)
+}
+
 /// Read only paint geometry and the bounded literal the reader must match.
 /// A missing notebook filter selects an empty SQL literal for the note column.
 pub fn chapter_highlights(

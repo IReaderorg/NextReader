@@ -1,6 +1,12 @@
 part of 'app_strings.dart';
 
 extension ReaderExtraStrings on AppStrings {
+  String get readerFindCleaned =>
+      _text('readerExtra.findCleaned', 'Find in cleaned text');
+  String get readerFindCleanedUnavailable => _text(
+    'readerExtra.findCleanedUnavailable',
+    'Can’t search this cleaned chapter. Choose Show original to search the original text.',
+  );
   String get readerDecreaseSize =>
       _text('readerExtra.decreaseSize', 'Decrease font size');
   String get readerIncreaseSize =>

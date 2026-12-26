@@ -1,9 +1,11 @@
 import '../../library/domain/library.dart' show Chapter, ChapterImages;
+import '../../library/domain/notebook.dart' show PreparedOffsets;
 
 typedef ReaderSection = ({
   int index,
   Chapter original,
   Chapter prepared,
+  PreparedOffsets? highlightOffsets,
   ChapterImages? images,
 });
 

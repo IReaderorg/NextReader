@@ -3033,6 +3033,7 @@ class PreparedChapter {
   final String? display;
   final ReaderPosition? position;
   final ChapterImages? images;
+  final List<PreparedHighlight>? highlightOffsets;
 
   const PreparedChapter({
     required this.title,
@@ -3040,6 +3041,7 @@ class PreparedChapter {
     this.display,
     this.position,
     this.images,
+    this.highlightOffsets,
   });
 
   factory PreparedChapter.fromJson(Map<String, dynamic> json) =>
@@ -3053,6 +3055,12 @@ class PreparedChapter {
         images: json['images'] == null
             ? null
             : ChapterImages.fromJson(json['images'] as Map<String, dynamic>),
+        highlightOffsets: json['highlightOffsets'] == null
+            ? null
+            : [
+                for (final e in json['highlightOffsets'] as List)
+                  PreparedHighlight.fromJson(e as Map<String, dynamic>),
+              ],
       );
 
   Map<String, dynamic> toJson() => {
@@ -3061,6 +3069,32 @@ class PreparedChapter {
     'display': display,
     'position': position?.toJson(),
     'images': images?.toJson(),
+    'highlightOffsets': highlightOffsets?.map((e) => e.toJson()).toList(),
+  };
+}
+
+class PreparedHighlight {
+  final int startUtf16;
+  final int endUtf16;
+  final int preparedStartUtf16;
+
+  const PreparedHighlight({
+    required this.startUtf16,
+    required this.endUtf16,
+    required this.preparedStartUtf16,
+  });
+
+  factory PreparedHighlight.fromJson(Map<String, dynamic> json) =>
+      PreparedHighlight(
+        startUtf16: (json['startUtf16'] as num).toInt(),
+        endUtf16: (json['endUtf16'] as num).toInt(),
+        preparedStartUtf16: (json['preparedStartUtf16'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'startUtf16': startUtf16,
+    'endUtf16': endUtf16,
+    'preparedStartUtf16': preparedStartUtf16,
   };
 }
 

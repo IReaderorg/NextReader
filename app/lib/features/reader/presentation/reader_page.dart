@@ -4,6 +4,7 @@ import 'dart:async';
 
 import '../../speech/domain/listening_catalog.dart';
 import '../../speech/presentation/speech_sheet.dart';
+import '../../speech/speech_services.dart' show findSpokenText;
 import '../../translation/domain/saved_translation.dart'
     show SavedTextSearch, SavedTranslationIndexIssue;
 import '../../translation/translation.dart';
@@ -49,6 +50,7 @@ import '../../../design/chapter_body.dart' show ChapterBody;
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../library/domain/library.dart';
+import '../../library/domain/notebook.dart' show PreparedOffsets;
 import '../../library/presentation/chapter_drawer.dart';
 import '../../library/presentation/reviews_sheet.dart';
 import '../../../settings.dart';
@@ -289,8 +291,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   final _findField = FocusNode();
   ChapterFind? _find;
   Object? _openingSavedFind;
-  bool _findingSaved = false;
-  double? _savedFindPage;
+  double? _temporaryFindPage;
   ({double pixels, (Size, TextScaler)? viewport})? _findOrigin;
   TextRange? _match;
   int _listeningRequest = 0;
@@ -350,11 +351,21 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _translationPreview == null && _savedText?.isNotEmpty == true &&
       savedTranslations is SavedTextSearch;
 
+  bool get _showingPrepared =>
+      !showOriginal && translated == null && _translationPreview == null &&
+      !_viewingImages;
+
+  bool get _preparedFindAvailable =>
+      _showingPrepared && chapter?.text.isNotEmpty == true &&
+      chapter?.text != original?.text;
+
   ValueChanged<TextRange>? _findSelection(Chapter part) {
     final saved = _savedFindAvailable;
+    final cleaned = _preparedFindAvailable;
     if (_find != null || _awaitingReveal || !_canFind ||
         !widget.settings.readerOptions.selectable ||
-        (!saved && (_visibleEdition != ReaderEdition.original || part != original))) {
+        (!saved && (_visibleEdition != ReaderEdition.original ||
+            part != (cleaned ? chapter : original)))) {
       return null;
     }
     final owns = _editionGuard();
@@ -367,7 +378,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       if (!owns() || !_displayActive || _find != null || _awaitingReveal ||
           _selectionSettings != settings || _rulesVersion != rules ||
           showOriginal != plain || displayed != part || saved != _savedFindAvailable ||
-          (!saved && (_visibleEdition != ReaderEdition.original || original != part))) return;
+          cleaned != _preparedFindAvailable ||
+          (!saved && _visibleEdition != ReaderEdition.original)) return;
       await _startFind(selection: range);
     };
   }
@@ -378,7 +390,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _findField.requestFocus();
       return;
     }
-    if (_openingSavedFind != null || (_savedFindAvailable && _awaitingReveal)) return;
+    if (_openingSavedFind != null ||
+        (_savedFindAvailable || _preparedFindAvailable) && _awaitingReveal) return;
     _pauseReading();
     final raw = original!;
     final shown = displayed!;
@@ -400,8 +413,24 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       return;
     }
 
-    ChapterFind? saved;
-    if (savedTranslations case final SavedTextSearch owner when _savedFindAvailable) {
+    ChapterFind? scoped;
+    if (_preparedFindAvailable) {
+      if (ChapterFind.canSearchPrepared(shown.text)) {
+        scoped = ChapterFind.prepared(
+          bookId: bookId,
+          index: chapterIndex,
+          original: shown.text,
+          title: shown.title,
+          current: () => sameChapter() && rules == _rulesVersion &&
+              _preparedFindAvailable && displayed == shown && route?.isCurrent == true,
+          lookup: (query, from, limit) =>
+              findSpokenText(shown.text, query, from: from, limit: limit),
+        );
+      } else if (selection != null) {
+        notify(context, context.l10n.readerFindCleanedUnavailable);
+        return;
+      }
+    } else if (savedTranslations case final SavedTextSearch owner when _savedFindAvailable) {
       final request = _openingSavedFind = Object();
       bool current() => identical(request, _openingSavedFind) &&
           sameOpening() && _displayActive && _savedFindAvailable;
@@ -410,7 +439,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         if (!current()) return;
         if (view != null && view.entry.bookId == bookId &&
             view.entry.chapterIndex == chapterIndex && view.entry.text == shown.text) {
-          saved = ChapterFind.saved(
+          scoped = ChapterFind.saved(
             bookId: bookId,
             index: chapterIndex,
             original: view.entry.text,
@@ -431,10 +460,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       }
     }
 
-    final switchEdition = saved == null && !showOriginal &&
+    final switchEdition = scoped == null && !showOriginal &&
         (translated != null || chapter != raw);
-    // A translated selection must never seed the original search.
-    if (selection != null && saved == null && (switchEdition || shown != raw)) return;
+    // Never use another edition's selection to seed the original search.
+    if (selection != null && scoped == null && (switchEdition || shown != raw)) return;
     if (switchEdition) {
       final s = context.l10n;
       final approved = await confirmReaderAction(
@@ -445,7 +474,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       );
       if (!approved || !sameOpening() || route?.isCurrent != true) return;
     }
-    final search = saved ?? ChapterFind(
+    final search = scoped ?? ChapterFind(
       notebook: library,
       bookId: bookId,
       index: chapterIndex,
@@ -460,8 +489,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         showOriginal = true;
       }
       _find = search;
-      _findingSaved = saved != null;
-      if (selection != null && !_paged && !_infinite &&
+      if ((selection != null || search.prepared) && !_paged && !_infinite &&
           scroll.positions.length == 1 && scroll.position.hasPixels) {
         _findOrigin = (pixels: scroll.offset, viewport: _viewport);
       }
@@ -489,7 +517,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   void _clearFind() {
     _openingSavedFind = null;
-    _findingSaved = false;
     _find?.dispose();
     _find = null;
     _findOrigin = null;
@@ -499,7 +526,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   void _closeFind() {
     final search = _find;
     if (!mounted || search == null) return;
-    final restore = search.previewingSelection && search.current();
+    final restore = (search.prepared || search.previewingSelection) && search.current();
     final shown = displayed;
     final origin = _findOrigin;
     final progress = fraction;
@@ -803,6 +830,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   Chapter? chapter;
   Chapter? original;
   ChapterImages? _images;
+  PreparedOffsets? _highlightOffsets;
   late final _imageRequests = ChapterImageRequests();
   String? _savedText;
   String? _translationPreview;
@@ -858,7 +886,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   void _displayTranslation(bool show, {TextRange? speechFocus}) {
     _clearFind();
-    _savedFindPage = null;
+    _temporaryFindPage = null;
     _bilingualLayout = _effectiveLayout;
     _speechFocus = speechFocus;
     _translationVersion++;
@@ -963,15 +991,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     _clearOfflinePreload();
     final raw = original;
     if (raw == null) return;
+    if (_find?.prepared == true) setState(_clearFind);
     final key = ++_rulesVersion;
     final request = generation;
     final target = index;
     bool current() =>
         request == generation && key == _rulesVersion && target == index;
-    // A replacement may move illustrations. Only the engine knows where.
+    // The engine projects illustrations and unchanged highlights together.
     final ReaderSection? section;
     try {
-      section = _images == null ? null : await _readSection(target);
+      section = widget.library is PreparedChapterReader || _images != null
+          ? await _readSection(target)
+          : null;
     } catch (_) {
       if (mounted && current()) {
         notify(context, context.l10n.safeSourceReadTitle);
@@ -986,6 +1017,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     setState(() {
       _stream = GlobalKey<InfiniteReaderState>();
       _images = section?.images;
+      _highlightOffsets = section?.highlightOffsets;
       if (!_hasImages) _imagePreview = false;
       chapter = (title: raw.title, text: next);
       // A settings change may replace the prepared original. The saved
@@ -1655,7 +1687,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       unavailableTranslation = true;
     }
     return (
-      reading: (original: section.original, prepared: section.prepared, images: section.images),
+      reading: (
+        original: section.original,
+        prepared: section.prepared,
+        images: section.images,
+        highlightOffsets: section.highlightOffsets,
+      ),
       position: null,
       translation: saved,
       translationUnavailable: unavailableTranslation,
@@ -1758,6 +1795,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       original = section.original;
       chapter = section.prepared;
       _images = section.images;
+      _highlightOffsets = section.highlightOffsets;
       _translationPreview = null;
       _translationUnavailable = snapshot.translationUnavailable;
       _savedText = _translationUnavailable ? null : snapshot.translation;
@@ -1986,6 +2024,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _timedText = null;
       original = null;
       _images = null;
+      _highlightOffsets = null;
       _setTranslation(null);
       _focus = focus;
       showOriginal = focus != null;
@@ -2073,6 +2112,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           original: part.original,
           prepared: part.prepared,
           images: part.images,
+          highlightOffsets: part.highlightOffsets,
         );
         try {
           final saved = await savedTranslations.load(
@@ -2140,6 +2180,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         _position.value = fraction;
         original = section.original;
         _images = section.images;
+        _highlightOffsets = section.highlightOffsets;
         chapter = section.prepared;
         _setTranslation(
           cached,
@@ -2187,6 +2228,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         original: part.original,
         prepared: part.prepared,
         images: part.images,
+        highlightOffsets: part.highlightOffsets,
       );
     }
     final raw = await widget.library.read(book, target);
@@ -2198,13 +2240,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       index: target,
       original: raw,
       images: null,
+      highlightOffsets: null,
       prepared: (title: raw.title, text: text),
     );
   }
 
   void _visibleSection(ReaderSection section, double next) {
     if (!_displayActive || !_infinite) return;
-    if (_find?.previewingSelection == true) return;
+    if (_find?.temporary == true || _find?.previewingSelection == true) return;
     if (section.index != index) {
       _auto.stop();
       _debounce?.cancel();
@@ -2218,6 +2261,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         _setTranslation(null);
         original = section.original;
         _images = section.images;
+        _highlightOffsets = section.highlightOffsets;
         chapter = section.prepared;
         _focus = null;
         _spoken = null;
@@ -2310,16 +2354,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   void _record(double next) {
     if (chapter == null || closing || _imagePreview) return;
-    // A translated hit is a transient display location. Its reveal can
+    // A cleaned or translated hit is a transient location. Its reveal can
     // generate scroll and page callbacks, including during IME reflow.
-    if (_findingSaved) {
-      if (_paged) _savedFindPage = next;
+    if (_find?.temporary == true) {
+      if (_paged) _temporaryFindPage = next;
       return;
     }
     // Paged layout republishes its exact anchor when the field and keyboard
     // close. Wait for a different position before resuming progress writes.
-    if (_paged && _savedFindPage == next && !_awaitingReveal) return;
-    _savedFindPage = null;
+    if (_paged && _temporaryFindPage == next && !_awaitingReveal) return;
+    _temporaryFindPage = null;
     // A selected passage may reveal a different occurrence while the IME is
     // open. Only an intentional scroll or match navigation commits that move.
     if (_find?.previewingSelection == true) return;
@@ -2973,7 +3017,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             child: ChapterFindBar(
               search: search,
               field: _findField,
-              hint: _findingSaved ? context.l10n.readingFlowFindSaved : null,
+              hint: search.prepared
+                  ? context.l10n.readerFindCleaned
+                  : search.temporary ? context.l10n.readingFlowFindSaved : null,
               onClose: _closeFind,
             ),
           ),
@@ -3524,6 +3570,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       original: original!,
       prepared: chapter!,
       images: _images,
+      highlightOffsets: _highlightOffsets,
     );
     final columns =
         _bilingualMode &&
@@ -3594,6 +3641,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               text: shown.text,
               original: data.original.text,
               mixedEdition: mixed,
+              highlightOffsets: data.highlightOffsets,
+              allowPreparedHighlights: _showingPrepared && prepared &&
+                  shown == data.prepared && shown.text.isNotEmpty,
               target: active && _visibleEdition == ReaderEdition.original &&
                   shown == data.original ? _focus : null,
               findMatch: active && _find?.current() == true ? _match : null,

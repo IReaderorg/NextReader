@@ -1,4 +1,16 @@
 {
+  "readerExtra.findCleaned": {
+    "en": "Find in cleaned text",
+    "es": "Buscar en el texto depurado",
+    "fa": "جستجو در متن پاک‌سازی‌شده",
+    "ar": "البحث في النص المنقّح"
+  },
+  "readerExtra.findCleanedUnavailable": {
+    "en": "Can’t search this cleaned chapter. Choose Show original to search the original text.",
+    "es": "No se puede buscar en este capítulo depurado. Elige «Mostrar original» para buscar en el texto original.",
+    "fa": "جستجو در متن پاک‌سازی‌شدهٔ این فصل ممکن نیست. برای جستجو در متن اصلی، «نمایش متن اصلی» را انتخاب کنید.",
+    "ar": "يتعذّر البحث في النص المنقّح لهذا الفصل. اختر «عرض الأصل» للبحث في النص الأصلي."
+  },
   "readerExtra.decreaseSize": {
     "en": "Decrease font size",
     "es": "Reducir el tamaño de letra",

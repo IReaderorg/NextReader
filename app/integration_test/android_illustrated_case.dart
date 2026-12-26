@@ -36,6 +36,7 @@ class _IllustratedBook extends PreviewLibrary
     return (
       original: chapter,
       prepared: chapter,
+      highlightOffsets: null,
       images: (
         revision: 'revision-$index',
         items: [

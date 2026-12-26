@@ -11,6 +11,7 @@ class ChapterFind extends ChangeNotifier {
     required this.title,
     required this.current,
   }) : notebook = notebook,
+       prepared = false,
        _lookup = (query, from, limit) => notebook.searchText(
          bookId,
          query,
@@ -33,9 +34,33 @@ class ChapterFind extends ChangeNotifier {
       int limit,
     ) lookup,
   }) : notebook = null,
+       prepared = false,
        _lookup = lookup;
 
+  /// This lookup scans just the displayed string. Its sole chapter is zero
+  /// with an empty title, while the reader still owns the actual chapter.
+  ChapterFind.prepared({
+    required this.bookId,
+    required this.index,
+    required this.original,
+    required this.title,
+    required this.current,
+    required Future<TextResults> Function(String query, int from, int limit) lookup,
+  }) : notebook = null,
+       prepared = true,
+       _lookup = (query, from, limit) => lookup(query, from?.offset ?? 0, limit);
+
+  static bool canSearchPrepared(String text) {
+    const bytes = 2 * 1024 * 1024;
+    if (text.isEmpty || text.length > bytes) return false;
+    // At most three UTF-8 bytes per UTF-16 unit. Most chapters therefore
+    // need no encoded copy just to open the field.
+    return text.length <= bytes ~/ 3 ? !text.contains('\u0000') : _within(text, bytes);
+  }
+
   final Notebook? notebook;
+  final bool prepared;
+  bool get temporary => notebook == null;
   final Future<TextResults> Function(String, SearchCursor?, int) _lookup;
   final int bookId, index;
   final String original, title;
@@ -66,7 +91,10 @@ class ChapterFind extends ChangeNotifier {
   bool get canJump => !loading && !more && _issue == null &&
       _total > 1 && match != null && _active;
   String? error(AppStrings s) {
-    if (notebook == null) {
+    if (prepared && _issue == _NoteIssue.search) {
+      return s.readerFindCleanedUnavailable;
+    }
+    if (temporary && !prepared) {
       if (_issue == _NoteIssue.upgrade) return s.savedTranslationUpgrade;
       if (_changed) return s.sharingChanged;
     }
@@ -231,10 +259,13 @@ class ChapterFind extends ChangeNotifier {
         final result = await _lookup(_query, from, _limit);
         if (!live()) return;
         final next = result.next;
+        final chapter = prepared ? 0 : index;
         if (next != null &&
-            (next.chapter != index || next.offset <= (from?.offset ?? 0))) {
+            (next.chapter != chapter || next.offset <= (from?.offset ?? 0) ||
+                prepared && next.offset > original.length)) {
           throw const FormatException();
         }
+        if (prepared && result.hits.length > _limit) throw const FormatException();
         if (result.hits.isEmpty) {
           if (!append) {
             _changed = true;
@@ -256,7 +287,8 @@ class ChapterFind extends ChangeNotifier {
         }
         final hits = <TextRange>[];
         for (final hit in result.hits.take(_limit)) {
-          if (hit.index != index || hit.title != title ||
+          if (hit.index != chapter || hit.title != (prepared ? '' : title) ||
+              prepared && hit.start < (from?.offset ?? 0) ||
               hit.start < 0 || hit.end <= hit.start || hit.end > original.length ||
               hits.isNotEmpty && hit.start <= hits.last.start) {
             _changed = true;
@@ -291,8 +323,8 @@ class ChapterFind extends ChangeNotifier {
         } else if (!counting) {
           _select(page, hits, position ?? (last ? hits.length - 1 : 0));
         }
-        // Only ordinary chapters count ahead. Each saved-translation request
-        // rechecks the full displayed revision, so page those on demand.
+        // Counting ahead would repeatedly transfer or validate a whole
+        // displayed edition. Page those searches only on demand.
         if (notebook != null && append && !_changed &&
             next != null && _pages.length < 8) {
           _countDelay = Timer(const Duration(milliseconds: 350), () {
