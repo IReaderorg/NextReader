@@ -135,6 +135,8 @@ class PlayerEditionPicker extends StatefulWidget {
     required this.backup,
     required this.selectedId,
     required this.backupId,
+    this.playing,
+    this.fallback,
     this.onPicked,
   });
 
@@ -142,6 +144,7 @@ class PlayerEditionPicker extends StatefulWidget {
   final bool backup;
   final String? selectedId;
   final String? backupId;
+  final PlaybackEdition? playing, fallback;
   final ValueChanged<PlaybackEdition>? onPicked;
 
   @override
@@ -213,13 +216,22 @@ class _PlayerEditionPickerState extends State<PlayerEditionPicker> {
     final languages = <String>{};
     final qualities = <int>{};
     final slots = <int>[];
-    PlaybackEdition? playing, fallback;
+    // A refreshed list can omit the active stream or reuse its ID with
+    // different metadata. Only the player knows which rendition committed.
+    PlaybackEdition? playing = widget.playing, fallback = backup ? widget.fallback : null;
+    PlaybackEdition displayed(PlaybackEdition item) {
+      if (item.deferred) return item;
+      if (item.id == selectedId) return widget.playing ?? item;
+      if (backup && item.id == backupId) return widget.fallback ?? item;
+      return item;
+    }
     if (crowded) {
       final query = _search.text.trim().toLowerCase();
       final terms = query.isEmpty ? const <String>[] : query.split(RegExp(r'\s+'));
-      for (final (slot, item) in candidates.indexed) {
-        if (!item.deferred && item.id == selectedId) playing = item;
-        if (backup && !item.deferred && item.id == backupId) fallback = item;
+      for (final (slot, candidate) in candidates.indexed) {
+        final item = displayed(candidate);
+        if (!item.deferred && item.id == selectedId) playing ??= item;
+        if (backup && !item.deferred && item.id == backupId) fallback ??= item;
         final language = item.language?.trim();
         if (language != null && language.isNotEmpty) languages.add(language);
         if (item.resolution case final pixels? when pixels > 0) qualities.add(pixels);
@@ -237,6 +249,7 @@ class _PlayerEditionPickerState extends State<PlayerEditionPicker> {
       }
     }
     final first = remove ? 2 : 1;
+    final activeEdition = playing;
     return ListView.builder(
       padding: Space.sheet,
       shrinkWrap: true,
@@ -314,12 +327,15 @@ class _PlayerEditionPickerState extends State<PlayerEditionPicker> {
           );
         }
         final slot = crowded ? slots[index - first] : index - first;
-        final item = candidates[slot];
+        final item = displayed(candidates[slot]);
         // A server is a group of choices. It may have the active stream's
         // ID and still contain other qualities and languages.
         final current = !item.deferred && item.id == selectedId;
         final active = backup ? !item.deferred && item.id == backupId : current;
-        final enabled = !current && (!backup || (!item.live && !active));
+        final allowedBackup = item.deferred || (!item.live && !active &&
+            (activeEdition == null || item.replay == activeEdition.replay &&
+                (!activeEdition.seekable || item.seekable)));
+        final enabled = !current && (!backup || allowedBackup);
         return ListTile(
           key: ValueKey((slot, item)),
           selected: active,
@@ -402,12 +418,15 @@ class PlayerServerPicker extends StatefulWidget {
     required this.selectedId,
     required this.backup,
     this.backupId,
+    this.playing,
+    this.fallback,
   });
 
   final Stream<List<PlaybackEdition>> Function(BuildContext) load;
   final String? selectedId;
   final bool backup;
   final String? backupId;
+  final PlaybackEdition? playing, fallback;
 
   @override
   State<PlayerServerPicker> createState() => _PlayerServerPickerState();
@@ -535,6 +554,8 @@ class _PlayerServerPickerState extends State<PlayerServerPicker> {
             backup: widget.backup,
             selectedId: widget.selectedId,
             backupId: widget.backupId,
+            playing: widget.playing,
+            fallback: widget.fallback,
             onPicked: (item) {
               // A newer batch may have replaced this row before the next
               // frame. Never silently accept a changed host or restriction.

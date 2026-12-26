@@ -734,6 +734,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
   Future<void> _actions() async {
     if (!_foreground) return;
     final edition = _edition;
+    final currentEdition = _editionSession();
     final timeSession = _timeSession;
     final track = _captions.timingTrack;
     final security = SecurityScope.maybeOf(context);
@@ -801,7 +802,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
         hasTranscript: _timeline.transcript.isNotEmpty || _captions.cues.isNotEmpty,
       ),
     );
-    if (!_foreground || option == null) {
+    if (!_foreground || option == null || edition != null && !currentEdition()) {
       if (mounted && _renewPending) _resumeRenewal();
       return;
     }
@@ -891,8 +892,36 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
     }
   }
 
+  // The chooser covers the player, so check the owning lease and session
+  // independently of route visibility. An interruption invalidates the
+  // choice even if the same player is back in front when a dialog closes.
+  bool Function() _editionSession() {
+    final lease = _lease;
+    final edition = _edition;
+    final generation = _timeSession;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    return () => _active && generation == _timeSession &&
+        lease?.closing == false && identical(lease, _lease) && edition == _edition &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+        identical(security, SecurityScope.maybeOf(context)) &&
+        security?.coverSession == session && security?.sealed != true;
+  }
+
+  // An expiring lookup can issue a new ticket, but it must still describe
+  // the rendition the user selected. Never substitute a different dub.
+  bool _matchesChoice(PlaybackEdition choice, PlaybackEdition resolved) =>
+      !resolved.deferred && resolved.host.isNotEmpty && resolved.id == choice.id &&
+      resolved.live == choice.live && resolved.replay == choice.replay &&
+      resolved.audioOnly == choice.audioOnly &&
+      (choice.language == null || choice.language == resolved.language) &&
+      (choice.resolution == null || choice.resolution == resolved.resolution) &&
+      (choice.edition == null || choice.edition == resolved.edition);
+
   Future<void> _quality({bool backup = false}) async {
-    if (!_foreground || widget.switchEdition == null) return;
+    if (!_foreground || widget.switchEdition == null || widget.previewEdition == null) return;
+    final current = _editionSession();
+    if (!current()) return;
     final s = context.l10n;
     final candidates = widget.editions
         .where((item) => !item.deferred || widget.expandServer != null)
@@ -906,9 +935,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
             PlayerEditionPicker(
               candidates: candidates, backup: backup,
               selectedId: _edition?.id, backupId: _backup?.id,
+              playing: _edition, fallback: _backup,
             ),
           );
-    if (!_foreground || selected == null) return;
+    if (!_foreground || !current() || selected == null) return;
     if (selected < 0) {
       setState(() => _backup = null);
       return;
@@ -920,37 +950,62 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
       final resolved = await sheet<PlaybackEdition>(
         context,
         PlayerServerPicker(
-          load: (owner) => expand(owner, server),
+          load: (owner) => current() ? expand(owner, server)
+              : Stream.error(const PlaybackFailure(PlaybackIssue.permission, null)),
           selectedId: _edition?.id,
           backupId: _backup?.id,
+          playing: _edition,
+          fallback: _backup,
           backup: backup,
         ),
       );
-      if (!_foreground || resolved == null) return;
+      if (!_foreground || !current() || resolved == null) return;
       choice = resolved;
     }
     if (!backup) {
       await _switch(choice);
       return;
     }
-    setState(() => _switching = true);
+    final request = Object();
+    bool reviewing() => identical(_changingEdition, request) && current() && _onScreen;
+    setState(() {
+      _changingEdition = request;
+      _switching = true;
+    });
     try {
       final resolved = await widget.previewEdition!(choice);
-      if (!_onScreen || resolved.live || resolved.host.isEmpty ||
+      if (!reviewing()) return;
+      if (!_matchesChoice(choice, resolved) || resolved.live ||
+          resolved.replay != _edition?.replay ||
           resolved.id == _edition?.id ||
           (_edition?.seekable == true && !resolved.seekable)) {
-        if (_onScreen) notify(context, s.videoUnavailable);
+        notify(context, s.videoUnavailable);
+        return;
+      }
+      bool expired() => resolved.expiresAt?.isAfter(DateTime.now()) == false;
+      if (expired()) {
+        notify(context, s.videoExpired);
         return;
       }
       final allowed = await confirmReaderAction(
         context, s.videoFallback, s.videoFallbackConsent(resolved.host),
         action: s.videoFallback,
       );
-      if (_onScreen && allowed) setState(() => _backup = resolved);
+      if (!reviewing() || !allowed) return;
+      if (expired()) {
+        notify(context, s.videoExpired);
+        return;
+      }
+      setState(() => _backup = resolved);
     } catch (_) {
-      if (_active) notify(context, s.videoUnavailable);
+      if (reviewing()) notify(context, s.videoUnavailable);
     } finally {
-      if (mounted) setState(() => _switching = false);
+      if (mounted && identical(_changingEdition, request)) {
+        setState(() {
+          _changingEdition = null;
+          _switching = false;
+        });
+      }
     }
   }
 
@@ -1014,7 +1069,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
   }
 
   void _recovery(PlaybackEdition choice, String message) {
-    final lease = _lease;
+    final current = _editionSession();
     final refresh = choice.lookup != null;
     if (widget.switchEdition == null || widget.previewEdition == null ||
         (!refresh && !_hasAlternatives)) {
@@ -1029,7 +1084,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
         action: SnackBarAction(
           label: refresh ? labels.videoReload : labels.playerSwitch,
           onPressed: () {
-            if (!_foreground || !identical(lease, _lease)) return;
+            if (!_foreground || !current()) return;
             if (refresh) {
               unawaited(_switch(choice, reload: true));
             } else {
@@ -1048,15 +1103,13 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
     bool renewal = false,
     bool fallback = false,
   }) async {
-    if (!_foreground || widget.switchEdition == null) return;
+    if (!_foreground || widget.switchEdition == null || widget.previewEdition == null) return;
     final s = context.l10n;
     final request = Object();
     final previous = _lease;
-    final security = SecurityScope.maybeOf(context);
-    final session = security?.coverSession;
-    bool current() => identical(_changingEdition, request) && _onScreen &&
-        identical(previous, _lease) && identical(security, SecurityScope.maybeOf(context)) &&
-        session == security?.coverSession && security?.sealed != true;
+    final valid = _editionSession();
+    bool current() => identical(_changingEdition, request) && _onScreen && valid();
+    if (!valid()) return;
     setState(() {
       _changingEdition = request;
       _switching = true;
@@ -1068,12 +1121,15 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
         choice, refresh: reload || renewal || (fallback && choice.lookup != null),
       );
       if (!current()) return;
+      if (!_matchesChoice(choice, selected)) {
+        throw const PlaybackFailure(PlaybackIssue.permission, null);
+      }
       bool expired() => selected.expiresAt?.isAfter(DateTime.now()) == false;
       if (renewal || fallback) {
         if (ModalRoute.of(context)?.isCurrent != true ||
             WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
-        if (selected.host != choice.host || selected.id != choice.id ||
-            selected.live || selected.replay != choice.replay ||
+        if (selected.host != choice.host || selected.live ||
+            selected.replay != old?.replay ||
             (old?.seekable == true && !selected.seekable)) {
           throw const PlaybackFailure(PlaybackIssue.permission, null);
         }
@@ -1130,9 +1186,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
         _switching = false;
       });
       if (_canRemember) unawaited(_openProgress(next));
-      if (selected.id != old?.id) {
+      if (selected.id != old?.id || selected.host != old?.host) {
         _renew = false;
-        if (selected.id == _backup?.id) _backup = null;
+        if (selected.id == _backup?.id || selected.live ||
+            selected.replay != _backup?.replay ||
+            selected.seekable && _backup?.seekable == false) _backup = null;
       }
       _scheduleRenewal();
       _captions.qualityChanged();
@@ -1147,7 +1205,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
         if (_onScreen && identical(next, _lease)) notify(context, s.videoPartial);
       }
     } catch (error) {
-      if (!identical(_changingEdition, request)) return;
+      if (!identical(_changingEdition, request) || !valid()) return;
       if (renewal) _renew = false;
       if (mounted && !_sealed && !_leaving && !_retired) {
         final message = switch (error) {
