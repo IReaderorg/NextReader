@@ -25,7 +25,7 @@ class AboutPage extends StatelessWidget {
 
   static const appVersion = String.fromEnvironment(
     'APP_VERSION',
-    defaultValue: '0.1.0',
+    defaultValue: '1.0.0',
   );
   static const _buildTime = String.fromEnvironment('BUILD_TIME');
 
@@ -211,7 +211,7 @@ class ChangelogPage extends StatelessWidget {
     final s = context.l10n;
     final entries = <({String version, String title, List<String> items})>[
       (
-        version: '0.1.0',
+        version: AboutPage.appVersion,
         title: s.optionsMigration,
         items: [
           s.optionsLibraryChange,

@@ -61,6 +61,9 @@ if (($instrumentation -or $DownloadProbe) -and ($Task -ne 'native' -or !$Device 
 }
 if ($ShowProgress -and $Task -notin @('test','verify')) { throw '-ShowProgress requires test or verify.' }
 if ($Lan -and $Task -ne 'serve') { throw '-Lan requires the serve task.' }
+if ($Release -and $Task -notin @('app','serve','apk','windows')) {
+    throw '-Release requires app, serve, apk or windows.'
+}
 $previousRegistry = $env:PUB_HOSTED_URL
 $previousPath = $env:PATH
 $previousClang = $env:LIBCLANG_PATH
@@ -227,7 +230,9 @@ try {
                 $Bind = "127.0.0.1:$($served.port)"
                 $DataDir = Join-Path $root ".local/workspaces/$($Name.ToLowerInvariant())/server"
             }
-            $serverArgs = @('run','--locked','--manifest-path',(Join-Path $root 'engine/Cargo.toml'),'-p','nextreader_server','--','--headless','--bind',$Bind)
+            $serverArgs = @('run','--locked','--manifest-path',(Join-Path $root 'engine/Cargo.toml'),'-p','nextreader_server')
+            if ($Release) { $serverArgs += @('--release') }
+            $serverArgs += @('--','--headless','--bind',$Bind)
             if ($Lan) { $serverArgs += '--lan' }
             if ($DataDir) { $serverArgs += @('--data-dir',$DataDir) }
             $webRoot = Join-Path $root 'app/build/web'
@@ -269,7 +274,10 @@ try {
         web {
             Invoke-ReaderTool flutter @('run','--no-pub','-d','web-server','--web-port=8080',"--dart-define=NEXTREADER_SERVER=http://$Bind")
         }
-        windows { Invoke-ReaderTool flutter @('run','--no-pub','-d','windows') }
+        windows {
+            $mode = if ($Release) { '--release' } else { '--debug' }
+            Invoke-ReaderTool flutter @('run','--no-pub','-d','windows',$mode)
+        }
         android {
             if (!$Device) { throw 'Choose a device with flutter devices, then pass -Device <id>.' }
             & "$PSScriptRoot/install-android.ps1" -Device $Device
@@ -313,7 +321,10 @@ try {
             }
             Invoke-ReaderTool flutter @('test','--no-pub','integration_test/library_test.dart','--reporter','expanded','-d',$Device)
         }
-        apk { Invoke-ReaderTool flutter @('build','apk','--no-pub','--debug','--target-platform','android-arm64') }
+        apk {
+            $mode = if ($Release) { '--release' } else { '--debug' }
+            Invoke-ReaderTool flutter @('build','apk','--no-pub',$mode,'--target-platform','android-arm64')
+        }
         doctor { Invoke-ReaderTool flutter @('doctor','-v') }
         generate {
             if (!$env:LIBCLANG_PATH -and $env:ANDROID_HOME) {
