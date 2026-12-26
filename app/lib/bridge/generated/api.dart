@@ -744,6 +744,25 @@ Future<ChapterCatalog> chapterCatalog({
   required int bookId,
 }) => RustLib.instance.api.crateApiChapterCatalog(db: db, bookId: bookId);
 
+/// Fetch the first page of headings and bind later pages to this read.
+Future<ChapterCatalogWindow> openChapterCatalog({
+  required String db,
+  required int bookId,
+}) => RustLib.instance.api.crateApiOpenChapterCatalog(db: db, bookId: bookId);
+
+/// The stamp identifies one range in an edition, never an authorization.
+Future<List<ChapterInfo>> chapterCatalogPage({
+  required String db,
+  required int bookId,
+  required int start,
+  required String stamp,
+}) => RustLib.instance.api.crateApiChapterCatalogPage(
+  db: db,
+  bookId: bookId,
+  start: start,
+  stamp: stamp,
+);
+
 /// The returned changed ordinals plus the new revision support one-shot undo.
 Future<ChapterFlagChange> changeChapterFlags({
   required String db,

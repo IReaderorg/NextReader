@@ -937,19 +937,54 @@ impl SqliteLibrary {
     }
 }
 
-/// Book Details consumes the same rows as the legacy contents call, including
-/// the actual ordinal so reviewed changes can reject gaps or reordered rows.
-pub(super) fn contents_query(conn: &Connection) -> rusqlite::Result<rusqlite::CachedStatement<'_>> {
-    conn.prepare_cached(
-        "SELECT ordinal,title,bookmarked,was_read,available,NULLIF(added_at,0.0),uploaded_at_ms
-         FROM chapters LEFT JOIN linked_chapters USING(book_id,ordinal)
-         WHERE book_id=? ORDER BY ordinal",
-    )
+// Keep the legacy projection separate from the bounded range's WHERE clause.
+const CONTENT_FIELDS: &str =
+    "bookmarked,was_read,available,NULLIF(added_at,0.0),uploaded_at_ms
+     FROM chapters LEFT JOIN linked_chapters USING(book_id,ordinal)";
+
+pub(super) fn contents_query(
+    conn: &Connection,
+    flags_only: bool,
+) -> rusqlite::Result<rusqlite::CachedStatement<'_>> {
+    let fields = if flags_only {
+        "bookmarked,was_read,available,NULL,NULL FROM chapters"
+    } else {
+        CONTENT_FIELDS
+    };
+    // Guard the heading in SQLite, before copying any untrusted string.
+    // The (book_id, ordinal) primary key permits an exact seek on continuation.
+    conn.prepare_cached(&format!(
+        "SELECT ordinal,CASE WHEN octet_length(title)<=?4 THEN title END,{fields}
+         WHERE book_id=?1 AND ordinal>=?2 ORDER BY ordinal LIMIT ?3"
+    ))
 }
 
-pub(super) fn chapter_info(row: &Row<'_>) -> rusqlite::Result<ChapterInfo> {
-    Ok(ChapterInfo {
-        title: row.get(1)?,
+/// Keep headings borrowed until the caller decides to return this row.
+pub(super) struct ChapterHeading<'a> {
+    pub title: &'a str,
+    pub bookmarked: bool,
+    pub was_read: bool,
+    pub available: bool,
+    pub added_at: Option<f64>,
+    pub uploaded_at_ms: Option<i64>,
+}
+
+impl ChapterHeading<'_> {
+    pub(super) fn into_info(self) -> ChapterInfo {
+        ChapterInfo {
+            title: self.title.to_owned(),
+            bookmarked: self.bookmarked,
+            was_read: self.was_read,
+            available: self.available,
+            added_at: self.added_at,
+            uploaded_at_ms: self.uploaded_at_ms,
+        }
+    }
+}
+
+pub(super) fn chapter_heading<'a>(row: &'a Row<'_>) -> rusqlite::Result<ChapterHeading<'a>> {
+    Ok(ChapterHeading {
+        title: row.get_ref(1)?.as_str()?,
         bookmarked: row.get(2)?,
         was_read: row.get(3)?,
         available: row.get(4)?,
@@ -988,8 +1023,10 @@ impl LibraryRepository for SqliteLibrary {
         Ok(())
     }
     fn contents(&self, id: u32) -> Result<Vec<ChapterInfo>, String> {
-        let mut stmt = contents_query(self.conn()).map_err(db_error)?;
-        stmt.query_map([id], chapter_info)
+        let mut stmt = self.conn().prepare_cached(&format!(
+            "SELECT ordinal,title,{CONTENT_FIELDS} WHERE book_id=? ORDER BY ordinal"
+        )).map_err(db_error)?;
+        stmt.query_map([id], |row| Ok(chapter_heading(row)?.into_info()))
             .map_err(db_error)?
             .collect::<Result<_, _>>()
             .map_err(db_error)

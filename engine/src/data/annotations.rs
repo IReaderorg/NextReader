@@ -13,7 +13,10 @@ use sha2::{Digest, Sha256};
 
 mod flags;
 mod notebook;
-pub use flags::{change_chapter_flags, chapter_catalog};
+pub use flags::{
+    change_chapter_flags, chapter_catalog, chapter_catalog_page, open_chapter_catalog,
+    review_chapter_flags,
+};
 pub use notebook::export_notebook;
 
 pub fn open(db: &str) -> Result<impl AnnotationRepository + use<>, String> {

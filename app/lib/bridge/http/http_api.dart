@@ -1881,6 +1881,35 @@ Future<SearchPage> searchBook({
   SearchPage.fromJson,
 );
 
+Future<ChapterCatalogWindow?> openChapterCatalog({
+  required String db,
+  required int bookId,
+}) async {
+  try {
+    return _one(
+      await httpApiClient.call('open_chapter_catalog', {'bookId': bookId}),
+      ChapterCatalogWindow.fromJson,
+    );
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'open_chapter_catalog'") rethrow;
+    return null;
+  }
+}
+
+Future<List<ChapterInfo>> chapterCatalogPage({
+  required String db,
+  required int bookId,
+  required int start,
+  required String stamp,
+}) async => _many(
+  await httpApiClient.call('chapter_catalog_page', {
+    'bookId': bookId,
+    'start': start,
+    'stamp': stamp,
+  }),
+  ChapterInfo.fromJson,
+);
+
 Future<ChapterCatalog?> chapterCatalog({
   required String db,
   required int bookId,

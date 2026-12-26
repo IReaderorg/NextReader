@@ -764,6 +764,33 @@ class ChapterCatalog {
   };
 }
 
+class ChapterCatalogWindow {
+  final ChapterCatalog catalog;
+  final int total;
+  final List<String> rest;
+
+  const ChapterCatalogWindow({
+    required this.catalog,
+    required this.total,
+    required this.rest,
+  });
+
+  factory ChapterCatalogWindow.fromJson(Map<String, dynamic> json) =>
+      ChapterCatalogWindow(
+        catalog: ChapterCatalog.fromJson(
+          json['catalog'] as Map<String, dynamic>,
+        ),
+        total: (json['total'] as num).toInt(),
+        rest: List<String>.from(json['rest'] as List),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'catalog': catalog.toJson(),
+    'total': total,
+    'rest': List<String>.from(rest),
+  };
+}
+
 class ChapterFlagChange {
   final Uint32List changed;
   final String revision;

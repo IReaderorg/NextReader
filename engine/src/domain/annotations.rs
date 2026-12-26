@@ -17,6 +17,16 @@ pub struct ChapterCatalog {
     pub bookmark_revision: String,
 }
 
+/// The first 512 rows and both whole-book flag revisions. Each subsequent
+/// stamp covers the next page, starting at ordinal 512.
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChapterCatalogWindow {
+    pub catalog: ChapterCatalog,
+    pub total: u32,
+    pub rest: Vec<String>,
+}
+
 /// Only these ordinals may be inverted by the corresponding undo operation.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]

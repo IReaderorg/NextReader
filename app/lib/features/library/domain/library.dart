@@ -141,7 +141,9 @@ typedef ChapterFlagChange = ({List<int> changed, String revision});
 enum ChapterFlagsIssue implements Exception { stale, unavailable }
 
 abstract interface class ReviewedChapters {
-  Future<ChapterCatalog?> chapterCatalog(int bookId);
+  /// Stop fetching further heading pages when the caller has left this
+  /// book or superseded the read. Null is reserved for an older host.
+  Future<ChapterCatalog?> chapterCatalog(int bookId, {bool Function()? current});
   Future<ChapterFlagChange> changeChapterFlags(
     int bookId,
     List<int> indices, {

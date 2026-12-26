@@ -17,7 +17,7 @@ use std::time::Duration;
 
 pub(super) const MISSING: &str = "collection.missing";
 pub(super) const STORAGE: &str = "collection.storage";
-const MAX_HEADING_TOTAL: usize = 16 * 1024 * 1024;
+pub(super) const MAX_HEADING_TOTAL: usize = 16 * 1024 * 1024;
 
 pub(super) fn storage(error: rusqlite::Error) -> String {
     use rusqlite::ErrorCode::{DatabaseBusy, DatabaseLocked};

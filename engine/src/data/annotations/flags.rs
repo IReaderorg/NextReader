@@ -2,44 +2,68 @@
 //! for Undo with the returned ordinals, revision and opposite value.
 use crate::{
     data::{
-        collection_page::{MISSING, STORAGE, check_heading_budget, read, storage},
-        sqlite::{SqliteLibrary, chapter_info, contents_query},
+        collection_page::{MAX_HEADING_TOTAL, MISSING, STORAGE, read, storage},
+        sqlite::{ChapterHeading, SqliteLibrary, chapter_heading, contents_query},
     },
     domain::{
         ChapterInfo,
-        annotations::{ChapterCatalog, ChapterFlagChange, check_batch},
+        annotations::{ChapterCatalog, ChapterCatalogWindow, ChapterFlagChange, check_batch},
+        collection_page::MAX_HEADING_BYTES,
         hex_digest, linked::MAX_CHAPTERS, valid_position_revision,
     },
 };
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params_from_iter};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params, params_from_iter};
 use sha2::{Digest, Sha256};
 
 const STALE: &str = "chapterFlags.stale";
 const INVALID: &str = "chapterFlags.invalid";
 const UNAVAILABLE: &str = "chapterFlags.unavailable";
+const PAGE: u32 = 512;
+// Legacy and portable archives can carry more chapters than one linked
+// source. Neither the source limit nor the edit batch size changes.
+const MAX_CATALOG: u32 = 100_000;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Projection {
+    Full,
+    Window,
+    Flags,
+}
 
 struct Snapshot {
     headings: Sha256,
     read: Vec<u8>,
     bookmarks: Vec<u8>,
     rows: Vec<ChapterInfo>,
+    rest: Vec<String>,
 }
 
 impl Snapshot {
+    fn flags(&self, bookmark: bool) -> &[u8] {
+        if bookmark { &self.bookmarks } else { &self.read }
+    }
+
     fn revision(&self, bookmark: bool) -> String {
         // Hash large headings once. Availability, timestamps and the other
         // flag are deliberately independent of the operation being reviewed.
-        let flags = if bookmark { &self.bookmarks } else { &self.read };
         let stamp = self.headings.clone()
             .chain_update([u8::from(bookmark)])
-            .chain_update(flags)
+            .chain_update(self.flags(bookmark))
             .finalize();
         hex_digest(&stamp)
     }
+
+    fn into_catalog(self) -> ChapterCatalog {
+        ChapterCatalog {
+            read_revision: self.revision(false),
+            bookmark_revision: self.revision(true),
+            rows: self.rows,
+        }
+    }
 }
 
-fn snapshot(conn: &Connection, id: u32, include_rows: bool) -> Result<Snapshot, String> {
-    let (mut headings, count) = conn
+fn edition(conn: &Connection, id: u32) -> Result<(Sha256, u32), String> {
+    let (identity, count) = conn
         .query_row(
             "SELECT digest,link_revision,chapter_count FROM books
              WHERE id=? AND octet_length(digest)=32",
@@ -54,66 +78,195 @@ fn snapshot(conn: &Connection, id: u32, include_rows: bool) -> Result<Snapshot, 
                     .chain_update(digest)
                     .chain_update(link.to_be_bytes())
                     .chain_update(count.to_be_bytes());
-                Ok((hash, count as usize))
+                Ok((hash, count))
             },
         )
         .optional()
         .map_err(storage)?
         .ok_or(MISSING)?;
-    if !(1..=MAX_CHAPTERS).contains(&count) {
+    if !(1..=MAX_CATALOG).contains(&count) {
         return Err(STORAGE.into());
     }
-    check_heading_budget(conn, id)?;
-    let mut statement = if include_rows {
-        contents_query(conn)
-    } else {
-        // Same first four fields as contents_query. A write does not need
-        // linked publication dates, downloaded flags or owned heading strings.
-        conn.prepare_cached(
-            "SELECT ordinal,title,bookmarked,was_read FROM chapters
-             WHERE book_id=? ORDER BY ordinal",
-        )
-    }
-    .map_err(storage)?;
-    let mut cursor = statement.query([id]).map_err(storage)?;
-    let mut rows = Vec::with_capacity(if include_rows { count } else { 0 });
-    let mut read = Vec::with_capacity(count);
-    let mut bookmarks = Vec::with_capacity(count);
+    Ok((identity, count))
+}
+
+fn visit(
+    conn: &Connection,
+    id: u32,
+    start: u32,
+    count: u32,
+    flags_only: bool,
+    mut take: impl FnMut(u32, ChapterHeading<'_>),
+) -> Result<(), String> {
+    // At open, include malformed negative ordinals and one extra row in
+    // the scan so a damaged catalog cannot masquerade as a complete one.
+    let lower = if start == 0 { i64::MIN } else { i64::from(start) };
+    let limit = count + u32::from(start == 0);
+    let mut statement = contents_query(conn, flags_only).map_err(storage)?;
+    let mut cursor = statement
+        .query(params![id, lower, limit, MAX_HEADING_BYTES as u32])
+        .map_err(storage)?;
+    let mut remaining = MAX_HEADING_TOTAL;
+    let mut next = start;
+    let end = start + count;
     while let Some(row) = cursor.next().map_err(storage)? {
         let ordinal: u32 = row.get(0).map_err(storage)?;
-        if ordinal as usize != read.len() || read.len() >= count {
+        if ordinal != next || next >= end {
             return Err(MISSING.into());
         }
-        let title = row.get_ref(1).map_err(storage)?.as_str().map_err(|_| STORAGE)?;
-        headings.update(ordinal.to_be_bytes());
-        headings.update((title.len() as u32).to_be_bytes());
-        headings.update(title.as_bytes());
-        if include_rows {
-            let item = chapter_info(row).map_err(storage)?;
-            bookmarks.push(u8::from(item.bookmarked));
-            read.push(u8::from(item.was_read));
-            rows.push(item);
-        } else {
-            bookmarks.push(u8::from(row.get::<_, bool>(2).map_err(storage)?));
-            read.push(u8::from(row.get::<_, bool>(3).map_err(storage)?));
+        let item = chapter_heading(row).map_err(storage)?;
+        if item.added_at.is_some_and(|date| !date.is_finite()) {
+            return Err(STORAGE.into());
         }
+        remaining = remaining.checked_sub(item.title.len()).ok_or(STORAGE)?;
+        take(ordinal, item);
+        next += 1;
     }
-    if read.len() != count {
+    if next != end {
         return Err(MISSING.into());
     }
-    Ok(Snapshot { headings, read, bookmarks, rows })
+    Ok(())
+}
+
+fn heading(hash: &mut Sha256, ordinal: u32, title: &str) {
+    hash.update(ordinal.to_be_bytes());
+    hash.update((title.len() as u32).to_be_bytes());
+    hash.update(title.as_bytes());
+}
+
+fn page_hash(edition: &Sha256, start: u32) -> Sha256 {
+    edition.clone()
+        .chain_update(b"page/v1\0")
+        .chain_update(start.to_be_bytes())
+}
+
+fn stamp_row(hash: &mut Sha256, ordinal: u32, row: &ChapterHeading<'_>) {
+    heading(hash, ordinal, row.title);
+    hash.update([
+        u8::from(row.bookmarked),
+        u8::from(row.was_read),
+        u8::from(row.available),
+        u8::from(row.added_at.is_some()),
+        u8::from(row.uploaded_at_ms.is_some()),
+    ]);
+    if let Some(date) = row.added_at {
+        hash.update(date.to_be_bytes());
+    }
+    if let Some(date) = row.uploaded_at_ms {
+        hash.update(date.to_be_bytes());
+    }
+}
+
+fn snapshot(conn: &Connection, id: u32, projection: Projection) -> Result<Snapshot, String> {
+    let (base, count) = edition(conn, id)?;
+    let keep = match projection {
+        Projection::Full if count as usize > MAX_CHAPTERS => return Err(STORAGE.into()),
+        Projection::Full => count,
+        Projection::Window => count.min(PAGE),
+        Projection::Flags => 0,
+    };
+    let mut result = Snapshot {
+        headings: base.clone(),
+        read: Vec::with_capacity(count as usize),
+        bookmarks: Vec::with_capacity(count as usize),
+        rows: Vec::with_capacity(keep as usize),
+        rest: Vec::new(),
+    };
+    let mut chunk = Sha256::new();
+    visit(conn, id, 0, count, projection == Projection::Flags, |ordinal, row| {
+        heading(&mut result.headings, ordinal, row.title);
+        result.read.push(u8::from(row.was_read));
+        result.bookmarks.push(u8::from(row.bookmarked));
+        if ordinal < keep {
+            result.rows.push(row.into_info());
+        } else if projection == Projection::Window {
+            if ordinal % PAGE == 0 {
+                chunk = page_hash(&base, ordinal);
+            }
+            stamp_row(&mut chunk, ordinal, &row);
+            if ordinal + 1 == count || (ordinal + 1) % PAGE == 0 {
+                result.rest.push(hex_digest(&std::mem::take(&mut chunk).finalize()));
+            }
+        }
+    })?;
+    Ok(result)
+}
+
+fn load(db: &str, id: u32, projection: Projection) -> Result<Snapshot, String> {
+    if id == 0 {
+        return Err(INVALID.into());
+    }
+    read(db, |conn| snapshot(conn, id, projection)).map_err(|_| UNAVAILABLE.into())
 }
 
 pub fn chapter_catalog(db: &str, book_id: u32) -> Result<ChapterCatalog, String> {
-    if book_id == 0 {
+    Ok(load(db, book_id, Projection::Full)?.into_catalog())
+}
+
+pub fn open_chapter_catalog(db: &str, book_id: u32) -> Result<ChapterCatalogWindow, String> {
+    let mut current = load(db, book_id, Projection::Window)?;
+    Ok(ChapterCatalogWindow {
+        total: current.read.len() as u32,
+        rest: std::mem::take(&mut current.rest),
+        catalog: current.into_catalog(),
+    })
+}
+
+fn guarded_error(error: String) -> String {
+    (if error == MISSING { STALE } else { UNAVAILABLE }).into()
+}
+
+pub fn chapter_catalog_page(
+    db: &str,
+    book_id: u32,
+    start: u32,
+    stamp: &str,
+) -> Result<Vec<ChapterInfo>, String> {
+    if book_id == 0 || start == 0 || start >= MAX_CATALOG || start % PAGE != 0
+        || !valid_position_revision(stamp)
+    {
         return Err(INVALID.into());
     }
-    let current = read(db, |conn| snapshot(conn, book_id, true)).map_err(|_| UNAVAILABLE)?;
-    Ok(ChapterCatalog {
-        read_revision: current.revision(false),
-        bookmark_revision: current.revision(true),
-        rows: current.rows,
-    })
+    read(db, |conn| {
+        let (base, total) = edition(conn, book_id)?;
+        if start >= total {
+            return Err(MISSING.into());
+        }
+        let count = PAGE.min(total - start);
+        let mut hash = page_hash(&base, start);
+        let mut rows = Vec::with_capacity(count as usize);
+        visit(conn, book_id, start, count, false, |ordinal, item| {
+            stamp_row(&mut hash, ordinal, &item);
+            rows.push(item.into_info());
+        })?;
+        if hex_digest(&hash.finalize()) != stamp {
+            return Err(MISSING.into());
+        }
+        Ok(rows)
+    }).map_err(guarded_error)
+}
+
+pub fn review_chapter_flags(
+    db: &str,
+    book_id: u32,
+    indices: &[u32],
+    bookmark: bool,
+    value: bool,
+) -> Result<(String, u32), String> {
+    check_batch(indices.len()).map_err(|_| INVALID)?;
+    let mut ordered = indices.to_vec();
+    ordered.sort_unstable();
+    if ordered.windows(2).any(|p| p[0] == p[1]) || ordered.last().is_some_and(|&i| i >= MAX_CATALOG) {
+        return Err(INVALID.into());
+    }
+    let current = load(db, book_id, Projection::Flags)?;
+    let flags = current.flags(bookmark);
+    let mut pending = 0;
+    for index in ordered {
+        let before = flags.get(index as usize).ok_or(INVALID)?;
+        pending += u32::from(*before != u8::from(value));
+    }
+    Ok((current.revision(bookmark), pending))
 }
 
 pub fn change_chapter_flags(
@@ -136,9 +289,7 @@ pub fn change_chapter_flags(
         .connection()
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|_| UNAVAILABLE)?;
-    let mut current = snapshot(&tx, book_id, false).map_err(|error| {
-        if error == MISSING { STALE } else { UNAVAILABLE }
-    })?;
+    let mut current = snapshot(&tx, book_id, Projection::Flags).map_err(guarded_error)?;
     if current.revision(bookmark) != revision {
         return Err(STALE.into());
     }

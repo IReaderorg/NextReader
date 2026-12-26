@@ -206,10 +206,16 @@ class _BookPageState extends State<BookPage> {
   Future<_BookData> _readChapters() async {
     final library = widget.library;
     final id = book.id;
+    final request = _refreshRequest;
+    bool current() => mounted && request == _refreshRequest &&
+        id == book.id && identical(library, widget.library);
     ChapterCatalog? catalog;
     Future<List<ChapterInfo>> readRows() async {
       if (library is ReviewedChapters) {
-        final snapshot = await (library as ReviewedChapters).chapterCatalog(id);
+        final snapshot = await (library as ReviewedChapters).chapterCatalog(
+          id,
+          current: current,
+        );
         if (snapshot != null) {
           catalog = snapshot;
           return snapshot.rows;
@@ -228,6 +234,7 @@ class _BookPageState extends State<BookPage> {
       widget.library.collections(),
       widget.library.bookCollections(book.id),
     ).wait;
+    if (!current()) throw ChapterFlagsIssue.stale;
     final prepared = await _prepare(_view, rows);
     final categories = [
       for (final collection in allCollections)

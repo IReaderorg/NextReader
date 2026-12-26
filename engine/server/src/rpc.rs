@@ -928,6 +928,19 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 u32_of(params, "limit")?,
             )?)
         }
+        "open_chapter_catalog" => {
+            drop(collection_lock(state)?);
+            encode(api::open_chapter_catalog(db(), u32_of(params, "bookId")?)?)
+        }
+        "chapter_catalog_page" => {
+            drop(collection_lock(state)?);
+            encode(api::chapter_catalog_page(
+                db(),
+                u32_of(params, "bookId")?,
+                u32_of(params, "start")?,
+                string(params, "stamp")?,
+            )?)
+        }
         "chapter_catalog" => {
             drop(collection_lock(state)?);
             encode(api::chapter_catalog(db(), u32_of(params, "bookId")?)?)

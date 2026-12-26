@@ -93,20 +93,11 @@ fn dispatch_checked(
                 return Err("collection.invalid".into());
             }
             drop(super::collection_lock(state)?);
-            // Keep the full snapshot inside the engine process. Never send
-            // titles, unselected statuses or the other flag's revision.
-            let catalog = super::api::chapter_catalog(state.db_path(), id)?;
-            let mut pending = 0u32;
-            for index in indices {
-                let row = catalog.rows.get(index as usize).ok_or("collection.invalid")?;
-                let before = if bookmark { row.bookmarked } else { row.was_read };
-                pending += u32::from(before != value);
-            }
-            let revision = if bookmark {
-                catalog.bookmark_revision
-            } else {
-                catalog.read_revision
-            };
+            // The terminal can inspect counts without materializing chapter
+            // titles or exposing flags for any other chapter.
+            let (revision, pending) = nextreader_engine::data::annotations::review_chapter_flags(
+                &state.db_path(), id, &indices, bookmark, value,
+            )?;
             Ok(serde_json::json!({"revision":revision,"selected":count,"pending":pending}))
         }
         "terminal_chapter_images" => {

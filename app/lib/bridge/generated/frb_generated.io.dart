@@ -531,6 +531,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChapterCatalog dco_decode_chapter_catalog(dynamic raw);
 
   @protected
+  ChapterCatalogWindow dco_decode_chapter_catalog_window(dynamic raw);
+
+  @protected
   ChapterConstraint dco_decode_chapter_constraint(dynamic raw);
 
   @protected
@@ -2799,6 +2802,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ChapterCatalog sse_decode_chapter_catalog(SseDeserializer deserializer);
+
+  @protected
+  ChapterCatalogWindow sse_decode_chapter_catalog_window(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ChapterConstraint sse_decode_chapter_constraint(SseDeserializer deserializer);
@@ -5685,6 +5693,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_chapter_catalog(
     ChapterCatalog self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_chapter_catalog_window(
+    ChapterCatalogWindow self,
     SseSerializer serializer,
   );
 

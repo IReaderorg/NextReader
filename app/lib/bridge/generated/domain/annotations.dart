@@ -77,6 +77,32 @@ class ChapterCatalog {
           bookmarkRevision == other.bookmarkRevision;
 }
 
+/// The first 512 rows and both whole-book flag revisions. Each subsequent
+/// stamp covers the next page, starting at ordinal 512.
+class ChapterCatalogWindow {
+  final ChapterCatalog catalog;
+  final int total;
+  final List<String> rest;
+
+  const ChapterCatalogWindow({
+    required this.catalog,
+    required this.total,
+    required this.rest,
+  });
+
+  @override
+  int get hashCode => catalog.hashCode ^ total.hashCode ^ rest.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ChapterCatalogWindow &&
+          runtimeType == other.runtimeType &&
+          catalog == other.catalog &&
+          total == other.total &&
+          rest == other.rest;
+}
+
 /// Only these ordinals may be inverted by the corresponding undo operation.
 class ChapterFlagChange {
   final Uint32List changed;

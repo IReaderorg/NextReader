@@ -1,5 +1,5 @@
 import 'dart:async' show StreamController;
-import 'dart:math' show Random;
+import 'dart:math' show Random, min;
 import 'dart:typed_data';
 
 import '../features/library/domain/opds.dart';
@@ -624,18 +624,60 @@ class NativeLibrary
       (await api.contents(db: await _db, id: id)).map(_heading).toList();
 
   @override
-  Future<ChapterCatalog?> chapterCatalog(int bookId) async {
+  Future<ChapterCatalog?> chapterCatalog(int bookId, {bool Function()? current}) async {
+    void requireCurrent() {
+      if (current?.call() == false) throw ChapterFlagsIssue.stale;
+    }
+
     try {
-      final wire.ChapterCatalog? plan =
-          await api.chapterCatalog(db: await _db, bookId: bookId);
+      final db = await _db;
+      requireCurrent();
+      final wire.ChapterCatalogWindow? window =
+          await api.openChapterCatalog(db: db, bookId: bookId);
+      requireCurrent();
+      // Only a missing opening operation permits the older single response.
+      // Never combine partial rows from different reads or different hosts.
+      final wire.ChapterCatalog? plan = window == null
+          ? await api.chapterCatalog(db: db, bookId: bookId)
+          : window.catalog;
       if (plan == null) return null;
+      final total = window?.total ?? plan.rows.length;
+      final rest = window?.rest ?? const <String>[];
+      const pageSize = 512;
+      if (total <= 0 || total > 100000 ||
+          (window != null && (plan.rows.length != min(pageSize, total) ||
+              rest.length != (total - 1) ~/ pageSize))) {
+        throw ChapterFlagsIssue.unavailable;
+      }
+      final rows = plan.rows.map(_heading).toList(growable: rest.isNotEmpty);
+      for (final stamp in rest) {
+        requireCurrent();
+        final page = await api.chapterCatalogPage(
+          db: db,
+          bookId: bookId,
+          start: rows.length,
+          stamp: stamp,
+        );
+        requireCurrent();
+        if (page.length != min(pageSize, total - rows.length)) {
+          throw ChapterFlagsIssue.stale;
+        }
+        rows.addAll(page.map(_heading));
+      }
       return (
-        rows: plan.rows.map(_heading).toList(growable: false),
+        rows: rows,
         readRevision: plan.readRevision,
         bookmarkRevision: plan.bookmarkRevision,
       );
+    } on ChapterFlagsIssue {
+      rethrow;
     } catch (error, stack) {
-      Error.throwWithStackTrace(ChapterFlagsIssue.unavailable, stack);
+      Error.throwWithStackTrace(
+        error.toString() == 'chapterFlags.stale'
+            ? ChapterFlagsIssue.stale
+            : ChapterFlagsIssue.unavailable,
+        stack,
+      );
     }
   }
 

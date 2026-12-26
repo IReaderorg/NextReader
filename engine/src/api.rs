@@ -550,7 +550,8 @@ pub fn evict_download(db: String, id: u32, url: String) -> Result<(), String> {
 }
 
 use crate::domain::annotations::{
-    self, AnnotationDraft, ChapterCatalog, ChapterFlagChange, ReaderAnnotation, SearchPage,
+    self, AnnotationDraft, ChapterCatalog, ChapterCatalogWindow, ChapterFlagChange, ReaderAnnotation,
+    SearchPage,
 };
 
 pub fn create_annotation(db: String, draft: AnnotationDraft) -> Result<ReaderAnnotation, String> {
@@ -653,6 +654,25 @@ pub fn search_book(
 pub fn chapter_catalog(db: String, book_id: u32) -> Result<ChapterCatalog, String> {
     measured_query(&db, "contents", || {
         crate::data::annotations::chapter_catalog(&db, book_id)
+    })
+}
+
+/// Fetch the first page of headings and bind later pages to this read.
+pub fn open_chapter_catalog(db: String, book_id: u32) -> Result<ChapterCatalogWindow, String> {
+    measured_query(&db, "contents", || {
+        crate::data::annotations::open_chapter_catalog(&db, book_id)
+    })
+}
+
+/// The stamp identifies one range in an edition, never an authorization.
+pub fn chapter_catalog_page(
+    db: String,
+    book_id: u32,
+    start: u32,
+    stamp: String,
+) -> Result<Vec<ChapterInfo>, String> {
+    measured_query(&db, "contents", || {
+        crate::data::annotations::chapter_catalog_page(&db, book_id, start, &stamp)
     })
 }
 

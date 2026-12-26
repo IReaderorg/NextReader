@@ -67,7 +67,10 @@ Future<void> openChapter(
   try {
     ChapterCatalog? catalog;
     if (chapters == null && library is ReviewedChapters) {
-      catalog = await (library as ReviewedChapters).chapterCatalog(book.id);
+      catalog = await (library as ReviewedChapters).chapterCatalog(
+        book.id,
+        current: () => context.mounted && stillCurrent?.call() != false,
+      );
       if (!context.mounted || stillCurrent?.call() == false) return;
     }
     final rows = chapters ?? catalog?.rows ?? await library.contents(book.id);
@@ -2254,7 +2257,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     bool Function() current,
   ) async {
     final id = widget.book.id;
-    final snapshot = await reviewed.chapterCatalog(id);
+    final snapshot = await reviewed.chapterCatalog(id, current: current);
     // Remember host support even if the user left this chapter mid-read.
     // The returned rows and revision still require the original tap owner.
     if (snapshot != null && mounted && id == widget.book.id &&

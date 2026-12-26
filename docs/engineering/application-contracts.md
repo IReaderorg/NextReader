@@ -90,11 +90,18 @@ chapters have filled the cache. A new miss, changed text or voice needs
 a fresh approval. Older servers support the original unreviewed planning
 operation before approval. Removal always requires an exact revision.
 
-Book Details uses `chapter_catalog` and `change_chapter_flags` for
-read state and bookmarks. Both share catalog identity and have separate
-revisions. Undo applies only to changed rows using the new revision. The
-terminal gets a counts-only review. Older servers retain direct edits
-without guarded undo.
+Book Details and reading start with `open_chapter_catalog`. It includes up
+to 512 headings, read and bookmark revisions, and a stamp for each remaining
+`chapter_catalog_page`. The app assembles the list before exposing any rows.
+A mismatch discards the read. The app can read up to 100,000 imported
+chapters, with 8 KiB per title and a 16 MiB total title budget. Source limits
+remain unchanged. Older hosts use `chapter_catalog` or the original contents
+operation if the newer opening method is missing.
+
+`change_chapter_flags` accepts up to 10,000 selected ordinals. Read and
+bookmark edits share catalog identity and have separate revisions. Undo
+applies to changed rows using the new revision. The terminal gets a
+counts-only review. Hosts without revision support retain direct edits.
 
 `downloads_review_controls` binds selected jobs to the displayed queue.
 A replacement invalidates `downloads_control_reviewed`. Ordinary progress
