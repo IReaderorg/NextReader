@@ -6,8 +6,13 @@ typedef _BookmarkAnswer = ({int offset, List<int> keep, List<int> remove});
 extension _PersonalBookmarks on _PersonalSyncPanelState {
   Future<void> _compareBookmarks(PersonalSyncState state) async {
     final Object? store = _store;
-    if (!_enabled || store is! BookmarkReviewStore || _reviewDialog != null ||
-        !_connected(state) || !state.content.chapters) return;
+    if (!_enabled ||
+        store is! BookmarkReviewStore ||
+        _reviewDialog != null ||
+        !_connected(state) ||
+        !state.content.chapters) {
+      return;
+    }
     if (_setupKey.currentState?._dirty == true) {
       notify(context, context.l10n.libraryCareProjectDraft);
       return;
@@ -18,25 +23,37 @@ extension _PersonalBookmarks on _PersonalSyncPanelState {
     final session = security?.coverSession;
     final settings = ReadingScope.maybeOf(context);
     final page = ModalRoute.of(context);
-    bool valid() => mounted && epoch == _epoch && _foreground && !_hidden &&
-        config == widget.config.revision && identical(store, _store) &&
+    bool valid() =>
+        mounted &&
+        epoch == _epoch &&
+        _foreground &&
+        !_hidden &&
+        config == widget.config.revision &&
+        identical(store, _store) &&
         page?.isActive == true &&
         identical(settings, ReadingScope.maybeOf(context)) &&
         identical(security, SecurityScope.maybeOf(context)) &&
-        security?.coverSession == session && !personalSyncHidden(context) &&
-        _selectionDraft == null && _setupKey.currentState?._dirty != true &&
-        _reviewed(state) && state.pending == _state?.pending &&
+        security?.coverSession == session &&
+        !personalSyncHidden(context) &&
+        _selectionDraft == null &&
+        _setupKey.currentState?._dirty != true &&
+        _reviewed(state) &&
+        state.pending == _state?.pending &&
         state.bookmarkConflicts == _state?.bookmarkConflicts;
     bool current() => valid() && page?.isCurrent == true;
     if (!current()) return;
 
     void watch() {
-      if (mounted && epoch == _epoch &&
-          (security?.coverSession != session || security?.sealed == true ||
-              security?.session.adultLocked == true || settings?.incognito == true)) {
+      if (mounted &&
+          epoch == _epoch &&
+          (security?.coverSession != session ||
+              security?.sealed == true ||
+              security?.session.adultLocked == true ||
+              settings?.incognito == true)) {
         _cancel();
       }
     }
+
     void track(ModalRoute<dynamic> route) {
       // An outgoing page can rebuild during the next page's transition.
       // It must never take ownership of the new review's cancellation.
@@ -82,10 +99,16 @@ extension _PersonalBookmarks on _PersonalSyncPanelState {
           }
           previewId ??= review.previewId;
           total ??= review.total;
-          if (review.previewId != previewId || review.total != total ||
-              offset > total || offset != 0 && offset == total ||
-              review.choices.length != (total - offset).clamp(0, _bookmarkPageSize)) {
-            throw const PersonalFailure(PersonalIssue.changed, 'reviewBookmarks');
+          if (review.previewId != previewId ||
+              review.total != total ||
+              offset > total ||
+              offset != 0 && offset == total ||
+              review.choices.length !=
+                  (total - offset).clamp(0, _bookmarkPageSize)) {
+            throw const PersonalFailure(
+              PersonalIssue.changed,
+              'reviewBookmarks',
+            );
           }
           if (total == 0) {
             notify(context, context.l10n.personalBookmarksMatch);
@@ -96,9 +119,14 @@ extension _PersonalBookmarks on _PersonalSyncPanelState {
           final rows = List<BookmarkDifference>.unmodifiable(review.choices);
           for (var i = 0; i < rows.length; i++) {
             final row = rows[i];
-            if (review.previewId.isEmpty || row.slot != offset + i ||
-                row.number < 1 || row.local == row.remote) {
-              throw const PersonalFailure(PersonalIssue.changed, 'reviewBookmarks');
+            if (review.previewId.isEmpty ||
+                row.slot != offset + i ||
+                row.number < 1 ||
+                row.local == row.remote) {
+              throw const PersonalFailure(
+                PersonalIssue.changed,
+                'reviewBookmarks',
+              );
             }
           }
           final _BookmarkAnswer? answer;
@@ -110,7 +138,8 @@ extension _PersonalBookmarks on _PersonalSyncPanelState {
               barrierDismissible: false,
               builder: (context) {
                 track(ModalRoute.of(context)!);
-                if (!valid() || pageOffset != offset) return const SizedBox.shrink();
+                if (!valid() || pageOffset != offset)
+                  return const SizedBox.shrink();
                 return Dialog.fullscreen(
                   child: _BookmarkChoices(
                     key: ObjectKey(rows),
@@ -128,19 +157,27 @@ extension _PersonalBookmarks on _PersonalSyncPanelState {
           }
           if (!mounted || answer == null || !current()) return null;
           if (answer.offset != offset) {
-            if (answer.keep.isNotEmpty || answer.remove.isNotEmpty ||
+            if (answer.keep.isNotEmpty ||
+                answer.remove.isNotEmpty ||
                 (answer.offset - offset).abs() != _bookmarkPageSize ||
-                answer.offset < 0 || answer.offset >= total) return null;
+                answer.offset < 0 ||
+                answer.offset >= total) {
+              return null;
+            }
             offset = answer.offset;
             continue;
           }
           if (answer.keep.isEmpty && answer.remove.isEmpty) return null;
           final live = await syncStore.load();
           if (!current()) return null;
-          if (!_reviewed(live) || state.pending != live.pending ||
+          if (!_reviewed(live) ||
+              state.pending != live.pending ||
               state.bookmarkConflicts != live.bookmarkConflicts ||
               !listEquals(rows, review.choices)) {
-            throw const PersonalFailure(PersonalIssue.changed, 'resolveBookmarks');
+            throw const PersonalFailure(
+              PersonalIssue.changed,
+              'resolveBookmarks',
+            );
           }
           return store.resolveBookmarks(
             state,
@@ -180,15 +217,26 @@ class _BookmarkChoicesState extends State<_BookmarkChoices> {
   List<BookmarkDifference>? _review;
   bool _finished = false;
   int get _offset => widget.rows.first.slot;
-  bool get _active => mounted && !_finished && widget.valid() &&
-      ModalRoute.isCurrentOf(context) == true && !personalSyncHidden(context);
+  bool get _active =>
+      mounted &&
+      !_finished &&
+      widget.valid() &&
+      ModalRoute.isCurrentOf(context) == true &&
+      !personalSyncHidden(context);
 
   void _page(int offset) {
-    if (!_active || _review != null || _decisions.isNotEmpty ||
-        offset < 0 || offset >= widget.total) return;
+    if (!_active ||
+        _review != null ||
+        _decisions.isNotEmpty ||
+        offset < 0 ||
+        offset >= widget.total) {
+      return;
+    }
     _finished = true;
     Navigator.pop<_BookmarkAnswer>(context, (
-      offset: offset, keep: const <int>[], remove: const <int>[],
+      offset: offset,
+      keep: const <int>[],
+      remove: const <int>[],
     ));
   }
 
@@ -202,8 +250,13 @@ class _BookmarkChoicesState extends State<_BookmarkChoices> {
   }
 
   void _apply(List<BookmarkDifference> reviewed) {
-    if (!_active || !identical(reviewed, _review) || reviewed.isEmpty ||
-        reviewed.length != _decisions.length || reviewed.length > _bookmarkPageSize) return;
+    if (!_active ||
+        !identical(reviewed, _review) ||
+        reviewed.isEmpty ||
+        reviewed.length != _decisions.length ||
+        reviewed.length > _bookmarkPageSize) {
+      return;
+    }
     final keep = <int>[];
     final remove = <int>[];
     for (final row in reviewed) {
@@ -213,7 +266,9 @@ class _BookmarkChoicesState extends State<_BookmarkChoices> {
     }
     _finished = true;
     Navigator.pop<_BookmarkAnswer>(context, (
-      offset: _offset, keep: List.unmodifiable(keep), remove: List.unmodifiable(remove),
+      offset: _offset,
+      keep: List.unmodifiable(keep),
+      remove: List.unmodifiable(remove),
     ));
   }
 
@@ -233,7 +288,8 @@ class _BookmarkChoicesState extends State<_BookmarkChoices> {
       selected: chosen == keep,
       label: Text(label),
       onSelected: (select) {
-        if (!_active || _review != null || chosen != _decisions[item.slot]) return;
+        if (!_active || _review != null || chosen != _decisions[item.slot])
+          return;
         setState(() {
           if (select) {
             _decisions[item.slot] = keep;
@@ -245,7 +301,10 @@ class _BookmarkChoicesState extends State<_BookmarkChoices> {
     );
     return Padding(
       key: ValueKey(item.slot),
-      padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm),
+      padding: const EdgeInsets.symmetric(
+        horizontal: Space.md,
+        vertical: Space.sm,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -255,7 +314,9 @@ class _BookmarkChoicesState extends State<_BookmarkChoices> {
           Text(item.local ? s.personalBookmarkHere : s.personalBookmarkThere),
           if (_review != null)
             Text(
-              chosen == true ? s.personalBookmarkKeep : s.personalBookmarkRemove,
+              chosen == true
+                  ? s.personalBookmarkKeep
+                  : s.personalBookmarkRemove,
               style: Theme.of(context).textTheme.titleSmall,
             )
           else
@@ -276,13 +337,18 @@ class _BookmarkChoicesState extends State<_BookmarkChoices> {
     final keep = _decisions.values.where((value) => value).length;
     final next = _offset + _bookmarkPageSize;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm),
+      padding: const EdgeInsets.symmetric(
+        horizontal: Space.md,
+        vertical: Space.sm,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Semantics(
             liveRegion: true,
-            child: Text(s.personalBookmarksCounts(keep, _decisions.length - keep)),
+            child: Text(
+              s.personalBookmarksCounts(keep, _decisions.length - keep),
+            ),
           ),
           Wrap(
             spacing: Space.sm,
@@ -292,13 +358,15 @@ class _BookmarkChoicesState extends State<_BookmarkChoices> {
                 IconButton(
                   tooltip: s.imageReaderPrevious,
                   onPressed: _decisions.isEmpty && _offset > 0
-                      ? () => _page(_offset - _bookmarkPageSize) : null,
+                      ? () => _page(_offset - _bookmarkPageSize)
+                      : null,
                   icon: const Icon(Icons.chevron_left_rounded),
                 ),
                 IconButton(
                   tooltip: s.nextPage,
                   onPressed: _decisions.isEmpty && next < widget.total
-                      ? () => _page(next) : null,
+                      ? () => _page(next)
+                      : null,
                   icon: const Icon(Icons.chevron_right_rounded),
                 ),
               ],
@@ -307,8 +375,13 @@ class _BookmarkChoicesState extends State<_BookmarkChoices> {
                 TextButton(onPressed: _edit, child: Text(s.edit)),
               FilledButton(
                 onPressed: _decisions.isEmpty
-                    ? null : review == null ? _preview : () => _apply(review),
-                child: Text(review == null ? s.personalBookmarksReview : s.apply),
+                    ? null
+                    : review == null
+                    ? _preview
+                    : () => _apply(review),
+                child: Text(
+                  review == null ? s.personalBookmarksReview : s.apply,
+                ),
               ),
             ],
           ),
@@ -321,7 +394,11 @@ class _BookmarkChoicesState extends State<_BookmarkChoices> {
   Widget build(BuildContext context) {
     final s = context.l10n;
     if (personalSyncHidden(context) || !widget.valid()) {
-      return SafeArea(child: Center(child: TextButton(onPressed: _cancel, child: Text(s.cancel))));
+      return SafeArea(
+        child: Center(
+          child: TextButton(onPressed: _cancel, child: Text(s.cancel)),
+        ),
+      );
     }
     final review = _review;
     final rows = review ?? widget.rows;
@@ -352,16 +429,24 @@ class _BookmarkChoicesState extends State<_BookmarkChoices> {
                                 Semantics(
                                   header: true,
                                   child: Text(
-                                    review == null ? s.personalBookmarks : s.personalBookmarksReview,
-                                    style: Theme.of(context).textTheme.titleLarge,
+                                    review == null
+                                        ? s.personalBookmarks
+                                        : s.personalBookmarksReview,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleLarge,
                                   ),
                                 ),
                                 Text(widget.destination),
                                 const SizedBox(height: Space.md),
                                 if (review == null) ...[
-                                  Text(s.personalBookmarksRange(
-                                    _offset + 1, _offset + rows.length, widget.total,
-                                  )),
+                                  Text(
+                                    s.personalBookmarksRange(
+                                      _offset + 1,
+                                      _offset + rows.length,
+                                      widget.total,
+                                    ),
+                                  ),
                                   Text(s.personalBookmarksChoose),
                                 ] else
                                   Text(s.personalBookmarksApplyHint),
@@ -373,8 +458,13 @@ class _BookmarkChoicesState extends State<_BookmarkChoices> {
                     ),
                     const Divider(height: 1),
                     ConstrainedBox(
-                      constraints: BoxConstraints(maxHeight: box.maxHeight * .42),
-                      child: SingleChildScrollView(primary: false, child: _actions(s, review)),
+                      constraints: BoxConstraints(
+                        maxHeight: box.maxHeight * .42,
+                      ),
+                      child: SingleChildScrollView(
+                        primary: false,
+                        child: _actions(s, review),
+                      ),
                     ),
                   ],
                 ),

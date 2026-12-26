@@ -92,6 +92,7 @@ class _SharedChapterPageState extends State<_SharedChapterPage>
     final state = WidgetsBinding.instance.lifecycleState;
     return state == null || state == AppLifecycleState.resumed;
   }
+
   ModalRoute<dynamic>? _confirmation;
   Object? _issue;
 
@@ -110,7 +111,8 @@ class _SharedChapterPageState extends State<_SharedChapterPage>
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (widget.sameSession(context) &&
-        (!_restricted || SecurityScope.maybeOf(context)?.session.adultLocked != true)) {
+        (!_restricted ||
+            SecurityScope.maybeOf(context)?.session.adultLocked != true)) {
       return;
     }
     _revoked = true;
@@ -143,8 +145,13 @@ class _SharedChapterPageState extends State<_SharedChapterPage>
     SharingAction action, [
     SharedEdition? edition,
   ]) async {
-    if (_busy || !_foreground || _revoked || _confirmation != null ||
-        ModalRoute.isCurrentOf(context) != true) return;
+    if (_busy ||
+        !_foreground ||
+        _revoked ||
+        _confirmation != null ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     final review = ++_review;
     _restricted = chapter.mature || chapter.unclassified;
     final s = context.l10n;
@@ -179,8 +186,10 @@ class _SharedChapterPageState extends State<_SharedChapterPage>
       return;
     }
     if (action == SharingAction.download &&
-        (edition == null || edition.id.isEmpty ||
-            _matches?.contains(edition) != true || edition.to != _searched)) {
+        (edition == null ||
+            edition.id.isEmpty ||
+            _matches?.contains(edition) != true ||
+            edition.to != _searched)) {
       return;
     }
     final target = share
@@ -225,7 +234,12 @@ class _SharedChapterPageState extends State<_SharedChapterPage>
     ].where((part) => part.isNotEmpty).join('\n');
     FocusScope.of(context).unfocus();
     final accepted = share || action == SharingAction.save
-        ? await _reviewText(chapter, edition: edition, detail: detail, action: approve)
+        ? await _reviewText(
+            chapter,
+            edition: edition,
+            detail: detail,
+            action: approve,
+          )
         : await confirmReaderAction(
             context,
             approve,
@@ -295,7 +309,8 @@ class _SharedChapterPageState extends State<_SharedChapterPage>
         setState(() {
           _issue = error;
           if (action == SharingAction.save &&
-              error is SharingFailure && error.issue == SharingIssue.exists) {
+              error is SharingFailure &&
+              error.issue == SharingIssue.exists) {
             _existingCopy = true;
           }
           if (error is SharingFailure && error.issue == SharingIssue.changed) {
@@ -333,7 +348,9 @@ class _SharedChapterPageState extends State<_SharedChapterPage>
             constraints: const BoxConstraints(maxWidth: 680),
             child: locked || _revoked
                 ? Center(
-                    child: Text(locked ? s.catalogTextPrivacy : s.sharingChanged),
+                    child: Text(
+                      locked ? s.catalogTextPrivacy : s.sharingChanged,
+                    ),
                   )
                 : FutureBuilder(
                     future: _chapter,
@@ -344,38 +361,38 @@ class _SharedChapterPageState extends State<_SharedChapterPage>
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                          if (widget.offerProvider) ...[
-                            FilledButton.tonalIcon(
-                              onPressed: _busy
-                                  ? null
-                                  : () => Navigator.pop(context, (
-                                      provider: true,
-                                      text: null as String?,
-                                    )),
-                              icon: const Icon(Icons.translate_rounded),
-                              label: Text(s.sharingProvider),
-                            ),
-                            const SizedBox(height: Space.md),
-                          ],
-                          if (result.connectionState != ConnectionState.done)
-                            const LinearProgressIndicator()
-                          else if (chapter == null) ...[
-                            Text(sharingError(s, result.error)),
-                            TextButton(
-                              onPressed: () => setState(
-                                () => _chapter = widget.repository.prepare(
-                                  widget.bookId,
-                                  widget.chapterIndex,
-                                ),
+                            if (widget.offerProvider) ...[
+                              FilledButton.tonalIcon(
+                                onPressed: _busy
+                                    ? null
+                                    : () => Navigator.pop(context, (
+                                        provider: true,
+                                        text: null as String?,
+                                      )),
+                                icon: const Icon(Icons.translate_rounded),
+                                label: Text(s.sharingProvider),
                               ),
-                              child: Text(s.retry),
-                            ),
-                          ] else if (chapter.bookId != widget.bookId ||
-                              chapter.chapterIndex != widget.chapterIndex ||
-                              chapter.endpoint.isEmpty)
-                            Text(s.sharingChanged)
-                          else
-                            ..._content(chapter),
+                              const SizedBox(height: Space.md),
+                            ],
+                            if (result.connectionState != ConnectionState.done)
+                              const LinearProgressIndicator()
+                            else if (chapter == null) ...[
+                              Text(sharingError(s, result.error)),
+                              TextButton(
+                                onPressed: () => setState(
+                                  () => _chapter = widget.repository.prepare(
+                                    widget.bookId,
+                                    widget.chapterIndex,
+                                  ),
+                                ),
+                                child: Text(s.retry),
+                              ),
+                            ] else if (chapter.bookId != widget.bookId ||
+                                chapter.chapterIndex != widget.chapterIndex ||
+                                chapter.endpoint.isEmpty)
+                              Text(s.sharingChanged)
+                            else
+                              ..._content(chapter),
                           ],
                         ),
                       );
@@ -418,8 +435,7 @@ class _SharedChapterPageState extends State<_SharedChapterPage>
           subtitle: Text(s.sharingNoModeration),
         ),
       MetadataLabel(chapter.title, maxLines: 2),
-      if (chapter.author.isNotEmpty)
-        MetadataLabel(chapter.author, maxLines: 2),
+      if (chapter.author.isNotEmpty) MetadataLabel(chapter.author, maxLines: 2),
       Text(chapter.chapter, style: theme.textTheme.titleLarge),
       const SizedBox(height: Space.sm),
       SelectableText(
@@ -454,7 +470,11 @@ class _SharedChapterPageState extends State<_SharedChapterPage>
         ),
       if (preview != null) ...[
         const SizedBox(height: Space.lg),
-        Text(s.sharingPreview, key: _previewStart, style: theme.textTheme.titleMedium),
+        Text(
+          s.sharingPreview,
+          key: _previewStart,
+          style: theme.textTheme.titleMedium,
+        ),
         _editionAuthor(context, preview, options.showContributorBadge),
         Text(s.readingRuleLanguagePair(preview.from, preview.to)),
         Text(
@@ -464,11 +484,15 @@ class _SharedChapterPageState extends State<_SharedChapterPage>
           textDirection: ChapterBody(text: preview.text).directionOf(context),
         ),
         OutlinedButton.icon(
-          onPressed: _busy ? null : () => _reviewText(chapter, edition: preview),
+          onPressed: _busy
+              ? null
+              : () => _reviewText(chapter, edition: preview),
           icon: const Icon(Icons.menu_book_rounded),
-          label: Text(chapter.savedText == null
-              ? s.libraryCareReadEdition
-              : s.libraryCareCompareEditions),
+          label: Text(
+            chapter.savedText == null
+                ? s.libraryCareReadEdition
+                : s.libraryCareCompareEditions,
+          ),
         ),
         if (chapter.savedText == null && !_existingCopy)
           if (preview.previewHash.isEmpty)
@@ -503,8 +527,12 @@ class _SharedChapterPageState extends State<_SharedChapterPage>
             child: Text(s.libraryCareReadEdition),
           ),
         OutlinedButton.icon(
-          onPressed: _busy || _published || _ambiguous ||
-                  saved.isEmpty || (chapter.savedLanguage ?? '').isEmpty
+          onPressed:
+              _busy ||
+                  _published ||
+                  _ambiguous ||
+                  saved.isEmpty ||
+                  (chapter.savedLanguage ?? '').isEmpty
               ? null
               : () => _act(chapter, SharingAction.share),
           icon: const Icon(Icons.cloud_upload_outlined),
@@ -513,7 +541,10 @@ class _SharedChapterPageState extends State<_SharedChapterPage>
       ],
       if (_matches case final results?) ...[
         const Divider(),
-        Text(s.libraryCareEditionLanguage(_searched!), style: theme.textTheme.titleMedium),
+        Text(
+          s.libraryCareEditionLanguage(_searched!),
+          style: theme.textTheme.titleMedium,
+        ),
         if (results.isEmpty)
           Text(s.sharingNoMatch(_searched!))
         else

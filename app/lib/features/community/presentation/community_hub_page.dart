@@ -94,7 +94,8 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
     try {
       await route();
     } finally {
-      if (mounted && request == _request &&
+      if (mounted &&
+          request == _request &&
           identical(repository, widget.repository)) {
         _away = false;
         _snapshot = null;
@@ -113,8 +114,13 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
 
   CloudProfile? get _activeProfile {
     final snap = _snapshot;
-    if (_away || _loading || snap == null || !snap.supabaseConfigured ||
-        snap.originMismatch) return null;
+    if (_away ||
+        _loading ||
+        snap == null ||
+        !snap.supabaseConfigured ||
+        snap.originMismatch) {
+      return null;
+    }
     return switch (snap.issue) {
       CommunityIssue.signedOut ||
       CommunityIssue.credentials ||
@@ -127,8 +133,11 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
   }
 
   Future<void> _checkIn() async {
-    if (_busy || _activeProfile == null ||
-        ModalRoute.isCurrentOf(context) != true) return;
+    if (_busy ||
+        _activeProfile == null ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     final repository = widget.repository;
     setState(() => _busy = true);
     try {
@@ -147,17 +156,19 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
     final snap = _snapshot;
     final discord = snap?.discordStatus;
     final profile = _activeProfile;
-    final accountIssue = _loadIssue ??
+    final accountIssue =
+        _loadIssue ??
         (snap?.originMismatch == true
             ? CommunityIssue.origin
             : profile == null &&
-                    snap?.issue != CommunityIssue.signedOut &&
-                    snap?.issue != CommunityIssue.unconfigured
-                ? snap?.issue
-                : null);
+                  snap?.issue != CommunityIssue.signedOut &&
+                  snap?.issue != CommunityIssue.unconfigured
+            ? snap?.issue
+            : null);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final compact = MediaQuery.sizeOf(context).width < 380 ||
+    final compact =
+        MediaQuery.sizeOf(context).width < 380 ||
         MediaQuery.textScalerOf(context).scale(16) > 22;
 
     final l10n = context.l10n;
@@ -270,29 +281,29 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                                   Row(
                                     children: [
                                       if (!compact) ...[
-                                      CircleAvatar(
-                                        radius: 26,
-                                        backgroundColor: colors.primary,
-                                        foregroundColor: colors.onPrimary,
-                                        child: profile == null
-                                            ? const Icon(
-                                                Icons.person_outline_rounded,
-                                              )
-                                            : Text(
-                                                l10n
-                                                    .accountName(profile)
-                                                    .characters
-                                                    .first
-                                                    .toUpperCase(),
-                                                style: theme
-                                                    .textTheme
-                                                    .titleLarge
-                                                    ?.copyWith(
-                                                      color: colors.onPrimary,
-                                                    ),
-                                              ),
-                                      ),
-                                      const SizedBox(width: Space.md),
+                                        CircleAvatar(
+                                          radius: 26,
+                                          backgroundColor: colors.primary,
+                                          foregroundColor: colors.onPrimary,
+                                          child: profile == null
+                                              ? const Icon(
+                                                  Icons.person_outline_rounded,
+                                                )
+                                              : Text(
+                                                  l10n
+                                                      .accountName(profile)
+                                                      .characters
+                                                      .first
+                                                      .toUpperCase(),
+                                                  style: theme
+                                                      .textTheme
+                                                      .titleLarge
+                                                      ?.copyWith(
+                                                        color: colors.onPrimary,
+                                                      ),
+                                                ),
+                                        ),
+                                        const SizedBox(width: Space.md),
                                       ],
                                       Expanded(
                                         child: Column(
@@ -334,7 +345,8 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                                   Wrap(
                                     spacing: Space.sm,
                                     runSpacing: Space.xs,
-                                    crossAxisAlignment: WrapCrossAlignment.center,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
                                     children: [
                                       if (profile != null)
                                         FilledButton.tonal(
@@ -359,10 +371,13 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                                           size: 16,
                                         ),
                                         label: Text(l10n.communitySettings),
-                                        onPressed: _busy ? null : () => _open(
-                                          () =>
-                                              showSyncAndBackupConfig(context),
-                                        ),
+                                        onPressed: _busy
+                                            ? null
+                                            : () => _open(
+                                                () => showSyncAndBackupConfig(
+                                                  context,
+                                                ),
+                                              ),
                                       ),
                                     ],
                                   ),
@@ -371,7 +386,9 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
                             ),
                           ),
                         if (snap?.issue case final issue?
-                            when !_away && !_loading && issue != accountIssue) ...[
+                            when !_away &&
+                                !_loading &&
+                                issue != accountIssue) ...[
                           const SizedBox(height: Space.sm),
                           Text(
                             l10n.communityFailure(issue),

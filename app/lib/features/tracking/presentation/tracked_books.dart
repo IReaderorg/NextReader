@@ -41,8 +41,10 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_selecting && (_selectionOwner != _owner || _trackingPrivate(context) ||
-        _sending != null && ModalRoute.isCurrentOf(context) != true)) {
+    if (_selecting &&
+        (_selectionOwner != _owner ||
+            _trackingPrivate(context) ||
+            _sending != null && ModalRoute.isCurrentOf(context) != true)) {
       _stopSelection();
     }
   }
@@ -62,11 +64,14 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
     super.didUpdateWidget(oldWidget);
     final old = oldWidget.account;
     final next = widget.account;
-    final changed = !identical(oldWidget.service, widget.service) ||
+    final changed =
+        !identical(oldWidget.service, widget.service) ||
         !identical(oldWidget.sync, widget.sync) ||
         !_sameAccount(old, next);
-    if (!changed && old.revision == next.revision &&
-        old.connected == next.connected && old.unreadable == next.unreadable) {
+    if (!changed &&
+        old.revision == next.revision &&
+        old.connected == next.connected &&
+        old.unreadable == next.unreadable) {
       return;
     }
     _clearSelection();
@@ -98,8 +103,9 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
     final query = _search.text.trim().toLowerCase();
     _visible = query.isEmpty
         ? _books
-        : _books.where((book) => book.title.toLowerCase().contains(query))
-            .toList(growable: false);
+        : _books
+              .where((book) => book.title.toLowerCase().contains(query))
+              .toList(growable: false);
   }
 
   void _searchChanged() {
@@ -140,8 +146,13 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
   }
 
   void _selectProgress() {
-    if (_busy || _issue != null || _selecting ||
-        widget.sync is! TrackerProgressSync || ModalRoute.isCurrentOf(context) != true) return;
+    if (_busy ||
+        _issue != null ||
+        _selecting ||
+        widget.sync is! TrackerProgressSync ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     if (_trackingPrivate(context)) {
       notify(context, context.l10n.catalogTextPrivacy);
       return;
@@ -154,8 +165,13 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
   }
 
   void _choose(TrackedBook book, bool? selected) {
-    if (!_selecting || _busy || _trackingPrivate(context) ||
-        _selectionOwner != _owner || ModalRoute.isCurrentOf(context) != true) return;
+    if (!_selecting ||
+        _busy ||
+        _trackingPrivate(context) ||
+        _selectionOwner != _owner ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     setState(() {
       if (selected == true && _selected.length < _progressLimit) {
         _selected[book.id] = book;
@@ -167,10 +183,17 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
 
   Future<void> _reviewProgress() async {
     final sync = widget.sync;
-    if (sync is! TrackerProgressSync || !_selecting || _busy ||
-        _selected.isEmpty || _selected.length > _progressLimit ||
-        _issue != null || _trackingPrivate(context) || _selectionOwner != _owner ||
-        ModalRoute.isCurrentOf(context) != true) return;
+    if (sync is! TrackerProgressSync ||
+        !_selecting ||
+        _busy ||
+        _selected.isEmpty ||
+        _selected.length > _progressLimit ||
+        _issue != null ||
+        _trackingPrivate(context) ||
+        _selectionOwner != _owner ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     final progress = sync as TrackerProgressSync;
     final account = _account;
     final route = ModalRoute.of(context);
@@ -184,24 +207,37 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
       interrupted = true;
       if (_current(generation)) _dismissApproval();
     }
+
     void privacyChanged() {
-      if (security?.sealed == true || security?.session.adultLocked == true ||
-          security?.coverSession != session || settings?.incognito == true) {
+      if (security?.sealed == true ||
+          security?.session.adultLocked == true ||
+          security?.coverSession != session ||
+          settings?.incognito == true) {
         interrupt();
       }
     }
-    bool current() => _current(generation) && !interrupted && !_stopping &&
-        _selecting && identical(sync, widget.sync) && identical(account, _account) &&
-        route?.isCurrent == true && _selectionOwner == _owner &&
+
+    bool current() =>
+        _current(generation) &&
+        !interrupted &&
+        !_stopping &&
+        _selecting &&
+        identical(sync, widget.sync) &&
+        identical(account, _account) &&
+        route?.isCurrent == true &&
+        _selectionOwner == _owner &&
         !_trackingPrivate(context) &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
     FocusScope.of(context).unfocus();
     setState(() => _busy = true);
-    final privacy = Listenable.merge([security, settings])..addListener(privacyChanged);
-    final lifecycle = AppLifecycleListener(onStateChange: (state) {
-      if (state != AppLifecycleState.resumed) interrupt();
-    });
+    final privacy = Listenable.merge([security, settings])
+      ..addListener(privacyChanged);
+    final lifecycle = AppLifecycleListener(
+      onStateChange: (state) {
+        if (state != AppLifecycleState.resumed) interrupt();
+      },
+    );
     var confirmed = 0;
     var total = 0;
     String? unconfirmed;
@@ -211,14 +247,20 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
       final items = List<TrackerProgressItem>.unmodifiable(
         await progress.reviewProgress(account, List.unmodifiable(chosen.keys)),
       );
-      if (!current()) return;
+      if (!mounted || !current()) return;
       final seen = <int>{};
-      if (items.length != chosen.length || items.any((item) =>
-          !seen.add(item.book.id) || chosen[item.book.id] != item.book ||
-          item.state == TrackerProgressState.ready && item.previous == null)) {
+      if (items.length != chosen.length ||
+          items.any(
+            (item) =>
+                !seen.add(item.book.id) ||
+                chosen[item.book.id] != item.book ||
+                item.state == TrackerProgressState.ready &&
+                    item.previous == null,
+          )) {
         throw const TrackingFailure(TrackIssue.stale, 'reviewProgress');
       }
-      final ready = items.where((item) => item.state == TrackerProgressState.ready)
+      final ready = items
+          .where((item) => item.state == TrackerProgressState.ready)
           .toList(growable: false);
       final approved = await showDialog<bool>(
         context: context,
@@ -226,7 +268,8 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
           final prompt = ModalRoute.of(context);
           if (!_current(generation) || interrupted) {
             WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (prompt != null && prompt.isActive) prompt.navigator?.removeRoute(prompt);
+              if (prompt != null && prompt.isActive)
+                prompt.navigator?.removeRoute(prompt);
             });
             return const SizedBox.shrink();
           }
@@ -242,9 +285,16 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
       for (final item in ready) {
         if (!current()) break;
         unconfirmed = item.book.title;
-        final next = await progress.sendProgress(account.tracker, revision, item);
+        final next = await progress.sendProgress(
+          account.tracker,
+          revision,
+          item,
+        );
         if (next.isEmpty || next == revision) {
-          throw const TrackingFailure(TrackIssue.invalidResponse, 'sendProgress');
+          throw const TrackingFailure(
+            TrackIssue.invalidResponse,
+            'sendProgress',
+          );
         }
         revision = next;
         unconfirmed = null;
@@ -266,8 +316,10 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
           if (reload || interrupted) _clearSelection();
           if (reload) {
             _report = (
-              confirmed: confirmed, total: total,
-              unconfirmed: unconfirmed, issue: failure,
+              confirmed: confirmed,
+              total: total,
+              unconfirmed: unconfirmed,
+              issue: failure,
             );
           }
         });
@@ -283,7 +335,9 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
     final expected = _account;
     final rows = await widget.service.accounts(bookId: bookId);
     final fresh = rows.where((row) => _sameAccount(row, expected)).firstOrNull;
-    if (fresh == null || !fresh.connected || fresh.unreadable ||
+    if (fresh == null ||
+        !fresh.connected ||
+        fresh.unreadable ||
         (bookId != null &&
             (fresh.revision != expected.revision || fresh.link == null))) {
       throw const TrackingFailure(TrackIssue.stale, 'linked');
@@ -330,7 +384,10 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
   }
 
   Future<void> _review(TrackedBook book) async {
-    if (_busy || _selecting || _issue != null || ModalRoute.isCurrentOf(context) != true) {
+    if (_busy ||
+        _selecting ||
+        _issue != null ||
+        ModalRoute.isCurrentOf(context) != true) {
       return;
     }
     if (_trackingPrivate(context)) {
@@ -345,8 +402,9 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
       // Read the stored match only for the chosen book. A revision change
       // requires a new selection against the updated list.
       final account = await _readAccount(bookId: book.id);
-      if (!_current(generation)) return;
-      if (ModalRoute.isCurrentOf(context) != true || _trackingPrivate(context) ||
+      if (!mounted || !_current(generation)) return;
+      if (ModalRoute.isCurrentOf(context) != true ||
+          _trackingPrivate(context) ||
           _owner != owner) {
         setState(() => _busy = false);
         return;
@@ -379,21 +437,32 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
   Widget _progressBar(AppStrings s) {
     final sending = _sending;
     final query = _search.text.trim().toLowerCase();
-    final visible = query.isEmpty ? _selected.length : _selected.values
-        .where((book) => book.title.toLowerCase().contains(query)).length;
+    final visible = query.isEmpty
+        ? _selected.length
+        : _selected.values
+              .where((book) => book.title.toLowerCase().contains(query))
+              .length;
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: Space.page, vertical: Space.sm),
+        padding: const EdgeInsets.symmetric(
+          horizontal: Space.page,
+          vertical: Space.sm,
+        ),
         child: OverflowBar(
           alignment: MainAxisAlignment.spaceBetween,
           spacing: Space.sm,
           children: [
             Semantics(
               liveRegion: true,
-              child: Text(sending == null
-                  ? s.bookFlowSelectionScope(_selected.length, visible)
-                  : s.trackingExtraConfirmed(sending.confirmed, sending.total)),
+              child: Text(
+                sending == null
+                    ? s.bookFlowSelectionScope(_selected.length, visible)
+                    : s.trackingExtraConfirmed(
+                        sending.confirmed,
+                        sending.total,
+                      ),
+              ),
             ),
             if (sending == null)
               FilledButton.icon(
@@ -453,14 +522,16 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
                         if (_account.host case final host? when host.isNotEmpty)
                           Text(host, textDirection: TextDirection.ltr),
                         Text(s.trackerLinked(_account.count)),
-                        if (_report case final report? when !_trackingPrivate(context)) ...[
+                        if (_report case final report?
+                            when !_trackingPrivate(context)) ...[
                           const SizedBox(height: Space.md),
                           Semantics(
                             liveRegion: true,
                             child: Text(_progressSummary(s, report)),
                           ),
                         ],
-                        if (widget.sync is TrackerProgressSync && _books.isNotEmpty &&
+                        if (widget.sync is TrackerProgressSync &&
+                            _books.isNotEmpty &&
                             _issue == null) ...[
                           const SizedBox(height: Space.md),
                           if (_selecting)
@@ -510,9 +581,11 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
                         else if (!_busy && _visible.isEmpty)
                           Semantics(
                             liveRegion: true,
-                            child: Text(_books.isEmpty
-                                ? s.trackingExtraEmpty
-                                : s.noResultsFound),
+                            child: Text(
+                              _books.isEmpty
+                                  ? s.trackingExtraEmpty
+                                  : s.noResultsFound,
+                            ),
                           ),
                       ],
                     ),
@@ -533,8 +606,11 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
                         title: title,
                         subtitle: subtitle,
                         value: selected,
-                        onChanged: _busy || !selected && _selected.length >= _progressLimit
-                            ? null : (value) => _choose(book, value),
+                        onChanged:
+                            _busy ||
+                                !selected && _selected.length >= _progressLimit
+                            ? null
+                            : (value) => _choose(book, value),
                       );
                     }
                     return ListTile(
@@ -542,7 +618,9 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
                       title: title,
                       subtitle: subtitle,
                       trailing: const Icon(Icons.arrow_forward_rounded),
-                      onTap: _busy || _issue != null ? null : () => _review(book),
+                      onTap: _busy || _issue != null
+                          ? null
+                          : () => _review(book),
                     );
                   },
                 ),

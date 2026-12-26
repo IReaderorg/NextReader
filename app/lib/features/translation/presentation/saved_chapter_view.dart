@@ -12,9 +12,12 @@ String _savedSummary(AppStrings s, String source, String target, int count) {
     if (code == 'auto') return code;
     final name = code == 'zh'
         ? s.readerTranslationChinese
-        : AppStrings.localeFor(code) == null ? null : s.languageName(code);
+        : AppStrings.localeFor(code) == null
+        ? null
+        : s.languageName(code);
     return name == null ? code : s.communityPair(name, code);
   }
+
   return s.savedTranslationSummary(label(source), label(target), count);
 }
 
@@ -100,7 +103,10 @@ class _SavedChapterViewState extends State<_SavedChapterView>
   Future<SavedTranslation?> _read() async {
     if (widget.repository case final SavedTextSearch owner) {
       try {
-        final view = await owner.openSavedView(widget.bookId, widget.chapterIndex);
+        final view = await owner.openSavedView(
+          widget.bookId,
+          widget.chapterIndex,
+        );
         if (mounted && widget.current()) _view = view;
         return view?.entry;
       } on SavedTranslationIndexIssue catch (issue) {
@@ -140,13 +146,12 @@ class _SavedChapterViewState extends State<_SavedChapterView>
     if (saved == null ||
         saved.bookId != widget.bookId ||
         saved.chapterIndex != widget.chapterIndex ||
-        expected != null && (
-          saved.updatedAtMs != expected.updatedAtMs ||
-          saved.sourceLang != expected.sourceLang ||
-          saved.targetLang != expected.targetLang ||
-          saved.title != expected.title ||
-          saved.text.length != expected.charCount
-        )) {
+        expected != null &&
+            (saved.updatedAtMs != expected.updatedAtMs ||
+                saved.sourceLang != expected.sourceLang ||
+                saved.targetLang != expected.targetLang ||
+                saved.title != expected.title ||
+                saved.text.length != expected.charCount)) {
       _changed();
       return;
     }
@@ -181,9 +186,17 @@ class _SavedChapterViewState extends State<_SavedChapterView>
   void _jumpToPage() {
     final saved = _saved;
     final pages = _pages.currentState;
-    if (saved == null || pages == null || !_foreground || !_visible ||
-        _find != null || _findField.hasFocus || !widget.current() ||
-        !TickerMode.valuesOf(context).enabled || ModalRoute.isCurrentOf(context) != true) return;
+    if (saved == null ||
+        pages == null ||
+        !_foreground ||
+        !_visible ||
+        _find != null ||
+        _findField.hasFocus ||
+        !widget.current() ||
+        !TickerMode.valuesOf(context).enabled ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     final repository = widget.repository;
     final view = _view;
     final security = SecurityScope.maybeOf(context);
@@ -191,65 +204,88 @@ class _SavedChapterViewState extends State<_SavedChapterView>
     final incognito = reading?.incognito;
     // The dialog takes focus and covers this route. Keep ownership checks
     // live while the pager handles the route, gestures and layout revision.
-    pages.jumpToPage(() => mounted && _foreground && _find == null &&
-        identical(_saved, saved) && _view == view &&
-        saved.bookId == widget.bookId && saved.chapterIndex == widget.chapterIndex &&
-        identical(widget.repository, repository) && widget.current() &&
-        identical(SecurityScope.maybeOf(context), security) &&
-        identical(ReadingScope.maybeOf(context), reading) &&
-        reading?.incognito == incognito);
+    pages.jumpToPage(
+      () =>
+          mounted &&
+          _foreground &&
+          _find == null &&
+          identical(_saved, saved) &&
+          _view == view &&
+          saved.bookId == widget.bookId &&
+          saved.chapterIndex == widget.chapterIndex &&
+          identical(widget.repository, repository) &&
+          widget.current() &&
+          identical(SecurityScope.maybeOf(context), security) &&
+          identical(ReadingScope.maybeOf(context), reading) &&
+          reading?.incognito == incognito,
+    );
   }
 
   void _openFind() {
     final view = _view;
     final Object owner = widget.repository;
-    if (view == null || owner is! SavedTextSearch ||
-        !_foreground || !_visible || !widget.current()) return;
+    if (view == null ||
+        owner is! SavedTextSearch ||
+        !_foreground ||
+        !_visible ||
+        !widget.current()) {
+      return;
+    }
     if (_find != null) {
       _findField.requestFocus();
       return;
     }
     late final ChapterFind search;
-    bool current() => mounted && _foreground && _visible &&
-        identical(_find, search) && identical(widget.repository, owner) &&
-        identical(_saved, view.entry) && widget.current() &&
+    bool current() =>
+        mounted &&
+        _foreground &&
+        _visible &&
+        identical(_find, search) &&
+        identical(widget.repository, owner) &&
+        identical(_saved, view.entry) &&
+        widget.current() &&
         ModalRoute.isCurrentOf(context) == true;
-    search = ChapterFind.saved(
-      bookId: view.entry.bookId,
-      index: view.entry.chapterIndex,
-      original: view.entry.text,
-      title: view.entry.title,
-      current: current,
-      lookup: (query, from, limit) async {
-        try {
-          return await owner.findSavedText(view, query, from, limit);
-        } on SavedTranslationIndexIssue catch (issue) {
-          if (current()) {
-            if (issue == SavedTranslationIndexIssue.changed) {
-              _changed();
-            } else {
-              // Keep the opened copy if the host loses Find support.
-              setState(() {
-                _clearFind();
-                _view = null;
-              });
+    search =
+        ChapterFind.saved(
+          bookId: view.entry.bookId,
+          index: view.entry.chapterIndex,
+          original: view.entry.text,
+          title: view.entry.title,
+          current: current,
+          lookup: (query, from, limit) async {
+            try {
+              return await owner.findSavedText(view, query, from, limit);
+            } on SavedTranslationIndexIssue catch (issue) {
+              if (current()) {
+                if (issue == SavedTranslationIndexIssue.changed) {
+                  _changed();
+                } else {
+                  // Keep the opened copy if the host loses Find support.
+                  setState(() {
+                    _clearFind();
+                    _view = null;
+                  });
+                }
+              }
+              rethrow;
             }
+          },
+        )..addListener(() {
+          if (current() && _match != search.match) {
+            setState(() => _match = search.match);
           }
-          rethrow;
-        }
-      },
-    )..addListener(() {
-      if (current() && _match != search.match) {
-        setState(() => _match = search.match);
-      }
-    });
+        });
     setState(() => _find = search);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (current()) _findField.requestFocus();
     });
   }
 
-  Widget _body(BuildContext context, SavedTranslation saved, {required bool paged}) {
+  Widget _body(
+    BuildContext context,
+    SavedTranslation saved, {
+    required bool paged,
+  }) {
     final s = context.l10n;
     final title = _savedTitle(s, saved.chapterIndex, saved.title);
     final details = Column(
@@ -259,7 +295,14 @@ class _SavedChapterViewState extends State<_SavedChapterView>
           header: true,
           child: Text(title, style: Theme.of(context).textTheme.titleMedium),
         ),
-        Text(_savedSummary(s, saved.sourceLang, saved.targetLang, saved.text.length)),
+        Text(
+          _savedSummary(
+            s,
+            saved.sourceLang,
+            saved.targetLang,
+            saved.text.length,
+          ),
+        ),
         if (_savedTime(context, saved.updatedAtMs) case final stamp?)
           Text(stamp, style: Theme.of(context).textTheme.bodySmall),
         const Divider(),
@@ -295,7 +338,9 @@ class _SavedChapterViewState extends State<_SavedChapterView>
                         hint: s.libraryCareFindSavedText,
                         onClose: _closeFind,
                       )
-                    : paged ? details : const SizedBox.shrink(),
+                    : paged
+                    ? details
+                    : const SizedBox.shrink(),
               ),
             ),
             Expanded(
@@ -305,7 +350,9 @@ class _SavedChapterViewState extends State<_SavedChapterView>
                       content: content,
                       onJump: search == null ? _jumpToPage : null,
                       // Leave room for the passage above a landscape keyboard.
-                      showControls: box.maxHeight >= Space.target * (search == null ? 3 : 6),
+                      showControls:
+                          box.maxHeight >=
+                          Space.target * (search == null ? 3 : 6),
                     )
                   : SingleChildScrollView(
                       child: Column(
@@ -344,13 +391,18 @@ class _SavedChapterViewState extends State<_SavedChapterView>
       child: CallbackShortcuts(
         bindings: {
           if (canFind) ...{
-            const SingleActivator(LogicalKeyboardKey.keyF, control: true): _openFind,
-            const SingleActivator(LogicalKeyboardKey.keyF, meta: true): _openFind,
+            const SingleActivator(LogicalKeyboardKey.keyF, control: true):
+                _openFind,
+            const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
+                _openFind,
           },
           if (_find != null)
             const SingleActivator(LogicalKeyboardKey.escape): _closeFind
           else if (paged)
-            const SingleActivator(LogicalKeyboardKey.keyG, includeRepeats: false): _jumpToPage,
+            const SingleActivator(
+              LogicalKeyboardKey.keyG,
+              includeRepeats: false,
+            ): _jumpToPage,
         },
         child: Focus(
           focusNode: _readerFocus,
@@ -358,17 +410,21 @@ class _SavedChapterViewState extends State<_SavedChapterView>
           child: Scaffold(
             // Only inline Find needs to resize the measured text viewport.
             resizeToAvoidBottomInset: !paged || _find != null,
-            appBar: _find != null ? null : AppBar(
-              title: Text(s.savedTranslationChapter(widget.chapterIndex + 1)),
-              actions: [
-                if (canFind)
-                  IconButton(
-                    tooltip: s.libraryCareFindSavedText,
-                    onPressed: _openFind,
-                    icon: const Icon(Icons.search_rounded),
+            appBar: _find != null
+                ? null
+                : AppBar(
+                    title: Text(
+                      s.savedTranslationChapter(widget.chapterIndex + 1),
+                    ),
+                    actions: [
+                      if (canFind)
+                        IconButton(
+                          tooltip: s.libraryCareFindSavedText,
+                          onPressed: _openFind,
+                          icon: const Icon(Icons.search_rounded),
+                        ),
+                    ],
                   ),
-              ],
-            ),
             body: SafeArea(
               maintainBottomViewPadding: paged && _find == null,
               child: Align(
@@ -391,7 +447,8 @@ class _SavedChapterViewState extends State<_SavedChapterView>
                                     child: Text(s.retry),
                                   )
                                 : TextButton(
-                                    onPressed: () => Navigator.maybePop(context),
+                                    onPressed: () =>
+                                        Navigator.maybePop(context),
                                     child: Text(s.savedTranslationChapters),
                                   ),
                           ),
@@ -454,75 +511,81 @@ class _SavedPagesState extends State<_SavedPages> {
             onBoundary: (_) {},
           ),
         ),
-        if (widget.showControls) ValueListenableBuilder<(PageProgress?, double?)>(
-          valueListenable: _progress,
-          builder: (_, value, _) {
-            final (progress, partial) = value;
-            final fraction = progress?.fraction ?? partial;
-            if (fraction == null) {
-              // Reserve the same space during reflow so the viewport stays stable.
-              return const SizedBox(height: Space.target);
-            }
-            final position = progress == null
-                ? s.readerProgressPercent((fraction * 100).round())
-                : s.imageReaderPage(progress.page + 1, progress.count);
-            final jump = progress != null && progress.count > 1 ? widget.onJump : null;
-            final counter = Center(
-              child: Text(
-                position,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-              ),
-            );
-            return SizedBox(
-              height: Space.target,
-              child: Row(
-                children: [
-                  IconButton(
-                    tooltip: labels.previousPageTooltip,
-                    onPressed: (progress == null ? fraction > 0 : progress.page > 0)
-                        ? () => _pager.currentState?.step(false)
-                        : null,
-                    icon: const Icon(Icons.chevron_left_rounded),
-                  ),
-                  if (progress != null && progress.count > 1)
+        if (widget.showControls)
+          ValueListenableBuilder<(PageProgress?, double?)>(
+            valueListenable: _progress,
+            builder: (_, value, _) {
+              final (progress, partial) = value;
+              final fraction = progress?.fraction ?? partial;
+              if (fraction == null) {
+                // Reserve the same space during reflow so the viewport stays stable.
+                return const SizedBox(height: Space.target);
+              }
+              final position = progress == null
+                  ? s.readerProgressPercent((fraction * 100).round())
+                  : s.imageReaderPage(progress.page + 1, progress.count);
+              final jump = progress != null && progress.count > 1
+                  ? widget.onJump
+                  : null;
+              final counter = Center(
+                child: Text(
+                  position,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                ),
+              );
+              return SizedBox(
+                height: Space.target,
+                child: Row(
+                  children: [
+                    IconButton(
+                      tooltip: labels.previousPageTooltip,
+                      onPressed:
+                          (progress == null ? fraction > 0 : progress.page > 0)
+                          ? () => _pager.currentState?.step(false)
+                          : null,
+                      icon: const Icon(Icons.chevron_left_rounded),
+                    ),
+                    if (progress != null && progress.count > 1)
+                      Expanded(
+                        child: Slider(
+                          value: fraction.clamp(0.0, 1.0).toDouble(),
+                          onChanged: (value) =>
+                              _pager.currentState?.seek(value),
+                          semanticFormatterCallback: (value) =>
+                              s.readerProgressPercent((value * 100).round()),
+                        ),
+                      ),
                     Expanded(
-                      child: Slider(
-                        value: fraction.clamp(0.0, 1.0).toDouble(),
-                        onChanged: (value) => _pager.currentState?.seek(value),
-                        semanticFormatterCallback: (value) =>
-                            s.readerProgressPercent((value * 100).round()),
+                      child: Semantics(
+                        liveRegion: true,
+                        button: jump == null ? null : true,
+                        child: jump == null
+                            ? counter
+                            : Tooltip(
+                                message: s.imageReaderJump,
+                                child: InkWell(
+                                  borderRadius: Space.control,
+                                  onTap: jump,
+                                  child: counter,
+                                ),
+                              ),
                       ),
                     ),
-                  Expanded(
-                    child: Semantics(
-                      liveRegion: true,
-                      button: jump == null ? null : true,
-                      child: jump == null
-                          ? counter
-                          : Tooltip(
-                              message: s.imageReaderJump,
-                              child: InkWell(
-                                borderRadius: Space.control,
-                                onTap: jump,
-                                child: counter,
-                              ),
-                            ),
+                    IconButton(
+                      tooltip: labels.nextPageTooltip,
+                      onPressed:
+                          progress == null || progress.page + 1 < progress.count
+                          ? () => _pager.currentState?.step(true)
+                          : null,
+                      icon: const Icon(Icons.chevron_right_rounded),
                     ),
-                  ),
-                  IconButton(
-                    tooltip: labels.nextPageTooltip,
-                    onPressed: progress == null || progress.page + 1 < progress.count
-                        ? () => _pager.currentState?.step(true)
-                        : null,
-                    icon: const Icon(Icons.chevron_right_rounded),
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
+                  ],
+                ),
+              );
+            },
+          ),
       ],
     );
   }

@@ -20,7 +20,8 @@ import '../../library/presentation/book_page.dart';
 import '../../preferences/presentation/leaderboard_refresh_tile.dart';
 import '../../security/security_controller.dart';
 import '../../statistics/domain/statistics.dart';
-import '../../statistics/presentation/draft_guard.dart' show StatisticsDraftGuard;
+import '../../statistics/presentation/draft_guard.dart'
+    show StatisticsDraftGuard;
 import '../../storage/presentation/sync_backup_page.dart';
 import '../../storage/storage_scope.dart';
 import '../community_services.dart';
@@ -77,7 +78,9 @@ Future<bool?> _showProfileEditor(
         }
 
         return StatisticsDraftGuard<bool>(
-          dirty: fields.indexed.any((item) => values[item.$1] != item.$2.initial),
+          dirty: fields.indexed.any(
+            (item) => values[item.$1] != item.$2.initial,
+          ),
           busy: busy,
           savedResult: saved ? true : null,
           child: AlertDialog(
@@ -100,7 +103,9 @@ Future<bool?> _showProfileEditor(
                       autocorrect: false,
                       enableSuggestions: false,
                       keyboardType: field.keyboardType,
-                      textDirection: field.secret || field.keyboardType == TextInputType.url
+                      textDirection:
+                          field.secret ||
+                              field.keyboardType == TextInputType.url
                           ? TextDirection.ltr
                           : null,
                       textInputAction: field.lines > 1
@@ -120,7 +125,9 @@ Future<bool?> _showProfileEditor(
                     liveRegion: true,
                     child: Text(
                       communityErrorText(s, error),
-                      style: TextStyle(color: Theme.of(dialog).colorScheme.error),
+                      style: TextStyle(
+                        color: Theme.of(dialog).colorScheme.error,
+                      ),
                     ),
                   ),
               ],
@@ -213,8 +220,11 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
     final security = SecurityScope.maybeOf(context);
     final reading = ReadingScope.maybeOf(context);
     final scope = (
-      security, security?.coverSession, security?.sealed,
-      reading, reading?.incognito,
+      security,
+      security?.coverSession,
+      security?.sealed,
+      reading,
+      reading?.incognito,
     );
     if (_privacyScope != scope) {
       _privacyScope = scope;
@@ -254,7 +264,8 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
   Future<void> _load({bool forceRefresh = false}) async {
     final revision = ++_loadRevision;
     final repository = widget.repository;
-    bool current() => mounted &&
+    bool current() =>
+        mounted &&
         revision == _loadRevision &&
         identical(repository, widget.repository);
     setState(() {
@@ -329,7 +340,7 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
   Future<void> _submitAuth() async {
     if (_busy) return;
     final repository = widget.repository;
-    bool current() => mounted && identical(repository, widget.repository);
+    bool sameRepository() => identical(repository, widget.repository);
     setState(() {
       _discussion = _ProfileDiscussion();
       _busy = true;
@@ -342,7 +353,7 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
           password: _passwordCtrl.text,
           username: _usernameCtrl.text,
         );
-        if (!current()) return;
+        if (!mounted || !sameRepository()) return;
         _passwordCtrl.clear();
         if (created == null) {
           notify(context, context.l10n.communityAccountCreated);
@@ -359,7 +370,7 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
           email: _emailCtrl.text,
           password: _passwordCtrl.text,
         );
-        if (!current()) return;
+        if (!mounted || !sameRepository()) return;
         _passwordCtrl.clear();
         setState(() => _profile = signed);
         notify(
@@ -369,9 +380,9 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
       }
       if (_profile != null) await _load();
     } on CommunityBackendException catch (err) {
-      if (current()) setState(() => _error = err.issue);
+      if (mounted && sameRepository()) setState(() => _error = err.issue);
     } finally {
-      if (current()) setState(() => _busy = false);
+      if (mounted && sameRepository()) setState(() => _busy = false);
     }
   }
 
@@ -460,20 +471,21 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
       }
     }
     final revision = ++_loadRevision;
-    bool current() => mounted &&
+    bool current() =>
+        mounted &&
         revision == _loadRevision &&
         identical(repository, widget.repository);
     setState(() => _busy = true);
     try {
       await repository.signOut();
-      if (!current()) return;
+      if (!mounted || !current()) return;
       setState(() {
         _clearAccount();
         _error = null;
       });
       notify(context, context.l10n.communitySignedOut);
     } on CommunityBackendException catch (err) {
-      if (current()) {
+      if (mounted && current()) {
         if (err.issue == CommunityIssue.signedOut ||
             err.issue == CommunityIssue.stale) {
           setState(_clearAccount);
@@ -681,7 +693,8 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
     final profile = _profile;
     final discussion = _discussion;
     final security = SecurityScope.maybeOf(context);
-    final private = security?.sealed == true ||
+    final private =
+        security?.sealed == true ||
         ReadingScope.maybeOf(context)?.incognito == true;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -1071,7 +1084,11 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                     if (widget.library case final library?
                                         when !private)
                                       _ProfileFavorites(
-                                        key: ValueKey((library, profile.id, security?.coverSession)),
+                                        key: ValueKey((
+                                          library,
+                                          profile.id,
+                                          security?.coverSession,
+                                        )),
                                         library: library,
                                         username: profile.username,
                                         repository: widget.repository,
@@ -1085,17 +1102,27 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                         activity: activity,
                                         profile: profile,
                                         enabled: !_busy,
-                                        current: () => mounted &&
+                                        current: () =>
+                                            mounted &&
                                             !_loading &&
-                                            identical(discussion, _discussion) &&
+                                            identical(
+                                              discussion,
+                                              _discussion,
+                                            ) &&
                                             identical(profile, _profile) &&
-                                            identical(activity, widget.repository),
+                                            identical(
+                                              activity,
+                                              widget.repository,
+                                            ),
                                         onChanged: () => setState(() {}),
                                         post: (text) async {
                                           if (_busy ||
                                               _loading ||
                                               !identical(profile, _profile) ||
-                                              !identical(discussion, _discussion)) {
+                                              !identical(
+                                                discussion,
+                                                _discussion,
+                                              )) {
                                             throw const CommunityBackendException(
                                               CommunityIssue.busy,
                                               operation: 'post_profile_comment',
@@ -1110,7 +1137,10 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                             );
                                           } finally {
                                             if (mounted &&
-                                                identical(widget.repository, activity)) {
+                                                identical(
+                                                  widget.repository,
+                                                  activity,
+                                                )) {
                                               setState(() => _busy = false);
                                             }
                                           }
@@ -1265,7 +1295,8 @@ class _Podium extends StatelessWidget {
       final donor = donors.where((entry) => entry.rank == rank).firstOrNull;
       if (reader == null && donor == null) return const SizedBox.shrink();
       final username = reader?.username ?? donor!.username;
-      final isCurrentUser = ReadingScope.maybeOf(context)?.incognito != true &&
+      final isCurrentUser =
+          ReadingScope.maybeOf(context)?.incognito != true &&
           (reader?.isCurrentUser ?? donor!.isCurrentUser);
       final label = reader != null
           ? s.communityLevelShort(s.formatNumber(reader.level))
@@ -1351,8 +1382,8 @@ class _ReadingRankRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.l10n;
     final colors = Theme.of(context).colorScheme;
-    final current = entry.isCurrentUser &&
-        ReadingScope.maybeOf(context)?.incognito != true;
+    final current =
+        entry.isCurrentUser && ReadingScope.maybeOf(context)?.incognito != true;
     final highlight = pinned || current;
     final background = pinned
         ? colors.primary
@@ -1365,7 +1396,8 @@ class _ReadingRankRow extends StatelessWidget {
         ? colors.onTertiaryContainer
         : colors.onSurface;
     final level = s.communityLevelShort(s.formatNumber(entry.level));
-    final compact = MediaQuery.sizeOf(context).width <
+    final compact =
+        MediaQuery.sizeOf(context).width <
         MediaQuery.textScalerOf(context).scale(390);
     final minutes = Text(
       s.communityMinutes(entry.totalReadingTimeMinutes),
@@ -1411,23 +1443,26 @@ class _ReadingRankRow extends StatelessWidget {
                         ),
                       ),
                       if (compact) minutes,
-                      if (!compact || !pinned) Text(
-                        s.communityPair(level, _hallTitle(s, entry)),
-                        maxLines: pinned ? 1 : 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      if (_hallTier(s, entry.tier) case final tier? when pinned && !compact)
+                      if (!compact || !pinned)
+                        Text(
+                          s.communityPair(level, _hallTitle(s, entry)),
+                          maxLines: pinned ? 1 : 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      if (_hallTier(s, entry.tier) case final tier?
+                          when pinned && !compact)
                         Text(
                           tier,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                      if (!compact || !pinned) Text(
-                        _readingSummary(s, entry),
-                        maxLines: pinned ? 1 : 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12),
-                      ),
+                      if (!compact || !pinned)
+                        Text(
+                          _readingSummary(s, entry),
+                          maxLines: pinned ? 1 : 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12),
+                        ),
                     ],
                   ),
                 ),
@@ -1503,7 +1538,8 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
     if (!_visible) _standingRevision++;
     _sealed = security?.sealed == true;
     final hidden = _sealed || ReadingScope.maybeOf(context)?.incognito == true;
-    if (_private != hidden || !identical(security, _security) ||
+    if (_private != hidden ||
+        !identical(security, _security) ||
         _session != security?.coverSession) {
       _security = security;
       _private = hidden;
@@ -1702,10 +1738,12 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
         // The same verified public row already supplies the pinned standing.
         // Only ask for a private lookup when outside the displayed window.
         final listed = kind == LeaderboardKind.reading
-            ? _readingEntries.any((entry) =>
-                entry.isCurrentUser && entry.userId == signed.id)
-            : _donationEntries.any((entry) =>
-                entry.isCurrentUser && entry.userId == signed.id);
+            ? _readingEntries.any(
+                (entry) => entry.isCurrentUser && entry.userId == signed.id,
+              )
+            : _donationEntries.any(
+                (entry) => entry.isCurrentUser && entry.userId == signed.id,
+              );
         if (listed) return;
         if (widget.repository case final ProfileStanding repository) {
           unawaited(_loadStanding(signed, repository));
@@ -1732,8 +1770,10 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
   Future<void> _syncMyStats() async {
     final profile = _profile;
     final epoch = _positionEpoch;
+    final repository = widget.repository;
     bool current() =>
         mounted &&
+        identical(repository, widget.repository) &&
         _foreground &&
         !_private &&
         epoch == _positionEpoch &&
@@ -1749,7 +1789,6 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
     setState(() => _syncing = true);
     _schedule();
     try {
-      final repository = widget.repository;
       var includeSpeed = false;
       final approved =
           await showDialog<bool>(
@@ -1787,7 +1826,7 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
             ),
           ) ??
           false;
-      if (!approved || !current() || !identical(repository, widget.repository)) return;
+      if (!approved || !current()) return;
       final today = readingDay(DateTime.now());
       if (repository case final ReadingSpeedSharing speed when includeSpeed) {
         await speed.syncReadingStatsWithSpeed(
@@ -1799,11 +1838,11 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
         await repository.syncReadingStats(today: today, approved: approved);
       }
 
-      if (!current()) return;
+      if (!mounted || !current()) return;
       notify(context, context.l10n.communityStatsSynced);
       await _load();
     } on CommunityBackendException catch (err) {
-      if (current()) {
+      if (mounted && current()) {
         notify(context, context.l10n.communityFailure(err.issue));
       }
     } finally {
@@ -1829,12 +1868,14 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
     final reading = _kind == LeaderboardKind.reading;
     final readers = !reading || query.isEmpty
         ? _readingEntries
-        : _readingEntries.where((row) => matches(row.username, row.rank))
-            .toList(growable: false);
+        : _readingEntries
+              .where((row) => matches(row.username, row.rank))
+              .toList(growable: false);
     final donors = reading || query.isEmpty
         ? _donationEntries
-        : _donationEntries.where((row) => matches(row.username, row.rank))
-            .toList(growable: false);
+        : _donationEntries
+              .where((row) => matches(row.username, row.rank))
+              .toList(growable: false);
     final total = reading ? _readingEntries.length : _donationEntries.length;
     final count = reading ? readers.length : donors.length;
     final ownDonor =
@@ -1844,13 +1885,17 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
                     (entry) =>
                         entry.isCurrentUser && entry.userId == _profile?.id,
                   )
-                  .firstOrNull ?? _personalDonation
+                  .firstOrNull ??
+              _personalDonation
         : null;
     final own = !_loading && _error == null && _kind == LeaderboardKind.reading
         ? _readingEntries
-                  .where((entry) =>
-                      entry.isCurrentUser && entry.userId == _profile?.id)
-                  .firstOrNull ?? _standing
+                  .where(
+                    (entry) =>
+                        entry.isCurrentUser && entry.userId == _profile?.id,
+                  )
+                  .firstOrNull ??
+              _standing
         : null;
     return Scaffold(
       bottomNavigationBar: own == null || _searching || _private
@@ -1875,10 +1920,16 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
           if (_searching || (!_loading && _error == null && total > 1))
             IconButton(
               tooltip: _searching ? s.close : s.search,
-              icon: Icon(_searching ? Icons.close_rounded : Icons.search_rounded),
+              icon: Icon(
+                _searching ? Icons.close_rounded : Icons.search_rounded,
+              ),
               onPressed: _toggleSearch,
             ),
-          if (!_searching && !_private && !_loading && _profile != null && reading)
+          if (!_searching &&
+              !_private &&
+              !_loading &&
+              _profile != null &&
+              reading)
             IconButton(
               tooltip: s.communitySyncStats,
               icon: const Icon(Icons.cloud_upload_outlined),
@@ -1950,7 +2001,8 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
                   child: CustomScrollView(
                     // A short loading panel must not clamp and overwrite the
                     // saved position of a long ranking in either category.
-                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
                     key: _searching
                         ? ValueKey((_kind, _positionEpoch, query))
                         : _loading || _error != null
@@ -1962,40 +2014,42 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
                         sliver: SliverList.list(
                           children: [
                             if (!_searching) ...[
-                            SegmentedButton<LeaderboardKind>(
-                              direction: MediaQuery.textScalerOf(context).scale(16) > 21 ||
-                                      MediaQuery.sizeOf(context).width < 380
-                                  ? Axis.vertical
-                                  : Axis.horizontal,
-                              segments: [
-                                for (final k in LeaderboardKind.values)
-                                  ButtonSegment(
-                                    value: k,
-                                    label: Text(
-                                      k == LeaderboardKind.reading
-                                          ? s.reading
-                                          : s.communityDonations,
+                              SegmentedButton<LeaderboardKind>(
+                                direction:
+                                    MediaQuery.textScalerOf(context).scale(16) >
+                                            21 ||
+                                        MediaQuery.sizeOf(context).width < 380
+                                    ? Axis.vertical
+                                    : Axis.horizontal,
+                                segments: [
+                                  for (final k in LeaderboardKind.values)
+                                    ButtonSegment(
+                                      value: k,
+                                      label: Text(
+                                        k == LeaderboardKind.reading
+                                            ? s.reading
+                                            : s.communityDonations,
+                                      ),
                                     ),
-                                  ),
-                              ],
-                              selected: {_kind},
-                              onSelectionChanged: (next) {
-                                if (next.first == _kind) return;
-                                setState(() => _kind = next.first);
-                                _readPreference();
-                                _load();
-                              },
-                            ),
-                            if (ownDonor != null) ...[
-                              const SizedBox(height: Space.md),
-                              _DonationStanding(ownDonor),
-                            ],
-                            if (ReadingScope.maybeOf(context)
-                                case final settings?)
-                              LeaderboardRefreshTile(
-                                settings: settings,
-                                donations: _kind == LeaderboardKind.donations,
+                                ],
+                                selected: {_kind},
+                                onSelectionChanged: (next) {
+                                  if (next.first == _kind) return;
+                                  setState(() => _kind = next.first);
+                                  _readPreference();
+                                  _load();
+                                },
                               ),
+                              if (ownDonor != null) ...[
+                                const SizedBox(height: Space.md),
+                                _DonationStanding(ownDonor),
+                              ],
+                              if (ReadingScope.maybeOf(context)
+                                  case final settings?)
+                                LeaderboardRefreshTile(
+                                  settings: settings,
+                                  donations: _kind == LeaderboardKind.donations,
+                                ),
                             ],
                             if (_paused)
                               ListTile(
@@ -2080,57 +2134,59 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
                                     padding: const EdgeInsets.only(
                                       bottom: Space.sm,
                                     ),
-                                    child: _ReadingRankRow(
-                                      readers[index],
-                                    ),
+                                    child: _ReadingRankRow(readers[index]),
                                   ),
                                 )
                               : SliverSettingsGroup(
                                   itemCount: donors.length,
                                   itemBuilder: (_, index) {
                                     final donor = donors[index];
-                                    final current = donor.isCurrentUser && !_private;
+                                    final current =
+                                        donor.isCurrentUser && !_private;
                                     final amount = Text(
                                       s.communityDollars(
-                                        donor.totalDonationAmount.toStringAsFixed(2),
+                                        donor.totalDonationAmount
+                                            .toStringAsFixed(2),
                                       ),
-                                      style: theme.textTheme.titleSmall?.copyWith(
-                                        color: colors.primary,
-                                        fontWeight: FontWeight.w700,
-                                      ),
+                                      style: theme.textTheme.titleSmall
+                                          ?.copyWith(
+                                            color: colors.primary,
+                                            fontWeight: FontWeight.w700,
+                                          ),
                                     );
-                                    final compact = MediaQuery.sizeOf(context).width <
-                                        MediaQuery.textScalerOf(context).scale(440);
+                                    final compact =
+                                        MediaQuery.sizeOf(context).width <
+                                        MediaQuery.textScalerOf(context)
+                                            .scale(440);
                                     return ListTile(
                                       tileColor: current
                                           ? colors.primaryContainer.withValues(
                                               alpha: .42,
                                             )
                                           : null,
-                                      leading: Text(s.communityRank(donor.rank)),
+                                      leading: Text(
+                                        s.communityRank(donor.rank),
+                                      ),
                                       title: Text(
-                                        _rankName(
-                                          s,
-                                          donor.username,
-                                          current,
-                                        ),
+                                        _rankName(s, donor.username, current),
                                       ),
                                       subtitle: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
                                         children: [
-                                        Text(
-                                        donor.highestBadgeRarity.isEmpty
-                                            ? s.communityBadges(
-                                                donor.badgeCount,
-                                              )
-                                            : s.communityPair(
-                                                s.communityBadges(
-                                                  donor.badgeCount,
-                                                ),
-                                                donor.highestBadgeRarity,
-                                              ),
-                                        ),
-                                        if (compact) amount,
+                                          Text(
+                                            donor.highestBadgeRarity.isEmpty
+                                                ? s.communityBadges(
+                                                    donor.badgeCount,
+                                                  )
+                                                : s.communityPair(
+                                                    s.communityBadges(
+                                                      donor.badgeCount,
+                                                    ),
+                                                    donor.highestBadgeRarity,
+                                                  ),
+                                          ),
+                                          if (compact) amount,
                                         ],
                                       ),
                                       trailing: compact ? null : amount,

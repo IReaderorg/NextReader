@@ -89,7 +89,7 @@ class _ArtDetailState extends State<_ArtDetail> {
   bool _visible(int revision) =>
       _current(revision) &&
       ModalRoute.isCurrentOf(context) == true &&
-      TickerMode.of(context);
+      TickerMode.valuesOf(context).enabled;
 
   bool _reviewing(int revision) =>
       _current(revision) && _dialog?.isCurrent == true;
@@ -158,8 +158,12 @@ class _ArtDetailState extends State<_ArtDetail> {
 
   Future<void> _load({CharacterArtDetails? details}) async {
     final revision = _revision;
-    if (_loading || _detail || !_visible(revision) ||
-        _security?.hideArtwork == true) return;
+    if (_loading ||
+        _detail ||
+        !_visible(revision) ||
+        _security?.hideArtwork == true) {
+      return;
+    }
     if (details != null) {
       final s = context.l10n;
       if (_host.isEmpty) return;
@@ -171,7 +175,8 @@ class _ArtDetailState extends State<_ArtDetail> {
         onRoute: (route) => _dialog = route,
       );
       _dialog = null;
-      if (!approved || !_visible(revision) || _security?.hideArtwork == true) return;
+      if (!approved || !_visible(revision) || _security?.hideArtwork == true)
+        return;
     }
     setState(() => _loading = true);
     try {
@@ -180,14 +185,16 @@ class _ArtDetailState extends State<_ArtDetail> {
           : widget.thumbnail != null
           ? await widget.thumbnail
           : await widget.repository.artwork(widget.art.id);
-      if (!_visible(revision) || _security?.hideArtwork == true) return;
+      if (!mounted || !_visible(revision) || _security?.hideArtwork == true) {
+        return;
+      }
       if (image == null || image.isEmpty) {
         notify(context, context.l10n.communityArtUnavailable);
         return;
       }
       _replace(image, detail: details != null);
     } catch (error) {
-      if (_visible(revision) && details != null) {
+      if (mounted && _visible(revision) && details != null) {
         notify(context, communityErrorText(context.l10n, error));
       }
     } finally {
@@ -198,16 +205,21 @@ class _ArtDetailState extends State<_ArtDetail> {
   Future<void> _save(DiscordSharing saver) async {
     final revision = _revision;
     final image = _image;
-    if (!_visible(revision) || _saving || !_detail || image == null ||
-        _security?.hideArtwork == true) return;
+    if (!_visible(revision) ||
+        _saving ||
+        !_detail ||
+        image == null ||
+        _security?.hideArtwork == true) {
+      return;
+    }
     setState(() => _saving = true);
     try {
       final saved = await saver.saveArtwork(image);
-      if (saved && _visible(revision)) {
+      if (mounted && saved && _visible(revision)) {
         notify(context, context.l10n.artSaved);
       }
     } catch (_) {
-      if (_visible(revision)) {
+      if (mounted && _visible(revision)) {
         notify(context, context.l10n.artSaveFailed);
       }
     } finally {
@@ -227,7 +239,7 @@ class _ArtDetailState extends State<_ArtDetail> {
       _liked = liked;
       widget.likesChanged();
     } catch (error) {
-      if (_visible(revision)) {
+      if (mounted && _visible(revision)) {
         notify(context, communityErrorText(context.l10n, error));
       }
     } finally {
@@ -257,7 +269,7 @@ class _ArtDetailState extends State<_ArtDetail> {
       },
     );
     _dialog = null;
-    if (sent == true && _current(revision)) {
+    if (mounted && sent == true && _current(revision)) {
       setState(() => _reported = true);
       if (_visible(revision)) notify(context, context.l10n.artDetailReported);
     }
@@ -283,15 +295,13 @@ class _ArtDetailState extends State<_ArtDetail> {
         void choose(bool? value) {
           if (_reviewing(revision)) Navigator.pop(dialog, value);
         }
+
         return AlertDialog(
           title: Text(s.artDetailShare),
           content: SelectableText(text),
           scrollable: true,
           actions: [
-            TextButton(
-              onPressed: () => choose(null),
-              child: Text(s.cancel),
-            ),
+            TextButton(onPressed: () => choose(null), child: Text(s.cancel)),
             TextButton.icon(
               icon: const Icon(Icons.copy_rounded),
               label: Text(s.copy),
@@ -308,13 +318,15 @@ class _ArtDetailState extends State<_ArtDetail> {
       },
     );
     _dialog = null;
-    if (share == null || !_visible(revision)) return;
+    if (!mounted || share == null || !_visible(revision)) return;
     if (!share) {
       await copyText(context, text);
       return;
     }
     final result = await shareText(text);
-    if (_visible(revision) && result == TextShareResult.unavailable) {
+    if (mounted &&
+        _visible(revision) &&
+        result == TextShareResult.unavailable) {
       notify(context, context.l10n.statsShareUnavailable);
     }
   }
@@ -325,7 +337,9 @@ class _ArtDetailState extends State<_ArtDetail> {
     final Object service = widget.repository;
     final approved = _current(_revision);
     final showArtwork = approved && _security?.hideArtwork != true;
-    final image = showArtwork && TickerMode.of(context) ? _image : null;
+    final image = showArtwork && TickerMode.valuesOf(context).enabled
+        ? _image
+        : null;
     final art = widget.art;
     final likeCount =
         art.likesCount + (_liked ? 1 : 0) - (art.likedByMe ? 1 : 0);
@@ -394,7 +408,8 @@ class _ArtDetailState extends State<_ArtDetail> {
                             runSpacing: Space.sm,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              if (showArtwork && !_detail &&
+                              if (showArtwork &&
+                                  !_detail &&
                                   _host.isNotEmpty &&
                                   service is CharacterArtDetails)
                                 FilledButton.icon(
@@ -404,7 +419,9 @@ class _ArtDetailState extends State<_ArtDetail> {
                                   icon: const Icon(Icons.image_outlined),
                                   label: Text(s.artDetailLoad),
                                 )
-                              else if (showArtwork && _detail && service is DiscordSharing)
+                              else if (showArtwork &&
+                                  _detail &&
+                                  service is DiscordSharing)
                                 FilledButton.icon(
                                   onPressed: _saving
                                       ? null

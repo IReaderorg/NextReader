@@ -64,6 +64,7 @@ class _PersonalSetupState extends State<_PersonalSetup> {
   Future<bool> _confirm(String title, String detail, String action) async {
     final start = widget;
     return await confirmReaderAction(context, title, detail, action: action) &&
+        mounted &&
         _current(start) &&
         ModalRoute.isCurrentOf(context) == true &&
         widget.enabled;
@@ -86,7 +87,7 @@ class _PersonalSetupState extends State<_PersonalSetup> {
     }
     await widget.act((store) async {
       await store.probe(state.revision, url, key.isEmpty ? null : key);
-      if (_current(start)) notify(context, s.personalReachable);
+      if (mounted && _current(start)) notify(context, s.personalReachable);
       return null;
     });
   }
@@ -134,7 +135,7 @@ class _PersonalSetupState extends State<_PersonalSetup> {
               key: key,
               config: config,
             );
-      if (_current(start)) {
+      if (mounted && _current(start)) {
         _key.clear();
         _keyProject = null;
         _url.text = next.supabaseUrl;
@@ -159,7 +160,11 @@ class _PersonalSetupState extends State<_PersonalSetup> {
     }
     await widget.act((store) async {
       final output = await store.export(state.revision);
-      if (!_current(start) || ModalRoute.isCurrentOf(context) != true) return null;
+      if (!mounted ||
+          !_current(start) ||
+          ModalRoute.isCurrentOf(context) != true) {
+        return null;
+      }
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -176,7 +181,8 @@ class _PersonalSetupState extends State<_PersonalSetup> {
             ),
             TextButton(
               onPressed: () {
-                if (!_current(start) || ModalRoute.isCurrentOf(ctx) != true) return;
+                if (!_current(start) || ModalRoute.isCurrentOf(ctx) != true)
+                  return;
                 Navigator.pop(ctx);
                 unawaited(copyText(context, output));
               },
@@ -185,7 +191,8 @@ class _PersonalSetupState extends State<_PersonalSetup> {
             if (canShareText)
               FilledButton(
                 onPressed: () async {
-                  if (!_current(start) || ModalRoute.isCurrentOf(ctx) != true) return;
+                  if (!_current(start) || ModalRoute.isCurrentOf(ctx) != true)
+                    return;
                   final result = await shareText(output);
                   if (ctx.mounted && ModalRoute.isCurrentOf(ctx) == true) {
                     Navigator.pop(ctx);
@@ -284,7 +291,7 @@ class _PersonalSetupState extends State<_PersonalSetup> {
     if (!_current(start) || folder == null || !widget.enabled) return;
     await widget.act((store) async {
       final destination = await store.davDestination(folder.single.trim());
-      if (!_current(start)) return null;
+      if (!mounted || !_current(start)) return null;
       final input = await showInputPrompt(
         context,
         title: s.providersDav,
@@ -404,7 +411,8 @@ class _PersonalSetupState extends State<_PersonalSetup> {
             labelText: s.cloudAnonKey,
             errorText: keyMatches ? null : s.cloudConfigError,
             errorMaxLines: 5,
-            helperText: state.supabaseUrl.isNotEmpty &&
+            helperText:
+                state.supabaseUrl.isNotEmpty &&
                     state.supabaseUrl == _url.text.trim() &&
                     _key.text.isEmpty
                 ? s.syncConfigKeepKey

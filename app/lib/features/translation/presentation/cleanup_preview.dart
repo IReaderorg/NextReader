@@ -82,17 +82,19 @@ Future<void> showRuleSetPreview(
 }) async {
   await sheet<void>(
     context,
-    RuleDraftGuard(child: _RulePreview(
-      scope: (
-        store: preview,
-        bookId: bookId,
-        bookTitle: bookTitle,
-        glossary: glossary,
-        revision: revision,
+    RuleDraftGuard(
+      child: _RulePreview(
+        scope: (
+          store: preview,
+          bookId: bookId,
+          bookTitle: bookTitle,
+          glossary: glossary,
+          revision: revision,
+        ),
+        sample: sample,
+        onSample: onSample,
       ),
-      sample: sample,
-      onSample: onSample,
-    )),
+    ),
   );
 }
 
@@ -109,22 +111,24 @@ void showRulePreview(
   final Object capability = tools;
   sheet<void>(
     context,
-    RuleDraftGuard(child: _RulePreview(
-      tools: tools,
-      entry: entry,
-      startInContext: startInContext,
-      scope: revision != null && capability is RuleSetPreview
-          ? (
-              store: capability,
-              bookId: entry.bookId,
-              bookTitle: bookTitle,
-              glossary: entry.kind == RuleKind.glossary,
-              revision: revision,
-            )
-          : null,
-      sample: sample,
-      onSample: onSample,
-    )),
+    RuleDraftGuard(
+      child: _RulePreview(
+        tools: tools,
+        entry: entry,
+        startInContext: startInContext,
+        scope: revision != null && capability is RuleSetPreview
+            ? (
+                store: capability,
+                bookId: entry.bookId,
+                bookTitle: bookTitle,
+                glossary: entry.kind == RuleKind.glossary,
+                revision: revision,
+              )
+            : null,
+        sample: sample,
+        onSample: onSample,
+      ),
+    ),
   );
 }
 
@@ -362,7 +366,9 @@ class _RulePreviewState extends State<_RulePreview> {
             },
           ),
           FilledButton(
-            onPressed: _busy || _tooLong || _text.text.isEmpty ? null : _preview,
+            onPressed: _busy || _tooLong || _text.text.isEmpty
+                ? null
+                : _preview,
             child: Text(action),
           ),
           const SizedBox(height: Space.md),
@@ -377,8 +383,11 @@ class _RulePreviewState extends State<_RulePreview> {
               original: _text.text,
               result: result,
               reader: owner is RuleChangeReader ? owner : null,
-              current: () => mounted && revision == _revision &&
-                  security?.sealed != true && security?.coverSession == session &&
+              current: () =>
+                  mounted &&
+                  revision == _revision &&
+                  security?.sealed != true &&
+                  security?.coverSession == session &&
                   reading?.incognito == private &&
                   ModalRoute.isCurrentOf(context) == true,
             ),
@@ -440,9 +449,16 @@ class _PreviewComparisonState extends State<_PreviewComparison>
     final before = widget.result.saved ?? widget.original;
     final after = widget.result.output;
     final lifecycle = WidgetsBinding.instance.lifecycleState;
-    if (reader == null || _pending || _reviewing || !widget.current() ||
+    if (reader == null ||
+        _pending ||
+        _reviewing ||
+        !widget.current() ||
         lifecycle != null && lifecycle != AppLifecycleState.resumed ||
-        after == null || after == before || widget.result.error != null) return;
+        after == null ||
+        after == before ||
+        widget.result.error != null) {
+      return;
+    }
     FocusScope.of(context).unfocus();
     setState(() {
       _issue = null;
@@ -451,13 +467,17 @@ class _PreviewComparisonState extends State<_PreviewComparison>
     });
     if (!_pending) return;
     WidgetsBinding.instance.addObserver(this);
-    bool current() => mounted && _reviewing && widget.current() &&
+    bool current() =>
+        mounted &&
+        _reviewing &&
+        widget.current() &&
         identical(reader, widget.reader);
     try {
       final blocks = await reader.ruleChanges(before, after);
       if (current()) _blocks = blocks;
     } catch (error) {
-      if (current()) _issue = error is RuleFailure ? error.issue : RuleIssue.storage;
+      if (current())
+        _issue = error is RuleFailure ? error.issue : RuleIssue.storage;
     } finally {
       WidgetsBinding.instance.removeObserver(this);
       if (mounted) {
@@ -502,16 +522,21 @@ class _PreviewComparisonState extends State<_PreviewComparison>
               BackButton(onPressed: back),
               if (blocks != null && blocks.isNotEmpty) ...[
                 TextButton(
-                  onPressed: _index == 0 ? null : () => setState(() => _index--),
+                  onPressed: _index == 0
+                      ? null
+                      : () => setState(() => _index--),
                   child: Text(s.optionsPrevious),
                 ),
                 Semantics(
                   liveRegion: true,
-                  child: Text(s.libraryCareChangePosition(_index + 1, blocks.length)),
+                  child: Text(
+                    s.libraryCareChangePosition(_index + 1, blocks.length),
+                  ),
                 ),
                 TextButton(
                   onPressed: _index + 1 == blocks.length
-                      ? null : () => setState(() => _index++),
+                      ? null
+                      : () => setState(() => _index++),
                   child: Text(s.next),
                 ),
               ],
@@ -523,20 +548,28 @@ class _PreviewComparisonState extends State<_PreviewComparison>
             Text(s.libraryCareNoChangeBlocks)
           else
             ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .45),
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * .45,
+              ),
               child: SingleChildScrollView(
                 key: ValueKey(_index),
                 primary: false,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    passage(draft ? s.libraryCareSavedOutput : s.readingFlowOriginal,
-                        blocks[_index].beforeLine, blocks[_index].before,
-                        s.libraryCareChangeInserted),
+                    passage(
+                      draft ? s.libraryCareSavedOutput : s.readingFlowOriginal,
+                      blocks[_index].beforeLine,
+                      blocks[_index].before,
+                      s.libraryCareChangeInserted,
+                    ),
                     const Divider(height: Space.section),
-                    passage(draft ? s.libraryCareDraftOutput : s.pluginOutput,
-                        blocks[_index].afterLine, blocks[_index].after,
-                        s.libraryCareChangeDeleted),
+                    passage(
+                      draft ? s.libraryCareDraftOutput : s.pluginOutput,
+                      blocks[_index].afterLine,
+                      blocks[_index].after,
+                      s.libraryCareChangeDeleted,
+                    ),
                   ],
                 ),
               ),
@@ -553,8 +586,11 @@ class _PreviewComparisonState extends State<_PreviewComparison>
     final result = widget.result;
     final saved = result.saved;
     final same = saved != null && saved == result.output;
-    final active = _selected ?? (same || result.output == null
-        ? _PreviewPane.saved : _PreviewPane.output);
+    final active =
+        _selected ??
+        (same || result.output == null
+            ? _PreviewPane.saved
+            : _PreviewPane.output);
     final text = switch (active) {
       _PreviewPane.original => widget.original,
       _PreviewPane.saved => saved,
@@ -591,10 +627,16 @@ class _PreviewComparisonState extends State<_PreviewComparison>
                     if (saved != null)
                       choice(_PreviewPane.saved, s.libraryCareSavedOutput),
                     if (result.output != null && !same)
-                      choice(_PreviewPane.output,
-                          saved == null ? s.pluginOutput : s.libraryCareDraftOutput),
-                    if (widget.reader != null && result.error == null &&
-                        result.output != null && result.output != (saved ?? widget.original) &&
+                      choice(
+                        _PreviewPane.output,
+                        saved == null
+                            ? s.pluginOutput
+                            : s.libraryCareDraftOutput,
+                      ),
+                    if (widget.reader != null &&
+                        result.error == null &&
+                        result.output != null &&
+                        result.output != (saved ?? widget.original) &&
                         _issue != RuleIssue.unsupported)
                       TextButton(
                         onPressed: _pending ? null : _reviewChanges,
@@ -605,7 +647,9 @@ class _PreviewComparisonState extends State<_PreviewComparison>
               if (_issue case final issue?)
                 Text(switch (issue) {
                   RuleIssue.unsupported => s.libraryCareChangeUpgrade,
-                  RuleIssue.tooLong || RuleIssue.expansion || RuleIssue.stale => issue.message(s),
+                  RuleIssue.tooLong ||
+                  RuleIssue.expansion ||
+                  RuleIssue.stale => issue.message(s),
                   _ => s.libraryCareChangeFailed,
                 }),
               if (text != null && active != _PreviewPane.original)
@@ -619,7 +663,9 @@ class _PreviewComparisonState extends State<_PreviewComparison>
         if (text != null && text.isNotEmpty) ...[
           const SizedBox(height: Space.sm),
           ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .45),
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * .45,
+            ),
             child: PageStorage(
               bucket: _offsets,
               child: SingleChildScrollView(

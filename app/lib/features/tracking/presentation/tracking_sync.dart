@@ -89,7 +89,10 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
       final TrackerPolicy policy;
       if (save != null) {
         policy = sync is ReviewedTrackerSync
-            ? await sync.saveSyncPolicy(expected: save.expected, policy: save.next)
+            ? await sync.saveSyncPolicy(
+                expected: save.expected,
+                policy: save.next,
+              )
             : await sync.syncPolicy(action: 'save', policy: save.next);
       } else if (clear != null) {
         policy = sync is ReviewedTrackerSync
@@ -161,19 +164,28 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
     if (retry) {
       // Only carry the rejected field over to the latest local settings.
       await _update();
-      if (!mounted || !_active || !identical(widget.sync, sync) ||
-          _policy == null || _draft == null) return;
+      if (!mounted ||
+          !_active ||
+          !identical(widget.sync, sync) ||
+          _policy == null ||
+          _draft == null) {
+        return;
+      }
     }
     final old = retry ? _policy! : shown;
-    final next = retry ? _proposed(old) : (
-      enabled: enabled ?? old.enabled,
-      minutes: minutes ?? old.minutes,
-      wifi: wifi ?? old.wifi,
-      history: old.history,
-    );
+    final next = retry
+        ? _proposed(old)
+        : (
+            enabled: enabled ?? old.enabled,
+            minutes: minutes ?? old.minutes,
+            wifi: wifi ?? old.wifi,
+            history: old.history,
+          );
     if (next == old) return;
-    if (retry || next.enabled && !old.enabled ||
-        !next.wifi && old.wifi || next.minutes < old.minutes) {
+    if (retry ||
+        next.enabled && !old.enabled ||
+        !next.wifi && old.wifi ||
+        next.minutes < old.minutes) {
       final s = context.l10n;
       final review = [
         s.trackingExtraConsent,
@@ -189,7 +201,9 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
             review.join('\n\n'),
             action: s.save,
           ) ||
-          !_active || !identical(widget.sync, sync) || _policy != old) {
+          !_active ||
+          !identical(widget.sync, sync) ||
+          _policy != old) {
         return;
       }
     }
@@ -197,10 +211,15 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
   }
 
   String _settingsSummary(AppStrings s, TrackerPolicy value) => [
-    s.communityPair(s.trackingExtraAuto, value.enabled ? s.enabled : s.disabled),
+    s.communityPair(
+      s.trackingExtraAuto,
+      value.enabled ? s.enabled : s.disabled,
+    ),
     s.communityPair(
       s.trackingExtraInterval,
-      value.minutes == 0 ? s.trackingExtraImmediate : s.communityMinutes(value.minutes),
+      value.minutes == 0
+          ? s.trackingExtraImmediate
+          : s.communityMinutes(value.minutes),
     ),
     s.communityPair(s.trackingExtraWifi, value.wifi ? s.enabled : s.disabled),
   ].join('\n');
@@ -211,16 +230,12 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
     final sync = widget.sync;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => _TrackedBooksPage(
-          account: account,
-          service: service,
-          sync: sync,
-        ),
+        builder: (_) =>
+            _TrackedBooksPage(account: account, service: service, sync: sync),
       ),
     );
     if (!_active || !identical(widget.service, service)) return;
-    _loadAccounts();
-    await _update();
+    await Future.wait<void>([_loadAccounts(), _update()]);
   }
 
   String _time(TrackerEvent event) {
@@ -242,12 +257,16 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
         color: event.success ? null : Theme.of(context).colorScheme.error,
       ),
       title: Text(
-        event.success ? s.libraryCareTrackingSuccess : s.libraryCareTrackingFailed,
+        event.success
+            ? s.libraryCareTrackingSuccess
+            : s.libraryCareTrackingFailed,
       ),
-      subtitle: Text([
-        event.automatic ? s.trackingExtraAuto : s.trackingExtraManual,
-        _time(event),
-      ].join('\n')),
+      subtitle: Text(
+        [
+          event.automatic ? s.trackingExtraAuto : s.trackingExtraManual,
+          _time(event),
+        ].join('\n'),
+      ),
     );
   }
 
@@ -260,7 +279,10 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(s.trackingExtraLast, style: Theme.of(context).textTheme.titleMedium),
+        Text(
+          s.trackingExtraLast,
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
         if (_historyChanged)
           Semantics(liveRegion: true, child: Text(s.cloudStale)),
         if (events.isEmpty)
@@ -279,7 +301,8 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
                   child: FilterChip(
                     label: Text(s.libraryCareTrackingFailures),
                     selected: _failuresOnly,
-                    onSelected: (value) => setState(() => _failuresOnly = value),
+                    onSelected: (value) =>
+                        setState(() => _failuresOnly = value),
                   ),
                 ),
               ],
@@ -303,20 +326,34 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
                 : () async {
                     if (!_active || _policy != policy) return;
                     final sync = widget.sync;
-                    final failed = events.where((event) => !event.success).length;
+                    final failed = events
+                        .where((event) => !event.success)
+                        .length;
                     final confirmed = await confirmReaderAction(
                       context,
                       s.trackingExtraClear,
                       [
                         s.trackingExtraClearHint,
-                        s.communityPair(s.trackingExtraHistory, s.formatNumber(events.length)),
-                        s.communityPair(s.libraryCareTrackingFailed, s.formatNumber(failed)),
-                        s.communityPair(s.trackingExtraLast, _time(events.first)),
+                        s.communityPair(
+                          s.trackingExtraHistory,
+                          s.formatNumber(events.length),
+                        ),
+                        s.communityPair(
+                          s.libraryCareTrackingFailed,
+                          s.formatNumber(failed),
+                        ),
+                        s.communityPair(
+                          s.trackingExtraLast,
+                          _time(events.first),
+                        ),
                       ].join('\n\n'),
                       action: s.remove,
                     );
-                    if (confirmed && _active && identical(widget.sync, sync) &&
-                        _draft == null && _policy == policy) {
+                    if (confirmed &&
+                        _active &&
+                        identical(widget.sync, sync) &&
+                        _draft == null &&
+                        _policy == policy) {
                       await _update(clear: policy);
                     }
                   },
@@ -335,7 +372,8 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
     final wifiSupported =
         !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
     final linked = _accounts.where(
-      (account) => account.connected && !account.unreadable && account.count > 0,
+      (account) =>
+          account.connected && !account.unreadable && account.count > 0,
     );
     return Scaffold(
       appBar: AppBar(
@@ -362,7 +400,8 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
               padding: const EdgeInsets.all(Space.page),
               children: [
                 if (_busy) const LinearProgressIndicator(),
-                if (_issue case final issue? when _draft == null || policy == null)
+                if (_issue case final issue?
+                    when _draft == null || policy == null)
                   ActionTile(
                     icon: Icons.refresh_rounded,
                     title: s.retry,
@@ -403,7 +442,9 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
                     title: Text(s.trackingExtraAuto),
                     subtitle: Text(s.trackingExtraConsent),
                     value: policy.enabled,
-                    onChanged: editing ? (v) => _save(policy, enabled: v) : null,
+                    onChanged: editing
+                        ? (v) => _save(policy, enabled: v)
+                        : null,
                   ),
                   InputDecorator(
                     decoration: InputDecoration(
@@ -480,10 +521,7 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
                       ),
                       onTap: _busy ? null : () => _manual(account),
                     ),
-                if (policy != null) ...[
-                  const Divider(),
-                  _history(policy),
-                ],
+                if (policy != null) ...[const Divider(), _history(policy)],
               ],
             ),
           ),

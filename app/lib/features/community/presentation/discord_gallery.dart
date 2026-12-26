@@ -44,8 +44,10 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
     super.didChangeDependencies();
     final owner = SecurityScope.maybeOf(context);
     final reading = ReadingScope.maybeOf(context);
-    if (!identical(owner, _owner) || !identical(reading, _reading) ||
-        owner?.coverSession != _session || owner?.sealed == true ||
+    if (!identical(owner, _owner) ||
+        !identical(reading, _reading) ||
+        owner?.coverSession != _session ||
+        owner?.sealed == true ||
         reading?.incognito == true) {
       _reset();
     }
@@ -59,7 +61,9 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.repository, widget.repository) ||
         oldWidget.bookTitle != widget.bookTitle ||
-        oldWidget.bookAuthor != widget.bookAuthor) _reset();
+        oldWidget.bookAuthor != widget.bookAuthor) {
+      _reset();
+    }
   }
 
   @override
@@ -85,8 +89,10 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
         identical(widget.repository, sharing) &&
         identical(owner, SecurityScope.maybeOf(context)) &&
         identical(reading, ReadingScope.maybeOf(context)) &&
-        owner?.sealed != true && reading?.incognito != true &&
-        widget.bookTitle == title && widget.bookAuthor == author;
+        owner?.sealed != true &&
+        reading?.incognito != true &&
+        widget.bookTitle == title &&
+        widget.bookAuthor == author;
     FocusScope.of(context).unfocus();
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
@@ -111,9 +117,12 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
   }
 
   Future<void> _approved({bool book = false}) async {
-    if (_approval != null || ModalRoute.isCurrentOf(context) != true ||
+    if (_approval != null ||
+        ModalRoute.isCurrentOf(context) != true ||
         SecurityScope.maybeOf(context)?.sealed == true ||
-        ReadingScope.maybeOf(context)?.incognito == true) return;
+        ReadingScope.maybeOf(context)?.incognito == true) {
+      return;
+    }
     final repository = widget.repository;
     final title = book ? widget.bookTitle : '';
     final scope = _scope;
@@ -152,10 +161,8 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
     }
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => _ApprovedArtworkPage(
-          repository: repository,
-          bookTitle: title,
-        ),
+        builder: (_) =>
+            _ApprovedArtworkPage(repository: repository, bookTitle: title),
       ),
     );
   }
@@ -331,9 +338,11 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
                           if (query.isNotEmpty)
                             Semantics(
                               liveRegion: true,
-                              child: Text(recent.isEmpty
-                                  ? s.noResultsFound
-                                  : s.settingsResultCount(recent.length)),
+                              child: Text(
+                                recent.isEmpty
+                                    ? s.noResultsFound
+                                    : s.settingsResultCount(recent.length),
+                              ),
                             ),
                         ],
                       ],
@@ -356,13 +365,21 @@ class _CharacterArtGalleryPageState extends State<CharacterArtGalleryPage> {
                     tooltip: s.artModelsForget,
                     icon: const Icon(Icons.remove_circle_outline),
                     onPressed: () {
-                      if (!mounted || scope != _scope ||
+                      if (!mounted ||
+                          scope != _scope ||
                           ModalRoute.isCurrentOf(context) != true ||
                           !identical(sharing, widget.repository) ||
-                          security?.sealed == true || security?.coverSession != _session ||
+                          security?.sealed == true ||
+                          security?.coverSession != _session ||
                           ReadingScope.maybeOf(context)?.incognito == true ||
-                          !identical(receipts, sharing.recentArtwork(_session)) ||
-                          source >= receipts.length || receipts[source] != receipt) return;
+                          !identical(
+                            receipts,
+                            sharing.recentArtwork(_session),
+                          ) ||
+                          source >= receipts.length ||
+                          receipts[source] != receipt) {
+                        return;
+                      }
                       setState(() {
                         receipts.removeAt(source);
                         if (receipts.isEmpty) _filter.clear();

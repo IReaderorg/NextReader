@@ -6,7 +6,9 @@ typedef _DriveCopy = ({DriveFile file, DriveBackupChoice? choice});
 
 int? _driveModified(_DriveCopy copy) {
   final stamp = copy.choice?.modifiedAtMs;
-  return stamp != null && stamp >= -8640000000000000 && stamp <= 8640000000000000
+  return stamp != null &&
+          stamp >= -8640000000000000 &&
+          stamp <= 8640000000000000
       ? stamp
       : null;
 }
@@ -30,14 +32,21 @@ Iterable<String> _driveMetadata(BuildContext context, _DriveCopy copy) sync* {
       TimeOfDay.fromDateTime(date),
       alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
     );
-    yield s.communityPair(s.lastUpdated, s.cloudStamp(labels.formatShortDate(date), time));
+    yield s.communityPair(
+      s.lastUpdated,
+      s.cloudStamp(labels.formatShortDate(date), time),
+    );
   }
   final bytes = _driveBytes(copy);
   if (bytes != null) yield s.pluginSize(s.formatNumber(bytes));
 }
 
 enum _DriveOrder {
-  provider, newest, oldest, largest, smallest;
+  provider,
+  newest,
+  oldest,
+  largest,
+  smallest;
 
   String label(AppStrings s) => switch (this) {
     _DriveOrder.provider => s.libraryCareDriveProviderOrder,
@@ -99,16 +108,20 @@ class _RemoteBackupPickerState extends State<_RemoteBackupPicker> {
     _choosingDay = false;
     _fileDays = [
       for (final copy in widget.files)
-        if (_driveDate(copy) case final date?) DateUtils.dateOnly(date) else null,
+        if (_driveDate(copy) case final date?)
+          DateUtils.dateOnly(date)
+        else
+          null,
     ];
     _days = _fileDays.whereType<DateTime>().toSet().toList()
       ..sort((a, b) => b.compareTo(a));
     _orders = [
       _DriveOrder.provider,
-      if (_days.isNotEmpty)
-        ...[_DriveOrder.newest, _DriveOrder.oldest],
-      if (widget.files.any((file) => _driveBytes(file) != null))
-        ...[_DriveOrder.largest, _DriveOrder.smallest],
+      if (_days.isNotEmpty) ...[_DriveOrder.newest, _DriveOrder.oldest],
+      if (widget.files.any((file) => _driveBytes(file) != null)) ...[
+        _DriveOrder.largest,
+        _DriveOrder.smallest,
+      ],
     ];
     _arrange(_orders.contains(_order) ? _order : _DriveOrder.provider);
   }
@@ -118,11 +131,16 @@ class _RemoteBackupPickerState extends State<_RemoteBackupPicker> {
   void _arrange(_DriveOrder order) {
     _order = order;
     final files = widget.files;
-    _ordered = List<int>.generate(files.length, (index) => index, growable: false);
+    _ordered = List<int>.generate(
+      files.length,
+      (index) => index,
+      growable: false,
+    );
     if (order != _DriveOrder.provider) {
       final byDate = order == _DriveOrder.newest || order == _DriveOrder.oldest;
       final value = byDate ? _driveModified : _driveBytes;
-      final descending = order == _DriveOrder.newest || order == _DriveOrder.largest;
+      final descending =
+          order == _DriveOrder.newest || order == _DriveOrder.largest;
       _ordered.sort((a, b) {
         final left = value(files[a]);
         final right = value(files[b]);
@@ -138,12 +156,17 @@ class _RemoteBackupPickerState extends State<_RemoteBackupPicker> {
   void _filter() {
     final query = _search.text.trim();
     final name = query.toLowerCase();
-    _matches = query.isEmpty && _day == null ? _ordered : _ordered.where((index) {
-      if (_day != null && _fileDays[index] != _day) return false;
-      if (query.isEmpty) return true;
-      final file = widget.files[index].file;
-      return file.name.toLowerCase().contains(name) || file.id.contains(query);
-    }).toList(growable: false);
+    _matches = query.isEmpty && _day == null
+        ? _ordered
+        : _ordered
+              .where((index) {
+                if (_day != null && _fileDays[index] != _day) return false;
+                if (query.isEmpty) return true;
+                final file = widget.files[index].file;
+                return file.name.toLowerCase().contains(name) ||
+                    file.id.contains(query);
+              })
+              .toList(growable: false);
   }
 
   Widget _dayFilter(AppStrings s) {
@@ -174,11 +197,13 @@ class _RemoteBackupPickerState extends State<_RemoteBackupPicker> {
                   icon: const Icon(Icons.clear_rounded),
                 ),
           enabled: !widget.busy,
-          onTap: days.isEmpty ? null : () {
-            if (widget.busy || !identical(days, _days)) return;
-            FocusScope.of(context).unfocus();
-            setState(() => _choosingDay = !_choosingDay);
-          },
+          onTap: days.isEmpty
+              ? null
+              : () {
+                  if (widget.busy || !identical(days, _days)) return;
+                  FocusScope.of(context).unfocus();
+                  setState(() => _choosingDay = !_choosingDay);
+                },
         ),
         if (_choosingDay)
           _Rows(
@@ -211,18 +236,21 @@ class _RemoteBackupPickerState extends State<_RemoteBackupPicker> {
       contentPadding: EdgeInsets.zero,
       selected: copy == widget.selected,
       title: MetadataLabel(file.name, maxLines: 5),
-      subtitle: Text([
-        if (index >= 0)
-          '\u2066${s.formatNumber(index + 1)} / ${s.formatNumber(widget.files.length)}\u2069',
-        s.backupDriveId('\u2066${file.id}\u2069'),
-        ..._driveMetadata(context, copy),
-        s.backupBooks(report.added),
-        s.backupAlready(report.duplicates),
-        if (report.unavailable > 0) s.backupUnavailable(report.unavailable),
-        if (report.quotes > 0) s.backupQuotes(report.quotes),
-        if (report.reviews > 0) s.backupReviews(report.reviews),
-        if (report.translations > 0) s.backupTranslations(report.translations),
-      ].join('\n')),
+      subtitle: Text(
+        [
+          if (index >= 0)
+            '\u2066${s.formatNumber(index + 1)} / ${s.formatNumber(widget.files.length)}\u2069',
+          s.backupDriveId('\u2066${file.id}\u2069'),
+          ..._driveMetadata(context, copy),
+          s.backupBooks(report.added),
+          s.backupAlready(report.duplicates),
+          if (report.unavailable > 0) s.backupUnavailable(report.unavailable),
+          if (report.quotes > 0) s.backupQuotes(report.quotes),
+          if (report.reviews > 0) s.backupReviews(report.reviews),
+          if (report.translations > 0)
+            s.backupTranslations(report.translations),
+        ].join('\n'),
+      ),
     );
   }
 
@@ -266,14 +294,17 @@ class _RemoteBackupPickerState extends State<_RemoteBackupPicker> {
                   : IconButton(
                       tooltip: s.clearSearch,
                       icon: const Icon(Icons.clear_rounded),
-                      onPressed: widget.busy ? null : () => setState(() {
-                        _search.clear();
-                        _filter();
-                      }),
+                      onPressed: widget.busy
+                          ? null
+                          : () => setState(() {
+                              _search.clear();
+                              _filter();
+                            }),
                     ),
             ),
           ),
-          if (_day != null || _days.length > 1 ||
+          if (_day != null ||
+              _days.length > 1 ||
               (_days.isNotEmpty && _fileDays.contains(null)))
             _dayFilter(s),
           const SizedBox(height: Space.sm),
@@ -282,10 +313,14 @@ class _RemoteBackupPickerState extends State<_RemoteBackupPicker> {
               Expanded(
                 child: Semantics(
                   liveRegion: true,
-                  child: Text(s.communityPair(
-                    count == 0 ? s.noResultsFound : s.settingsResultCount(count),
-                    _order.label(s),
-                  )),
+                  child: Text(
+                    s.communityPair(
+                      count == 0
+                          ? s.noResultsFound
+                          : s.settingsResultCount(count),
+                      _order.label(s),
+                    ),
+                  ),
                 ),
               ),
               if (files.length > 1 && _orders.length > 1)
@@ -303,28 +338,35 @@ class _RemoteBackupPickerState extends State<_RemoteBackupPicker> {
                       ),
                   ],
                   onSelected: (order) {
-                    if (!mounted || widget.busy || !identical(files, widget.files) ||
-                        order == _order || !_orders.contains(order)) return;
+                    if (!mounted ||
+                        widget.busy ||
+                        !identical(files, widget.files) ||
+                        order == _order ||
+                        !_orders.contains(order)) {
+                      return;
+                    }
                     setState(() => _arrange(order));
                   },
                 ),
             ],
           ),
-          if (selected != null && filtered && !matches.any((i) => files[i] == selected))
+          if (selected != null &&
+              filtered &&
+              !matches.any((i) => files[i] == selected))
             Semantics(
               liveRegion: true,
               child: Text(s.libraryCareDriveSelectionHidden),
             ),
           if (_order != _DriveOrder.provider || filtered)
-            Text(s.libraryCareDriveNumbers, style: Theme.of(context).textTheme.bodySmall),
+            Text(
+              s.libraryCareDriveNumbers,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
         ],
         if (count > 0)
           KeyedSubtree(
             key: ValueKey((_order, _search.text, _day)),
-            child: _Rows(
-              count: count,
-              row: (index) => row(matches[index]),
-            ),
+            child: _Rows(count: count, row: (index) => row(matches[index])),
           ),
       ],
     );

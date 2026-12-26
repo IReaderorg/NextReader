@@ -903,19 +903,27 @@ final class EngineCommunityRepository
 
   @override
   Future<CommunityReviewApproval?> reviewPublication(PublicReviewDraft draft) =>
-      _run<CommunityReviewApproval?>('review_publication', (db) async {
-        final wire.CommunityReviewApproval? review =
-            await api.communityReviewPublication(
-              db: db,
-              input: _reviewInput(draft),
-            );
-        if (review == null) return null;
-        return (
-          account: review.account,
-          destination: review.destination,
-          approval: review.approval,
-        );
-      });
+      _run<CommunityReviewApproval?>(
+        'review_publication',
+        (db) async => _publicationReview(
+          await api.communityReviewPublication(
+            db: db,
+            input: _reviewInput(draft),
+          ),
+        ),
+      );
+
+  // Older HTTP hosts can return null for unsupported reviews.
+  CommunityReviewApproval? _publicationReview(
+    wire.CommunityReviewApproval? review,
+  ) {
+    if (review == null) return null;
+    return (
+      account: review.account,
+      destination: review.destination,
+      approval: review.approval,
+    );
+  }
 
   @override
   Future<RemoteBookReviewItem> publishBookReview(
@@ -1053,31 +1061,39 @@ final class EngineCommunityRepository
     required int revision,
     required int configRevision,
     required String approvedUrl,
-  }) => _run<GlossaryUploadReview?>('review_reading_glossary', (db) async {
-    final wire.GlossaryUploadReview? review = await api.communityReviewReadingGlossary(
-      db: db,
-      revision: revision,
-      configRevision: configRevision,
-      approvedUrl: approvedUrl,
-    );
+  }) => _run<GlossaryUploadReview?>(
+    'review_reading_glossary',
+    (db) async => _glossaryReview(
+      await api.communityReviewReadingGlossary(
+        db: db,
+        revision: revision,
+        configRevision: configRevision,
+        approvedUrl: approvedUrl,
+      ),
+    ),
+  );
+
+  GlossaryUploadReview? _glossaryReview(wire.GlossaryUploadReview? review) {
     if (review == null) return null;
     return (
       account: review.account,
       approval: review.approval,
       terms: List<GlossaryUploadTerm>.unmodifiable(
-        review.terms.map((term) => (
-          id: term.id,
-          enabled: term.enabled,
-          bookKey: term.bookKey,
-          bookTitle: term.bookTitle,
-          sourceTerm: term.sourceTerm,
-          targetTerm: term.targetTerm,
-          termType: term.termType,
-          notes: term.notes,
-        )),
+        review.terms.map(
+          (term) => (
+            id: term.id,
+            enabled: term.enabled,
+            bookKey: term.bookKey,
+            bookTitle: term.bookTitle,
+            sourceTerm: term.sourceTerm,
+            targetTerm: term.targetTerm,
+            termType: term.termType,
+            notes: term.notes,
+          ),
+        ),
       ),
     );
-  });
+  }
 
   @override
   Future<int> uploadReviewedGlossary({
@@ -1088,14 +1104,17 @@ final class EngineCommunityRepository
     required List<String> selected,
   }) {
     final ids = List<String>.unmodifiable(selected);
-    return _run('upload_reviewed_glossary', (db) => api.communityUploadReviewedGlossary(
-      db: db,
-      revision: revision,
-      configRevision: configRevision,
-      approvedUrl: approvedUrl,
-      approval: approval,
-      selected: ids,
-    ));
+    return _run(
+      'upload_reviewed_glossary',
+      (db) => api.communityUploadReviewedGlossary(
+        db: db,
+        revision: revision,
+        configRevision: configRevision,
+        approvedUrl: approvedUrl,
+        approval: approval,
+        selected: ids,
+      ),
+    );
   }
 
   @override

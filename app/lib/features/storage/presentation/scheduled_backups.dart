@@ -84,7 +84,8 @@ class _ScheduledBackupsState extends State<_ScheduledBackups>
             mounted &&
             revision == _revision &&
             config.revision == widget.config?.revision &&
-            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+            WidgetsBinding.instance.lifecycleState ==
+                AppLifecycleState.resumed &&
             ModalRoute.isCurrentOf(context) == true &&
             identical(owner, widget.security) &&
             identical(owner, SecurityScope.maybeOf(context)) &&
@@ -159,7 +160,8 @@ class _ScheduledBackupsState extends State<_ScheduledBackups>
         ],
       );
     }
-    if (!_ready) return LinearProgressIndicator(semanticsLabel: s.cloudSchedule);
+    if (!_ready)
+      return LinearProgressIndicator(semanticsLabel: s.cloudSchedule);
     final status = _status;
     if (status == null) return Text(s.cloudManualBackup);
     final active = status.state == DeviceBackupState.active;
@@ -414,7 +416,8 @@ Future<_ScheduleApproval?> _approval(
           actions: [
             TextButton(
               onPressed: () {
-                if (ModalRoute.isCurrentOf(context) == true) Navigator.pop(context);
+                if (ModalRoute.isCurrentOf(context) == true)
+                  Navigator.pop(context);
               },
               child: Text(s.cancel),
             ),
@@ -424,7 +427,9 @@ Future<_ScheduleApproval?> _approval(
                   ? null
                   : () {
                       if (ModalRoute.isCurrentOf(context) != true ||
-                          (rolling && !consent)) return;
+                          (rolling && !consent)) {
+                        return;
+                      }
                       final _ScheduleApproval plan = (
                         schedule: (
                           hours: hours,

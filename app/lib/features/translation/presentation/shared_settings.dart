@@ -34,7 +34,8 @@ class CommunityTranslationSettings extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final project = store ??
+    final project =
+        store ??
         AppServicesScope.maybeOf(context)?.syncConfig ??
         syncConfigStore;
     // Keep an editor across ordinary rebuilds, never across account owners.
@@ -180,7 +181,10 @@ class _SharingEditorState extends State<_SharingEditor> {
         s.providerDiscard,
         action: s.readerLeaveUnsaved,
       );
-      if (mounted && discard && !_busy && privacy == _privacyRevision &&
+      if (mounted &&
+          discard &&
+          !_busy &&
+          privacy == _privacyRevision &&
           ModalRoute.isCurrentOf(context) == true) {
         Navigator.pop(context);
       }
@@ -224,7 +228,8 @@ class _SharingEditorState extends State<_SharingEditor> {
           s.sharingHealthHint(url),
           action: s.sharingHealth,
         ) ||
-        _busy || !allowed()) {
+        _busy ||
+        !allowed()) {
       return;
     }
     setState(() {
@@ -235,7 +240,9 @@ class _SharingEditorState extends State<_SharingEditor> {
       await repository.health(url);
       if (allowed()) setState(() => _online = url);
     } catch (error) {
-      if (allowed()) notify(context, sharingError(context.l10n, error));
+      if (mounted && allowed()) {
+        notify(context, sharingError(context.l10n, error));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -246,7 +253,9 @@ class _SharingEditorState extends State<_SharingEditor> {
     final owner = SecurityScope.maybeOf(context);
     if (owner?.sealed == true ||
         (widget.reading.incognito && _automatic && !_options.autoShare) ||
-        (owner?.session.adultLocked == true && _mature && !_options.showMature)) {
+        (owner?.session.adultLocked == true &&
+            _mature &&
+            !_options.showMature)) {
       notify(context, context.l10n.sharingChanged);
       return;
     }
@@ -345,7 +354,7 @@ class _SharingEditorState extends State<_SharingEditor> {
                     OutlinedButton(
                       onPressed: _busy || _retrying ? null : _retryProject,
                       child: Text(s.retry),
-                    )
+                    ),
                   if (_config case final config?)
                     CommunityServerEditor(
                       key: const ValueKey('translation-community-project'),

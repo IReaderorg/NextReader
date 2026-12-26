@@ -18,7 +18,8 @@ class _ModelPicker extends StatefulWidget {
   State<_ModelPicker> createState() => _ModelPickerState();
 }
 
-class _ModelPickerState extends State<_ModelPicker> with WidgetsBindingObserver {
+class _ModelPickerState extends State<_ModelPicker>
+    with WidgetsBindingObserver {
   List<TranslationModel> models = const [];
   int revision = 0;
   bool loading = false;
@@ -55,8 +56,13 @@ class _ModelPickerState extends State<_ModelPicker> with WidgetsBindingObserver 
     super.didChangeDependencies();
     final security = SecurityScope.maybeOf(context);
     final reading = ReadingScope.maybeOf(context);
-    final session = (security, security?.coverSession, security?.sealed,
-        reading, reading?.incognito);
+    final session = (
+      security,
+      security?.coverSession,
+      security?.sealed,
+      reading,
+      reading?.incognito,
+    );
     if (_session != null && _session != session) _invalidate();
     _session = session;
   }
@@ -137,7 +143,8 @@ class _ModelPickerState extends State<_ModelPicker> with WidgetsBindingObserver 
   }
 
   Future<void> _refresh() async {
-    if (loading || _dialogOpen || ModalRoute.isCurrentOf(context) != true) return;
+    if (loading || _dialogOpen || ModalRoute.isCurrentOf(context) != true)
+      return;
     final s = context.l10n;
     final destination = endpoint.trim();
     final uri = Uri.tryParse(destination);
@@ -158,11 +165,14 @@ class _ModelPickerState extends State<_ModelPicker> with WidgetsBindingObserver 
         request == revision &&
         identical(catalog, widget.catalog) &&
         ModalRoute.of(context)?.isCurrent == true;
-    final key = await _show(request, _ModelConsent(
-      destination: uri.origin,
-      provider: provider,
-      requiresKey: requiresKey,
-    ));
+    final key = await _show(
+      request,
+      _ModelConsent(
+        destination: uri.origin,
+        provider: provider,
+        requiresKey: requiresKey,
+      ),
+    );
     if (key == null || !current()) return;
     setState(() => loading = true);
     try {
@@ -195,19 +205,26 @@ class _ModelPickerState extends State<_ModelPicker> with WidgetsBindingObserver 
   }
 
   Future<void> _choose() async {
-    if (loading || _dialogOpen || models.isEmpty ||
-        ModalRoute.isCurrentOf(context) != true) return;
+    if (loading ||
+        _dialogOpen ||
+        models.isEmpty ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     final request = revision;
     final current = widget.model.text;
     final choices = models;
     final provider = widget.provider;
     final previous = _previous;
-    final id = await _show(request, _ModelSearch(
-      models: choices,
-      current: current,
-      provider: provider,
-      previous: previous,
-    ));
+    final id = await _show(
+      request,
+      _ModelSearch(
+        models: choices,
+        current: current,
+        provider: provider,
+        previous: previous,
+      ),
+    );
     if (!mounted ||
         id == null ||
         revision != request ||
@@ -235,7 +252,9 @@ class _ModelPickerState extends State<_ModelPicker> with WidgetsBindingObserver 
         if (!loading && (_previous || _empty))
           Semantics(
             liveRegion: true,
-            child: Text(_previous ? s.libraryCarePreviousModels : s.noResultsFound),
+            child: Text(
+              _previous ? s.libraryCarePreviousModels : s.noResultsFound,
+            ),
           ),
         OutlinedButton.icon(
           key: const Key('models-refresh'),
@@ -274,7 +293,8 @@ class _ModelConsent extends StatefulWidget {
   State<_ModelConsent> createState() => _ModelConsentState();
 }
 
-class _ModelConsentState extends State<_ModelConsent> with WidgetsBindingObserver {
+class _ModelConsentState extends State<_ModelConsent>
+    with WidgetsBindingObserver {
   final secret = TextEditingController();
 
   @override
@@ -385,11 +405,13 @@ class _ModelSearchState extends State<_ModelSearch> {
   late final _current = widget.current.isEmpty
       ? -1
       : widget.models.indexWhere((model) => model.id == widget.current);
-  late final _ordered = _current <= 0 ? widget.models : [
-    widget.models[_current],
-    ...widget.models.take(_current),
-    ...widget.models.skip(_current + 1),
-  ];
+  late final _ordered = _current <= 0
+      ? widget.models
+      : [
+          widget.models[_current],
+          ...widget.models.take(_current),
+          ...widget.models.skip(_current + 1),
+        ];
   late List<TranslationModel> visible = _ordered;
   final scroll = ScrollController(keepScrollOffset: false);
   final queryController = TextEditingController();
@@ -423,8 +445,11 @@ class _ModelSearchState extends State<_ModelSearch> {
     final matches = visible;
     final unlisted = widget.current.isNotEmpty && _current < 0;
     void choose(TranslationModel entry) {
-      if (!mounted || !identical(matches, visible) ||
-          ModalRoute.isCurrentOf(context) != true) return;
+      if (!mounted ||
+          !identical(matches, visible) ||
+          ModalRoute.isCurrentOf(context) != true) {
+        return;
+      }
       Navigator.pop(context, entry.id);
     }
 
@@ -472,12 +497,15 @@ class _ModelSearchState extends State<_ModelSearch> {
               Expanded(
                 child: CustomScrollView(
                   controller: scroll,
-                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
                   slivers: [
                     if (widget.previous)
                       SliverToBoxAdapter(
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: Space.md),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: Space.md,
+                          ),
                           child: Text(s.libraryCarePreviousModels),
                         ),
                       ),
@@ -485,7 +513,10 @@ class _ModelSearchState extends State<_ModelSearch> {
                       SliverToBoxAdapter(
                         child: ListTile(
                           title: Text(s.libraryCareModelUnlisted),
-                          subtitle: Text(widget.current, textDirection: TextDirection.ltr),
+                          subtitle: Text(
+                            widget.current,
+                            textDirection: TextDirection.ltr,
+                          ),
                         ),
                       ),
                     if (matches.isEmpty)
@@ -502,7 +533,8 @@ class _ModelSearchState extends State<_ModelSearch> {
                           return ListTile(
                             title: Text(
                               entry.name.isEmpty ? entry.id : entry.name,
-                              textDirection: entry.name.isEmpty || entry.name == entry.id
+                              textDirection:
+                                  entry.name.isEmpty || entry.name == entry.id
                                   ? TextDirection.ltr
                                   : null,
                             ),

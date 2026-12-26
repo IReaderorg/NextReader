@@ -24,7 +24,8 @@ class _PeerControlsState extends State<_PeerControls>
   Timer? _filterTimer;
   String _search = '';
   bool _earlierOnly = false, _selectedOnly = false, _chapterOnly = false;
-  Object get _positionFilters => (_search, _earlierOnly, _selectedOnly, _chapterOnly);
+  Object get _positionFilters =>
+      (_search, _earlierOnly, _selectedOnly, _chapterOnly);
   Object? _reviewScope;
   ModalRoute<dynamic>? _approval;
   Object? _prompt;
@@ -62,7 +63,8 @@ class _PeerControlsState extends State<_PeerControls>
   @override
   void didUpdateWidget(_PeerControls oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(widget.store, oldWidget.store) || widget.port != oldWidget.port) {
+    if (!identical(widget.store, oldWidget.store) ||
+        widget.port != oldWidget.port) {
       _end(owner: oldWidget.store);
       _saved = const [];
       _address.clear();
@@ -89,8 +91,10 @@ class _PeerControlsState extends State<_PeerControls>
       _end();
       _address.clear();
       _saved = const [];
-    } else if (!visible && ((_receiving && !_cancelling) ||
-        (_sending && (_busy || _offer != null)) || _scanning)) {
+    } else if (!visible &&
+        ((_receiving && !_cancelling) ||
+            (_sending && (_busy || _offer != null)) ||
+            _scanning)) {
       _end();
     }
     final load = !hidden && (_initial || _hidden || changed);
@@ -128,9 +132,13 @@ class _PeerControlsState extends State<_PeerControls>
   }
 
   bool _reviewCurrent(LocalPreview preview) {
-    if (!mounted || _hidden || _preview?.id != preview.id ||
+    if (!mounted ||
+        _hidden ||
+        _preview?.id != preview.id ||
         !identical(_preview?.positions, preview.positions) ||
-        _reviewScope != _session()) return false;
+        _reviewScope != _session()) {
+      return false;
+    }
     final security = SecurityScope.maybeOf(context);
     return security?.sealed != true &&
         security?.session.adultLocked != true &&
@@ -170,8 +178,13 @@ class _PeerControlsState extends State<_PeerControls>
     _cancelReceive();
     _timer?.cancel();
     _timer = null;
-    unawaited(_release(owner ?? widget.store, _offer?.id,
-        _applying ? null : _preview?.id));
+    unawaited(
+      _release(
+        owner ?? widget.store,
+        _offer?.id,
+        _applying ? null : _preview?.id,
+      ),
+    );
     _sender = null;
     _nearby = const [];
     _discovering = false;
@@ -206,8 +219,12 @@ class _PeerControlsState extends State<_PeerControls>
     final store = widget.store;
     try {
       final rows = await store.addresses(address: address, save: save);
-      if (!mounted || _hidden || store != widget.store ||
-          revision != _addressRevision) return;
+      if (!mounted ||
+          _hidden ||
+          store != widget.store ||
+          revision != _addressRevision) {
+        return;
+      }
       setState(() {
         _saved = rows;
         if (address != null && !save && _address.text.trim() == address) {
@@ -220,8 +237,12 @@ class _PeerControlsState extends State<_PeerControls>
     }
   }
 
-  bool _canProceed(int epoch) => _valid(epoch) && !_busy && _prompt == null &&
-      ModalRoute.isCurrentOf(context) == true && _ownerSession == _session() &&
+  bool _canProceed(int epoch) =>
+      _valid(epoch) &&
+      !_busy &&
+      _prompt == null &&
+      ModalRoute.isCurrentOf(context) == true &&
+      _ownerSession == _session() &&
       SecurityScope.maybeOf(context)?.sealed != true &&
       SecurityScope.maybeOf(context)?.session.adultLocked != true &&
       ReadingScope.maybeOf(context)?.incognito != true;
@@ -232,16 +253,22 @@ class _PeerControlsState extends State<_PeerControls>
     final token = _prompt = Object();
     var covered = false;
     try {
-      final approved = await _confirm(context, title, detail, action, onRoute: (route) {
-        if (!route.isCurrent) covered = true;
-        if (covered || !_valid(epoch) || !identical(token, _prompt)) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (route.isActive) route.navigator?.removeRoute(route);
-          });
-          return;
-        }
-        _approval = route;
-      });
+      final approved = await _confirm(
+        context,
+        title,
+        detail,
+        action,
+        onRoute: (route) {
+          if (!route.isCurrent) covered = true;
+          if (covered || !_valid(epoch) || !identical(token, _prompt)) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (route.isActive) route.navigator?.removeRoute(route);
+            });
+            return;
+          }
+          _approval = route;
+        },
+      );
       return approved && !covered && _valid(epoch) && identical(token, _prompt);
     } finally {
       if (identical(token, _prompt)) {
@@ -255,10 +282,19 @@ class _PeerControlsState extends State<_PeerControls>
     final epoch = _epoch;
     if (_savingAddress || !_canProceed(epoch)) return;
     final s = context.l10n;
-    if (saved && !await _ask(s.peerForget,
-        '$address\n\n${s.libraryCareForgetPeer}', s.peerForget)) return;
-    if (!_canProceed(epoch) || _savingAddress ||
-        _saved.contains(address) != saved) return;
+    if (saved &&
+        !await _ask(
+          s.peerForget,
+          '$address\n\n${s.libraryCareForgetPeer}',
+          s.peerForget,
+        )) {
+      return;
+    }
+    if (!_canProceed(epoch) ||
+        _savingAddress ||
+        _saved.contains(address) != saved) {
+      return;
+    }
     setState(() => _savingAddress = true);
     try {
       await _loadSaved(address: address, save: !saved);
@@ -270,9 +306,12 @@ class _PeerControlsState extends State<_PeerControls>
   Future<void> _discover() async {
     final epoch = _epoch;
     final s = context.l10n;
-    if (_sending || _preview != null ||
+    if (_sending ||
+        _preview != null ||
         !await _ask(s.peerDiscover, s.peerBroadcast, s.start) ||
-        !_canProceed(epoch) || _sending || _preview != null) {
+        !_canProceed(epoch) ||
+        _sending ||
+        _preview != null) {
       return;
     }
     setState(() {
@@ -345,9 +384,12 @@ class _PeerControlsState extends State<_PeerControls>
     final epoch = _epoch;
     final store = widget.store;
     final s = context.l10n;
-    if (!_sending || _offer != null ||
+    if (!_sending ||
+        _offer != null ||
         !await _ask(s.peerSend, s.peerConsent, s.start) ||
-        !_canProceed(epoch) || !_sending || _offer != null) {
+        !_canProceed(epoch) ||
+        !_sending ||
+        _offer != null) {
       return;
     }
     setState(() {
@@ -356,7 +398,9 @@ class _PeerControlsState extends State<_PeerControls>
     });
     try {
       final offer = await store.start(approved: true);
-      if (!_valid(epoch) || ModalRoute.isCurrentOf(context) != true) {
+      if (!mounted ||
+          !_valid(epoch) ||
+          ModalRoute.isCurrentOf(context) != true) {
         await store.active(offer.id, stop: true);
         return;
       }
@@ -370,7 +414,9 @@ class _PeerControlsState extends State<_PeerControls>
   }
 
   void _pollReceive(PeerReceiveRequest request, int epoch) {
-    bool active() => _valid(epoch) && !_cancelling &&
+    bool active() =>
+        _valid(epoch) &&
+        !_cancelling &&
         identical(_pendingReceive?.result, request.result);
     _receiveTimer = Timer(const Duration(milliseconds: 330), () async {
       if (!active()) return;
@@ -430,7 +476,10 @@ class _PeerControlsState extends State<_PeerControls>
           s.peerRequest('\u2066$peer\u2069', widget.port.toString()),
           s.connect,
         ) ||
-        !current() || _busy || _sending || _preview != null ||
+        !current() ||
+        _busy ||
+        _sending ||
+        _preview != null ||
         _address.text.trim() != peer ||
         _code.text.trim() != code) {
       return;
@@ -448,8 +497,8 @@ class _PeerControlsState extends State<_PeerControls>
           ? store.receiveRequest(peer, code, approved: true)
           : null;
       if (request != null) _pollReceive(request, epoch);
-      final preview = await (request?.result ??
-          store.receive(peer, code, approved: true));
+      final preview =
+          await (request?.result ?? store.receive(peer, code, approved: true));
       _receiveTimer?.cancel();
       _pendingReceive = null;
       if (preview == null || _cancelling || !current()) {
@@ -485,8 +534,12 @@ class _PeerControlsState extends State<_PeerControls>
 
   Future<void> _apply(LocalPreview preview, Set<String> hidden) async {
     final epoch = _epoch;
-    if (!_canProceed(epoch) || !_reviewCurrent(preview) ||
-        _filterTimer != null || _selected.isEmpty) return;
+    if (!_canProceed(epoch) ||
+        !_reviewCurrent(preview) ||
+        _filterTimer != null ||
+        _selected.isEmpty) {
+      return;
+    }
     final sender = _sender;
     if (sender == null || sender.isEmpty) return;
     final store = widget.store;
@@ -497,11 +550,14 @@ class _PeerControlsState extends State<_PeerControls>
         if (_selected.contains(change.id)) (index, change),
     ];
     final ids = List<String>.unmodifiable(rows.map((row) => row.$2.id));
-    bool current() => _valid(epoch) &&
+    bool current() =>
+        _valid(epoch) &&
         page?.isActive == true &&
-        identical(store, widget.store) && sender == _sender &&
+        identical(store, widget.store) &&
+        sender == _sender &&
         _reviewCurrent(preview) &&
-        ids.length == _selected.length && _selected.containsAll(ids);
+        ids.length == _selected.length &&
+        _selected.containsAll(ids);
     if (ids.isEmpty || ids.toSet().length != ids.length || !current()) return;
     FocusScope.of(context).unfocus();
     setState(() => _busy = true);
@@ -510,7 +566,9 @@ class _PeerControlsState extends State<_PeerControls>
       builder: (dialog) {
         final route = ModalRoute.of<bool>(dialog)!;
         final security = SecurityScope.maybeOf(dialog);
-        if (!route.isCurrent || !current() || security?.sealed == true ||
+        if (!route.isCurrent ||
+            !current() ||
+            security?.sealed == true ||
             security?.session.adultLocked == true ||
             ReadingScope.maybeOf(dialog)?.incognito == true) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -539,7 +597,8 @@ class _PeerControlsState extends State<_PeerControls>
       await store.finish(preview.id, ids);
       if (!current()) return;
       widget.onChanged?.call();
-      if (mounted && page?.isCurrent == true) notify(context, context.l10n.peerSaved);
+      if (mounted && page?.isCurrent == true)
+        notify(context, context.l10n.peerSaved);
     } catch (error) {
       if (_valid(epoch)) _error(error);
     } finally {
@@ -589,9 +648,11 @@ class _PeerControlsState extends State<_PeerControls>
                       : null,
                 ),
                 if (!_cancelling && (received > 0 || total > 0))
-                  Text(total > 0
-                      ? s.cloudTransferOf(received, total)
-                      : s.cloudTransfer(received)),
+                  Text(
+                    total > 0
+                        ? s.cloudTransferOf(received, total)
+                        : s.cloudTransfer(received),
+                  ),
               ],
             );
           },
@@ -616,9 +677,11 @@ class _PeerControlsState extends State<_PeerControls>
           ListTile(
             contentPadding: EdgeInsets.zero,
             selected: _address.text.trim() == address,
-            leading: Icon(_address.text.trim() == address
-                ? Icons.check_circle_outline
-                : Icons.devices_outlined),
+            leading: Icon(
+              _address.text.trim() == address
+                  ? Icons.check_circle_outline
+                  : Icons.devices_outlined,
+            ),
             title: Text(address, textDirection: TextDirection.ltr),
             onTap: _busy
                 ? null
@@ -683,14 +746,20 @@ class _PeerControlsState extends State<_PeerControls>
     final incoming = (p.incomingProgress * 100).round();
     final status = direction < 0
         ? s.libraryCarePeerEarlier
-        : direction > 0 ? s.libraryCarePeerForward : s.libraryCarePeerSamePosition;
+        : direction > 0
+        ? s.libraryCarePeerForward
+        : s.libraryCarePeerSamePosition;
     final detail = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(s.communityPair(
-          s.libraryCarePreviewNumber(index + 1),
-          sameChapter ? s.libraryCarePeerSameChapter : s.libraryCarePeerChapterChange,
-        )),
+        Text(
+          s.communityPair(
+            s.libraryCarePreviewNumber(index + 1),
+            sameChapter
+                ? s.libraryCarePeerSameChapter
+                : s.libraryCarePeerChapterChange,
+          ),
+        ),
         if (outsideFilters) Text(s.libraryCarePeerOutsideFilters),
         const SizedBox(height: Space.xs),
         Text(
@@ -719,10 +788,7 @@ class _PeerControlsState extends State<_PeerControls>
       ],
     );
     if (reviewing) {
-      return ListTile(
-        title: title,
-        subtitle: detail,
-      );
+      return ListTile(title: title, subtitle: detail);
     }
     return CheckboxListTile(
       key: ValueKey(index),
@@ -800,7 +866,9 @@ class _PeerControlsState extends State<_PeerControls>
                       if (earlier > 0)
                         Text(
                           s.libraryCarePeerEarlierCount(earlier),
-                          style: TextStyle(color: Theme.of(dialog).colorScheme.error),
+                          style: TextStyle(
+                            color: Theme.of(dialog).colorScheme.error,
+                          ),
                         ),
                       TextButton(
                         autofocus: true,
@@ -811,7 +879,10 @@ class _PeerControlsState extends State<_PeerControls>
                         },
                         child: Text(s.cancel),
                       ),
-                      FilledButton(onPressed: approve, child: Text(s.peerSelected(count))),
+                      FilledButton(
+                        onPressed: approve,
+                        child: Text(s.peerSelected(count)),
+                      ),
                     ]),
                   ),
                 ),
@@ -833,10 +904,15 @@ class _PeerControlsState extends State<_PeerControls>
         _search = _query.text.trim().toLowerCase();
       });
     }
-    if (immediate || _query.text.trim().isEmpty || preview.positions.length < 80) {
+
+    if (immediate ||
+        _query.text.trim().isEmpty ||
+        preview.positions.length < 80) {
       filter();
     } else {
-      setState(() => _filterTimer = Timer(const Duration(milliseconds: 200), filter));
+      setState(
+        () => _filterTimer = Timer(const Duration(milliseconds: 200), filter),
+      );
     }
   }
 
@@ -844,10 +920,13 @@ class _PeerControlsState extends State<_PeerControls>
     final s = context.l10n;
     final positions = preview.positions;
     void cancel() {
-      if (!_busy && _reviewCurrent(preview) && ModalRoute.isCurrentOf(context) == true) {
+      if (!_busy &&
+          _reviewCurrent(preview) &&
+          ModalRoute.isCurrentOf(context) == true) {
         setState(_end);
       }
     }
+
     // One checkbox must address exactly one row in the bounded peer preview.
     const maxPositions = 500;
     if (positions.length > maxPositions ||
@@ -855,10 +934,7 @@ class _PeerControlsState extends State<_PeerControls>
         positions.any((p) => p.id.isEmpty)) {
       return _Section(s.peerReview, [
         Text(positions.length > maxPositions ? s.peerLimit : s.peerStale),
-        TextButton(
-          onPressed: _busy ? null : cancel,
-          child: Text(s.cancel),
-        ),
+        TextButton(onPressed: _busy ? null : cancel, child: Text(s.cancel)),
       ]);
     }
     final waiting = _filterTimer != null;
@@ -887,7 +963,10 @@ class _PeerControlsState extends State<_PeerControls>
       final chapter = p.incomingChapter != p.currentChapter;
       if (chapter && (!_earlierOnly || direction < 0)) chapterChanges++;
       if (direction < 0 && (!_chapterOnly || chapter)) earlier++;
-      if (waiting || (_earlierOnly && direction >= 0) || (_chapterOnly && !chapter)) continue;
+      if (waiting ||
+          (_earlierOnly && direction >= 0) ||
+          (_chapterOnly && !chapter))
+        continue;
       rows.add(index);
       if (selected) hidden.remove(p.id);
       if (selected && direction < 0) visibleRewinds++;
@@ -898,13 +977,19 @@ class _PeerControlsState extends State<_PeerControls>
         keepLocal.add(p.id);
       }
     }
-    final hiddenEarlier = waiting || hidden.isEmpty ? 0 : positions.where(
-      (p) => hidden.contains(p.id) && _direction(p) < 0,
-    ).length;
+    final hiddenEarlier = waiting || hidden.isEmpty
+        ? 0
+        : positions
+              .where((p) => hidden.contains(p.id) && _direction(p) < 0)
+              .length;
     final filter = _positionFilters;
-    bool editable() => !_busy && _filterTimer == null && _reviewCurrent(preview) &&
+    bool editable() =>
+        !_busy &&
+        _filterTimer == null &&
+        _reviewCurrent(preview) &&
         ModalRoute.isCurrentOf(context) == true &&
-        filter == _positionFilters && selection.length == _selected.length &&
+        filter == _positionFilters &&
+        selection.length == _selected.length &&
         _selected.containsAll(selection) &&
         _query.text.trim().toLowerCase() == _search;
     void resetFilters({bool selectedOnly = false}) {
@@ -917,6 +1002,7 @@ class _PeerControlsState extends State<_PeerControls>
         _selectedOnly = selectedOnly;
       });
     }
+
     return _Section(s.peerReview, [
       Text(s.peerReceive, style: Theme.of(context).textTheme.titleMedium),
       if (_sender case final sender?)
@@ -940,16 +1026,21 @@ class _PeerControlsState extends State<_PeerControls>
             decoration: InputDecoration(
               labelText: s.comparisonQuery,
               prefixIcon: const Icon(Icons.search),
-              suffixIcon: _query.text.isEmpty ? null : IconButton(
-                tooltip: s.clearSearch,
-                icon: const Icon(Icons.clear),
-                onPressed: () {
-                  if (_busy || !_reviewCurrent(preview) ||
-                      ModalRoute.isCurrentOf(context) != true) return;
-                  _query.clear();
-                  _filterPositions(preview, immediate: true);
-                },
-              ),
+              suffixIcon: _query.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: s.clearSearch,
+                      icon: const Icon(Icons.clear),
+                      onPressed: () {
+                        if (_busy ||
+                            !_reviewCurrent(preview) ||
+                            ModalRoute.isCurrentOf(context) != true) {
+                          return;
+                        }
+                        _query.clear();
+                        _filterPositions(preview, immediate: true);
+                      },
+                    ),
             ),
           ),
         ],
@@ -957,34 +1048,45 @@ class _PeerControlsState extends State<_PeerControls>
           _Actions([
             if (chapterChanges > 0 || _chapterOnly)
               FilterChip(
-                label: Text(s.communityPair(
-                  s.libraryCarePeerChapterChange,
-                  s.formatNumber(chapterChanges),
-                )),
+                label: Text(
+                  s.communityPair(
+                    s.libraryCarePeerChapterChange,
+                    s.formatNumber(chapterChanges),
+                  ),
+                ),
                 selected: _chapterOnly,
-                onSelected: _busy || waiting ? null : (value) {
-                  if (editable()) setState(() => _chapterOnly = value);
-                },
+                onSelected: _busy || waiting
+                    ? null
+                    : (value) {
+                        if (editable()) setState(() => _chapterOnly = value);
+                      },
               ),
             if (earlier > 0 || _earlierOnly)
               FilterChip(
                 label: Text(s.libraryCarePeerEarlierCount(earlier)),
                 selected: _earlierOnly,
-                onSelected: _busy || waiting ? null : (value) {
-                  if (editable()) setState(() => _earlierOnly = value);
-                },
+                onSelected: _busy || waiting
+                    ? null
+                    : (value) {
+                        if (editable()) setState(() => _earlierOnly = value);
+                      },
               ),
             if (_selectedOnly || _selected.isNotEmpty)
               FilterChip(
                 label: Text(s.libraryCareSelectedBooks),
                 selected: _selectedOnly,
-                onSelected: _busy || waiting ? null : (value) {
-                  if (!editable()) return;
-                  FocusScope.of(context).unfocus();
-                  setState(() => _selectedOnly = value);
-                },
+                onSelected: _busy || waiting
+                    ? null
+                    : (value) {
+                        if (!editable()) return;
+                        FocusScope.of(context).unfocus();
+                        setState(() => _selectedOnly = value);
+                      },
               ),
-            if (_search.isNotEmpty || _chapterOnly || _earlierOnly || _selectedOnly)
+            if (_search.isNotEmpty ||
+                _chapterOnly ||
+                _earlierOnly ||
+                _selectedOnly)
               TextButton(
                 onPressed: _busy || waiting ? null : () => resetFilters(),
                 child: Text(s.clearFilters),
@@ -1015,16 +1117,18 @@ class _PeerControlsState extends State<_PeerControls>
                   context,
                   index,
                   p,
-                  onChanged: _busy ? null : (checked) {
-                    if (!editable()) return;
-                    setState(() {
-                      if (checked == true) {
-                        _selected.add(p.id);
-                      } else {
-                        _selected.remove(p.id);
-                      }
-                    });
-                  },
+                  onChanged: _busy
+                      ? null
+                      : (checked) {
+                          if (!editable()) return;
+                          setState(() {
+                            if (checked == true) {
+                              _selected.add(p.id);
+                            } else {
+                              _selected.remove(p.id);
+                            }
+                          });
+                        },
                 );
               },
             ),
@@ -1032,13 +1136,16 @@ class _PeerControlsState extends State<_PeerControls>
         if (!waiting)
           Semantics(
             liveRegion: true,
-            child: Text([
-              s.bookFlowSelectionScope(_selected.length, rows.length),
-              if (visibleRewinds + hiddenEarlier > 0)
-                s.peerSelectedRewinds(visibleRewinds + hiddenEarlier),
-              if (hidden.isNotEmpty) s.libraryCarePeerHidden(hidden.length),
-              if (hiddenEarlier > 0) s.libraryCarePeerHiddenEarlier(hiddenEarlier),
-            ].join('\n')),
+            child: Text(
+              [
+                s.bookFlowSelectionScope(_selected.length, rows.length),
+                if (visibleRewinds + hiddenEarlier > 0)
+                  s.peerSelectedRewinds(visibleRewinds + hiddenEarlier),
+                if (hidden.isNotEmpty) s.libraryCarePeerHidden(hidden.length),
+                if (hiddenEarlier > 0)
+                  s.libraryCarePeerHiddenEarlier(hiddenEarlier),
+              ].join('\n'),
+            ),
           ),
         if (!waiting && rows.isNotEmpty) Text(s.peerLatestHint),
         if (!waiting && (hidden.isNotEmpty || rows.isNotEmpty))
@@ -1059,37 +1166,45 @@ class _PeerControlsState extends State<_PeerControls>
               ),
             if (hidden.isNotEmpty) ...[
               TextButton(
-                onPressed: _busy ? null : () => resetFilters(selectedOnly: true),
+                onPressed: _busy
+                    ? null
+                    : () => resetFilters(selectedOnly: true),
                 child: Text(s.libraryCarePeerRevealSelected),
               ),
               TextButton(
-                onPressed: _busy ? null : () {
-                  if (editable()) setState(() => _selected.removeAll(hidden));
-                },
+                onPressed: _busy
+                    ? null
+                    : () {
+                        if (editable())
+                          setState(() => _selected.removeAll(hidden));
+                      },
                 child: Text(s.libraryCarePeerDeselectHidden(hidden.length)),
               ),
             ],
             if (positions.length > 1 && addLater.isNotEmpty)
               TextButton(
-                onPressed: _busy ? null : () {
-                  if (editable()) setState(() => _selected.addAll(addLater));
-                },
+                onPressed: _busy
+                    ? null
+                    : () {
+                        if (editable())
+                          setState(() => _selected.addAll(addLater));
+                      },
                 child: Text(s.libraryCarePeerSelectLater(addLater.length)),
               ),
             if (positions.length > 1 && clearLater.isNotEmpty)
               TextButton(
-                onPressed: _busy ? null : () {
-                  if (editable()) setState(() => _selected.removeAll(clearLater));
-                },
+                onPressed: _busy
+                    ? null
+                    : () {
+                        if (editable())
+                          setState(() => _selected.removeAll(clearLater));
+                      },
                 child: Text(s.libraryCarePeerClearLater(clearLater.length)),
               ),
           ]),
       ],
       _Actions([
-        TextButton(
-          onPressed: _busy ? null : cancel,
-          child: Text(s.cancel),
-        ),
+        TextButton(onPressed: _busy ? null : cancel, child: Text(s.cancel)),
         if (preview.positions.isNotEmpty)
           FilledButton(
             onPressed: _busy || waiting || _selected.isEmpty
@@ -1110,7 +1225,8 @@ class _PeerControlsState extends State<_PeerControls>
     if (_preview case final preview?) return _review(preview);
     return _Section(s.peerTitle, [
       SegmentedButton<bool>(
-        direction: MediaQuery.textScalerOf(context).scale(16) > 22 ||
+        direction:
+            MediaQuery.textScalerOf(context).scale(16) > 22 ||
                 MediaQuery.sizeOf(context).width < 360
             ? Axis.vertical
             : Axis.horizontal,
@@ -1142,7 +1258,10 @@ class _PeerControlsState extends State<_PeerControls>
             Semantics(
               liveRegion: true,
               child: Text(
-                s.peerSharing(s.formatNumber(offer.count), widget.port.toString()),
+                s.peerSharing(
+                  s.formatNumber(offer.count),
+                  widget.port.toString(),
+                ),
               ),
             ),
             if (offer.address case final ip?) ...[
@@ -1169,7 +1288,10 @@ class _PeerControlsState extends State<_PeerControls>
             label: Text(s.stop),
           ),
         ] else ...[
-          Semantics(liveRegion: true, child: Text(_ended ? s.peerEnded : s.peerSendHint)),
+          Semantics(
+            liveRegion: true,
+            child: Text(_ended ? s.peerEnded : s.peerSendHint),
+          ),
           const SizedBox(height: Space.sm),
           FilledButton.icon(
             onPressed: _busy ? null : _start,

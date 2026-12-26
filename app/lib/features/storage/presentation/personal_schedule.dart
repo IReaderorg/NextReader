@@ -62,12 +62,14 @@ Future<PersonalSyncState> performPersonalSync(
   final gap = settings?.readerOptions.paragraphGap;
   final result = await store.sync(state, trigger, before);
   final incoming = result.reader;
-  bool canApply() => current() &&
+  bool canApply() =>
+      current() &&
       result.revision >= state.revision &&
       result.revision >= (latestRevision?.call() ?? state.revision) &&
       samePersonalSyncScope(state, result);
   // Do not change the page underneath an edit made during a request.
-  if (before != null && settings != null &&
+  if (before != null &&
+      settings != null &&
       incoming != null &&
       canApply() &&
       settings.readerOptions.paragraphGap == gap &&
@@ -199,7 +201,8 @@ class _PersonalSyncScheduleState extends State<PersonalSyncSchedule>
   Future<void> _tick() async {
     final store = _store;
     final token = _epoch;
-    bool current() => _visible && _epoch == token && !personalSyncHidden(context);
+    bool current() =>
+        _visible && _epoch == token && !personalSyncHidden(context);
     if (!current() || store == null) return;
     if (_inFlight) {
       _timer = Timer(const Duration(seconds: 10), _tick);
@@ -251,7 +254,7 @@ class _PersonalSyncScheduleState extends State<PersonalSyncSchedule>
         _status = null;
       }
     } catch (_) {
-      if (current()) {
+      if (mounted && current()) {
         if (_status?.content.automatic == true) {
           notify(context, context.l10n.personalAutomaticError);
         }

@@ -252,7 +252,10 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
   }
 
   bool _current(int revision) =>
-      mounted && _revision == revision && _privacy != null && _privacy == _scope();
+      mounted &&
+      _revision == revision &&
+      _privacy != null &&
+      _privacy == _scope();
 
   @override
   void didChangeDependencies() {
@@ -296,7 +299,10 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
   }
 
   bool _track(ScrollMetrics metrics) {
-    _edges.value = (before: metrics.extentBefore > 0, after: metrics.extentAfter > 0);
+    _edges.value = (
+      before: metrics.extentBefore > 0,
+      after: metrics.extentAfter > 0,
+    );
     return false;
   }
 
@@ -310,17 +316,23 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
         ReadingScope.maybeOf(context)?.reduceMotion == true) {
       _scroll.jumpTo(next);
     } else {
-      unawaited(_scroll.animateTo(
-        next,
-        duration: kThemeAnimationDuration,
-        curve: Curves.easeOutCubic,
-      ));
+      unawaited(
+        _scroll.animateTo(
+          next,
+          duration: kThemeAnimationDuration,
+          curve: Curves.easeOutCubic,
+        ),
+      );
     }
   }
 
   void _request(int revision, int offset, {bool refresh = false}) {
-    if (!_current(revision) || _loading || _opening != null ||
-        ModalRoute.isCurrentOf(context) != true) return;
+    if (!_current(revision) ||
+        _loading ||
+        _opening != null ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     setState(() {
       _loading = true;
       _retryOffset = null;
@@ -354,7 +366,10 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
         titles = [for (final book in first.take(5)) book.title];
         if (offset == 0) rows = first;
       }
-      final requested = ids.skip(offset).take(_pageSize).toList(growable: false);
+      final requested = ids
+          .skip(offset)
+          .take(_pageSize)
+          .toList(growable: false);
       final books = rows ?? await library.shelfPage(requested);
       if (!_current(revision)) return;
       if (!_matches(requested, books)) {
@@ -405,8 +420,13 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
 
   Future<void> _open(LinkedLibrary library, int id, int revision) async {
     final settings = ReadingScope.maybeOf(context);
-    if (settings == null || !_current(revision) || _loading || _opening != null ||
-        ModalRoute.isCurrentOf(context) != true) return;
+    if (settings == null ||
+        !_current(revision) ||
+        _loading ||
+        _opening != null ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     setState(() => _opening = id);
     var refresh = false;
     try {
@@ -414,7 +434,8 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
         context,
         library: library,
         id: id,
-        current: () => _current(revision) && ModalRoute.isCurrentOf(context) == true,
+        current: () =>
+            _current(revision) && ModalRoute.isCurrentOf(context) == true,
         open: (book, current) async {
           if (!book.favorite) {
             refresh = current();
@@ -447,7 +468,8 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
     final ready = !_loading && _opening == null;
     final retry = _retryOffset;
     final pages = (_ids.length + _pageSize - 1) ~/ _pageSize;
-    String pageLabel(int offset) => s.setupPosition(offset ~/ _pageSize + 1, pages);
+    String pageLabel(int offset) =>
+        s.setupPosition(offset ~/ _pageSize + 1, pages);
     final labels = MaterialLocalizations.of(context);
     final books = _books;
     return Column(
@@ -463,16 +485,20 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
               TextButton.icon(
                 icon: const Icon(Icons.share_outlined),
                 label: Text(s.discordActivityFavorites),
-                onPressed: !ready || retry != null ? null : () async {
-                  if (!_current(revision) || ModalRoute.isCurrentOf(context) != true) return;
-                  await shareDiscordActivity(
-                    context,
-                    sharing: sharing,
-                    kind: 'favorites',
-                    username: widget.username,
-                    titles: _shareTitles,
-                  );
-                },
+                onPressed: !ready || retry != null
+                    ? null
+                    : () async {
+                        if (!_current(revision) ||
+                            ModalRoute.isCurrentOf(context) != true)
+                          return;
+                        await shareDiscordActivity(
+                          context,
+                          sharing: sharing,
+                          kind: 'favorites',
+                          username: widget.username,
+                          titles: _shareTitles,
+                        );
+                      },
               ),
             if (books.isNotEmpty)
               ValueListenableBuilder<({bool before, bool after})>(
@@ -484,12 +510,16 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
                         children: [
                           IconButton(
                             tooltip: s.libraryCareEarlierFavorites,
-                            onPressed: ready && edges.before ? () => _move(-1) : null,
+                            onPressed: ready && edges.before
+                                ? () => _move(-1)
+                                : null,
                             icon: const Icon(Icons.chevron_left_rounded),
                           ),
                           IconButton(
                             tooltip: s.libraryCareLaterFavorites,
-                            onPressed: ready && edges.after ? () => _move(1) : null,
+                            onPressed: ready && edges.after
+                                ? () => _move(1)
+                                : null,
                             icon: const Icon(Icons.chevron_right_rounded),
                           ),
                         ],
@@ -498,7 +528,9 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
             IconButton(
               tooltip: retry == null
                   ? s.refresh
-                  : pages > 1 ? s.communityPair(s.retry, pageLabel(retry)) : s.retry,
+                  : pages > 1
+                  ? s.communityPair(s.retry, pageLabel(retry))
+                  : s.retry,
               onPressed: ready
                   ? () => _request(
                       revision,
@@ -514,11 +546,13 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
         if (_changed || retry != null)
           Semantics(
             liveRegion: true,
-            child: Text(_changed
-                ? s.libraryCareFavoritesChanged
-                : retry != null && pages > 1
-                ? s.communityPair(pageLabel(retry), s.shelfLoadFailed)
-                : s.shelfLoadFailed),
+            child: Text(
+              _changed
+                  ? s.libraryCareFavoritesChanged
+                  : retry != null && pages > 1
+                  ? s.communityPair(pageLabel(retry), s.shelfLoadFailed)
+                  : s.shelfLoadFailed,
+            ),
           )
         else if (books.isEmpty && !_loading)
           Text(s.libraryCareNoLocalFavorites),
@@ -539,7 +573,10 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
                     final book = books[index];
                     return SizedBox(
                       key: ValueKey(book.id),
-                      width: MediaQuery.textScalerOf(context).scale(100).clamp(100.0, 172.0).toDouble(),
+                      width: MediaQuery.textScalerOf(context)
+                          .scale(100)
+                          .clamp(100.0, 172.0)
+                          .toDouble(),
                       child: InkWell(
                         onTap: ready && canOpen && library is LinkedLibrary
                             ? () => _open(library, book.id, revision)
@@ -583,10 +620,7 @@ class _ProfileFavoritesState extends State<_ProfileFavorites> {
                     : null,
                 icon: const Icon(Icons.arrow_back_rounded),
               ),
-              Semantics(
-                liveRegion: true,
-                child: Text(pageLabel(_offset)),
-              ),
+              Semantics(liveRegion: true, child: Text(pageLabel(_offset))),
               IconButton(
                 tooltip: labels.nextPageTooltip,
                 onPressed: ready && _offset + books.length < _ids.length
@@ -660,7 +694,8 @@ class _ProfileSocialState extends State<_ProfileSocial> {
     super.dispose();
   }
 
-  bool get _active => mounted &&
+  bool get _active =>
+      mounted &&
       widget.current() &&
       SecurityScope.maybeOf(context)?.sealed != true &&
       ReadingScope.maybeOf(context)?.incognito != true;
@@ -678,9 +713,13 @@ class _ProfileSocialState extends State<_ProfileSocial> {
   List<ProfileComment> _matches(List<ProfileComment> comments) {
     final query = _view.query.trim().toLowerCase();
     if (query.isEmpty) return comments;
-    return comments.where((comment) =>
-        comment.author.toLowerCase().contains(query) ||
-        comment.text.toLowerCase().contains(query)).toList(growable: false);
+    return comments
+        .where(
+          (comment) =>
+              comment.author.toLowerCase().contains(query) ||
+              comment.text.toLowerCase().contains(query),
+        )
+        .toList(growable: false);
   }
 
   Future<void> _load() async {
@@ -738,17 +777,19 @@ class _ProfileSocialState extends State<_ProfileSocial> {
         onRoute: (route) => _review = route,
       );
       _review = null;
-      if (!approved ||
+      if (!mounted ||
+          !approved ||
           !_active ||
           !widget.enabled ||
           !identical(profile, widget.profile) ||
           _view.draft != text ||
+          !identical(security, SecurityScope.maybeOf(context)) ||
           session != security?.coverSession ||
           ModalRoute.isCurrentOf(context) != true) {
         return;
       }
       await widget.post(text);
-      if (!_active) return;
+      if (!mounted || !_active || !identical(profile, widget.profile)) return;
       setState(() {
         _view.draft = '';
         _view.composing = false;
@@ -763,7 +804,7 @@ class _ProfileSocialState extends State<_ProfileSocial> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-    if (_active && ModalRoute.isCurrentOf(context) == true) {
+    if (mounted && _active && ModalRoute.isCurrentOf(context) == true) {
       await _load();
     }
   }
@@ -924,7 +965,8 @@ class _ProfileSocialState extends State<_ProfileSocial> {
                   Row(
                     children: [
                       IconButton(
-                        tooltip: MaterialLocalizations.of(context).previousPageTooltip,
+                        tooltip: MaterialLocalizations.of(context)
+                            .previousPageTooltip,
                         onPressed: _view.start == 0
                             ? null
                             : () => setState(() => _view.start -= _window),
@@ -945,7 +987,8 @@ class _ProfileSocialState extends State<_ProfileSocial> {
                         ),
                       ),
                       IconButton(
-                        tooltip: MaterialLocalizations.of(context).nextPageTooltip,
+                        tooltip: MaterialLocalizations.of(context)
+                            .nextPageTooltip,
                         onPressed: _view.start + _window >= comments.length
                             ? null
                             : () => setState(() => _view.start += _window),
@@ -979,9 +1022,11 @@ class _ProfileSocialState extends State<_ProfileSocial> {
                   ),
                 if (comments.isEmpty)
                   ListTile(
-                    title: Text(loaded.isEmpty
-                        ? s.profileNoComments
-                        : s.libraryCareCommentEmpty),
+                    title: Text(
+                      loaded.isEmpty
+                          ? s.profileNoComments
+                          : s.libraryCareCommentEmpty,
+                    ),
                   ),
               ] else
                 ListTile(title: Text(s.profileCommentsUnavailable)),
@@ -1020,56 +1065,56 @@ class _RecentActivityState extends State<_RecentActivity> {
     final items = widget.items;
     final labels = MaterialLocalizations.of(context);
     return Padding(
-    padding: const EdgeInsets.symmetric(
-      horizontal: Space.md,
-      vertical: Space.sm,
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SectionHeader(
-          context.l10n.profileMediaRecent,
-          icon: Icons.history_rounded,
-        ),
-        if (items.isEmpty) Text(context.l10n.profileActivityEmpty),
-        if (items.length > _window)
-          Row(
-            children: [
-              IconButton(
-                tooltip: labels.previousPageTooltip,
-                onPressed: _start == 0
-                    ? null
-                    : () => setState(() => _start -= _window),
-                icon: const Icon(Icons.chevron_left_rounded),
-              ),
-              Expanded(
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    labels.pageRowsInfoTitle(
-                      _start + 1,
-                      (_start + _window).clamp(0, items.length),
-                      items.length,
-                      false,
+      padding: const EdgeInsets.symmetric(
+        horizontal: Space.md,
+        vertical: Space.sm,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionHeader(
+            context.l10n.profileMediaRecent,
+            icon: Icons.history_rounded,
+          ),
+          if (items.isEmpty) Text(context.l10n.profileActivityEmpty),
+          if (items.length > _window)
+            Row(
+              children: [
+                IconButton(
+                  tooltip: labels.previousPageTooltip,
+                  onPressed: _start == 0
+                      ? null
+                      : () => setState(() => _start -= _window),
+                  icon: const Icon(Icons.chevron_left_rounded),
+                ),
+                Expanded(
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      labels.pageRowsInfoTitle(
+                        _start + 1,
+                        (_start + _window).clamp(0, items.length),
+                        items.length,
+                        false,
+                      ),
+                      textAlign: TextAlign.center,
                     ),
-                    textAlign: TextAlign.center,
                   ),
                 ),
-              ),
-              IconButton(
-                tooltip: labels.nextPageTooltip,
-                onPressed: _start + _window >= items.length
-                    ? null
-                    : () => setState(() => _start += _window),
-                icon: const Icon(Icons.chevron_right_rounded),
-              ),
-            ],
-          ),
-        for (final item in items.skip(_start).take(_window))
-          _ActivityRow(key: ValueKey(item.id), item: item),
-      ],
-    ),
-  );
+                IconButton(
+                  tooltip: labels.nextPageTooltip,
+                  onPressed: _start + _window >= items.length
+                      ? null
+                      : () => setState(() => _start += _window),
+                  icon: const Icon(Icons.chevron_right_rounded),
+                ),
+              ],
+            ),
+          for (final item in items.skip(_start).take(_window))
+            _ActivityRow(key: ValueKey(item.id), item: item),
+        ],
+      ),
+    );
   }
 }
 
@@ -1138,10 +1183,7 @@ class _ActivityRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      title,
-                      style: theme.textTheme.titleSmall,
-                    ),
+                    Text(title, style: theme.textTheme.titleSmall),
                     if (details.isNotEmpty)
                       Text(
                         details.reduce(s.communityPair),

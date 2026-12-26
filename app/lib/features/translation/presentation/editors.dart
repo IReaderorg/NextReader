@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:convert' show utf8;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -219,7 +220,10 @@ class _ServerEditorState extends State<TranslationServerEditor> {
     final previousProvider = provider;
     final current = tuning.value;
     if (!provider.onDevice) {
-      _limits[provider] = (tokens: current.contextTokens, paragraphs: current.paragraphs);
+      _limits[provider] = (
+        tokens: current.contextTokens,
+        paragraphs: current.paragraphs,
+      );
     }
     if (_preset == null) _manualProvider = provider;
     provider = value;
@@ -528,7 +532,8 @@ class _ServerEditorState extends State<TranslationServerEditor> {
               builder: (context, _) {
                 final from = source.text.trim().toLowerCase();
                 final to = target.text.trim().toLowerCase();
-                final canSwap = from.isNotEmpty &&
+                final canSwap =
+                    from.isNotEmpty &&
                     to.isNotEmpty &&
                     from != 'auto' &&
                     to != 'auto' &&
@@ -585,9 +590,8 @@ class _ServerEditorState extends State<TranslationServerEditor> {
             title: Text(s.suiteStyle),
             subtitle: ValueListenableBuilder<TranslationTuning>(
               valueListenable: tuning,
-              builder: (_, value, _) => Text(
-                translationLimitsLabel(s, provider, tuning: value),
-              ),
+              builder: (_, value, _) =>
+                  Text(translationLimitsLabel(s, provider, tuning: value)),
             ),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => DefaultTabController.of(context).animateTo(1),
@@ -617,27 +621,47 @@ Future<void> showGlossaryDraft(
   final security = SecurityScope.maybeOf(context);
   final session = security?.coverSession;
   final reading = ReadingScope.maybeOf(context);
-  bool restricted() => security?.sealed == true ||
-      security?.session.adultLocked == true || reading?.incognito == true;
+  bool restricted() =>
+      security?.sealed == true ||
+      security?.session.adultLocked == true ||
+      reading?.incognito == true;
   if (restricted()) {
     notify(context, context.l10n.catalogTextPrivacy);
     return;
   }
-  if (term.length > 256 || term.trim().isEmpty || term.contains('\n') ||
-      term.contains('\r') || term.contains('\u000b') ||
-      term.contains('\f') || term.contains('\u0085') ||
-      term.contains('\u2028') || term.contains('\u2029')) {
+  if (term.length > 256 ||
+      term.trim().isEmpty ||
+      term.contains('\n') ||
+      term.contains('\r') ||
+      term.contains('\u000b') ||
+      term.contains('\f') ||
+      term.contains('\u0085') ||
+      term.contains('\u2028') ||
+      term.contains('\u2029')) {
     final s = context.l10n;
-    notify(context, term.length > 256 ? s.readingRuleTooLong : s.readingRuleInvalid);
+    notify(
+      context,
+      term.length > 256 ? s.readingRuleTooLong : s.readingRuleInvalid,
+    );
     return;
   }
 
   // The reader is covered while the sheet and its conflict review are open.
   // Only presenting the sheet or reporting a result requires the top route.
-  bool active() => context.mounted && route.isActive && current() &&
-      !restricted() && security?.coverSession == session &&
-      identical(context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier, security) &&
-      identical(context.getInheritedWidgetOfExactType<ReadingScope>()?.notifier, reading);
+  bool active() =>
+      context.mounted &&
+      route.isActive &&
+      current() &&
+      !restricted() &&
+      security?.coverSession == session &&
+      identical(
+        context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier,
+        security,
+      ) &&
+      identical(
+        context.getInheritedWidgetOfExactType<ReadingScope>()?.notifier,
+        reading,
+      );
 
   ReadingRules? rules;
   Future<void> reload() async {
@@ -699,9 +723,13 @@ class _RuleDraftGuardState extends State<RuleDraftGuard> {
     if (_expired) return;
     final security = SecurityScope.maybeOf(context);
     final route = ModalRoute.of(context);
-    final private = widget.current != null &&
+    final private =
+        widget.current != null &&
         ReadingScope.maybeOf(context)?.incognito == true;
-    if (security?.session.locked != true && !private && widget.current?.call() != false) return;
+    if (security?.session.locked != true &&
+        !private &&
+        widget.current?.call() != false)
+      return;
     _expired = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (route != null && route.isActive) route.navigator?.removeRoute(route);
@@ -732,8 +760,13 @@ class RuleEditor extends StatefulWidget {
     this.sample = '',
     this.onSample,
   }) : assert(entry == null || copyFrom == null),
-       assert(initialSource == null ||
-           kind == RuleKind.glossary && bookId != null && entry == null && copyFrom == null);
+       assert(
+         initialSource == null ||
+             kind == RuleKind.glossary &&
+                 bookId != null &&
+                 entry == null &&
+                 copyFrom == null,
+       );
   final TranslationRepository repository;
   final RuleKind kind;
   final int? bookId;
@@ -764,7 +797,9 @@ class _RuleEditorState extends State<RuleEditor> {
   late int _revision = widget.revision;
   late bool _enabled = _seed?.enabled ?? true;
   bool _sampleEdited = false;
-  late final source = TextEditingController(text: _seed?.source ?? widget.initialSource);
+  late final source = TextEditingController(
+    text: _seed?.source ?? widget.initialSource,
+  );
   late final target = TextEditingController(text: _seed?.target);
   late final note = TextEditingController(text: _seed?.note);
   late bool matchCase = _seed?.matchCase ?? false;
@@ -772,8 +807,11 @@ class _RuleEditorState extends State<RuleEditor> {
   late TermType type = _seed?.type ?? TermType.custom;
 
   void _destination(int? id, String? title) {
-    if (widget.copyFrom == null || _bookId == id ||
-        ModalRoute.isCurrentOf(context) != true) return;
+    if (widget.copyFrom == null ||
+        _bookId == id ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     setState(() {
       _bookId = id;
       _bookTitle = title;
@@ -868,11 +906,14 @@ class _RuleEditorState extends State<RuleEditor> {
     // Rust reports duplicate without a conflicting ID. Show same-text
     // candidates in this list, without treating any one as the edit target.
     final sourceText = draft.source.toLowerCase();
-    final matches = latest.entries.where((rule) =>
-        rule.kind == draft.kind && rule.bookId == draft.bookId &&
-        (stale
-            ? rule.id == draft.id
-            : rule.id != draft.id && rule.source.toLowerCase() == sourceText));
+    final matches = latest.entries.where(
+      (rule) =>
+          rule.kind == draft.kind &&
+          rule.bookId == draft.bookId &&
+          (stale
+              ? rule.id == draft.id
+              : rule.id != draft.id && rule.source.toLowerCase() == sourceText),
+    );
     final current = stale ? matches.firstOrNull : null;
     final missing = stale && widget.entry != null && current == null;
     final proposed = current != null && current.enabled != draft.enabled
@@ -885,49 +926,60 @@ class _RuleEditorState extends State<RuleEditor> {
         return RuleDraftGuard(
           current: widget.initialSource == null ? null : () => read() != null,
           child: AlertDialog(
-          scrollable: true,
-          title: Text(labels.readingRuleReviewRules),
-          content: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(_bookId == null
-                  ? labels.libraryCareGlobalRules
-                  : _bookTitle ?? labels.readingRuleBook(_bookId!)),
-              if (missing)
-                Text(labels.libraryCareRuleRemoved)
-              else if (stale)
-                Text(labels.libraryCareRuleResumeHint)
-              else
-                Text(labels.readingRuleDuplicate),
-              for (final rule in matches) ...[
+            scrollable: true,
+            title: Text(labels.readingRuleReviewRules),
+            content: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  _bookId == null
+                      ? labels.libraryCareGlobalRules
+                      : _bookTitle ?? labels.readingRuleBook(_bookId!),
+                ),
+                if (missing)
+                  Text(labels.libraryCareRuleRemoved)
+                else if (stale)
+                  Text(labels.libraryCareRuleResumeHint)
+                else
+                  Text(labels.readingRuleDuplicate),
+                for (final rule in matches) ...[
+                  const Divider(),
+                  Text(
+                    labels.libraryCareSavedRule,
+                    style: Theme.of(dialog).textTheme.titleSmall,
+                  ),
+                  SelectableText(_describe(labels, rule)),
+                ],
                 const Divider(),
-                Text(labels.libraryCareSavedRule,
-                    style: Theme.of(dialog).textTheme.titleSmall),
-                SelectableText(_describe(labels, rule)),
+                Text(
+                  labels.libraryCareRuleDraft,
+                  style: Theme.of(dialog).textTheme.titleSmall,
+                ),
+                SelectableText(_describe(labels, proposed)),
               ],
-              const Divider(),
-              Text(labels.libraryCareRuleDraft,
-                  style: Theme.of(dialog).textTheme.titleSmall),
-              SelectableText(_describe(labels, proposed)),
+            ),
+            actions: [
+              TextButton(
+                autofocus: true,
+                onPressed: () => Navigator.pop(dialog, false),
+                child: Text(labels.close),
+              ),
+              if (stale && !missing)
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialog, true),
+                  child: Text(labels.libraryCareResumeRule),
+                ),
             ],
           ),
-          actions: [
-            TextButton(
-              autofocus: true,
-              onPressed: () => Navigator.pop(dialog, false),
-              child: Text(labels.close),
-            ),
-            if (stale && !missing)
-              FilledButton(
-                onPressed: () => Navigator.pop(dialog, true),
-                child: Text(labels.libraryCareResumeRule),
-              ),
-          ],
-        ));
+        );
       },
     );
-    if (!mounted || resume != true || ModalRoute.isCurrentOf(context) != true ||
-        read()?.revision != latest.revision) return false;
+    if (!mounted ||
+        resume != true ||
+        ModalRoute.isCurrentOf(context) != true ||
+        read()?.revision != latest.revision) {
+      return false;
+    }
     // Only the explicit Save action may submit this draft. Preserve the
     // current enabled flag, which is controlled outside the editor.
     setState(() {
@@ -943,7 +995,8 @@ class _RuleEditorState extends State<RuleEditor> {
       context,
       _CleanupPresets(tools: tools),
     );
-    if (!mounted || preset == null || ModalRoute.isCurrentOf(context) != true) return;
+    if (!mounted || preset == null || ModalRoute.isCurrentOf(context) != true)
+      return;
     await _replacePattern(
       preset.source,
       regex: preset.isRegex,
@@ -967,7 +1020,8 @@ class _RuleEditorState extends State<RuleEditor> {
         s.cleanupReplaceHint,
         action: s.apply,
       );
-      if (!mounted || !approved || ModalRoute.isCurrentOf(context) != true) return;
+      if (!mounted || !approved || ModalRoute.isCurrentOf(context) != true)
+        return;
     }
     setState(() {
       source.text = pattern;
@@ -984,15 +1038,28 @@ class _RuleEditorState extends State<RuleEditor> {
     final entry = widget.entry;
     final copying = widget.copyFrom != null;
     final originalBook = widget.bookId ?? widget.copyBook?.id;
-    final originalTitle = widget.bookId == null ? widget.copyBook?.title : widget.bookTitle;
-    final canChoose = copying && (originalBook != null || widget.pickBook != null);
+    final originalTitle = widget.bookId == null
+        ? widget.copyBook?.title
+        : widget.bookTitle;
+    final canChoose =
+        copying && (originalBook != null || widget.pickBook != null);
     return _EditorFrame(
       title: copying
           ? s.libraryCareCopyRule
-          : entry == null ? widget.kind.addLabel(s) : widget.kind.editLabel(s),
+          : entry == null
+          ? widget.kind.addLabel(s)
+          : widget.kind.editLabel(s),
       inputs: [source, target, note],
-      snapshot: () =>
-          (source.text, target.text, note.text, matchCase, isRegex, type, _bookId, copying),
+      snapshot: () => (
+        source.text,
+        target.text,
+        note.text,
+        matchCase,
+        isRegex,
+        type,
+        _bookId,
+        copying,
+      ),
       // Resuming after a conflict changes the saved baseline, not the draft.
       // Closing after reverting to the old values may still lose a change.
       ruleBaseline: () => (
@@ -1035,7 +1102,8 @@ class _RuleEditorState extends State<RuleEditor> {
                       maxLines: 2,
                     ),
                     selected: _bookId == originalBook,
-                    onSelected: (_) => _destination(originalBook, originalTitle),
+                    onSelected: (_) =>
+                        _destination(originalBook, originalTitle),
                   ),
                 if (widget.pickBook != null)
                   ActionChip(
@@ -1047,7 +1115,9 @@ class _RuleEditorState extends State<RuleEditor> {
             ),
         ],
         if (!canChoose || _bookId != null && _bookId != originalBook) ...[
-          Text(_bookId == null ? s.categoryRuleAllBooks : s.readingRuleBookOnly),
+          Text(
+            _bookId == null ? s.categoryRuleAllBooks : s.readingRuleBookOnly,
+          ),
           if (_bookId case final bookId?)
             MetadataLabel(_bookTitle ?? s.readingRuleBook(bookId), maxLines: 3),
         ],
@@ -1155,22 +1225,24 @@ class _RuleEditorState extends State<RuleEditor> {
             icon: const Icon(Icons.preview_outlined),
             label: Text(s.cleanupPreview),
             onPressed: () {
-              if (widget.initialSource != null && widget.currentRules?.call() == null) return;
+              if (widget.initialSource != null &&
+                  widget.currentRules?.call() == null)
+                return;
               showRulePreview(
-              context,
-              tools,
-              _draft(),
-              revision: _revision,
-              bookTitle: _bookTitle,
-              startInContext: _enabled && entry != null,
-              sample: _sample.isEmpty && !_sampleEdited && !isRegex
-                  ? source.text
-                  : _sample,
-              onSample: (text) {
-                _sampleEdited = true;
-                _sample = text;
-                widget.onSample?.call(text);
-              },
+                context,
+                tools,
+                _draft(),
+                revision: _revision,
+                bookTitle: _bookTitle,
+                startInContext: _enabled && entry != null,
+                sample: _sample.isEmpty && !_sampleEdited && !isRegex
+                    ? source.text
+                    : _sample,
+                onSample: (text) {
+                  _sampleEdited = true;
+                  _sample = text;
+                  widget.onSample?.call(text);
+                },
               );
             },
           ),
@@ -1252,7 +1324,8 @@ class _EditorFrameState extends State<_EditorFrame> {
 
   void _edited() {
     final changed = widget.snapshot() != _baseline;
-    final clear = issue == RuleIssue.duplicate && widget.snapshot() != _duplicateDraft;
+    final clear =
+        issue == RuleIssue.duplicate && widget.snapshot() != _duplicateDraft;
     if (_dirty != changed || clear) {
       setState(() {
         _dirty = changed;
@@ -1263,8 +1336,13 @@ class _EditorFrameState extends State<_EditorFrame> {
 
   Future<void> _reviewRule() async {
     final reason = issue;
-    if (_confirming || saving || reason == null || widget.reviewRule == null ||
-        ModalRoute.isCurrentOf(context) != true) return;
+    if (_confirming ||
+        saving ||
+        reason == null ||
+        widget.reviewRule == null ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     setState(() => saving = true);
     try {
       final resumed = await widget.reviewRule!(reason);
@@ -1281,7 +1359,8 @@ class _EditorFrameState extends State<_EditorFrame> {
   }
 
   Future<void> _leave({bool popRoute = false}) async {
-    if (saving || _confirming || ModalRoute.isCurrentOf(context) != true) return;
+    if (saving || _confirming || ModalRoute.isCurrentOf(context) != true)
+      return;
     final draft = widget.snapshot();
     if (draft != _baseline) {
       _confirming = true;
@@ -1293,7 +1372,9 @@ class _EditorFrameState extends State<_EditorFrame> {
           s.providerDiscard,
           action: s.readerLeaveUnsaved,
         );
-        if (!mounted || !discard || saving ||
+        if (!mounted ||
+            !discard ||
+            saving ||
             ModalRoute.isCurrentOf(context) != true ||
             draft != widget.snapshot()) {
           return;
@@ -1328,8 +1409,12 @@ class _EditorFrameState extends State<_EditorFrame> {
   }
 
   Future<void> _submit({bool remove = false}) async {
-    if (saving || conflict || _confirming ||
-        ModalRoute.isCurrentOf(context) != true) return;
+    if (saving ||
+        conflict ||
+        _confirming ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     final s = context.l10n;
     if (remove) {
       final draft = widget.snapshot();
@@ -1381,7 +1466,9 @@ class _EditorFrameState extends State<_EditorFrame> {
       RuleIssue.stale =>
         widget.isServer
             ? s.readingRuleServerConflict
-            : widget.reviewRule != null ? s.readingRuleStale : s.readingRuleDraftConflict,
+            : widget.reviewRule != null
+            ? s.readingRuleStale
+            : s.readingRuleDraftConflict,
       RuleIssue.invalid when widget.isServer => s.readingRuleServerInvalid,
       final RuleIssue value => value.message(s),
     };

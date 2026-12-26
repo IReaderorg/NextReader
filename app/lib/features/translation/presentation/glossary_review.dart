@@ -31,8 +31,8 @@ class _GlossaryReviewState extends State<_GlossaryReview> {
   bool _disabledOnly = false;
   late final _hasDisabled = widget.terms.any((term) => !term.enabled);
 
-  bool get _active => mounted && widget.current() &&
-      ModalRoute.isCurrentOf(context) == true;
+  bool get _active =>
+      mounted && widget.current() && ModalRoute.isCurrentOf(context) == true;
 
   @override
   void initState() {
@@ -87,13 +87,18 @@ class _GlossaryReviewState extends State<_GlossaryReview> {
     final query = value.trim().toLowerCase();
     final s = context.l10n;
     setState(() {
-      _picking = query.isEmpty ? _choices : _choices.where((key) {
-        final title = _origins[key]?.title;
-        final name = key == 'global' || title == null || title.trim().isEmpty
-            ? _originName(s, key)
-            : title;
-        return name.toLowerCase().contains(query);
-      }).toList(growable: false);
+      _picking = query.isEmpty
+          ? _choices
+          : _choices
+                .where((key) {
+                  final title = _origins[key]?.title;
+                  final name =
+                      key == 'global' || title == null || title.trim().isEmpty
+                      ? _originName(s, key)
+                      : title;
+                  return name.toLowerCase().contains(query);
+                })
+                .toList(growable: false);
     });
   }
 
@@ -107,21 +112,24 @@ class _GlossaryReviewState extends State<_GlossaryReview> {
 
   void _filter() {
     _timer?.cancel();
-    if (!mounted || !widget.current() || _review != null || _picking != null) return;
+    if (!mounted || !widget.current() || _review != null || _picking != null)
+      return;
     final query = _query.text.trim().toLowerCase();
     setState(() {
       _timer = null;
       _shown = query.isEmpty && !_disabledOnly && _origin == null
           ? widget.terms
-          : widget.terms.where((term) {
-              if (_origin != null && term.bookKey != _origin) return false;
-              if (_disabledOnly && term.enabled) return false;
-              return query.isEmpty ||
-                  term.sourceTerm.toLowerCase().contains(query) ||
-                  term.targetTerm.toLowerCase().contains(query) ||
-                  term.bookTitle.toLowerCase().contains(query) ||
-                  term.notes.toLowerCase().contains(query);
-            }).toList(growable: false);
+          : widget.terms
+                .where((term) {
+                  if (_origin != null && term.bookKey != _origin) return false;
+                  if (_disabledOnly && term.enabled) return false;
+                  return query.isEmpty ||
+                      term.sourceTerm.toLowerCase().contains(query) ||
+                      term.targetTerm.toLowerCase().contains(query) ||
+                      term.bookTitle.toLowerCase().contains(query) ||
+                      term.notes.toLowerCase().contains(query);
+                })
+                .toList(growable: false);
     });
   }
 
@@ -131,19 +139,26 @@ class _GlossaryReviewState extends State<_GlossaryReview> {
     if (value.trim().isEmpty || widget.terms.length <= 80) {
       _filter();
     } else {
-      setState(() => _timer = Timer(const Duration(milliseconds: 200), _filter));
+      setState(
+        () => _timer = Timer(const Duration(milliseconds: 200), _filter),
+      );
     }
   }
 
   void _reviewSelected() {
-    if (!_active || _timer != null || _review != null ||
-        _picking != null || _selected.isEmpty) return;
+    if (!_active ||
+        _timer != null ||
+        _review != null ||
+        _picking != null ||
+        _selected.isEmpty) {
+      return;
+    }
     FocusScope.of(context).unfocus();
     // Always review the complete selection in the order supplied by the engine.
     setState(() {
-      _review = widget.terms.where((t) => _selected.contains(t.id)).toList(
-        growable: false,
-      );
+      _review = widget.terms
+          .where((t) => _selected.contains(t.id))
+          .toList(growable: false);
     });
   }
 
@@ -167,10 +182,18 @@ class _GlossaryReviewState extends State<_GlossaryReview> {
     final selected = picker && _origin == key;
     return ListTile(
       selected: selected,
-      leading: Icon(picker ? Icons.menu_book_outlined : Icons.filter_list_rounded),
+      leading: Icon(
+        picker ? Icons.menu_book_outlined : Icons.filter_list_rounded,
+      ),
       title: Text(_originName(s, key)),
-      subtitle: Text(picker ? s.libraryCareGlossaryTermCount(count)
-          : s.communityPair(s.libraryCareGlossaryOrigin, s.libraryCareGlossaryTermCount(count))),
+      subtitle: Text(
+        picker
+            ? s.libraryCareGlossaryTermCount(count)
+            : s.communityPair(
+                s.libraryCareGlossaryOrigin,
+                s.libraryCareGlossaryTermCount(count),
+              ),
+      ),
       trailing: picker
           ? (selected ? const Icon(Icons.check_rounded) : null)
           : const Icon(Icons.expand_more_rounded),
@@ -183,8 +206,13 @@ class _GlossaryReviewState extends State<_GlossaryReview> {
     final all = matches.every((term) => _selected.contains(term.id));
     return TextButton(
       onPressed: () {
-        if (!_active || _timer != null || _review != null ||
-            _picking != null || !identical(matches, _shown)) return;
+        if (!_active ||
+            _timer != null ||
+            _review != null ||
+            _picking != null ||
+            !identical(matches, _shown)) {
+          return;
+        }
         setState(() {
           final ids = matches.map((term) => term.id);
           if (all) {
@@ -194,10 +222,13 @@ class _GlossaryReviewState extends State<_GlossaryReview> {
           }
         });
       },
-      child: Text(identical(matches, widget.terms)
-          ? (all ? s.deselectAll : s.selectAll)
-          : (all ? s.libraryCareGlossaryDeselectMatches(matches.length)
-                 : s.bookFlowSelectMatches(matches.length))),
+      child: Text(
+        identical(matches, widget.terms)
+            ? (all ? s.deselectAll : s.selectAll)
+            : (all
+                  ? s.libraryCareGlossaryDeselectMatches(matches.length)
+                  : s.bookFlowSelectMatches(matches.length)),
+      ),
     );
   }
 
@@ -219,8 +250,7 @@ class _GlossaryReviewState extends State<_GlossaryReview> {
             onSubmitted: _findOrigin,
           ),
         if (_picking!.isEmpty) Text(s.noResultsFound),
-      ]
-      else ...[
+      ] else ...[
         Text(s.libraryCareGlossaryScope),
         if (_origins.length > 1) _originTile(s, _origin),
         const SizedBox(height: Space.md),
@@ -253,12 +283,14 @@ class _GlossaryReviewState extends State<_GlossaryReview> {
               ? const LinearProgressIndicator()
               : Semantics(
                   liveRegion: true,
-                  child: Text(_shown.isEmpty
-                      ? s.noResultsFound
-                      : s.libraryCareRuleMatches(
-                          s.formatNumber(_shown.length),
-                          s.formatNumber(widget.terms.length),
-                        )),
+                  child: Text(
+                    _shown.isEmpty
+                        ? s.noResultsFound
+                        : s.libraryCareRuleMatches(
+                            s.formatNumber(_shown.length),
+                            s.formatNumber(widget.terms.length),
+                          ),
+                  ),
                 ),
         ),
       ],
@@ -267,18 +299,22 @@ class _GlossaryReviewState extends State<_GlossaryReview> {
 
   Widget _row(AppStrings s, GlossaryUploadTerm term) {
     final title = Text(s.communityPair(s.readingRuleTerm, term.sourceTerm));
-    final type = TermType.values.asNameMap()[term.termType]?.label(s) ?? term.termType;
-    final details = Text([
-      s.communityPair(s.translation, term.targetTerm),
-      if (term.notes.isNotEmpty) s.communityPair(s.readingRuleNotes, term.notes),
-      _originName(s, term.bookKey, title: term.bookTitle),
-      if (term.bookKey == 'global' && term.bookTitle.isNotEmpty)
-        s.communityPair(s.bookTitle, term.bookTitle),
-      if (_review == null)
-        s.communityPair(type, term.enabled ? s.enabled : s.disabled)
-      else
-        type,
-    ].join('\n'));
+    final type =
+        TermType.values.asNameMap()[term.termType]?.label(s) ?? term.termType;
+    final details = Text(
+      [
+        s.communityPair(s.translation, term.targetTerm),
+        if (term.notes.isNotEmpty)
+          s.communityPair(s.readingRuleNotes, term.notes),
+        _originName(s, term.bookKey, title: term.bookTitle),
+        if (term.bookKey == 'global' && term.bookTitle.isNotEmpty)
+          s.communityPair(s.bookTitle, term.bookTitle),
+        if (_review == null)
+          s.communityPair(type, term.enabled ? s.enabled : s.disabled)
+        else
+          type,
+      ].join('\n'),
+    );
     if (_review != null) {
       return ListTile(key: ValueKey(term.id), title: title, subtitle: details);
     }
@@ -287,25 +323,34 @@ class _GlossaryReviewState extends State<_GlossaryReview> {
       title: title,
       subtitle: details,
       value: _selected.contains(term.id),
-      onChanged: _timer != null ? null : (value) {
-        if (!_active || _review != null || _timer != null ||
-            _picking != null || !_shown.contains(term)) return;
-        setState(() {
-          if (value == true) {
-            _selected.add(term.id);
-          } else {
-            _selected.remove(term.id);
-          }
-        });
-      },
+      onChanged: _timer != null
+          ? null
+          : (value) {
+              if (!_active ||
+                  _review != null ||
+                  _timer != null ||
+                  _picking != null ||
+                  !_shown.contains(term)) {
+                return;
+              }
+              setState(() {
+                if (value == true) {
+                  _selected.add(term.id);
+                } else {
+                  _selected.remove(term.id);
+                }
+              });
+            },
     );
   }
 
   Widget _actions(AppStrings s) {
     final chosen = _review;
     final visible = _shown;
-    final hidden = chosen != null || _selected.isEmpty ? 0 :
-        _selected.length - visible.where((term) => _selected.contains(term.id)).length;
+    final hidden = chosen != null || _selected.isEmpty
+        ? 0
+        : _selected.length -
+              visible.where((term) => _selected.contains(term.id)).length;
     return Wrap(
       alignment: WrapAlignment.end,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -318,25 +363,43 @@ class _GlossaryReviewState extends State<_GlossaryReview> {
         ] else ...[
           Semantics(
             liveRegion: true,
-            child: Text([
-              s.downloadSelectionCount(s.formatNumber(_selected.length)),
-              if (hidden > 0) s.libraryCarePeerHidden(hidden),
-            ].join('\n')),
+            child: Text(
+              [
+                s.downloadSelectionCount(s.formatNumber(_selected.length)),
+                if (hidden > 0) s.libraryCarePeerHidden(hidden),
+              ].join('\n'),
+            ),
           ),
           if (_picking != null)
-            TextButton(onPressed: _edit, child: Text(s.libraryCareReturnToMatches))
+            TextButton(
+              onPressed: _edit,
+              child: Text(s.libraryCareReturnToMatches),
+            )
           else ...[
             if (hidden > 0)
               TextButton(
-                onPressed: _timer != null ? null : () {
-                  if (!_active || _timer != null || _picking != null ||
-                      _review != null || !identical(visible, _shown)) return;
-                  setState(() => _selected.retainAll(visible.map((term) => term.id)));
-                },
+                onPressed: _timer != null
+                    ? null
+                    : () {
+                        if (!_active ||
+                            _timer != null ||
+                            _picking != null ||
+                            _review != null ||
+                            !identical(visible, _shown)) {
+                          return;
+                        }
+                        setState(
+                          () => _selected.retainAll(
+                            visible.map((term) => term.id),
+                          ),
+                        );
+                      },
                 child: Text(s.libraryCareGlossaryClearHidden),
               ),
             FilledButton(
-              onPressed: _timer == null && _selected.isNotEmpty ? _reviewSelected : null,
+              onPressed: _timer == null && _selected.isNotEmpty
+                  ? _reviewSelected
+                  : null,
               child: Text(s.libraryCareGlossaryReviewSelected),
             ),
           ],
@@ -360,57 +423,74 @@ class _GlossaryReviewState extends State<_GlossaryReview> {
       child: Dialog.fullscreen(
         child: Scaffold(
           appBar: AppBar(
-            leading: selecting ? const CloseButton() : BackButton(onPressed: _edit),
-            title: Text(choices != null ? s.libraryCareGlossaryOrigin
-                : selecting ? s.libraryCareSavedGlossary
-                            : s.libraryCareGlossaryReviewSelected),
+            leading: selecting
+                ? const CloseButton()
+                : BackButton(onPressed: _edit),
+            title: Text(
+              choices != null
+                  ? s.libraryCareGlossaryOrigin
+                  : selecting
+                  ? s.libraryCareSavedGlossary
+                  : s.libraryCareGlossaryReviewSelected,
+            ),
           ),
           body: SafeArea(
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 720),
-                child: LayoutBuilder(builder: (context, box) => Column(
-                  children: [
-                    Expanded(
-                      child: CustomScrollView(
-                        key: selecting
-                            ? const PageStorageKey<String>('glossary-selection')
-                            : choices != null
-                                ? const ValueKey('glossary-origins')
-                                : ObjectKey(_review),
-                        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                        slivers: [
-                          SliverToBoxAdapter(
-                            child: Padding(
-                              padding: const EdgeInsets.all(Space.md),
-                              child: _heading(s),
+                child: LayoutBuilder(
+                  builder: (context, box) => Column(
+                    children: [
+                      Expanded(
+                        child: CustomScrollView(
+                          key: selecting
+                              ? const PageStorageKey<String>(
+                                  'glossary-selection',
+                                )
+                              : choices != null
+                              ? const ValueKey('glossary-origins')
+                              : ObjectKey(_review),
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
+                          slivers: [
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.all(Space.md),
+                                child: _heading(s),
+                              ),
                             ),
-                          ),
-                          if (choices != null && choices.isNotEmpty)
-                            SliverSettingsGroup(
-                              itemCount: choices.length,
-                              itemBuilder: (_, index) =>
-                                  _originTile(s, choices[index], picker: true),
-                            )
-                          else if (choices == null && terms.isNotEmpty)
-                            SliverSettingsGroup(
-                              itemCount: terms.length,
-                              itemBuilder: (_, index) => _row(s, terms[index]),
-                            ),
-                        ],
+                            if (choices != null && choices.isNotEmpty)
+                              SliverSettingsGroup(
+                                itemCount: choices.length,
+                                itemBuilder: (_, index) => _originTile(
+                                  s,
+                                  choices[index],
+                                  picker: true,
+                                ),
+                              )
+                            else if (choices == null && terms.isNotEmpty)
+                              SliverSettingsGroup(
+                                itemCount: terms.length,
+                                itemBuilder: (_, index) =>
+                                    _row(s, terms[index]),
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const Divider(height: 1),
-                    ConstrainedBox(
-                      constraints: BoxConstraints(maxHeight: box.maxHeight * .42),
-                      child: SingleChildScrollView(
-                        primary: false,
-                        padding: const EdgeInsets.all(Space.sm),
-                        child: _actions(s),
+                      const Divider(height: 1),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight: box.maxHeight * .42,
+                        ),
+                        child: SingleChildScrollView(
+                          primary: false,
+                          padding: const EdgeInsets.all(Space.sm),
+                          child: _actions(s),
+                        ),
                       ),
-                    ),
-                  ],
-                )),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),

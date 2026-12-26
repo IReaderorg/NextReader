@@ -19,7 +19,8 @@ class _DeviceModelsState extends State<_DeviceModels>
     with WidgetsBindingObserver {
   // Keep only in-flight downloads so reopening an editor can observe the
   // same approval. A completed request never authorizes another download.
-  static final _downloads = <(bool, String, String), Future<DeviceModelState>>{};
+  static final _downloads =
+      <(bool, String, String), Future<DeviceModelState>>{};
   bool _pending = false;
   bool _downloading = false;
   bool _confirming = false;
@@ -48,7 +49,9 @@ class _DeviceModelsState extends State<_DeviceModels>
     super.didUpdateWidget(oldWidget);
     if (widget.source == oldWidget.source &&
         widget.target == oldWidget.target &&
-        widget.nano == oldWidget.nano) return;
+        widget.nano == oldWidget.nano) {
+      return;
+    }
     oldWidget.source.removeListener(_changed);
     oldWidget.target.removeListener(_changed);
     widget.source.addListener(_changed);
@@ -108,8 +111,10 @@ class _DeviceModelsState extends State<_DeviceModels>
     }
     if (!mounted || request != _revision) return;
     setState(() {
-      if (!widget.nano && DeviceTranslation.supported &&
-          (_expanded || result == DeviceModelState.ready ||
+      if (!widget.nano &&
+          DeviceTranslation.supported &&
+          (_expanded ||
+              result == DeviceModelState.ready ||
               result == DeviceModelState.missing)) {
         _installed = DeviceTranslation.installedLanguages();
       }
@@ -120,8 +125,13 @@ class _DeviceModelsState extends State<_DeviceModels>
   }
 
   Future<void> _check({bool download = false}) async {
-    if (!DeviceTranslation.supported || _pending || _confirming || _removing ||
-        ModalRoute.isCurrentOf(context) != true) return;
+    if (!DeviceTranslation.supported ||
+        _pending ||
+        _confirming ||
+        _removing ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     if (download && _state != DeviceModelState.missing) return;
     if (_downloads.containsKey(_key)) {
       setState(_reset);
@@ -140,9 +150,14 @@ class _DeviceModelsState extends State<_DeviceModels>
           widget.nano ? s.deviceNanoConsent : s.deviceConsent(pair.$1, pair.$2),
           action: action,
         );
-        if (!approved || !mounted || request != _revision ||
-            pair != _pair || !DeviceTranslation.supported ||
-            ModalRoute.isCurrentOf(context) != true) return;
+        if (!approved ||
+            !mounted ||
+            request != _revision ||
+            pair != _pair ||
+            !DeviceTranslation.supported ||
+            ModalRoute.isCurrentOf(context) != true) {
+          return;
+        }
       } finally {
         if (mounted) setState(() => _confirming = false);
       }
@@ -155,17 +170,22 @@ class _DeviceModelsState extends State<_DeviceModels>
       // Even a failed download can change one of the two installed packs.
       if (_downloading) _installed = null;
     });
-    final task = active ?? DeviceTranslation.models(
-      pair.$1,
-      pair.$2,
-      approvedDownload: download,
-      nano: widget.nano,
-    );
+    final task =
+        active ??
+        DeviceTranslation.models(
+          pair.$1,
+          pair.$2,
+          approvedDownload: download,
+          nano: widget.nano,
+        );
     if (download && active == null) _downloads[key] = task;
     try {
       await _observe(task, request);
     } finally {
-      if (download && active == null) _downloads.remove(key);
+      if (download && active == null && identical(_downloads[key], task)) {
+        // The shared future has already been observed above.
+        unawaited(_downloads.remove(key));
+      }
     }
   }
 
@@ -179,7 +199,10 @@ class _DeviceModelsState extends State<_DeviceModels>
 
   String? _role(AppStrings s, String code) {
     if (code == _languages.$1 && code == _languages.$2) {
-      return s.communityPair(s.readerTranslationOrigin, s.readerTranslationTarget);
+      return s.communityPair(
+        s.readerTranslationOrigin,
+        s.readerTranslationTarget,
+      );
     }
     if (code == _languages.$1) return s.readerTranslationOrigin;
     if (code == _languages.$2) return s.readerTranslationTarget;
@@ -187,14 +210,22 @@ class _DeviceModelsState extends State<_DeviceModels>
   }
 
   Future<void> _remove(String code) async {
-    if (widget.nano || !DeviceTranslation.supported || code.toLowerCase() == 'en' ||
-        _removing || _pending || _confirming || _installed == null ||
-        ModalRoute.isCurrentOf(context) != true) return;
+    if (widget.nano ||
+        !DeviceTranslation.supported ||
+        code.toLowerCase() == 'en' ||
+        _removing ||
+        _pending ||
+        _confirming ||
+        _installed == null ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     final request = ++_revision;
     final s = context.l10n;
     final name = _packName(s, code);
     bool current() =>
-        mounted && request == _revision &&
+        mounted &&
+        request == _revision &&
         ModalRoute.isCurrentOf(context) == true;
     setState(() => _removing = true);
     var refresh = false;
@@ -202,10 +233,7 @@ class _DeviceModelsState extends State<_DeviceModels>
       final approved = await confirmReaderAction(
         context,
         s.mlKitRemove(name),
-        [
-          if (_role(s, code) case final role?) role,
-          s.mlKitRemoveEffect,
-        ].join('\n\n'),
+        [?_role(s, code), s.mlKitRemoveEffect].join('\n\n'),
         action: s.remove,
       );
       if (!approved || !current()) return;
@@ -217,12 +245,18 @@ class _DeviceModelsState extends State<_DeviceModels>
         notify(context, latest == null ? s.mlKitListFailed : s.mlKitPackGone);
         return;
       }
-      final result = await DeviceTranslation.removeLanguage(code, approved: true);
+      final result = await DeviceTranslation.removeLanguage(
+        code,
+        approved: true,
+      );
       if (!mounted || !current()) return;
       final labels = context.l10n;
       notify(context, switch (result) {
-        DeviceModelState.missing => labels.mlKitRemoved(_packName(labels, code)),
-        DeviceModelState.busy || DeviceModelState.downloading => labels.mlKitBusy,
+        DeviceModelState.missing => labels.mlKitRemoved(
+          _packName(labels, code),
+        ),
+        DeviceModelState.busy ||
+        DeviceModelState.downloading => labels.mlKitBusy,
         _ => labels.mlKitRemoveFailed,
       });
     } catch (_) {
@@ -250,11 +284,18 @@ class _DeviceModelsState extends State<_DeviceModels>
     String code,
     TextEditingController field,
   ) {
-    if (!_expanded || _pending || _removing || _confirming ||
-        widget.nano || !DeviceTranslation.supported ||
+    if (!_expanded ||
+        _pending ||
+        _removing ||
+        _confirming ||
+        widget.nano ||
+        !DeviceTranslation.supported ||
         !identical(inventory, _installed) ||
-        _pair != _languages || _role(context.l10n, code) != null ||
-        ModalRoute.isCurrentOf(context) != true) return;
+        _pair != _languages ||
+        _role(context.l10n, code) != null ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     FocusScope.of(context).unfocus();
     field.value = TextEditingValue(
       text: code,
@@ -285,7 +326,9 @@ class _DeviceModelsState extends State<_DeviceModels>
                   (s.libraryCarePackTarget, widget.target),
                 ])
                   TextButton(
-                    onPressed: enabled ? () => _usePack(inventory, code, field) : null,
+                    onPressed: enabled
+                        ? () => _usePack(inventory, code, field)
+                        : null,
                     child: Text(label),
                   ),
               ],
@@ -300,7 +343,12 @@ class _DeviceModelsState extends State<_DeviceModels>
     );
   }
 
-  Widget _packStatus(AppStrings s, String role, String code, List<String> codes) {
+  Widget _packStatus(
+    AppStrings s,
+    String role,
+    String code,
+    List<String> codes,
+  ) {
     final status = code == 'en'
         ? s.fontBuiltIn
         : codes.contains(code)
@@ -308,12 +356,14 @@ class _DeviceModelsState extends State<_DeviceModels>
         : s.libraryCarePackNotListed;
     return Padding(
       padding: const EdgeInsets.only(top: Space.xs),
-      child: Text(s.communityPair(s.communityPair(role, _packName(s, code)), status)),
+      child: Text(
+        s.communityPair(s.communityPair(role, _packName(s, code)), status),
+      ),
     );
   }
 
-  bool get _checkedPair => _state == DeviceModelState.ready ||
-      _state == DeviceModelState.missing;
+  bool get _checkedPair =>
+      _state == DeviceModelState.ready || _state == DeviceModelState.missing;
 
   Widget _packs(BuildContext context) {
     final s = context.l10n;
@@ -354,17 +404,24 @@ class _DeviceModelsState extends State<_DeviceModels>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _packStatus(s, s.readerTranslationOrigin, _languages.$1, codes),
-                    _packStatus(s, s.readerTranslationTarget, _languages.$2, codes),
+                    _packStatus(
+                      s,
+                      s.readerTranslationOrigin,
+                      _languages.$1,
+                      codes,
+                    ),
+                    _packStatus(
+                      s,
+                      s.readerTranslationTarget,
+                      _languages.$2,
+                      codes,
+                    ),
                   ],
                 ),
               ),
             header,
             if (codes == null)
-              Semantics(
-                liveRegion: true,
-                child: Text(s.mlKitListFailed),
-              )
+              Semantics(liveRegion: true, child: Text(s.mlKitListFailed))
             else if (_expanded) ...[
               Text(s.mlKitShared, style: Theme.of(context).textTheme.bodySmall),
               if (_removing) LinearProgressIndicator(semanticsLabel: s.remove),
@@ -378,7 +435,10 @@ class _DeviceModelsState extends State<_DeviceModels>
                   primary: false,
                   itemCount: codes.length + 1,
                   itemBuilder: (context, index) => _languageRow(
-                    s, inventory, index == 0 ? 'en' : codes[index - 1], enabled,
+                    s,
+                    inventory,
+                    index == 0 ? 'en' : codes[index - 1],
+                    enabled,
                   ),
                 ),
               ),
@@ -394,7 +454,8 @@ class _DeviceModelsState extends State<_DeviceModels>
                             _check();
                           } else {
                             setState(() {
-                              _installed = DeviceTranslation.installedLanguages();
+                              _installed =
+                                  DeviceTranslation.installedLanguages();
                             });
                           }
                         },
@@ -419,7 +480,9 @@ class _DeviceModelsState extends State<_DeviceModels>
         if (_pending) ...[
           Text(_downloading ? download : check),
           const SizedBox(height: Space.sm),
-          LinearProgressIndicator(semanticsLabel: _downloading ? download : check),
+          LinearProgressIndicator(
+            semanticsLabel: _downloading ? download : check,
+          ),
           const SizedBox(height: Space.sm),
         ] else if (_state case final status?)
           Semantics(
@@ -431,13 +494,17 @@ class _DeviceModelsState extends State<_DeviceModels>
           runSpacing: Space.xs,
           children: [
             OutlinedButton(
-              onPressed: _pending || _removing || _confirming ? null : () => _check(),
+              onPressed: _pending || _removing || _confirming
+                  ? null
+                  : () => _check(),
               child: Text(check),
             ),
             if (!_pending && _state == DeviceModelState.missing)
               FilledButton.tonalIcon(
                 icon: const Icon(Icons.download_outlined),
-                onPressed: _removing || _confirming ? null : () => _check(download: true),
+                onPressed: _removing || _confirming
+                    ? null
+                    : () => _check(download: true),
                 label: Text(download),
               ),
           ],

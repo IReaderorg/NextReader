@@ -303,8 +303,12 @@ class _TranslationSheetState extends State<TranslationSheet>
             ? null
             : (
                 provider: server.provider,
-                source: origin && language.isNotEmpty ? language : server.source,
-                target: !origin && language.isNotEmpty ? language : server.target,
+                source: origin && language.isNotEmpty
+                    ? language
+                    : server.source,
+                target: !origin && language.isNotEmpty
+                    ? language
+                    : server.target,
                 current: current,
               ),
       );
@@ -338,8 +342,11 @@ class _TranslationSheetState extends State<TranslationSheet>
     if (_busy || _configuring || _closed || queue && (!_save || _count == 0)) {
       return;
     }
-    if (!_sameSelection || _retryChanged ||
-        ModalRoute.isCurrentOf(context) != true) return;
+    if (!_sameSelection ||
+        _retryChanged ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
     final reading = ReadingScope.maybeOf(context);
@@ -370,7 +377,7 @@ class _TranslationSheetState extends State<TranslationSheet>
         ].where((line) => line.isNotEmpty).join('\n\n'),
         action: _retryExisting(settings) ? s.retry : s.translationQueue,
       );
-      if (!proceed || !approved() || _busy) return;
+      if (!mounted || !proceed || !approved() || _busy) return;
     }
     if (queue ||
         _submitted ||
@@ -660,135 +667,139 @@ class _TranslationSheetState extends State<TranslationSheet>
             ),
           )
         : FutureBuilder<TranslationSettings>(
-      future: _settings,
-      builder: (context, result) {
-        final s = context.l10n;
-        final data = result.data;
-        final theme = Theme.of(context);
-        final ready =
-            result.connectionState == ConnectionState.done &&
-            data?.server != null;
-        final canSubmit =
-            ready &&
-            !(kIsWeb && data?.server?.provider.requiresKey == true) &&
-            (data?.server?.provider.onDevice != true ||
-                DeviceTranslation.supported);
-        final count = _count;
-        final privateQueue = _privateQueue;
-        final retryExisting = data != null && _retryExisting(data);
-        final done = _progress?.done ?? 0;
-        final total = _progress?.total ?? 0;
-        final checkOnly =
-            _job != null && _progress?.status != TranslationTaskStatus.failed;
-        return SingleChildScrollView(
-          padding: Space.sheet,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                _batch ? s.translationQueueTitle : s.translateChapter,
-                style: theme.textTheme.titleLarge,
-              ),
-              if (widget.title case final title? when !_batch || !privateQueue) ...[
-                const SizedBox(height: Space.sm),
-                Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
-              ],
-              const SizedBox(height: Space.lg),
-              if (result.hasError)
-                Text(s.readingRuleLoadFailed)
-              else if (result.connectionState != ConnectionState.done)
-                const LinearProgressIndicator()
-              else if (_busy) ...[
-                LinearProgressIndicator(
-                  value: total == 0 ? null : done / total,
-                ),
-                const SizedBox(height: Space.sm),
-                Text(
-                  _publishing
-                      ? s.autoSharePublishing
-                      : total == 0
-                      ? s.savedTranslationPreparing
-                      : s.savedTranslationProgress(done, total),
-                ),
-              ] else if (_batch && privateQueue)
-                Text(s.catalogTextPrivacy)
-              else if (data != null && !checkOnly && !_retryChanged)
-                ..._approval(context, data),
-              if (_alreadyQueued)
-                Semantics(
-                  liveRegion: true,
-                  child: Text(s.languageFlowAlreadyQueued),
-                ),
-              if (_issue case final issue?) ...[
-                const SizedBox(height: Space.md),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    checkOnly
-                        ? s.translationCheckProgress
-                        : _batch && issue == TranslationIssue.tooLarge
-                        ? s.translationQueueLimit
-                        : translationIssueMessage(s, issue),
-                    style: TextStyle(color: theme.colorScheme.error),
-                  ),
-                ),
-              ],
-              const SizedBox(height: Space.lg),
-              Wrap(
-                alignment: WrapAlignment.end,
-                spacing: Space.sm,
-                runSpacing: Space.xs,
-                children: [
-                  TextButton(
-                    onPressed: _queueing || _publishing
-                        ? null
-                        : () {
-                            _abort();
-                            Navigator.pop(context);
-                          },
-                    child: Text(s.cancel),
-                  ),
-                  if (result.hasError)
-                    FilledButton(
-                      onPressed: () => setState(_reload),
-                      child: Text(s.retry),
+            future: _settings,
+            builder: (context, result) {
+              final s = context.l10n;
+              final data = result.data;
+              final theme = Theme.of(context);
+              final ready =
+                  result.connectionState == ConnectionState.done &&
+                  data?.server != null;
+              final canSubmit =
+                  ready &&
+                  !(kIsWeb && data?.server?.provider.requiresKey == true) &&
+                  (data?.server?.provider.onDevice != true ||
+                      DeviceTranslation.supported);
+              final count = _count;
+              final privateQueue = _privateQueue;
+              final retryExisting = data != null && _retryExisting(data);
+              final done = _progress?.done ?? 0;
+              final total = _progress?.total ?? 0;
+              final checkOnly =
+                  _job != null &&
+                  _progress?.status != TranslationTaskStatus.failed;
+              return SingleChildScrollView(
+                padding: Space.sheet,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      _batch ? s.translationQueueTitle : s.translateChapter,
+                      style: theme.textTheme.titleLarge,
                     ),
-                  if (!_busy &&
-                      canSubmit &&
-                      !privateQueue &&
-                      _save &&
-                      !_batch &&
-                      !checkOnly &&
-                      count > 0 &&
-                      _approvalToPublish == null &&
-                      _nextApproval == null)
-                    FilledButton.tonal(
-                      onPressed: () => _submit(data!, queue: true),
-                      child: Text(s.translationQueue),
-                    ),
-                  if (!_busy && canSubmit && !_retryChanged &&
-                      (!_batch || !privateQueue && count > 0))
-                    FilledButton(
-                      onPressed: () => _submit(data!, queue: _batch),
-                      child: Text(
-                        checkOnly
-                            ? s.libraryCareCheckJob
-                            : retryExisting
-                            ? s.retry
-                            : _batch
-                            ? s.translationQueueChapters(count)
-                            : _issue == null
-                            ? s.translate
-                            : s.retry,
+                    if (widget.title case final title?
+                        when !_batch || !privateQueue) ...[
+                      const SizedBox(height: Space.sm),
+                      Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    ],
+                    const SizedBox(height: Space.lg),
+                    if (result.hasError)
+                      Text(s.readingRuleLoadFailed)
+                    else if (result.connectionState != ConnectionState.done)
+                      const LinearProgressIndicator()
+                    else if (_busy) ...[
+                      LinearProgressIndicator(
+                        value: total == 0 ? null : done / total,
                       ),
+                      const SizedBox(height: Space.sm),
+                      Text(
+                        _publishing
+                            ? s.autoSharePublishing
+                            : total == 0
+                            ? s.savedTranslationPreparing
+                            : s.savedTranslationProgress(done, total),
+                      ),
+                    ] else if (_batch && privateQueue)
+                      Text(s.catalogTextPrivacy)
+                    else if (data != null && !checkOnly && !_retryChanged)
+                      ..._approval(context, data),
+                    if (_alreadyQueued)
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(s.languageFlowAlreadyQueued),
+                      ),
+                    if (_issue case final issue?) ...[
+                      const SizedBox(height: Space.md),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          checkOnly
+                              ? s.translationCheckProgress
+                              : _batch && issue == TranslationIssue.tooLarge
+                              ? s.translationQueueLimit
+                              : translationIssueMessage(s, issue),
+                          style: TextStyle(color: theme.colorScheme.error),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: Space.lg),
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: Space.sm,
+                      runSpacing: Space.xs,
+                      children: [
+                        TextButton(
+                          onPressed: _queueing || _publishing
+                              ? null
+                              : () {
+                                  _abort();
+                                  Navigator.pop(context);
+                                },
+                          child: Text(s.cancel),
+                        ),
+                        if (result.hasError)
+                          FilledButton(
+                            onPressed: () => setState(_reload),
+                            child: Text(s.retry),
+                          ),
+                        if (!_busy &&
+                            canSubmit &&
+                            !privateQueue &&
+                            _save &&
+                            !_batch &&
+                            !checkOnly &&
+                            count > 0 &&
+                            _approvalToPublish == null &&
+                            _nextApproval == null)
+                          FilledButton.tonal(
+                            onPressed: () => _submit(data!, queue: true),
+                            child: Text(s.translationQueue),
+                          ),
+                        if (!_busy &&
+                            canSubmit &&
+                            !_retryChanged &&
+                            (!_batch || !privateQueue && count > 0))
+                          FilledButton(
+                            onPressed: () => _submit(data!, queue: _batch),
+                            child: Text(
+                              checkOnly
+                                  ? s.libraryCareCheckJob
+                                  : retryExisting
+                                  ? s.retry
+                                  : _batch
+                                  ? s.translationQueueChapters(count)
+                                  : _issue == null
+                                  ? s.translate
+                                  : s.retry,
+                            ),
+                          ),
+                      ],
                     ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              );
+            },
           ),
-        );
-      },
-    ),
   );
 
   List<Widget> _approval(BuildContext context, TranslationSettings data) {
@@ -867,26 +878,26 @@ class _TranslationSheetState extends State<TranslationSheet>
           Text(s.savedTranslationChapter(_chapters.first + 1)),
         if (_batch && _count > 1)
           ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              title: Text(s.languageFlowFirstChapters(_count)),
-              subtitle: Text(s.libraryCareBatchScope),
-              children: [
-                SizedBox(
-                  height: MediaQuery.sizeOf(context).height * .24,
-                  child: ListView.builder(
-                    key: ValueKey(_count),
-                    primary: false,
-                    itemCount: _count,
-                    itemBuilder: (context, index) => Padding(
-                      padding: const EdgeInsets.symmetric(vertical: Space.xs),
-                      child: Text(
-                        s.savedTranslationChapter(_chapters[index] + 1),
-                      ),
+            tilePadding: EdgeInsets.zero,
+            title: Text(s.languageFlowFirstChapters(_count)),
+            subtitle: Text(s.libraryCareBatchScope),
+            children: [
+              SizedBox(
+                height: MediaQuery.sizeOf(context).height * .24,
+                child: ListView.builder(
+                  key: ValueKey(_count),
+                  primary: false,
+                  itemCount: _count,
+                  itemBuilder: (context, index) => Padding(
+                    padding: const EdgeInsets.symmetric(vertical: Space.xs),
+                    child: Text(
+                      s.savedTranslationChapter(_chapters[index] + 1),
                     ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
+          ),
         const SizedBox(height: Space.md),
         if (server.provider.onDevice)
           Text(
@@ -946,9 +957,7 @@ class _TranslationSheetState extends State<TranslationSheet>
           fieldKey: const ValueKey('translation-key'),
           server: server,
           controller: _key,
-          helperText: _batch
-              ? s.translationBatchKeyHint
-              : s.translationKeyHint,
+          helperText: _batch ? s.translationBatchKeyHint : s.translationKeyHint,
         ),
         if (_save && !_submitted && _canQueueNext) _followingChoice(data),
         if (_save &&

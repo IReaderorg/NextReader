@@ -57,8 +57,10 @@ class _WebDavControlsState extends State<WebDavControls> {
     final security = SecurityScope.maybeOf(context);
     final reading = ReadingScope.maybeOf(context);
     final restricted = security?.sealed == true || reading?.incognito == true;
-    if (!identical(_owner, security) || !identical(_reading, reading) ||
-        _session != security?.coverSession || _restricted != restricted) {
+    if (!identical(_owner, security) ||
+        !identical(_reading, reading) ||
+        _session != security?.coverSession ||
+        _restricted != restricted) {
       _invalidate();
     }
     _owner = security;
@@ -88,16 +90,23 @@ class _WebDavControlsState extends State<WebDavControls> {
   };
 
   Future<void> _start(bool upload) async {
-    if (_busy || widget.backupBusy || _restricted ||
+    if (_busy ||
+        widget.backupBusy ||
+        _restricted ||
         ModalRoute.isCurrentOf(context) != true ||
-        (upload && _uncertain && !_checked)) return;
+        (upload && _uncertain && !_checked)) {
+      return;
+    }
     final store = widget.store;
     final run = widget.runExclusive;
     if (run == null) {
       await _transfer(upload);
     } else {
       await run(() async {
-        if (mounted && !_busy && !_restricted && identical(widget.store, store)) {
+        if (mounted &&
+            !_busy &&
+            !_restricted &&
+            identical(widget.store, store)) {
           await _transfer(upload);
         }
       });
@@ -146,10 +155,12 @@ class _WebDavControlsState extends State<WebDavControls> {
     void observe() {
       if (restricted()) invalidate();
     }
+
     void track(ModalRoute<dynamic> route) {
       activeDialog = route;
       if (invalidated) invalidate();
     }
+
     _expire = invalidate;
     security?.addListener(observe);
     reading?.addListener(observe);
@@ -179,7 +190,7 @@ class _WebDavControlsState extends State<WebDavControls> {
       );
       if (input == null) return;
       input.clear();
-      if (!current()) return;
+      if (!mounted || !current()) return;
       final credentials = await showDialog<List<String>>(
         context: context,
         builder: (ctx) {
@@ -204,29 +215,31 @@ class _WebDavControlsState extends State<WebDavControls> {
         }
       });
       final onChanged = widget.onChanged;
-      final transfer = Future<void>.sync(() => store.transfer(
-        url: url,
-        username: credentials.first,
-        password: credentials.last,
-        approved: true,
-        upload: upload,
-        approveRestore: (report) async {
-          if (!mounted || !current() || _destination != url) return false;
-          final approved = await showBackupPreview(
-            context,
-            report,
-            onRoute: track,
-          );
-          activeDialog = null;
-          return approved && current() && _destination == url;
-        },
-        restored: () {
-          if (mounted && current()) {
-            notify(context, context.l10n.backupRestoredSuccessfully);
-          }
-          onChanged?.call();
-        },
-      ));
+      final transfer = Future<void>.sync(
+        () => store.transfer(
+          url: url,
+          username: credentials.first,
+          password: credentials.last,
+          approved: true,
+          upload: upload,
+          approveRestore: (report) async {
+            if (!mounted || !current() || _destination != url) return false;
+            final approved = await showBackupPreview(
+              context,
+              report,
+              onRoute: track,
+            );
+            activeDialog = null;
+            return approved && current() && _destination == url;
+          },
+          restored: () {
+            if (mounted && current()) {
+              notify(context, context.l10n.backupRestoredSuccessfully);
+            }
+            onChanged?.call();
+          },
+        ),
+      );
       credentials.clear();
       await transfer;
       if (!mounted || !upload || !current()) return;
@@ -307,15 +320,14 @@ class _WebDavControlsState extends State<WebDavControls> {
             controlAffinity: ListTileControlAffinity.leading,
             title: Text(s.libraryCareDavChecked),
             value: _checked,
-            onChanged: busy ? null : (v) => setState(() => _checked = v == true),
+            onChanged: busy
+                ? null
+                : (v) => setState(() => _checked = v == true),
           ),
         ],
         if (_failure case final failure?) ...[
           const SizedBox(height: Space.md),
-          Semantics(
-            liveRegion: true,
-            child: Text(_issue(s, failure)),
-          ),
+          Semantics(liveRegion: true, child: Text(_issue(s, failure))),
         ],
         if (_destination case final url?) ...[
           const SizedBox(height: Space.md),
@@ -330,18 +342,20 @@ class _WebDavControlsState extends State<WebDavControls> {
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.cloud_upload_outlined),
           title: Text(s.davUpload),
-          subtitle: Text((_upload && _failure != null) || _uncertain
-              ? s.libraryCareDavRestart
-              : s.davFolder),
+          subtitle: Text(
+            (_upload && _failure != null) || _uncertain
+                ? s.libraryCareDavRestart
+                : s.davFolder,
+          ),
           onTap: canUpload ? () => _start(true) : null,
         ),
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.cloud_download_outlined),
           title: Text(s.davPreview),
-          subtitle: Text(!_upload && _failure != null
-              ? s.libraryCareDavRestart
-              : s.davFile),
+          subtitle: Text(
+            !_upload && _failure != null ? s.libraryCareDavRestart : s.davFile,
+          ),
           onTap: busy ? null : () => _start(false),
         ),
       ],
@@ -400,8 +414,12 @@ class _DavApprovalState extends State<_DavApproval> {
                 enableIMEPersonalizedLearning: false,
                 autofillHints: null,
                 textDirection: secret ? TextDirection.ltr : null,
-                textInputAction: secret ? TextInputAction.done : TextInputAction.next,
-                decoration: InputDecoration(labelText: secret ? s.davPassword : s.davUser),
+                textInputAction: secret
+                    ? TextInputAction.done
+                    : TextInputAction.next,
+                decoration: InputDecoration(
+                  labelText: secret ? s.davPassword : s.davUser,
+                ),
               ),
             ),
         ],

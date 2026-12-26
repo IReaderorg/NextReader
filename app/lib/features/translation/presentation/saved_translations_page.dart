@@ -70,14 +70,18 @@ int? _chapterNumber(AppStrings labels, String query) {
     number = positiveInteger(digits);
     if (number == null) {
       final grouped = positiveInteger(digits.replaceAll(RegExp(r'[^0-9]'), ''));
-      if (grouped != null && labels.formatNumber(grouped) == value) number = grouped;
+      if (grouped != null && labels.formatNumber(grouped) == value)
+        number = grouped;
     }
   }
   return number != null && number <= 0xffffffff ? number : null;
 }
 
 enum _JobGroup {
-  active, failed, cancelled, completed;
+  active,
+  failed,
+  cancelled,
+  completed;
 
   static _JobGroup of(TranslationTask task) => switch (task.status) {
     TranslationTaskStatus.running || TranslationTaskStatus.queued => active,
@@ -100,16 +104,27 @@ bool _sameQueue(TranslationSnapshot previous, TranslationSnapshot next) {
   if (identical(previous, next)) return true;
   if (previous.paused != next.paused ||
       previous.tasks.length != next.tasks.length ||
-      !listEquals(previous.submitted, next.submitted)) return false;
+      !listEquals(previous.submitted, next.submitted)) {
+    return false;
+  }
   for (var i = 0; i < next.tasks.length; i++) {
     final a = previous.tasks[i];
     final b = next.tasks[i];
     if (identical(a, b)) continue;
-    if (a.id != b.id || a.status != b.status || a.done != b.done ||
-        a.total != b.total || a.saved != b.saved || a.issue != b.issue ||
-        a.revision != b.revision || a.bookId != b.bookId ||
-        a.chapterIndex != b.chapterIndex || a.foreground != b.foreground ||
-        a.useGlossary != b.useGlossary || a.title != b.title) return false;
+    if (a.id != b.id ||
+        a.status != b.status ||
+        a.done != b.done ||
+        a.total != b.total ||
+        a.saved != b.saved ||
+        a.issue != b.issue ||
+        a.revision != b.revision ||
+        a.bookId != b.bookId ||
+        a.chapterIndex != b.chapterIndex ||
+        a.foreground != b.foreground ||
+        a.useGlossary != b.useGlossary ||
+        a.title != b.title) {
+      return false;
+    }
   }
   return true;
 }
@@ -248,7 +263,8 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
   void didChangeDependencies() {
     super.didChangeDependencies();
     final security = SecurityScope.maybeOf(context);
-    final locked = security?.sealed == true || security?.session.adultLocked == true;
+    final locked =
+        security?.sealed == true || security?.session.adultLocked == true;
     if (_bound && identical(security, _security) && locked == _locked) {
       _visibility();
       return;
@@ -284,7 +300,9 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
   }
 
   void _resumePolling({bool refresh = false}) {
-    if ((_visible || refresh && _foreground) && !_editing && (_activeJobs || refresh)) {
+    if ((_visible || refresh && _foreground) &&
+        !_editing &&
+        (_activeJobs || refresh)) {
       _timer?.cancel();
       _timer = Timer(const Duration(milliseconds: 600), _syncQueue);
     }
@@ -296,9 +314,14 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     List<TranslationTask>? reviewed,
   }) async {
     if (_editing || !_owns(_scope)) return;
-    if (action == TranslationAction.clear && reviewed == null && !_legacyClear) return;
-    if (action != null && (_issue != null || !_foreground ||
-        ModalRoute.of(context)?.isCurrent == false)) return;
+    if (action == TranslationAction.clear && reviewed == null && !_legacyClear)
+      return;
+    if (action != null &&
+        (_issue != null ||
+            !_foreground ||
+            ModalRoute.of(context)?.isCurrent == false)) {
+      return;
+    }
     if (action == null && (!_visible || _polling != null)) return;
     _timer?.cancel();
     final request = ++_revision;
@@ -352,7 +375,8 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
       _savedJobs = saved;
       _counts = counts;
       // A running request can finish a part before it returns to the queue.
-      _activeJobs = running || !state.paused && counts.containsKey(_JobGroup.active);
+      _activeJobs =
+          running || !state.paused && counts.containsKey(_JobGroup.active);
       _canClearJobs = clearable;
       if (changed && _deleting) _queueChanged = true;
       final refresh = changed && !_deleting;
@@ -360,7 +384,8 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
         setState(() {
           _issue = null;
           _editing = false;
-          if (refresh) _requestSaved(refresh: true, delay: _debounce?.isActive == true);
+          if (refresh)
+            _requestSaved(refresh: true, delay: _debounce?.isActive == true);
         });
       }
       // Publish only after the filters, counts and review guards agree.
@@ -369,16 +394,24 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     } catch (failure) {
       if (!mounted || request != _revision) return;
       if (action == TranslationAction.clear) {
-        final issue = failure is TranslationFailure ? failure.issue : TranslationIssue.storage;
+        final issue = failure is TranslationFailure
+            ? failure.issue
+            : TranslationIssue.storage;
         setState(() {
           _editing = false;
-          _clearUnsupported = reviewed != null && issue == TranslationIssue.unavailable;
+          _clearUnsupported =
+              reviewed != null && issue == TranslationIssue.unavailable;
         });
-        if (!_clearUnsupported && _foreground && ModalRoute.isCurrentOf(context) == true) {
+        if (!_clearUnsupported &&
+            _foreground &&
+            ModalRoute.isCurrentOf(context) == true) {
           final s = context.l10n;
-          notify(context, issue == TranslationIssue.stale
-              ? s.libraryCareClearJobsStale
-              : translationIssueMessage(s, issue));
+          notify(
+            context,
+            issue == TranslationIssue.stale
+                ? s.libraryCareClearJobsStale
+                : translationIssueMessage(s, issue),
+          );
         }
         // A rejected clear does not invalidate per-job controls. Only read
         // the latest queue, even when the host lacks the reviewed operation.
@@ -400,8 +433,13 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     final scope = _scope;
     final session = _security?.coverSession;
     final chapter = task.chapterIndex;
-    if (chapter == null || _editing || _issue != null ||
-        !_tasks.contains(task) || !_current(scope, session)) return;
+    if (chapter == null ||
+        _editing ||
+        _issue != null ||
+        !_tasks.contains(task) ||
+        !_current(scope, session)) {
+      return;
+    }
     final receipt = await sheet<TranslationReceipt>(
       context,
       TranslationSheet(
@@ -436,19 +474,33 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
   bool _canClear(TranslationTask task) =>
       !task.isActive && task.issue != TranslationIssue.interrupted;
 
-  bool get _legacyClear => widget.service is! ReviewedTranslationQueue &&
-      widget.bookId == null && _group == null && _jobSearch.text.trim().isEmpty &&
+  bool get _legacyClear =>
+      widget.service is! ReviewedTranslationQueue &&
+      widget.bookId == null &&
+      _group == null &&
+      _jobSearch.text.trim().isEmpty &&
       !_collapsed;
 
-  Future<void> _clear(TranslationSnapshot queue, List<TranslationTask> visible) async {
+  Future<void> _clear(
+    TranslationSnapshot queue,
+    List<TranslationTask> visible,
+  ) async {
     final scope = _scope;
     final security = _security;
     final session = security?.coverSession;
     final reading = ReadingScope.maybeOf(context);
     final legacy = _legacyClear;
-    if (_editing || _deleting || _issue != null || _collapsed || !_foreground ||
-        !_current(scope, session) || !identical(queue, _queue.value) || _clearUnsupported ||
-        !legacy && widget.service is! ReviewedTranslationQueue) return;
+    if (_editing ||
+        _deleting ||
+        _issue != null ||
+        _collapsed ||
+        !_foreground ||
+        !_current(scope, session) ||
+        !identical(queue, _queue.value) ||
+        _clearUnsupported ||
+        !legacy && widget.service is! ReviewedTranslationQueue) {
+      return;
+    }
     if (reading?.incognito == true) {
       notify(context, context.l10n.catalogTextPrivacy);
       return;
@@ -460,18 +512,29 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     final service = widget.service;
     final bookId = widget.bookId;
     var revoked = false;
-    bool current() => !revoked && _owns(scope) && _foreground &&
-        security?.coverSession == session && reading?.incognito != true &&
+    bool current() =>
+        !revoked &&
+        _owns(scope) &&
+        _foreground &&
+        security?.coverSession == session &&
+        reading?.incognito != true &&
         identical(ReadingScope.maybeOf(context), reading) &&
-        identical(widget.service, service) && identical(_queue.value, queue) &&
-        widget.bookId == bookId && !_collapsed && filters == (_group, _jobSearch.text);
+        identical(widget.service, service) &&
+        identical(_queue.value, queue) &&
+        widget.bookId == bookId &&
+        !_collapsed &&
+        filters == (_group, _jobSearch.text);
     void revoke() {
       revoked = true;
       if (scope == _scope) _dismissReview();
     }
+
     void watchAccess() {
-      if (security?.sealed == true || security?.session.adultLocked == true ||
-          security?.coverSession != session || reading?.incognito == true || !_foreground) {
+      if (security?.sealed == true ||
+          security?.session.adultLocked == true ||
+          security?.coverSession != session ||
+          reading?.incognito == true ||
+          !_foreground) {
         revoke();
       }
     }
@@ -483,17 +546,21 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     _polling = null;
     setState(() => _editing = true);
     FocusScope.of(context).unfocus();
-    final privacy = Listenable.merge([security, reading])..addListener(watchAccess);
-    final lifecycle = AppLifecycleListener(onStateChange: (state) {
-      if (state != AppLifecycleState.resumed) revoke();
-    });
+    final privacy = Listenable.merge([security, reading])
+      ..addListener(watchAccess);
+    final lifecycle = AppLifecycleListener(
+      onStateChange: (state) {
+        if (state != AppLifecycleState.resumed) revoke();
+      },
+    );
     final bool? approved;
     try {
       approved = await showDialog<bool>(
         context: context,
         builder: (dialog) {
           final route = ModalRoute.of(dialog)!;
-          if (!current() || !identical(SecurityScope.maybeOf(dialog), security)) {
+          if (!current() ||
+              !identical(SecurityScope.maybeOf(dialog), security)) {
             scheduleMicrotask(() {
               if (route.isActive) route.navigator?.removeRoute(route);
             });
@@ -502,15 +569,24 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
           _review = route;
           final s = dialog.l10n;
           final details = [
-            if (legacy) s.libraryCareLegacyJobScope else s.libraryCareClearJobScope,
-            if (bookId == null) s.categoryRuleAllBooks else s.readingRuleBook(bookId),
+            if (legacy)
+              s.libraryCareLegacyJobScope
+            else
+              s.libraryCareClearJobScope,
+            if (bookId == null)
+              s.categoryRuleAllBooks
+            else
+              s.readingRuleBook(bookId),
             if (filters.$1 case final group?) group.label(s, queue.paused),
-            if (filters.$2.trim().isNotEmpty) s.communityPair(s.search, filters.$2),
+            if (filters.$2.trim().isNotEmpty)
+              s.communityPair(s.search, filters.$2),
             s.bookFlowSelectionScope(jobs.length, visible.length),
             if (hidden > 0) s.libraryCareHiddenJobs(hidden),
             s.translationClearTasksHint,
           ];
-          final title = legacy ? s.translationClearTasks : s.libraryCareClearJobCount(jobs.length);
+          final title = legacy
+              ? s.translationClearTasks
+              : s.libraryCareClearJobCount(jobs.length);
           return AlertDialog(
             semanticLabel: title,
             content: SizedBox(
@@ -526,7 +602,10 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
                       children: [
                         Semantics(
                           header: true,
-                          child: Text(title, style: Theme.of(dialog).textTheme.titleLarge),
+                          child: Text(
+                            title,
+                            style: Theme.of(dialog).textTheme.titleLarge,
+                          ),
                         ),
                         const SizedBox(height: Space.md),
                         Text(details.join('\n\n')),
@@ -537,10 +616,12 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
                   return ListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(_jobTitle(task, s)),
-                    subtitle: Text(s.communityPair(
-                      s.readingRuleBook(task.bookId),
-                      _JobGroup.of(task).label(s, queue.paused),
-                    )),
+                    subtitle: Text(
+                      s.communityPair(
+                        s.readingRuleBook(task.bookId),
+                        _JobGroup.of(task).label(s, queue.paused),
+                      ),
+                    ),
                   );
                 },
               ),
@@ -553,7 +634,9 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
               ),
               FilledButton(
                 onPressed: () {
-                  if (route.isCurrent && identical(_review, route) && current()) {
+                  if (route.isCurrent &&
+                      identical(_review, route) &&
+                      current()) {
                     Navigator.pop(dialog, true);
                   }
                 },
@@ -573,7 +656,10 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
       }
     }
     if (approved != true || !current() || !_current(scope, session)) return;
-    await _syncQueue(action: TranslationAction.clear, reviewed: legacy ? null : jobs);
+    await _syncQueue(
+      action: TranslationAction.clear,
+      reviewed: legacy ? null : jobs,
+    );
   }
 
   // Call inside a state change. A native query cannot be stopped mid-read,
@@ -586,8 +672,10 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
       _listingRevision++;
     }
     _failed = false;
-    _tooLong = widget.savedRepository is SavedTranslationIndex &&
-        !_showLegacy && _query.runes.take(257).length > 256;
+    _tooLong =
+        widget.savedRepository is SavedTranslationIndex &&
+        !_showLegacy &&
+        _query.runes.take(257).length > 256;
     _loading = !_locked && !_tooLong && (!_upgrade || _showLegacy);
     if (!_loading) return;
     if (delay) {
@@ -601,7 +689,10 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
   }
 
   Future<void> _readSaved() async {
-    if (_reading || !_visible || !_loading || !_owns(_scope) ||
+    if (_reading ||
+        !_visible ||
+        !_loading ||
+        !_owns(_scope) ||
         _debounce?.isActive == true) {
       return;
     }
@@ -652,11 +743,13 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
         final term = query.toLowerCase();
         final matches = term.isEmpty
             ? all
-            : all.where((item) =>
-                item.title.toLowerCase().contains(term) ||
-                item.chapterIndex + 1 == number ||
-                item.sourceLang.toLowerCase() == term ||
-                item.targetLang.toLowerCase() == term);
+            : all.where(
+                (item) =>
+                    item.title.toLowerCase().contains(term) ||
+                    item.chapterIndex + 1 == number ||
+                    item.sourceLang.toLowerCase() == term ||
+                    item.targetLang.toLowerCase() == term,
+              );
         var page = matches.skip(start).take(_limit + 1).toList();
         if (page.isEmpty && start > 0) {
           start = 0;
@@ -684,18 +777,24 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
         });
       }
     } catch (error) {
-      if (!current()) return;
+      if (!mounted || !current()) return;
       // Never retain an invalidated listing after a save, deletion, queue
       // update or host capability change. Only a page turn can roll back.
-      if (turning && _displayedRevision == _listingRevision &&
-          error is! SavedTranslationIndexIssue && _visible && _current(scope, session)) {
+      if (turning &&
+          _displayedRevision == _listingRevision &&
+          error is! SavedTranslationIndexIssue &&
+          _visible &&
+          _current(scope, session)) {
         final page = _requested ~/ _limit + 1;
         setState(() {
           _loading = false;
           _requested = _offset;
         });
         final s = context.l10n;
-        notify(context, s.communityPair(s.savedMediaPage(page), s.savedTranslationListFailed));
+        notify(
+          context,
+          s.communityPair(s.savedMediaPage(page), s.savedTranslationListFailed),
+        );
         return;
       }
       setState(() {
@@ -742,14 +841,19 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     final owner = widget.savedRepository;
     final security = _security;
     final session = security?.coverSession;
-    if (_deleting || _loading || _readOnly || !_current(scope, session) ||
+    if (_deleting ||
+        _loading ||
+        _readOnly ||
+        !_current(scope, session) ||
         _saved?.contains(item) != true ||
         widget.bookId != null && widget.bookId != item.bookId) {
       return;
     }
     var revoked = false;
     bool available() =>
-        !revoked && _current(scope, session) && identical(widget.savedRepository, owner);
+        !revoked &&
+        _current(scope, session) &&
+        identical(widget.savedRepository, owner);
     void watchAccess() {
       if (security?.sealed == true ||
           security?.session.adultLocked == true ||
@@ -774,8 +878,13 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
         labels.savedTranslationDelete,
         [
           _savedTitle(labels, item.chapterIndex, item.title),
-          _savedSummary(labels, item.sourceLang, item.targetLang, item.charCount),
-          if (_savedTime(context, item.updatedAtMs) case final stamp?) stamp,
+          _savedSummary(
+            labels,
+            item.sourceLang,
+            item.targetLang,
+            item.charCount,
+          ),
+          ?_savedTime(context, item.updatedAtMs),
         ].join('\n\n'),
         action: labels.delete,
         onRoute: (route) {
@@ -834,16 +943,25 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     }
   }
 
-  Future<void> _open(int bookId, int chapterIndex, {
+  Future<void> _open(
+    int bookId,
+    int chapterIndex, {
     SavedTranslationSummary? item,
     TranslationTask? job,
   }) async {
     final scope = _scope;
-    if (!_foreground || _deleting || _editing || _chapterRoute != null ||
+    if (!_foreground ||
+        _deleting ||
+        _editing ||
+        _chapterRoute != null ||
         widget.bookId != null && widget.bookId != bookId ||
         item != null && (_loading || _saved?.contains(item) != true) ||
-        job != null && (!_tasks.contains(job) || !job.saved ||
-            job.status != TranslationTaskStatus.completed)) return;
+        job != null &&
+            (!_tasks.contains(job) ||
+                !job.saved ||
+                job.status != TranslationTaskStatus.completed)) {
+      return;
+    }
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
     bool available() =>
@@ -856,29 +974,29 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     final repository = widget.savedRepository;
     var changed = false;
     final route = MaterialPageRoute<void>(
-        builder: (context) {
-          final current = SecurityScope.maybeOf(context);
-          if (current != security || !available()) {
-            return Scaffold(
-              appBar: AppBar(),
-              body: Center(
-                child: Text(
-                  current?.session.adultLocked == true
-                      ? context.l10n.sharingLocked
-                      : context.l10n.savedTranslationLoadFailed,
-                ),
+      builder: (context) {
+        final current = SecurityScope.maybeOf(context);
+        if (current != security || !available()) {
+          return Scaffold(
+            appBar: AppBar(),
+            body: Center(
+              child: Text(
+                current?.session.adultLocked == true
+                    ? context.l10n.sharingLocked
+                    : context.l10n.savedTranslationLoadFailed,
               ),
-            );
-          }
-          return _SavedChapterView(
-            repository: repository,
-            bookId: bookId,
-            chapterIndex: chapterIndex,
-            item: item,
-            current: available,
-            onChanged: () => changed = true,
+            ),
           );
-        },
+        }
+        return _SavedChapterView(
+          repository: repository,
+          bookId: bookId,
+          chapterIndex: chapterIndex,
+          item: item,
+          current: available,
+          onChanged: () => changed = true,
+        );
+      },
     );
     _chapterRoute = route;
     try {
@@ -890,7 +1008,10 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
   }
 
   Widget? _pager() {
-    if (_saved == null || (_upgrade && !_showLegacy) || _failed || _tooLong ||
+    if (_saved == null ||
+        (_upgrade && !_showLegacy) ||
+        _failed ||
+        _tooLong ||
         (!_more && _offset == 0)) {
       return null;
     }
@@ -951,49 +1072,58 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
       child: _locked
           ? Center(child: Text(context.l10n.sharingLocked))
           : Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
-          child: Padding(
-            padding: Space.gutter,
-            child: CustomScrollView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              slivers: [
-                const SliverToBoxAdapter(child: SizedBox(height: Space.page)),
-                if (_issue case final issue?)
-                  SliverToBoxAdapter(
-                    child: Semantics(
-                      liveRegion: true,
-                      child: ListTile(
-                        title: Text(context.l10n.translationQueueUnavailable),
-                        subtitle: Text(
-                          translationIssueMessage(context.l10n, issue),
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 680),
+                child: Padding(
+                  padding: Space.gutter,
+                  child: CustomScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    slivers: [
+                      const SliverToBoxAdapter(
+                        child: SizedBox(height: Space.page),
+                      ),
+                      if (_issue case final issue?)
+                        SliverToBoxAdapter(
+                          child: Semantics(
+                            liveRegion: true,
+                            child: ListTile(
+                              title: Text(
+                                context.l10n.translationQueueUnavailable,
+                              ),
+                              subtitle: Text(
+                                translationIssueMessage(context.l10n, issue),
+                              ),
+                              trailing: IconButton(
+                                tooltip: context.l10n.retry,
+                                onPressed: _editing ? null : _syncQueue,
+                                icon: const Icon(Icons.refresh_rounded),
+                              ),
+                            ),
+                          ),
                         ),
-                        trailing: IconButton(
-                          tooltip: context.l10n.retry,
-                          onPressed: _editing ? null : _syncQueue,
-                          icon: const Icon(Icons.refresh_rounded),
+                      ValueListenableBuilder<TranslationSnapshot?>(
+                        valueListenable: _queue,
+                        builder: (_, queue, _) => _queueSection(queue),
+                      ),
+                      SliverToBoxAdapter(
+                        child: KeyedSubtree(
+                          key: _savedStart,
+                          child: SectionHeader(
+                            context.l10n.savedTranslationChapters,
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                ValueListenableBuilder<TranslationSnapshot?>(
-                  valueListenable: _queue,
-                  builder: (_, queue, _) => _queueSection(queue),
-                ),
-                SliverToBoxAdapter(
-                  child: KeyedSubtree(
-                    key: _savedStart,
-                    child: SectionHeader(context.l10n.savedTranslationChapters),
+                      _savedSection(),
+                      const SliverToBoxAdapter(
+                        child: SizedBox(height: Space.page),
+                      ),
+                    ],
                   ),
                 ),
-                _savedSection(),
-                const SliverToBoxAdapter(child: SizedBox(height: Space.page)),
-              ],
+              ),
             ),
-          ),
-        ),
-      ),
     ),
   );
 
@@ -1026,10 +1156,12 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
             for (final group in _JobGroup.values)
               if (_counts.containsKey(group) || _group == group)
                 FilterChip(
-                  label: Text(s.communityPair(
-                    group.label(s, paused),
-                    s.formatNumber(_counts[group] ?? 0),
-                  )),
+                  label: Text(
+                    s.communityPair(
+                      group.label(s, paused),
+                      s.formatNumber(_counts[group] ?? 0),
+                    ),
+                  ),
                   selected: _group == group,
                   onSelected: (selected) =>
                       setState(() => _group = selected ? group : null),
@@ -1046,7 +1178,10 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     final strings = context.l10n;
     final title = SectionHeader(
       queue.paused
-          ? strings.communityPair(strings.savedTranslationQueue, strings.savedTranslationPaused)
+          ? strings.communityPair(
+              strings.savedTranslationQueue,
+              strings.savedTranslationPaused,
+            )
           : strings.savedTranslationQueue,
       count: _tasks.length,
     );
@@ -1057,14 +1192,18 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     final chapter = _chapterNumber(strings, query);
     final tasks = _collapsed || !filtered
         ? _tasks
-        : _tasks.where((task) {
-            if (_group != null && _JobGroup.of(task) != _group) return false;
-            return query.isEmpty ||
-                chapter != null && task.chapterIndex == chapter - 1 ||
-                task.title.toLowerCase().contains(query);
-          }).toList(growable: false);
+        : _tasks
+              .where((task) {
+                if (_group != null && _JobGroup.of(task) != _group)
+                  return false;
+                return query.isEmpty ||
+                    chapter != null && task.chapterIndex == chapter - 1 ||
+                    task.title.toLowerCase().contains(query);
+              })
+              .toList(growable: false);
     final clearable = !_collapsed && _canClearJobs && tasks.any(_canClear);
-    final needsUpgrade = _clearUnsupported ||
+    final needsUpgrade =
+        _clearUnsupported ||
         widget.service is! ReviewedTranslationQueue && !_legacyClear;
     final actions = [
       if (_tasks.isNotEmpty)
@@ -1080,17 +1219,24 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
           onPressed: disabled
               ? null
               : () => _syncQueue(
-                  action: queue.paused ? TranslationAction.resume : TranslationAction.pause,
+                  action: queue.paused
+                      ? TranslationAction.resume
+                      : TranslationAction.pause,
                 ),
-          child: Text(queue.paused
-              ? strings.libraryCareResumeJobs
-              : strings.libraryCarePauseJobs),
+          child: Text(
+            queue.paused
+                ? strings.libraryCareResumeJobs
+                : strings.libraryCarePauseJobs,
+          ),
         ),
       if (clearable && !needsUpgrade)
         TextButton(
-          onPressed: disabled || _deleting ? null : () {
-            if (filters == (_group, _jobSearch.text)) _clear(queue, tasks);
-          },
+          onPressed: disabled || _deleting
+              ? null
+              : () {
+                  if (filters == (_group, _jobSearch.text))
+                    _clear(queue, tasks);
+                },
           child: Text(strings.clear),
         ),
     ];
@@ -1116,7 +1262,10 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
           SliverToBoxAdapter(
             child: Column(
               children: [
-                Semantics(liveRegion: true, child: Text(strings.noResultsFound)),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(strings.noResultsFound),
+                ),
                 TextButton(
                   onPressed: () => setState(() {
                     _group = null;
@@ -1211,16 +1360,16 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
               child: EmptyPanel(
                 title: s.savedTranslationListFailed,
                 message: s.savedTranslationStorageHint,
-                action: TextButton(
-                  onPressed: _reload,
-                  child: Text(s.retry),
-                ),
+                action: TextButton(onPressed: _reload, child: Text(s.retry)),
               ),
             )
           else if (!_tooLong && rows != null)
             if (rows.isEmpty && _query.isNotEmpty)
               SliverToBoxAdapter(
-                child: Semantics(liveRegion: true, child: Text(s.noResultsFound)),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(s.noResultsFound),
+                ),
               )
             else
               _savedRows(rows),
@@ -1250,7 +1399,10 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     final scope = _scope;
     final session = security?.coverSession;
     final enabled = !locked && !_loading && !_deleting;
-    final canShare = shared != null && enabled && !_readOnly &&
+    final canShare =
+        shared != null &&
+        enabled &&
+        !_readOnly &&
         ReadingScope.maybeOf(context)?.incognito != true;
     return SliverSettingsGroup(
       itemCount: items.length,
@@ -1259,14 +1411,24 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
         return ListTile(
           key: ValueKey((item.bookId, item.chapterIndex)),
           leading: const Icon(Icons.translate_rounded),
-          title: MetadataLabel(_savedTitle(context.l10n, item.chapterIndex, item.title), maxLines: 2),
+          title: MetadataLabel(
+            _savedTitle(context.l10n, item.chapterIndex, item.title),
+            maxLines: 2,
+          ),
           subtitle: Text(
-            _savedSummary(context.l10n, item.sourceLang, item.targetLang, item.charCount),
+            _savedSummary(
+              context.l10n,
+              item.sourceLang,
+              item.targetLang,
+              item.charCount,
+            ),
           ),
           onTap: enabled
               ? () {
                   if (_current(scope, session)) {
-                    unawaited(_open(item.bookId, item.chapterIndex, item: item));
+                    unawaited(
+                      _open(item.bookId, item.chapterIndex, item: item),
+                    );
                   }
                 }
               : null,
@@ -1278,7 +1440,9 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
                   onSelected: (action) async {
                     if (!context.mounted ||
                         !_current(scope, session) ||
-                        _deleting || _loading || _readOnly ||
+                        _deleting ||
+                        _loading ||
+                        _readOnly ||
                         _saved?.contains(item) != true) {
                       return;
                     }
@@ -1294,8 +1458,10 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
                         chapterIndex: item.chapterIndex,
                         language: item.targetLang,
                       );
-                      if (choice != null && !choice.provider &&
-                          _current(scope, session) && identical(shared, widget.shared)) {
+                      if (choice != null &&
+                          !choice.provider &&
+                          _current(scope, session) &&
+                          identical(shared, widget.shared)) {
                         _reload();
                       }
                     }
@@ -1321,7 +1487,8 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
     final strings = labels ?? context.l10n;
     final index = task.chapterIndex;
     final title = task.title.trim();
-    if (index == null) return title.isEmpty ? strings.savedTranslationQueue : title;
+    if (index == null)
+      return title.isEmpty ? strings.savedTranslationQueue : title;
     final chapter = strings.savedTranslationChapter(index + 1);
     return title.isEmpty || title == chapter
         ? chapter
@@ -1331,12 +1498,16 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
   Widget _taskTile(TranslationTask task, {required bool paused}) {
     final strings = context.l10n;
     final disabled = _editing || _issue != null;
-    final retryable = task.chapterIndex != null &&
+    final retryable =
+        task.chapterIndex != null &&
         (task.status == TranslationTaskStatus.failed ||
             task.status == TranslationTaskStatus.cancelled);
     final running = task.status == TranslationTaskStatus.running;
-    final previous = !running && task.status != TranslationTaskStatus.completed &&
-        task.total > 0 && task.done > 0;
+    final previous =
+        !running &&
+        task.status != TranslationTaskStatus.completed &&
+        task.total > 0 &&
+        task.done > 0;
     final subtitle = switch (task.status) {
       TranslationTaskStatus.queued =>
         paused
@@ -1370,7 +1541,8 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(subtitle),
-          if (task.saved && task.status == TranslationTaskStatus.completed &&
+          if (task.saved &&
+              task.status == TranslationTaskStatus.completed &&
               task.chapterIndex != null)
             TextButton.icon(
               onPressed: _editing || _deleting
@@ -1380,10 +1552,12 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
               label: Text(strings.libraryCareOpenSavedCopy),
             ),
           if (previous)
-            Text(strings.libraryCarePriorProgress(
-              strings.formatNumber(task.done),
-              strings.formatNumber(task.total),
-            )),
+            Text(
+              strings.libraryCarePriorProgress(
+                strings.formatNumber(task.done),
+                strings.formatNumber(task.total),
+              ),
+            ),
           if (running || previous)
             Padding(
               padding: const EdgeInsets.only(top: Space.xs),
@@ -1399,9 +1573,11 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
                 if (retryable)
                   TextButton(
                     onPressed: disabled ? null : () => _retry(task),
-                    child: Text(task.issue == TranslationIssue.stale
-                        ? strings.libraryCareReviewJob
-                        : strings.retry),
+                    child: Text(
+                      task.issue == TranslationIssue.stale
+                          ? strings.libraryCareReviewJob
+                          : strings.retry,
+                    ),
                   ),
                 if (task.issue == TranslationIssue.interrupted)
                   TextButton(
@@ -1418,7 +1594,10 @@ class _SavedTranslationsPageState extends State<SavedTranslationsPage>
               icon: const Icon(Icons.close_rounded),
               onPressed: disabled
                   ? null
-                  : () => _syncQueue(action: TranslationAction.cancel, id: task.id),
+                  : () => _syncQueue(
+                      action: TranslationAction.cancel,
+                      id: task.id,
+                    ),
             )
           : null,
     );

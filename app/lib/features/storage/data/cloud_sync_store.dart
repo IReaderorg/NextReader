@@ -16,7 +16,8 @@ enum _Access { local, bestEffort, secure }
 
 /// All persisted state, credential access and network transfers belong to
 /// the engine. Flutter supplies user input and approval for a specific preview.
-final class EngineCloudSyncStore implements CloudSyncStore, ReviewedDriveBackups {
+final class EngineCloudSyncStore
+    implements CloudSyncStore, ReviewedDriveBackups {
   EngineCloudSyncStore({String? database})
     : _database = EngineDatabase(database);
 
@@ -349,16 +350,23 @@ final class EngineCloudSyncStore implements CloudSyncStore, ReviewedDriveBackups
   );
 
   @override
-  Future<List<DriveBackupChoice>?> backupChoices() => _run((db) async {
-    final List<wire.DriveBackupChoice>? choices =
-        await api.driveBackupChoices(db: db);
-    return choices?.map((row) => (
-      file: _file(row.file),
-      modifiedAtMs: row.modifiedAtMs,
-      bytes: row.bytes,
-      revision: row.revision,
-    )).toList(growable: false);
-  });
+  Future<List<DriveBackupChoice>?> backupChoices() =>
+      _run((db) async => _backupChoices(await api.driveBackupChoices(db: db)));
+
+  List<DriveBackupChoice>? _backupChoices(
+    List<wire.DriveBackupChoice>? choices,
+  ) {
+    return choices
+        ?.map(
+          (row) => (
+            file: _file(row.file),
+            modifiedAtMs: row.modifiedAtMs,
+            bytes: row.bytes,
+            revision: row.revision,
+          ),
+        )
+        .toList(growable: false);
+  }
 
   @override
   Future<void> deleteChoice(DriveBackupChoice choice) => _run(

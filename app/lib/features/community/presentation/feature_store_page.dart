@@ -85,23 +85,36 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
         ? const []
         : _selectedType == null && _search.isEmpty
         ? _plugins
-        : _plugins.where((plugin) {
-            if (_selectedType != null && plugin.filterType != _selectedType) return false;
-            return _search.isEmpty ||
-                matches(plugin.name) || matches(plugin.authorName) ||
-                matches(plugin.kind) || matches(plugin.version) ||
-                plugin.platforms.any(matches) || plugin.tags.any(matches) ||
-                matches(plugin.description);
-          }).toList(growable: false);
+        : _plugins
+              .where((plugin) {
+                if (_selectedType != null && plugin.filterType != _selectedType)
+                  return false;
+                return _search.isEmpty ||
+                    matches(plugin.name) ||
+                    matches(plugin.authorName) ||
+                    matches(plugin.kind) ||
+                    matches(plugin.version) ||
+                    plugin.platforms.any(matches) ||
+                    plugin.tags.any(matches) ||
+                    matches(plugin.description);
+              })
+              .toList(growable: false);
     _visibleBadges = _selectedType != null
         ? const []
         : _badgeFilter != _BadgeFilter.owned && _search.isEmpty
         ? _badges
-        : _badges.where((badge) {
-            if (_badgeFilter == _BadgeFilter.owned && !_owned.contains(badge.id)) return false;
-            return _search.isEmpty || matches(badge.name) || matches(badge.rarity) ||
-                matches(badge.kind) || matches(badge.description);
-          }).toList(growable: false);
+        : _badges
+              .where((badge) {
+                if (_badgeFilter == _BadgeFilter.owned &&
+                    !_owned.contains(badge.id))
+                  return false;
+                return _search.isEmpty ||
+                    matches(badge.name) ||
+                    matches(badge.rarity) ||
+                    matches(badge.kind) ||
+                    matches(badge.description);
+              })
+              .toList(growable: false);
   }
 
   void _applyFilters() {
@@ -130,7 +143,9 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
     _debounce?.cancel();
     final request = ++_request;
     final repository = widget.repository;
-    bool current() => mounted && request == _request &&
+    bool current() =>
+        mounted &&
+        request == _request &&
         identical(repository, widget.repository);
     setState(() {
       _loading = true;
@@ -164,11 +179,18 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
     setState(() {
       _plugins = plugins;
       _badges = badges;
-      _types = {for (final p in plugins) if (p.filterType.isNotEmpty) p.filterType};
-      _owned = {for (final b in profile?.badges ?? const <UserBadgeItem>[]) b.badgeId};
-      if (badges.isEmpty || profile?.id != _profile?.id ||
+      _types = {
+        for (final p in plugins)
+          if (p.filterType.isNotEmpty) p.filterType,
+      };
+      _owned = {
+        for (final b in profile?.badges ?? const <UserBadgeItem>[]) b.badgeId,
+      };
+      if (badges.isEmpty ||
+          profile?.id != _profile?.id ||
           plugins.isEmpty && _badgeFilter == _BadgeFilter.all ||
-          _badgeFilter == _BadgeFilter.owned && (profile == null || badgeError != null)) {
+          _badgeFilter == _BadgeFilter.owned &&
+              (profile == null || badgeError != null)) {
         _badgeFilter = null;
       }
       _profile = profile;
@@ -203,11 +225,17 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
     final profile = _profile;
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
-    bool current() => mounted && request == _request &&
-        identical(repository, widget.repository) && identical(profile, _profile);
-    bool visible() => current() && ModalRoute.isCurrentOf(context) == true &&
+    bool current() =>
+        mounted &&
+        request == _request &&
+        identical(repository, widget.repository) &&
+        identical(profile, _profile);
+    bool visible() =>
+        current() &&
+        ModalRoute.isCurrentOf(context) == true &&
         identical(security, SecurityScope.maybeOf(context)) &&
-        security?.sealed != true && security?.coverSession == session;
+        security?.sealed != true &&
+        security?.coverSession == session;
     if (!visible()) return;
     setState(() => _busy = true);
     try {
@@ -224,7 +252,7 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
         cost: cost,
       );
 
-      if (!current()) return;
+      if (!mounted || !current()) return;
       if (!visible()) {
         setState(() => _badgeError = CommunityIssue.stale);
         return;
@@ -238,7 +266,7 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
       );
       await _load();
     } catch (error) {
-      if (!current()) return;
+      if (!mounted || !current()) return;
       // An interrupted response may follow a completed purchase. Require
       // a fresh balance and ownership list before another attempt.
       setState(() => _badgeError = communityIssue(error));
@@ -267,10 +295,9 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
                 Expanded(
                   child: Text(
                     plugin.name,
-                    style: theme.textTheme.titleMedium
-                        ?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
                 Flexible(
@@ -288,10 +315,7 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
             const SizedBox(height: 4),
             Text(
               plugin.platforms.isEmpty
-                  ? l10n.communityPluginBy(
-                      plugin.version,
-                      plugin.authorName,
-                    )
+                  ? l10n.communityPluginBy(plugin.version, plugin.authorName)
                   : l10n.communityPluginDetails(
                       plugin.version,
                       plugin.authorName,
@@ -321,9 +345,7 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
                         ? plugin.monetizationType
                         : l10n.communityPrice(
                             plugin.monetizationType,
-                            plugin.price!.toStringAsFixed(
-                              2,
-                            ),
+                            plugin.price!.toStringAsFixed(2),
                             plugin.currency,
                           ),
                   ),
@@ -331,23 +353,15 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
 
                 if (plugin.downloadUrl.isNotEmpty)
                   Tooltip(
-                    message: l10n.communityCopyPackage(
-                      plugin.name,
-                    ),
+                    message: l10n.communityCopyPackage(plugin.name),
                     child: FilledButton.tonalIcon(
                       onPressed: () => copyText(
                         context,
                         plugin.downloadUrl,
-                        success: l10n
-                            .communityPackageCopied(
-                              plugin.name,
-                            ),
+                        success: l10n.communityPackageCopied(plugin.name),
                       ),
 
-                      icon: const Icon(
-                        Icons.link_rounded,
-                        size: 16,
-                      ),
+                      icon: const Icon(Icons.link_rounded, size: 16),
                       label: Text(l10n.copyUrl),
                     ),
                   ),
@@ -362,48 +376,25 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
   Widget _badgeTile(BadgeCatalogItem badge) {
     final l10n = context.l10n;
     return ListTile(
-      leading: const Icon(
-        Icons.military_tech_outlined,
-      ),
+      leading: const Icon(Icons.military_tech_outlined),
       title: Text(badge.name),
-      subtitle: Text(
-        l10n.communityPair(
-          badge.rarity,
-          badge.description,
-        ),
-      ),
+      subtitle: Text(l10n.communityPair(badge.rarity, badge.description)),
       trailing: _owned.contains(badge.id)
           ? Chip(label: Text(l10n.communityOwned))
-          : badge.isCosmetic &&
-                (badge.costSpiritStones ?? 0) > 0
+          : badge.isCosmetic && (badge.costSpiritStones ?? 0) > 0
           ? Tooltip(
               message: l10n.communityRedeem(
                 badge.name,
-                l10n.communityStones(
-                  badge.costSpiritStones!,
-                ),
+                l10n.communityStones(badge.costSpiritStones!),
               ),
               child: FilledButton.tonalIcon(
-                icon: const Icon(
-                  Icons.diamond_outlined,
-                  size: 16,
-                ),
-                onPressed: _canRedeem(badge)
-                    ? () => _redeemBadge(badge)
-                    : null,
-                label: Text(
-                  l10n.formatNumber(
-                    badge.costSpiritStones!,
-                  ),
-                ),
+                icon: const Icon(Icons.diamond_outlined, size: 16),
+                onPressed: _canRedeem(badge) ? () => _redeemBadge(badge) : null,
+                label: Text(l10n.formatNumber(badge.costSpiritStones!)),
               ),
             )
           : badge.price != null
-          ? Text(
-              l10n.communityDollars(
-                badge.price!.toStringAsFixed(2),
-              ),
-            )
+          ? Text(l10n.communityDollars(badge.price!.toStringAsFixed(2)))
           : Text(badge.kind),
     );
   }
@@ -411,7 +402,8 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
   Widget _filters(AppStrings s, int count) {
     final all = _selectedType == null && _badgeFilter == null;
     final hasBoth = _plugins.isNotEmpty && _badges.isNotEmpty;
-    final showOwned = _profile != null && _badgeError == null && _badges.isNotEmpty;
+    final showOwned =
+        _profile != null && _badgeError == null && _badges.isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -484,12 +476,14 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
         if (_search.isNotEmpty || !all)
           Semantics(
             liveRegion: true,
-            child: Text(count == 0
-                ? s.noResultsFound
-                : s.libraryCareRuleMatches(
-                    s.formatNumber(count),
-                    s.formatNumber(_plugins.length + _badges.length),
-                  )),
+            child: Text(
+              count == 0
+                  ? s.noResultsFound
+                  : s.libraryCareRuleMatches(
+                      s.formatNumber(count),
+                      s.formatNumber(_plugins.length + _badges.length),
+                    ),
+            ),
           ),
       ],
     );
@@ -526,7 +520,8 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
                   constraints: const BoxConstraints(maxWidth: 720),
                   child: CustomScrollView(
                     controller: _scroll,
-                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
                     slivers: [
                       SliverPadding(
                         padding: const EdgeInsets.all(Space.page),
@@ -534,7 +529,10 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
                           slivers: [
                             if (_plugins.isNotEmpty || _badges.isNotEmpty)
                               SliverToBoxAdapter(
-                                child: _filters(l10n, plugins.length + badges.length),
+                                child: _filters(
+                                  l10n,
+                                  plugins.length + badges.length,
+                                ),
                               ),
                             if (_pluginError case final error?)
                               SliverToBoxAdapter(
@@ -563,7 +561,9 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
                               SliverList.builder(
                                 itemCount: plugins.length,
                                 itemBuilder: (_, index) => Padding(
-                                  padding: const EdgeInsets.only(bottom: Space.md),
+                                  padding: const EdgeInsets.only(
+                                    bottom: Space.md,
+                                  ),
                                   child: _pluginCard(plugins[index]),
                                 ),
                               ),
@@ -572,7 +572,9 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
                               SliverToBoxAdapter(
                                 child: ListTile(
                                   leading: const Icon(Icons.diamond_outlined),
-                                  title: Text(l10n.communityStones(profile.spiritStones)),
+                                  title: Text(
+                                    l10n.communityStones(profile.spiritStones),
+                                  ),
                                   subtitle: Text(l10n.accountName(profile)),
                                 ),
                               ),
@@ -594,7 +596,8 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
                               ),
                               SliverSettingsGroup(
                                 itemCount: badges.length,
-                                itemBuilder: (_, index) => _badgeTile(badges[index]),
+                                itemBuilder: (_, index) =>
+                                    _badgeTile(badges[index]),
                               ),
                             ],
                           ],

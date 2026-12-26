@@ -76,7 +76,9 @@ Future<void> shareDiscordActivity(
   if (_sharingActivity || _reviewingPost) return;
   final review = _PostSession(context);
   bool allowed() =>
-      review.current(context) && review.security != null && review.reading != null;
+      review.current(context) &&
+      review.security != null &&
+      review.reading != null;
   if (!allowed()) {
     review.dispose();
     notify(context, context.l10n.discordRestricted);
@@ -147,11 +149,14 @@ Future<bool> shareToDiscord(
       AppServicesScope.maybeOf(context)?.community ??
       communityRepository;
   final review = _PostSession(context);
-  bool valid() => review.valid(context) &&
+  bool valid() =>
+      review.valid(context) &&
       (currentDraft?.call() ?? true) &&
       identical(
         repository,
-        sharing ?? AppServicesScope.maybeOf(context)?.community ?? communityRepository,
+        sharing ??
+            AppServicesScope.maybeOf(context)?.community ??
+            communityRepository,
       );
   bool allowed() => valid() && review.page?.isCurrent == true;
   if (repository is! DiscordSharing || !allowed()) {
@@ -204,7 +209,10 @@ Future<bool> shareToDiscord(
               ),
               const SizedBox(height: Space.md),
               if (kind != 'share' && alias.isNotEmpty) ...[
-                Text(s.communityUsername, style: Theme.of(context).textTheme.labelLarge),
+                Text(
+                  s.communityUsername,
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
                 Text(alias),
                 const SizedBox(height: Space.sm),
               ],
@@ -274,7 +282,11 @@ Future<bool> shareToDiscord(
     final approved = await showDialog<bool>(
       context: context,
       builder: (_) => ListenableBuilder(
-        listenable: Listenable.merge([review.security, review.reading, draftChanges]),
+        listenable: Listenable.merge([
+          review.security,
+          review.reading,
+          draftChanges,
+        ]),
         builder: (_, _) => dialog(),
       ),
     );
@@ -297,27 +309,34 @@ Future<bool> shareToDiscord(
       model: model,
       prompt: prompt,
     );
-    if (!allowed()) return false;
+    if (!context.mounted || !allowed()) return false;
     notify(context, context.l10n.discordSent);
     return true;
   } catch (error) {
     final issue = communityIssue(error);
-    final unknown = sending && {
-      CommunityIssue.partial,
-      CommunityIssue.timeout,
-      CommunityIssue.stale,
-      CommunityIssue.unavailable,
-    }.contains(issue);
+    final unknown =
+        sending &&
+        {
+          CommunityIssue.partial,
+          CommunityIssue.timeout,
+          CommunityIssue.stale,
+          CommunityIssue.unavailable,
+        }.contains(issue);
     if (unknown) onUncertain?.call();
     if (context.mounted && allowed()) {
-      notify(context, unknown
-          ? context.l10n.discordUncertain
-          : context.l10n.communityFailure(issue));
+      notify(
+        context,
+        unknown
+            ? context.l10n.discordUncertain
+            : context.l10n.communityFailure(issue),
+      );
     }
     return false;
   } finally {
     if (image.isNotEmpty) {
-      unawaited(ResizeImage.resizeIfNeeded(null, 420, MemoryImage(image)).evict());
+      unawaited(
+        ResizeImage.resizeIfNeeded(null, 420, MemoryImage(image)).evict(),
+      );
     }
     review.dispose();
     _reviewingPost = false;
@@ -371,7 +390,8 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
 
   void _privacyChanged() {
     if (!mounted) return;
-    final hidden = _owner?.session.locked == true || _reading?.incognito == true;
+    final hidden =
+        _owner?.session.locked == true || _reading?.incognito == true;
     if (hidden && !_hardHidden) {
       setState(() {
         _hardHidden = true;
@@ -399,7 +419,8 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
     if (_restricted) _generating = false;
     // A native picker may temporarily obscure the app. Conceal the editor
     // during that pause and discard the draft on an actual lock or privacy change.
-    final hidden = security?.session.locked == true || reading?.incognito == true;
+    final hidden =
+        security?.session.locked == true || reading?.incognito == true;
     if (hidden && !_hardHidden) _clearDraft();
     _hardHidden = hidden;
   }
@@ -422,7 +443,9 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
     _model = _prompt = '';
     _includePrompt = false;
     if (old != null) {
-      unawaited(ResizeImage.resizeIfNeeded(null, 640, MemoryImage(old)).evict());
+      unawaited(
+        ResizeImage.resizeIfNeeded(null, 640, MemoryImage(old)).evict(),
+      );
     }
   }
 
@@ -490,7 +513,9 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
       final image = await widget.sharing.pickArtwork();
       if (image != null && _current(draft)) _use(image);
     } catch (error) {
-      if (_current(draft)) notify(context, communityErrorText(context.l10n, error));
+      if (mounted && _current(draft)) {
+        notify(context, communityErrorText(context.l10n, error));
+      }
     } finally {
       if (mounted && draft == _draft) setState(() => _busy = false);
     }
@@ -503,9 +528,13 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
     setState(() => _busy = true);
     try {
       final saved = await widget.sharing.saveArtwork(bytes);
-      if (_current(draft) && saved) notify(context, context.l10n.artSaved);
+      if (mounted && _current(draft) && saved) {
+        notify(context, context.l10n.artSaved);
+      }
     } catch (_) {
-      if (_current(draft)) notify(context, context.l10n.artSaveFailed);
+      if (mounted && _current(draft)) {
+        notify(context, context.l10n.artSaveFailed);
+      }
     } finally {
       if (mounted && draft == _draft) setState(() => _busy = false);
     }
@@ -544,7 +573,8 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
       prompt: prompt,
       draftChanges: _draftChanges,
       uncertain: _uncertain,
-      currentDraft: () => mounted &&
+      currentDraft: () =>
+          mounted &&
           draft == _draft &&
           !_restricted &&
           identical(image, _image) &&
@@ -716,134 +746,137 @@ class _DiscordArtPageState extends State<DiscordArtPage> {
               replacement: const Center(child: CircularProgressIndicator()),
               child: SingleChildScrollView(
                 padding: Space.sheet,
-                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
                 child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SegmentedButton<bool>(
-                    segments: [
-                      ButtonSegment(
-                        value: false,
-                        icon: const Icon(Icons.folder_outlined),
-                        label: Text(s.discordPick),
-                      ),
-                      ButtonSegment(
-                        value: true,
-                        icon: const Icon(Icons.auto_awesome),
-                        label: Text(s.artModelsAi),
-                      ),
-                    ],
-                    selected: {_generate},
-                    showSelectedIcon: false,
-                    onSelectionChanged: _blocked
-                        ? null
-                        : (v) => setState(() {
-                            _generate = v.single;
-                            if (_generate && !_seededPrompt) {
-                              _promptDraft.text = _description.text;
-                              _seededPrompt = true;
-                            }
-                          }),
-                  ),
-                  const SizedBox(height: Space.lg),
-                  if (_busy) const LinearProgressIndicator(),
-                  if (_image case final bytes?) ...[
-                    Image.memory(
-                      bytes,
-                      key: _preview,
-                      fit: BoxFit.contain,
-                      height: 280,
-                      cacheHeight: 640,
-                      semanticLabel: s.artPreview,
-                    ),
-                    if (_model.isNotEmpty)
-                      Text(_model, textAlign: TextAlign.center),
-                    if (_prompt.isNotEmpty && _prompt.length <= 500)
-                      SwitchListTile(
-                        value: _includePrompt,
-                        title: Text(s.discordPrompt),
-                        subtitle: Text(_includePrompt ? _prompt : s.discordOmittedPrompt),
-                        onChanged: _blocked
-                            ? null
-                            : (v) => setState(() => _includePrompt = v),
-                      ),
-                    OverflowBar(
-                      alignment: MainAxisAlignment.center,
-                      children: [
-                        if (!_generate)
-                          TextButton(
-                            onPressed: _blocked ? null : _select,
-                            child: Text(s.discordPick),
-                          ),
-                        TextButton(
-                          onPressed: _blocked ? null : _save,
-                          child: Text(s.save),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SegmentedButton<bool>(
+                      segments: [
+                        ButtonSegment(
+                          value: false,
+                          icon: const Icon(Icons.folder_outlined),
+                          label: Text(s.discordPick),
                         ),
-                        TextButton(
-                          onPressed: _blocked
-                              ? null
-                              : () => setState(_dropImage),
-                          child: Text(s.remove),
+                        ButtonSegment(
+                          value: true,
+                          icon: const Icon(Icons.auto_awesome),
+                          label: Text(s.artModelsAi),
                         ),
                       ],
+                      selected: {_generate},
+                      showSelectedIcon: false,
+                      onSelectionChanged: _blocked
+                          ? null
+                          : (v) => setState(() {
+                              _generate = v.single;
+                              if (_generate && !_seededPrompt) {
+                                _promptDraft.text = _description.text;
+                                _seededPrompt = true;
+                              }
+                            }),
                     ),
-                  ] else if (!_generate)
-                    _pick(s, theme),
-                  const SizedBox(height: Space.lg),
-                  _group(Icons.person, s.artModelsCharacter, [
-                    _field(_character, s.communityCharacterName, 256),
-                    _field(
-                      _description,
-                      s.artModelsDescription,
-                      1200,
-                      lines: 2,
-                    ),
-                  ]),
-                  const SizedBox(height: Space.lg),
-                  _group(Icons.menu_book_rounded, s.bookInfo, [
-                    _field(_book, s.bookTitle, 512),
-                    _field(_author, s.author, 256),
-                  ]),
-                  if (_generate) ...[
                     const SizedBox(height: Space.lg),
-                    AbsorbPointer(
-                      absorbing: _busy,
-                      child: ArtworkComposer(
-                        key: const ValueKey('character-generator'),
-                        character: _character,
-                        book: _book,
-                        promptController: _promptDraft,
-                        onBusy: (busy) {
-                          if (mounted && draft == _draft) {
-                            setState(() => _generating = busy);
-                          }
-                        },
-                        onResult: (result) {
-                          if (!_current(draft)) return;
-                          _use(
-                            result.bytes,
-                            model: result.model,
-                            prompt: result.prompt,
-                          );
-                        },
+                    if (_busy) const LinearProgressIndicator(),
+                    if (_image case final bytes?) ...[
+                      Image.memory(
+                        bytes,
+                        key: _preview,
+                        fit: BoxFit.contain,
+                        height: 280,
+                        cacheHeight: 640,
+                        semanticLabel: s.artPreview,
                       ),
+                      if (_model.isNotEmpty)
+                        Text(_model, textAlign: TextAlign.center),
+                      if (_prompt.isNotEmpty && _prompt.length <= 500)
+                        SwitchListTile(
+                          value: _includePrompt,
+                          title: Text(s.discordPrompt),
+                          subtitle: Text(
+                            _includePrompt ? _prompt : s.discordOmittedPrompt,
+                          ),
+                          onChanged: _blocked
+                              ? null
+                              : (v) => setState(() => _includePrompt = v),
+                        ),
+                      OverflowBar(
+                        alignment: MainAxisAlignment.center,
+                        children: [
+                          if (!_generate)
+                            TextButton(
+                              onPressed: _blocked ? null : _select,
+                              child: Text(s.discordPick),
+                            ),
+                          TextButton(
+                            onPressed: _blocked ? null : _save,
+                            child: Text(s.save),
+                          ),
+                          TextButton(
+                            onPressed: _blocked
+                                ? null
+                                : () => setState(_dropImage),
+                            child: Text(s.remove),
+                          ),
+                        ],
+                      ),
+                    ] else if (!_generate)
+                      _pick(s, theme),
+                    const SizedBox(height: Space.lg),
+                    _group(Icons.person, s.artModelsCharacter, [
+                      _field(_character, s.communityCharacterName, 256),
+                      _field(
+                        _description,
+                        s.artModelsDescription,
+                        1200,
+                        lines: 2,
+                      ),
+                    ]),
+                    const SizedBox(height: Space.lg),
+                    _group(Icons.menu_book_rounded, s.bookInfo, [
+                      _field(_book, s.bookTitle, 512),
+                      _field(_author, s.author, 256),
+                    ]),
+                    if (_generate) ...[
+                      const SizedBox(height: Space.lg),
+                      AbsorbPointer(
+                        absorbing: _busy,
+                        child: ArtworkComposer(
+                          key: const ValueKey('character-generator'),
+                          character: _character,
+                          book: _book,
+                          promptController: _promptDraft,
+                          onBusy: (busy) {
+                            if (mounted && draft == _draft) {
+                              setState(() => _generating = busy);
+                            }
+                          },
+                          onResult: (result) {
+                            if (!_current(draft)) return;
+                            _use(
+                              result.bytes,
+                              model: result.model,
+                              prompt: result.prompt,
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: Space.lg),
+                    if (_uncertain)
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          s.discordUncertain,
+                          style: TextStyle(color: theme.colorScheme.error),
+                        ),
+                      ),
+                    FilledButton.icon(
+                      onPressed: _blocked || _image == null ? null : _post,
+                      icon: const Icon(Icons.cloud_upload_outlined),
+                      label: Text(s.discordReview),
                     ),
                   ],
-                  const SizedBox(height: Space.lg),
-                  if (_uncertain)
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        s.discordUncertain,
-                        style: TextStyle(color: theme.colorScheme.error),
-                      ),
-                    ),
-                  FilledButton.icon(
-                    onPressed: _blocked || _image == null ? null : _post,
-                    icon: const Icon(Icons.cloud_upload_outlined),
-                    label: Text(s.discordReview),
-                  ),
-                ],
                 ),
               ),
             ),

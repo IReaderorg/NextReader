@@ -50,7 +50,8 @@ class TranslationSettingsPage extends StatefulWidget {
 
 enum _GlossarySync { preparing, uploading }
 
-class _SettingsState extends State<TranslationSettingsPage> with WidgetsBindingObserver {
+class _SettingsState extends State<TranslationSettingsPage>
+    with WidgetsBindingObserver {
   late Future<TranslationSettings> _settings = widget.repository.load();
   Future<int>? _queueCount;
   TranslationSettings? _changed;
@@ -182,16 +183,22 @@ class _SettingsState extends State<TranslationSettingsPage> with WidgetsBindingO
     final session = security?.coverSession;
     final epoch = ++_reviewEpoch;
     final page = ModalRoute.of(context);
-    bool private() => security?.sealed == true ||
-        security?.session.adultLocked == true || reading?.incognito == true;
+    bool private() =>
+        security?.sealed == true ||
+        security?.session.adultLocked == true ||
+        reading?.incognito == true;
     if (private()) {
       notify(context, context.l10n.catalogTextPrivacy);
       return;
     }
     _reviewOwner = _owner();
-    bool current() => mounted && epoch == _reviewEpoch &&
-        page?.isActive == true && identical(repository, widget.repository) &&
-        _owner() == _reviewOwner && !private();
+    bool current() =>
+        mounted &&
+        epoch == _reviewEpoch &&
+        page?.isActive == true &&
+        identical(repository, widget.repository) &&
+        _owner() == _reviewOwner &&
+        !private();
     void watch(ModalRoute<dynamic> route) {
       if (!route.isActive) return;
       if (current()) {
@@ -202,15 +209,19 @@ class _SettingsState extends State<TranslationSettingsPage> with WidgetsBindingO
         });
       }
     }
+
     void privacyChanged() {
       if (private() || security?.coverSession != session) _revokeReview();
     }
-    final privacy = Listenable.merge([security, reading])..addListener(privacyChanged);
+
+    final privacy = Listenable.merge([security, reading])
+      ..addListener(privacyChanged);
     WidgetsBinding.instance.addObserver(this);
     setState(() => _syncing = _GlossarySync.preparing);
     try {
       final config = await (services?.syncConfig ?? syncConfigStore).load();
-      if (!mounted || !current() || ModalRoute.of(context)?.isCurrent != true) return;
+      if (!mounted || !current() || ModalRoute.of(context)?.isCurrent != true)
+        return;
       final s = context.l10n;
       final destination = config.authUrl;
       if (config.requiresReview || destination == null || destination.isEmpty) {
@@ -232,7 +243,9 @@ class _SettingsState extends State<TranslationSettingsPage> with WidgetsBindingO
       final Future<int> Function() upload;
       if (plan == null) {
         // Only a missing preview capability permits the older all-terms path.
-        final count = rules.entries.where((r) => r.kind == RuleKind.glossary).length;
+        final count = rules.entries
+            .where((r) => r.kind == RuleKind.glossary)
+            .length;
         if (count == 0) {
           notify(context, labels.readingRuleEmptyGlossary);
           return;
@@ -261,8 +274,10 @@ class _SettingsState extends State<TranslationSettingsPage> with WidgetsBindingO
         }
         final terms = List<GlossaryUploadTerm>.unmodifiable(plan.terms);
         final ids = terms.map((term) => term.id).toSet();
-        if (plan.approval.isEmpty || plan.account.trim().isEmpty ||
-            terms.length > ReadingRules.maxRules || ids.length != terms.length ||
+        if (plan.approval.isEmpty ||
+            plan.account.trim().isEmpty ||
+            terms.length > ReadingRules.maxRules ||
+            ids.length != terms.length ||
             ids.any((id) => id.isEmpty)) {
           notify(context, labels.readingRuleSyncFailed);
           return;
@@ -279,10 +294,13 @@ class _SettingsState extends State<TranslationSettingsPage> with WidgetsBindingO
             );
           },
         );
-        if (selection == null || selection.isEmpty ||
+        if (selection == null ||
+            selection.isEmpty ||
             selection.length > ReadingRules.maxRules ||
             selection.toSet().length != selection.length ||
-            !ids.containsAll(selection)) return;
+            !ids.containsAll(selection)) {
+          return;
+        }
         upload = () => reviewed!.uploadReviewedGlossary(
           revision: revision,
           configRevision: config.revision,
@@ -324,7 +342,8 @@ class _SettingsState extends State<TranslationSettingsPage> with WidgetsBindingO
         _ => s.communityFailure(error.issue),
       });
     } catch (_) {
-        if (mounted && current()) notify(context, context.l10n.readingRuleSyncFailed);
+      if (mounted && current())
+        notify(context, context.l10n.readingRuleSyncFailed);
     } finally {
       privacy.removeListener(privacyChanged);
       WidgetsBinding.instance.removeObserver(this);
@@ -583,11 +602,14 @@ class _ReadingRuleListState extends State<ReadingRuleList>
   @override
   void deactivate() {
     _settleSearch();
-    _storage?.writeState(
-      context,
-      (scope, scopeTitle, _query.text, _enabled, _type, _anchor),
-      identifier: _location,
-    );
+    _storage?.writeState(context, (
+      scope,
+      scopeTitle,
+      _query.text,
+      _enabled,
+      _type,
+      _anchor,
+    ), identifier: _location);
     super.deactivate();
   }
 
@@ -616,10 +638,11 @@ class _ReadingRuleListState extends State<ReadingRuleList>
         if (widget.kind == RuleKind.replacement &&
             entry.kind == RuleKind.filter) {
           _filterCount++;
-          _filtersByPattern.putIfAbsent(
-            (entry.source, entry.isRegex, entry.matchCase),
-            () => entry,
-          );
+          _filtersByPattern.putIfAbsent((
+            entry.source,
+            entry.isRegex,
+            entry.matchCase,
+          ), () => entry);
         }
       }
     }
@@ -634,10 +657,14 @@ class _ReadingRuleListState extends State<ReadingRuleList>
             : _scoped;
         _textMatches = search.isEmpty
             ? _scoped
-            : candidates.where((entry) =>
-                entry.source.toLowerCase().contains(search) ||
-                entry.target.toLowerCase().contains(search) ||
-                entry.note.toLowerCase().contains(search)).toList(growable: false);
+            : candidates
+                  .where(
+                    (entry) =>
+                        entry.source.toLowerCase().contains(search) ||
+                        entry.target.toLowerCase().contains(search) ||
+                        entry.note.toLowerCase().contains(search),
+                  )
+                  .toList(growable: false);
       }
       // Each count predicts that chip's results with the other filter intact.
       _enabledCount = _disabledCount = 0;
@@ -683,7 +710,9 @@ class _ReadingRuleListState extends State<ReadingRuleList>
       if (!pending) setState(() {});
       final generation = _sampleGeneration;
       _debounce = Timer(const Duration(milliseconds: 150), () {
-        if (mounted && generation == _sampleGeneration && _query.text == value) {
+        if (mounted &&
+            generation == _sampleGeneration &&
+            _query.text == value) {
           setState(_settleSearch);
         }
       });
@@ -799,8 +828,11 @@ class _ReadingRuleListState extends State<ReadingRuleList>
       context,
       _RuleBookPicker(tools: tools, kind: kind, selectedId: selected),
     );
-    if (book == null || !mounted || generation != _sampleGeneration ||
-        scope != selected || widget.kind != kind ||
+    if (book == null ||
+        !mounted ||
+        generation != _sampleGeneration ||
+        scope != selected ||
+        widget.kind != kind ||
         !identical(tools, widget.repository) ||
         ModalRoute.isCurrentOf(context) != true) {
       return;
@@ -825,7 +857,8 @@ class _ReadingRuleListState extends State<ReadingRuleList>
     setState(() => _busy = true);
     try {
       final updated = await repository.load();
-      if (current() && identical(repository, widget.repository) &&
+      if (current() &&
+          identical(repository, widget.repository) &&
           updated.rules.revision >= rules.revision) {
         setState(() {
           rules = updated.rules;
@@ -834,7 +867,8 @@ class _ReadingRuleListState extends State<ReadingRuleList>
         widget.onUpdated?.call(updated);
       }
     } catch (_) {
-      if (current() && identical(repository, widget.repository) &&
+      if (current() &&
+          identical(repository, widget.repository) &&
           previous == rules.revision) {
         setState(() => _reloadFailed = true);
       }
@@ -844,11 +878,19 @@ class _ReadingRuleListState extends State<ReadingRuleList>
   }
 
   Future<void> _edit({TextRule? entry, TextRule? copyFrom}) async {
-    if (_busy || _reloadFailed || ModalRoute.isCurrentOf(context) != true ||
-        SecurityScope.maybeOf(context)?.sealed == true) return;
+    if (_busy ||
+        _reloadFailed ||
+        ModalRoute.isCurrentOf(context) != true ||
+        SecurityScope.maybeOf(context)?.sealed == true) {
+      return;
+    }
     final seed = copyFrom ?? entry;
-    if (seed != null && (seed.bookId != scope || seed.kind != widget.kind ||
-        !rules.entries.contains(seed))) return;
+    if (seed != null &&
+        (seed.bookId != scope ||
+            seed.kind != widget.kind ||
+            !rules.entries.contains(seed))) {
+      return;
+    }
     if (_debounce?.isActive == true) setState(_settleSearch);
     final generation = _sampleGeneration;
     bool current() => mounted && generation == _sampleGeneration;
@@ -869,8 +911,12 @@ class _ReadingRuleListState extends State<ReadingRuleList>
           ),
         ),
       );
-      if (!current() || book == null || !editor.mounted ||
-          ModalRoute.isCurrentOf(editor) != true) return null;
+      if (!current() ||
+          book == null ||
+          !editor.mounted ||
+          ModalRoute.isCurrentOf(editor) != true) {
+        return null;
+      }
       destination = book;
       return book;
     }
@@ -879,31 +925,33 @@ class _ReadingRuleListState extends State<ReadingRuleList>
       context,
       RuleDraftGuard(
         child: RuleEditor(
-        repository: repository,
-        kind: widget.kind,
-        bookId: scope,
-        bookTitle: scopeTitle,
-        copyBook: copyFrom != null && widget.bookId != null && scope == null
-            ? (id: widget.bookId!, title: widget.bookTitle)
-            : null,
-        entry: entry,
-        copyFrom: copyFrom,
-        pickBook: copyFrom != null && repository is RuleTools ? pickBook : null,
-        sample: copyFrom == null ? _sample : '',
-        onSample: copyFrom == null ? _onSample : null,
-        revision: rules.revision,
-        onSaved: (draft, revision) {
-          if (!current()) return;
-          if (rules.revision == revision) before = rules;
-          saved = draft;
-          submittedRevision = revision;
-        },
-        onConflict: () async {
-          if (!current()) return;
-          await _reload();
-          if (current()) before = rules;
-        },
-        currentRules: () => current() && !_reloadFailed ? rules : null,
+          repository: repository,
+          kind: widget.kind,
+          bookId: scope,
+          bookTitle: scopeTitle,
+          copyBook: copyFrom != null && widget.bookId != null && scope == null
+              ? (id: widget.bookId!, title: widget.bookTitle)
+              : null,
+          entry: entry,
+          copyFrom: copyFrom,
+          pickBook: copyFrom != null && repository is RuleTools
+              ? pickBook
+              : null,
+          sample: copyFrom == null ? _sample : '',
+          onSample: copyFrom == null ? _onSample : null,
+          revision: rules.revision,
+          onSaved: (draft, revision) {
+            if (!current()) return;
+            if (rules.revision == revision) before = rules;
+            saved = draft;
+            submittedRevision = revision;
+          },
+          onConflict: () async {
+            if (!current()) return;
+            await _reload();
+            if (current()) before = rules;
+          },
+          currentRules: () => current() && !_reloadFailed ? rules : null,
         ),
       ),
       enableDrag: false,
@@ -911,9 +959,14 @@ class _ReadingRuleListState extends State<ReadingRuleList>
     if (changed != true || !current()) return;
     final filters = _filterState;
     await _reload();
-    if (!current() || _reloadFailed || saved == null ||
+    if (!mounted ||
+        !current() ||
+        _reloadFailed ||
+        saved == null ||
         ModalRoute.isCurrentOf(context) != true ||
-        !TickerMode.valuesOf(context).enabled) return;
+        !TickerMode.valuesOf(context).enabled) {
+      return;
+    }
     if (_debounce?.isActive == true) setState(_settleSearch);
     _revealSave(
       saved!,
@@ -947,11 +1000,16 @@ class _ReadingRuleListState extends State<ReadingRuleList>
       } else if (before.revision == revision &&
           rules.entries.length == before.entries.length + 1) {
         final known = {for (final row in before.entries) row.id};
-        result = rules.entries.where((row) => !known.contains(row.id)).singleOrNull;
+        result = rules.entries
+            .where((row) => !known.contains(row.id))
+            .singleOrNull;
       }
     }
-    if (result == null || result.id.isEmpty || result.kind != widget.kind ||
-        result.bookId != draft.bookId || result.source != draft.source) {
+    if (result == null ||
+        result.id.isEmpty ||
+        result.kind != widget.kind ||
+        result.bookId != draft.bookId ||
+        result.source != draft.source) {
       notify(context, s.libraryCareRuleSavedOutside);
       return;
     }
@@ -964,33 +1022,49 @@ class _ReadingRuleListState extends State<ReadingRuleList>
     final filterState = _filterState;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text(otherScope
-            ? s.libraryCareRuleCopySaved
-            : hidden ? s.libraryCareRuleSavedHidden : s.libraryCareSavedRule),
-        action: SnackBarAction(
-          label: hidden ? s.clearFilters : otherScope || keepPosition ? s.open : s.activityBackToTop,
-          onPressed: () {
-            if (!mounted || generation != _sampleGeneration || _busy ||
-                rules.revision != revision + 1 ||
-                filterState != _filterState ||
-                ModalRoute.isCurrentOf(context) != true ||
-                !TickerMode.valuesOf(context).enabled) return;
-            if (otherScope) {
-              setState(() {
-                scope = target;
-                scopeTitle = target == null
-                    ? null
-                    : destination?.id == target ? destination?.title : widget.bookTitle;
-              });
-              _revealSave(draft, revision, before, keepPosition: false);
-              return;
-            }
-            if (hidden) _clearFilters();
-            _jumpToRule(hidden || keepPosition ? id : null);
-          },
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            otherScope
+                ? s.libraryCareRuleCopySaved
+                : hidden
+                ? s.libraryCareRuleSavedHidden
+                : s.libraryCareSavedRule,
+          ),
+          action: SnackBarAction(
+            label: hidden
+                ? s.clearFilters
+                : otherScope || keepPosition
+                ? s.open
+                : s.activityBackToTop,
+            onPressed: () {
+              if (!mounted ||
+                  generation != _sampleGeneration ||
+                  _busy ||
+                  rules.revision != revision + 1 ||
+                  filterState != _filterState ||
+                  ModalRoute.isCurrentOf(context) != true ||
+                  !TickerMode.valuesOf(context).enabled) {
+                return;
+              }
+              if (otherScope) {
+                setState(() {
+                  scope = target;
+                  scopeTitle = target == null
+                      ? null
+                      : destination?.id == target
+                      ? destination?.title
+                      : widget.bookTitle;
+                });
+                _revealSave(draft, revision, before, keepPosition: false);
+                return;
+              }
+              if (hidden) _clearFilters();
+              _jumpToRule(hidden || keepPosition ? id : null);
+            },
+          ),
         ),
-      ));
+      );
   }
 
   void _closeSelection() {
@@ -1003,14 +1077,22 @@ class _ReadingRuleListState extends State<ReadingRuleList>
   }
 
   Future<void> _selectRules(ReadingRuleSelection owner) async {
-    if (_busy || _reloadFailed || _selectionRoute != null ||
-        _debounce?.isActive == true || ModalRoute.isCurrentOf(context) != true ||
-        !identical(widget.repository, owner)) return;
+    if (_busy ||
+        _reloadFailed ||
+        _selectionRoute != null ||
+        _debounce?.isActive == true ||
+        ModalRoute.isCurrentOf(context) != true ||
+        !identical(widget.repository, owner)) {
+      return;
+    }
     final security = SecurityScope.maybeOf(context);
     final reading = ReadingScope.maybeOf(context);
     final session = security?.coverSession;
-    bool blocked() => security?.sealed == true || security?.session.adultLocked == true ||
-        security?.coverSession != session || reading?.incognito == true;
+    bool blocked() =>
+        security?.sealed == true ||
+        security?.session.adultLocked == true ||
+        security?.coverSession != session ||
+        reading?.incognito == true;
     if (blocked()) {
       notify(context, context.l10n.catalogTextPrivacy);
       return;
@@ -1031,14 +1113,19 @@ class _ReadingRuleListState extends State<ReadingRuleList>
         _closeSelection();
       }
     }
-    final privacy = Listenable.merge([security, reading])..addListener(privacyChanged);
+
+    final privacy = Listenable.merge([security, reading])
+      ..addListener(privacyChanged);
     final _RuleChange? choice;
     try {
       choice = await showDialog<_RuleChange>(
         context: context,
         builder: (dialog) {
           _selectionRoute = ModalRoute.of(dialog);
-          if (!mounted || generation != _sampleGeneration || revoked || blocked()) {
+          if (!mounted ||
+              generation != _sampleGeneration ||
+              revoked ||
+              blocked()) {
             _closeSelection();
             return const SizedBox.shrink();
           }
@@ -1055,17 +1142,31 @@ class _ReadingRuleListState extends State<ReadingRuleList>
       privacy.removeListener(privacyChanged);
       _selectionRoute = null;
     }
-    if (!mounted || choice == null || choice.ids.isEmpty || revoked || blocked() ||
-        generation != _sampleGeneration || scope != bookId || widget.kind != kind ||
-        !identical(widget.repository, owner) || _filterState != filters ||
+    if (!mounted ||
+        choice == null ||
+        choice.ids.isEmpty ||
+        revoked ||
+        blocked() ||
+        generation != _sampleGeneration ||
+        scope != bookId ||
+        widget.kind != kind ||
+        !identical(widget.repository, owner) ||
+        _filterState != filters ||
         !identical(SecurityScope.maybeOf(context), security) ||
         !identical(ReadingScope.maybeOf(context), reading) ||
-        ModalRoute.isCurrentOf(context) != true || !TickerMode.valuesOf(context).enabled) return;
-    await _change(revision, () => owner.setRulesEnabled(
-      choice.ids,
-      enabled: choice.enabled,
-      revision: revision,
-    ));
+        ModalRoute.isCurrentOf(context) != true ||
+        !TickerMode.valuesOf(context).enabled) {
+      return;
+    }
+    final approved = choice;
+    await _change(
+      revision,
+      () => owner.setRulesEnabled(
+        approved.ids,
+        enabled: approved.enabled,
+        revision: revision,
+      ),
+    );
   }
 
   Future<void> _change(int revision, Future<void> Function() save) async {
@@ -1084,10 +1185,13 @@ class _ReadingRuleListState extends State<ReadingRuleList>
       if (!current()) return;
       final issue = error is RuleFailure ? error.issue : RuleIssue.storage;
       if (issue == RuleIssue.stale) await _reload();
-      if (current() && !_reloadFailed) {
-        notify(context, issue == RuleIssue.unsupported
-            ? context.l10n.libraryCareRuleSelectionUpgrade
-            : issue.message(context.l10n));
+      if (mounted && current() && !_reloadFailed) {
+        notify(
+          context,
+          issue == RuleIssue.unsupported
+              ? context.l10n.libraryCareRuleSelectionUpgrade
+              : issue.message(context.l10n),
+        );
       }
     } finally {
       if (current()) setState(() => _busy = false);
@@ -1100,7 +1204,9 @@ class _ReadingRuleListState extends State<ReadingRuleList>
     final s = context.l10n;
     final entries = _visible();
     final editingBlocked = _busy || _debounce?.isActive == true;
-    final anchor = _anchor == null ? -1 : entries.indexWhere((row) => row.id == _anchor);
+    final anchor = _anchor == null
+        ? -1
+        : entries.indexWhere((row) => row.id == _anchor);
     final revision = rules.revision;
     return Scaffold(
       appBar: widget.onUpdated != null
@@ -1134,110 +1240,122 @@ class _ReadingRuleListState extends State<ReadingRuleList>
                     ),
                   )
                 : NotificationListener<ScrollStartNotification>(
-                  onNotification: (event) {
-                    if (event.depth == 0 && event.dragDetails != null) {
-                      FocusScope.of(context).unfocus();
-                    }
-                    return false;
-                  },
-                  child: ChapterList(
-                    key: PageStorageKey(_location),
-                    controller: _scroll,
-                    padding: const EdgeInsets.symmetric(horizontal: Space.page),
-                    endPadding: Space.xl,
-                    header: Padding(
-                      padding: const EdgeInsets.only(top: Space.sm),
-                      child: _header(entries.length),
-                    ),
-                    count: entries.length,
-                    anchor: anchor < 0 ? null : anchor,
-                    row: (context, index) {
-                      final entry = entries[index];
-                      final reorder = !glossary &&
-                          entries.length > 1 && !_filtered && _query.text.trim().isEmpty;
-                      return ListTile(
-                        key: ValueKey(entry.id),
-                        selected: anchor == index,
-                        selectedTileColor: Theme.of(context).colorScheme.secondaryContainer,
-                        contentPadding: EdgeInsets.zero,
-                        title: MetadataLabel(entry.source, maxLines: 3),
-                        subtitle: Text(
-                          _ruleDetail(entry, s),
-                          maxLines: 4,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        onTap: editingBlocked ? null : () => _edit(entry: entry),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Semantics(
-                              label: s.readingRuleEnable(entry.source),
-                              child: Switch(
-                                value: entry.enabled,
-                                onChanged: editingBlocked
-                                    ? null
-                                    : (_) => _change(
-                                        revision,
-                                        () => widget.repository.putRule(
-                                          entry.toggle(),
-                                          revision: revision,
-                                        ),
-                                      ),
-                              ),
-                            ),
-                            if (!reorder)
-                              IconButton(
-                                tooltip: s.libraryCareCopyRule,
-                                icon: const Icon(Icons.copy_outlined),
-                                onPressed: editingBlocked ? null : () => _edit(copyFrom: entry),
-                              )
-                            else
-                              PopupMenuButton<int>(
-                                enabled: !editingBlocked,
-                                tooltip: s.moreOptions,
-                                onSelected: (direction) {
-                                  if (!mounted || rules.revision != revision) return;
-                                  if (direction == 0) {
-                                    _edit(copyFrom: entry);
-                                    return;
-                                  }
-                                  if (scope != entry.bookId ||
-                                      _filtered ||
-                                      _query.text.trim().isNotEmpty) {
-                                    return;
-                                  }
-                                  _change(
-                                    revision,
-                                    () => widget.repository.moveRule(
-                                      entry.id,
-                                      direction,
-                                      revision: revision,
-                                    ),
-                                  );
-                                },
-                                itemBuilder: (_) => [
-                                  PopupMenuItem(
-                                    value: 0,
-                                    child: Text(s.libraryCareCopyRule),
-                                  ),
-                                  if (index > 0)
-                                    PopupMenuItem(
-                                      value: -1,
-                                      child: Text(s.readingRuleMoveUp),
-                                    ),
-                                  if (index + 1 < entries.length)
-                                    PopupMenuItem(
-                                      value: 1,
-                                      child: Text(s.readingRuleMoveDown),
-                                    ),
-                                ],
-                              ),
-                          ],
-                        ),
-                      );
+                    onNotification: (event) {
+                      if (event.depth == 0 && event.dragDetails != null) {
+                        FocusScope.of(context).unfocus();
+                      }
+                      return false;
                     },
+                    child: ChapterList(
+                      key: PageStorageKey(_location),
+                      controller: _scroll,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: Space.page,
+                      ),
+                      endPadding: Space.xl,
+                      header: Padding(
+                        padding: const EdgeInsets.only(top: Space.sm),
+                        child: _header(entries.length),
+                      ),
+                      count: entries.length,
+                      anchor: anchor < 0 ? null : anchor,
+                      row: (context, index) {
+                        final entry = entries[index];
+                        final reorder =
+                            !glossary &&
+                            entries.length > 1 &&
+                            !_filtered &&
+                            _query.text.trim().isEmpty;
+                        return ListTile(
+                          key: ValueKey(entry.id),
+                          selected: anchor == index,
+                          selectedTileColor: Theme.of(context)
+                              .colorScheme
+                              .secondaryContainer,
+                          contentPadding: EdgeInsets.zero,
+                          title: MetadataLabel(entry.source, maxLines: 3),
+                          subtitle: Text(
+                            _ruleDetail(entry, s),
+                            maxLines: 4,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          onTap: editingBlocked
+                              ? null
+                              : () => _edit(entry: entry),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Semantics(
+                                label: s.readingRuleEnable(entry.source),
+                                child: Switch(
+                                  value: entry.enabled,
+                                  onChanged: editingBlocked
+                                      ? null
+                                      : (_) => _change(
+                                          revision,
+                                          () => widget.repository.putRule(
+                                            entry.toggle(),
+                                            revision: revision,
+                                          ),
+                                        ),
+                                ),
+                              ),
+                              if (!reorder)
+                                IconButton(
+                                  tooltip: s.libraryCareCopyRule,
+                                  icon: const Icon(Icons.copy_outlined),
+                                  onPressed: editingBlocked
+                                      ? null
+                                      : () => _edit(copyFrom: entry),
+                                )
+                              else
+                                PopupMenuButton<int>(
+                                  enabled: !editingBlocked,
+                                  tooltip: s.moreOptions,
+                                  onSelected: (direction) {
+                                    if (!mounted || rules.revision != revision)
+                                      return;
+                                    if (direction == 0) {
+                                      _edit(copyFrom: entry);
+                                      return;
+                                    }
+                                    if (scope != entry.bookId ||
+                                        _filtered ||
+                                        _query.text.trim().isNotEmpty) {
+                                      return;
+                                    }
+                                    _change(
+                                      revision,
+                                      () => widget.repository.moveRule(
+                                        entry.id,
+                                        direction,
+                                        revision: revision,
+                                      ),
+                                    );
+                                  },
+                                  itemBuilder: (_) => [
+                                    PopupMenuItem(
+                                      value: 0,
+                                      child: Text(s.libraryCareCopyRule),
+                                    ),
+                                    if (index > 0)
+                                      PopupMenuItem(
+                                        value: -1,
+                                        child: Text(s.readingRuleMoveUp),
+                                      ),
+                                    if (index + 1 < entries.length)
+                                      PopupMenuItem(
+                                        value: 1,
+                                        child: Text(s.readingRuleMoveDown),
+                                      ),
+                                  ],
+                                ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
                   ),
-                ),
           ),
         ),
       ),
@@ -1297,7 +1415,8 @@ class _ReadingRuleListState extends State<ReadingRuleList>
       'brackets' => (s.cleanupBrackets, s.suiteBrackets),
       _ => (preset.source, s.readingRuleRemoveLines),
     };
-    final rule = current ??
+    final rule =
+        current ??
         TextRule(
           id: '',
           source: preset.source,
@@ -1354,7 +1473,8 @@ class _ReadingRuleListState extends State<ReadingRuleList>
   Widget _header(int count) {
     final s = context.l10n;
     final searching = _debounce?.isActive == true;
-    String filterLabel(String label, int matches) => searching || _scoped.length < 2
+    String filterLabel(String label, int matches) =>
+        searching || _scoped.length < 2
         ? label
         : s.categoryRuleSmartCount(label, matches);
     return Column(
@@ -1450,10 +1570,12 @@ class _ReadingRuleListState extends State<ReadingRuleList>
             children: [
               for (final status in [true, false])
                 FilterChip(
-                  label: Text(filterLabel(
-                    status ? s.enabled : s.disabled,
-                    status ? _enabledCount : _disabledCount,
-                  )),
+                  label: Text(
+                    filterLabel(
+                      status ? s.enabled : s.disabled,
+                      status ? _enabledCount : _disabledCount,
+                    ),
+                  ),
                   selected: _enabled == status,
                   onSelected: (selected) => setState(() {
                     _settleSearch();
@@ -1464,7 +1586,9 @@ class _ReadingRuleListState extends State<ReadingRuleList>
               if (glossary)
                 for (final type in TermType.values)
                   FilterChip(
-                    label: Text(filterLabel(type.label(s), _typeCounts[type.index])),
+                    label: Text(
+                      filterLabel(type.label(s), _typeCounts[type.index]),
+                    ),
                     selected: _type == type,
                     onSelected: (selected) => setState(() {
                       _settleSearch();
@@ -1578,7 +1702,9 @@ class _RuleSearchField extends StatelessWidget {
                 onPressed: () => onSubmitted(controller.text),
               )
             : const Icon(Icons.search_rounded),
-        labelText: label ?? (books ? s.communitySearchStories : s.libraryCareRuleSearch),
+        labelText:
+            label ??
+            (books ? s.communitySearchStories : s.libraryCareRuleSearch),
         suffixIcon: ValueListenableBuilder<TextEditingValue>(
           valueListenable: controller,
           builder: (context, value, _) => value.text.isEmpty

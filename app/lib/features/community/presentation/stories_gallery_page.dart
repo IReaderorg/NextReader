@@ -78,9 +78,7 @@ class _CommunityStoriesPageState extends State<CommunityStoriesPage> {
       _error = null;
     });
     try {
-      final books = await widget.repository.fetchCommunityBooks(
-        query: query,
-      );
+      final books = await widget.repository.fetchCommunityBooks(query: query);
       if (!mounted || request != _request) return;
       setState(() {
         _books = books;
@@ -358,13 +356,16 @@ class _CommunityBookChaptersPageState
     if (owner?.sealed == true) return;
     setState(() => _opening = chapter);
     try {
-      final content = await repository.fetchCommunityChapterContent(
-        chapter.id,
-      );
-      if (!mounted || ModalRoute.isCurrentOf(context) != true ||
-          !identical(repository, widget.repository) || widget.book.id != bookId ||
+      final content = await repository.fetchCommunityChapterContent(chapter.id);
+      if (!mounted ||
+          ModalRoute.isCurrentOf(context) != true ||
+          !identical(repository, widget.repository) ||
+          widget.book.id != bookId ||
           !identical(owner, SecurityScope.maybeOf(context)) ||
-          owner?.sealed == true || session != owner?.coverSession) return;
+          owner?.sealed == true ||
+          session != owner?.coverSession) {
+        return;
+      }
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (context) => Scaffold(
@@ -473,11 +474,13 @@ class _GalleryThumbnail {
 
   void evict() {
     if (pending) return;
-    unawaited(task.then<void>((bytes) async {
-      if (bytes != null && bytes.isNotEmpty && (retired || viewers == 0)) {
-        await MemoryImage(bytes).evict();
-      }
-    }));
+    unawaited(
+      task.then<void>((bytes) async {
+        if (bytes != null && bytes.isNotEmpty && (retired || viewers == 0)) {
+          await MemoryImage(bytes).evict();
+        }
+      }),
+    );
   }
 }
 
@@ -501,9 +504,12 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage>
       (art.id, art.thumbnailUrl, art.imageUrl);
 
   _GalleryThumbnail? _thumbnail(CharacterArtItem art) {
-    if (_restricted || _owner?.hideArtwork == true ||
-        _owner?.coverSession != _session || _owner?.artRevision != _artRevision ||
-        art.status != ModerationStatus.approved || art.id.isEmpty) {
+    if (_restricted ||
+        _owner?.hideArtwork == true ||
+        _owner?.coverSession != _session ||
+        _owner?.artRevision != _artRevision ||
+        art.status != ModerationStatus.approved ||
+        art.id.isEmpty) {
       return null;
     }
     final key = _key(art);
@@ -518,7 +524,10 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage>
     return entry;
   }
 
-  Future<Uint8List?> _readThumbnail(CharacterArtItem art, _GalleryThumbnail entry) async {
+  Future<Uint8List?> _readThumbnail(
+    CharacterArtItem art,
+    _GalleryThumbnail entry,
+  ) async {
     try {
       final bytes = await widget.repository.artwork(art.id);
       return entry.retired ? null : bytes;
@@ -557,7 +566,8 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused ||
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       _clearThumbnails();
     }
@@ -584,7 +594,9 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage>
   void didUpdateWidget(_ApprovedArtworkPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (identical(widget.repository, oldWidget.repository) &&
-        widget.bookTitle == oldWidget.bookTitle) return;
+        widget.bookTitle == oldWidget.bookTitle) {
+      return;
+    }
     _resetGallery();
     if (widget.bookTitle.isNotEmpty) {
       _expired = true;
@@ -596,10 +608,13 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage>
   void didChangeDependencies() {
     super.didChangeDependencies();
     final owner = SecurityScope.maybeOf(context);
-    final restricted = owner?.sealed == true ||
+    final restricted =
+        owner?.sealed == true ||
         ReadingScope.maybeOf(context)?.incognito == true;
-    if (_started && (!identical(owner, _owner) ||
-        owner?.coverSession != _session || restricted != _restricted)) {
+    if (_started &&
+        (!identical(owner, _owner) ||
+            owner?.coverSession != _session ||
+            restricted != _restricted)) {
       if (widget.bookTitle.isNotEmpty) _expired = true;
       _resetGallery();
     }
@@ -615,7 +630,8 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage>
   }
 
   Future<void> _load() async {
-    if (_loading || _restricted || ModalRoute.isCurrentOf(context) != true) return;
+    if (_loading || _restricted || ModalRoute.isCurrentOf(context) != true)
+      return;
     final request = ++_request;
     setState(() {
       _loading = true;
@@ -666,7 +682,9 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage>
         PromptField('art-description', s.description, lines: 2),
       ],
       submit: (values) async {
-        if (!mounted || _restricted || scope != _scope ||
+        if (!mounted ||
+            _restricted ||
+            scope != _scope ||
             !identical(repository, widget.repository)) {
           throw StateError('stale');
         }
@@ -685,7 +703,8 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage>
   }
 
   Future<void> _details(CharacterArtItem art) async {
-    if (_liking || _restricted || ModalRoute.isCurrentOf(context) != true) return;
+    if (_liking || _restricted || ModalRoute.isCurrentOf(context) != true)
+      return;
     final request = _request;
     final thumbnail = _thumbnails[_key(art)];
     if (thumbnail != null) {
@@ -710,8 +729,12 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage>
   }
 
   Future<void> _toggleLike(String artId) async {
-    if (_liking || _loading || _restricted ||
-        ModalRoute.isCurrentOf(context) != true) return;
+    if (_liking ||
+        _loading ||
+        _restricted ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     final request = _request;
     final scope = _scope;
     setState(() => _liking = true);
@@ -719,7 +742,9 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage>
       await widget.repository.toggleCharacterArtLike(artId);
       if (mounted && request == _request) await _load();
     } on CommunityBackendException catch (err) {
-      if (mounted && _scope == scope && ModalRoute.isCurrentOf(context) == true) {
+      if (mounted &&
+          _scope == scope &&
+          ModalRoute.isCurrentOf(context) == true) {
         notify(context, context.l10n.communityFailure(err.issue));
       }
     } finally {
@@ -784,7 +809,7 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage>
                     message: l10n.communityNoArtHint,
                   )
                 : ListView.separated(
-                    cacheExtent: 0,
+                    scrollCacheExtent: const ScrollCacheExtent.pixels(0),
                     padding: const EdgeInsets.fromLTRB(
                       Space.page,
                       Space.sm,
@@ -817,9 +842,17 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage>
                                   button: true,
                                   label: l10n.artGalleryDetail,
                                   child: InkWell(
-                                    onTap: _liking || _loading ? null : () => _details(art),
+                                    onTap: _liking || _loading
+                                        ? null
+                                        : () => _details(art),
                                     child: _CommunityArtwork(
-                                      key: ValueKey((_scope, _session, _artRevision, art.id, art.status)),
+                                      key: ValueKey((
+                                        _scope,
+                                        _session,
+                                        _artRevision,
+                                        art.id,
+                                        art.status,
+                                      )),
                                       art: art,
                                       load: _thumbnail,
                                       release: _release,
