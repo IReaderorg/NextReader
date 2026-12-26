@@ -1,4 +1,28 @@
 {
+  "libraryCare.libraryCareTrackerLastKnown": {
+    "en": "Last known tracker values",
+    "es": "Últimos valores conocidos del servicio",
+    "fa": "آخرین مقادیر ثبت‌شدهٔ ردیاب",
+    "ar": "آخر القيم المعروفة في خدمة التتبع"
+  },
+  "libraryCare.libraryCareTrackerRestore": {
+    "en": "Restore last known tracker values",
+    "es": "Restaurar los últimos valores conocidos del servicio",
+    "fa": "بازگرداندن آخرین مقادیر ثبت‌شدهٔ ردیاب",
+    "ar": "استعادة آخر القيم المعروفة في خدمة التتبع"
+  },
+  "libraryCare.libraryCareTrackerUnsupported": {
+    "en": "This tracker cannot accept the saved status. Choose a supported status.",
+    "es": "Este servicio no admite el estado guardado. Elige un estado compatible.",
+    "fa": "این ردیاب از وضعیت ذخیره‌شده پشتیبانی نمی‌کند. وضعیت دیگری انتخاب کنید.",
+    "ar": "لا تدعم خدمة التتبع الحالة المحفوظة. اختر حالة مدعومة."
+  },
+  "libraryCare.libraryCareTrackerDiscardHint": {
+    "en": "These changes have not been sent. Choose Cancel to keep editing.",
+    "es": "Estos cambios aún no se han enviado. Selecciona Cancelar para seguir editando.",
+    "fa": "این تغییرات هنوز ارسال نشده‌اند. برای ادامهٔ ویرایش، لغو را انتخاب کنید.",
+    "ar": "لم تُرسل هذه التغييرات بعد. اختر إلغاء لمتابعة التعديل."
+  },
   "libraryCare.libraryCarePeerEarlier": {
     "en": "Applying this position would move you back.",
     "es": "Aplicar esta posición te haría retroceder.",

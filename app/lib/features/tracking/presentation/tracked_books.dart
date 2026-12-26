@@ -16,6 +16,7 @@ class _TrackedBooksPage extends StatefulWidget {
 }
 
 class _TrackedBooksPageState extends State<_TrackedBooksPage> {
+  final _editor = GlobalKey<_EditTrackingState>();
   final _search = TextEditingController();
   final _scroll = ScrollController(keepScrollOffset: false);
   late TrackerInfo _account;
@@ -47,10 +48,13 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
         old.connected == next.connected && old.unreadable == next.unreadable) {
       return;
     }
-    if (changed) {
+    if (changed || !next.connected || next.unreadable) {
+      _editor.currentState?._expire();
       _search.clear();
       _books = _visible = const [];
       if (_scroll.hasClients) _scroll.jumpTo(0);
+    } else if (old.revision != next.revision) {
+      _editor.currentState?._accountChanged(next);
     }
     _account = next;
     _busy = false;
@@ -133,6 +137,11 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
     if (_busy || _issue != null || ModalRoute.isCurrentOf(context) != true) {
       return;
     }
+    if (_trackingPrivate(context)) {
+      notify(context, context.l10n.catalogTextPrivacy);
+      return;
+    }
+    final session = SecurityScope.maybeOf(context)?.coverSession;
     FocusScope.of(context).unfocus();
     final generation = ++_generation;
     setState(() => _busy = true);
@@ -141,7 +150,8 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
       // requires a new selection against the updated list.
       final account = await _readAccount(bookId: book.id);
       if (!_current(generation)) return;
-      if (ModalRoute.isCurrentOf(context) != true) {
+      if (ModalRoute.isCurrentOf(context) != true || _trackingPrivate(context) ||
+          SecurityScope.maybeOf(context)?.coverSession != session) {
         setState(() => _busy = false);
         return;
       }
@@ -156,7 +166,9 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
             chapter: book.chapter,
             chapterCount: book.chapterCount,
           ),
+          key: _editor,
         ),
+        enableDrag: false,
       );
       if (!_current(generation)) return;
       // Refresh inside the editor may have advanced the account revision

@@ -2,9 +2,11 @@ import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../security/security_controller.dart' show SecurityScope;
 import '../domain/tracking.dart';
 
 part 'account_sheet.dart';
@@ -42,14 +44,16 @@ class TrackingPage extends StatefulWidget {
 
 class _TrackingPageState extends State<TrackingPage> {
   Future<List<TrackerInfo>>? _accounts;
+  final _editor = GlobalKey<_EditTrackingState>();
 
   void _reload() => setState(() => _accounts = null);
 
   @override
   void didUpdateWidget(TrackingPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.service != oldWidget.service ||
+    if (!identical(widget.service, oldWidget.service) ||
         widget.book?.id != oldWidget.book?.id) {
+      _editor.currentState?._expire();
       _accounts = null;
     }
   }
@@ -67,9 +71,13 @@ class _TrackingPageState extends State<TrackingPage> {
     } else if (info.link == null) {
       panel = _LinkTitle(info, service, book);
     } else {
-      panel = _EditTracking(info, service, book);
+      if (_trackingPrivate(context)) {
+        notify(context, context.l10n.catalogTextPrivacy);
+        return;
+      }
+      panel = _EditTracking(info, service, book, key: _editor);
     }
-    await sheet<bool>(context, panel);
+    await sheet<bool>(context, panel, enableDrag: panel is! _EditTracking);
     if (mounted) _reload();
   }
 

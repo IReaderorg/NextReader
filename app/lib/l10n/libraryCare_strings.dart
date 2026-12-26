@@ -1,6 +1,26 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCareTrackerLastKnown => _text(
+    'libraryCare.libraryCareTrackerLastKnown',
+    'Last known tracker values',
+  );
+
+  String get libraryCareTrackerRestore => _text(
+    'libraryCare.libraryCareTrackerRestore',
+    'Restore last known tracker values',
+  );
+
+  String get libraryCareTrackerUnsupported => _text(
+    'libraryCare.libraryCareTrackerUnsupported',
+    'This tracker cannot accept the saved status. Choose a supported status.',
+  );
+
+  String get libraryCareTrackerDiscardHint => _text(
+    'libraryCare.libraryCareTrackerDiscardHint',
+    'These changes have not been sent. Choose Cancel to keep editing.',
+  );
+
   String get libraryCarePeerEarlier => _text(
     'libraryCare.libraryCarePeerEarlier',
     'Applying this position would move you back.',

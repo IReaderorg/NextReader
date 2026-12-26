@@ -99,6 +99,7 @@ abstract class _TrackerSheet<T extends StatefulWidget> extends State<T> {
   bool get expired => issue == TrackIssue.stale;
   bool get blocked => busy || expired;
   bool get reloadOnConflict => true;
+  GlobalKey? get conflictSummary => null;
 
   Future<void> runAndClose(Future<void> Function() operation) =>
       run(operation, close: true);
@@ -121,7 +122,9 @@ abstract class _TrackerSheet<T extends StatefulWidget> extends State<T> {
       if (mounted) {
         setState(() => issue = _failure(error));
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          final target = _error.currentContext;
+          final target = issue == TrackIssue.conflict
+              ? conflictSummary?.currentContext ?? _error.currentContext
+              : _error.currentContext;
           if (target != null && mounted && active) {
             Scrollable.ensureVisible(target);
           }
@@ -155,7 +158,8 @@ abstract class _TrackerSheet<T extends StatefulWidget> extends State<T> {
               padding: EdgeInsets.only(top: Space.lg),
               child: LinearProgressIndicator(),
             ),
-          if (issue case final error?)
+          if (issue case final error?
+              when error != TrackIssue.conflict || conflictSummary == null)
             Padding(
               key: _error,
               padding: const EdgeInsets.only(top: Space.md),
