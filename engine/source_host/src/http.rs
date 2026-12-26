@@ -532,7 +532,9 @@ impl<'a> HttpBroker<'a> {
         {
             return Err("source.permission".into());
         }
-        let mut current_url = self.policy.validate_request_url(&req.url, false)?;
+        // Keep private origins out of guest errors, including denied redirects.
+        let mut current_url = self.policy.validate_request_url(&req.url, false)
+            .map_err(|_| extended::PERMISSION)?;
         let mut current_body = req.body.as_deref().map(|s| s.as_bytes().to_vec());
 
         for hop in 0..=self.max_redirects {
@@ -608,7 +610,8 @@ impl<'a> HttpBroker<'a> {
                     .join(location)
                     .map_err(|e| format!("invalid redirect target: {e}"))?;
                 // Validate EVERY hop against SSRF + approved origins.
-                current_url = self.policy.validate_request_url(next.as_str(), false)?;
+                current_url = self.policy.validate_request_url(next.as_str(), false)
+                    .map_err(|_| extended::PERMISSION)?;
                 if matches!(raw.status, 301..=303) && current_method == "POST" {
                     current_method = "GET".into();
                     current_body = None;

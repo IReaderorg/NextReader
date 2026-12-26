@@ -36,7 +36,12 @@ const INVALID_RESPONSE: &str = "source.invalid_response";
 // the app, never arbitrary guest text or the details of a JSON decoder error.
 /// Convert a guest error to a host-owned code safe for UI and CLI reporting.
 pub fn guest_code(message: &str) -> &'static str {
+    guest_code_or(message, INVALID_RESPONSE)
+}
+
+pub(crate) fn guest_code_or(message: &str, fallback: &'static str) -> &'static str {
     const CODES: &[&str] = &[
+        INVALID_RESPONSE,
         "source.network", "source.authentication", "source.verification", "source.rate_limited", "source.removed",
         "source.unavailable", "source.subscription", "source.region", "source.stale",
         "source.expired", "source.unsupported", "source.permission", "source.incompatible",
@@ -54,7 +59,7 @@ pub fn guest_code(message: &str) -> &'static str {
         Some("404" | "410") => "source.removed",
         Some("429") => "source.rate_limited",
         Some(code) if code.len() == 3 && code.bytes().all(|b| b.is_ascii_digit()) => "source.unavailable",
-        _ => INVALID_RESPONSE,
+        _ => fallback,
     }
 }
 
@@ -162,7 +167,7 @@ pub struct SourceContext {
 impl SourceContext {
     fn check_alive(&self, started_at: Instant) -> Result<(), String> {
         if self.cancelled.load(Ordering::Relaxed) {
-            return Err("source operation cancelled".into());
+            return Err("source.cancelled".into());
         }
         if started_at.elapsed() > self.limits.deadline {
             return Err("source operation timed out".into());
@@ -852,7 +857,7 @@ impl WasmSourceHost {
         digest: Option<&str>,
     ) -> Result<Vec<u8>, String> {
         if ctx.cancelled.load(Ordering::Relaxed) {
-            return Err("source operation cancelled".into());
+            return Err("source.cancelled".into());
         }
 
         let max_memory_bytes = ctx.limits.max_memory_bytes;
@@ -1295,7 +1300,8 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
                             state
                                 .ctx
                                 .policy
-                                .validate_cached_response(&req.url, &cached.final_url)?;
+                                .validate_cached_response(&req.url, &cached.final_url)
+                                .map_err(|_| "source.permission")?;
                             return Ok(cached);
                         }
                         if state.requests_made >= state.ctx.limits.max_requests {

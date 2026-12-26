@@ -70,17 +70,27 @@ fn media_uses_a_separate_operation_with_strict_request_binding() {
         reply("serial", items).to_string(),
         json!({"kind":"error","message":"private response"}).to_string(),
     ] {
-        assert_eq!(
-            resolve(Some(&advertised()), &req, &policy, || Ok(bad.into_bytes()))
-                .expect_err("bad response"),
-            INVALID
-        );
+        let error = resolve(Some(&advertised()), &req, &policy, || Ok(bad.into_bytes()))
+            .expect_err("bad response");
+        assert!(error == INVALID, "expected only the redacted media error");
+    }
+    for (message, code) in [
+        ("source.permission", "source.permission"),
+        ("source.invalid_response", "source.invalid_response"),
+        ("HTTP 429 fetching https://fixture.example.test/?token=short", "source.rate_limited"),
+    ] {
+        let error = json!({"kind":"error", "message":message}).to_string();
+        let descriptor = resolve(Some(&advertised()), &req, &policy, || Ok(error.as_bytes().to_vec()))
+            .expect_err("guest error");
+        let manifest = decode_manifest(error.as_bytes()).expect_err("manifest error");
+        assert!(descriptor == code && manifest == code, "expected only {code}");
     }
     let movie = check(&data).expect("valid descriptor");
     assert!(!format!("{movie:?}").contains("token=short"));
-    assert_eq!(
-        decode_manifest(br#"{"kind":"error","message":"private response"}"#).expect_err("private"),
-        INVALID
+    assert!(
+        decode_manifest(br#"{"kind":"error","message":"private response"}"#).expect_err("private")
+            == INVALID,
+        "expected only the redacted manifest error"
     );
 }
 

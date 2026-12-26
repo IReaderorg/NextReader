@@ -122,7 +122,7 @@ pub(crate) fn decode_contract(bytes: &[u8]) -> Result<(ManifestReview, Negotiati
             media,
             page_actions,
         }, negotiated)),
-        SourceResponse::Error { message } => Err(crate::runtime::guest_code(&message).into()),
+        SourceResponse::Error { message } => Err(crate::runtime::guest_code_or(&message, INVALID).into()),
         _ => Err(INVALID.into()),
     }
 }
@@ -230,7 +230,7 @@ pub(crate) fn resolve(
     struct Descriptor(#[serde(deserialize_with = "object")] Response);
     let Descriptor(response) = serde_json::from_slice(&bytes).map_err(|_| {
         match serde_json::from_slice::<SourceResponse>(&bytes) {
-            Ok(SourceResponse::Error { message }) => crate::runtime::guest_code(&message),
+            Ok(SourceResponse::Error { message }) => crate::runtime::guest_code_or(&message, INVALID),
             _ => INVALID,
         }
     })?;

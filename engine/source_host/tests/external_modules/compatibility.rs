@@ -1,11 +1,11 @@
 //! Run the same public host operations against two compiled v1 modules.
 //! No fixture has a network fallback. Keep guest bytes and headers out of panics.
-use super::{BOOK, DETAILS, Pages, filter, verified_fixture};
+use super::{BOOK, DETAILS, Pages, expect_challenge, expect_code, filter, verified_fixture};
 use nextreader_source_host::{
     http::{HttpTransport, RawHttpResponse},
     policy::NetworkPolicy,
     runtime::{SourceContext, WasmSourceHost},
-    webview::{WebViewChallengeCache, WebViewFetcher, WebViewResult, find_webview_required},
+    webview::{WebViewChallengeCache, WebViewFetcher, WebViewResult},
 };
 use nextreader_source_sdk::protocol::HostWebViewRequest;
 use std::sync::{Arc, Mutex, atomic::Ordering};
@@ -246,14 +246,15 @@ pub(super) fn catalog(original: &[u8], candidate: &[u8]) {
         }
     }
 
-    pair.fails(0, |h, w, c| h.book_details(w, "unknown", c));
-    pair.fails(0, |h, w, c| h.chapters(w, "unknown", None, c));
+    let invalid = "source.invalid_response";
+    expect_code(pair.fails(0, |h, w, c| h.book_details(w, "unknown", c)), invalid);
+    expect_code(pair.fails(0, |h, w, c| h.chapters(w, "unknown", None, c)), invalid);
     for key in ["unknown", "unknown/1", "unknown/0", "unknown/NaN"] {
-        pair.fails(0, |h, w, c| h.chapter_content(w, key, c));
+        expect_code(pair.fails(0, |h, w, c| h.chapter_content(w, key, c)), invalid);
     }
-    pair.fails(0, |h, w, c| {
+    expect_code(pair.fails(0, |h, w, c| {
         h.chapter_content(w, format!("{}/99", books[0].key), c)
-    });
+    }), invalid);
 }
 
 pub(super) fn novels(original: &[u8], candidate: &[u8]) {
@@ -261,11 +262,11 @@ pub(super) fn novels(original: &[u8], candidate: &[u8]) {
     let korean = |h: &WasmSourceHost, w: &[u8], c: &mut SourceContext| {
         h.book_list(w, "latest", 1, filter("region", "Korean"), c)
     };
-    assert!(pair.fails(0, korean).contains("origin not approved"));
+    expect_code(pair.fails(0, korean), "source.permission");
     for guest in [&mut pair.0, &mut pair.1] {
         guest.ctx.policy.approved_origins.push(origin.clone());
     }
-    assert!(pair.fails(1, korean).contains("429"));
+    expect_code(pair.fails(1, korean), "source.rate_limited");
     let books = pair.ok(1, korean).books;
     assert_eq!(books.len(), 2);
 
@@ -302,19 +303,22 @@ pub(super) fn novels(original: &[u8], candidate: &[u8]) {
     assert_eq!(pages.len(), 3);
 
     let malformed = "/novel/malformed";
-    assert!(
-        pair.fails(1, |h, w, c| h.book_details(w, malformed, c))
-            .contains("missing book title")
+    expect_code(
+        pair.fails(1, |h, w, c| h.book_details(w, malformed, c)),
+        "source.invalid_response",
     );
-    assert!(
-        pair.fails(1, |h, w, c| h.chapters(w, malformed, None, c))
-            .contains("failed to parse")
+    expect_code(
+        pair.fails(1, |h, w, c| h.chapters(w, malformed, None, c)),
+        "source.invalid_response",
     );
-    assert!(
-        pair.fails(1, |h, w, c| h.chapter_content(w, "/chapter/redirect", c))
-            .contains("origin not approved")
+    expect_code(
+        pair.fails(1, |h, w, c| h.chapter_content(w, "/chapter/redirect", c)),
+        "source.permission",
     );
-    pair.fails(1, |h, w, c| h.chapter_content(w, "/chapter/unmatched", c));
+    expect_code(
+        pair.fails(1, |h, w, c| h.chapter_content(w, "/chapter/unmatched", c)),
+        "source.invalid_response",
+    );
 
     let book = pair.ok(1, |h, w, c| h.book_details(w, &books[0].key, c));
     let first = pair.ok(1, |h, w, c| h.chapters(w, &book.key, None, c));
@@ -325,9 +329,9 @@ pub(super) fn novels(original: &[u8], candidate: &[u8]) {
     let protected = &last.chapters[0].key;
     let read =
         |h: &WasmSourceHost, w: &[u8], c: &mut SourceContext| h.chapter_content(w, protected, c);
-    assert!(pair.fails(1, read).contains("401"));
+    expect_code(pair.fails(1, read), "source.authentication");
     let blocked = pair.fails(2, |h, w, c| h.chapter_content(w, gated, c));
-    assert!(find_webview_required(&blocked).is_some_and(|request| request.url == *gated));
+    expect_challenge(&blocked, gated);
     for guest in [&mut pair.0, &mut pair.1] {
         guest
             .fixture
@@ -340,12 +344,12 @@ pub(super) fn novels(original: &[u8], candidate: &[u8]) {
     for guest in [&mut pair.0, &mut pair.1] {
         guest.ctx.policy.approved_origins.clear();
     }
-    assert!(pair.fails(0, read).contains("origin not approved"));
+    expect_code(pair.fails(0, read), "source.permission");
     for guest in [&mut pair.0, &mut pair.1] {
         guest.ctx.policy.approved_origins.push(origin.clone());
         guest.ctx.cancelled.store(true, Ordering::Relaxed);
     }
-    assert!(pair.fails(0, read).contains("cancelled"));
+    expect_code(pair.fails(0, read), "source.cancelled");
     for guest in [&mut pair.0, &mut pair.1] {
         guest.ctx.cancelled.store(false, Ordering::Relaxed);
     }

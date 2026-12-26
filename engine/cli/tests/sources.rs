@@ -202,9 +202,16 @@ fn compiled_source_browsing_and_comparison_use_the_existing_runtime() {
         ],
     );
     let available = run(root, &["source", "filters", ID], 0);
+    assert_eq!(available["sourceId"], ID);
     assert_eq!(
         available["items"][0],
-        serde_json::json!({"id":"genre","label":"Genre","options":["All","Fantasy","Sci-Fi"]})
+        serde_json::json!({
+            "id": "genre",
+            "kind": "select",
+            "defaultToggle": null,
+            "label": "Genre",
+            "options": ["All", "Fantasy", "Sci-Fi"]
+        })
     );
     assert_eq!(
         run(root, &["source", "filters", ID, "--dry-run"], 0)["requiresConsent"],
