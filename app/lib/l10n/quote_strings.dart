@@ -22,7 +22,7 @@ extension QuoteStrings on AppStrings {
   String get quoteCreate => _text('quote.create', 'Create quote');
   String get quoteNoMatch => _text('quote.noMatch', 'No matching quotes');
   String get quoteSearchHint =>
-      _text('quote.searchHint', 'Try a different keyword or book title.');
+      _text('quote.searchHint', 'Try a keyword, book title, author or chapter name.');
   String get quoteExport => _text('quote.export', 'Export quote card');
   String get quoteExportFailed =>
       _text('quote.exportFailed', 'Could not prepare this quote for export.');

@@ -66,10 +66,10 @@
     "ar": "لا توجد اقتباسات مطابقة"
   },
   "quote.searchHint": {
-    "en": "Try a different keyword or book title.",
-    "es": "Prueba con otra palabra clave o título de libro.",
-    "fa": "کلیدواژه یا عنوان کتاب دیگری را امتحان کنید.",
-    "ar": "جرّب كلمة أخرى أو عنوان كتاب مختلفًا."
+    "en": "Try a keyword, book title, author or chapter name.",
+    "es": "Prueba una palabra clave, un título, un autor o el nombre de un capítulo.",
+    "fa": "یک واژه، عنوان کتاب، نام نویسنده یا نام فصل را امتحان کنید.",
+    "ar": "جرّب كلمة مفتاحية أو عنوان كتاب أو اسم مؤلف أو فصل."
   },
   "quote.export": {
     "en": "Export quote card",

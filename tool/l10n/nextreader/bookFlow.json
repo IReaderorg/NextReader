@@ -1,4 +1,16 @@
 {
+  "bookFlow.searchSavedQuotes": {
+    "en": "Search saved quotes…",
+    "es": "Buscar en las citas guardadas…",
+    "fa": "جست‌وجو در نقل‌قول‌های ذخیره‌شده…",
+    "ar": "البحث في الاقتباسات المحفوظة…"
+  },
+  "bookFlow.quoteSearchText": {
+    "en": "Choose text to search for in saved quotes",
+    "es": "Elige el texto que quieres buscar en las citas guardadas",
+    "fa": "متنی را برای جست‌وجو در نقل‌قول‌های ذخیره‌شده انتخاب کنید",
+    "ar": "اختر نصًا للبحث عنه في الاقتباسات المحفوظة"
+  },
   "bookFlow.selectHistoryGroup": {
     "en": "Select loaded history entries for {0}",
     "es": "Seleccionar las entradas del historial cargadas para {0}",

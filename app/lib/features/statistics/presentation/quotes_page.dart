@@ -74,6 +74,7 @@ class _QuotesPageState extends State<QuotesPage> {
   final _scroll = ScrollController(keepScrollOffset: false);
   bool _showSearch = false;
   String _query = '';
+  List<SavedQuote>? _readyRows;
   List<SavedQuote>? _layoutRows;
   double? _layoutScale;
   Widget? _layout;
@@ -105,6 +106,7 @@ class _QuotesPageState extends State<QuotesPage> {
     _search.clear();
     _query = '';
     _showSearch = false;
+    _readyRows = null;
     _layoutRows = null;
     _layout = null;
     _unfilteredOffset = 0;
@@ -151,6 +153,7 @@ class _QuotesPageState extends State<QuotesPage> {
     }
     setState(() {
       if (query == _query || query.isEmpty) _total = _count();
+      _readyRows = null;
       _query = query;
       _quotes = request;
     });
@@ -180,14 +183,91 @@ class _QuotesPageState extends State<QuotesPage> {
     setState(() => _showSearch = false);
   }
 
-  void _searchChanged(String value) {
+  void _searchChanged(String value, {bool Function()? current}) {
     _debounce?.cancel();
     if (value == _query) return;
     if (value.isEmpty) {
       _refresh();
     } else {
-      _debounce = Timer(const Duration(milliseconds: 200), _refresh);
+      _debounce = Timer(const Duration(milliseconds: 200), () {
+        if (!mounted || _search.text != value) return;
+        if (current != null && !current()) {
+          _search.text = _query;
+          return;
+        }
+        _refresh();
+      });
     }
+  }
+
+  // Capture the collection at menu opening, not when laying out a cached
+  // column. A same-query refresh can keep the outgoing cards mounted.
+  VoidCallback? _relatedSearch(List<SavedQuote> rows, int index, SavedQuote quote) {
+    final title = quote.bookTitle.trim();
+    final author = quote.author.trim();
+    final chapter = quote.chapterTitle.trim();
+    if (title.isEmpty && author.isEmpty && chapter.isEmpty) return null;
+    final request = _quotes;
+    final repository = widget.repository;
+    final page = ModalRoute.of(context);
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    final reading = ReadingScope.maybeOf(context);
+    var revoked = false;
+    bool accessible(BuildContext owner) {
+      if (!identical(security, SecurityScope.maybeOf(owner)) ||
+          !identical(reading, ReadingScope.maybeOf(owner)) ||
+          security?.coverSession != session || security?.sealed == true ||
+          reading?.incognito == true) revoked = true;
+      return !revoked;
+    }
+    bool sameRows() => mounted && page?.isActive == true &&
+        identical(repository, widget.repository) && identical(request, _quotes) &&
+        identical(rows, _readyRows) && index < rows.length && identical(rows[index], quote);
+    bool current() => sameRows() && page?.isCurrent == true && accessible(context);
+    bool ready() => current() && _debounce?.isActive != true && _search.text == _query;
+    if (!ready()) return null;
+    return () async {
+      if (!ready()) return;
+      final text = await sheet<String>(
+        context,
+        Builder(builder: (picker) {
+          if (!sameRows() || !accessible(picker)) {
+            return const CloseButton();
+          }
+          final s = picker.l10n;
+          Widget choice(IconData icon, String label, String value) => ActionTile(
+            icon: icon,
+            title: label,
+            subtitle: value,
+            onTap: () {
+              if (ModalRoute.isCurrentOf(picker) != true) return;
+              Navigator.pop(picker, sameRows() && accessible(picker) ? value : null);
+            },
+          );
+          return ListView(
+            shrinkWrap: true,
+            padding: Space.sheet,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(s.bookFlowQuoteSearchText, style: Theme.of(picker).textTheme.titleMedium),
+              ),
+              if (title.isNotEmpty) choice(Icons.menu_book_outlined, s.bookTitle, title),
+              if (chapter.isNotEmpty) choice(Icons.bookmark_border_rounded, s.chapter, chapter),
+              if (author.isNotEmpty) choice(Icons.person_outline_rounded, s.author, author),
+            ],
+          );
+        }),
+      );
+      if (text == null || !ready()) return;
+      _openSearch();
+      _search.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+      _searchChanged(text, current: current);
+    };
   }
 
   Future<void> _edit([SavedQuote? quote]) async {
@@ -235,6 +315,7 @@ class _QuotesPageState extends State<QuotesPage> {
             repository: widget.repository,
             quote: quote,
             compact: true,
+            relatedSearch: () => _relatedSearch(list, index, quote),
             onEdit: () => _edit(quote),
             onDelete: () => _delete(quote),
           );
@@ -306,6 +387,7 @@ class _QuotesPageState extends State<QuotesPage> {
                           )),
                           repository: widget.repository,
                           quote: quote,
+                          relatedSearch: () => _relatedSearch(list, index, quote),
                           onEdit: () => _edit(quote),
                           onDelete: () => _delete(quote),
                         ),
@@ -410,6 +492,7 @@ class _QuotesPageState extends State<QuotesPage> {
   Widget _results(BuildContext context, AsyncSnapshot<List<SavedQuote>> snapshot) {
     final strings = context.l10n;
     final waiting = snapshot.connectionState != ConnectionState.done;
+    _readyRows = waiting ? null : snapshot.data;
     if (!waiting && snapshot.hasError) {
       return EmptyPanel(
         title: strings.quoteLoadFailed,
@@ -567,6 +650,7 @@ class _SavedQuoteCard extends StatefulWidget {
     this.compact = false,
     required this.repository,
     required this.quote,
+    required this.relatedSearch,
     required this.onEdit,
     required this.onDelete,
   });
@@ -574,6 +658,7 @@ class _SavedQuoteCard extends StatefulWidget {
   final QuoteRepository repository;
   final SavedQuote quote;
   final bool compact;
+  final VoidCallback? Function() relatedSearch;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
@@ -638,6 +723,11 @@ class _SavedQuoteCardState extends State<_SavedQuoteCard> {
                   value: () => _export(),
                   child: Text(strings.quoteExport),
                 ),
+                if (widget.relatedSearch() case final search?)
+                  PopupMenuItem(
+                    value: search,
+                    child: Text(strings.bookFlowSearchSavedQuotes),
+                  ),
                 PopupMenuItem(
                   value: widget.onDelete,
                   child: Text(strings.quoteDelete),

@@ -61,23 +61,7 @@ pub fn count(db: &str) -> Result<u32, String> {
 }
 
 pub(crate) fn list_in(conn: &Connection) -> Result<Vec<QuoteRecord>, String> {
-    let mut stmt = conn
-        .prepare(
-            "SELECT id,text,book_title,author,chapter_title,style,created_at_ms,updated_at_ms
-         FROM saved_quotes ORDER BY created_at_ms DESC,id LIMIT ?1",
-        )
-        .map_err(db_error)?;
-    let rows = stmt
-        .query_map([(MAX_QUOTES + 1) as u32], record)
-        .map_err(db_error)?;
-    let mut quotes = Vec::new();
-    for row in rows {
-        if quotes.len() == MAX_QUOTES {
-            return Err(FULL.into());
-        }
-        quotes.push(row.map_err(db_error)?);
-    }
-    Ok(quotes)
+    search_in(conn, None)
 }
 
 pub fn list(db: &str, query: Option<String>) -> Result<Vec<QuoteRecord>, String> {
@@ -92,16 +76,32 @@ pub(super) fn search_in(
     if query.len() > 3 * MAX_TEXT_UNITS {
         return Ok(Vec::new());
     }
-    let mut quotes = list_in(conn)?;
-    if !query.is_empty() {
-        // SQLite's built-in lower() only handles ASCII. Keep Dart's literal
-        // Unicode substring matching, including percent and underscore.
-        let query = query.to_lowercase();
-        quotes.retain(|q| {
-            [&q.text, &q.book_title, &q.author]
+    // SQLite's lower() only handles ASCII. Keep Unicode substring matching
+    // literal, including percent and underscore.
+    let query = query.to_lowercase();
+    let mut stmt = conn
+        .prepare(
+            "SELECT id,text,book_title,author,chapter_title,style,created_at_ms,updated_at_ms
+         FROM saved_quotes ORDER BY created_at_ms DESC,id LIMIT ?1",
+        )
+        .map_err(db_error)?;
+    let rows = stmt
+        .query_map([(MAX_QUOTES + 1) as u32], record)
+        .map_err(db_error)?;
+    let mut quotes = Vec::new();
+    for (index, row) in rows.enumerate() {
+        // Count and decode every stored row, even when it won't be returned.
+        if index == MAX_QUOTES {
+            return Err(FULL.into());
+        }
+        let quote = row.map_err(db_error)?;
+        if query.is_empty()
+            || [&quote.text, &quote.book_title, &quote.author, &quote.chapter_title]
                 .into_iter()
                 .any(|field| field.to_lowercase().contains(&query))
-        });
+        {
+            quotes.push(quote);
+        }
     }
     Ok(quotes)
 }

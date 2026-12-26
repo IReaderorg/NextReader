@@ -1,6 +1,16 @@
 part of 'app_strings.dart';
 
 extension BookFlowStrings on AppStrings {
+  String get bookFlowSearchSavedQuotes => _text(
+    'bookFlow.searchSavedQuotes',
+    'Search saved quotes…',
+  );
+
+  String get bookFlowQuoteSearchText => _text(
+    'bookFlow.quoteSearchText',
+    'Choose text to search for in saved quotes',
+  );
+
   String bookFlowSelectHistoryGroup(String label) => _text(
     'bookFlow.selectHistoryGroup',
     'Select loaded history entries for {0}',

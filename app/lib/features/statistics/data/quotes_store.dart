@@ -94,6 +94,7 @@ class MemoryQuoteStore implements QuoteRepository {
               quote.text,
               quote.bookTitle,
               quote.author,
+              quote.chapterTitle,
             ].any((field) => field.toLowerCase().contains(filter)))
           quote,
     ];
