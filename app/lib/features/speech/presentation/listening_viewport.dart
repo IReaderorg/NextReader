@@ -30,7 +30,6 @@ class _ListeningViewportState extends State<ListeningViewport> {
   int _revision = 0;
   Record? _layout;
   Widget? _visible;
-  late final _content = ValueNotifier<ChapterBody>(widget.content);
 
   int get _focusWindow {
     final focus = widget.content.focus;
@@ -56,14 +55,10 @@ class _ListeningViewportState extends State<ListeningViewport> {
         (next != _target || lostTarget))) {
       _anchor(next);
     }
-    if ((_windows.count <= 1 && widget.content != oldWidget.content) ||
-        widget.content.onTapOffset != oldWidget.content.onTapOffset ||
+    if (widget.content.onTapOffset != oldWidget.content.onTapOffset ||
         widget.padding != oldWidget.padding) {
       _visible = null;
     }
-    // Keep the slivers and scroll position stable for a new highlight in
-    // the same block, including while browsing away from the playhead.
-    _content.value = widget.content;
   }
 
   void _anchor(int index) {
@@ -81,14 +76,16 @@ class _ListeningViewportState extends State<ListeningViewport> {
 
   @override
   void dispose() {
-    _content.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
+  // Keep the layout and scrollbar mounted across speech events. Reflow still
+  // reaches LayoutBuilder through constraints and its inherited dependencies.
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: _viewport,
+  Widget build(BuildContext context) => _ListeningContent(
+    body: widget.content,
+    child: _visible ??= LayoutBuilder(builder: _viewport),
   );
 
   Widget _viewport(BuildContext context, BoxConstraints box) {
@@ -108,12 +105,10 @@ class _ListeningViewportState extends State<ListeningViewport> {
       // or font changes. Only re-anchor when speech owns the viewport.
       if (widget.content.followFocus && widget.content.focus != null) {
         _anchor(_focusWindow);
-      } else {
-        _visible = null;
       }
     }
     _layout = layout;
-    final content = _visible ??= _buildContent(context);
+    final content = _buildContent(context);
     if (options == null) return content;
     return ReaderScrollbar(
       controller: _scroll,
@@ -128,7 +123,9 @@ class _ListeningViewportState extends State<ListeningViewport> {
         key: ValueKey(_revision),
         controller: _scroll,
         padding: widget.padding,
-        child: widget.content,
+        child: Builder(
+          builder: (context) => InheritedModel.inheritFrom<_ListeningContent>(context)!.body,
+        ),
       );
     }
     // Reuse the actual rendered subtree for every word within this block.
@@ -164,9 +161,11 @@ class _ListeningViewportState extends State<ListeningViewport> {
                 ? space
                 : 0,
           ),
-          child: ValueListenableBuilder<ChapterBody>(
-            valueListenable: _content,
-            builder: (_, body, _) {
+          child: Builder(
+            builder: (context) {
+              final body = InheritedModel.inheritFrom<_ListeningContent>(
+                context, aspect: bounds,
+              )!.body;
               final focus = body.focus;
               final marked = focus != null &&
                   focus.start < bounds.end && focus.end > bounds.start;
@@ -200,5 +199,36 @@ class _ListeningViewportState extends State<ListeningViewport> {
       onAnnotate: content.onAnnotate,
       onTranslate: content.onTranslate,
     ).window(range);
+  }
+}
+
+// Each mounted row depends on its own UTF-16 range. A moving highlight
+// invalidates the old and new ranges, including both sides of a window cut.
+class _ListeningContent extends InheritedModel<TextRange> {
+  const _ListeningContent({required this.body, required super.child});
+
+  final ChapterBody body;
+
+  @override
+  bool updateShouldNotify(_ListeningContent oldWidget) => body != oldWidget.body;
+
+  @override
+  bool updateShouldNotifyDependent(
+    _ListeningContent oldWidget,
+    Set<TextRange> dependencies,
+  ) {
+    final old = oldWidget.body;
+    if (body.text != old.text || body.spans != old.spans ||
+        body.onTapOffset != old.onTapOffset || body.onAnnotate != old.onAnnotate ||
+        body.onTranslate != old.onTranslate) return true;
+    final before = old.focus;
+    final after = body.focus;
+    for (final range in dependencies) {
+      if (before != null && before.start < range.end && before.end > range.start ||
+          after != null && after.start < range.end && after.end > range.start) {
+        return true;
+      }
+    }
+    return false;
   }
 }
