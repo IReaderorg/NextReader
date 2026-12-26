@@ -7,7 +7,7 @@ import '../domain/tracking.dart';
 
 /// Rust owns account verification, provider protocols, links and progress.
 /// The device vault is prepared only for operations using the local library.
-final class EngineTrackingService implements TrackingService, TrackerSync {
+final class EngineTrackingService implements TrackingService, ReviewedTrackerSync {
   EngineTrackingService({
     String? database,
     this.onChanged,
@@ -256,20 +256,60 @@ final class EngineTrackingService implements TrackingService, TrackerSync {
       minutes: policy?.minutes ?? 0,
       wifi: policy?.wifi ?? false,
     );
-    return (
-      enabled: raw.enabled,
-      minutes: raw.minutes,
-      wifi: raw.wifi,
-      history: <TrackerEvent>[
-        for (final event in raw.history)
-          (
-            at: DateTime.fromMillisecondsSinceEpoch(event.atSeconds * 1000),
-            automatic: event.automatic,
-            success: event.success,
-          ),
-      ],
-    );
+    return _policy(raw);
   }, vault: false);
+
+  @override
+  Future<TrackerPolicy> saveSyncPolicy({
+    required TrackerPolicy expected,
+    required TrackerPolicy policy,
+  }) => _reviewed('save', expected, policy);
+
+  @override
+  Future<TrackerPolicy> clearSyncHistory({required TrackerPolicy expected}) =>
+      _reviewed('clear', expected, expected);
+
+  Future<TrackerPolicy> _reviewed(
+    String action,
+    TrackerPolicy expected,
+    TrackerPolicy next,
+  ) => _run('policy', (db) async {
+    final raw = await api.trackingSyncReviewed(
+      db: db,
+      action: action,
+      expected: wire.TrackingSyncPolicy(
+        enabled: expected.enabled,
+        minutes: expected.minutes,
+        wifi: expected.wifi,
+        history: [
+          for (final event in expected.history)
+            wire.TrackingSyncEvent(
+              atSeconds: event.at.millisecondsSinceEpoch ~/ 1000,
+              automatic: event.automatic,
+              success: event.success,
+            ),
+        ],
+      ),
+      enabled: next.enabled,
+      minutes: next.minutes,
+      wifi: next.wifi,
+    );
+    return _policy(raw);
+  }, vault: false);
+
+  TrackerPolicy _policy(wire.TrackingSyncPolicy raw) => (
+    enabled: raw.enabled,
+    minutes: raw.minutes,
+    wifi: raw.wifi,
+    history: List<TrackerEvent>.unmodifiable([
+      for (final event in raw.history)
+        (
+          at: DateTime.fromMillisecondsSinceEpoch(event.atSeconds * 1000),
+          automatic: event.automatic,
+          success: event.success,
+        ),
+    ]),
+  );
 
   @override
   Future<void> record({

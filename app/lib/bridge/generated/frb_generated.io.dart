@@ -438,6 +438,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TrackingSignIn dco_decode_box_autoadd_tracking_sign_in(dynamic raw);
 
   @protected
+  TrackingSyncPolicy dco_decode_box_autoadd_tracking_sync_policy(dynamic raw);
+
+  @protected
   TranslationIssue dco_decode_box_autoadd_translation_issue(dynamic raw);
 
   @protected
@@ -2611,6 +2614,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TrackingSignIn sse_decode_box_autoadd_tracking_sign_in(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TrackingSyncPolicy sse_decode_box_autoadd_tracking_sync_policy(
     SseDeserializer deserializer,
   );
 
@@ -5389,6 +5397,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_tracking_sign_in(
     TrackingSignIn self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_tracking_sync_policy(
+    TrackingSyncPolicy self,
     SseSerializer serializer,
   );
 

@@ -158,6 +158,104 @@ fn file_stamp(file: &File) -> Result<(u64, u128), String> {
     Ok((meta.len(), modified.as_nanos()))
 }
 
+struct PlannedClip {
+    first: [u32; 2],
+    uses: u32,
+}
+
+struct ChapterPlan {
+    voice: Sha256,
+    keys: BTreeMap<[u8; 32], PlannedClip>,
+    clips: u32,
+}
+
+fn chapter_plan(
+    server: SpeechServer,
+    passage: &str,
+    platform: &str,
+) -> Result<ChapterPlan, String> {
+    let (text, plan) = planned_text(passage, platform)?;
+    let voice = voice_key(&super::validate(server)?)?;
+    let mut keys = BTreeMap::new();
+    for pair in plan.chunks_exact(2) {
+        let phrase = String::from_utf16(&text[pair[0] as usize..pair[1] as usize])
+            .map_err(|_| REJECTED)?;
+        validate_passage(&phrase)?;
+        let clip = keys.entry(clip_key(&voice, &phrase)).or_insert(PlannedClip {
+            first: [pair[0], pair[1]],
+            uses: 0,
+        });
+        clip.uses += 1;
+    }
+    Ok(ChapterPlan {
+        voice,
+        keys,
+        clips: (plan.len() / 2) as u32,
+    })
+}
+
+struct ClipHeader<'a> {
+    size: u64,
+    modified: u128,
+    header: &'a [u8],
+}
+
+fn inspect_clip<'a>(
+    path: &Path,
+    buffer: &'a mut [u8],
+    bytes: &mut u32,
+) -> Result<Option<ClipHeader<'a>>, String> {
+    let Some(mut file) = open_clip(path)? else {
+        return Ok(None);
+    };
+    let (size, modified) = file_stamp(&file)?;
+    if size > MAX_WAVE as u64 {
+        return Ok(None);
+    }
+    let header = &mut buffer[..(size as usize).min(waveform::MAX_HEADER)];
+    file.read_exact(header).map_err(|error| match error.kind() {
+        ErrorKind::UnexpectedEof => STALE,
+        _ => STORAGE,
+    })?;
+    // Damaged clips are misses. Explicit download already owns repair.
+    if waveform::validate(header, size as u32).is_err() {
+        return Ok(None);
+    }
+    *bytes = bytes
+        .checked_add(size as u32)
+        .filter(|n| *n <= BUDGET)
+        .ok_or(TOO_LARGE)?;
+    Ok(Some(ClipHeader {
+        size,
+        modified,
+        header,
+    }))
+}
+
+/// Return the first UTF-16 range of each missing clip, in playback order.
+pub fn cache_download_plan(
+    db: &str,
+    server: SpeechServer,
+    passage: String,
+    platform: String,
+) -> Result<Vec<u32>, String> {
+    let ChapterPlan { keys, .. } = chapter_plan(server, &passage, &platform)?;
+    let dir = location(db)?;
+    let guard = GENERATION.lock().map_err(|_| STORAGE)?;
+    let exists = directory_exists(&dir)?;
+    let mut buffer = vec![0; if exists { waveform::MAX_HEADER } else { 0 }];
+    let mut bytes = 0;
+    let mut missing = Vec::new();
+    for (key, clip) in keys {
+        if !exists || inspect_clip(&clip_path(&dir, &key), &mut buffer, &mut bytes)?.is_none() {
+            missing.push(clip.first);
+        }
+    }
+    drop(guard);
+    missing.sort_unstable();
+    Ok(missing.into_iter().flatten().collect())
+}
+
 /// Inspect only the files named by the playback plan. No synthesis request,
 /// credential access or cache creation is needed, even for an offline miss.
 pub fn cache_chapter(
@@ -172,15 +270,7 @@ pub fn cache_chapter(
     }) {
         return Err(REJECTED.into());
     }
-    let (text, plan) = planned_text(&passage, &platform)?;
-    let voice = voice_key(&super::validate(server)?)?;
-    let mut keys = BTreeMap::<[u8; 32], u32>::new();
-    for pair in plan.chunks_exact(2) {
-        let phrase = String::from_utf16(&text[pair[0] as usize..pair[1] as usize])
-            .map_err(|_| REJECTED)?;
-        validate_passage(&phrase)?;
-        *keys.entry(clip_key(&voice, &phrase)).or_default() += 1;
-    }
+    let ChapterPlan { voice, keys, clips } = chapter_plan(server, &passage, &platform)?;
     let dir = location(db)?;
     let scope = voice
         .chain_update(b"speech-cache-review.v1\0")
@@ -197,26 +287,17 @@ pub fn cache_chapter(
     let mut selected = Vec::new();
     if directory_exists(&dir)? {
         let mut buffer = vec![0; waveform::MAX_HEADER];
-        for (key, uses) in keys {
+        for (key, clip) in keys {
             let path = clip_path(&dir, &key);
-            let Some(mut file) = open_clip(&path)? else {
+            let Some(ClipHeader {
+                size,
+                modified,
+                header,
+            }) = inspect_clip(&path, &mut buffer, &mut bytes)?
+            else {
                 continue;
             };
-            let (size, modified) = file_stamp(&file)?;
-            if size > MAX_WAVE as u64 {
-                continue;
-            }
-            let header = &mut buffer[..(size as usize).min(waveform::MAX_HEADER)];
-            file.read_exact(header).map_err(|error| match error.kind() {
-                ErrorKind::UnexpectedEof => STALE,
-                _ => STORAGE,
-            })?;
-            // Damaged clips are misses. Explicit download already owns repair.
-            if waveform::validate(header, size as u32).is_err() {
-                continue;
-            }
-            available += uses;
-            bytes = bytes.checked_add(size as u32).filter(|n| *n <= BUDGET).ok_or(TOO_LARGE)?;
+            available += clip.uses;
             digest.update(key);
             digest.update(size.to_be_bytes());
             digest.update(modified.to_be_bytes());
@@ -227,7 +308,7 @@ pub fn cache_chapter(
         }
     }
     let mut result = SpeechCacheCoverage {
-        clips: (plan.len() / 2) as u32,
+        clips,
         available,
         bytes,
         revision: hex_digest(&digest.finalize()),

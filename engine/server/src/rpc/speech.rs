@@ -35,6 +35,12 @@ pub(super) fn dispatch(
             state.db_path(),
             bool_of(params, "clear").map_err(|_| REJECTED)?,
         )?),
+        "speech_cache_download_plan" => encode(api::speech_cache_download_plan(
+            state.db_path(),
+            server()?,
+            get("passage")?,
+            get("platform")?,
+        )?),
         "speech_cache_plan" => encode(api::speech_cache_plan(get("passage")?, get("platform")?)?),
         "speech_render" => encode(b64(api::speech_render(
             server()?,

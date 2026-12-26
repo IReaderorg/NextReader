@@ -1,4 +1,28 @@
 {
+  "listeningFlow.upcoming": {
+    "en": "Audio for upcoming chapters",
+    "es": "Audio de los próximos capítulos",
+    "fa": "صدای فصل‌های بعدی",
+    "ar": "صوت الفصول القادمة"
+  },
+  "listeningFlow.reviewUpcoming": {
+    "en": "Review selected chapters",
+    "es": "Revisar los capítulos seleccionados",
+    "fa": "بازبینی فصل‌های انتخاب‌شده",
+    "ar": "مراجعة الفصول المحددة"
+  },
+  "listeningFlow.reviewRetry": {
+    "en": "Review and retry",
+    "es": "Revisar y reintentar",
+    "fa": "بازبینی و تلاش دوباره",
+    "ar": "المراجعة وإعادة المحاولة"
+  },
+  "listeningFlow.upcomingConsent": {
+    "en": "Send the selected chapters in short passages to this voice server and save the audio on this device? The server may retain the text. Keep this screen open. If you leave or cancel, saved clips remain available.",
+    "es": "¿Enviar los capítulos seleccionados en fragmentos cortos a este servidor de voz y guardar el audio en este dispositivo? El servidor podría conservar el texto. Mantén esta pantalla abierta. Si sales o cancelas, los fragmentos guardados seguirán disponibles.",
+    "fa": "فصل‌های انتخاب‌شده در بخش‌های کوتاه به این سرور گفتار فرستاده شوند و صدا روی این دستگاه ذخیره شود؟ ممکن است سرور متن را نگه دارد. این صفحه را باز نگه دارید. اگر خارج شوید یا لغو کنید، بخش‌های ذخیره‌شده همچنان در دسترس خواهند بود.",
+    "ar": "هل تريد إرسال الفصول المحددة في مقاطع قصيرة إلى خادم الصوت هذا وحفظ الصوت على هذا الجهاز؟ قد يحتفظ الخادم بالنص. أبقِ هذه الشاشة مفتوحة. إذا غادرت أو ألغيت التنزيل، فستظل المقاطع المحفوظة متاحة."
+  },
   "listeningFlow.playFromHere": {
     "en": "Play from here",
     "es": "Reproducir desde aquí",

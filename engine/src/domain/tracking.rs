@@ -11,7 +11,7 @@ pub struct TrackingLinkedBook {
     pub chapter_count: u32,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TrackingSyncEvent {
     pub at_seconds: u32,

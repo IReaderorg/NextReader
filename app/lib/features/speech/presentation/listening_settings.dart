@@ -8,6 +8,7 @@ import '../../reader/presentation/reader_navigation_controls.dart';
 import 'audio_studio_page.dart';
 import 'audio_cache_page.dart';
 import 'listening_appearance.dart';
+import '../domain/listening_book.dart';
 import '../domain/listening_preferences.dart';
 import '../domain/playback.dart';
 import '../domain/speech.dart';
@@ -29,6 +30,9 @@ class ListeningSettings extends StatelessWidget {
     this.canChooseVoice,
     this.server,
     this.cacheChapter,
+    this.cacheBook,
+    this.cacheCurrent,
+    this.cacheInvalidated,
     this.setServer,
     required this.preferences,
     required this.settings,
@@ -55,6 +59,9 @@ class ListeningSettings extends StatelessWidget {
   final bool Function()? canChooseVoice;
   final SpeechServer? server;
   final Narration? cacheChapter;
+  final ListeningBook? cacheBook;
+  final bool Function()? cacheCurrent;
+  final Listenable? cacheInvalidated;
   final ValueChanged<SpeechServer?>? setServer;
   final ListeningPreferences? preferences;
   final ReadingPreferences settings, paper;
@@ -293,12 +300,17 @@ class ListeningSettings extends StatelessWidget {
                           onTap: !editable || awaiting
                               ? null
                               : () async {
+                                  if (cacheCurrent?.call() == false) return;
                                   final result = await showAudioCache(
                                     context,
                                     chapter: chapter,
                                     server: server,
+                                    book: cacheBook,
+                                    current: cacheCurrent,
+                                    invalidated: cacheInvalidated,
                                   );
-                                  if (context.mounted && result != null) {
+                                  if (context.mounted && result != null &&
+                                      cacheCurrent?.call() != false) {
                                     setServer?.call(result);
                                   }
                                 },

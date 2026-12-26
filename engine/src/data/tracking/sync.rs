@@ -86,7 +86,7 @@ fn read(conn: &Connection) -> Result<TrackingSyncPolicy, String> {
 
 fn update(
     db: &str,
-    edit: impl FnOnce(&mut TrackingSyncPolicy),
+    edit: impl FnOnce(&mut TrackingSyncPolicy) -> Result<(), String>,
 ) -> Result<TrackingSyncPolicy, String> {
     let mut library = SqliteLibrary::open(db).map_err(|_| Storage.public())?;
     let tx = library
@@ -94,7 +94,7 @@ fn update(
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|_| Storage.public())?;
     let mut policy = read(&tx)?;
-    edit(&mut policy);
+    edit(&mut policy)?;
     let encoded = serde_json::to_string(&policy).map_err(|_| Storage.public())?;
     let value = serde_json::to_string(&encoded).map_err(|_| Storage.public())?;
     tx.execute(
@@ -116,6 +116,33 @@ pub fn sync_policy(
     minutes: u32,
     wifi: bool,
 ) -> Result<TrackingSyncPolicy, String> {
+    change_policy(db, action, None, enabled, minutes, wifi)
+}
+
+/// Compare only the values the action is going to replace. New history
+/// must survive an edit to the scheduler and the reverse holds for clear.
+pub fn sync_reviewed(
+    db: &str,
+    action: &str,
+    expected: &TrackingSyncPolicy,
+    enabled: bool,
+    minutes: u32,
+    wifi: bool,
+) -> Result<TrackingSyncPolicy, String> {
+    if !matches!(action, "save" | "clear") || expected.history.len() > EVENTS {
+        return Err(Rejected.public());
+    }
+    change_policy(db, action, Some(expected), enabled, minutes, wifi)
+}
+
+fn change_policy(
+    db: &str,
+    action: &str,
+    expected: Option<&TrackingSyncPolicy>,
+    enabled: bool,
+    minutes: u32,
+    wifi: bool,
+) -> Result<TrackingSyncPolicy, String> {
     match action {
         "load" => {
             let mut library = SqliteLibrary::open(db).map_err(|_| Storage.public())?;
@@ -123,12 +150,25 @@ pub fn sync_policy(
         }
         "save" if matches!(minutes, 0 | 15 | 30 | 60 | 180 | 360 | 720 | 1440) => {
             update(db, |policy| {
+                if expected.is_some_and(|old| {
+                    (old.enabled, old.minutes, old.wifi)
+                        != (policy.enabled, policy.minutes, policy.wifi)
+                }) {
+                    return Err(Stale.public());
+                }
                 policy.enabled = enabled;
                 policy.minutes = minutes;
                 policy.wifi = wifi;
+                Ok(())
             })
         }
-        "clear" => update(db, |policy| policy.history.clear()),
+        "clear" => update(db, |policy| {
+            if expected.is_some_and(|old| old.history != policy.history) {
+                return Err(Stale.public());
+            }
+            policy.history.clear();
+            Ok(())
+        }),
         _ => Err(Rejected.public()),
     }
 }
@@ -192,5 +232,6 @@ pub(super) fn log(db: &str, automatic: bool, success: bool) {
             },
         );
         policy.history.truncate(EVENTS);
+        Ok(())
     });
 }

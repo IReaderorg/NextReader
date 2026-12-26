@@ -2501,6 +2501,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "tracking_change"
         | "tracking_record"
         | "tracking_linked"
+        | "tracking_sync_reviewed"
         | "tracking_sync_policy"
         | "tracking_record_network" => tracking::dispatch(state, method, params),
         "speech_profiles_load"
@@ -2513,6 +2514,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "speech_cache"
         | "speech_cache_chapter"
         | "speech_cache_size"
+        | "speech_cache_download_plan"
         | "speech_cache_plan"
         | "speech_render"
         | "speech_discover"

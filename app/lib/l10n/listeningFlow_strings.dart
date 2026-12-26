@@ -1,6 +1,16 @@
 part of 'app_strings.dart';
 
 extension ListeningFlowStrings on AppStrings {
+  String get listeningUpcoming =>
+      _text('listeningFlow.upcoming', 'Audio for upcoming chapters');
+  String get listeningReviewUpcoming =>
+      _text('listeningFlow.reviewUpcoming', 'Review selected chapters');
+  String get listeningReviewRetry =>
+      _text('listeningFlow.reviewRetry', 'Review and retry');
+  String get listeningUpcomingConsent => _text(
+    'listeningFlow.upcomingConsent',
+    'Send the selected chapters in short passages to this voice server and save the audio on this device? The server may retain the text. Keep this screen open. If you leave or cancel, saved clips remain available.',
+  );
   String get listeningPlayFromHere =>
       _text('listeningFlow.playFromHere', 'Play from here');
   String get listeningReplaceCurrent => _text(

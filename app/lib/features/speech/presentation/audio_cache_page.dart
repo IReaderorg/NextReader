@@ -8,6 +8,8 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../../settings.dart' show ReadingPreferences;
 import '../../security/security_controller.dart';
+import '../../translation/translation.dart' show readingRulesChanged;
+import '../domain/listening_book.dart';
 import '../domain/speech.dart';
 import '../domain/speech_server.dart';
 import '../speech_services.dart';
@@ -17,20 +19,36 @@ Future<SpeechServer?> showAudioCache(
   BuildContext context, {
   Narration? chapter,
   SpeechServer? server,
+  ListeningBook? book,
+  bool Function()? current,
+  Listenable? invalidated,
 }) => Navigator.of(context).push<SpeechServer>(
-  MaterialPageRoute(builder: (_) => _CachePage(chapter, server)),
+  MaterialPageRoute(
+    builder: (_) => _CachePage(chapter, server, book, current, invalidated),
+  ),
 );
 
 class _CachePage extends StatefulWidget {
-  const _CachePage(this.chapter, this.server);
+  const _CachePage(
+    this.chapter, this.server, this.book, this.current, this.invalidated,
+  );
   final Narration? chapter;
   final SpeechServer? server;
+  final ListeningBook? book;
+  final bool Function()? current;
+  final Listenable? invalidated;
 
   @override
   State<_CachePage> createState() => _CachePageState();
 }
 
-enum _CacheAction { refresh, download, remove, clear }
+enum _CacheAction { refresh, download, upcoming, remove, clear }
+
+typedef _Preview = ({
+  String title,
+  ChapterAudioCoverage? coverage,
+  SpeechIssue? issue,
+});
 
 class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
   final _cache = createSpeechCache();
@@ -47,9 +65,23 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
   int? _session;
   int _generation = 0;
   bool _foreground = true, _visible = false, _private = false;
+  bool _expanded = false, _reviewingUpcoming = false, _retryUpcoming = false;
+  final _selected = <int>{};
+  Map<int, _Preview> _upcoming = {};
+  int? _activeChapter;
+
+  String? get _origin {
+    final uri = Uri.tryParse(widget.server?.address ?? '');
+    if (uri == null || !{'https', 'http'}.contains(uri.scheme) ||
+        uri.host.isEmpty || uri.userInfo.isNotEmpty) {
+      return null;
+    }
+    return uri.origin;
+  }
 
   bool get _eligible =>
       !_private &&
+      widget.book?.remember != false &&
       widget.chapter?.remember == true &&
       widget.chapter!.text.isNotEmpty &&
       widget.server != null &&
@@ -59,6 +91,16 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     final ChapterSpeechCache cache when _eligible => cache,
     _ => null,
   };
+
+  bool get _canBrowse {
+    final book = widget.book;
+    final anchor = widget.chapter;
+    final index = anchor?.chapterIndex;
+    return book != null && book.remember && anchor != null && _chapterCache != null &&
+        index != null && index >= 0 && index + 1 < book.chapters.length &&
+        anchor.bookId == book.book.id && anchor.translated == book.isTranslated &&
+        _origin != null && widget.current?.call() == true;
+  }
 
   bool _current(int generation) =>
       mounted &&
@@ -73,8 +115,24 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.invalidated?.addListener(_revoke);
+    readingRulesChanged.addListener(_revoke);
     final state = WidgetsBinding.instance.lifecycleState;
     _foreground = state == null || state == AppLifecycleState.resumed;
+  }
+
+  void _revoke() {
+    if (!mounted || !_expanded) return;
+    if (_reviewingUpcoming || _activeChapter != null) {
+      _sync(reset: true);
+    } else {
+      // Discard the preview without interrupting an independent cache action.
+      setState(() {
+        _expanded = false;
+        _selected.clear();
+        _upcoming = {};
+      });
+    }
   }
 
   @override
@@ -122,6 +180,10 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
       _private = incognito;
       _bytes = null;
       _coverage = null;
+      _expanded = false;
+      _selected.clear();
+      _upcoming = {};
+      _activeChapter = null;
       _busy = _downloading = _legacySaved = _retryDownload = false;
       _issue = null;
     });
@@ -133,6 +195,7 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     _cache.cancel();
     final review = _review;
     _review = null;
+    _reviewingUpcoming = false;
     if (review != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (review.isActive) review.navigator?.removeRoute(review);
@@ -143,6 +206,8 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.invalidated?.removeListener(_revoke);
+    readingRulesChanged.removeListener(_revoke);
     _security?.removeListener(_sync);
     _settings?.removeListener(_sync);
     _invalidate();
@@ -160,11 +225,17 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
   Future<bool> _confirm(
     _CacheAction action,
     ChapterAudioCoverage? reviewed,
+    List<int> selection,
   ) async {
     final s = context.l10n;
     final server = widget.server;
     final clear = action == _CacheAction.clear;
-    final download = action == _CacheAction.download;
+    final batch = action == _CacheAction.upcoming;
+    final download = action == _CacheAction.download || batch;
+    final titles = [
+      for (final index in selection)
+        _chapterLabel(s, index, _upcoming[index]!.title),
+    ];
     final dialog = DialogRoute<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -172,6 +243,8 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
         title: Text(
           clear
               ? s.listeningClear
+              : batch
+              ? s.listeningUpcoming
               : download
               ? s.listeningDownload
               : s.listeningRemoveChapter,
@@ -185,16 +258,32 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
                 Text(s.listeningTotalCache((bytes / 1024).ceil())),
               Text(s.listeningClearHint),
             ] else if (server != null) ...[
-              Text(widget.chapter!.title),
-              if (reviewed != null) Text(_status(s, reviewed)),
+              if (batch) ...[
+                Text(widget.book!.book.title, style: Theme.of(context).textTheme.titleMedium),
+                Text(widget.chapter!.translated ? s.speechTranslated : s.speechOriginal),
+                for (final title in titles) Text(title),
+              ] else ...[
+                Text(widget.chapter!.title),
+                if (reviewed != null) Text(_status(s, reviewed)),
+              ],
               const SizedBox(height: Space.md),
-              Text(download ? s.listeningConsent : s.listeningRemoveChapterHint),
+              Text(batch ? s.listeningUpcomingConsent :
+                  download ? s.listeningConsent : s.listeningRemoveChapterHint),
               if (download && server.kind == ServerKind.openai &&
                   server.address.startsWith('https://'))
                 Text(s.listeningKeyUse),
               const SizedBox(height: Space.md),
-              if (server.speaker.isNotEmpty) Text(server.speaker),
-              SelectableText(server.address, textDirection: TextDirection.ltr),
+              Text(server.kind.label(s)),
+              SelectableText(_origin ?? s.speechEndpoint, textDirection: TextDirection.ltr),
+              if (server.kind == ServerKind.gradio)
+                Text(s.readerOptionValue(s.apiName, server.apiName))
+              else ...[
+                Text(s.readerOptionValue(s.voice,
+                    server.speaker.isEmpty ? s.systemDefault : server.speaker)),
+                if (server.kind == ServerKind.openai) Text(server.model),
+                if (server.language.isNotEmpty)
+                  Text(s.readerOptionValue(s.language, server.language)),
+              ],
             ],
           ],
         ),
@@ -211,12 +300,99 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
       ),
     );
     _review = dialog;
+    _reviewingUpcoming = batch;
     try {
       return await Navigator.of(context, rootNavigator: true).push(dialog) ??
           false;
     } finally {
-      if (identical(_review, dialog)) _review = null;
+      if (identical(_review, dialog)) {
+        _review = null;
+        _reviewingUpcoming = false;
+      }
     }
+  }
+
+  // Only keep local coverage and display labels between preview and consent.
+  Future<(Narration, ChapterAudioCoverage)?> _inspect(
+    int index,
+    bool Function() current,
+  ) async {
+    final anchor = widget.chapter!;
+    final book = widget.book!;
+    if (!current() || index >= book.chapters.length ||
+        !book.chapters[index].available) return null;
+    final candidate = await book.cacheCandidate(anchor, index, current: current);
+    if (!current() || candidate == null || !candidate.remember ||
+        candidate.bookId != anchor.bookId || candidate.chapterIndex != index ||
+        candidate.translated != anchor.translated || candidate.text.isEmpty) {
+      return null;
+    }
+    final coverage = await _chapterCache!.chapter(widget.server!, candidate.text);
+    if (!current()) return null;
+    if (coverage == null || coverage.clips == 0 || coverage.revision.isEmpty) {
+      throw const SynthesisFailure('chapterAudio');
+    }
+    return (candidate, coverage);
+  }
+
+  Future<Map<int, _Preview>> _preview(int generation) async {
+    bool current() => _current(generation) && _expanded && _canBrowse;
+    final chapters = widget.book!.chapters;
+    final rows = <int, _Preview>{};
+    for (var i = widget.chapter!.chapterIndex! + 1;
+        i < chapters.length && rows.length < 5; i++) {
+      if (!chapters[i].available) continue;
+      final title = chapters[i].title;
+      ChapterAudioCoverage? coverage;
+      SpeechIssue? issue;
+      try {
+        coverage = (await _inspect(i, current))?.$2;
+      } on SynthesisFailure catch (failure) {
+        issue = failure.issue;
+      } catch (_) {
+        issue = SpeechIssue.unavailable;
+      }
+      if (!current()) return {};
+      rows[i] = (title: title, coverage: coverage, issue: issue);
+    }
+    return rows;
+  }
+
+  Future<SpeechIssue?> _downloadUpcoming(int generation, List<int> selection) async {
+    bool current() => _current(generation) && !_cancelling && _expanded && _canBrowse;
+    for (final index in selection) {
+      if (!current()) return SpeechIssue.cancelled;
+      final approved = _upcoming[index]!;
+      _progress.value = (0, 0);
+      setState(() => _activeChapter = index);
+      try {
+        final item = await _inspect(index, current);
+        if (!current()) return SpeechIssue.cancelled;
+        if (item == null || index >= widget.book!.chapters.length ||
+            widget.book!.chapters[index].title != approved.title) {
+          return SpeechIssue.stale;
+        }
+        final (candidate, coverage) = item;
+        if (coverage.complete) continue;
+        // The local review revision binds the exact text, voice and saved clips.
+        if (coverage.revision != approved.coverage!.revision) {
+          return SpeechIssue.stale;
+        }
+        await _cache.download(widget.server!, candidate.text, (done, total) {
+          if (!_current(generation)) return;
+          if (current()) {
+            _progress.value = (done, total);
+          } else {
+            _cache.cancel();
+          }
+        });
+      } on SynthesisFailure catch (failure) {
+        return failure.issue;
+      } catch (_) {
+        return SpeechIssue.unavailable;
+      }
+    }
+    return current() ? null : SpeechIssue.cancelled;
   }
 
   Future<void> _run([_CacheAction action = _CacheAction.refresh]) async {
@@ -224,6 +400,9 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     final chapterCache = _chapterCache;
     final reviewed = _coverage;
     final download = action == _CacheAction.download;
+    final batch = action == _CacheAction.upcoming;
+    final selection = batch ? _upcoming.keys.where(_selected.contains).toList() : <int>[];
+    if (batch && (!_canBrowse || selection.isEmpty)) return;
     final remove = action == _CacheAction.remove;
     final clear = action == _CacheAction.clear;
     if (download && !_eligible) return;
@@ -234,16 +413,17 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     if (clear && (_bytes ?? 0) == 0) return;
     final generation = ++_generation;
     if (action != _CacheAction.refresh &&
-        (!await _confirm(action, reviewed) || !_current(generation))) {
+        (!await _confirm(action, reviewed, selection) || !_current(generation) ||
+            (batch && !_canBrowse))) {
       return;
     }
     _progress.value = (0, 0);
     setState(() {
       _busy = true;
-      _downloading = download;
+      _downloading = download || batch;
       _cancelling = false;
       _issue = null;
-      if (action != _CacheAction.refresh) {
+      if (!batch && action != _CacheAction.refresh) {
         _retryDownload = false;
         _legacySaved = false;
         _coverage = null;
@@ -255,7 +435,14 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     int? bytes;
     var retry = _retryDownload;
     var legacySaved = _legacySaved;
-    if (download) {
+    if (batch) {
+      issue = await _downloadUpcoming(generation, selection);
+      if (!_current(generation)) return;
+      setState(() {
+        _downloading = false;
+        _activeChapter = null;
+      });
+    } else if (download) {
       try {
         await _cache.download(widget.server!, widget.chapter!.text, (
           done,
@@ -306,11 +493,19 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
       }
       if (!_current(generation)) return;
     }
+    final rows = _expanded && _canBrowse ? await _preview(generation) : null;
+    if (!_current(generation)) return;
     setState(() {
+      if (rows != null) {
+        _selected.removeWhere((i) => rows[i]?.coverage?.complete != false ||
+            rows[i]?.title != _upcoming[i]?.title || issue == SpeechIssue.stale);
+        _upcoming = rows;
+      }
       _bytes = bytes;
       _coverage = coverage;
       _legacySaved = legacySaved && (bytes ?? 0) > 0;
       _retryDownload = retry && coverage?.complete != true;
+      _retryUpcoming = batch && issue != null && _selected.isNotEmpty;
       _busy = false;
       _issue = issue;
     });
@@ -320,6 +515,80 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     if (!_eligible || !_current(_generation) || _busy || _review != null) return;
     Navigator.pop(context, widget.server!.withOffline(offline));
   }
+
+  String _chapterLabel(AppStrings s, int index, String title) =>
+      s.readerOptionValue(s.formatNumber(index + 1), title);
+
+  Widget _choice(AppStrings s, int index, _Preview row) {
+    final coverage = row.coverage;
+    final label = _chapterLabel(s, index, row.title);
+    final status = row.issue?.message(s) ?? (coverage != null
+        ? _status(s, coverage)
+        : widget.chapter!.translated
+        ? s.speechTranslationUnavailable
+        : s.speechMissingChapter);
+    if (coverage == null || coverage.complete) {
+      return ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: Icon(coverage == null ? Icons.block : Icons.offline_pin_outlined,
+            semanticLabel: coverage == null ? null : s.downloaded),
+        title: Text(label),
+        subtitle: Text(status),
+      );
+    }
+    return CheckboxListTile.adaptive(
+      contentPadding: EdgeInsets.zero,
+      controlAffinity: ListTileControlAffinity.leading,
+      title: Text(label),
+      subtitle: Text(status),
+      value: _selected.contains(index),
+      onChanged: _busy ? null : (checked) => setState(() {
+        _retryUpcoming = false;
+        if (checked == true) {
+          _selected.add(index);
+        } else {
+          _selected.remove(index);
+        }
+      }),
+    );
+  }
+
+  List<Widget> _choices(AppStrings s) => [
+    const Divider(height: Space.xl),
+    if (!_expanded)
+      OutlinedButton.icon(
+        icon: const Icon(Icons.playlist_add),
+        label: Text(s.listeningUpcoming),
+        onPressed: _busy ? null : () {
+          if (!_canBrowse || !_current(_generation)) return;
+          setState(() => _expanded = true);
+          unawaited(_run());
+        },
+      )
+    else ...[
+      Text(s.listeningUpcoming, style: Theme.of(context).textTheme.titleMedium),
+      Text(widget.chapter!.translated ? s.speechTranslated : s.speechOriginal),
+      if (!_busy && _upcoming.isEmpty) Text(s.noChapters),
+      for (final entry in _upcoming.entries)
+        _choice(s, entry.key, entry.value),
+      if (_activeChapter case final index?) ...[
+        Semantics(
+          liveRegion: true,
+          child: Text(_chapterLabel(s, index, _upcoming[index]!.title)),
+        ),
+        _transfer(s),
+      ] else if (_upcoming.values.any((row) => row.coverage?.complete == false))
+        FilledButton.icon(
+          icon: const Icon(Icons.download_rounded),
+          label: Text(_retryUpcoming
+              ? s.listeningReviewRetry
+              : s.listeningReviewUpcoming),
+          onPressed: _busy || _selected.isEmpty
+              ? null
+              : () => _run(_CacheAction.upcoming),
+        ),
+    ],
+  ];
 
   Widget _transfer(AppStrings s) => ValueListenableBuilder<(int, int)>(
     valueListenable: _progress,
@@ -395,7 +664,7 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
                             style: theme.textTheme.titleLarge,
                           ),
                           if (server.speaker.isNotEmpty) Text(server.speaker),
-                          Text(server.address, textDirection: TextDirection.ltr),
+                          Text(_origin ?? s.speechEndpoint, textDirection: TextDirection.ltr),
                           const SizedBox(height: Space.md),
                           if (coverage != null)
                             Semantics(
@@ -445,12 +714,14 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
                               label: Text(s.listeningRemoveChapter),
                             ),
                         ],
-                        if (_busy) ...[
+                        if (_busy && _downloading && _activeChapter == null)
+                          _transfer(s),
+                        if (_canBrowse && (coverage != null || _expanded ||
+                            issue == SpeechIssue.tooLarge))
+                          ..._choices(s),
+                        if (_busy && !_downloading) ...[
                           const SizedBox(height: Space.md),
-                          if (_downloading)
-                            _transfer(s)
-                          else
-                            LinearProgressIndicator(semanticsLabel: s.loading),
+                          LinearProgressIndicator(semanticsLabel: s.loading),
                         ],
                         if (issue != null)
                           Semantics(

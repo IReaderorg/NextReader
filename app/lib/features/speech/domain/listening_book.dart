@@ -113,26 +113,82 @@ final class ListeningBook {
     if (!before.readingTranslation || !available(offset) || !current()) {
       return null;
     }
-    final from = await _saved(before.offset);
-    if (!current() ||
-        before != _active ||
-        from == null ||
-        from.text != before.narration.text) {
-      return null;
-    }
-    final next = await _saved(offset);
-    if (!current() ||
-        before != _active ||
-        next == null ||
-        next.targetLang != from.targetLang) {
-      return null;
-    }
+    final next = await _matchingTranslation(
+      before.narration,
+      offset,
+      () => current() && before == _active,
+    );
+    if (next == null || !current() || before != _active) return null;
     final part = (title: chapters[index + offset].title, text: next.text);
     return (
       offset: offset,
       narration: narration(part, offset, translated: true),
       translated: next.text,
       readingTranslation: true,
+    );
+  }
+
+  Future<SavedTranslation?> _matchingTranslation(
+    Narration anchor,
+    int offset,
+    bool Function() current,
+  ) async {
+    final at = anchor.chapterIndex;
+    if (at == null || at < 0 || at >= chapters.length || !current()) return null;
+    final from = await _saved(at - index);
+    if (!current() || from == null || from.text != anchor.text) return null;
+    final next = await _saved(offset);
+    if (!current() || next == null || next.targetLang != from.targetLang) {
+      return null;
+    }
+    return next;
+  }
+
+  /// Prepare only the requested local edition for an explicit audio review.
+  /// Unlike a playback jump this must not register the chapter for listening
+  /// history, change the selected text, restore an offset or start a player.
+  Future<Narration?> cacheCandidate(
+    Narration anchor,
+    int target, {
+    required bool Function() current,
+  }) async {
+    final at = anchor.chapterIndex;
+    final before = _active;
+    bool valid() => current() && _active == before;
+    if (!valid() ||
+        !remember ||
+        !anchor.scoped ||
+        anchor.bookId != book.id ||
+        anchor.translated != isTranslated ||
+        at == null ||
+        at < 0 ||
+        target <= at ||
+        target - at > 5 ||
+        target >= chapters.length ||
+        !chapters[target].available) {
+      return null;
+    }
+    final offset = target - index;
+    final title = chapters[target].title;
+    final String text;
+    if (anchor.translated) {
+      final next = await _matchingTranslation(anchor, offset, valid);
+      if (next == null || !valid()) return null;
+      text = next.text;
+    } else {
+      // Read again at review and apply time, including on a jump back to
+      // the original chapter. A previous player's snapshot can be stale.
+      final source = await read(target);
+      if (!valid() || source.title != title || source.text.isEmpty) return null;
+      text = _plain ? source.text : await prepare(source.text);
+    }
+    if (!valid() || text.isEmpty || text.length > 262144) return null;
+    return Narration.forChapter(
+      book,
+      target,
+      (title: title, text: text),
+      remember: true,
+      translated: anchor.translated,
     );
   }
 

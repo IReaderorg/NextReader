@@ -4121,6 +4121,20 @@ Future<SpeechCacheCoverage> speechCacheChapter({
 Future<int> speechCacheSize({required String db, required bool clear}) =>
     RustLib.instance.api.crateApiSpeechCacheSize(db: db, clear: clear);
 
+/// Return one utterance per missing clip. Rendering still requires its
+/// own approved speech request and validates the cache again on write.
+Future<Uint32List> speechCacheDownloadPlan({
+  required String db,
+  required SpeechServer server,
+  required String passage,
+  required String platform,
+}) => RustLib.instance.api.crateApiSpeechCacheDownloadPlan(
+  db: db,
+  server: server,
+  passage: passage,
+  platform: platform,
+);
+
 Future<Uint32List> speechCachePlan({
   required String passage,
   required String platform,
@@ -4410,6 +4424,22 @@ Future<TrackingSyncPolicy> trackingSyncPolicy({
 }) => RustLib.instance.api.crateApiTrackingSyncPolicy(
   db: db,
   action: action,
+  enabled: enabled,
+  minutes: minutes,
+  wifi: wifi,
+);
+
+Future<TrackingSyncPolicy> trackingSyncReviewed({
+  required String db,
+  required String action,
+  required TrackingSyncPolicy expected,
+  required bool enabled,
+  required int minutes,
+  required bool wifi,
+}) => RustLib.instance.api.crateApiTrackingSyncReviewed(
+  db: db,
+  action: action,
+  expected: expected,
   enabled: enabled,
   minutes: minutes,
   wifi: wifi,

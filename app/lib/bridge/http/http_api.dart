@@ -5020,6 +5020,26 @@ Future<SpeechCacheCoverage?> speechCacheChapter({
 Future<int> speechCacheSize({required String db, required bool clear}) async =>
     await httpApiClient.call('speech_cache_size', {'clear': clear}) as int;
 
+Future<Uint32List> speechCacheDownloadPlan({
+  required String db,
+  required SpeechServer server,
+  required String passage,
+  required String platform,
+}) async {
+  try {
+    final values = await httpApiClient.call('speech_cache_download_plan', {
+      'server': server.toJson(),
+      'passage': passage,
+      'platform': platform,
+    }) as List;
+    return Uint32List.fromList([for (final value in values) value as int]);
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'speech_cache_download_plan'") rethrow;
+    // Older engines check each cache entry during the approved download.
+    return speechCachePlan(passage: passage, platform: platform);
+  }
+}
+
 Future<Uint32List> speechCachePlan({
   required String passage,
   required String platform,
@@ -5301,6 +5321,34 @@ Future<TrackingSyncPolicy> trackingSyncPolicy({
   }),
   TrackingSyncPolicy.fromJson,
 );
+
+Future<TrackingSyncPolicy> trackingSyncReviewed({
+  required String db,
+  required String action,
+  required TrackingSyncPolicy expected,
+  required bool enabled,
+  required int minutes,
+  required bool wifi,
+}) async {
+  try {
+    return _one(
+      await httpApiClient.call('tracking_sync_reviewed', {
+        'action': action,
+        'expected': expected.toJson(),
+        'enabled': enabled,
+        'minutes': minutes,
+        'wifi': wifi,
+      }),
+      TrackingSyncPolicy.fromJson,
+    );
+  } on RpcFailure catch (error) {
+    // An older server must not turn a reviewed write into an unconditional one.
+    if (error.message == "unknown RPC method 'tracking_sync_reviewed'") {
+      throw StateError('tracking.unavailable');
+    }
+    rethrow;
+  }
+}
 
 Future<void> trackingRecordNetwork({
   required String db,

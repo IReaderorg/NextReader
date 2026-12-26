@@ -211,6 +211,20 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
   (int, int)? _privacy;
   int _session = 0;
   int _selection = 0;
+  final _cacheRevision = ValueNotifier<int>(0);
+
+  @override
+  void didUpdateWidget(SpeechSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.book, oldWidget.book) ||
+        !identical(widget.chapter, oldWidget.chapter) ||
+        !identical(widget.repository, oldWidget.repository) ||
+        !identical(widget.settings, oldWidget.settings) ||
+        !identical(widget.activeServer, oldWidget.activeServer)) {
+      _cacheRevision.value++;
+    }
+  }
+
   int _revealRequest = 0;
   int _resumeRequest = 0;
   late bool _private = _settings.incognito;
@@ -226,6 +240,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     if (_settings.incognito != _private) {
       _private = _settings.incognito;
       _session++;
+      _cacheRevision.value++;
       _olderFor = null;
       _restored = null;
     }
@@ -254,6 +269,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         : (owner.coverSession, owner.artRevision);
     if (_privacy != session || owner?.sealed == true) {
       _session++;
+      _cacheRevision.value++;
       _olderFor = null;
       _restored = null;
       _controls.revokeLocal();
@@ -266,6 +282,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     super.didChangeDependencies();
     final owner = SecurityScope.maybeOf(context);
     if (!identical(owner, _security)) {
+      _cacheRevision.value++;
       _controls.revokeLocal();
       _security?.removeListener(_privacyChanged);
       _security = owner;
@@ -280,6 +297,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
       _session++;
+      _cacheRevision.value++;
       _olderFor = null;
       _controls.revokeLocal();
     } else if (mounted && !_leaving) {
@@ -382,6 +400,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       _restored = null;
     }
     if (changed) _selection++;
+    if (changed || previous?.phase != state.phase) _cacheRevision.value++;
     if (changed || previous?.hasPosition != state.hasPosition) {
       _olderFor = null;
       _resumeRequest++;
@@ -474,13 +493,19 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       onError: (Object _) {
         _finishStartWait();
         _finishPauseWait();
-        if (mounted && !_leaving) setState(() => _streamFailed = true);
+        if (mounted && !_leaving) {
+          _cacheRevision.value++;
+          setState(() => _streamFailed = true);
+        }
       },
     );
   }
 
   @override
   void dispose() {
+    _leaving = true;
+    _cacheRevision.value++;
+    _cacheRevision.dispose();
     _finishStartWait();
     _finishPauseWait();
     WidgetsBinding.instance.removeObserver(this);
@@ -829,6 +854,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     final session = _session;
     setState(() {
       _busy = true;
+      _cacheRevision.value++;
       _failure = null;
       _translationMissing = false;
     });
@@ -894,6 +920,27 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     final selected = _controls.selected;
     final chapterId = selected.id;
     final permitted = _permission();
+    final cacheRevision = _cacheRevision.value;
+    final cacheServer = _server;
+    final cacheOffset = _controls.offset;
+    // The cache route intentionally covers the player. Keep checking its
+    // anchor and editability even while playback UI updates are suspended.
+    bool cacheCurrent() =>
+        permitted() &&
+        _cacheRevision.value == cacheRevision &&
+        !_busy && !_streamFailed &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+        (_latest?.phase == SpeechPhase.idle ||
+            _latest?.phase == SpeechPhase.failed) &&
+        identical(widget.book, book) &&
+        identical(_server, cacheServer) &&
+        identical(_controls.selected, selected) &&
+        _controls.offset == cacheOffset &&
+        (book == null ||
+            (selected.bookId == book.book.id &&
+                selected.chapterIndex == book.index + cacheOffset &&
+                selected.remember == book.remember &&
+                selected.translated == book.isTranslated));
     _updateProgress(state);
     final issue =
         _failure?.call(labels) ??
@@ -998,6 +1045,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       onPopInvokedWithResult: (popped, _) {
         if (!popped || _leaving) return;
         _leaving = true;
+        _cacheRevision.value++;
         final latest = _latest ?? state;
         final ownsPlayback = !_fromReader || _startingPoint != null &&
             latest.chapterId == widget.chapter.id;
@@ -1038,7 +1086,10 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
               _server == null &&
               identical(selected, _controls.selected),
           server: _server,
-          cacheChapter: _controls.selected,
+          cacheChapter: selected,
+          cacheBook: book,
+          cacheCurrent: cacheCurrent,
+          cacheInvalidated: _cacheRevision,
           setServer: widget.serversEnabled
               ? (value) {
                   if (!permitted() ||
@@ -1047,6 +1098,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                     return;
                   }
                   _controls.revokeLocal();
+                  if (!identical(_server, value)) _cacheRevision.value++;
                   setState(() => _server = value);
                 }
               : null,

@@ -42,6 +42,16 @@ abstract interface class TrackerSync {
   });
 }
 
+/// Compare the displayed settings or history inside the write transaction.
+/// A policy edit must not replace attempts logged since the review.
+abstract interface class ReviewedTrackerSync implements TrackerSync {
+  Future<TrackerPolicy> saveSyncPolicy({
+    required TrackerPolicy expected,
+    required TrackerPolicy policy,
+  });
+  Future<TrackerPolicy> clearSyncHistory({required TrackerPolicy expected});
+}
+
 final class TrackerTitle {
   const TrackerTitle(this.id, this.title, {this.chapters = 0});
   final String id;

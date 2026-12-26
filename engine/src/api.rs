@@ -3425,6 +3425,17 @@ pub fn speech_cache_size(db: String, clear: bool) -> Result<u32, String> {
     speech_service::cache_size(&db, clear)
 }
 
+/// Return one utterance per missing clip. Rendering still requires its
+/// own approved speech request and validates the cache again on write.
+pub fn speech_cache_download_plan(
+    db: String,
+    server: SpeechServer,
+    passage: String,
+    platform: String,
+) -> Result<Vec<u32>, String> {
+    speech_service::cache_download_plan(&db, server, passage, platform)
+}
+
 pub fn speech_cache_plan(passage: String, platform: String) -> Result<Vec<u32>, String> {
     speech_service::cache_plan(&passage, &platform)
 }
@@ -3669,6 +3680,17 @@ pub fn tracking_sync_policy(
     wifi: bool,
 ) -> Result<TrackingSyncPolicy, String> {
     tracking::sync_policy(&db, &action, enabled, minutes, wifi)
+}
+
+pub fn tracking_sync_reviewed(
+    db: String,
+    action: String,
+    expected: TrackingSyncPolicy,
+    enabled: bool,
+    minutes: u32,
+    wifi: bool,
+) -> Result<TrackingSyncPolicy, String> {
+    tracking::sync_reviewed(&db, &action, &expected, enabled, minutes, wifi)
 }
 
 pub fn tracking_record_network(

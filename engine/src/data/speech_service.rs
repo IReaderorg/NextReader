@@ -2,7 +2,7 @@
 //! cursor. A render submits only the selected short passage to one provider.
 mod audio_cache;
 mod discovery;
-pub use audio_cache::{cache, cache_chapter, cache_plan, cache_size};
+pub use audio_cache::{cache, cache_chapter, cache_download_plan, cache_plan, cache_size};
 pub use discovery::{discover, discover_authenticated};
 mod gradio;
 mod request;

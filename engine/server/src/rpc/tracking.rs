@@ -23,6 +23,16 @@ pub(super) fn dispatch(
         }
         _ => {}
     }
+    if method == "tracking_sync_reviewed" {
+        return encode(api::tracking_sync_reviewed(
+            db,
+            get("action")?,
+            typed(params, "expected").map_err(|_| REJECTED)?,
+            bool_of(params, "enabled").map_err(|_| REJECTED)?,
+            typed(params, "minutes").map_err(|_| REJECTED)?,
+            bool_of(params, "wifi").map_err(|_| REJECTED)?,
+        )?);
+    }
     if method == "tracking_sync_policy" {
         return encode(api::tracking_sync_policy(
             db,

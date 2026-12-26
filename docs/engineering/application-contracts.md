@@ -52,6 +52,13 @@ Glossary mode includes display cleanup before the terminology pass. Older
 servers offer single-rule preview only. The local terminal previews saved
 rules and keeps the text out of its report.
 
+Speech downloads request one range per missing clip from
+`speech_cache_download_plan`. Earlier servers plan the whole chapter
+and check each clip before synthesis. `tracking_sync_reviewed` compares
+the displayed schedule before saving or the visible history before
+clearing. Older servers require an upgrade for these writes. Existing
+account and CLI actions keep their previous permissions.
+
 The Batch 5 additions require matching native bindings, web client and
 server. Older clients do not understand the recovery, category order,
 archive or scoped cleanup contracts. WebDAV credentials and native device

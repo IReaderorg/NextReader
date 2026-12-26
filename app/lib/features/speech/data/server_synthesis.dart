@@ -136,26 +136,38 @@ final class ServerSynthesis
     void Function(int completed, int total) progress,
   ) => _send('download', (id) async {
     final db = await EngineDatabase().path;
-    final plan = await api.speechCachePlan(
+    final destination = encodeSpeechServer(server);
+    final plan = await api.speechCacheDownloadPlan(
+      db: db,
+      server: destination,
       passage: text,
       platform: kIsWeb ? 'web' : defaultTargetPlatform.name,
     );
-    if (plan.isEmpty || plan.length.isOdd) {
+    if (_pending != id) {
+      throw const SynthesisFailure('download', null, SpeechIssue.cancelled);
+    }
+    if (plan.length.isOdd || plan.length > 1024) {
       throw const SynthesisFailure('cachePlan');
     }
+    // A fully cached chapter needs neither a keychain request nor synthesis.
+    if (plan.isEmpty) return;
     final total = plan.length ~/ 2;
     progress(0, total);
-    final destination = encodeSpeechServer(server);
     for (var i = 0; i < plan.length; i += 2) {
       if (_pending != id) {
         throw const SynthesisFailure('download', null, SpeechIssue.cancelled);
+      }
+      final start = plan[i];
+      final end = plan[i + 1];
+      if (end <= start || end > text.length || i > 0 && start < plan[i - 1]) {
+        throw const SynthesisFailure('cachePlan');
       }
       final secret = await deviceSpeechKeys.read(server);
       if (_pending != id) {
         throw const SynthesisFailure('download', null, SpeechIssue.cancelled);
       }
       final request = _clipRequest = newSpeechToken();
-      final clip = text.substring(plan[i], plan[i + 1]);
+      final clip = text.substring(start, end);
       if (secret != null) {
         await protected.speechAuthenticated(
           db: db,

@@ -9,7 +9,7 @@ mod storage;
 pub(super) use storage::has_links;
 mod sync;
 pub(super) use manifest::{import_manifest, sync_manifest};
-pub use sync::{linked, sync_policy};
+pub use sync::{linked, sync_policy, sync_reviewed};
 
 #[cfg(test)]
 mod tests;
