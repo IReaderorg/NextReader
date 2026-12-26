@@ -94,14 +94,20 @@ Future<void> openChapter(
     // Opening a local or downloaded chapter need not transfer the catalog.
     // A linked book may have grown since the shelf was last displayed.
     final linked = book.sourceId != null;
-    if (chapters == null && focus == null &&
+    if (focus != null && (focus.bookId != book.id || focus.index != index)) {
+      notify(context, context.l10n.noteChanged);
+      return;
+    }
+    if (chapters == null && focus?.isBookmark != true &&
         (linked ? book.downloaded != 0 && library is ReaderBookmarkStore : book.isLocal) &&
         book.count > 2048 && book.count <= 100000 &&
         index >= 0 && index < book.count &&
         !_needsReaderCatalog(library, settings) &&
         library is ReviewedChapters && library is ReaderChapterOpener &&
         library is ChapterHeadingReader) {
-      final read = linked
+      final read = focus != null
+          ? _passageHeading(library, book, focus, current)
+          : linked
           ? _downloadedHeading(library as ReaderBookmarkStore, book, index)
           : library.headingAt(book.id, index);
       final heading = await (opening?.waitFor(read) ?? read);
@@ -116,6 +122,7 @@ Future<void> openChapter(
               library: library,
               start: index,
               initialHeading: heading,
+              focus: focus,
               settings: settings,
             ),
           ),
@@ -142,7 +149,7 @@ Future<void> openChapter(
       notify(context, context.l10n.safeSourceBackupMissing);
       return;
     }
-    if (focus != null && (focus.bookId != book.id || focus.index != index ||
+    if (focus != null && (
         (focus.title != null && focus.title != rows[index].title) ||
         (!focus.isBookmark && !rows[index].available))) {
       notify(context, context.l10n.noteChanged);
@@ -177,7 +184,9 @@ Future<void> openChapter(
       final s = context.l10n;
       notify(
         context,
-        error is SourceFailure ? error.issue.label(s) : s.safeSourceReadTitle,
+        error == ChapterFlagsIssue.stale && focus != null
+            ? s.noteChanged
+            : error is SourceFailure ? error.issue.label(s) : s.safeSourceReadTitle,
       );
     }
   } finally {
@@ -202,9 +211,9 @@ class ReaderPage extends StatefulWidget {
     required this.library,
     required this.start,
     required this.initialHeading,
+    required this.focus,
     required this.settings,
   }) : chapters = const [],
-       focus = null,
        bookmarkRevision = null;
 
   final ChapterInfo? initialHeading;
@@ -1179,10 +1188,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             identical(gate, _security) && gate?.coverSession == session &&
             private == widget.settings.incognito && _displayActive;
         if (!current()) return;
-        if (_singleHeading != null && (!await _requireCatalog() || !current())) return;
+        if (result.isBookmark && _singleHeading != null &&
+            (!await _requireCatalog() || !current())) return;
         final target = result.index;
         if (target < 0 || target >= _chapterCount ||
-            (result.title != null && result.title != _chapters[target].title)) {
+            (_singleHeading == null && result.title != null &&
+                result.title != _chapters[target].title)) {
           notify(context, result.isBookmark
               ? context.l10n.readingFlowBookmarkChanged : context.l10n.noteChanged);
           return;
@@ -1655,26 +1666,41 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     NotebookTarget target,
     bool Function() ownsReader,
   ) async {
-    final expected = _chapters[target.index];
     final layout = _layoutRequest;
     final version = _translationVersion;
     final before = fraction;
     bool current() => ownsReader() && version == _translationVersion &&
-        layout == _layoutRequest && fraction == before && !_auto.running;
+        layout == _layoutRequest && fraction == before && !_auto.running &&
+        _headingRequest == null && _chapterStep == null && !marking;
+    if (!current()) return;
+    final ChapterInfo heading;
     final OpenedReading snapshot;
     try {
-      final row = await widget.library.headingAt(target.bookId, target.index);
+      final active = _singleHeading;
+      final reviewed = active == null ? null : await _passageHeading(
+        widget.library,
+        widget.book,
+        target,
+        current,
+        active: (index: index, heading: active),
+      );
+      if (!current()) return;
+      if (reviewed == null && _singleHeading != null &&
+          (!await _requireCatalog() || !current())) return;
+      final row = reviewed ?? await widget.library.headingAt(target.bookId, target.index);
       if (!current()) return;
       if (row == null || !row.available ||
-          row.title != expected.title ||
-          row.addedAt != expected.addedAt ||
-          row.uploadedAtMs != expected.uploadedAtMs) {
-        notify(context, context.l10n.noteChanged);
-        return;
+          target.title != null && target.title != row.title ||
+          _singleHeading == null && !_samePassageHeading(row, _chapters[target.index])) {
+        throw ChapterFlagsIssue.stale;
       }
+      heading = row;
       snapshot = await _localPassage(target.index, current);
-    } catch (_) {
-      if (current()) notify(context, context.l10n.noteLoadFailed);
+    } catch (error) {
+      if (current()) {
+        notify(context, error == ChapterFlagsIssue.stale
+            ? context.l10n.noteChanged : context.l10n.noteLoadFailed);
+      }
       return;
     }
     if (!current()) return;
@@ -1682,11 +1708,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final range = target.resolve(
       raw.text, bookId: widget.book.id, index: target.index,
     );
-    if (raw.title != expected.title || range == null) {
+    if (raw.title != heading.title || range == null ||
+        _singleHeading == null && !_samePassageHeading(heading, _chapters[target.index])) {
       notify(context, context.l10n.noteChanged);
       return;
     }
-    _revealPassage(target.index, snapshot, range, false, true, notebook: target);
+    _revealPassage(
+      target.index, snapshot, range, false, true,
+      notebook: target, heading: heading,
+    );
   }
 
   void _revealPassage(
@@ -2068,6 +2098,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         translationUnavailable = true;
       }
       if (_singleHeading != null && section.original.title != _currentHeading.title) {
+        if (focus != null) notify(context, context.l10n.noteChanged);
         throw const SourceFailure(SourceIssue.changed);
       }
       if (_lastRequested == null) _opened ??= opened;

@@ -17,6 +17,59 @@ Future<ChapterInfo?> _downloadedHeading(
   }
 }
 
+bool _samePassageHeading(ChapterInfo row, ChapterInfo expected) =>
+    row.title == expected.title &&
+    row.addedAt == expected.addedAt &&
+    row.uploadedAtMs == expected.uploadedAtMs;
+
+/// Read only the pages that identify the selected passage and the chapter
+/// it would replace. Only a host without a window needs the catalog fallback.
+Future<ChapterInfo?> _passageHeading(
+  LibraryRepository library,
+  Book book,
+  NotebookTarget target,
+  bool Function() current, {
+  ({int index, ChapterInfo heading})? active,
+}) async {
+  if (library is! ChapterWindowReader) return null;
+  final view = await (library as ChapterWindowReader).headingWindow(
+    book.id, current: current,
+  );
+  if (!current()) throw ChapterFlagsIssue.stale;
+  if (view == null) return null;
+  if (view.total != book.count || target.index < 0 || target.index >= view.total) {
+    throw ChapterFlagsIssue.stale;
+  }
+  var start = 0;
+  var rows = view.first.rows;
+  Future<ChapterInfo> heading(int index) async {
+    if (index < start || index >= start + rows.length) {
+      start = index - index % ChapterHeadingWindow.pageSize;
+      rows = await view.page(start, current: current);
+    }
+    if (!current() || index < start || index >= start + rows.length ||
+        !rows[index - start].available) {
+      throw ChapterFlagsIssue.stale;
+    }
+    return rows[index - start];
+  }
+
+  if (active != null &&
+      !_samePassageHeading(await heading(active.index), active.heading)) {
+    throw ChapterFlagsIssue.stale;
+  }
+  final row = await heading(target.index);
+  if (!current() || target.title != null && target.title != row.title) {
+    throw ChapterFlagsIssue.stale;
+  }
+  final latest = await library.headingAt(book.id, target.index);
+  if (!current() || latest == null || !latest.available ||
+      !_samePassageHeading(latest, row)) {
+    throw ChapterFlagsIssue.stale;
+  }
+  return latest;
+}
+
 /// Large books can show one offline chapter without holding the entire index.
 /// Only consumers of the whole table of contents pay for assembling it.
 extension _DirectChapter on _ReaderPageState {
