@@ -2,7 +2,10 @@
 //! and inject only the synthetic checkpoint, interruption or remote observation.
 use super::{EPOCH, Error, Preset, Recipe};
 use crate::{
-    data::{cloud_sync, feature_preferences, kv, reading_rules, speech_profiles, translations},
+    data::{
+        cloud_sync, feature_preferences, kv, reading_rules, speech_profiles, sync_config,
+        translations,
+    },
     domain::{
         reading_rules::{RuleKind, TermType, TextRule},
         translations::{TranslationRecord, source_hash},
@@ -102,9 +105,18 @@ fn voice(conn: &Connection) -> Result<(), Error> {
 }
 
 pub(super) fn sync_checkpoint(db: &str, preset: Preset) -> Result<(), Error> {
-    // Queue the real book digest and chapter key. The synthetic peer changes
-    // progress within that same chapter. Leave this row deliberately unbound
-    // so it can never be sent as a selection from a later account.
+    // Resolve only within the synthetic guest's project. The offline preset
+    // stays unbound so it cannot upload a selection from a later account.
+    if preset == Preset::Conflicts {
+        let config = sync_config::load(db, None).map_err(|_| Error::Contract)?;
+        sync_config::project(
+            db,
+            config.revision,
+            "https://conflict.example.org".into(),
+            Some("fixture-public-key".into()),
+        )
+        .map_err(|_| Error::Contract)?;
+    }
     let state = cloud_sync::enqueue_snapshot(db, 0).map_err(|_| Error::Contract)?;
     if state.queue.len() != 1 {
         return Err(Error::Contract);
@@ -114,7 +126,7 @@ pub(super) fn sync_checkpoint(db: &str, preset: Preset) -> Result<(), Error> {
             "UPDATE cloud_changes SET id='fixture_change',scope=zeroblob(32),
              attempts=1,failure='network' WHERE book_id=2"
         } else {
-            "UPDATE cloud_changes SET id='fixture_change',scope=zeroblob(32),
+            "UPDATE cloud_changes SET id='fixture_change',
              remote_summary=local_summary,remote_chapter=local_chapter,
              remote_updated=local_updated+1000,remote_progress=0.75 WHERE book_id=2"
         };

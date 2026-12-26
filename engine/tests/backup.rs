@@ -826,7 +826,10 @@ fn translation_backup_protects_evicted_duplicates_until_originals_match() {
         translate(&target, local, 0, "Local", 100);
         api::evict_download(target.clone(), local, url.clone()).expect("evict local");
         restore(&target, &path, true).expect("restore duplicate");
-        assert_eq!(translated_text(&target, local, 0).as_deref(), Some(expected));
+        assert_eq!(
+            translated_text(&target, local, 0).as_deref(),
+            Some(expected)
+        );
         assert!(translated_text(&target, local, 1).is_none());
     }
 }
@@ -857,7 +860,10 @@ fn translation_backup_only_fills_empty_slots_for_unproven_evicted_sources() {
     std::fs::write(&path, export(&db).expect("export")).expect("archive");
     restore(&target, &path, true).expect("fill empty slots");
     for index in 0..2 {
-        assert_eq!(translated_text(&target, local, index).as_deref(), Some("Local"));
+        assert_eq!(
+            translated_text(&target, local, index).as_deref(),
+            Some("Local")
+        );
         let mut newer = api::translation_get(db.clone(), source, index, false)
             .expect("source translation")
             .expect("saved record");
@@ -868,7 +874,10 @@ fn translation_backup_only_fills_empty_slots_for_unproven_evicted_sources() {
     std::fs::write(&path, export(&db).expect("newer export")).expect("replace archive");
     restore(&target, &path, true).expect("preserve local translations");
     for index in 0..2 {
-        assert_eq!(translated_text(&target, local, index).as_deref(), Some("Local"));
+        assert_eq!(
+            translated_text(&target, local, index).as_deref(),
+            Some("Local")
+        );
     }
 }
 
