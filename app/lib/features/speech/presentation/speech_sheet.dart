@@ -108,42 +108,71 @@ Future<void> showListeningPlayer(
     notify(context, context.l10n.readingFlowPassageUnavailable);
     return;
   }
-  await listeningPreferences.load();
-  if (!context.mounted || !current()) return;
-  var server = speechServers.forBook(book.id);
-  if (server == null && speechServersSupported) {
-    try {
+  // Only the reader's ordinary Listen action can arm a fresh start. A
+  // selection has its own exact-offset flow, and a reconnect owns its cursor.
+  final device = speechRepository;
+  final revision = security?.artRevision;
+  bool fresh() =>
+      !kIsWeb && !fromReader && !private && onReadFromHere != null &&
+      security != null && !security.sealed && security.artRevision == revision &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+      device is LocalSpeechQueue && device.latestSpeech == null &&
+      speechSequence.latest == null && speechServers.active == null;
+  var arm = fresh();
+  void privacyChanged() {
+    if (settings.incognito) arm = false;
+  }
+  final lifecycle = arm
+      ? AppLifecycleListener(onStateChange: (_) => arm = false)
+      : null;
+  if (arm) settings.addListener(privacyChanged);
+  SpeechServer? server;
+  try {
+    await listeningPreferences.load();
+    if (!context.mounted || !current()) return;
+    server = speechServers.forBook(book.id);
+    if (server == null && speechServersSupported) {
       server = (await audioStudioStore.load()).active?.server;
-    } on SynthesisFailure catch (failure) {
-      if (!context.mounted || !current()) return;
-      final labels = context.l10n;
-      final useSystem = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          scrollable: true,
-          title: Text(labels.ttsEngine),
-          content: Text(failure.issue.profileMessage(labels)),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(labels.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(labels.speechSystemTts),
-            ),
-          ],
-        ),
-      );
-      if (useSystem != true) return;
     }
+  } on SynthesisFailure catch (failure) {
+    arm = false;
+    if (!context.mounted || !current()) return;
+    final labels = context.l10n;
+    final useSystem = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: Text(labels.ttsEngine),
+        content: Text(failure.issue.profileMessage(labels)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(labels.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(labels.speechSystemTts),
+          ),
+        ],
+      ),
+    );
+    if (useSystem != true) return;
+  } finally {
+    lifecycle?.dispose();
+    if (lifecycle != null) settings.removeListener(privacyChanged);
   }
   if (!context.mounted || !current()) return;
+  final autoPlay =
+      arm && server == null && listeningPreferences.value.autoPlay && fresh();
   final player = MaterialPageRoute<_ReadPoint>(
     builder: (owner) => SpeechSheet(
       chapter: source.opened,
       listenFrom: listenFrom,
-      repository: speechRepository,
+      readerStartAllowed: !autoPlay ? null : (gate) =>
+          context.mounted && route?.isActive == true &&
+          identical(gate, security) && gate?.coverSession == generation &&
+          gate?.artRevision == revision,
+      repository: device,
       sequence: speechSequence,
       voiceManager: voiceRepository,
       serversEnabled: speechServersSupported,
@@ -179,6 +208,7 @@ class SpeechSheet extends StatefulWidget {
     required this.chapter,
     required this.repository,
     this.listenFrom,
+    this.readerStartAllowed,
     this.loadNextChapter,
     this.chapterAvailable,
     this.sequence,
@@ -192,6 +222,7 @@ class SpeechSheet extends StatefulWidget {
   });
   final Narration chapter;
   final int? listenFrom;
+  final bool Function(SecurityController?)? readerStartAllowed;
   final ListeningBook? book;
   final ReadingPreferences? settings;
   final SpeechRepository repository;
@@ -214,6 +245,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
   (int, int)? _privacy;
   int _session = 0;
   int _selection = 0;
+  bool _cancelledStart = false;
   final _cacheRevision = ValueNotifier<int>(0);
 
   @override
@@ -224,6 +256,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         !identical(widget.repository, oldWidget.repository) ||
         !identical(widget.settings, oldWidget.settings) ||
         !identical(widget.activeServer, oldWidget.activeServer)) {
+      _cancelledStart = true;
       _cacheRevision.value++;
     }
   }
@@ -243,6 +276,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
 
   void _syncWake() {
     if (_settings.incognito != _private) {
+      _cancelledStart = true;
       _private = _settings.incognito;
       _session++;
       _cacheRevision.value++;
@@ -273,6 +307,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         ? null
         : (owner.coverSession, owner.artRevision);
     if (_privacy != session || owner?.sealed == true) {
+      if (_privacy != null || owner?.sealed == true) _cancelledStart = true;
       _session++;
       _cacheRevision.value++;
       _olderFor = null;
@@ -295,12 +330,14 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       _privacyChanged();
     }
     _visible = ModalRoute.isCurrentOf(context) ?? true;
+    if (!_visible) _cancelledStart = true;
     _syncWake();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
+      _cancelledStart = true;
       _session++;
       _cacheRevision.value++;
       _olderFor = null;
@@ -408,6 +445,10 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     }
     if (changed) _selection++;
     if (changed || previous?.phase != state.phase) _cacheRevision.value++;
+    if (previous == null && !_fromReader && !_streamFailed &&
+        widget.readerStartAllowed != null) {
+      _tryReaderStart(state);
+    }
     if (changed || previous?.hasPosition != state.hasPosition) {
       _olderFor = null;
       _resumeRequest++;
@@ -423,6 +464,44 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     } else if (_controls.active) {
       _updateProgress(state);
     }
+  }
+
+  void _tryReaderStart(SpeechState initial) {
+    final device = widget.repository;
+    // SpeechFeed emits a synthetic empty state when its channel closes.
+    // Only the first live, unoccupied device snapshot can authorize Play.
+    if (!_present || _cancelledStart || device is! LocalSpeechQueue ||
+        identical(initial, const SpeechState()) ||
+        initial.phase != SpeechPhase.idle || initial.chapterId != null ||
+        initial.title.isNotEmpty || initial.online || initial.hasPosition ||
+        initial.progress != 0 || (initial.offset ?? 0) != 0 ||
+        initial.sleepDeadline != null || initial.error != null ||
+        initial.serverIssue != null) return;
+    final chapter = widget.chapter;
+    final permitted = _permission();
+    final revision = _cacheRevision.value;
+    bool allowed() {
+      if (!permitted() || !_present || _cancelledStart || _streamFailed ||
+          widget.readerStartAllowed?.call(_security) != true ||
+          widget.preferences?.value.autoPlay != true ||
+          !_canQueueLocal() || speechServers.active != null ||
+          chapter.server != null || !chapter.scoped ||
+          !identical(chapter, _controls.selected) || _controls.offset != 0 ||
+          ModalRoute.isCurrentOf(context) != true) return false;
+      final live = device.latestSpeech;
+      // The native acknowledgement may precede the command result. Keep
+      // the normal auto-next binding only for this same local narration.
+      return identical(live, initial) ||
+          (live != null && !live.online && live.playWhenReady &&
+              live.chapterId == chapter.id);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!allowed() || _busy || revision != _cacheRevision.value ||
+          !identical(_latest, initial) || !identical(device.latestSpeech, initial) ||
+          _controls.sequence.latest != null || _controls.action != SpeechAction.start ||
+          chapter.text.length > 2000000 || _controls.passages.first == null) return;
+      unawaited(_run(() => _controls.toggle(permitted: allowed)));
+    });
   }
 
   // Chrome, drawers and voice controls do not depend on word timings.
@@ -475,6 +554,11 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    // A native session may have appeared while the new route was mounting.
+    final device = widget.repository;
+    _cancelledStart = widget.readerStartAllowed == null ||
+        device is! LocalSpeechQueue || device.latestSpeech != null ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed;
     _fullscreen = widget.preferences?.value.immersive ?? false;
     WidgetsBinding.instance.addObserver(this);
     _settings.addListener(_syncWake);
@@ -633,6 +717,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
   }
 
   void _rulesChanged() {
+    _cancelledStart = true;
     _controls.revokeLocal();
     if (!mounted || _leaving || (_failedJump == null && _jumpTarget == null)) return;
     ++_jumpRevision;
@@ -1240,6 +1325,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       },
       child: Scaffold(
         key: _scaffold,
+        onDrawerChanged: (_) => _cancelledStart = true,
         onEndDrawerChanged: _settingsOpened,
         drawer: book == null || _fromReader
             ? null
@@ -1260,6 +1346,16 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
           state: state,
           repository: widget.repository,
           run: _run,
+          setAutoPlay: prefs != null && !kIsWeb && widget.repository is LocalSpeechQueue &&
+                  book != null && _security != null && !_settings.incognito &&
+                  (_server == null && !state.online || prefs.value.autoPlay)
+              ? (value) {
+                  if (!_present || !permitted() || _settings.incognito ||
+                      _streamFailed || _busy || (value &&
+                          (_server != null || _latest?.online != false))) return;
+                  unawaited(_run(() => prefs.update(autoPlay: value)));
+                }
+              : null,
           voiceManager: widget.voiceManager,
           canChooseVoice: () =>
               mounted &&
@@ -1571,11 +1667,23 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
           const SingleActivator(LogicalKeyboardKey.keyF, meta: true, includeRepeats: false): find,
         },
       },
-      child: Focus(autofocus: true, child: player),
+      child: Focus(
+        autofocus: true,
+        onKeyEvent: (_, event) {
+          if (event is KeyDownEvent) _cancelledStart = true;
+          return KeyEventResult.ignored;
+        },
+        child: Listener(
+          onPointerDown: (_) => _cancelledStart = true,
+          onPointerSignal: (_) => _cancelledStart = true,
+          child: player,
+        ),
+      ),
     );
   }
 
   Future<void> _settingsOpened(bool open) async {
+    _cancelledStart = true;
     final request = ++_resumeRequest;
     if (!open) {
       if (_olderFor != null) setState(() => _olderFor = null);

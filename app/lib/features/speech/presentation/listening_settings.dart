@@ -44,6 +44,7 @@ class ListeningSettings extends StatelessWidget {
     required this.manageRules,
     required this.awaiting,
     required this.continuous,
+    this.setAutoPlay,
     required this.setContinuous,
     required this.nextStatus,
     required this.paged,
@@ -72,6 +73,7 @@ class ListeningSettings extends StatelessWidget {
   final bool translationMissing;
   final VoidCallback? manageRules;
   final bool awaiting, continuous, paged;
+  final ValueChanged<bool>? setAutoPlay;
   final ValueChanged<bool>? setContinuous;
   final String? nextStatus;
   final ValueChanged<bool> setPaged;
@@ -250,6 +252,14 @@ class ListeningSettings extends StatelessWidget {
                       onChanged: sleepCallback,
                       chapterStop: chapterStop,
                     ),
+                    if (prefs != null && setAutoPlay != null)
+                      SwitchListTile.adaptive(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(labels.listeningAutoPlay),
+                        subtitle: Text(labels.listeningAutoPlayHint),
+                        value: prefs.value.autoPlay,
+                        onChanged: awaiting ? null : setAutoPlay,
+                      ),
                     if (setContinuous != null)
                       SwitchListTile.adaptive(
                         contentPadding: EdgeInsets.zero,

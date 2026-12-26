@@ -342,6 +342,12 @@ extension ListeningFlowStrings on AppStrings {
   );
   String get listeningRepeatActive =>
       _text('listeningFlow.repeatActive', 'Repeating section');
+  String get listeningAutoPlay =>
+      _text('listeningFlow.autoPlay', 'Play when opening the player');
+  String get listeningAutoPlayHint => _text(
+    'listeningFlow.autoPlayHint',
+    'Start when you tap Listen in the reader, only with an offline device voice and no saved listening position. Off in incognito.',
+  );
   String get listeningFlowReturnToSpeech =>
       _text('listeningFlow.returnToSpeech', 'Return to spoken text');
 }

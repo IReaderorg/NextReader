@@ -587,6 +587,18 @@
     "fa": "در حال تکرار بخش",
     "ar": "جارٍ تكرار المقطع"
   },
+  "listeningFlow.autoPlay": {
+    "en": "Play when opening the player",
+    "es": "Reproducir al abrir el reproductor",
+    "fa": "شروع پخش هنگام باز کردن پخش‌کننده",
+    "ar": "بدء التشغيل عند فتح المشغّل"
+  },
+  "listeningFlow.autoPlayHint": {
+    "en": "Start when you tap Listen in the reader, only with an offline device voice and no saved listening position. Off in incognito.",
+    "es": "La reproducción empieza al tocar Escuchar en el lector, solo si usas una voz sin conexión del dispositivo y no hay una posición guardada. Se desactiva en modo incógnito.",
+    "fa": "با زدن «گوش دادن» در کتاب‌خوان، پخش فقط زمانی شروع می‌شود که از صدای آفلاین دستگاه استفاده کنید و موقعیت پخش ذخیره نشده باشد. در حالت ناشناس غیرفعال است.",
+    "ar": "يبدأ التشغيل عند الضغط على «استماع» في القارئ، فقط عند استخدام صوت من الجهاز يعمل دون اتصال وعدم وجود موضع استماع محفوظ. هذا الخيار معطّل في وضع التصفح المتخفي."
+  },
   "listeningFlow.returnToSpeech": {
     "en": "Return to spoken text",
     "es": "Volver al texto en lectura",
