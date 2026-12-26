@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data' as typed;
 
-import 'package:flutter/foundation.dart' show SynchronousFuture;
+import 'package:flutter/foundation.dart'
+    show SynchronousFuture, compute, kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' show Bidi, Intl, NumberFormat;
 import 'package:material_ui/material_ui.dart';
@@ -256,8 +258,18 @@ final class AppStrings with _Messages {
   @visibleForTesting
   static Future<String> Function(String key)? testCatalogLoader;
 
-  static Future<String> _readCatalog(String key) =>
-      testCatalogLoader?.call(key) ?? rootBundle.loadString(key, cache: false);
+  static Object? _decodeCatalog(typed.Uint8List bytes) =>
+      utf8.decoder.fuse(json.decoder).convert(bytes);
+
+  static Future<Object?> _readCatalog(String key) async {
+    final loader = testCatalogLoader;
+    if (loader != null) return jsonDecode(await loader(key));
+    // Keep UTF-8 conversion and JSON decoding together. Native builds can
+    // transfer the finished map without also returning the catalog string.
+    final bytes = typed.Uint8List.sublistView(await rootBundle.load(key));
+    if (kIsWeb || bytes.length < 50 * 1024) return _decodeCatalog(bytes);
+    return compute(_decodeCatalog, bytes, debugLabel: 'Decode interface labels');
+  }
 
   static Future<AppStrings> load(Locale requested) async {
     final selected = localeFor(requested.toLanguageTag());
@@ -265,10 +277,9 @@ final class AppStrings with _Messages {
     try {
       // Localizations holds the decoded catalog. Avoid retaining a second
       // copy and a bundle future tied to a previous app instance.
-      final raw = await _readCatalog(
+      final data = await _readCatalog(
         'assets/l10n/${selected.toLanguageTag()}.json',
       );
-      final data = jsonDecode(raw);
       if (data is Map<String, dynamic>) return AppStrings._(selected, data);
     } on FormatException {
       return _english;

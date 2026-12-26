@@ -198,10 +198,11 @@ class ChapterBody extends StatefulWidget {
       end--;
       if (end > start && text.codeUnitAt(end - 1) == 13) end--;
     }
-    final pieces = <TextSpan>[];
-    var offset = 0;
-    if (spans != null) {
-      for (final span in spans!) {
+    List<TextSpan>? pieces;
+    if (spans case final marks?) {
+      pieces = <TextSpan>[];
+      var offset = 0;
+      for (final span in marks) {
         final value = span.text ?? '';
         final limit = offset + value.length;
         if (offset < end && limit > start) {
@@ -228,7 +229,7 @@ class ChapterBody extends StatefulWidget {
         text: _source?.text ?? text,
         offset: (_source?.offset ?? 0) + start,
       ),
-      spans: spans == null ? null : pieces,
+      spans: pieces,
       focusStyle: focusStyle,
       followFocus: followFocus,
       focus: target != null && target.start < end && target.end > start
@@ -256,17 +257,22 @@ class ChapterBody extends StatefulWidget {
     );
   }
 
-  List<TextSpan>? get _visibleMarks {
+  TextRange? get _validFocus {
     final target = focus;
-    if (spans != null ||
-        focusStyle == null ||
-        target == null ||
+    if (target == null ||
         !target.isValid ||
         !target.isNormalized ||
         target.isCollapsed ||
         target.end > text.length) {
-      return spans;
+      return null;
     }
+    return target;
+  }
+
+  List<TextSpan>? get _visibleMarks {
+    if (spans != null || focusStyle == null) return spans;
+    final target = _validFocus;
+    if (target == null) return null;
     return [
       if (target.start > 0) TextSpan(text: text.substring(0, target.start)),
       TextSpan(text: target.textInside(text), style: focusStyle),
@@ -301,6 +307,11 @@ class ChapterBody extends StatefulWidget {
       final value = span.text ?? '';
       final end = position + value.length;
       if (end > text.length) return marks;
+      // Thousands of runs can share the same two immutable weight variants.
+      // Start a new pair at each annotation or narration style boundary.
+      final base = span.style ?? const TextStyle();
+      late final strong = base.copyWith(fontWeight: FontWeight.w600);
+      late final light = base.copyWith(fontWeight: FontWeight.w300);
       while (position < end) {
         while (index < words.length && words[index].end <= position) {
           index++;
@@ -313,9 +324,7 @@ class ChapterBody extends StatefulWidget {
             boundary = run.start.clamp(position, end);
           } else {
             boundary = run.end.clamp(position, end);
-            style = (style ?? const TextStyle()).copyWith(
-              fontWeight: run.strong ? FontWeight.w600 : FontWeight.w300,
-            );
+            style = run.strong ? strong : light;
           }
         }
         output.add(
@@ -338,8 +347,10 @@ class ChapterBody extends StatefulWidget {
     bool bionic = false,
     ({String text, int offset})? source,
   }) {
+    final original = marks;
     if (bionic) marks = _emphasize(text, marks, source);
     if (spacing <= 0 || !text.contains('\n')) return marks;
+    final weighted = !identical(marks, original);
     final height =
         (style.height ?? 1) + spacing / scaler.scale(style.fontSize ?? 14);
     final pieces = <TextSpan>[];
@@ -367,7 +378,9 @@ class ChapterBody extends StatefulWidget {
         final end = newline < 0 ? value.length : newline + 1;
         if (end > from) {
           pieces.add(
-            TextSpan(text: value.substring(from, end), style: span.style),
+            weighted && from == 0 && end == value.length
+                ? span
+                : TextSpan(text: value.substring(from, end), style: span.style),
           );
         }
         from = end;
@@ -545,6 +558,9 @@ class _ChapterBodyState extends State<ChapterBody> {
   int? _indentAmount, _indentOffset;
   bool? _firstIndented;
   TextSelection? _selection;
+  Record? _layout;
+  Widget? _rendered;
+  bool _revealQueued = false;
 
   TextRange _range(TextSelection selection) => TextRange(
     start: _indent.original(selection.start),
@@ -609,16 +625,13 @@ class _ChapterBodyState extends State<ChapterBody> {
   }
 
   void _reveal() {
-    final focus = widget.focus;
-    if (!widget.followFocus ||
-        focus == null ||
-        !focus.isValid ||
-        focus.isCollapsed ||
-        focus.end > widget.text.length) {
-      return;
-    }
+    if (_revealQueued || !widget.followFocus || widget._validFocus == null) return;
+    _revealQueued = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !widget.followFocus || widget.focus != focus) return;
+      _revealQueued = false;
+      if (!mounted || !widget.followFocus) return;
+      final focus = widget._validFocus;
+      if (focus == null) return;
       final root = context.findRenderObject();
       final position = Scrollable.maybeOf(
         context,
@@ -640,9 +653,12 @@ class _ChapterBodyState extends State<ChapterBody> {
           .getOffsetToReveal(render, .25, rect: rect, axis: Axis.vertical)
           .offset;
       if (offset.isFinite) {
-        position.jumpTo(
-          offset.clamp(position.minScrollExtent, position.maxScrollExtent),
-        );
+        final target = offset
+            .clamp(position.minScrollExtent, position.maxScrollExtent)
+            .toDouble();
+        // Consecutive words often share a line. Even a zero-distance jump
+        // would interrupt the scroll position's current activity.
+        if (target != position.pixels) position.jumpTo(target);
       }
     });
   }
@@ -741,37 +757,64 @@ class _ChapterBodyState extends State<ChapterBody> {
       _firstIndented = first;
       _indent = ParagraphIndent(widget.text, amount, source);
     }
-    final spans = _indent.apply(
-      ChapterBody.layoutSpans(
-        widget.text,
-        base,
-        MediaQuery.textScalerOf(context),
-        ChapterBody.spacingOf(context),
-        marks: widget._visibleMarks,
-        bionic: bionic,
-        source: widget._source,
-      ),
-    );
+    final scaler = MediaQuery.textScalerOf(context);
+    final spacing = settings?.paragraphSpace ?? 0.0;
     final defaults = DefaultTextStyle.of(context);
     final heights =
         defaults.textHeightBehavior ??
         DefaultTextHeightBehavior.maybeOf(context);
-    final blocks =
-        spans != null &&
-            !selectable &&
-            !bionic &&
-            options?.mode == ReadingMode.continuous &&
-            widget.spans == null &&
-            widget.focus == null &&
-            widget._source == null &&
-            defaults.maxLines == null &&
-            defaults.textWidthBasis == TextWidthBasis.parent &&
-            heights?.applyHeightToFirstAscent != false &&
-            heights?.applyHeightToLastDescent != false &&
-            direction == TextDirection.ltr &&
-            Directionality.of(context) == TextDirection.ltr &&
-            !WidgetsBinding.instance.semanticsEnabled &&
-            !MediaQuery.accessibleNavigationOf(context)
+    final canGroup =
+        !selectable &&
+        !bionic &&
+        options?.mode == ReadingMode.continuous &&
+        widget.spans == null &&
+        widget.focus == null &&
+        source == null &&
+        defaults.maxLines == null &&
+        defaults.textWidthBasis == TextWidthBasis.parent &&
+        heights?.applyHeightToFirstAscent != false &&
+        heights?.applyHeightToLastDescent != false &&
+        direction == TextDirection.ltr &&
+        Directionality.of(context) == TextDirection.ltr &&
+        !WidgetsBinding.instance.semanticsEnabled &&
+        !MediaQuery.accessibleNavigationOf(context);
+    // ReadingScope also notifies on unrelated controls. Reuse just the
+    // mounted editor when its text, marks, geometry and gestures are the same.
+    // Selection actions and taps read the current callbacks from widget.
+    final paintedFocus = widget.spans == null && widget.focusStyle != null
+        ? widget._validFocus
+        : null;
+    final layout = (
+      indent: _indent, // Replaced above on text, window or padding changes.
+      style: style,
+      direction: direction,
+      alignment: alignment,
+      scaler: scaler,
+      spacing: spacing,
+      bionic: bionic,
+      wordContext: bionic ? source?.text : null,
+      spans: widget.spans,
+      focus: paintedFocus,
+      focusStyle: paintedFocus == null ? null : widget.focusStyle,
+      selectable: selectable,
+      seek: widget.onTapOffset != null,
+      grouped: canGroup,
+    );
+    final rendered = _rendered;
+    if (rendered != null && layout == _layout) return rendered;
+
+    final spans = _indent.apply(
+      ChapterBody.layoutSpans(
+        widget.text,
+        base,
+        scaler,
+        spacing,
+        marks: widget._visibleMarks,
+        bionic: bionic,
+        source: source,
+      ),
+    );
+    final blocks = spans != null && canGroup
         ? _paragraphBlocks(spans, widget.text, _indent)
         : null;
 
@@ -853,11 +896,14 @@ class _ChapterBodyState extends State<ChapterBody> {
             child: child,
           )
         : child;
-    return widget.onTapOffset == null
+    final result = widget.onTapOffset == null
         ? content
         : Listener(
             onPointerDown: (event) => _down = event.position,
             child: content,
           );
+    _layout = layout;
+    _rendered = result;
+    return result;
   }
 }
