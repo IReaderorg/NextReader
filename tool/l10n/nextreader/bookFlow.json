@@ -1,4 +1,22 @@
 {
+  "bookFlow.selectHistoryGroup": {
+    "en": "Select loaded history entries for {0}",
+    "es": "Seleccionar las entradas del historial cargadas para {0}",
+    "fa": "انتخاب موارد بارگیری‌شدهٔ تاریخچه برای {0}",
+    "ar": "تحديد سجلات القراءة المحمّلة للفترة {0}"
+  },
+  "bookFlow.deselectHistoryGroup": {
+    "en": "Deselect loaded history entries for {0}",
+    "es": "Deseleccionar las entradas del historial cargadas para {0}",
+    "fa": "لغو انتخاب موارد بارگیری‌شدهٔ تاریخچه برای {0}",
+    "ar": "إلغاء تحديد سجلات القراءة المحمّلة للفترة {0}"
+  },
+  "bookFlow.historyDateChanged": {
+    "en": "The date range changed. Exit selection mode and refresh history to see the current entries.",
+    "es": "El intervalo de fechas cambió. Sal del modo de selección y actualiza el historial para ver las entradas actuales.",
+    "fa": "بازهٔ تاریخ تغییر کرده است. برای دیدن موارد فعلی، از حالت انتخاب خارج شوید و تاریخچه را تازه کنید.",
+    "ar": "تغيّر نطاق التاريخ. اخرج من وضع التحديد وحدّث سجل القراءة لعرض الإدخالات الحالية."
+  },
   "bookFlow.missingSortLast": {
     "en": "Chapters without this value appear last in either direction.",
     "es": "Los capítulos sin este dato aparecen al final en ambos sentidos.",

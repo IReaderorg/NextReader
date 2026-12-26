@@ -1,6 +1,23 @@
 part of 'app_strings.dart';
 
 extension BookFlowStrings on AppStrings {
+  String bookFlowSelectHistoryGroup(String label) => _text(
+    'bookFlow.selectHistoryGroup',
+    'Select loaded history entries for {0}',
+    [label],
+  );
+
+  String bookFlowDeselectHistoryGroup(String label) => _text(
+    'bookFlow.deselectHistoryGroup',
+    'Deselect loaded history entries for {0}',
+    [label],
+  );
+
+  String get bookFlowHistoryDateChanged => _text(
+    'bookFlow.historyDateChanged',
+    'The date range changed. Exit selection mode and refresh history to see the current entries.',
+  );
+
   String get bookFlowMissingSortLast => _text(
     'bookFlow.missingSortLast',
     'Chapters without this value appear last in either direction.',

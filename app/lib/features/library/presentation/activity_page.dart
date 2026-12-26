@@ -322,6 +322,9 @@ class ActivityPageState extends State<ActivityPage> {
   final _byKey = <(int, int), ChapterActivity>{};
   final _updates = <(int, int), ReviewedUpdate>{};
   final _days = <int, List<(int, int)>>{};
+  (int, Duration, RelativeTimeMode)? _historyScope;
+  int _indexedHistory = 0;
+  int _historyVisit = 0;
   int _offset = 0;
   ActivityFilter? _loadedFilter;
   bool _hasMissing = false;
@@ -334,6 +337,8 @@ class ActivityPageState extends State<ActivityPage> {
     _byKey.clear();
     _updates.clear();
     _days.clear();
+    _historyScope = null;
+    _indexedHistory = 0;
     _start = _offset = 0;
     _loadedFilter = null;
     _hasMissing = false;
@@ -355,27 +360,80 @@ class ActivityPageState extends State<ActivityPage> {
     }
   }
 
-  Widget _updateHeader(DateTime date, Map<int, int> selectedCounts) {
+  (int, Duration, RelativeTimeMode) _calendar(DateTime now) =>
+      (_dayKey(now), now.timeZoneOffset, _relativeTime);
+
+  int _sectionKey(DateTime date, DateTime now) =>
+      widget.history && _relativeTime != RelativeTimeMode.off
+          ? _historyBucket(date, now).index
+          : _dayKey(date);
+
+  // Only selection needs a History index. The displayed rows already omit
+  // missing books, page overlaps and any visits folded into a novel.
+  void _indexHistory(DateTime now) {
+    final scope = _calendar(now);
+    if (_historyScope != scope) {
+      _historyScope = scope;
+      _indexedHistory = 0;
+      _days.clear();
+    }
+    while (_indexedHistory < items.length) {
+      final event = items[_indexedHistory++];
+      final key = _sectionKey(_date(event), now);
+      (_days[key] ??= []).add((event.bookId, event.index));
+    }
+  }
+
+  Widget _selectionHeader(DateTime date, DateTime now, Map<int, int> selectedCounts) {
     final ticket = generation;
-    final day = _dayKey(date);
+    final history = widget.history;
+    final epoch = _selectionEpoch;
+    final visit = _historyVisit;
+    final offset = _offset;
+    final day = _sectionKey(date, now);
     final rows = _days[day] ?? const <(int, int)>[];
-    final label = _day(context, date);
+    final label = history && _relativeTime != RelativeTimeMode.off
+        ? _historyBucketLabel(context, _historyBucket(date, now))
+        : _day(context, date);
     final size = rows.length;
     final all = rows.isNotEmpty && selectedCounts[day] == rows.length;
     final s = context.l10n;
     return Row(
       children: [
-        Expanded(child: SectionHeader(label, count: rows.length)),
+        Expanded(child: SectionHeader(
+          label,
+          count: rows.length,
+          color: history ? Theme.of(context).colorScheme.primary : null,
+        )),
         IconButton(
-          tooltip: all
-              ? s.activityUnselectDay(label)
-              : s.activitySelectDay(label),
+          tooltip: switch ((history, all)) {
+            (true, true) => s.bookFlowDeselectHistoryGroup(label),
+            (true, false) => s.bookFlowSelectHistoryGroup(label),
+            (false, true) => s.activityUnselectDay(label),
+            (false, false) => s.activitySelectDay(label),
+          },
           icon: Icon(all ? Icons.deselect_rounded : Icons.select_all_rounded),
-          onPressed: _busy || _replacing || rows.isEmpty || _searchDebounce?.isActive == true
+          onPressed: _busy || _replacing || rows.isEmpty || _searchDebounce?.isActive == true ||
+                  history && loading
               ? null
               : () {
                   if (_busy || !_actionCurrent(ticket) || rows.length != size ||
                       !identical(rows, _days[day])) return;
+                  if (history) {
+                    if (!_pickingHistory || loading || !TickerMode.valuesOf(context).enabled ||
+                        epoch != _selectionEpoch ||
+                        visit != _historyVisit || offset != _offset ||
+                        _searchController.text.trim() != _appliedSearch) return;
+                    if (_loadedFilter != _activeFilter()) {
+                      notify(context, s.bookFlowHistoryDateChanged);
+                      return;
+                    }
+                    if (_historyScope != _calendar(DateTime.now())) {
+                      setState(() {});
+                      notify(context, s.bookFlowActivityChanged);
+                      return;
+                    }
+                  }
                   if (_selected.isEmpty) triggerHaptic(context);
                   _changeSelection(() {
                     if (all) {
@@ -453,6 +511,8 @@ class ActivityPageState extends State<ActivityPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (widget.history && (ModalRoute.isCurrentOf(context) == false ||
+        !TickerMode.valuesOf(context).enabled)) _historyVisit++;
     final downloads = context
         .dependOnInheritedWidgetOfExactType<DownloadScope>()
         ?.downloads;
@@ -1940,23 +2000,22 @@ class ActivityPageState extends State<ActivityPage> {
     final filtered = !history && _filter.kind != ActivityFilterKind.all;
     final canDownload = !history && _downloads?.library == widget.library;
     final books = _books;
+    final now = DateTime.now();
+    if (history && selecting) _indexHistory(now);
     final selectedEvents = <ChapterActivity>[];
     final selectedCounts = <int, int>{};
-    if (!history) {
-      for (final key in _selected) {
-        final event = _byKey[key];
-        if (event == null || !books.containsKey(event.bookId)) continue;
-        selectedEvents.add(event);
-        final day = _dayKey(_date(event));
-        selectedCounts[day] = (selectedCounts[day] ?? 0) + 1;
-      }
+    for (final key in _selected) {
+      final event = _byKey[key];
+      if (event == null || !books.containsKey(event.bookId)) continue;
+      if (!history) selectedEvents.add(event);
+      final day = _sectionKey(_date(event), now);
+      selectedCounts[day] = (selectedCounts[day] ?? 0) + 1;
     }
     final hasVisibleMissing = canDownload && _hasMissing;
     final historyFiltered = _historyFiltered;
     final searchingUpdates = !history && _appliedSearch.isNotEmpty;
     final showQuickActions = MediaQuery.sizeOf(context).width >= 460;
     final dateFiltered = history && _dateFilter != _HistoryDateFilter.allTime;
-    final now = DateTime.now();
     return PopScope(
       canPop: !selecting && !_searching && !_busy,
       onPopInvokedWithResult: (popped, _) {
@@ -2506,8 +2565,8 @@ class ActivityPageState extends State<ActivityPage> {
                                       },
                                     ),
                                   ),
-                                if (first && !history)
-                                  _updateHeader(date, selectedCounts)
+                                if (first && (!history || selecting))
+                                  _selectionHeader(date, now, selectedCounts)
                                 else if (first)
                                   SectionHeader(
                                     _relativeTime != RelativeTimeMode.off
