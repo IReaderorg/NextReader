@@ -359,6 +359,14 @@ extension ReadingFlowStrings on AppStrings {
   );
   String get readingFlowSaveLayout =>
       _text('readingFlow.saveLayout', 'Save layout for this book');
+  String get readingFlowImageTint => _text('readingFlow.imageTint', 'Image tint');
+  String get readingFlowTintStrength =>
+      _text('readingFlow.tintStrength', 'Tint strength');
+  String get readingFlowWarmTint => _text('readingFlow.warmTint', 'Warm paper');
+  String get readingFlowTintBlend => _text('readingFlow.tintBlend', 'Blend mode');
+  String get readingFlowTintMultiply =>
+      _text('readingFlow.tintMultiply', 'Multiply');
+  String get readingFlowTintScreen => _text('readingFlow.tintScreen', 'Screen');
   String get readingFlowDefaultLayout =>
       _text('readingFlow.defaultLayout', 'Use default layout');
   String get readingFlowLayoutSaved =>

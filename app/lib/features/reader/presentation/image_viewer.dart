@@ -19,6 +19,7 @@ import '../../preferences/presentation/reader_controls.dart'
     show ReaderOptionSlider, savePreference;
 import '../domain/reader_options.dart';
 import 'chapter_illustrations.dart';
+import 'reader_appearance_controls.dart' show ReaderColorChoice;
 
 part 'image_display_sheet.dart';
 part 'image_page_jump.dart';
@@ -383,7 +384,8 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   final _pointers = <int>{};
   Offset? _doubleTap;
   bool get _doubleTapEnabled => _strip == null || widget.options.stripDoubleTapZoom;
-  ColorFilter? get _filter => _imageFilter(widget.options);
+  // Share one immutable filter across panels, page turns and zoom changes.
+  late ColorFilter? _filter = _imageFilter(_imageColors(widget.options));
   bool _zoomed = false;
   double? _travel;
   bool _beganAtStart = false, _beganAtEnd = false;
@@ -492,6 +494,8 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   @override
   void didUpdateWidget(ImageChapterViewer oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final colors = _imageColors(widget.options);
+    if (colors != _imageColors(oldWidget.options)) _filter = _imageFilter(colors);
     final changed = oldWidget.pictures != widget.pictures;
     final trimChanged = oldWidget.trimBorders != widget.trimBorders;
     final switched =

@@ -8,6 +8,8 @@ enum DragMode { full, thumb, disabled }
 
 enum ReaderScrollbarSide { automatic, left, right }
 
+enum ImageTintBlend { normal, multiply, screen }
+
 enum ImageTapZones { inherit, horizontal, vertical, disabled }
 
 enum ReadingAction { forward, backward, controls }
@@ -37,6 +39,9 @@ final class ReaderOptions {
     this.brightness = maxBrightness,
     this.imageGrayscale = false,
     this.imageInverted = false,
+    this.imageTintRgb = 0xffe0aa,
+    this.imageTintStrength = 0,
+    this.imageTintBlend = ImageTintBlend.normal,
     this.trimPageBorders = false,
     this.trimStripBorders = false,
     this.imageQuarterTurn = 0,
@@ -93,6 +98,8 @@ final class ReaderOptions {
       : defaultBreakInterval;
 
   final bool imageGrayscale, imageInverted, stripDoubleTapZoom;
+  final int imageTintRgb, imageTintStrength;
+  final ImageTintBlend imageTintBlend;
   final int doubleTapZoomMs;
   final bool trimPageBorders, trimStripBorders;
   /// Rotate a landscape page on a portrait screen (-1 left, 1 right).
@@ -172,6 +179,9 @@ final class ReaderOptions {
     int? brightness,
     bool? imageGrayscale,
     bool? imageInverted,
+    int? imageTintRgb,
+    int? imageTintStrength,
+    ImageTintBlend? imageTintBlend,
     bool? trimPageBorders,
     bool? trimStripBorders,
     int? imageQuarterTurn,
@@ -256,6 +266,9 @@ final class ReaderOptions {
     ),
     imageGrayscale: imageGrayscale ?? this.imageGrayscale,
     imageInverted: imageInverted ?? this.imageInverted,
+    imageTintRgb: (imageTintRgb ?? this.imageTintRgb).clamp(0, 0xffffff),
+    imageTintStrength: (imageTintStrength ?? this.imageTintStrength).clamp(0, 80),
+    imageTintBlend: imageTintBlend ?? this.imageTintBlend,
     trimPageBorders: trimPageBorders ?? this.trimPageBorders,
     trimStripBorders: trimStripBorders ?? this.trimStripBorders,
     imageQuarterTurn: (imageQuarterTurn ?? this.imageQuarterTurn).clamp(-1, 1),
@@ -374,6 +387,9 @@ final class ReaderOptions {
     'brightness': brightness,
     if (imageGrayscale) 'imageGrayscale': true,
     if (imageInverted) 'imageInverted': true,
+    if (imageTintRgb != 0xffe0aa) 'imageTintRgb': imageTintRgb,
+    if (imageTintStrength != 0) 'imageTintStrength': imageTintStrength,
+    if (imageTintBlend != ImageTintBlend.normal) 'imageTintBlend': imageTintBlend.name,
     if (trimPageBorders) 'trimPageBorders': true,
     if (trimStripBorders) 'trimStripBorders': true,
     if (imageQuarterTurn != 0) 'imageQuarterTurn': imageQuarterTurn,
@@ -437,6 +453,12 @@ final class ReaderOptions {
         brightness: brightness ?? maxBrightness,
         imageGrayscale: data['imageGrayscale'] == true,
         imageInverted: data['imageInverted'] == true,
+        imageTintRgb: bounded('imageTintRgb', 0, 0xffffff) ?? 0xffe0aa,
+        imageTintStrength: bounded('imageTintStrength', 0, 80) ?? 0,
+        imageTintBlend: ImageTintBlend.values.firstWhere(
+          (mode) => mode.name == data['imageTintBlend'],
+          orElse: () => ImageTintBlend.normal,
+        ),
         trimPageBorders: data['trimPageBorders'] == true,
         trimStripBorders: data['trimStripBorders'] == true,
         imageQuarterTurn: bounded('imageQuarterTurn', -1, 1) ?? 0,

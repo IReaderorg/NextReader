@@ -1,8 +1,23 @@
 part of 'image_viewer.dart';
 
-typedef _ImageDisplay = ({
+typedef _ImageColors = ({
   bool grayscale,
   bool inverted,
+  int rgb,
+  int strength,
+  ImageTintBlend blend,
+});
+
+_ImageColors _imageColors(ReaderOptions options) => (
+  grayscale: options.imageGrayscale,
+  inverted: options.imageInverted,
+  rgb: options.imageTintRgb,
+  strength: options.imageTintStrength,
+  blend: options.imageTintBlend,
+);
+
+typedef _ImageDisplay = ({
+  _ImageColors colors,
   bool trimPageBorders,
   bool trimStripBorders,
   int quarterTurn,
@@ -20,30 +35,35 @@ typedef _ImageDisplay = ({
   int padding,
 });
 
-// Luminance and inversion share one pass. Alpha stays unchanged, including
-// transparent pixels in the margins of a page.
-ColorFilter? _imageFilter(ReaderOptions options) =>
-    switch ((options.imageGrayscale, options.imageInverted)) {
-      (false, false) => null,
-      (false, true) => const ColorFilter.matrix([
-        -1, 0, 0, 0, 255,
-        0, -1, 0, 0, 255,
-        0, 0, -1, 0, 255,
-        0, 0, 0, 1, 0,
-      ]),
-      (true, false) => const ColorFilter.matrix([
-        .2126, .7152, .0722, 0, 0,
-        .2126, .7152, .0722, 0, 0,
-        .2126, .7152, .0722, 0, 0,
-        0, 0, 0, 1, 0,
-      ]),
-      (true, true) => const ColorFilter.matrix([
-        -.2126, -.7152, -.0722, 0, 255,
-        -.2126, -.7152, -.0722, 0, 255,
-        -.2126, -.7152, -.0722, 0, 255,
-        0, 0, 0, 1, 0,
-      ]),
+// Each blend with a fixed tint is a scale and offset per channel. Compose
+// it after grayscale and inversion, leaving the original alpha untouched.
+ColorFilter? _imageFilter(_ImageColors colors) {
+  final amount = colors.strength / 100;
+  if (!colors.grayscale && !colors.inverted &&
+      (amount == 0 ||
+          colors.blend == ImageTintBlend.multiply && colors.rgb == 0xffffff ||
+          colors.blend == ImageTintBlend.screen && colors.rgb == 0)) return null;
+  final matrix = List<double>.filled(20, 0)..[18] = 1;
+  for (var channel = 0; channel < 3; channel++) {
+    final tint = (colors.rgb >> (16 - channel * 8)) & 0xff;
+    final (gain, bias) = switch (colors.blend) {
+      ImageTintBlend.normal => (1.0 - amount, amount * tint),
+      ImageTintBlend.multiply => (1.0 - amount * (1 - tint / 255), 0.0),
+      ImageTintBlend.screen => (1.0 - amount * tint / 255, amount * tint),
     };
+    final row = channel * 5;
+    final scale = colors.inverted ? -gain : gain;
+    if (colors.grayscale) {
+      matrix[row] = .2126 * scale;
+      matrix[row + 1] = .7152 * scale;
+      matrix[row + 2] = .0722 * scale;
+    } else {
+      matrix[row + channel] = scale;
+    }
+    matrix[row + 4] = colors.inverted ? gain * 255 + bias : bias;
+  }
+  return ColorFilter.matrix(matrix);
+}
 
 /// One reader route owns private adjustments across chapter changes.
 class ImageDisplaySession {
@@ -51,8 +71,7 @@ class ImageDisplaySession {
   bool _open = false;
 
   _ImageDisplay _values(ReaderOptions options) => (
-    grayscale: options.imageGrayscale,
-    inverted: options.imageInverted,
+    colors: _imageColors(options),
     trimPageBorders: options.trimPageBorders,
     trimStripBorders: options.trimStripBorders,
     quarterTurn: options.splitWidePage ? 0 : options.imageQuarterTurn,
@@ -71,8 +90,11 @@ class ImageDisplaySession {
   );
 
   ReaderOptions _merge(ReaderOptions options, _ImageDisplay choice) => options.copyWith(
-    imageGrayscale: choice.grayscale,
-    imageInverted: choice.inverted,
+    imageGrayscale: choice.colors.grayscale,
+    imageInverted: choice.colors.inverted,
+    imageTintRgb: choice.colors.rgb,
+    imageTintStrength: choice.colors.strength,
+    imageTintBlend: choice.colors.blend,
     trimPageBorders: choice.trimPageBorders,
     trimStripBorders: choice.trimStripBorders,
     imageQuarterTurn: choice.splitWidePage ? 0 : choice.quarterTurn,
@@ -144,8 +166,12 @@ Future<_ImageDisplay?> _showImageDisplay(
   required bool private,
   required bool canTrim,
 }) {
-  var grayscale = initial.grayscale;
-  var inverted = initial.inverted;
+  var grayscale = initial.colors.grayscale;
+  var inverted = initial.colors.inverted;
+  var rgb = initial.colors.rgb;
+  var strength = initial.colors.strength;
+  var blend = initial.colors.blend;
+  final warm = const ReaderOptions().imageTintRgb;
   var trimPageBorders = initial.trimPageBorders;
   var trimStripBorders = initial.trimStripBorders;
   var wide = (
@@ -348,6 +374,64 @@ Future<_ImageDisplay?> _showImageDisplay(
                 value: inverted,
                 onChanged: (value) => update(() => inverted = value),
               ),
+              ReaderOptionSlider(
+                sliderKey: const Key('image-tint-strength'),
+                label: s.readingFlowTintStrength,
+                value: strength.toDouble(),
+                max: 80,
+                format: (value) => value == 0 ? s.off : s.readerProgressPercent(value),
+                onCommit: (value) => update(() => strength = value.round()),
+              ),
+              Wrap(
+                spacing: Space.sm,
+                runSpacing: Space.xs,
+                children: [
+                  ActionChip(
+                    avatar: const Icon(Icons.wb_sunny_outlined),
+                    label: Text(s.readingFlowWarmTint),
+                    onPressed: () => update(() {
+                      rgb = warm;
+                      strength = 40;
+                      blend = ImageTintBlend.multiply;
+                    }),
+                  ),
+                  if (strength > 0)
+                    ActionChip(
+                      label: Text(s.off),
+                      onPressed: () => update(() => strength = 0),
+                    ),
+                ],
+              ),
+              if (strength > 0) ...[
+                ReaderColorChoice(
+                  label: s.readingFlowImageTint,
+                  value: Color(0xff000000 | rgb),
+                  fallback: Color(0xff000000 | warm),
+                  onChanged: (color) => update(() {
+                    rgb = color == null ? warm : color.toARGB32() & 0xffffff;
+                  }),
+                ),
+                Text(s.readingFlowTintBlend, style: theme.textTheme.titleSmall),
+                Wrap(
+                  spacing: Space.sm,
+                  runSpacing: Space.xs,
+                  children: [
+                    for (final mode in ImageTintBlend.values)
+                      ChoiceChip(
+                        label: Text(switch (mode) {
+                          ImageTintBlend.normal => s.readingFlowRotateNormal,
+                          ImageTintBlend.multiply => s.readingFlowTintMultiply,
+                          ImageTintBlend.screen => s.readingFlowTintScreen,
+                        }),
+                        selected: blend == mode,
+                        onSelected: (selected) {
+                          if (selected) update(() => blend = mode);
+                        },
+                      ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: Space.md),
               Row(
                 children: [
                   Expanded(
@@ -424,8 +508,13 @@ Future<_ImageDisplay?> _showImageDisplay(
                   TextButton(onPressed: close, child: Text(s.cancel)),
                   FilledButton(
                     onPressed: () => close((
-                      grayscale: grayscale,
-                      inverted: inverted,
+                      colors: (
+                        grayscale: grayscale,
+                        inverted: inverted,
+                        rgb: rgb,
+                        strength: strength,
+                        blend: blend,
+                      ),
                       trimPageBorders: trimPageBorders,
                       trimStripBorders: trimStripBorders,
                       quarterTurn: wide.$1,

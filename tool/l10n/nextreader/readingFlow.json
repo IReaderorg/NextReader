@@ -707,6 +707,42 @@
     "fa": "ذخیرهٔ چیدمان برای این کتاب",
     "ar": "حفظ التخطيط لهذا الكتاب"
   },
+  "readingFlow.imageTint": {
+    "en": "Image tint",
+    "es": "Tinte de la imagen",
+    "fa": "ته‌رنگ تصویر",
+    "ar": "صبغة الصورة"
+  },
+  "readingFlow.tintStrength": {
+    "en": "Tint strength",
+    "es": "Intensidad del tinte",
+    "fa": "شدت ته‌رنگ",
+    "ar": "شدة الصبغة"
+  },
+  "readingFlow.warmTint": {
+    "en": "Warm paper",
+    "es": "Papel de tono cálido",
+    "fa": "کاغذ با رنگ گرم",
+    "ar": "ورق بلون دافئ"
+  },
+  "readingFlow.tintBlend": {
+    "en": "Blend mode",
+    "es": "Modo de fusión",
+    "fa": "حالت ترکیب",
+    "ar": "وضع المزج"
+  },
+  "readingFlow.tintMultiply": {
+    "en": "Multiply",
+    "es": "Multiplicar",
+    "fa": "ضرب",
+    "ar": "ضرب"
+  },
+  "readingFlow.tintScreen": {
+    "en": "Screen",
+    "es": "Trama",
+    "fa": "اسکرین",
+    "ar": "شاشة"
+  },
   "readingFlow.defaultLayout": {
     "en": "Use default layout",
     "es": "Usar el diseño predeterminado",
