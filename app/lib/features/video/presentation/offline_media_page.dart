@@ -34,21 +34,25 @@ String? videoEpisodeNumber(AppStrings s, int? season, int? episode) =>
 class OfflineMediaPage extends StatefulWidget {
   const OfflineMediaPage({
     super.key,
-    required this.open,
+    this.open,
+    this.openWithPicker,
     this.current,
     this.title,
     this.episode,
     this.host,
     this.subtitleDownloads = const {},
     this.hasTimeline = false,
-  });
+  }) : assert((open == null) != (openWithPicker == null));
 
   final PlaybackLease? current;
   final String? title, host;
   final OfflineEpisode? episode;
   final Map<int, String> subtitleDownloads;
   final bool hasTimeline;
-  final Future<void> Function(MediaFile, PlaybackLease) open;
+  final Future<void> Function(MediaFile, PlaybackLease)? open;
+  final Future<bool> Function(
+    MediaFile, PlaybackLease, bool canChoose, bool Function() current,
+  )? openWithPicker;
 
   @override
   State<OfflineMediaPage> createState() => _OfflineMediaPageState();
@@ -76,6 +80,7 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
   List<MediaFile>? _items;
   Map<String, OfflineEdition> _details = const {};
   MediaFile? _matching;
+  MediaFile? _previous;
   FileIssue? _issue;
   final _positions = <String, ({int resume, int duration})>{};
 
@@ -141,6 +146,7 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
     _items = null;
     _details = const {};
     _matching = null;
+    _previous = null;
     _working = _listing = false;
     _issue = null;
     _captionFlow = null;
@@ -186,24 +192,32 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
   bool _current(int revision) =>
       _active(revision) && _foreground && ModalRoute.isCurrentOf(context) != false;
 
+  Future<MediaLibrary> _library({required bool includePositions}) async {
+    final downloads = mediaDownloads;
+    if (downloads is EpisodeDownloads) {
+      return downloads.library(includePositions: includePositions);
+    }
+    return (
+      files: await downloads.list(includePositions: includePositions),
+      details: const <String, OfflineEdition>{},
+    );
+  }
+
   Future<void> _refresh({bool tick = false}) async {
     if (_listing || !_visible || _working) return;
     _timer?.cancel();
     final revision = _revision;
     _listing = true;
     try {
-      final current = widget.current;
+      final current = _previous == null ? widget.current : null;
       final includePositions = !tick && _security?.sealed == false;
-      final downloads = mediaDownloads;
-      final MediaLibrary library = downloads is EpisodeDownloads
-          ? await downloads.library(includePositions: includePositions)
-          : (
-              files: await downloads.list(includePositions: includePositions),
-              details: const <String, OfflineEdition>{},
-            );
-      final rows = library.files;
+      final library = await _library(includePositions: includePositions);
+      final rows = _previous == null ? library.files : [
+        for (final item in library.files)
+          if (item.state == FileState.ready && item.id != _previous!.id) item,
+      ];
       if (!_active(revision) || !_visible) return;
-      var id = _matching?.id;
+      var id = current == null ? null : _matching?.id;
       FileIssue? issue = tick ? _issue : null;
       if (current?.closing == true) {
         id = null;
@@ -286,7 +300,7 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
     }
   }
 
-  bool get _eligible => widget.current?.closing == false &&
+  bool get _eligible => _previous == null && widget.current?.closing == false &&
       widget.host?.trim().isNotEmpty == true &&
       widget.title?.trim().isNotEmpty == true && _issue == null && _items != null;
 
@@ -538,13 +552,67 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
     }
   });
 
+  void _picker(MediaFile? previous) {
+    _search.clear();
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    setState(() {
+      _previous = previous;
+      _items = null;
+      _matching = null;
+      _issue = null;
+      _query = '';
+      _terms = const [];
+      _searching = false;
+      _filter = _MediaFilter.all;
+    });
+  }
+
+  void _closePicker() {
+    _revision++;
+    _listing = _working = false;
+    _picker(null);
+    unawaited(_refresh());
+  }
+
   Future<void> _play(MediaFile item) => _act((revision) async {
-    if (item.state != FileState.ready) return;
+    if (item.state != FileState.ready || _items?.contains(item) != true) return;
+    final previous = _previous;
+    var files = _items!;
+    if (previous != null) {
+      // Re-read the local row after review. Optional edition fields are
+      // display clues only. Never substitute a similar title or episode.
+      final library = await _library(includePositions: false);
+      if (!_current(revision)) return;
+      files = library.files;
+      final file = files.where((row) => row.id == item.id).firstOrNull;
+      if (file == null || file.id == previous.id || file.state != FileState.ready ||
+          file.title != item.title || file.quality != item.quality ||
+          file.format != item.format || file.audioOnly != item.audioOnly ||
+          file.received != item.received || file.subtitle != item.subtitle ||
+          file.hasTimeline != item.hasTimeline || file.issue != item.issue ||
+          library.details[item.id] != _details[item.id]) {
+        notify(context, context.l10n.videoOfflineChanged);
+        return;
+      }
+    }
+    final canChoose = files.any(
+      (row) => row.id != item.id && row.state == FileState.ready,
+    );
     final lease = await mediaDownloads.play(item.id);
+    var choose = false;
     try {
-      if (_current(revision) && !lease.closing) await widget.open(item, lease);
+      if (!_current(revision) || lease.closing) return;
+      final open = widget.openWithPicker;
+      if (open != null) {
+        choose = await open(item, lease, canChoose, () => _current(revision));
+      } else {
+        await widget.open!(item, lease);
+      }
     } finally {
       await lease.close();
+    }
+    if (_current(revision) && (choose || previous != null)) {
+      _picker(choose ? item : null);
     }
   });
 
@@ -792,8 +860,8 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
                   children: [
                     for (final action in [
                       ?primary,
-                      if (_captionAction(item)) _MediaAction.subtitle,
-                      _MediaAction.remove,
+                      if (_previous == null && _captionAction(item)) _MediaAction.subtitle,
+                      if (_previous == null) _MediaAction.remove,
                     ])
                       ActionTile(
                         icon: _control(s, item, action).$1,
@@ -819,6 +887,16 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
 
   Widget _item(MediaFile item) {
     final s = context.l10n;
+    if (_previous != null) {
+      return ListTile(
+        key: ValueKey(item.id),
+        contentPadding: EdgeInsets.zero,
+        title: Text(item.title),
+        subtitle: _metadata(s, item),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: _working ? null : () => _inspect(item),
+      );
+    }
     final primary = _primary(item);
     final button = primary == null ? null : _control(s, item, primary);
     final caption = _captionAction(item) ? _control(s, item, _MediaAction.subtitle) : null;
@@ -931,7 +1009,18 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
                 ? null
                 : TextButton(onPressed: _working ? null : _refresh, child: Text(s.retry)),
           ),
-        if (_eligible && _matching == null) ...[
+        if (_previous case final previous?) ...[
+          Text(s.listeningLastPlayed, style: Theme.of(context).textTheme.labelLarge),
+          MetadataLabel(_identity(s, previous), maxLines: 5),
+          if (rows?.isEmpty == true && _issue == null)
+            EmptyPanel(
+              title: s.listeningChooseSaved,
+              message: s.listeningNoOtherSaved,
+              icon: Icons.video_library_outlined,
+              action: TextButton(onPressed: _closePicker, child: Text(s.back)),
+            ),
+          const SizedBox(height: Space.md),
+        ] else if (_eligible && _matching == null) ...[
           MetadataLabel(widget.title!, maxLines: 3, style: Theme.of(context).textTheme.titleMedium),
           if (_episodeContext(s, widget.title!, widget.episode) case final info?)
             MetadataLabel(info, maxLines: 3),
@@ -956,8 +1045,9 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
               runSpacing: Space.xs,
               children: [
                 for (final option in _MediaFilter.values)
-                  if (option != _MediaFilter.resume || _filter == option ||
-                      rows?.any(_hasPosition) == true)
+                  if ((_previous == null || option != _MediaFilter.unfinished) &&
+                      (option != _MediaFilter.resume || _filter == option ||
+                      rows?.any(_hasPosition) == true))
                     ChoiceChip(
                       label: Text(switch (option) {
                         _MediaFilter.all => s.all,
@@ -998,16 +1088,21 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
     final rows = items?.where((item) => _matches(s, item)).toList(growable: false) ??
         const <MediaFile>[];
     return PopScope<void>(
-      canPop: !_searching,
+      canPop: !_searching && _previous == null,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped && _searching) _closeSearch();
+        if (popped) return;
+        if (_searching) {
+          _closeSearch();
+        } else if (_previous != null) {
+          _closePicker();
+        }
       },
       child: Scaffold(
         body: SafeArea(
           child: Column(
             children: [
               HomeToolbar(
-                s.videoOffline,
+                _previous == null ? s.videoOffline : s.listeningChooseSaved,
                 leading: Navigator.canPop(context) ? const BackButton() : null,
                 controller: _search,
                 onClose: _searching ? _closeSearch : null,
@@ -1021,7 +1116,7 @@ class _OfflineMediaPageState extends State<OfflineMediaPage> with WidgetsBinding
                       onPressed: () => setState(() => _searching = true),
                       icon: const Icon(Icons.search_rounded),
                     ),
-                  if (!_blocked && widget.current == null)
+                  if (!_blocked && _previous == null && widget.current == null)
                     IconButton(
                       tooltip: s.videoHistoryClear,
                       icon: const Icon(Icons.manage_history_rounded),

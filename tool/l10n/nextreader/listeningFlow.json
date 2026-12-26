@@ -1,4 +1,22 @@
 {
+  "listeningFlow.chooseSaved": {
+    "en": "Choose another download",
+    "es": "Elegir otra descarga",
+    "fa": "انتخاب فایل دانلودشدهٔ دیگر",
+    "ar": "اختيار تنزيل آخر"
+  },
+  "listeningFlow.lastPlayed": {
+    "en": "Last played",
+    "es": "Última reproducción",
+    "fa": "آخرین پخش",
+    "ar": "آخر ما تم تشغيله"
+  },
+  "listeningFlow.noOtherSaved": {
+    "en": "No other downloaded files are ready to play.",
+    "es": "No hay otros archivos descargados listos para reproducir.",
+    "fa": "فایل دانلودشدهٔ دیگری برای پخش آماده نیست.",
+    "ar": "لا توجد ملفات أخرى منزّلة وجاهزة للتشغيل."
+  },
   "listeningFlow.upcoming": {
     "en": "Audio for upcoming chapters",
     "es": "Audio de los próximos capítulos",

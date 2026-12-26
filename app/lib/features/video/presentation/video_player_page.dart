@@ -53,8 +53,14 @@ Future<void> showOfflineMedia(
         host: host,
         hasTimeline: hasTimeline,
         subtitleDownloads: subtitleDownloads,
-        open: (item, lease) async {
-          if (!allowed(shelf) || lease.closing) return;
+        openWithPicker: (item, lease, canChoose, valid) async {
+          if (!valid() || !allowed(shelf) || lease.closing) return false;
+          final security = SecurityScope.maybeOf(shelf);
+          final session = security?.coverSession;
+          bool current() => valid() && allowed(shelf) &&
+              identical(security, SecurityScope.maybeOf(shelf)) &&
+              security?.coverSession == session &&
+              WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
           List<String>? tracks;
           final downloads = mediaDownloads;
           if (downloads is CaptionDownloads) {
@@ -63,22 +69,24 @@ Future<void> showOfflineMedia(
             } on OfflineMediaError {
               // A missing catalog must not stop a playable local file. Avoid
               // guessing the language from a potentially older shelf row.
-              if (!allowed(shelf) || lease.closing) return;
+              if (!current() || lease.closing) return false;
               tracks = const [];
               notify(shelf, shelf.l10n.videoCaptionError);
             }
           }
-          if (!allowed(shelf) || lease.closing) return;
-          await Navigator.of(shelf).push<void>(
-            MaterialPageRoute(
-              builder: (_) => VideoPlayerPage.offline(
-                title: item.title,
-                offlineSubtitle: item.subtitle,
-                offlineTracks: tracks,
-                lease: lease,
-              ),
+          if (!current() || lease.closing) return false;
+          final route = MaterialPageRoute<bool>(
+            builder: (_) => VideoPlayerPage.offline(
+              title: item.title,
+              offlineSubtitle: item.subtitle,
+              offlineTracks: tracks,
+              canChooseSaved: canChoose,
+              lease: lease,
             ),
           );
+          final choose = await Navigator.of(shelf).push(route);
+          await route.completed;
+          return choose == true && canChoose && current();
         },
       ),
     ),
@@ -98,6 +106,7 @@ class VideoPlayerPage extends StatefulWidget {
       episodeLinks = null,
       offlineSubtitle = null,
       offlineTracks = null,
+      canChooseSaved = false,
       edition = null,
       editions = const [],
       switchEdition = null,
@@ -109,6 +118,7 @@ class VideoPlayerPage extends StatefulWidget {
     super.key,
     this.offlineSubtitle,
     this.offlineTracks,
+    this.canChooseSaved = false,
     required String title,
     required PlaybackLease lease,
   }) : title = title,
@@ -135,6 +145,7 @@ class VideoPlayerPage extends StatefulWidget {
   }) : title = title,
        offlineSubtitle = null,
        offlineTracks = null,
+       canChooseSaved = false,
        edition = edition,
        lease = lease;
 
@@ -143,6 +154,7 @@ class VideoPlayerPage extends StatefulWidget {
   final VideoEpisodeLinks? episodeLinks;
   final String? offlineSubtitle;
   final List<String>? offlineTracks;
+  final bool canChooseSaved;
   final PlaybackEdition? edition;
   final List<PlaybackEdition> editions;
   final Future<PlaybackLease> Function(PlaybackEdition)? switchEdition;
@@ -186,7 +198,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
   bool get _offline => widget.lease != null && widget.edition == null;
   bool get _privacyBlocked => _sealed || _offline && _incognito;
 
-  bool get _hasOptions => _edition != null || _hasCues ||
+  bool get _hasOptions => widget.canChooseSaved || _edition != null || _hasCues ||
       _timeline.markers.isNotEmpty || _timeline.transcript.isNotEmpty;
   bool get _hasAlternatives => widget.switchEdition != null &&
       widget.previewEdition != null &&
@@ -228,7 +240,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
       case 'options' when _theater && _selected && _hasOptions && _foreground:
         unawaited(_actions());
       case 'nextEpisode' when _selected && _foreground:
-        unawaited(_returnToEpisode(_episodeLinks?.next));
+        if (_offline && widget.canChooseSaved) {
+          unawaited(_leaveOffline(choose: true));
+        } else {
+          unawaited(_returnToEpisode(_episodeLinks?.next));
+        }
       case 'trackFailed' when _foreground:
         notify(context, context.l10n.videoUnavailable);
     }
@@ -387,8 +403,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
     unawaited(_openProgress(lease, initial: true));
   }
 
-  Future<void> _leaveOffline() async {
-    if (_leaving) return;
+  Future<void> _leaveOffline({bool choose = false}) async {
+    if (_leaving || choose && (!widget.canChooseSaved || !_offline ||
+        !_foreground || _privacyBlocked || !_selected)) return;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
     setState(() => _leaving = true);
     // Keep the decoder mounted until the lease's bounded final flush and
     // history drain complete, even on routes without a transition animation.
@@ -397,7 +416,14 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
       await _release();
     } finally {
       if (mounted && ModalRoute.isCurrentOf(context) == true) {
-        Navigator.pop(context);
+        if (choose && !_privacyBlocked && !_retired && !_unavailable &&
+            identical(security, SecurityScope.maybeOf(context)) &&
+            session == security?.coverSession && security?.sealed != true &&
+            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+          Navigator.pop(context, true);
+        } else {
+          Navigator.pop(context);
+        }
       } else if (mounted) {
         setState(() => _retired = true);
       }
@@ -554,6 +580,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
         item == null ? null : _episodeLabel(labels, item);
     final option = await _panel<PlayerAction>(
       PlayerActions(
+        canChooseSaved: widget.canChooseSaved,
         episodes: links == null ? null : (
           previous: label(links.previous),
           current: _episodeLabel(labels, links.current),
@@ -574,6 +601,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
       return;
     }
     switch (option) {
+      case PlayerAction.chooseSaved:
+        return _leaveOffline(choose: true);
       case PlayerAction.episodes:
         return _returnToEpisode(links?.current);
       case PlayerAction.previousEpisode:
@@ -1111,7 +1140,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
               else
                 VideoSurface(
                   address: _lease?.address,
-                  nextEpisodeLabel: nextEpisode == null ? null : s.readerOptionValue(
+                  nextEpisodeLabel: widget.canChooseSaved ? s.listeningChooseSaved
+                      : nextEpisode == null ? null : s.readerOptionValue(
                     s.listeningNextEpisode, _episodeLabel(s, nextEpisode),
                   ),
                   theater: wide,

@@ -1,6 +1,14 @@
 part of 'app_strings.dart';
 
 extension ListeningFlowStrings on AppStrings {
+  String get listeningChooseSaved =>
+      _text('listeningFlow.chooseSaved', 'Choose another download');
+  String get listeningLastPlayed =>
+      _text('listeningFlow.lastPlayed', 'Last played');
+  String get listeningNoOtherSaved => _text(
+    'listeningFlow.noOtherSaved',
+    'No other downloaded files are ready to play.',
+  );
   String get listeningUpcoming =>
       _text('listeningFlow.upcoming', 'Audio for upcoming chapters');
   String get listeningReviewUpcoming =>

@@ -9,7 +9,7 @@ import '../../sources/domain/source_video.dart';
 import '../../security/security_controller.dart';
 
 enum PlayerAction {
-  previousEpisode, episodes, nextEpisode,
+  previousEpisode, episodes, nextEpisode, chooseSaved,
   quality, timeline, storyboard, share, reload, autoRefresh, backup, save,
 }
 
@@ -25,6 +25,7 @@ class PlayerActions extends StatelessWidget {
     required this.hasPreview,
     required this.hasTranscript,
     this.episodes,
+    this.canChooseSaved = false,
   });
 
   final PlaybackEdition? edition;
@@ -35,6 +36,7 @@ class PlayerActions extends StatelessWidget {
   final bool hasChapters;
   final bool hasPreview;
   final bool hasTranscript;
+  final bool canChooseSaved;
   final ({String? previous, String current, String? next})? episodes;
 
   @override
@@ -71,6 +73,9 @@ class PlayerActions extends StatelessWidget {
         ],
         SettingsGroup(
           children: [
+            if (canChooseSaved)
+              tile(PlayerAction.chooseSaved, Icons.video_library_outlined,
+                  s.listeningChooseSaved),
             if (edition != null && multiple)
               tile(PlayerAction.quality, Icons.high_quality_outlined, s.playerSwitch,
                   subtitle: EditionInfo(edition)),
