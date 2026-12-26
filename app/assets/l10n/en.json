@@ -3464,6 +3464,7 @@
   "readingFlow.customizeFontSample": "Customize preview",
   "readingFlow.fontSampleSize": "Preview size",
   "readingFlow.fontSampleHint": "This text stays on this device and is cleared when you close the preview.",
+  "readingFlow.chapterFiltersCleared": "Cleared the filters hiding this chapter.",
   "readingFlow.unreadOffline": "Unread offline",
   "readingFlow.bookmarkedOffline": "Bookmarked offline",
   "readingFlow.defaultLayout": "Use default layout",

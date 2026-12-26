@@ -3422,6 +3422,7 @@
   "readingFlow.customizeFontSample": "شخصی‌سازی پیش‌نمایش",
   "readingFlow.fontSampleSize": "اندازهٔ پیش‌نمایش",
   "readingFlow.fontSampleHint": "این متن فقط روی همین دستگاه می‌ماند و با بستن پیش‌نمایش پاک می‌شود.",
+  "readingFlow.chapterFiltersCleared": "فیلترهایی که این فصل را پنهان کرده بودند برداشته شدند.",
   "readingFlow.unreadOffline": "خوانده‌نشده و آفلاین",
   "readingFlow.bookmarkedOffline": "نشان‌شده و آفلاین",
   "readingFlow.defaultLayout": "استفاده از چیدمان پیش‌فرض",

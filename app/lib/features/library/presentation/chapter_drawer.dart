@@ -9,6 +9,7 @@ import '../../../design/chapter_list.dart';
 import '../../../design/motion.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../../shared/domain/numbers.dart' show positiveInteger;
 import '../../security/security_controller.dart' show SecurityScope;
 import '../domain/library.dart';
 import 'chapter_actions/chapter_view.dart';
@@ -52,10 +53,15 @@ class ChapterDrawer extends StatefulWidget {
   State<ChapterDrawer> createState() => _ChapterDrawerState();
 }
 
-class _ChapterDrawerState extends State<ChapterDrawer> {
+class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserver {
   final _scroll = ScrollController(keepScrollOffset: false);
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
+  final _number = TextEditingController();
+  final _numberFocus = FocusNode();
+  bool _jumping = false, _invalidNumber = false, _clearedForJump = false;
+  int? _jumpTarget;
+  (SecurityController?, int?)? _session;
   final _rowFocus = FocusNode();
   final _listFocus = FocusNode();
 
@@ -83,6 +89,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
   int get _total => widget.window?.total ?? widget.chapters.length;
 
   bool get _open => mounted && _visible && !_selecting &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
       Scaffold.of(context).isDrawerOpen;
 
   void _attachWindow() {
@@ -113,16 +120,15 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
   bool _bookmarkAt(int index) =>
       index >= 0 && index < widget.chapters.length && _marked(index);
 
-  bool _included(int i) {
-    // Unfiltered windows can address ordinals beyond the first loaded page.
-    // A constrained view always waits for the full catalog before filtering.
-    if (_offlineOnly && !widget.chapters[i].available) return false;
-    return switch (_filter) {
-      _DrawerFilter.all => true,
-      _DrawerFilter.unread => !widget.chapters[i].wasRead,
-      _DrawerFilter.bookmarked => _marked(i),
-    };
-  }
+  bool _matchesFilter(int i) => switch (_filter) {
+    _DrawerFilter.all => true,
+    _DrawerFilter.unread => !widget.chapters[i].wasRead,
+    _DrawerFilter.bookmarked => _marked(i),
+  };
+
+  // An unfiltered window can address ordinals beyond the first loaded page.
+  bool _included(int i) =>
+      (!_offlineOnly || widget.chapters[i].available) && _matchesFilter(i);
 
   // Anchor in source order within the current results. A null anchor starts
   // at the first displayed result, including when the order is reversed.
@@ -135,16 +141,64 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _attachWindow();
     _anchor = widget.current;
     _currentMark = _bookmarkAt(widget.current);
+  }
+
+  void _retireJump() {
+    _jumping = false;
+    if (_jumpTarget != null) {
+      _locateAfterSearch = _focusAfterSearch = _focusOnReveal = false;
+      _jumpTarget = null;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final gate = SecurityScope.maybeOf(context);
+    final session = (gate, gate?.coverSession);
+    final visible = TickerMode.of(context) &&
+        ModalRoute.isCurrentOf(context) != false && gate?.sealed != true;
+    if (!visible || session != _session) _retireJump();
+    _session = session;
+    final pending = _pending;
+    if (_pages != null && visible && !_visible && pending != null &&
+        _filterDelay?.isActive != true) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scan(pending));
+    }
+    _visible = visible;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) {
+      if (_jumping || _jumpTarget != null) setState(_retireJump);
+    } else if (_pages != null && _open) {
+      final pending = _pending;
+      if (pending == null) {
+        _pages!.schedule();
+        WidgetsBinding.instance.ensureVisualUpdate();
+      } else if (_filterDelay?.isActive != true) {
+        unawaited(_scan(pending));
+      }
+    }
   }
 
   @override
   void didUpdateWidget(ChapterDrawer old) {
     super.didUpdateWidget(old);
     final replaced = !identical(old.window, widget.window);
-    final promoted = replaced && widget.window == null && _pending != null;
+    final previous = old.window;
+    final promoted = previous != null && widget.window == null && _pending != null &&
+        _loadingAll && previous.total == widget.chapters.length &&
+        previous.first.rows.isNotEmpty && widget.chapters.isNotEmpty &&
+        previous.first.rows.first == widget.chapters.first;
+    if (!promoted && (replaced || !identical(old.chapters, widget.chapters))) {
+      _retireJump();
+    }
     if (replaced) _attachWindow();
     // The reader can toggle the current mark in place. A catalog refresh
     // instead supplies a new marks list. The speech drawer has no override.
@@ -163,6 +217,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
       _marksDelay?.cancel();
       _marksDelay = Timer(ChapterSearch.delay, _refreshMarks);
     } else if (old.current != widget.current && _matches == null && _pending == null) {
+      _jumpTarget = null;
       _positionAt(widget.current);
     }
   }
@@ -210,13 +265,16 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
   void _applyQuery({bool keepIntent = false}) {
     _request++;
     _filterDelay?.cancel();
-    if (!keepIntent) _locateAfterSearch = _focusAfterSearch = false;
+    if (!keepIntent) {
+      _locateAfterSearch = _focusAfterSearch = false;
+      _jumpTarget = null;
+    }
     _pending = null;
     final query = _completed?.refine(_search.text) ?? ChapterSearch(_search.text);
     final rows = widget.chapters;
     if (query.term.isEmpty && !_filtered) {
       _forgetResults();
-      _positionAt(widget.current);
+      _positionAt(_jumpTarget ?? widget.current, focus: _jumpTarget != null);
     } else if (_pages != null) {
       // Even an ordinal search needs the complete, reviewed catalog. Never
       // publish matches or counts based on the first page alone.
@@ -235,7 +293,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
       _matches = query.results(rows, order);
       _completed = query;
       if (_locateAfterSearch) {
-        _locateCurrent();
+        _locateChapter();
       } else {
         _positionAt(null, focus: _focusAfterSearch);
       }
@@ -307,7 +365,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
       _completed = query;
       _matches = hits;
       if (_locateAfterSearch) {
-        _locateCurrent();
+        _locateChapter();
       } else {
         _positionAt(null, focus: _focusAfterSearch);
       }
@@ -319,6 +377,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
     if (!mounted || (!reset && _filter == filter && _offlineOnly == offlineOnly)) return;
     _searchFocus.unfocus();
     setState(() {
+      _jumping = false;
       if (reset) _search.clear();
       _filter = filter;
       _offlineOnly = offlineOnly;
@@ -328,8 +387,56 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
     });
   }
 
+  bool get _canJump {
+    final gate = _session?.$1;
+    return _open && _total > 0 && _pages?.stale != true && !_loadFailed &&
+        gate?.sealed != true && gate?.coverSession == _session?.$2;
+  }
+
+  void _showJump() {
+    if (!_canJump) return;
+    if (!_jumping) {
+      _number.clear();
+      setState(() {
+        if (_pending != null) {
+          _locateAfterSearch = _focusAfterSearch = false;
+          _jumpTarget = null;
+        }
+        _invalidNumber = false;
+        _jumping = true;
+      });
+    }
+    _numberFocus.requestFocus();
+  }
+
+  void _cancelJump() {
+    setState(() => _jumping = false);
+    if (_searching) {
+      _searchFocus.requestFocus();
+    } else {
+      _listFocus.requestFocus();
+    }
+  }
+
+  void _jump() {
+    if (!_jumping || !_canJump || !_number.value.composing.isCollapsed) return;
+    final number = positiveInteger(_number.text);
+    if (number == null || number > _total) {
+      setState(() => _invalidNumber = true);
+      _numberFocus.requestFocus();
+      _number.selection = TextSelection(baseOffset: 0, extentOffset: _number.text.length);
+      return;
+    }
+    _submit(locate: true, chapter: number - 1);
+  }
+
   void _showSearch() {
-    if (!_searching) setState(() => _searching = true);
+    if (!_searching || _jumping) {
+      setState(() {
+        _jumping = false;
+        _searching = true;
+      });
+    }
     _searchFocus.requestFocus();
   }
 
@@ -343,13 +450,19 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
     if (!close) _searchFocus.requestFocus();
   }
 
-  void _submit({bool locate = false}) {
+  void _submit({bool locate = false, int? chapter}) {
+    if (_jumping) {
+      _numberFocus.unfocus();
+      setState(() => _jumping = false);
+    }
     _searchFocus.unfocus();
+    _jumpTarget = chapter;
+    _clearedForJump = false;
     final pending = _pending;
     if (pending != null) {
       _locateAfterSearch = locate;
       _focusAfterSearch = true;
-      if (_filterDelay?.isActive == true) {
+      if (chapter == null && _filterDelay?.isActive == true) {
         _filterDelay!.cancel();
         unawaited(_scan(pending));
       }
@@ -357,14 +470,16 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
     }
     setState(() {
       if (locate || _matches == null) {
-        _locateCurrent();
+        _locateChapter();
       } else {
         _positionAt(null, focus: true);
       }
     });
   }
 
-  void _locateCurrent() {
+  void _locateChapter() {
+    final index = _jumpTarget ?? widget.current;
+    if (index < 0 || index >= _total || (_jumpTarget != null && !_canJump)) return;
     final matches = _matches;
     if (matches != null) {
       // Hits stay in source order. Reversing only changes the display mapping.
@@ -373,14 +488,30 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
       var end = matches.length;
       while (first < end) {
         final middle = (first + end) ~/ 2;
-        if (matches[middle] < widget.current) {
+        if (matches[middle] < index) {
           first = middle + 1;
         } else {
           end = middle;
         }
       }
-      if (first < matches.length && matches[first] == widget.current) {
+      if (first < matches.length && matches[first] == index && _included(index)) {
         _positionAt(first, focus: true);
+        return;
+      }
+      if (_jumpTarget != null) {
+        // Check just the requested row. A combined filter can hide it for
+        // one reason while its title and other constraints still match.
+        final clearSearch = _search.text.isNotEmpty &&
+            searchChapters(widget.chapters, [index], _search.text).isEmpty;
+        final clearFilter = !_matchesFilter(index);
+        final clearOffline = _offlineOnly && !widget.chapters[index].available;
+        _clearedForJump = clearSearch || clearFilter || clearOffline;
+        if (clearSearch) _search.clear();
+        if (clearFilter) _filter = _DrawerFilter.all;
+        if (clearOffline) _offlineOnly = false;
+        _forgetResults();
+        _locateAfterSearch = _focusAfterSearch = true;
+        _applyQuery(keepIntent: true);
         return;
       }
       _search.clear();
@@ -388,7 +519,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
       _offlineOnly = false;
       _forgetResults();
     }
-    _positionAt(widget.current, focus: true);
+    _positionAt(index, focus: true);
   }
 
   void _select(int index, GlobalKey view, ChapterInfo shown) {
@@ -429,7 +560,8 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
       }
       return;
     }
-    if (_focusOnReveal && !_searchFocus.hasFocus) {
+    if (_focusOnReveal && !_jumping && !_searchFocus.hasFocus &&
+        (_jumpTarget == null || _canJump)) {
       final focusRow = _rowFocus.context != null && _rowFocus.canRequestFocus;
       (focusRow ? _rowFocus : _listFocus).requestFocus();
     }
@@ -510,9 +642,12 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pages = null;
     _filterDelay?.cancel();
     _marksDelay?.cancel();
+    _numberFocus.dispose();
+    _number.dispose();
     _searchFocus.dispose();
     _rowFocus.dispose();
     _listFocus.dispose();
@@ -537,9 +672,10 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
       child: Row(
         children: [
           IconButton(
-            tooltip: _searching ? s.closeSearch : s.searchChapters,
-            icon: Icon(_searching ? Icons.close_rounded : Icons.search_rounded),
-            onPressed: _searching ? () => _clearSearch(close: true) : _showSearch,
+            tooltip: _jumping ? s.cancel : _searching ? s.closeSearch : s.searchChapters,
+            icon: Icon(_jumping || _searching ? Icons.close_rounded : Icons.search_rounded),
+            onPressed: _jumping ? _cancelJump :
+                _searching ? () => _clearSearch(close: true) : _showSearch,
           ),
           Expanded(
             // A popup route covers the reader and retires its heading
@@ -547,6 +683,14 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
             child: MenuAnchor(
               consumeOutsideTap: true,
               menuChildren: [
+                if (_total > 0 && _pages?.stale != true && !_loadFailed) ...[
+                  MenuItemButton(
+                    leadingIcon: const Icon(Icons.format_list_numbered_rounded),
+                    onPressed: _showJump,
+                    child: Text(s.bookFlowJump),
+                  ),
+                  const Divider(height: 1),
+                ],
                 for (final option in _DrawerFilter.values)
                   MenuItemButton(
                     leadingIcon: Icon(option == _filter
@@ -645,6 +789,40 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
     );
   }
 
+  Widget _jumpField(BuildContext context) {
+    final s = context.l10n;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
+      child: TextField(
+        key: const Key('drawer-chapter-number'),
+        controller: _number,
+        focusNode: _numberFocus,
+        keyboardType: TextInputType.number,
+        textInputAction: TextInputAction.done,
+        textDirection: TextDirection.ltr,
+        autocorrect: false,
+        enableSuggestions: false,
+        enableIMEPersonalizedLearning: false,
+        decoration: InputDecoration(
+          isDense: true,
+          labelText: s.bookFlowOriginalNumber,
+          hintText: s.transferRange(_total),
+          errorText: _invalidNumber ? s.providerOnlineInvalidTarget(s.formatNumber(_total)) : null,
+          errorMaxLines: 4,
+          suffixIcon: IconButton(
+            tooltip: s.bookFlowJump,
+            icon: const Icon(Icons.check_rounded),
+            onPressed: _jump,
+          ),
+        ),
+        onChanged: (_) {
+          if (_invalidNumber) setState(() => _invalidNumber = false);
+        },
+        onEditingComplete: _jump,
+      ),
+    );
+  }
+
   Widget _searchField(BuildContext context) {
     final s = context.l10n;
     return Padding(
@@ -719,16 +897,6 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
     final rows = widget.chapters;
     final view = _target;
     final pages = _pages;
-    if (pages != null) {
-      final visible = TickerMode.of(context) &&
-          ModalRoute.isCurrentOf(context) != false &&
-          SecurityScope.maybeOf(context)?.sealed != true;
-      final pending = _pending;
-      if (visible && !_visible && pending != null && _filterDelay?.isActive != true) {
-        WidgetsBinding.instance.addPostFrameCallback((_) => _scan(pending));
-      }
-      _visible = visible;
-    }
     final matches = _matches;
     final reverse = _reverse;
     final count = pages != null && _pending != null ? 0 : matches?.length ??
@@ -744,6 +912,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
       final i = matches?[mapped] ?? mapped;
       final chapter = pages == null ? rows[i] : pages.at(i);
       final active = i == widget.current;
+      final revealed = i == _jumpTarget && _pending == null;
       if (chapter == null) {
         final waiting = pages!;
         final failed = waiting.failed(i);
@@ -777,7 +946,9 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
       final muted = chapter.wasRead || !enabled;
       return ColoredBox(
         key: ValueKey(i),
-        color: active
+        color: revealed && !active
+            ? colors.secondaryContainer.withValues(alpha: .5)
+            : active
             ? selectedFill
             : chapter.wasRead
             ? readFill
@@ -792,7 +963,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
           horizontalTitleGap: Space.md,
           selected: active,
           enabled: enabled,
-          leading: (_searching || _filtered) && chapter.title.isNotEmpty
+          leading: (revealed || _searching || _filtered) && chapter.title.isNotEmpty
               ? ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: Space.target),
                   child: FittedBox(
@@ -811,6 +982,9 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
                 ? readStyle
                 : ordinary,
           ),
+          subtitle: revealed && _clearedForJump
+              ? Semantics(liveRegion: true, child: Text(s.readingFlowChapterFiltersCleared))
+              : null,
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -845,14 +1019,20 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
       child: SafeArea(
         child: CallbackShortcuts(
           bindings: {
+            const SingleActivator(LogicalKeyboardKey.keyG, control: true, includeRepeats: false):
+                _showJump,
+            const SingleActivator(LogicalKeyboardKey.keyG, meta: true, includeRepeats: false):
+                _showJump,
             const SingleActivator(LogicalKeyboardKey.keyF, control: true):
                 _showSearch,
             const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
                 _showSearch,
-            if (!_searching)
+            if (!_searching && !_jumping)
               const SingleActivator(LogicalKeyboardKey.slash): _showSearch,
             const SingleActivator(LogicalKeyboardKey.escape): () {
-              if (_searching) {
+              if (_jumping) {
+                _cancelJump();
+              } else if (_searching) {
                 _clearSearch(close: true);
               } else if (_filtered) {
                 _chooseFilter(_DrawerFilter.all, reset: true);
@@ -868,12 +1048,12 @@ class _ChapterDrawerState extends State<ChapterDrawer> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _toolbar(context, count),
-                if (_searching) _searchField(context),
+                if (_jumping) _jumpField(context) else if (_searching) _searchField(context),
                 const Divider(height: 1),
                 Expanded(
                   child: Padding(
                     padding: EdgeInsets.only(
-                      bottom: _searching
+                      bottom: _searching || _jumping
                           ? MediaQuery.viewInsetsOf(context).bottom
                           : 0,
                     ),

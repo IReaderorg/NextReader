@@ -797,6 +797,12 @@
     "fa": "این متن فقط روی همین دستگاه می‌ماند و با بستن پیش‌نمایش پاک می‌شود.",
     "ar": "يبقى هذا النص على هذا الجهاز فقط ويُمسح عند إغلاق المعاينة."
   },
+  "readingFlow.chapterFiltersCleared": {
+    "en": "Cleared the filters hiding this chapter.",
+    "es": "Se quitaron los filtros que ocultaban este capítulo.",
+    "fa": "فیلترهایی که این فصل را پنهان کرده بودند برداشته شدند.",
+    "ar": "أُزيلت عوامل التصفية التي أخفت هذا الفصل."
+  },
   "readingFlow.unreadOffline": {
     "en": "Unread offline",
     "es": "Sin leer y sin conexión",
