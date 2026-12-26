@@ -25,6 +25,7 @@ class _Library extends ChapterLibrary {
 }
 
 Future<_Library> _setup(WidgetTester tester, {bool details = true}) async {
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   await tester.binding.setSurfaceSize(const Size(480, 1100));
   addTearDown(() => tester.binding.setSurfaceSize(null));
   final library = _Library();
@@ -83,6 +84,12 @@ void main() {
       tester,
     ) async {
       final library = await _setup(tester, details: label != 'shelf shortcut');
+      if (label == 'detail button') {
+        final page = tester.widget<BookPage>(find.byType(BookPage));
+        await page.settings.update(novelInfoFab: false);
+        await tester.pumpAndSettle();
+        expect(find.byType(FloatingActionButton), findsNothing);
+      }
       await press(tester, action());
       final reader = tester.widget<ReaderPage>(find.byType(ReaderPage));
       expect(reader.start, 1);

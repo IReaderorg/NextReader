@@ -16,7 +16,22 @@ import '../downloads/queue_probe.dart';
 import '../downloads/source_library_test.dart' show Store, TestCatalog;
 import 'fixtures.dart';
 
+class _Settings extends ReadingPreferences {
+  _Settings() : super(null);
+
+  Completer<void>? saving;
+
+  @override
+  Future<void> saveChapterView(int bookId, String value) async {
+    final wait = saving;
+    saving = null;
+    if (wait != null) await wait.future;
+    await super.saveChapterView(bookId, value);
+  }
+}
+
 class _Library extends ChapterLibrary {
+  int contentsReads = 0;
   Completer<void>? hold;
   Completer<void>? summary;
   @override
@@ -29,6 +44,7 @@ class _Library extends ChapterLibrary {
 
   @override
   Future<List<ChapterInfo>> contents(int id) async {
+    contentsReads++;
     final rows = await super.contents(id);
     final wait = hold;
     hold = null;
@@ -45,9 +61,16 @@ AppStrings _labels(WidgetTester tester) =>
 typedef _Details = ({
   int id,
   _Library library,
+  _Settings settings,
   QueueProbe store,
   SourceLibrary service,
 });
+
+// A deliberately blocked chapter read keeps the search progress bar ticking.
+Future<void> _pumpPending(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 300));
+}
 
 DownloadSnapshot _paused(int id, int revision) => DownloadSnapshot(
   revision: revision,
@@ -67,9 +90,14 @@ Future<void> _completeQueue(
   _Details state, {
   int revision = 2,
 }) async {
+  final blocked = state.library.hold != null || state.library.summary != null;
   state.store.response = DownloadSnapshot(revision: revision);
   await state.service.queue.load();
-  await tester.pumpAndSettle();
+  if (blocked) {
+    await _pumpPending(tester);
+  } else {
+    await tester.pumpAndSettle();
+  }
 }
 
 Future<_Details> _details(WidgetTester tester) async {
@@ -87,7 +115,7 @@ Future<_Details> _details(WidgetTester tester) async {
     TestCatalog(),
     store,
   );
-  final settings = ReadingPreferences(null);
+  final settings = _Settings();
   addTearDown(settings.dispose);
   await settings.saveChapterView(
     id,
@@ -114,7 +142,13 @@ Future<_Details> _details(WidgetTester tester) async {
         .map((row) => row.index),
     [4, 2, 0],
   );
-  return (id: id, library: library, store: store, service: service);
+  return (
+    id: id,
+    library: library,
+    settings: settings,
+    store: store,
+    service: service,
+  );
 }
 
 void main() {
@@ -225,7 +259,12 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(tester.widget<ChapterRow>(_row(4)).current, isTrue);
-      await press(tester, find.byTooltip(strings.resume));
+      final resume = find.byType(FloatingActionButton);
+      expect(
+        tester.widget<FloatingActionButton>(resume).tooltip,
+        strings.continueReading,
+      );
+      await press(tester, resume);
       expect(tester.widget<NotebookBody>(find.byType(NotebookBody)).index, 4);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
@@ -256,7 +295,8 @@ void main() {
   ) async {
     final state = await _details(tester);
     final wait = Completer<void>();
-    state.library.hold = wait;
+    final reads = state.library.contentsReads;
+    state.settings.saving = wait;
     final strings = _labels(tester);
     await press(tester, find.byTooltip(strings.filterAndSort));
     await press(tester, find.text(strings.sort));
@@ -267,10 +307,12 @@ void main() {
     );
     await press(tester, find.text(strings.title));
     await press(tester, find.text(strings.done));
-    expect(state.library.hold, isNull);
+    expect(state.settings.saving, isNull);
+    expect(state.library.contentsReads, reads);
     expect(tester.widget<ChapterRow>(_row(4)).select, isNull);
     wait.complete();
     await tester.pumpAndSettle();
+    expect(state.library.contentsReads, reads);
     expect(
       tester
           .widgetList<ChapterRow>(find.byType(ChapterRow))
@@ -366,9 +408,9 @@ void main() {
         if (back) {
           await tester.binding.handlePopRoute();
         } else {
-          await press(tester, find.byTooltip(_labels(tester).deselectAll));
+          await tester.tap(find.byTooltip(_labels(tester).deselectAll));
         }
-        await tester.pumpAndSettle();
+        await _pumpPending(tester);
         expect(find.byType(ChapterActionBar), findsNothing);
         wait.complete();
         await tester.pumpAndSettle();
@@ -387,7 +429,8 @@ void main() {
     await press(tester, _row(2), hold: true);
     final wait = Completer<void>();
     state.library.hold = wait;
-    await press(tester, find.byTooltip(labels.bookmark));
+    await tester.tap(find.byTooltip(labels.bookmark));
+    await _pumpPending(tester);
     expect(state.library.hold, isNull);
     expect(state.library.edits.single.indices, [2]);
     await _completeQueue(tester, state);
@@ -419,13 +462,13 @@ void main() {
         );
         state.store.response = _paused(state.id, 3);
         await state.service.queue.load();
-        await tester.pumpAndSettle();
+        await _pumpPending(tester);
         await state.library.markRead(state.id, 2, false);
         final summary = delayedSummary ? Completer<void>() : null;
         state.library.summary = summary;
         await _completeQueue(tester, state, revision: 4);
         wait.complete();
-        await tester.pumpAndSettle();
+        await _pumpPending(tester);
         summary?.complete();
         await tester.pumpAndSettle();
         expect(tester.widget<ChapterRow>(_row(2)).selected, isTrue);

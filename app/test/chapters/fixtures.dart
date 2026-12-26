@@ -46,6 +46,7 @@ Future<void> openBook(
   bool rtl = false,
   Locale? locale,
 }) async {
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
   await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
   final downloads =

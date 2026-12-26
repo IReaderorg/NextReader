@@ -163,6 +163,7 @@ class _BookPageState extends State<BookPage> {
 
   Future<_BookData> _load({
     Future<_BookData>? previous,
+    Book? refreshedBook,
     bool viewChanged = false,
   }) async {
     // A replacement request supersedes the earlier contents immediately,
@@ -178,6 +179,7 @@ class _BookPageState extends State<BookPage> {
         identical(library, widget.library);
     _loading = true;
     Future<Book?> summary() async {
+      if (refreshedBook?.id == id) return refreshedBook;
       if (previous == null) return null;
       try {
         final latest = (await library.shelfPage([id])).single;
@@ -825,7 +827,7 @@ class _BookPageState extends State<BookPage> {
     }
   }
 
-  void _refresh({bool chaptersOnly = false}) {
+  void _refresh({bool chaptersOnly = false, Book? refreshedBook}) {
     if (!mounted) return;
     _searchIntent++;
     _cancelSearch();
@@ -835,7 +837,7 @@ class _BookPageState extends State<BookPage> {
       if (!chaptersOnly) _artworkRevision++;
       // FutureBuilder owns the retry UI. A newer refresh can replace this
       // future before the next build subscribes to it.
-      data = _load(previous: data)..ignore();
+      data = _load(previous: data, refreshedBook: refreshedBook)..ignore();
     });
   }
 
@@ -2343,7 +2345,7 @@ class _BookPageState extends State<BookPage> {
           final latest = (await library.shelfPage([id])).single;
           if (!session() || !identical(source, data)) return;
           if (_catalogChanged(latest)) {
-            _refresh();
+            _refresh(refreshedBook: latest);
           } else {
             setState(() => book = latest);
           }

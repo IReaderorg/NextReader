@@ -94,18 +94,19 @@ void main() {
 
     const view = ChapterView(order: ChapterOrder.number);
     expect(view.prepare(rows), [5, 2, 3, 1, 0, 4]);
-    expect(view.copyWith(descending: true).prepare(rows), [0, 4, 1, 3, 2, 5]);
+    // Unknown numbers and dates stay last in source order in either direction.
+    expect(view.copyWith(descending: true).prepare(rows), [1, 3, 2, 5, 0, 4]);
     final restored = ChapterView.restore(view.encode());
     expect(restored.order, ChapterOrder.number);
     const fetchedView = ChapterView(order: ChapterOrder.fetched);
     expect(fetchedView.prepare(rows), [2, 3, 1, 5, 0, 4]);
     expect(fetchedView.copyWith(descending: true).prepare(rows), [
-      0,
-      4,
       5,
       1,
       3,
       2,
+      0,
+      4,
     ]);
     expect(
       ChapterView.restore(fetchedView.encode()).order,
@@ -179,7 +180,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(ImageFiltered), findsNothing);
       expect(find.byType(FloatingActionButton), findsNothing);
-      expect(find.widgetWithText(FilledButton, 'Read'), findsOneWidget);
+      final start = find.ancestor(
+        of: find.text('Start reading'),
+        matching: find.bySubtype<FilledButton>(),
+      );
+      expect(start, findsOneWidget);
+      expect(tester.widget<FilledButton>(start).onPressed, isNotNull);
 
       // Share previews bibliographic data and requires a separate Copy action.
       await tester.tap(find.byTooltip('Book actions'));

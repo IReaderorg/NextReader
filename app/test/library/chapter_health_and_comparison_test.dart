@@ -91,6 +91,26 @@ Widget _sheet(
   ),
 );
 
+Future<void> _confirmRepair(WidgetTester tester, {bool retry = false}) async {
+  final dialog = find.byType(AlertDialog);
+  final labels = tester.element(dialog).l10n;
+  expect(
+    find.descendant(
+      of: dialog,
+      matching: find.text(labels.healthChapterTitle(2, 'Broken Chapter')),
+    ),
+    findsOneWidget,
+  );
+  expect(find.textContaining(labels.bookFlowRepairWarning), findsOneWidget);
+  final action = find.descendant(
+    of: dialog,
+    matching: find.text(retry ? labels.retry : labels.healthRepair(1)),
+  );
+  expect(action.hitTestable(), findsOneWidget);
+  await tester.tap(action);
+  await tester.pumpAndSettle();
+}
+
 String? Function() _captureClipboard(WidgetTester tester) {
   final messenger = tester.binding.defaultBinaryMessenger;
   String? copied;
@@ -155,6 +175,8 @@ void main() {
     expect(repair.hitTestable(), findsOneWidget);
     await tester.tap(repair);
     await tester.pumpAndSettle();
+    expect(queued, isEmpty);
+    await _confirmRepair(tester);
     expect(queued.single, _health.repairs);
     expect(find.byType(ChapterHealthSheet), findsNothing);
   });
@@ -190,7 +212,8 @@ void main() {
         );
         await tester.pumpAndSettle();
         await tester.tap(find.text(labels.healthRepair(1)));
-        await tester.pump();
+        await tester.pumpAndSettle();
+        await _confirmRepair(tester);
         expect(find.text(labels.healthRepairing), findsOneWidget);
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pump();
@@ -303,12 +326,15 @@ void main() {
       _sheet(library, compact: true, locale: const Locale('ar')),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('لم تُنزّل أي فصول بعد'), findsOneWidget);
     final strings = tester.element(find.byType(ChapterHealthSheet)).l10n;
     expect(
       find.text('غير منزّلة: ${strings.formatNumber(20)}'),
       findsOneWidget,
     );
+    final empty = find.textContaining('لم تُنزّل أي فصول بعد');
+    await tester.scrollUntilVisible(empty, 80);
+    await tester.pumpAndSettle();
+    expect(empty, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -356,6 +382,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Volver a descargar 1'));
     await tester.pumpAndSettle();
+    await _confirmRepair(tester);
     expect(library.scans, [41, 41]);
     expect(find.textContaining('La copia local ha cambiado'), findsOneWidget);
     expect(find.textContaining(_copy), findsNothing);
@@ -382,17 +409,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Volver a descargar 1'));
     await tester.pumpAndSettle();
+    expect(attempts, 0);
+    await _confirmRepair(tester);
+    expect(attempts, 1);
     expect(
       find.textContaining('No se pudieron poner los capítulos en cola'),
       findsOneWidget,
     );
     expect(find.textContaining('Private queue'), findsNothing);
-    // The floating error message can cover the footer at a large text scale.
-    await tester.pump(tester.widget<SnackBar>(find.byType(SnackBar)).duration);
-    await tester.pumpAndSettle();
+    await _confirmRepair(tester, retry: true);
+    expect(find.byType(AlertDialog), findsNothing);
     expect(find.byType(SnackBar), findsNothing);
-    await tester.tap(find.text('Volver a descargar 1'));
-    await tester.pumpAndSettle();
     expect(attempts, 2);
     expect(tester.takeException(), isNull);
   });
@@ -482,6 +509,8 @@ void main() {
     expect(find.byTooltip('Copy report'), findsOneWidget);
     await tester.tap(find.text('Re-download 1'));
     await tester.pumpAndSettle();
+    expect(repaired, isNull);
+    await _confirmRepair(tester);
     expect(repaired, [(index: 1, token: _copy)]);
     expect(library.scans, [41]);
     expect(library.reads, 0);

@@ -431,7 +431,9 @@ class _ChapterHealthSheetState extends State<ChapterHealthSheet> {
     final canChoose = _interactive;
 
     return PopScope<void>(
-      canPop: selected == null && !_repairing,
+      // Dismissing a confirmed repair leaves the queued work with its owner.
+      // A selection still handles Back locally to preserve its review.
+      canPop: selected == null,
       onPopInvokedWithResult: (popped, _) {
         if (!popped && selected != null) _back();
       },

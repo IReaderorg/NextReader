@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/features/downloads/domain/linked_library.dart';
+import 'package:nextreader/features/library/presentation/chapter_actions/chapter_bar.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 
 import '../downloads/source_library_test.dart' show TestCatalog;
 import 'fixtures.dart';
@@ -36,12 +38,16 @@ void main() {
       await openBook(tester, library, book);
       await press(tester, find.text('Local only'), hold: true);
       expect(find.byTooltip('Delete Content'), findsNothing);
+      final remove = find.byKey(const ValueKey(ChapterAction.remove));
+      expect(remove, findsNothing);
       await press(tester, find.byTooltip('Select All'));
-      await press(tester, find.byTooltip('Delete Content'));
+      final label = tester.element(remove).l10n.bookFlowSelectedRemoval(1, 3);
+      expect(tester.widget<IconButton>(remove).tooltip, label);
+      await press(tester, find.byTooltip(label));
       expect(library.removals, isEmpty);
       await press(tester, find.text('Cancel'));
       expect(library.removals, isEmpty);
-      await press(tester, find.byTooltip('Delete Content'));
+      await press(tester, find.byTooltip(label));
       await press(tester, find.text('Remove'));
       expect(library.removals.single, [library.catalog.chapters.last.url]);
       expect((await library.read(book.id, 0)).text, 'Retain');

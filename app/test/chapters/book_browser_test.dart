@@ -137,6 +137,13 @@ class _Books extends ChapterLibrary {
   }
 }
 
+Future<Finder> _websiteAction(WidgetTester tester) async {
+  final labels = tester.element(find.byType(BookPage)).l10n;
+  await press(tester, find.byTooltip(labels.bookActions));
+  expect(find.text(labels.bookActions), findsOneWidget);
+  return find.widgetWithText(ListTile, labels.bookWebsite);
+}
+
 Future<
   ({SecurityController lock, _Books books, ValueNotifier<AppServices> owner})
 >
@@ -201,9 +208,15 @@ _launch(WidgetTester tester, _Web web, {bool narrow = false}) async {
   );
   await tester.pumpAndSettle();
   expect(web.opened, isEmpty);
-  await tester.ensureVisible(find.byIcon(Icons.public_rounded));
+  final website = await _websiteAction(tester);
+  expect(website, findsOneWidget);
+  expect(
+    find.descendant(of: website, matching: find.byIcon(Icons.public_rounded)),
+    findsOneWidget,
+  );
+  await tester.ensureVisible(website);
   await tester.pumpAndSettle();
-  await tester.tap(find.byIcon(Icons.public_rounded));
+  await tester.tap(website);
   await tester.pump(const Duration(milliseconds: 350));
   await tester.pump(const Duration(milliseconds: 350));
   if (web.opening == null) await tester.pumpAndSettle();
@@ -368,7 +381,7 @@ void main() {
     final book = await library.linkSource('fixture', _linked);
     await openBook(tester, library, book);
     final labels = tester.element(find.byType(BookPage)).l10n;
-    final globe = find.byTooltip(labels.bookWebsite);
+    final globe = await _websiteAction(tester);
     expect(globe, findsOneWidget);
     await press(tester, globe);
     expect(find.text(labels.bookWebUnsupported), findsOneWidget);
@@ -383,6 +396,8 @@ void main() {
     await openBook(tester, library, book);
     final labels = tester.element(find.byType(BookPage)).l10n;
     expect(find.byTooltip(labels.bookWebsite), findsNothing);
+    expect(await _websiteAction(tester), findsNothing);
+    expect(find.text(labels.bookWebsite), findsNothing);
   });
 
   testWidgets('loading and a wrong page cannot fetch, navigation is explicit', (

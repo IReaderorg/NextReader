@@ -91,14 +91,22 @@ void main() {
         final labels = tester.element(find.byType(ChapterTools)).l10n;
         await press(tester, find.byTooltip(labels.searchChapters));
         final field = find.byType(TextField);
-        final hint = find.descendant(
-          of: field,
-          matching: find.text(labels.searchChapters),
-        );
-        expect(
-          tester.renderObject<RenderParagraph>(hint).didExceedMaxLines,
-          isFalse,
-        );
+        void expectSearchTextFits() {
+          for (final text in [
+            labels.searchChapters,
+            labels.bookFlowChapterSearchHint,
+          ]) {
+            final part = find.descendant(of: field, matching: find.text(text));
+            expect(part, findsOneWidget);
+            expect(
+              tester.renderObject<RenderParagraph>(part).didExceedMaxLines,
+              isFalse,
+              reason: text,
+            );
+          }
+        }
+
+        expectSearchTextFits();
         expect(tester.widget<TextField>(field).maxLines, 1);
         await tester.enterText(field, 'aw');
         await tester.testTextInput.receiveAction(TextInputAction.search);
@@ -107,10 +115,7 @@ void main() {
         expect(find.text('Noon'), findsNothing);
         await press(tester, find.byTooltip(labels.clearSearch));
         expect(tester.testTextInput.isVisible, isTrue);
-        expect(
-          tester.renderObject<RenderParagraph>(hint).didExceedMaxLines,
-          isFalse,
-        );
+        expectSearchTextFits();
         expect(tester.takeException(), isNull);
       },
     );
@@ -166,7 +171,7 @@ void main() {
     expect(find.text('Local'), findsOneWidget);
     expect(find.text('2 capítulos · Sin conexión'), findsOneWidget);
     expect(find.text('Sin seguimiento'), findsOneWidget);
-    expect(find.text('Seguimiento'), findsOneWidget);
+    expect(find.byTooltip('Seguimiento'), findsOneWidget);
     expect(find.byTooltip('Añadir a favoritos'), findsOneWidget);
     await press(tester, find.byTooltip('Acciones del libro'));
     expect(find.text('Buscar en el libro'), findsOneWidget);

@@ -72,7 +72,7 @@ void main() {
   testWidgets(
     'chapterDownloads sheet exposes Next 1/5/10 presets from startIndex',
     (tester) async {
-      final rows = [for (var i = 0; i < 12; i++) _ch(i)];
+      final rows = [for (var i = 0; i < 13; i++) _ch(i)];
       List<int>? picked;
 
       await tester.pumpWidget(
@@ -101,6 +101,18 @@ void main() {
       await tester.tap(find.text('Next 5 chapters'));
       await tester.pumpAndSettle();
       expect(picked, [3, 4, 5, 6, 7]);
+
+      // The final preset displays the actual number left in source order.
+      rows.removeLast();
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(find.text('Next 10 chapters'), findsNothing);
+      expect(find.text('Next 9 chapters'), findsOneWidget);
+      await tester.ensureVisible(find.text('Next 9 chapters'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Next 9 chapters'));
+      await tester.pumpAndSettle();
+      expect(picked, [3, 4, 5, 6, 7, 8, 9, 10, 11]);
     },
   );
 

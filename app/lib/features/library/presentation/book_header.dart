@@ -430,7 +430,7 @@ class BookHeader extends StatelessWidget {
         const SizedBox(height: Space.sm),
         if (!loading)
           LinearProgressIndicator(
-            semanticsValue: readLabel,
+            semanticsLabel: readLabel,
             value: progress,
             minHeight: 6,
             borderRadius: Space.pill,
@@ -609,7 +609,7 @@ class BookHeader extends StatelessWidget {
               ),
               const SizedBox(height: Space.sm),
               LinearProgressIndicator(
-                semanticsValue: strings.bookReadCount(read, chapters),
+                semanticsLabel: strings.bookReadCount(read, chapters),
                 value: progress,
                 minHeight: 5,
                 borderRadius: Space.pill,
