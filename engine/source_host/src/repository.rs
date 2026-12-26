@@ -6,7 +6,7 @@ use nextreader_source_sdk::protocol::ABI_VERSION;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 mod catalog;
@@ -189,6 +189,25 @@ fn read_limited(path: &Path, max_bytes: u64) -> Result<Vec<u8>, String> {
 /// and cover authorization. Do not copy paths into errors.
 pub fn read_module(path: &Path) -> Result<Vec<u8>, String> {
     read_limited(path, WASM_LIMIT)
+}
+
+// Under the installation write guard, a leftover stage may be discarded but
+// must never be opened for truncation. It could alias the live registry or a
+// retained module. Rename is the commit point for both kinds of file.
+fn publish_install_file(target: &Path, stage: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Err(error) = fs::remove_file(stage)
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        return Err(error);
+    }
+    let mut file = fs::OpenOptions::new().create_new(true).write(true).open(stage)?;
+    let written = file.write_all(bytes).and_then(|_| file.sync_all());
+    drop(file);
+    let result = written.and_then(|_| fs::rename(stage, target));
+    if result.is_err() {
+        let _ = fs::remove_file(stage);
+    }
+    result
 }
 
 /// Return only the reviewable public origins, never a path, query or login.
@@ -637,8 +656,8 @@ impl SourceInstaller {
         if bytes.len() as u64 > REGISTRY_LIMIT {
             return Err("registry.limit".into());
         }
-        fs::write(&tmp, bytes).map_err(|e| format!("write staging registry: {e}"))?;
-        fs::rename(&tmp, self.registry_path()).map_err(|e| format!("commit registry: {e}"))
+        publish_install_file(&self.registry_path(), &tmp, &bytes)
+            .map_err(|_| "registry.unavailable".into())
     }
 
     pub fn list_repositories(&self) -> Result<Vec<String>, String> {

@@ -4,11 +4,10 @@
 use super::{
     ABI_VERSION, InstalledWasmSource, PendingInstall, RegistryFile, RepoSourceEntry,
     Requirement, SourceInstaller, WasmSourceHost, WasmVerification, preflight,
-    validate_entry,
+    publish_install_file, validate_entry,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::Write;
 
 const CONFLICT: &str = "source.dependency_conflict";
 const STALE: &str = "source.conflict";
@@ -236,21 +235,7 @@ impl SourceInstaller {
             for (row, bytes) in rows.iter().zip(blobs) {
                 let target = self.binary_path(row)?;
                 let stage = target.with_extension("wasm.stage");
-                // A stale staging file has no authority. Never truncate a
-                // link or a binary referenced by the previous registry.
-                if let Err(error) = fs::remove_file(&stage)
-                    && error.kind() != std::io::ErrorKind::NotFound
-                {
-                    return Err(STORAGE.to_string());
-                }
-                let mut file = fs::OpenOptions::new().create_new(true).write(true)
-                    .open(&stage).map_err(|_| STORAGE)?;
-                let written = file.write_all(bytes).and_then(|_| file.sync_all());
-                drop(file);
-                if written.and_then(|_| fs::rename(&stage, &target)).is_err() {
-                    let _ = fs::remove_file(stage);
-                    return Err(STORAGE.to_string());
-                }
+                publish_install_file(&target, &stage, bytes).map_err(|_| STORAGE)?;
                 if !existing.contains_key(&row.wasm_filename) { fresh.push(target); }
             }
             self.save_registry(&reg)
