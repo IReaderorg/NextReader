@@ -38,6 +38,8 @@ export '../domain/speech.dart' show Narration, NarrationLoader;
 export '../speech_services.dart' show speechSupported;
 export 'spoken_paragraph.dart' show spokenParagraphs;
 
+typedef _ReadPoint = ({Narration narration, int offset});
+
 Future<void> showListeningPlayer(
   BuildContext context, {
   required Book book,
@@ -50,6 +52,7 @@ Future<void> showListeningPlayer(
   required String? translated,
   required bool showOriginal,
   required ReadingPreferences settings,
+  void Function(Narration narration, int offset)? onReadFromHere,
 }) async {
   if (!speechSupported) return;
   final route = ModalRoute.of(context);
@@ -112,24 +115,37 @@ Future<void> showListeningPlayer(
     }
   }
   if (!context.mounted || !current()) return;
-  await Navigator.push<void>(
-    context,
-    MaterialPageRoute(
-      builder: (_) => SpeechSheet(
-        chapter: source.opened,
-        repository: speechRepository,
-        sequence: speechSequence,
-        voiceManager: voiceRepository,
-        serversEnabled: speechServersSupported,
-        activeServer: server,
-        preferences: listeningPreferences,
-        book: source,
-        settings: settings,
-        loadNextChapter: source.load,
-        chapterAvailable: source.available,
-      ),
+  final player = MaterialPageRoute<_ReadPoint>(
+    builder: (owner) => SpeechSheet(
+      chapter: source.opened,
+      repository: speechRepository,
+      sequence: speechSequence,
+      voiceManager: voiceRepository,
+      serversEnabled: speechServersSupported,
+      activeServer: server,
+      preferences: listeningPreferences,
+      book: source,
+      settings: settings,
+      loadNextChapter: source.load,
+      chapterAvailable: source.available,
+      onReadFromHere: onReadFromHere == null
+          ? null
+          : (narration, offset) => Navigator.of(owner).pop<_ReadPoint>(
+              (narration: narration, offset: offset),
+            ),
     ),
   );
+  final point = await Navigator.push<_ReadPoint>(context, player);
+  if (point == null || onReadFromHere == null) return;
+  // Wait for the outgoing page to release its display and listening session.
+  await player.completed;
+  if (!context.mounted ||
+      !current() ||
+      !identical(SecurityScope.maybeOf(context), security) ||
+      WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+    return;
+  }
+  onReadFromHere(point.narration, point.offset);
 }
 
 class SpeechSheet extends StatefulWidget {
@@ -146,6 +162,7 @@ class SpeechSheet extends StatefulWidget {
     this.serversEnabled = false,
     this.activeServer,
     this.preferences,
+    this.onReadFromHere,
   });
   final Narration chapter;
   final ListeningBook? book;
@@ -158,6 +175,7 @@ class SpeechSheet extends StatefulWidget {
   final bool serversEnabled;
   final SpeechServer? activeServer;
   final ListeningPreferences? preferences;
+  final void Function(Narration narration, int offset)? onReadFromHere;
 
   @override
   State<SpeechSheet> createState() => _SpeechSheetState();
@@ -185,6 +203,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       _private = _settings.incognito;
       _session++;
       _olderFor = null;
+      _restored = null;
     }
     if (!_canQueueLocal()) _controls.revokeLocal();
     _display.update(
@@ -212,6 +231,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     if (_privacy != session || owner?.sealed == true) {
       _session++;
       _olderFor = null;
+      _restored = null;
       _controls.revokeLocal();
     }
     _privacy = session;
@@ -281,6 +301,8 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
   bool _streamFailed = false;
   // Back can arrive after a playback event but before the next frame.
   SpeechState? _latest;
+  _ReadPoint? _restored;
+  Completer<void>? _pausePending;
 
   bool get _present =>
       mounted &&
@@ -295,8 +317,15 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     final selected = _controls.selected;
     _latest = state;
     _controls.update(state);
+    if (!state.playWhenReady || previous?.chapterId != state.chapterId) {
+      _finishPauseWait();
+    }
     final changed = !identical(selected, _controls.selected) ||
         previous?.chapterId != state.chapterId;
+    if (changed || !state.hasPosition || state.playWhenReady ||
+        state.phase == SpeechPhase.paused) {
+      _restored = null;
+    }
     if (changed) _selection++;
     if (changed || previous?.hasPosition != state.hasPosition) {
       _olderFor = null;
@@ -320,6 +349,9 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
   // fresh catalog map with each playback event.
   bool _sameTransport(SpeechState a, SpeechState b) =>
       a.chapterId == b.chapterId &&
+      (widget.onReadFromHere == null ||
+          _validOffset(_controls.selected, a.offset) ==
+              _validOffset(_controls.selected, b.offset)) &&
       a.phase == b.phase &&
       a.resumeOnFocus == b.resumeOnFocus &&
       a.canPrevious == b.canPrevious &&
@@ -384,6 +416,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     _speech = widget.repository.changes.listen(
       _onSpeech,
       onError: (Object _) {
+        _finishPauseWait();
         if (mounted && !_leaving) setState(() => _streamFailed = true);
       },
     );
@@ -391,6 +424,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _finishPauseWait();
     WidgetsBinding.instance.removeObserver(this);
     _security?.removeListener(_privacyChanged);
     _settings.removeListener(_syncWake);
@@ -573,6 +607,92 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     await _controls.toggle(server: target, permitted: permitted);
   }
 
+  bool _validOffset(Narration narration, int? offset) {
+    if (offset == null || offset < 0 || offset >= narration.text.length) {
+      return false;
+    }
+    // A UTF-16 position must not split a surrogate pair.
+    final unit = narration.text.codeUnitAt(offset);
+    return unit < 0xdc00 || unit > 0xdfff;
+  }
+
+  _ReadPoint? _readPoint() {
+    final book = widget.book;
+    final state = _latest;
+    if (widget.onReadFromHere == null || book == null || state == null ||
+        _streamFailed || !_present || book.remember == _settings.incognito) {
+      return null;
+    }
+    final narration = _controls.selected;
+    final index = book.index + _controls.offset;
+    if (narration.bookId != book.book.id ||
+        narration.chapterIndex != index ||
+        index < 0 || index >= book.chapters.length ||
+        narration.remember != book.remember ||
+        narration.translated != book.isTranslated) {
+      return null;
+    }
+    // Never use the progress-derived highlight or the default idle cursor.
+    if (_controls.active) {
+      final offset = state.offset;
+      if (state.chapterId != narration.id || !_validOffset(narration, offset)) {
+        return null;
+      }
+      return (narration: narration, offset: offset!);
+    }
+    final restored = _restored;
+    if (restored == null || !state.hasPosition || !narration.scoped ||
+        state.playWhenReady || state.phase == SpeechPhase.paused ||
+        !identical(restored.narration, narration) ||
+        restored.offset != _controls.cursor) {
+      return null;
+    }
+    return restored;
+  }
+
+  void _finishPauseWait() {
+    final pending = _pausePending;
+    if (pending != null && !pending.isCompleted) pending.complete();
+  }
+
+  Future<void> _readFromHere() async {
+    final permitted = _permission();
+    if (!permitted() || ModalRoute.isCurrentOf(context) != true) return;
+    final point = _readPoint();
+    final submit = widget.onReadFromHere;
+    if (point == null || submit == null) return;
+    final selection = _selection;
+    if (_latest!.playWhenReady) {
+      // Method completion and the paused playback event can arrive in either
+      // order. Use the existing subscription, keeping the tap-time offset.
+      final pending = _pausePending = Completer<void>();
+      try {
+        await Future.wait<void>([
+          widget.repository.command(SpeechAction.pause),
+          pending.future,
+        ], eagerError: true).timeout(const Duration(seconds: 4));
+      } on TimeoutException {
+        throw PlaybackFailure.stale;
+      } finally {
+        _finishPauseWait();
+        _pausePending = null;
+      }
+    }
+    if (!permitted() || !_present || ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
+    if (selection != _selection ||
+        _streamFailed ||
+        _latest!.playWhenReady ||
+        !identical(_controls.selected, point.narration) ||
+        (_controls.active
+            ? _latest?.phase != SpeechPhase.paused
+            : _restored != point)) {
+      throw PlaybackFailure.stale;
+    }
+    submit(point.narration, point.offset);
+  }
+
   Future<void> _run(Future<void> Function() command) async {
     if (_busy || !mounted || _leaving) return;
     final session = _session;
@@ -730,7 +850,12 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     final availableWidth =
         MediaQuery.sizeOf(context).width - MediaQuery.paddingOf(context).horizontal;
     final titleWidth = MediaQuery.textScalerOf(context).scale(16) * 10;
-    final compact = book != null && availableWidth < 56 + 4 * 48 + titleWidth;
+    final canRead = _readPoint() != null;
+    final compact = book != null &&
+        availableWidth < 56 + (canRead ? 5 : 4) * 48 + titleWidth;
+    void readFromHere() {
+      if (samePlayback()) unawaited(_run(_readFromHere));
+    }
     final translateIcon = Icon(
       Icons.translate_rounded,
       color: _controls.translated ? theme.colorScheme.primary : null,
@@ -738,7 +863,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     void translate() =>
         unawaited(_run(() => _textVersion(translated: true, request: true)));
 
-    return PopScope<void>(
+    return PopScope<Object?>(
       onPopInvokedWithResult: (popped, _) {
         if (!popped || _leaving) return;
         _leaving = true;
@@ -862,6 +987,12 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                   if (compact)
                     MenuAnchor(
                       menuChildren: [
+                        if (canRead)
+                          MenuItemButton(
+                            leadingIcon: const Icon(Icons.menu_book_rounded),
+                            onPressed: awaiting ? null : readFromHere,
+                            child: Text(labels.listeningReadFromHere),
+                          ),
                         MenuItemButton(
                           leadingIcon: const Icon(Icons.fullscreen_rounded),
                           onPressed: toggleControls,
@@ -886,6 +1017,12 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                       icon: const Icon(Icons.fullscreen_rounded),
                       tooltip: labels.fullscreen,
                       onPressed: toggleControls,
+                    ),
+                  if (canRead && !compact)
+                    IconButton(
+                      icon: const Icon(Icons.menu_book_rounded),
+                      tooltip: labels.listeningReadFromHere,
+                      onPressed: awaiting ? null : readFromHere,
                     ),
                   if (book != null && !compact)
                     IconButton(
@@ -1022,10 +1159,12 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
 
   Future<void> _recoverPosition() async {
     final permitted = _permission();
-    if (!permitted() || _olderFor != _controls.selected.id) return;
+    final chapter = _controls.selected;
+    if (!permitted() || _olderFor != chapter.id) return;
     _scaffold.currentState?.closeEndDrawer();
-    await _run(
-      () => _controls.recoverPosition(() async {
+    await _run(() async {
+      var accepted = true;
+      await _controls.recoverPosition(() async {
         if (!permitted()) return false;
         final labels = context.l10n;
         final approved = await confirmReaderAction(
@@ -1034,9 +1173,18 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
           labels.speechOlderDuplicate,
           action: labels.speechOlderUse,
         );
-        return approved && permitted();
-      }),
-    );
+        accepted = approved && permitted();
+        return accepted;
+      });
+      if (!accepted || !permitted() || _controls.active ||
+          !identical(chapter, _controls.selected)) {
+        return;
+      }
+      final offset = _controls.cursor;
+      if (_validOffset(chapter, offset)) {
+        _restored = (narration: chapter, offset: offset);
+      }
+    });
   }
 
   Future<void> _clearResume() async {

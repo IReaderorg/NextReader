@@ -1,6 +1,8 @@
 part of 'app_strings.dart';
 
 extension ListeningFlowStrings on AppStrings {
+  String get listeningReadFromHere =>
+      _text('listeningFlow.readFromHere', 'Read from here');
   String get listeningTimerExpired =>
       _text('listeningFlow.timerExpired', 'Timer ended');
   String get listeningStopAtChapterEnd => _text(

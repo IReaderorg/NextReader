@@ -13,7 +13,10 @@ final class TextWindows {
   static const maximum = stride + stride ~/ 4;
   int get count => (text.length + step - 1) ~/ step;
 
-  late final _cuts = List<int?>.filled(count + 1, null);
+  // The highlight cursor uses much smaller strides than the viewport.
+  // Cache only nearby boundaries, even after a seek to the final passage.
+  static const _cutCapacity = 16;
+  final _cuts = <int, int>{};
 
   /// Follow long, unwrapped paragraphs without changing skip behavior.
   SpokenRange? focus(int offset, SpokenRange? target) {
@@ -35,14 +38,17 @@ final class TextWindows {
   }
 
   SpokenRange range(int index) {
-    RangeError.checkValidIndex(index, _cuts, 'index', count);
+    RangeError.checkValidIndex(index, text, 'index', count);
     return (start: _cut(index), end: _cut(index + 1));
   }
 
   int _cut(int index) {
     if (index == 0) return 0;
     if (index == count) return text.length;
-    return _cuts[index] ??= _split(index * step);
+    final cached = _cuts[index];
+    if (cached != null) return cached;
+    if (_cuts.length >= _cutCapacity) _cuts.remove(_cuts.keys.first);
+    return _cuts[index] = _split(index * step);
   }
 
   int _split(int edge) {

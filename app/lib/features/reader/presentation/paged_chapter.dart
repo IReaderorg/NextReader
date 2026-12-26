@@ -71,39 +71,77 @@ class PagedChapterState extends State<PagedChapter> {
   int _revision = 0;
   int _turnRevision = 0;
 
+  int? get _followOffset {
+    final content = widget.content;
+    final focus = content.focus;
+    if (!content.followFocus || focus == null || !focus.isValid ||
+        focus.end <= focus.start || focus.end > content.text.length) {
+      return null;
+    }
+    return focus.start;
+  }
+
+  // Use the same display units as ChapterPages. Pictures at the exact
+  // boundary precede the spoken text, including consecutive illustrations.
+  double _focusFraction(int offset) {
+    final length = widget.content.text.length;
+    final pictures = widget.pictures;
+    if (pictures == null) return offset / length;
+    final count = pictures.images.items.length;
+    var low = 0;
+    var high = count;
+    while (low < high) {
+      final mid = (low + high) ~/ 2;
+      if (pictures.offsetOf(mid) <= offset) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    final last = length + count - 1;
+    return last > 0 ? (offset + low) / last : 0;
+  }
+
+  void _follow(int offset) {
+    _turnRevision++;
+    _turnTarget = null;
+    _pendingForward = false;
+    _finger = null;
+    _overscroll = 0;
+    _offset = offset;
+    _picture = null;
+    _anchor = _focusFraction(offset);
+    _pendingSeek = true;
+  }
+
+  void _cancelSeek() {
+    if (!_pendingSeek) return;
+    _pendingSeek = false;
+    final pages = _controller == null ? null : _pages;
+    _offset = pages?.range(_page).start;
+    _picture = pages?.imageAt(_page);
+    _anchor = widget.initialFraction;
+  }
+
   @override
   void didUpdateWidget(PagedChapter oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(widget.content, oldWidget.content)) _windows.clear();
-    final focus = widget.content.focus;
-    if (_pendingSeek &&
-        _offset != null &&
-        (!widget.content.followFocus || focus == null)) {
+    final offset = _followOffset;
+    if (_pendingSeek && _offset != null && offset == null) {
       // Speech stopped following before the requested page was measured.
-      _pendingSeek = false;
-      final pages = _controller == null ? null : _pages;
-      _offset = pages?.range(_page).start;
-      _picture = pages?.imageAt(_page);
-      _anchor = pages == null ? widget.initialFraction : null;
+      _cancelSeek();
     }
-    if (!widget.content.followFocus ||
-        focus == null ||
-        (oldWidget.content.followFocus && focus == oldWidget.content.focus) ||
+    if (offset == null ||
+        (oldWidget.content.followFocus &&
+            widget.content.focus == oldWidget.content.focus) ||
         oldWidget.content.text != widget.content.text) {
       return;
     }
     // A new spoken passage changes the target, not the measured typography.
-    _offset = focus.start;
-    _picture = null;
-    _anchor = null;
-    _pendingSeek = true;
-    _pendingForward = false;
+    _follow(offset);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted ||
-          !widget.content.followFocus ||
-          widget.content.focus != focus) {
-        return;
-      }
+      if (!mounted || _followOffset != offset || _offset != offset) return;
       _applySeek();
     });
   }
@@ -121,7 +159,7 @@ class PagedChapterState extends State<PagedChapter> {
   void _changed(int page, {bool reflow = false}) {
     final pages = _pages;
     if (pages == null || page >= pages.count || _jumping) return;
-    if (!reflow && widget.canTurn?.call() == false) return;
+    if (!reflow && (_pendingSeek || widget.canTurn?.call() == false)) return;
     _page = page;
     final start = pages.range(page).start;
     // Keep the exact anchor through repeated toolbar, font and viewport changes.
@@ -186,9 +224,12 @@ class PagedChapterState extends State<PagedChapter> {
       _publish(pages);
       return;
     }
-    if (!_controller!.hasClients) return;
+    if (_controller!.positions.length != 1 ||
+        !_controller!.position.hasContentDimensions) return;
     _pendingSeek = false;
-    final interrupt = _turnTarget != null;
+    final interrupt = _turnTarget != null ||
+        _controller!.position.isScrollingNotifier.value ||
+        _controller!.page != target;
     _turnTarget = null;
     if (_page != target || interrupt) {
       _jumping = true;
@@ -241,7 +282,7 @@ class PagedChapterState extends State<PagedChapter> {
     if (pages == null || controller == null || !controller.hasClients) return;
     final request = ++_turnRevision;
     _pendingForward = false;
-    _pendingSeek = false;
+    _cancelSeek();
     final turning = _turnTarget;
     final target = (turning ?? _page) + (forward ? 1 : -1);
     if (target >= _shownCount && (!pages.complete || target < pages.count)) {
@@ -281,8 +322,14 @@ class PagedChapterState extends State<PagedChapter> {
     final pictures = measure.pictures;
     if (_measure?.text != measure.text || _measure?.pictures != pictures) {
       _picture = null;
-      _offset = widget.content.focus?.start;
-      _anchor = _offset == null ? widget.initialFraction : null;
+      final offset = _followOffset;
+      if (offset == null) {
+        _offset = null;
+        _anchor = widget.initialFraction;
+        _pendingSeek = false;
+      } else {
+        _follow(offset);
+      }
     }
     _measure = measure;
     final revision = ++_revision;
@@ -293,7 +340,6 @@ class PagedChapterState extends State<PagedChapter> {
     _turnTarget = null;
     _shownCount = 0;
     _pendingForward = false;
-    _pendingSeek = false;
     _finger = null;
     _overscroll = 0;
     if (old != null) {
@@ -401,6 +447,9 @@ class PagedChapterState extends State<PagedChapter> {
       return false;
     }
     if (notification is ScrollStartNotification) {
+      if (notification.dragDetails != null && widget.canTurn?.call() != false) {
+        _cancelSeek();
+      }
       _finger = null;
       _overscroll = 0;
     } else if (notification is OverscrollNotification &&

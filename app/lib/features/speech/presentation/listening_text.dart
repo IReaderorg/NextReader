@@ -252,13 +252,49 @@ class _ListeningProgress extends StatefulWidget {
 
 class _ListeningProgressState extends State<_ListeningProgress> {
   double? _drag;
+  final _thumb = ValueNotifier<double>(0);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.position?.addListener(_updateThumb);
+    _updateThumb();
+  }
+
+  // Keep the native cursor exact for seeking. Only repaint the track when
+  // playback has moved visibly, even within a very long spoken paragraph.
+  void _updateThumb() {
+    if (_drag != null) return;
+    final last = widget.passages.text.length - 1;
+    final cursor = widget.position?.value ?? widget.offset;
+    final fraction = last <= 0 ? 0.0 : (cursor / last).clamp(0.0, 1.0);
+    if (fraction == 0 || fraction == 1 ||
+        (fraction - _thumb.value).abs() >= 1 / 680 ||
+        (fraction * 100).round() != (_thumb.value * 100).round()) {
+      _thumb.value = fraction;
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.position?.removeListener(_updateThumb);
+    _thumb.dispose();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(_ListeningProgress oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.passages != oldWidget.passages || widget.seek == null) {
+    if (widget.position != oldWidget.position) {
+      oldWidget.position?.removeListener(_updateThumb);
+      widget.position?.addListener(_updateThumb);
+    }
+    if (widget.passages != oldWidget.passages ||
+        widget.position != oldWidget.position ||
+        widget.seek == null) {
       _drag = null;
     }
+    _updateThumb();
   }
 
   int _offset(double fraction) =>
@@ -267,6 +303,7 @@ class _ListeningProgressState extends State<_ListeningProgress> {
   void _release(double value) {
     if (_drag == null) return;
     setState(() => _drag = null);
+    _updateThumb();
     if (widget.seek == null) return;
     final target = widget.passages.atOrNear(_offset(value));
     if (target != null) widget.seek!(target.start);
@@ -314,13 +351,11 @@ class _ListeningProgressState extends State<_ListeningProgress> {
         child: Row(
           children: [
             Expanded(
-              child: ValueListenableBuilder<int>(
-                valueListenable: position,
-                builder: (context, cursor, _) => Slider(
+              child: ValueListenableBuilder<double>(
+                valueListenable: _thumb,
+                builder: (context, fraction, _) => Slider(
                   key: const Key('listening-progress'),
-                  value: _drag ??
-                      (cursor / (widget.passages.text.length - 1))
-                          .clamp(0.0, 1.0),
+                  value: _drag ?? fraction,
                   semanticFormatterCallback: (value) =>
                       labels.readerProgressPercent((value * 100).round()),
                   onChanged: widget.seek == null

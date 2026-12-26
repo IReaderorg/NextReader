@@ -9,6 +9,7 @@ class NotebookBody extends StatefulWidget {
     required this.text,
     required this.original,
     this.target,
+    this.readFromHere,
     this.spoken,
     this.compose,
   });
@@ -18,6 +19,9 @@ class NotebookBody extends StatefulWidget {
   final String text;
   final String original;
   final NotebookTarget? target;
+  /// Explicit return from listening, in UTF-16 offsets of [text].
+  /// The reader clears this when live speech or notebook navigation resumes.
+  final TextRange? readFromHere;
   final Stream<TextRange?>? spoken;
   final Widget Function(ChapterBody content)? compose;
 
@@ -32,6 +36,8 @@ class _NotebookBodyState extends State<NotebookBody> {
   bool _loading = false;
   bool _editing = false;
   TextRange? _spokenRange, _validSpeech;
+  TextRange? _returnRange;
+  bool _followFocus = true;
   // The reader can toggle its bars without rebuilding the same prose.
   // ChapterBody still listens to typography, selection and accessibility.
   ChapterBody? _content;
@@ -59,8 +65,9 @@ class _NotebookBodyState extends State<NotebookBody> {
         widget.text != oldWidget.text ||
         widget.original != oldWidget.original) {
       _reset();
-    } else if (widget.target != oldWidget.target) {
-      _target();
+    } else {
+      if (widget.target != oldWidget.target) _target();
+      if (widget.readFromHere != oldWidget.readFromHere) _updateReturn();
     }
   }
 
@@ -82,12 +89,29 @@ class _NotebookBodyState extends State<NotebookBody> {
     _marks = ChapterHighlights();
     _content = null;
     _spokenRange = _validSpeech = null;
+    _followFocus = true;
+    _returnRange = null;
     _failed = false;
     _target();
+    _updateReturn();
     if (widget.text == widget.original) unawaited(_load());
   }
 
+  void _updateReturn() {
+    final previous = _returnRange;
+    final range = widget.readFromHere;
+    _returnRange = range != null && validRange(widget.text, range.start, range.end)
+        ? range
+        : null;
+    if (previous == _returnRange) return;
+    // Releasing the explicit caret may uncover an older, broader speech
+    // highlight. Display that mark without jumping back to its start.
+    _followFocus = _returnRange != null;
+    _content = null;
+  }
+
   void _target() {
+    _followFocus = true;
     final target = widget.target;
     _focus = null;
     if (target == null || target.isBookmark || widget.text != widget.original) {
@@ -213,13 +237,14 @@ class _NotebookBodyState extends State<NotebookBody> {
           ? snapshot.data
           : null;
       if (range != _spokenRange) {
+        _followFocus = true;
         _spokenRange = range;
         _validSpeech = range != null &&
                 validRange(widget.text, range.start, range.end)
             ? range
             : null;
       }
-      return _body(context, _validSpeech ?? _focus);
+      return _body(context, _returnRange ?? _validSpeech ?? _focus);
     },
   );
 
@@ -239,6 +264,7 @@ class _NotebookBodyState extends State<NotebookBody> {
           ? null
           : _marks.spans(widget.text, focus, colors, overPhoto: photo),
       focus: focus,
+      followFocus: _followFocus,
       focusStyle: focus == null ? null : ChapterHighlights.focusStyle(colors),
       onAnnotate: (range) {
         if (mounted && chapter == _chapter) unawaited(_annotate(range));

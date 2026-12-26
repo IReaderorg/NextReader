@@ -20,6 +20,7 @@ class InfiniteReader extends StatefulWidget {
     required this.controller,
     required this.anchor,
     this.initialFraction = 0,
+    this.focus,
     required this.count,
     required this.available,
     required this.read,
@@ -34,6 +35,8 @@ class InfiniteReader extends StatefulWidget {
   final ScrollController controller;
   final ReaderSection anchor;
   final double initialFraction;
+  /// The active chapter's speech return. NotebookBody owns the actual reveal.
+  final TextRange? focus;
   final int count;
   final double horizontal, vertical;
   final double? right, bottom;
@@ -49,6 +52,8 @@ class InfiniteReader extends StatefulWidget {
 
 typedef _Bounds = ({double start, double height});
 
+enum _RevealPhase { waitingForCaret, measuring }
+
 class InfiniteReaderState extends State<InfiniteReader> {
   late final _stream = ChapterStream(
     anchor: widget.anchor,
@@ -59,12 +64,16 @@ class InfiniteReaderState extends State<InfiniteReader> {
   final _mounted = <int, _BlockState>{};
   final _heights = <int, double>{};
   bool _queued = false;
+  _RevealPhase? _reveal;
+  double? _revealedPixels;
   ({int index, double fraction, double? pixels})? _restore;
 
   @override
   void initState() {
     super.initState();
-    if (widget.initialFraction > 0) {
+    if (widget.focus != null) {
+      _beginReveal();
+    } else if (widget.initialFraction > 0) {
       _restore = (
         index: widget.anchor.index,
         fraction: widget.initialFraction,
@@ -73,6 +82,24 @@ class InfiniteReaderState extends State<InfiniteReader> {
     }
     viewportChanged();
     unawaited(_append());
+  }
+
+  @override
+  void didUpdateWidget(InfiniteReader oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.focus == widget.focus &&
+        oldWidget.anchor.index == widget.anchor.index) {
+      return;
+    }
+    _revealedPixels = null;
+    _reveal = null;
+    if (widget.focus != null) _beginReveal();
+  }
+
+  void _beginReveal() {
+    _restore = null;
+    _reveal = _RevealPhase.waitingForCaret;
+    viewportChanged();
   }
 
   @override
@@ -109,7 +136,7 @@ class InfiniteReaderState extends State<InfiniteReader> {
   // Restore against the chapter's measured bounds, never the estimated
   // length of the list. A scroll or an explicit seek takes precedence.
   void preservePosition(int index, double fraction) {
-    if (widget.controller.positions.length != 1) return;
+    if (_reveal != null || widget.controller.positions.length != 1) return;
     final pos = widget.controller.position;
     if (!pos.hasPixels || pos.isScrollingNotifier.value) return;
     _restore = (index: index, fraction: fraction, pixels: pos.pixels);
@@ -122,8 +149,21 @@ class InfiniteReaderState extends State<InfiniteReader> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _queued = false;
       if (!mounted || widget.controller.positions.length != 1) return;
+      if (_reveal == _RevealPhase.waitingForCaret) {
+        // ChapterBody reveals its caret after layout, possibly later in this
+        // same callback queue. Measure next frame even if no scroll occurred.
+        _reveal = _RevealPhase.measuring;
+        viewportChanged();
+        return;
+      }
       final pos = widget.controller.position;
       if (!pos.hasContentDimensions) return;
+      if (_reveal == _RevealPhase.measuring) {
+        _reveal = null;
+        _revealedPixels = pos.pixels;
+      } else if (_revealedPixels != pos.pixels) {
+        _revealedPixels = null;
+      }
       final restore = _restore;
       _restore = null;
       if (restore != null &&
@@ -139,7 +179,8 @@ class InfiniteReaderState extends State<InfiniteReader> {
       }
       final top = pos.pixels.clamp(0.0, pos.maxScrollExtent);
       final bottom = top + pos.viewportDimension;
-      final atEnd = !_stream.hasMore && top > 0 && pos.extentAfter < .5;
+      final focused = _revealedPixels != null;
+      final atEnd = !focused && !_stream.hasMore && top > 0 && pos.extentAfter < .5;
       ReaderSection? visible;
       double fraction = 0;
       for (final row in _mounted.values) {
@@ -150,12 +191,18 @@ class InfiniteReaderState extends State<InfiniteReader> {
         if (last && _stream.hasMore && start + bounds.height * .75 <= bottom) {
           unawaited(_append());
         }
+        // The focused line is inset from the top. On a short chapter the
+        // top or the end of the viewport can belong to another section.
         if (atEnd && last) {
           visible = row.part;
           fraction = 1;
           break;
         }
-        if (start <= top + .01 && start + bounds.height > top + .01) {
+        final selected = focused
+            ? row.widget.index == widget.anchor.index &&
+                start < bottom && start + bounds.height > top
+            : start <= top + .01 && start + bounds.height > top + .01;
+        if (selected) {
           visible = row.part;
           fraction = ((top - start) / bounds.height).clamp(0.0, 1.0);
         }
@@ -182,6 +229,8 @@ class InfiniteReaderState extends State<InfiniteReader> {
   }
 
   void seek(double fraction) {
+    _reveal = null;
+    _revealedPixels = null;
     _restore = null;
     final row = _mounted[widget.anchor.index];
     if (row == null || widget.controller.positions.length != 1) return;

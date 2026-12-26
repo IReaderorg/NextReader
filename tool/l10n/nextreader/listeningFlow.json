@@ -1,4 +1,10 @@
 {
+  "listeningFlow.readFromHere": {
+    "en": "Read from here",
+    "es": "Leer desde aquí",
+    "fa": "خواندن از اینجا",
+    "ar": "القراءة من هنا"
+  },
   "listeningFlow.timerExpired": {
     "en": "Timer ended",
     "es": "Temporizador finalizado",

@@ -1,4 +1,10 @@
 {
+  "readingFlow.passageUnavailable": {
+    "en": "Could not match this passage to a chapter on this device. Your reading position has not changed.",
+    "es": "No se pudo encontrar este pasaje en los capítulos de este dispositivo. Se ha conservado tu posición de lectura.",
+    "fa": "این بخش در فصل‌های موجود روی دستگاه پیدا نشد. جای مطالعه‌تان تغییر نکرده است.",
+    "ar": "تعذّرت مطابقة هذا المقطع مع فصل على هذا الجهاز. لم يتغيّر موضع القراءة."
+  },
   "readingFlow.decrease": {
     "en": "Decrease {0}",
     "es": "Disminuir {0}",

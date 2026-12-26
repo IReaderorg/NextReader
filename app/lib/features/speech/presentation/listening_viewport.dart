@@ -29,16 +29,13 @@ class _ListeningViewportState extends State<ListeningViewport> {
   late int _target = _windows.indexOf(widget.cursor);
   int _revision = 0;
   Widget? _visible;
-  final _plain = <int, ChapterBody>{};
+  late final _content = ValueNotifier<ChapterBody>(widget.content);
 
   @override
   void didUpdateWidget(ListeningViewport oldWidget) {
     super.didUpdateWidget(oldWidget);
     final chapter = widget.content.text != oldWidget.content.text;
     if (chapter) _windows = TextWindows(widget.content.text);
-    if (chapter || widget.content.onTapOffset != oldWidget.content.onTapOffset) {
-      _plain.clear();
-    }
     final next = _windows.indexOf(widget.cursor);
     final lostTarget =
         (!oldWidget.content.followFocus ||
@@ -50,10 +47,14 @@ class _ListeningViewportState extends State<ListeningViewport> {
       _revision++;
       _visible = null;
     }
-    if (widget.content != oldWidget.content ||
+    if ((_windows.count <= 1 && widget.content != oldWidget.content) ||
+        widget.content.onTapOffset != oldWidget.content.onTapOffset ||
         widget.padding != oldWidget.padding) {
       _visible = null;
     }
+    // Keep the slivers and scroll position stable for a new highlight in
+    // the same block, including while browsing away from the playhead.
+    _content.value = widget.content;
   }
 
   @override
@@ -64,6 +65,7 @@ class _ListeningViewportState extends State<ListeningViewport> {
 
   @override
   void dispose() {
+    _content.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -105,7 +107,12 @@ class _ListeningViewportState extends State<ListeningViewport> {
         final current = index == _target;
         final content = widget.content;
         final bounds = TextRange(start: range.start, end: range.end);
-        final window = _window(content, index, bounds, current);
+        // A lazy row owns at most one plain window. Releasing the row also
+        // releases its selection callbacks and clipped text.
+        late final plain = ChapterBody(
+          text: content.text,
+          onTapOffset: content.onTapOffset,
+        ).window(bounds);
         return Padding(
           key: current ? _active : null,
           padding: EdgeInsets.only(
@@ -116,7 +123,19 @@ class _ListeningViewportState extends State<ListeningViewport> {
                 ? space
                 : 0,
           ),
-          child: window,
+          child: ValueListenableBuilder<ChapterBody>(
+            valueListenable: _content,
+            builder: (_, body, _) {
+              final focus = body.focus;
+              final marked = focus != null &&
+                  focus.start < bounds.end && focus.end > bounds.start;
+              if (!marked && body.spans == null &&
+                  body.onAnnotate == null && body.onTranslate == null) {
+                return plain;
+              }
+              return _window(body, bounds, current);
+            },
+          ),
         );
       },
     );
@@ -124,33 +143,16 @@ class _ListeningViewportState extends State<ListeningViewport> {
 
   ChapterBody _window(
     ChapterBody content,
-    int index,
     TextRange range,
     bool current,
   ) {
-    final focus = content.focus;
-    final marked = focus != null &&
-        focus.start < range.end &&
-        focus.end > range.start;
-    if (!marked && content.spans == null &&
-        content.onAnnotate == null && content.onTranslate == null) {
-      // Reusing a neighboring, unmarked window also preserves its selection
-      // while word callbacks change the active passage.
-      final cached = _plain[index];
-      if (cached != null) return cached;
-      if (_plain.length >= 4) _plain.remove(_plain.keys.first);
-      return _plain[index] = ChapterBody(
-        text: content.text,
-        onTapOffset: content.onTapOffset,
-      ).window(range);
-    }
     if (current || !content.followFocus) return content.window(range);
     // A clip may span a block boundary. Paint both sides but only let the
     // block that owns the actual cursor move the viewport.
     return ChapterBody(
       text: content.text,
       spans: content.spans,
-      focus: focus,
+      focus: content.focus,
       focusStyle: content.focusStyle,
       followFocus: false,
       onTapOffset: content.onTapOffset,

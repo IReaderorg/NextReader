@@ -1,6 +1,10 @@
 part of 'app_strings.dart';
 
 extension ReadingFlowStrings on AppStrings {
+  String get readingFlowPassageUnavailable => _text(
+    'readingFlow.passageUnavailable',
+    'Could not match this passage to a chapter on this device. Your reading position has not changed.',
+  );
   String readingFlowDecrease(String setting) =>
       _text('readingFlow.decrease', 'Decrease {0}', [setting]);
   String readingFlowIncrease(String setting) =>
