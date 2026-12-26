@@ -48,11 +48,16 @@ internal object BackupSchedule {
         }
         if (current == null) return if (NativeBackup.available) mapOf("state" to "off") else null
         if (current.status != "active") return current.view()
+        if (current.pending != null && active?.id != current.job) {
+            return interrupt(context, current).view()
+        }
+        // A timeout reading WorkManager is not evidence that a job stopped.
+        // Let the status caller offer retry without withdrawing a live grant.
+        val info = WorkManager.getInstance(context).getWorkInfoById(current.job)
+            .get(TIMEOUT, TimeUnit.SECONDS)
         val valid = runCatching {
-            val info = WorkManager.getInstance(context).getWorkInfoById(current.job)
-                .get(TIMEOUT, TimeUnit.SECONDS)
-            info != null && !info.state.isFinished && current.library == library(context) &&
-                (current.pending == null || active?.id == current.job) && NativeBackup.available
+            info != null && !info.state.isFinished &&
+                current.library == library(context) && NativeBackup.available
         }.getOrDefault(false)
         if (!valid) return interrupt(context, current).view()
         return current.view()
@@ -90,6 +95,7 @@ internal object BackupSchedule {
         val journal = BackupJournal(context)
         val stored = runCatching { journal.read() }
         if (stored.isSuccess && stored.getOrNull() == null && active == null) return
+        val job = stored.getOrNull()?.job ?: active?.id
         active?.withdraw()
         active = null
         // Removing the non-exportable key is the durable cutoff. Revocation
@@ -100,7 +106,12 @@ internal object BackupSchedule {
             stored.getOrNull()?.pending?.let { row ->
                 runCatching { BackupPublication(context).discard(row) }
             }
-            runCatching { WorkManager.getInstance(context).cancelUniqueWork(NAME) }
+            // Cancellation is asynchronous. A later approval reuses NAME,
+            // but never the withdrawn job's ID.
+            runCatching {
+                val manager = WorkManager.getInstance(context)
+                if (job != null) manager.cancelWorkById(job) else manager.cancelUniqueWork(NAME)
+            }
         }
     }
 

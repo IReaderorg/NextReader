@@ -45,7 +45,11 @@ class _ScheduledBackupsState extends State<_ScheduledBackups>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refresh();
+    if (state == AppLifecycleState.resumed) {
+      _refresh();
+    } else {
+      ++_revision;
+    }
   }
 
   Future<void> _refresh() async {
@@ -80,12 +84,14 @@ class _ScheduledBackupsState extends State<_ScheduledBackups>
             mounted &&
             revision == _revision &&
             config.revision == widget.config?.revision &&
+            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
             ModalRoute.isCurrentOf(context) == true &&
-            owner == widget.security &&
+            identical(owner, widget.security) &&
+            identical(owner, SecurityScope.maybeOf(context)) &&
             owner.coverSession == session &&
             !owner.sealed &&
             !owner.profile.protected &&
-            ReadingScope.maybeOf(context) == reading &&
+            identical(ReadingScope.maybeOf(context), reading) &&
             reading?.incognito != true;
         if (!current()) return;
         final plan = await _approval(
@@ -109,12 +115,20 @@ class _ScheduledBackupsState extends State<_ScheduledBackups>
         // A failed platform request can be retried with the same options.
         // Consent itself is never part of the restored form.
         _draft = plan;
-        await owner.session.ifUnprotected(
-          () => platformBackupSchedule.approve(
+        await owner.session.ifUnprotected(() async {
+          // The device lock lookup awaits storage. A restore, route change
+          // or private session during that wait retires this approval.
+          if (!current()) {
+            if (mounted && ModalRoute.isCurrentOf(context) == true) {
+              notify(context, context.l10n.libraryCareScheduleReview);
+            }
+            return;
+          }
+          await platformBackupSchedule.approve(
             plan.schedule,
             retention: plan.retention,
-          ),
-        );
+          );
+        });
         _draft = null;
       } else {
         _draft = null;
@@ -399,7 +413,9 @@ Future<_ScheduleApproval?> _approval(
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () {
+                if (ModalRoute.isCurrentOf(context) == true) Navigator.pop(context);
+              },
               child: Text(s.cancel),
             ),
             FilledButton(
@@ -407,6 +423,8 @@ Future<_ScheduleApproval?> _approval(
               onPressed: rolling && !consent
                   ? null
                   : () {
+                      if (ModalRoute.isCurrentOf(context) != true ||
+                          (rolling && !consent)) return;
                       final _ScheduleApproval plan = (
                         schedule: (
                           hours: hours,
