@@ -21,14 +21,14 @@ extension _OfflinePreload on _ReaderPageState {
     final next = index + 1;
     final owner = _security;
     final session = owner?.coverSession;
-    if (_cachePressure ||
+    if (_singleHeading != null || _cachePressure ||
         !_displayActive ||
         _infinite ||
         _needsReview ||
         widget.settings.incognito ||
         !widget.settings.preloadNextChapter ||
-        next >= widget.chapters.length ||
-        !widget.chapters[next].available) {
+        next >= _chapters.length ||
+        !_chapters[next].available) {
       _clearOfflinePreload();
       return;
     }

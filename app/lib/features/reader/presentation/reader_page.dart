@@ -55,6 +55,7 @@ import '../../../settings.dart';
 part 'bilingual_body.dart';
 part 'chapter_opening.dart';
 part 'reader_preload.dart';
+part 'direct_chapter.dart';
 
 /// Opens only readable chapters and keeps all callers on one navigation path.
 Future<void> openChapter(
@@ -89,6 +90,36 @@ Future<void> openChapter(
       : null;
   bool current() => opening?.current() ?? owns();
   try {
+    // Opening one chapter of a large local book shouldn't require copying
+    // thousands of unrelated titles. The drawer can request them later.
+    if (chapters == null && focus == null &&
+        book.isLocal && book.sourceId == null &&
+        book.count > 2048 && book.count <= 100000 &&
+        index >= 0 && index < book.count &&
+        !settings.preloadNextChapter &&
+        settings.readerOptions.mode != ReadingMode.infinite &&
+        library is ReviewedChapters && library is ReaderChapterOpener &&
+        library is ChapterHeadingReader) {
+      final read = library.headingAt(book.id, index);
+      final heading = await (opening?.waitFor(read) ?? read);
+      if (!context.mounted || !current()) return;
+      if (heading != null && heading.available) {
+        opening?.dispose(restoreFocus: false);
+        await Navigator.push<void>(
+          context,
+          MaterialPageRoute(
+            builder: (_) => ReaderPage._direct(
+              book: book,
+              library: library,
+              start: index,
+              initialHeading: heading,
+              settings: settings,
+            ),
+          ),
+        );
+        return;
+      }
+    }
     ChapterCatalog? catalog;
     if (chapters == null && library is ReviewedChapters) {
       final read = (library as ReviewedChapters).chapterCatalog(book.id, current: current);
@@ -161,7 +192,19 @@ class ReaderPage extends StatefulWidget {
     required this.start,
     this.focus,
     required this.settings,
-  });
+  }) : initialHeading = null;
+
+  const ReaderPage._direct({
+    required this.book,
+    required this.library,
+    required this.start,
+    required this.initialHeading,
+    required this.settings,
+  }) : chapters = const [],
+       focus = null,
+       bookmarkRevision = null;
+
+  final ChapterInfo? initialHeading;
   final Book book;
   final LibraryRepository library;
   final List<ChapterInfo> chapters;
@@ -189,6 +232,16 @@ class _BookLayoutSession {
 
 class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   late int index = widget.start;
+  late List<ChapterInfo> _chapters = widget.chapters;
+  late ChapterInfo? _singleHeading = widget.initialHeading;
+  int get _chapterCount => _singleHeading == null
+      ? _chapters.length
+      : widget.book.count;
+  ChapterInfo get _currentHeading => _singleHeading ?? _chapters[index];
+  Future<bool>? _catalogRead;
+  bool _catalogFailed = false;
+  Object? _headingRequest;
+  Object? _catalogTicket;
   late final scroll = _ReaderScroll(
     () => _infinite || _focus != null || _speechFocus != null ? 0 : fraction,
   );
@@ -201,8 +254,9 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       final next = index + 1;
       // Auto-scroll can advance one local chapter. Remote chapters still need
       // explicit user action before any network request.
-      if (next < widget.chapters.length &&
-          (widget.settings.readerOptions.filteredSteps || widget.chapters[next].available)) {
+      if (next < _chapterCount &&
+          (widget.settings.readerOptions.filteredSteps ||
+              _singleHeading != null || _chapters[next].available)) {
         fraction = 1;
         unawaited(_stepChapter(true, automatic: true));
       } else {
@@ -252,7 +306,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool get _viewingImages =>
       _hasImages && (_imagePreview || original?.text.isEmpty == true);
   bool get _infinite =>
-      !_viewingImages &&
+      _singleHeading == null && !_viewingImages &&
       widget.settings.readerOptions.mode == ReadingMode.infinite &&
       translated == null;
   final _position = ValueNotifier<double>(0);
@@ -267,14 +321,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   // isCurrent changes synchronously, before the next inherited route update.
   // A queued key or a finishing animation must not turn a covered chapter.
-  bool get _acceptsInput =>
-      mounted &&
-      !_drawerOpen &&
-      _visible &&
-      (_readerRoute?.isCurrent ?? true) &&
-      !closing &&
-      _security?.sealed != true &&
-      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+  bool get _acceptsInput => _inReader && !_drawerOpen;
 
   bool get _displayActive => _acceptsInput && chapter != null;
   bool get _canScroll => _displayActive && !_paged && !_viewingImages;
@@ -581,7 +628,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final active = _displayActive;
     _syncBookLayout(active);
     if (!active) _openingSavedFind = null;
-    if (!active) _chapterStep = null;
+    if (!active) {
+      _chapterStep = null;
+      _headingRequest = null;
+    }
+    if (!_inReader) {
+      _catalogTicket = null;
+      _catalogRead = null;
+    } else if (_singleHeading != null && !_catalogFailed &&
+        (_drawerOpen || active && (widget.settings.preloadNextChapter ||
+            widget.settings.readerOptions.mode == ReadingMode.infinite))) {
+      unawaited(_requireCatalog());
+    }
     _stream.currentState?.syncActivity();
     _syncOfflinePreload();
     if (!active ||
@@ -957,7 +1015,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   Future<void> _translateNext() async {
     final target = index + 1;
-    if (_checkingTranslation || closing || target >= marks.length) return;
+    if (_checkingTranslation || closing || target >= _chapterCount) return;
     _checkingTranslation = true;
     _auto.stop();
     final owns = _editionGuard();
@@ -968,7 +1026,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       final row = await widget.library.headingAt(widget.book.id, target);
       if (!mounted || !current()) return;
       if (row == null || !row.available ||
-          row.title != widget.chapters[target].title) {
+          (_singleHeading == null && row.title != _chapters[target].title)) {
         notify(context, context.l10n.translationDownloadFirst);
         return;
       }
@@ -1104,9 +1162,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             identical(gate, _security) && gate?.coverSession == session &&
             private == widget.settings.incognito && _displayActive;
         if (!current()) return;
+        if (_singleHeading != null && (!await _requireCatalog() || !current())) return;
         final target = result.index;
-        if (target < 0 || target >= widget.chapters.length ||
-            (result.title != null && result.title != widget.chapters[target].title)) {
+        if (target < 0 || target >= _chapterCount ||
+            (result.title != null && result.title != _chapters[target].title)) {
           notify(context, result.isBookmark
               ? context.l10n.readingFlowBookmarkChanged : context.l10n.noteChanged);
           return;
@@ -1409,15 +1468,29 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final start = index;
     final version = _translationVersion;
     final rules = _rulesVersion;
-    final remember = !settings.incognito;
+    final private = settings.incognito;
+    final remember = !private;
     final plain = showOriginal;
     final mode = settings.readerOptions.mode;
+    bool ownsReader() =>
+        mounted && request == _listeningRequest && revision == generation &&
+        start == index && identical(route, _readerRoute) && _displayActive &&
+        identical(gate, _security) && gate?.coverSession == session &&
+        identical(widget.library, owner) && identical(widget.settings, settings) &&
+        widget.book.id == book.id && widget.book.sourceId == book.sourceId &&
+        widget.book.title == book.title && !_viewingImages;
+    if (_singleHeading != null) {
+      if (!await _requireCatalog() || !mounted || !ownsReader() ||
+          settings.incognito != private || part != displayed || original == null ||
+          settings.readerOptions.mode != mode || _translationVersion != version ||
+          rules != _rulesVersion || showOriginal != plain) return;
+    }
     (Narration, int)? requested;
     await showListeningPlayer(
       context,
       book: widget.book,
       library: widget.library,
-      chapters: widget.chapters,
+      chapters: _chapters,
       index: index,
       original: original!,
       displayed: part,
@@ -1436,18 +1509,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     // Let the player pop and the reader regain its route before resolving
     // the request. Ordinary Back never enters this path.
     await WidgetsBinding.instance.endOfFrame;
-    bool ownsReader() =>
-        mounted && request == _listeningRequest && revision == generation &&
-        start == index && identical(route, _readerRoute) && _displayActive &&
-        identical(gate, _security) && gate?.coverSession == session &&
-        identical(widget.library, owner) && identical(widget.settings, settings) &&
-        widget.book.id == book.id && widget.book.sourceId == book.sourceId &&
-        widget.book.title == book.title && !_viewingImages;
     if (!ownsReader()) return;
     final before = fraction;
     final layout = _layoutRequest;
     bool current() =>
-        ownsReader() && !settings.incognito == remember &&
+        ownsReader() && settings.incognito == private &&
         settings.readerOptions.mode == mode && layout == _layoutRequest &&
         version == _translationVersion && rules == _rulesVersion &&
         showOriginal == plain && part == displayed && fraction == before &&
@@ -1460,8 +1526,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final target = narration.chapterIndex;
     final text = narration.text;
     if (!current() || narration.bookId != book.id || narration.remember != remember ||
-        target == null || target < 0 || target >= widget.chapters.length ||
-        target >= marks.length || offset < 0 || offset >= text.length) {
+        target == null || target < 0 || target >= _chapterCount ||
+        offset < 0 || offset >= text.length) {
       unavailable();
       return;
     }
@@ -1472,7 +1538,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       return;
     }
     final range = TextRange(start: offset, end: text.length - cluster.stringAfterLength);
-    final row = widget.chapters[target];
+    final row = _chapters[target];
     final OpenedReading snapshot;
     try {
       final matches = await owner.shelfPage([book.id]);
@@ -1541,7 +1607,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     NotebookTarget target,
     bool Function() ownsReader,
   ) async {
-    final expected = widget.chapters[target.index];
+    final expected = _chapters[target.index];
     final layout = _layoutRequest;
     final version = _translationVersion;
     final before = fraction;
@@ -1649,7 +1715,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     chapter: widget.book.chapter,
     progress: widget.book.progress,
   );
-  late List<bool> marks = [for (final row in widget.chapters) row.bookmarked];
+  List<bool>? _editedMarks;
+  bool _marked(int target) => _editedMarks?[target] ??
+      (_singleHeading ?? _chapters[target]).bookmarked;
+  List<bool> get marks =>
+      _editedMarks ??= [for (final row in _chapters) row.bookmarked];
 
   @override
   void initState() {
@@ -1739,7 +1809,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         if (!await onValidatedWifi() || !active()) return;
         final latest = await widget.library.headingAt(widget.book.id, next);
         if (!active() || latest == null || latest.available ||
-            latest.title != widget.chapters[next].title) {
+            latest.title != _chapters[next].title) {
           return;
         }
         await downloads.preloadNext(
@@ -1763,9 +1833,23 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     NotebookTarget? focus,
     bool localOnly = false,
     bool following = false,
+    String? expectedHeading,
   }) async {
-    if (target < 0 || target >= marks.length || closing) return;
+    if (target < 0 || target >= _chapterCount || closing) return;
     _chapterStep = null;
+    _headingRequest = null;
+    ChapterInfo? nextHeading;
+    if (_singleHeading != null && target != index) {
+      final request = Object();
+      _headingRequest = request;
+      nextHeading = await _nextHeading(target, expectedHeading, request);
+      if (!_acceptsInput || !identical(request, _headingRequest)) return;
+      _headingRequest = null;
+      if (nextHeading == null ||
+          (_singleHeading == null && nextHeading.title != _chapters[target].title)) {
+        return;
+      }
+    }
     final replacing = generation > 0 && chapter == null && error == null;
     if (replacing && target == index && focus == _focus) return;
     _pauseReading();
@@ -1802,6 +1886,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _previewPage = null;
       _previewPosition = null;
       fraction = target == _resume.chapter ? _resume.progress : 0;
+      if (_singleHeading != null && target != index) _singleHeading = nextHeading;
       index = target;
       _spoken = null;
       chapter = null;
@@ -1825,7 +1910,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         await WidgetsBinding.instance.endOfFrame;
         if (!mounted || revision != generation) return;
       }
-      if (!localOnly && !widget.chapters[target].available) {
+      if (!localOnly && !_currentHeading.available) {
         final downloads = DownloadScope.of(context);
         final owner = _security;
         final session = owner?.coverSession;
@@ -1837,7 +1922,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 (identical(owner, _security) && owner.coverSession == session));
         final latest = await widget.library.headingAt(widget.book.id, target);
         if (!current()) return;
-        if (latest == null || latest.title != widget.chapters[target].title) {
+        if (latest == null || latest.title != _currentHeading.title) {
           throw const SourceFailure(SourceIssue.changed);
         }
         if (!latest.available) {
@@ -1915,11 +2000,14 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         cached = null;
         translationUnavailable = true;
       }
+      if (_singleHeading != null && section.original.title != _currentHeading.title) {
+        throw const SourceFailure(SourceIssue.changed);
+      }
       if (_lastRequested == null) _opened ??= opened;
       if (focus != null && !focus.isBookmark) {
         final raw = section.original;
         final range = focus.resolve(raw.text, bookId: widget.book.id, index: target);
-        if (range == null || raw.title != widget.chapters[target].title ||
+        if (range == null || raw.title != _currentHeading.title ||
             (focus.title != null && focus.title != raw.title)) {
           notify(context, context.l10n.noteChanged);
           throw const SourceFailure(SourceIssue.changed);
@@ -1965,10 +2053,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       });
       _syncActivity();
       final next = target + 1;
-      if (!_infinite && !widget.settings.readerOptions.filteredSteps &&
+      if (_singleHeading == null && !_infinite &&
+          !widget.settings.readerOptions.filteredSteps &&
           widget.settings.preloadNextChapter &&
-          next < widget.chapters.length &&
-          !widget.chapters[next].available) {
+          next < _chapterCount &&
+          !_chapters[next].available) {
         _scheduleWifiPreload(next, revision);
       }
       if (focus == null) {
@@ -2067,7 +2156,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final repo = widget.library;
     final book = widget.book;
     final id = book.id;
-    final total = widget.chapters.length;
+    final total = _chapterCount;
     final preferences = widget.settings;
     return _writing = _writing
         .then((_) async {
@@ -2278,7 +2367,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final options = widget.settings.readerOptions;
     final anchor = index;
     final immediate = anchor + (forward ? 1 : -1);
-    if (immediate < 0 || immediate >= marks.length) return;
+    if (immediate < 0 || immediate >= _chapterCount) return;
     if (!options.filteredSteps) {
       await _open(immediate, localOnly: automatic);
       return;
@@ -2316,12 +2405,17 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         notify(context, context.l10n.stepNoMatch);
         return;
       }
-      if (row.index < 0 || row.index >= widget.chapters.length ||
-          row.title != widget.chapters[row.index].title) {
+      if (row.index < 0 || row.index >= _chapterCount ||
+          (_singleHeading == null && row.title != _chapters[row.index].title)) {
         throw ChapterStepIssue.stale;
       }
       // The requested chapter is still opened through the normal guarded path.
-      await _open(row.index, localOnly: local, following: forward);
+      await _open(
+        row.index,
+        localOnly: local,
+        following: forward,
+        expectedHeading: row.title,
+      );
     } catch (error) {
       if (!current()) return;
       final s = context.l10n;
@@ -2341,7 +2435,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       unawaited(_stepChapter(false));
     } else if (action == ReadingAction.forward) {
       fraction = 1;
-      unawaited(index == marks.length - 1 ? _leave() : _stepChapter(true));
+      unawaited(index == _chapterCount - 1 ? _leave() : _stepChapter(true));
     }
   }
 
@@ -2360,18 +2454,49 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   final _scaffold = GlobalKey<ScaffoldState>();
   bool _drawerOpen = false;
 
+  void _catalogResult(List<ChapterInfo>? rows, String? revision) {
+    final wasInfinite = _infinite;
+    setState(() {
+      _catalogFailed = rows == null;
+      if (rows == null) return;
+      _chapters = rows;
+      _bookmarkRevision = revision;
+      _reviewSupport = revision != null;
+      _singleHeading = null;
+    });
+    if (rows == null) return;
+    _syncDisplay();
+    if (wasInfinite != _infinite) _preserveLayoutPosition();
+  }
+
+  void _retryHeadings() {
+    setState(() => _catalogFailed = false);
+    unawaited(_requireCatalog());
+  }
+
   void _drawerChanged(bool open) {
     if (!mounted) return;
-    setState(() => _drawerOpen = open);
+    setState(() {
+      _drawerOpen = open;
+      if (open) _catalogFailed = false;
+    });
     _syncDisplay();
   }
 
   Future<void> _mark(int target, bool shown, bool Function() owns) async {
     if (marking || !owns() || !_displayActive || target != index ||
-        marks[target] != shown) return;
+        _marked(target) != shown) return;
+    if (_singleHeading != null) {
+      if (!await _requireCatalog() || !mounted || !owns() || !_displayActive ||
+          target != index || marking) return;
+      if (_marked(target) != shown) {
+        notify(context, context.l10n.readingFlowBookmarksRefreshed);
+        return;
+      }
+    }
     final library = widget.library;
     final book = widget.book;
-    final rows = widget.chapters;
+    final rows = _chapters;
     final route = _readerRoute;
     final raw = original;
     if (_catalogChanged || raw == null || raw.title != rows[target].title) {
@@ -2380,7 +2505,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
     bool current() => owns() && _displayActive &&
         identical(route, _readerRoute) && identical(book, widget.book) &&
-        identical(rows, widget.chapters) && target == index && raw == original;
+        identical(rows, _chapters) && target == index && raw == original;
     setState(() => marking = true);
     try {
       if (library case final ReviewedChapters reviewed when _reviewSupport != false) {
@@ -2453,7 +2578,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       return true;
     }
     if (snapshot.bookmarkRevision.isEmpty) throw ChapterFlagsIssue.unavailable;
-    final rows = widget.chapters;
+    final rows = _chapters;
     final fresh = snapshot.rows;
     final next = <bool>[];
     final budget = Stopwatch()..start();
@@ -2476,7 +2601,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final changed = _refreshBookmarks || next[target] != shown;
     _bookmarkRevision = snapshot.bookmarkRevision;
     _refreshBookmarks = false;
-    marks = next;
+    _editedMarks = next;
     if (changed) notify(context, context.l10n.readingFlowBookmarksRefreshed);
     return !changed;
   }
@@ -2511,10 +2636,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final last = index == marks.length - 1;
+    final last = index == _chapterCount - 1;
     final part = displayed;
     final settings = widget.settings;
-    final title = part?.title ?? widget.chapters[index].title;
+    final title = part?.title ?? _currentHeading.title;
     final strings = context.l10n;
     return PopScope<void>(
       canPop: false,
@@ -2600,24 +2725,20 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 : null,
             drawerEnableOpenDragGesture: _find == null && !_paged && !_viewingImages,
             onDrawerChanged: _drawerChanged,
-            drawer: ChapterDrawer(
-              chapters: widget.chapters,
-              current: index,
-              marks: marks,
-              onSelect: (target) {
-                if (target != index) unawaited(_open(target));
-              },
-            ),
+            drawer: _chapterDrawer(),
             // Keep transient notices above chapter controls without changing
             // the reading viewport when the controls appear or disappear.
             extendBody: true,
             bottomNavigationBar: chrome && !_viewingImages && _find == null
                 ? _toolbarKeys(ReaderNavigationBar(
                     index: index,
-                    count: marks.length,
+                    count: _chapterCount,
                     chapterTitle: title,
-                    titleAt: (i) =>
-                        i == index ? title : widget.chapters[i].title,
+                    titleAt: (i) => i == index
+                        ? title
+                        : _singleHeading == null
+                            ? _chapters[i].title
+                            : context.l10n.chapterPosition(i + 1, _chapterCount),
                     jumpToChapter: part == null ? null : (i) => _open(i),
                     progress: _position,
                     autoScroll: _paged ? null : _auto,
@@ -2778,7 +2899,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         !_awaitingReveal && _find == null;
     final current = _editionGuard();
     final target = index;
-    final shown = marks[target];
+    final shown = _marked(target);
     final book = widget.book;
     final rows = widget.chapters;
     return ReaderTopBar(
@@ -2796,7 +2917,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       counter: _viewingImages && part != null
           ? Text(
               part.title.isEmpty
-                  ? context.l10n.chapterPosition(index + 1, marks.length)
+                  ? context.l10n.chapterPosition(index + 1, _chapterCount)
                   : part.title,
               style: Theme.of(context).textTheme.labelMedium?.copyWith(
                 color: Theme.of(context).appBarTheme.foregroundColor,
@@ -2805,7 +2926,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               overflow: TextOverflow.ellipsis,
             )
           : _paged && part != null && widget.settings.showPageNumber
-          ? ReaderCounter(index: index, count: marks.length, pages: _pages)
+          ? ReaderCounter(index: index, count: _chapterCount, pages: _pages)
           : null,
       bookmarked: shown,
       bookmarkBusy: marking,
@@ -2850,7 +2971,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         ),
       if (canTranslate && _edition == null && (_translationUnavailable || _infinite))
         ('load_translation', Icons.refresh_rounded, s.readingFlowLoadTranslation),
-      if (index + 1 < marks.length)
+      if (index + 1 < _chapterCount)
         ('translate_next', Icons.skip_next_rounded, s.readerTranslateNext),
       if (!widget.settings.incognito && canTranslate)
         ('community_translation', Icons.groups_outlined, s.sharingTitle),
@@ -3323,7 +3444,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         sliverBody: _paged ? null : columnBody,
         title: shown.title,
         index: data.index,
-        count: marks.length,
+        count: _chapterCount,
         active: active,
         headerInViewport: active && !chrome,
         finding: _find != null,
@@ -3432,16 +3553,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               anchor: anchor,
               focus: _match ?? _speechFocus,
               initialFraction: _focus == null && _speechFocus == null ? fraction : 0,
-              count: marks.length,
-              available: (next) => widget.chapters[next].available,
+              count: _chapterCount,
+              available: (next) => _chapters[next].available,
               read: (next) async {
-                if (!streamActive() || !widget.chapters[next].available) {
+                if (!streamActive() || !_chapters[next].available) {
                   throw const SourceFailure(SourceIssue.cancelled);
                 }
-                final title = widget.chapters[next].title;
+                final title = _chapters[next].title;
                 final section = await _readSection(next, active: streamActive);
                 if (!streamActive()) throw const SourceFailure(SourceIssue.cancelled);
-                if (section.original.title != title || widget.chapters[next].title != title) {
+                if (section.original.title != title || _chapters[next].title != title) {
                   throw const SourceFailure(SourceIssue.changed);
                 }
                 return section;
