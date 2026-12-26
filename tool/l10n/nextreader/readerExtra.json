@@ -232,5 +232,53 @@
     "es": "Arrastrar la barra de desplazamiento",
     "fa": "کشیدن نوار پیمایش",
     "ar": "سحب شريط التمرير"
+  },
+  "readerExtra.stepFilters": {
+    "en": "Chapter navigation filters",
+    "es": "Filtros de navegación por capítulos",
+    "fa": "فیلترهای پیمایش فصل‌ها",
+    "ar": "عوامل تصفية التنقّل بين الفصول"
+  },
+  "readerExtra.stepUnread": {
+    "en": "Skip read chapters",
+    "es": "Omitir capítulos leídos",
+    "fa": "رد شدن از فصل‌های خوانده‌شده",
+    "ar": "تخطّي الفصول المقروءة"
+  },
+  "readerExtra.stepOffline": {
+    "en": "Offline chapters only",
+    "es": "Solo capítulos sin conexión",
+    "fa": "فقط فصل‌های آفلاین",
+    "ar": "الفصول المتاحة بلا اتصال فقط"
+  },
+  "readerExtra.stepDifferent": {
+    "en": "Skip repeats of the current title",
+    "es": "Omitir capítulos con el mismo título",
+    "fa": "رد شدن از فصل‌های هم‌نام با فصل فعلی",
+    "ar": "تخطّي الفصول التي تحمل العنوان الحالي"
+  },
+  "readerExtra.stepHint": {
+    "en": "Applies to Previous and Next. The drawer, slider and infinite scroll keep all chapters. Wi-Fi preloading pauses while filters are active.",
+    "es": "Se aplica a Anterior y Siguiente. El panel, el deslizador y el desplazamiento infinito conservan todos los capítulos. Los filtros pausan la precarga por Wi-Fi.",
+    "fa": "برای رفتن به فصل قبل و بعد است. فهرست، نوار پیمایش و پیمایش بی‌پایان همهٔ فصل‌ها را نگه می‌دارند. هنگام فیلتر کردن، پیش‌بارگیری از طریق وای‌فای متوقف می‌شود.",
+    "ar": "تسري على السابق والتالي. تبقى كل الفصول في القائمة وشريط التمرير والتمرير المستمر. يتوقف التحميل المسبق عبر واي فاي مؤقتًا عند استخدام عوامل التصفية."
+  },
+  "readerExtra.stepNoMatch": {
+    "en": "No matching chapter in this direction. You can still choose one from the chapter list.",
+    "es": "No hay capítulos que coincidan en esta dirección. Puedes elegir uno de la lista.",
+    "fa": "در این جهت فصلی مطابق فیلترها نیست. می‌توانید فصلی را از فهرست انتخاب کنید.",
+    "ar": "لا توجد فصول مطابقة في هذا الاتجاه. يمكنك اختيار فصل من القائمة."
+  },
+  "readerExtra.stepUpgrade": {
+    "en": "The current host cannot filter chapter changes. Update it or choose a chapter from the list.",
+    "es": "Este servidor no admite filtros de navegación. Actualízalo o elige un capítulo de la lista.",
+    "fa": "میزبان فعلی فیلتر پیمایش فصل را پشتیبانی نمی‌کند. آن را به‌روز کنید یا فصلی را از فهرست انتخاب کنید.",
+    "ar": "لا يدعم المضيف الحالي تصفية التنقّل بين الفصول. حدّثه أو اختر فصلًا من القائمة."
+  },
+  "readerExtra.stepFailed": {
+    "en": "Couldn’t find the next matching chapter. Try again or choose from the list.",
+    "es": "No se pudo encontrar otro capítulo que coincida. Inténtalo de nuevo o elige uno de la lista.",
+    "fa": "جستجوی فصل منطبق انجام نشد. دوباره تلاش کنید یا از فهرست انتخاب کنید.",
+    "ar": "تعذّر العثور على فصل مطابق. أعِد المحاولة أو اختر من القائمة."
   }
 }

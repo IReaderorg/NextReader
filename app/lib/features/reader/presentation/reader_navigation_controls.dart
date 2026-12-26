@@ -46,6 +46,10 @@ class ReaderNavigationControls extends StatelessWidget {
       final options = item.settings.readerOptions;
       return [
         s.navigationControls,
+        s.stepFilters,
+        s.stepUnread,
+        s.stepOffline,
+        s.stepDifferent,
         s.pageTransitions,
         if (options.mode == ReadingMode.paged) ...[
           s.tapZones,
@@ -590,6 +594,36 @@ class _NavigationOptions extends StatelessWidget {
               ),
             ),
         ],
+        ExpansionTile(
+          key: const PageStorageKey('chapter-step-filters'),
+          tilePadding: EdgeInsets.zero,
+          title: Text(strings.stepFilters),
+          subtitle: options.filteredSteps
+              ? Text([
+                  if (options.skipReadChapters) strings.stepUnread,
+                  if (options.offlineChapterSteps) strings.stepOffline,
+                  if (options.skipRepeatedTitles) strings.stepDifferent,
+                ].join(' · '))
+              : null,
+          children: [
+            Text(
+              strings.stepHint,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            _ReaderSwitch(
+              settings, strings.stepUnread, options.skipReadChapters,
+              (current, value) => current.copyWith(skipReadChapters: value),
+            ),
+            _ReaderSwitch(
+              settings, strings.stepOffline, options.offlineChapterSteps,
+              (current, value) => current.copyWith(offlineChapterSteps: value),
+            ),
+            _ReaderSwitch(
+              settings, strings.stepDifferent, options.skipRepeatedTitles,
+              (current, value) => current.copyWith(skipRepeatedTitles: value),
+            ),
+          ],
+        ),
         if (supportsVolume) ...[
           _ReaderSwitch(
             settings, strings.volumeKeyNavigation, options.volumeKeys,

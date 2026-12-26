@@ -22,6 +22,9 @@ final class ReaderOptions {
     this.invertTaps = false,
     this.volumeKeys = false,
     this.invertVolume = false,
+    this.skipReadChapters = false,
+    this.offlineChapterSteps = false,
+    this.skipRepeatedTitles = false,
     this.customBrightness = false,
     this.brightness = maxBrightness,
     this.imageGrayscale = false,
@@ -80,6 +83,10 @@ final class ReaderOptions {
   final int imageQuarterTurn;
   final int stripSidePadding;
 
+  final bool skipReadChapters, offlineChapterSteps, skipRepeatedTitles;
+  bool get filteredSteps =>
+      skipReadChapters || offlineChapterSteps || skipRepeatedTitles;
+
   final bool textShadow;
   final bool paragraphTranslation;
   final bool immersiveMode;
@@ -132,6 +139,9 @@ final class ReaderOptions {
     bool? invertTaps,
     bool? volumeKeys,
     bool? invertVolume,
+    bool? skipReadChapters,
+    bool? offlineChapterSteps,
+    bool? skipRepeatedTitles,
     bool? customBrightness,
     int? brightness,
     bool? imageGrayscale,
@@ -199,6 +209,9 @@ final class ReaderOptions {
     invertTaps: invertTaps ?? this.invertTaps,
     volumeKeys: volumeKeys ?? this.volumeKeys,
     invertVolume: invertVolume ?? this.invertVolume,
+    skipReadChapters: skipReadChapters ?? this.skipReadChapters,
+    offlineChapterSteps: offlineChapterSteps ?? this.offlineChapterSteps,
+    skipRepeatedTitles: skipRepeatedTitles ?? this.skipRepeatedTitles,
     customBrightness: customBrightness ?? this.customBrightness,
     brightness: (brightness ?? this.brightness).clamp(
       minBrightness,
@@ -282,6 +295,9 @@ final class ReaderOptions {
     'invertTaps': invertTaps,
     'volumeKeys': volumeKeys,
     'invertVolume': invertVolume,
+    if (skipReadChapters) 'skipReadChapters': true,
+    if (offlineChapterSteps) 'offlineChapterSteps': true,
+    if (skipRepeatedTitles) 'skipRepeatedTitles': true,
     'customBrightness': customBrightness,
     'brightness': brightness,
     if (imageGrayscale) 'imageGrayscale': true,
@@ -366,6 +382,9 @@ final class ReaderOptions {
         invertTaps: data['invertTaps'] as bool,
         volumeKeys: data['volumeKeys'] as bool,
         invertVolume: data['invertVolume'] as bool,
+        skipReadChapters: data['skipReadChapters'] == true,
+        offlineChapterSteps: data['offlineChapterSteps'] == true,
+        skipRepeatedTitles: data['skipRepeatedTitles'] == true,
         transitions: data['transitions'] as bool,
         showScrollbar: data['showScrollbar'] != false,
         selectable: data['selectable'] == true,
