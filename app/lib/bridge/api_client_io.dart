@@ -124,6 +124,33 @@ Future<restore_wire.LegacyRecoveryReview> recoverPortableSelectedUpload({
   ),
 );
 
+Future<restore_wire.LegacyRecoveryOptions> recoverPortableIllustratedOptionsUpload({
+  required String db,
+  required String name,
+  required List<int> bytes,
+}) => _withTempFile(
+  name,
+  bytes,
+  (file) => recoverPortableIllustratedOptions(db: db, path: file),
+);
+
+Future<restore_wire.LegacyRecoveryReview> recoverPortableIllustratedSelectedUpload({
+  required String db,
+  required String name,
+  required List<int> bytes,
+  required String previewId,
+  required Uint32List slots,
+}) => _withTempFile(
+  name,
+  bytes,
+  (file) => recoverPortableIllustratedSelected(
+    db: db,
+    path: file,
+    previewId: previewId,
+    slots: slots,
+  ),
+);
+
 Future<restore_wire.LegacyRecoveryReview> recoverLegacyPreviewUpload({
   required String db,
   required String name,

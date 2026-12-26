@@ -133,6 +133,15 @@ It keeps progress, bookmarks, notes, existing text and grants. If the file
 or the eligible entries change, review the selection again. Ordinary
 **Restore** continues to skip matching books.
 
+For a completely missing illustrated chapter, use **Recover illustrated
+chapters** with a local `.nrb` file. Select the books and confirm the number
+of chapters. Only original, unambiguous linked books qualify. The reader
+restores each chapter’s pictures and accompanying text together. It skips
+existing text, stored pictures, changed providers and books with pending
+downloads. You cannot use this to replace a damaged page in a chapter
+that still opens. Previous approval for text recovery does not apply.
+On Android, accepting the review stops scheduled backups.
+
 This workflow is in development and requires matching app and server
 versions. [IReader ZIP and Protobuf recovery](legacy-import.md) remains
 available separately using the same picker.

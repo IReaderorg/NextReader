@@ -169,6 +169,15 @@ corresponding `_upload` operations. The terminal has only the confirmed
 selected write. Old servers reject these requests. A rejected request
 never falls back to normal restore or all-books recovery.
 
+Use `recover_portable_illustrated_options` and
+`recover_portable_illustrated_selected` for missing illustrated chapters.
+The corresponding `_upload` methods take the same bounded input as text
+recovery. The server advertises `NextReader-Illustrated-Recovery: 1`.
+Text and illustrated previews are independent. Neither can authorize the
+other. The terminal exposes only the confirmed selected write. Applying a
+review saves each complete chapter and its pictures in one transaction
+with the other selected chapters.
+
 `reading_hours` groups one civil day's sessions by their recorded local
 start hour. The app and `stats --hours` separate reading from listening and
 keep a group for unknown times. `review_reading_reset` covers the full

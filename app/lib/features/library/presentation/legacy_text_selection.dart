@@ -1,40 +1,44 @@
 part of 'backup_page.dart';
 
-Future<List<int>?> _selectLegacyText(
+Future<List<int>?> _selectRecoveryBooks(
   BuildContext context,
   LegacyRecovery plan,
   List<LegacyRecoveryBook> choices,
-  ValueChanged<ModalRoute<dynamic>> onRoute,
-) {
+  ValueChanged<ModalRoute<dynamic>> onRoute, {
+  required bool illustrated,
+}) {
   return showDialog<List<int>>(
     context: context,
     barrierDismissible: false,
     builder: (context) => Dialog.fullscreen(
-      child: _LegacyTextSelection(
+      child: _RecoveryBookSelection(
         plan: plan,
         choices: choices,
         onRoute: onRoute,
+        illustrated: illustrated,
       ),
     ),
   );
 }
 
-class _LegacyTextSelection extends StatefulWidget {
-  const _LegacyTextSelection({
+class _RecoveryBookSelection extends StatefulWidget {
+  const _RecoveryBookSelection({
     required this.plan,
     required this.choices,
     required this.onRoute,
+    required this.illustrated,
   });
 
   final LegacyRecovery plan;
   final List<LegacyRecoveryBook> choices;
   final ValueChanged<ModalRoute<dynamic>> onRoute;
+  final bool illustrated;
 
   @override
-  State<_LegacyTextSelection> createState() => _LegacyTextSelectionState();
+  State<_RecoveryBookSelection> createState() => _RecoveryBookSelectionState();
 }
 
-class _LegacyTextSelectionState extends State<_LegacyTextSelection> {
+class _RecoveryBookSelectionState extends State<_RecoveryBookSelection> {
   final _search = TextEditingController();
   final _quantity = TextEditingController();
   final _scroll = ScrollController();
@@ -200,6 +204,13 @@ class _LegacyTextSelectionState extends State<_LegacyTextSelection> {
     final review = _review;
     final displayed = _matches;
     final clear = _allMatched;
+    final title = widget.illustrated ? s.backupIllustrated : s.backupRecoverText;
+    final question = widget.illustrated
+        ? s.backupIllustratedQuestion
+        : s.backupRecoverTitle;
+    final detail = widget.illustrated
+        ? s.backupIllustratedDetail
+        : s.backupRecoverDetail;
     return Padding(
       padding: const EdgeInsets.all(Space.md),
       child: Column(
@@ -208,13 +219,13 @@ class _LegacyTextSelectionState extends State<_LegacyTextSelection> {
           Semantics(
             header: true,
             child: Text(
-              review == null ? s.backupRecoverText : s.backupRecoverTitle,
+              review == null ? title : question,
               style: Theme.of(context).textTheme.titleLarge,
             ),
           ),
           const SizedBox(height: Space.md),
           if (review != null)
-            Text(s.backupRecoverDetail(_chapters, review.length))
+            Text(detail(_chapters, review.length))
           else if (_selectedOnly) ...[
             Text(s.libraryCareSelectedBooks, style: Theme.of(context).textTheme.titleMedium),
             Align(
@@ -227,7 +238,7 @@ class _LegacyTextSelectionState extends State<_LegacyTextSelection> {
             ),
           ]
           else ...[
-            Text(s.backupRecoverDetail(widget.plan.chapters, widget.plan.books)),
+            Text(detail(widget.plan.chapters, widget.plan.books)),
             const SizedBox(height: Space.md),
             if (_books.length > 1) ...[
               TextField(
@@ -264,7 +275,9 @@ class _LegacyTextSelectionState extends State<_LegacyTextSelection> {
                 onChanged: _searchChanged,
                 onSubmitted: (_) => _filter(),
                 decoration: InputDecoration(
-                  labelText: s.libraryCareExactMissing,
+                  labelText: widget.illustrated
+                      ? s.backupIllustratedExact
+                      : s.libraryCareExactMissing,
                   prefixIcon: const Icon(Icons.numbers_rounded),
                   errorText: _invalidCount && _debounce == null
                       ? s.libraryCareCountError
@@ -308,10 +321,14 @@ class _LegacyTextSelectionState extends State<_LegacyTextSelection> {
               if (_filtered)
                 Semantics(
                   liveRegion: true,
-                  child: Text(s.libraryCareMatchedTotals(
-                    s.formatNumber(_matches.length),
-                    s.formatNumber(_matchedChapters),
-                  )),
+                  child: Text(
+                    widget.illustrated
+                        ? s.backupIllustratedCounts(_matchedChapters, _matches.length)
+                        : s.libraryCareMatchedTotals(
+                            s.formatNumber(_matches.length),
+                            s.formatNumber(_matchedChapters),
+                          ),
+                  ),
                 ),
               Align(
                 alignment: AlignmentDirectional.centerStart,
@@ -335,7 +352,9 @@ class _LegacyTextSelectionState extends State<_LegacyTextSelection> {
     final book = _books[index];
     final details = Text([
       if (book.author.isNotEmpty) book.author,
-      s.libraryCareArchiveChapters(book.chapters),
+      widget.illustrated
+          ? s.backupIllustratedChapters(book.chapters)
+          : s.libraryCareArchiveChapters(book.chapters),
       if (_books.length > 1) s.libraryCarePreviewNumber(index + 1),
     ].join('\n'));
     if (_review != null) {
@@ -408,7 +427,11 @@ class _LegacyTextSelectionState extends State<_LegacyTextSelection> {
             else
               FilledButton(
                 onPressed: _confirm,
-                child: Text(s.backupRecoverConfirm),
+                child: Text(
+                  widget.illustrated
+                      ? s.backupIllustratedConfirm
+                      : s.backupRecoverConfirm,
+                ),
               ),
           ],
         ),

@@ -765,6 +765,16 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             Path::new(&string(params, "path")?),
             upload::RestoreMode::portable(params, "path", true)?,
         ),
+        "recover_portable_illustrated_options" => upload::restore_path(
+            state,
+            Path::new(&string(params, "path")?),
+            upload::RestoreMode::illustrated(params, "path", false)?,
+        ),
+        "recover_portable_illustrated_selected" => upload::restore_path(
+            state,
+            Path::new(&string(params, "path")?),
+            upload::RestoreMode::illustrated(params, "path", true)?,
+        ),
         "backup_library_to_folder" => {
             let name = string(params, "name")?;
             let dir = platform::backup_directory(state)?;

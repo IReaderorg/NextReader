@@ -1,10 +1,12 @@
-//! Explicitly recover missing text without altering ordinary duplicate imports.
+//! Explicit missing-chapter recovery, independent of ordinary duplicate imports.
 use super::{
     Archive, Guard, LegacyRecoveryBook, LegacyRecoveryOptions, LegacyRecoveryReview,
-    PreparedRestore, RecoveryBook, RecoveryChapter, RecoverySource, SqliteLibrary, db_error,
+    PortableRecovery, PreparedRestore, RecoveryBook, RecoveryChapter, RecoverySource, SqliteLibrary, db_error,
     inspect_target, legacy_digest, table_exists, validate_preview_id,
 };
-use crate::data::{diagnostics, linked::linked_digest, sqlite};
+use crate::data::{
+    chapter_images, diagnostics, linked::linked_digest, sqlite, wasm_sources::parts::ChapterImage,
+};
 use crate::domain::collection_page::MAX_BOOK_METADATA_BYTES;
 use rusqlite::{Connection, OptionalExtension, Statement, ToSql, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
@@ -22,11 +24,11 @@ struct Lookup<'db> {
 // advance link_revision. A paused or active download has a download_jobs row.
 fn lookup(
     conn: &Connection,
-    linked: bool,
+    linked: Option<PortableRecovery>,
     has_legacy: bool,
     labeled: bool,
 ) -> Result<Lookup<'_>, String> {
-    let (owner, book_key, chapter_key, exclusive) = if linked {
+    let (owner, book_key, chapter_key, exclusive) = if linked.is_some() {
         let exclusive = if has_legacy {
             "AND NOT EXISTS(SELECT 1 FROM legacy_books WHERE book_id=b.id)
              AND NOT EXISTS(SELECT 1 FROM legacy_chapters WHERE book_id=b.id)"
@@ -48,16 +50,33 @@ fn lookup(
     } else {
         String::new()
     };
+    // Keep the text-only query unchanged. Even a detached page or a pending
+    // checkpoint without a parent job must exclude an illustrated write.
+    let (book_guard, chapter_guard) = if linked == Some(PortableRecovery::Illustrated) {
+        (
+            "AND NOT EXISTS(SELECT 1 FROM download_pending WHERE book_id=b.id)
+             AND NOT EXISTS(SELECT 1 FROM migration_undo_chapters WHERE book_id=b.id)
+             AND NOT EXISTS(SELECT 1 FROM linked_books other
+                            WHERE other.source_id=?1 AND other.book_url=?2 AND other.book_id<>b.id)",
+            "AND NOT EXISTS(SELECT 1 FROM chapter_images i
+                            WHERE i.book_id=c.book_id AND i.ordinal=c.ordinal)
+             AND NOT EXISTS(SELECT 1 FROM linked_chapters other
+                            WHERE other.book_id=?1 AND other.chapter_url=?2 AND other.ordinal<>c.ordinal)",
+        )
+    } else {
+        ("", "")
+    };
     let book = conn.prepare(&format!(
         "SELECT b.id{labels} FROM {owner}_books old JOIN books b ON b.id=old.book_id
          WHERE old.source_id=?1 AND old.{book_key}=?2 AND b.digest=?3 AND b.link_revision=0
-           {exclusive}
+           {exclusive} {book_guard}
            AND NOT EXISTS(SELECT 1 FROM migration_undo WHERE book_id=b.id)
            AND NOT EXISTS(SELECT 1 FROM download_jobs WHERE book_id=b.id)"
     )).map_err(db_error)?;
     let chapter = conn.prepare(&format!(
         "SELECT c.ordinal FROM {owner}_chapters old JOIN chapters c USING(book_id,ordinal)
          WHERE old.book_id=?1 AND old.{chapter_key}=?2 AND c.available=0 AND c.body=''
+           {chapter_guard}
            AND NOT EXISTS(SELECT 1 FROM chapter_image_sets i
                           WHERE i.book_id=c.book_id AND i.ordinal=c.ordinal)"
     )).map_err(db_error)?;
@@ -74,7 +93,7 @@ pub struct ApprovedRecovery {
 
 struct RecoveryInput {
     digest: [u8; 32],
-    portable: bool,
+    portable: Option<PortableRecovery>,
     books: Vec<Option<RecoveryBook>>,
 }
 
@@ -82,6 +101,7 @@ struct Target<'a> {
     id: u32,
     ordinal: u32,
     text: &'a str,
+    images: Option<&'a [ChapterImage]>,
 }
 
 enum Scope<'a> {
@@ -113,19 +133,20 @@ impl PreparedRestore {
                 source: RecoverySource::Legacy(book.source_id),
                 key: book.key,
                 chapters,
+                images: Default::default(),
             })
         }).collect();
-        Ok(RecoveryInput { digest: self.input, portable: false, books })
+        Ok(RecoveryInput { digest: self.input, portable: None, books })
     }
 
-    fn into_portable_recovery(self) -> Result<RecoveryInput, String> {
+    fn into_portable_recovery(self, mode: PortableRecovery) -> Result<RecoveryInput, String> {
         let Archive::Portable(snapshot) = self.archive else {
             return Err("restore.invalid".into());
         };
         Ok(RecoveryInput {
             digest: self.input,
-            portable: true,
-            books: (*snapshot).into_recovery_books(),
+            portable: Some(mode),
+            books: (*snapshot).into_recovery_books(mode),
         })
     }
 
@@ -138,7 +159,11 @@ impl PreparedRestore {
     }
 
     pub fn portable_missing_options(self, db: &str) -> Result<LegacyRecoveryOptions, String> {
-        self.into_portable_recovery()?.options(db)
+        self.into_portable_recovery(PortableRecovery::Text)?.options(db)
+    }
+
+    pub fn portable_illustrated_options(self, db: &str) -> Result<LegacyRecoveryOptions, String> {
+        self.into_portable_recovery(PortableRecovery::Illustrated)?.options(db)
     }
 
     pub fn confirm_missing(self, db: &str, expected: &str) -> Result<ApprovedRecovery, String> {
@@ -160,7 +185,17 @@ impl PreparedRestore {
         expected: &str,
         slots: Vec<u32>,
     ) -> Result<ApprovedRecovery, String> {
-        self.into_portable_recovery()?.confirm(db, expected, Some(slots))
+        self.into_portable_recovery(PortableRecovery::Text)?.confirm(db, expected, Some(slots))
+    }
+
+    pub fn confirm_portable_illustrated_selected(
+        self,
+        db: &str,
+        expected: &str,
+        slots: Vec<u32>,
+    ) -> Result<ApprovedRecovery, String> {
+        self.into_portable_recovery(PortableRecovery::Illustrated)?
+            .confirm(db, expected, Some(slots))
     }
 }
 
@@ -219,10 +254,13 @@ impl RecoveryInput {
     ) -> Result<LegacyRecoveryReview, String> {
         let labeled = !matches!(&scope, Scope::All);
         let domain: &[u8] = match (self.portable, labeled) {
-            (true, false) => return Err("restore.invalid".into()),
-            (true, true) => b"nextreader/recover-portable/selected/v1\0",
-            (false, true) => b"nextreader/recover-legacy/selected/v1\0",
-            (false, false) => b"nextreader/recover-legacy/v1\0",
+            (Some(_), false) => return Err("restore.invalid".into()),
+            (Some(PortableRecovery::Illustrated), true) => {
+                b"nextreader/recover-portable/illustrated/selected/v1\0"
+            }
+            (Some(PortableRecovery::Text), true) => b"nextreader/recover-portable/selected/v1\0",
+            (None, true) => b"nextreader/recover-legacy/selected/v1\0",
+            (None, false) => b"nextreader/recover-legacy/v1\0",
         };
         let mut identity = Sha256::new().chain_update(domain).chain_update(self.digest);
         let mut remaining = CHOICE_BYTES;
@@ -233,14 +271,17 @@ impl RecoveryInput {
         if has_legacy != table_exists(conn, "legacy_chapters").map_err(db_error)? {
             return Err("profile.damaged".into());
         }
-        if has_legacy || (self.portable && table_exists(conn, "books").map_err(db_error)?) {
+        let illustrated = self.portable == Some(PortableRecovery::Illustrated);
+        if has_legacy || (self.portable.is_some() && table_exists(conn, "books").map_err(db_error)?) {
             // Foreground startup owns schema upgrades. A delayed recovery
             // never creates a database or migrates one to make it eligible.
             if sqlite::schema_version(conn, false)? != sqlite::SCHEMA_VERSION {
                 return Err("profile.storage".into());
             }
-            let mut legacy = has_legacy.then(|| lookup(conn, false, true, labeled)).transpose()?;
-            let mut linked = self.portable.then(|| lookup(conn, true, has_legacy, true)).transpose()?;
+            let mut legacy = (has_legacy && !illustrated)
+                .then(|| lookup(conn, None, true, labeled)).transpose()?;
+            let mut linked = self.portable
+                .map(|mode| lookup(conn, Some(mode), has_legacy, true)).transpose()?;
             // Both archive decoders cap input at 10,000 books and 100,000
             // chapters. The input owns the only copy of each recoverable body.
             for (book_index, book) in self.books.iter().enumerate() {
@@ -271,6 +312,13 @@ impl RecoveryInput {
                 let mut eligible = 0u32;
                 for (index, chapter) in book.chapters.iter().enumerate() {
                     let Some(chapter) = chapter else { continue };
+                    let images = if illustrated {
+                        let pages = book.images.get(&(index as u32))
+                            .filter(|pages| !pages.is_empty()).ok_or("restore.invalid")?;
+                        Some(pages.as_slice())
+                    } else {
+                        None
+                    };
                     let Some(ordinal) = query.chapter
                         .query_row(params![id, chapter.key], |r| r.get::<_, u32>(0))
                         .optional()
@@ -279,7 +327,7 @@ impl RecoveryInput {
                         continue;
                     };
                     // Fixed-width archive indices bind the reviewed source,
-                    // keys and text through the exact archive digest. Bind
+                    // keys, text and images through the exact archive digest. Bind
                     // each destination too, even if a swap keeps the counts.
                     if labeled {
                         identity.update([0]);
@@ -288,7 +336,7 @@ impl RecoveryInput {
                         identity.update(value.to_be_bytes());
                     }
                     if include {
-                        visit(Target { id, ordinal, text: &chapter.text });
+                        visit(Target { id, ordinal, text: &chapter.text, images });
                     }
                     eligible += 1;
                 }
@@ -379,6 +427,10 @@ impl ApprovedRecovery {
                     != 1
                 {
                     return Err("profile.storage".into());
+                }
+                if let Some(images) = target.images {
+                    chapter_images::save(&tx, target.id, target.ordinal, target.text, images)
+                        .map_err(|_| "profile.storage")?;
                 }
             }
         }

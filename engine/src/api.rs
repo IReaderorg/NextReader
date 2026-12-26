@@ -457,14 +457,30 @@ pub fn recover_legacy_checked(
         .map_err(restore::checked_error)
 }
 
-/// A portable recovery must always start with explicit book choices. Normal
-/// restore and the legacy all-books operation use separate approval domains.
-pub fn recover_portable_options(db: String, path: String) -> Result<LegacyRecoveryOptions, String> {
-    let path = std::path::Path::new(&path);
+fn portable_recovery(path: &str) -> Result<PreparedRestore, String> {
+    let path = std::path::Path::new(path);
     if restore::legacy_path(path) {
         return Err("restore.invalid".into());
     }
     PreparedRestore::path(path)
+}
+
+fn selected_portable_recovery(
+    path: &str,
+    preview_id: &str,
+    slots: &[u32],
+) -> Result<PreparedRestore, String> {
+    restore::validate_preview_id(preview_id)?;
+    if slots.is_empty() || slots.len() > 10_000 {
+        return Err("restore.invalid".into());
+    }
+    portable_recovery(path)
+}
+
+/// A portable recovery must always start with explicit book choices. Normal
+/// restore and the legacy all-books operation use separate approval domains.
+pub fn recover_portable_options(db: String, path: String) -> Result<LegacyRecoveryOptions, String> {
+    portable_recovery(&path)
         .and_then(|input| input.portable_missing_options(&db))
         .map_err(restore::checked_error)
 }
@@ -475,13 +491,30 @@ pub fn recover_portable_selected(
     preview_id: String,
     slots: Vec<u32>,
 ) -> Result<LegacyRecoveryReview, String> {
-    restore::validate_preview_id(&preview_id)?;
-    let path = std::path::Path::new(&path);
-    if restore::legacy_path(path) || slots.is_empty() || slots.len() > 10_000 {
-        return Err("restore.invalid".into());
-    }
-    PreparedRestore::path(path)
+    selected_portable_recovery(&path, &preview_id, &slots)
         .and_then(|input| input.confirm_portable_missing_selected(&db, &preview_id, slots))
+        .and_then(|approved| approved.apply())
+        .map_err(restore::checked_error)
+}
+
+/// Complete illustrated chapters only. A text recovery cannot authorize this.
+pub fn recover_portable_illustrated_options(
+    db: String,
+    path: String,
+) -> Result<LegacyRecoveryOptions, String> {
+    portable_recovery(&path)
+        .and_then(|input| input.portable_illustrated_options(&db))
+        .map_err(restore::checked_error)
+}
+
+pub fn recover_portable_illustrated_selected(
+    db: String,
+    path: String,
+    preview_id: String,
+    slots: Vec<u32>,
+) -> Result<LegacyRecoveryReview, String> {
+    selected_portable_recovery(&path, &preview_id, &slots)
+        .and_then(|input| input.confirm_portable_illustrated_selected(&db, &preview_id, slots))
         .and_then(|approved| approved.apply())
         .map_err(restore::checked_error)
 }

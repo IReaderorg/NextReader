@@ -102,7 +102,7 @@ pub struct RestorePreview {
     pub preview_id: String,
 }
 
-/// Existing IReader books and missing chapters eligible for text recovery.
+/// Existing library books and missing chapters eligible for this recovery.
 /// The same counts are returned after a successful checked apply.
 #[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -134,8 +134,14 @@ pub struct LegacyRecoveryOptions {
     pub choices: Option<Vec<LegacyRecoveryBook>>,
 }
 
-// Keep only the keys and eligible text after decoding. Missing entries in the
-// book and chapter vectors preserve original archive positions for consent.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum PortableRecovery {
+    Text,
+    Illustrated,
+}
+
+// Missing entries in the book and chapter vectors preserve original archive
+// positions for consent. Pictures remain keyed by their archive ordinal.
 pub(super) enum RecoverySource {
     Legacy(i64),
     Linked(String),
@@ -145,6 +151,7 @@ pub(super) struct RecoveryBook {
     pub(super) source: RecoverySource,
     pub(super) key: String,
     pub(super) chapters: Vec<Option<RecoveryChapter>>,
+    pub(super) images: std::collections::BTreeMap<u32, Vec<super::wasm_sources::parts::ChapterImage>>,
 }
 
 pub(super) struct RecoveryChapter {

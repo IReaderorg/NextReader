@@ -70,7 +70,7 @@ class LegacyRecoveryOptions {
           choices == other.choices;
 }
 
-/// Existing IReader books and missing chapters eligible for text recovery.
+/// Existing library books and missing chapters eligible for this recovery.
 /// The same counts are returned after a successful checked apply.
 class LegacyRecoveryReview {
   final int books;

@@ -90,6 +90,57 @@ extension BackupStrings on AppStrings {
     [formatNumber(chapters), formatNumber(books)],
   );
 
+  String get backupIllustrated =>
+      _text('backup.illustrated', 'Recover illustrated chapters');
+  String get backupIllustratedHint => _text(
+    'backup.illustratedHint',
+    'Choose a local Omnira backup (.nrb). Only completely empty chapters qualify. '
+        'This can’t repair missing images in existing content.',
+  );
+  String get backupIllustratedQuestion => _text(
+    'backup.illustratedQuestion',
+    'Recover these illustrated chapters?',
+  );
+  String backupIllustratedCounts(int chapters, int books) => _text(
+    'backup.illustratedCounts',
+    'Illustrated chapters · {0}\nMatching books · {1}',
+    [formatNumber(chapters), formatNumber(books)],
+  );
+  String backupIllustratedDetail(int chapters, int books) => _text(
+    'backup.illustratedDetail',
+    '{0}\n\nRecover all illustrations and any accompanying text. '
+        'Only empty, unavailable chapters with a unique match for both the original book and chapter links qualify. '
+        'Existing content, notes, bookmarks and reading progress stay intact. '
+        'On Android, approval stops scheduled backups.',
+    [backupIllustratedCounts(chapters, books)],
+  );
+  String get backupIllustratedExact =>
+      _text('backup.illustratedExact', 'Exact illustrated chapter count');
+  String backupIllustratedChapters(int count) => _text(
+    'backup.illustratedChapters',
+    'Recoverable illustrated chapters · {0}',
+    [formatNumber(count)],
+  );
+  String get backupIllustratedConfirm =>
+      _text('backup.illustratedConfirm', 'Recover chapters');
+  String get backupIllustratedEmpty => _text(
+    'backup.illustratedEmpty',
+    'No empty chapters matched. Choose an Omnira backup (.nrb) with illustrated chapters for the same books from their original source.',
+  );
+  String get backupIllustratedFailed => _text(
+    'backup.illustratedFailed',
+    'Couldn’t recover illustrated chapters. Choose a readable local Omnira backup (.nrb) up to 128 MiB.',
+  );
+  String get backupIllustratedUpgrade => _text(
+    'backup.illustratedUpgrade',
+    'Update the Omnira server to recover illustrated chapters. Your library hasn’t changed.',
+  );
+  String backupIllustratedDone(int chapters, int books) => _text(
+    'backup.illustratedDone',
+    'Illustrated chapters recovered · {0}\nBooks updated · {1}',
+    [formatNumber(chapters), formatNumber(books)],
+  );
+
   String get backupFoldersFormats =>
       _text('backup.foldersFormats', 'Local folders & formats');
   String get backupLibraryStorage =>

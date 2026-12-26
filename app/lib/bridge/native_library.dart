@@ -84,7 +84,7 @@ class NativeLibrary
         CheckedReaderPositions,
         BackupArchive,
         CustomBackupRepository,
-        SelectedLegacyTextRecovery,
+        IllustratedChapterRecovery,
         RestorableBackupArchive {
   NativeLibrary({this.database, this._saver = const DocumentSaver()})
     : _location = EngineDatabase(database);
@@ -1212,6 +1212,7 @@ class NativeLibrary
     } catch (error, stack) {
       final issue = switch (error.toString()) {
         'restore.stale' => RestoreIssue.stale,
+        'restore.illustratedUnsupported' => RestoreIssue.illustratedUnsupported,
         'restore.limit' || 'transfer.limit' => RestoreIssue.limit,
         _ => null,
       };
@@ -1234,12 +1235,20 @@ class NativeLibrary
   );
 
   @override
+  Future<LegacyRecovery?> recoverIllustratedChapters({
+    required RecoverySelection select,
+  }) => _recoverChapters(select, illustrated: true);
+
+  @override
   Future<LegacyRecovery?> recoverSelectedText({
-    required Future<List<int>?> Function(
-      LegacyRecovery plan,
-      List<LegacyRecoveryBook> choices,
-    ) select,
+    required RecoverySelection select,
     required Future<bool> Function(LegacyRecovery) approveLegacy,
+  }) => _recoverChapters(select, illustrated: false, approveLegacy: approveLegacy);
+
+  Future<LegacyRecovery?> _recoverChapters(
+    RecoverySelection select, {
+    required bool illustrated,
+    Future<bool> Function(LegacyRecovery)? approveLegacy,
   }) {
     Future<LegacyRecovery?> review(
       Future<wire.LegacyRecoveryOptions> Function() inspect,
@@ -1274,7 +1283,7 @@ class NativeLibrary
         (report) async {
           final books = choices;
           if (books == null) {
-            return await approveLegacy(report) &&
+            return !illustrated && approveLegacy != null && await approveLegacy(report) &&
                 report.books > 0 && report.chapters > 0;
           }
           final slots = await select(report, books);
@@ -1294,12 +1303,13 @@ class NativeLibrary
       backup: true,
       local: (path) {
         final portable = isPortableBackupName(path);
-        final inspect = portable
-            ? api.recoverPortableOptions
-            : api.recoverLegacyOptions;
-        final apply = portable
-            ? api.recoverPortableSelected
-            : api.recoverLegacySelected;
+        if (illustrated && !portable) throw const FormatException('restore.invalid');
+        final inspect = illustrated
+            ? api.recoverPortableIllustratedOptions
+            : portable ? api.recoverPortableOptions : api.recoverLegacyOptions;
+        final apply = illustrated
+            ? api.recoverPortableIllustratedSelected
+            : portable ? api.recoverPortableSelected : api.recoverLegacySelected;
         return review(
           () async => inspect(db: await _db, path: path),
           (id, slots) async => apply(
@@ -1317,12 +1327,13 @@ class NativeLibrary
       },
       bytes: (name, data) {
         final portable = isPortableBackupName(name);
-        final inspect = portable
-            ? api.recoverPortableOptionsUpload
-            : api.recoverLegacyOptionsUpload;
-        final apply = portable
-            ? api.recoverPortableSelectedUpload
-            : api.recoverLegacySelectedUpload;
+        if (illustrated && !portable) throw const FormatException('restore.invalid');
+        final inspect = illustrated
+            ? api.recoverPortableIllustratedOptionsUpload
+            : portable ? api.recoverPortableOptionsUpload : api.recoverLegacyOptionsUpload;
+        final apply = illustrated
+            ? api.recoverPortableIllustratedSelectedUpload
+            : portable ? api.recoverPortableSelectedUpload : api.recoverLegacySelectedUpload;
         return review(
           () async => inspect(db: await _db, name: name, bytes: data),
           (id, slots) async => apply(

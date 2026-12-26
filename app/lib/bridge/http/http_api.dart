@@ -37,6 +37,7 @@ final class HttpApiClient {
   final http.Client _client;
   bool _documents = false;
   bool _recoveryChoices = false;
+  bool _illustratedRecovery = false;
   static const _documentMethods = {
     'import_upload',
     'restore_backup_preview_upload',
@@ -44,6 +45,8 @@ final class HttpApiClient {
     'recover_legacy_preview_upload',
     'recover_portable_options_upload',
     'recover_portable_selected_upload',
+    'recover_portable_illustrated_options_upload',
+    'recover_portable_illustrated_selected_upload',
     'recover_legacy_checked_upload',
     'recover_legacy_selected_upload',
     'storage_clear_books_upload',
@@ -186,6 +189,12 @@ final class HttpApiClient {
     if (paper && _paperOrigin == null) {
       throw const RpcFailure('paper.unavailable');
     }
+    final illustrated = method.startsWith('recover_portable_illustrated_');
+    if (illustrated && _documents && !_illustratedRecovery) {
+      // Older framed hosts cannot distinguish unknown document operations
+      // from corrupt input. Reject before staging a private archive.
+      throw const RpcFailure('restore.illustratedUnsupported');
+    }
     final data = params['data'];
     final document = data is List<int> && _documentMethods.contains(method)
         ? data
@@ -195,10 +204,12 @@ final class HttpApiClient {
         : null;
     bool advertised = false;
     bool supportsChoices = false;
+    bool supportsIllustrated = false;
     void acceptSupport() {
       if (advertised) {
         _documents = true;
         _recoveryChoices = supportsChoices;
+        _illustratedRecovery = supportsIllustrated;
       }
     }
 
@@ -206,7 +217,7 @@ final class HttpApiClient {
     final Uint8List body;
     try {
       final request = http.Request('POST', Uri.parse('$baseUrl/rpc'))
-        ..followRedirects = !paper && raw == null && byteLimit == null;
+        ..followRedirects = !paper && document == null && byteLimit == null && !illustrated;
       if (raw != null) {
         request
           ..headers['content-type'] = 'application/vnd.nextreader.document.v1'
@@ -235,7 +246,7 @@ final class HttpApiClient {
       // using another encoding, including after a redirect or disconnect.
       final response = await _client.send(request);
       status = response.statusCode;
-      if ((paper || raw != null || byteLimit != null) &&
+      if ((paper || document != null || byteLimit != null || illustrated) &&
           (response.isRedirect || status >= 300 && status < 400)) {
         await response.stream.listen(null).cancel();
         if (!paper) throw const RpcFailure('transfer.redirect');
@@ -250,6 +261,11 @@ final class HttpApiClient {
         advertised = response.headers.entries.any(
           (header) =>
               header.key.toLowerCase() == 'nextreader-document' &&
+              header.value.trim() == '1',
+        );
+        supportsIllustrated = response.headers.entries.any(
+          (header) =>
+              header.key.toLowerCase() == 'nextreader-illustrated-recovery' &&
               header.value.trim() == '1',
         );
         supportsChoices = response.headers.entries.any(
@@ -279,7 +295,7 @@ final class HttpApiClient {
     } catch (error) {
       if (paper) throw const RpcFailure('paper.unavailable');
       if (byteLimit != null) throw const RpcFailure('transfer.storage');
-      if (raw != null) {
+      if (document != null || illustrated) {
         // A transport exception can include request details.
         throw RpcFailure('Cannot reach the Omnira server at $baseUrl.');
       }
@@ -308,6 +324,9 @@ final class HttpApiClient {
         return decoded['result'];
       }
       final message = decoded['error'];
+      if (illustrated && message == "unknown RPC method '$method'") {
+        throw const RpcFailure('restore.illustratedUnsupported');
+      }
       if (message is String && message.isNotEmpty) throw RpcFailure(message);
     }
     throw RpcFailure(
@@ -1141,6 +1160,56 @@ Future<LegacyRecoveryReview> recoverPortableSelectedUpload({
   required Uint32List slots,
 }) async => _one(
   await httpApiClient.call('recover_portable_selected_upload', {
+    'name': name,
+    'data': bytes,
+    'previewId': previewId,
+    'slots': _recoveryBitmap(slots),
+  }),
+  LegacyRecoveryReview.fromJson,
+);
+
+Future<LegacyRecoveryOptions> recoverPortableIllustratedOptions({
+  required String db,
+  required String path,
+}) async => _one(
+  await httpApiClient.call('recover_portable_illustrated_options', {'path': path}),
+  LegacyRecoveryOptions.fromJson,
+);
+
+Future<LegacyRecoveryOptions> recoverPortableIllustratedOptionsUpload({
+  required String db,
+  required String name,
+  required List<int> bytes,
+}) async => _one(
+  await httpApiClient.call('recover_portable_illustrated_options_upload', {
+    'name': name,
+    'data': bytes,
+  }),
+  LegacyRecoveryOptions.fromJson,
+);
+
+Future<LegacyRecoveryReview> recoverPortableIllustratedSelected({
+  required String db,
+  required String path,
+  required String previewId,
+  required Uint32List slots,
+}) async => _one(
+  await httpApiClient.call('recover_portable_illustrated_selected', {
+    'path': path,
+    'previewId': previewId,
+    'slots': _recoveryBitmap(slots),
+  }),
+  LegacyRecoveryReview.fromJson,
+);
+
+Future<LegacyRecoveryReview> recoverPortableIllustratedSelectedUpload({
+  required String db,
+  required String name,
+  required List<int> bytes,
+  required String previewId,
+  required Uint32List slots,
+}) async => _one(
+  await httpApiClient.call('recover_portable_illustrated_selected_upload', {
     'name': name,
     'data': bytes,
     'previewId': previewId,

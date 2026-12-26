@@ -241,7 +241,7 @@ class Collection {
 }
 
 /// Recoverable outcomes that need guidance beyond a generic file error.
-enum RestoreIssue implements Exception { stale, limit }
+enum RestoreIssue implements Exception { stale, limit, illustratedUnsupported }
 
 abstract interface class BackupRepository {
   Future<bool> backup();
@@ -284,14 +284,22 @@ typedef LegacyRecoveryBook = ({
   int chapters,
 });
 
+typedef RecoverySelection = Future<List<int>?> Function(
+  LegacyRecovery plan,
+  List<LegacyRecoveryBook> choices,
+);
+
 abstract interface class SelectedLegacyTextRecovery implements LegacyTextRecovery {
   Future<LegacyRecovery?> recoverSelectedText({
-    required Future<List<int>?> Function(
-      LegacyRecovery plan,
-      List<LegacyRecoveryBook> choices,
-    ) select,
+    required RecoverySelection select,
     required Future<bool> Function(LegacyRecovery) approveLegacy,
   });
+}
+
+/// Only explicitly selected, completely missing illustrated chapters from a
+/// portable archive. A text-only preview cannot authorize this operation.
+abstract interface class IllustratedChapterRecovery implements SelectedLegacyTextRecovery {
+  Future<LegacyRecovery?> recoverIllustratedChapters({required RecoverySelection select});
 }
 
 abstract interface class RestorableBackupArchive {

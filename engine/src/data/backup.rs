@@ -26,8 +26,8 @@ pub(in crate::data) use images::{MAX_ARCHIVE_IMAGES, MAX_ARCHIVE_PIXELS};
 use super::linked::{INSERT_CHAPTER_LINK, INSERT_LINK, linked_digest};
 use super::restore::{
     ENSURE_COLLECTION, INSERT_CHAPTER, INSERT_SOURCE_BOOK, INSERT_SOURCE_CHAPTER, LEGACY_SCHEMA,
-    LINK_COLLECTION, PreparedRestore, RecoveryBook, RecoveryChapter, RecoverySource, RestoreNotice,
-    RestoreNoticeKind, RestoreReport,
+    LINK_COLLECTION, PortableRecovery, PreparedRestore, RecoveryBook, RecoveryChapter, RecoverySource,
+    RestoreNotice, RestoreNoticeKind, RestoreReport,
     legacy_digest, publication_on_promotion, table_exists, valid_publication,
 };
 use super::sqlite::{SqliteLibrary, db_error};
@@ -1866,7 +1866,8 @@ pub fn restore_file(db: &str, file: File, apply: bool) -> Result<RestoreReport, 
 impl Snapshot {
     /// Only read_snapshot constructs this validated snapshot. Keep slots from
     /// the original frames, discarding the rest of the archive before approval.
-    pub(super) fn into_recovery_books(self) -> Vec<Option<RecoveryBook>> {
+    pub(super) fn into_recovery_books(self, mode: PortableRecovery) -> Vec<Option<RecoveryBook>> {
+        let illustrated = mode == PortableRecovery::Illustrated;
         // Older versions could merge repeated book records. Neither a pending
         // record nor a migrated alias may silently select a duplicate here.
         let pending = self.shelf.pending.iter()
@@ -1877,19 +1878,24 @@ impl Snapshot {
         }
         self.shelf.books.into_iter().map(|entry| {
             let book = entry.book;
-            if book.migrated || unique.get(&book.digest) != Some(&true) {
+            if book.migrated || unique.get(&book.digest) != Some(&true)
+                || illustrated && entry.images.is_empty()
+            {
                 return None;
             }
             let (source, key) = match (book.link, book.source) {
                 (Some(link), None) => (RecoverySource::Linked(link.source_id), link.book_url),
-                (None, Some(old)) if old.key.len() <= 64 * 1024 => {
+                (None, Some(old)) if !illustrated && old.key.len() <= 64 * 1024 => {
                     (RecoverySource::Legacy(old.id), old.key)
                 }
                 _ => return None,
             };
-            let chapters = entry.chapters.into_iter().map(|chapter| {
-                if !chapter.available || chapter.image_count != 0
-                    || validate_text(&chapter.body).is_err()
+            // These are the normalized pages from the bounded image decoder.
+            // Never copy the payloads or reassemble them from a path or URL.
+            let mut images = if illustrated { entry.images } else { images::Pages::new() };
+            let chapters: Vec<_> = entry.chapters.into_iter().map(|chapter| {
+                if !chapter.available || (chapter.image_count > 0) != illustrated
+                    || chapter.validate_download().is_err()
                     || chapter.body.chars().any(|c| c.is_control() && !c.is_whitespace())
                 {
                     return None;
@@ -1904,7 +1910,15 @@ impl Snapshot {
                 };
                 Some(RecoveryChapter { key, text: chapter.body })
             }).collect();
-            Some(RecoveryBook { source, key, chapters })
+            if illustrated {
+                images.retain(|&ordinal, _| {
+                    chapters.get(ordinal as usize).is_some_and(Option::is_some)
+                });
+                if images.is_empty() {
+                    return None;
+                }
+            }
+            Some(RecoveryBook { source, key, chapters, images })
         }).collect()
     }
 

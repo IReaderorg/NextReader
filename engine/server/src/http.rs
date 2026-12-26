@@ -528,7 +528,7 @@ fn write_response(
         format!(
             "Access-Control-Allow-Origin: {value}\r\n\
              Access-Control-Allow-Headers: content-type\r\n\
-             Access-Control-Expose-Headers: NextReader-Document, NextReader-Recovery, NextReader-Operation\r\n\
+             Access-Control-Expose-Headers: NextReader-Document, NextReader-Recovery, NextReader-Operation, NextReader-Illustrated-Recovery\r\n\
              Access-Control-Allow-Methods: GET, HEAD, POST, OPTIONS\r\n"
         )
     } else {
@@ -537,7 +537,7 @@ fn write_response(
     // Advertise the optional representation without an extra negotiation
     // request. Older web clients continue to send JSON to the same endpoint.
     let upload = if response.status == 200 && response.content_type.starts_with("application/json") {
-        "NextReader-Document: 1\r\nNextReader-Recovery: 1\r\n"
+        "NextReader-Document: 1\r\nNextReader-Recovery: 1\r\nNextReader-Illustrated-Recovery: 1\r\n"
     } else {
         ""
     };

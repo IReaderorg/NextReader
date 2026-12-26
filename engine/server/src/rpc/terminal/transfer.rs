@@ -259,12 +259,16 @@ pub(super) fn dispatch(state: &ServerState, method: &str, params: &Value) -> Res
         "terminal_recover_legacy_checked"
         | "terminal_recover_legacy_selected"
         | "terminal_recover_portable_selected"
+        | "terminal_recover_portable_illustrated_selected"
         | "terminal_backup_restore"
         | "terminal_backup_restore_checked" => {
             if !bool_of(params, "confirmed")? {
                 return Err("transfer.confirmation".into());
             }
             let (legacy, mode) = match method {
+                "terminal_recover_portable_illustrated_selected" => {
+                    (false, upload::RestoreMode::illustrated(params, "token", true)?)
+                }
                 "terminal_recover_portable_selected" => {
                     (false, upload::RestoreMode::portable(params, "token", true)?)
                 }

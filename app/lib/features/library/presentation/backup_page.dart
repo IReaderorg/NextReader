@@ -111,9 +111,10 @@ enum _BackupProblem {
   recover,
   recoverChanged,
   recoverLimit,
+  illustratedUnsupported,
   noMatch;
 
-  String message(AppStrings s) => switch (this) {
+  String message(AppStrings s, {required bool illustrated}) => switch (this) {
     _BackupProblem.folder => s.backupFolderFailed,
     _BackupProblem.save => s.backupSaveFailed,
     _BackupProblem.unconfirmed => s.backupWriteUnconfirmed,
@@ -121,10 +122,13 @@ enum _BackupProblem {
     _BackupProblem.changed => s.backupPreviewChanged,
     _BackupProblem.limit => s.backupPreviewLimit,
     _BackupProblem.restore => s.backupRestoreFailed,
-    _BackupProblem.recover => s.backupRecoverFailed,
+    _BackupProblem.recover =>
+      illustrated ? s.backupIllustratedFailed : s.backupRecoverFailed,
     _BackupProblem.recoverChanged => s.backupRecoverChanged,
     _BackupProblem.recoverLimit => s.backupRecoverLimit,
-    _BackupProblem.noMatch => s.backupRecoverEmpty,
+    _BackupProblem.illustratedUnsupported => s.backupIllustratedUpgrade,
+    _BackupProblem.noMatch =>
+      illustrated ? s.backupIllustratedEmpty : s.backupRecoverEmpty,
   };
 }
 
@@ -132,11 +136,15 @@ class _BackupPageState extends State<_BackupView> {
   final _scroll = ScrollController();
   _BackupSession? _pending;
   bool get busy => _pending != null;
-  _BackupProblem? _problem;
+  ({_BackupProblem issue, bool illustrated})? _problem;
   Set<BackupSection>? _retrySections;
   // Session-only results. No destination handles or approval tokens.
-  ({BackupReport? restored, LegacyRecovery? recovered, Set<BackupSection>? sections})?
-      _receipt;
+  ({
+    BackupReport? restored,
+    LegacyRecovery? recovered,
+    bool illustrated,
+    Set<BackupSection>? sections,
+  })? _receipt;
   SecurityController? _security;
   Listenable? _reading;
 
@@ -150,21 +158,31 @@ class _BackupPageState extends State<_BackupView> {
   void _completed({
     BackupReport? restored,
     LegacyRecovery? recovered,
+    bool illustrated = false,
     Set<BackupSection>? sections,
   }) {
     final reading = ReadingScope.maybeOf(context);
     if (reading?.incognito == true) return;
     setState(() {
-      _receipt = (restored: restored, recovered: recovered, sections: sections);
+      _receipt = (
+        restored: restored,
+        recovered: recovered,
+        illustrated: illustrated,
+        sections: sections,
+      );
       _reading = reading;
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
-  void _failed(_BackupProblem problem, {Set<BackupSection>? sections}) {
+  void _failed(
+    _BackupProblem problem, {
+    Set<BackupSection>? sections,
+    bool illustrated = false,
+  }) {
     // The operation's finally block rebuilds the page. Store neither a file
     // path nor a preview token. A retry must always collect fresh approval.
-    _problem = problem;
+    _problem = (issue: problem, illustrated: illustrated);
     _retrySections = sections;
     _reading = _pending?.reading;
     if (_scroll.hasClients) _scroll.jumpTo(0);
@@ -232,7 +250,11 @@ class _BackupPageState extends State<_BackupView> {
     super.dispose();
   }
 
-  Future<void> _restore({LegacyTextRecovery? recovery}) async {
+  Future<void> _restore({
+    LegacyTextRecovery? text,
+    IllustratedChapterRecovery? illustrated,
+  }) async {
+    final recovery = illustrated ?? text;
     if (recovery != null && !identical(recovery, widget.library)) return;
     final reading = recovery is SelectedLegacyTextRecovery
         ? ReadingScope.maybeOf(context)
@@ -241,7 +263,7 @@ class _BackupPageState extends State<_BackupView> {
     if (review == null) return;
     final library = widget.library;
     final onChanged = widget.onChanged;
-    final legacy = recovery != null;
+    final recovering = recovery != null;
     var empty = false;
     BackupReport? report;
     LegacyRecovery? result;
@@ -265,6 +287,12 @@ class _BackupPageState extends State<_BackupView> {
     }
 
     try {
+      if (illustrated != null &&
+          (reading?.incognito == true ||
+              review.security?.session.adultLocked == true)) {
+        notify(context, context.l10n.libraryCareArchivePrivate);
+        return;
+      }
       if (recovery == null) {
         report = await library.restore(
           (plan) => decide(
@@ -321,7 +349,8 @@ class _BackupPageState extends State<_BackupView> {
             final available = <int>{};
             var chapters = 0;
             for (final book in choices) {
-              if (book.chapters <= 0 || !available.add(book.slot)) {
+              if (book.chapters <= 0 || book.slot < 0 || book.slot >= 10000 ||
+                  !available.add(book.slot)) {
                 throw RestoreIssue.stale;
               }
               chapters += book.chapters;
@@ -346,13 +375,16 @@ class _BackupPageState extends State<_BackupView> {
               onPause: review.cancel,
             );
             try {
-              final selected = await _selectLegacyText(
+              final selected = await _selectRecoveryBooks(
                 context,
                 plan,
                 List<LegacyRecoveryBook>.unmodifiable(choices),
                 review.watch,
+                illustrated: illustrated != null,
               );
               if (selected == null || selected.isEmpty || !mounted ||
+                  reading?.incognito == true || security?.session.adultLocked == true ||
+                  security?.coverSession != session ||
                   !review.active || !identical(reading, ReadingScope.maybeOf(context))) {
                 return false;
               }
@@ -370,29 +402,38 @@ class _BackupPageState extends State<_BackupView> {
           return accepted ? slots : null;
         }
 
-        result = recovery is SelectedLegacyTextRecovery
-            ? await recovery.recoverSelectedText(
-                select: select,
-                approveLegacy: approveLegacy,
-              )
-            : await recovery.recoverLegacyText(approveLegacy);
+        if (illustrated != null) {
+          // Only the reviewed slots may be restored, even on older hosts.
+          result = await illustrated.recoverIllustratedChapters(select: select);
+        } else if (recovery is SelectedLegacyTextRecovery) {
+          result = await recovery.recoverSelectedText(
+            select: select,
+            approveLegacy: approveLegacy,
+          );
+        } else {
+          result = await recovery.recoverLegacyText(approveLegacy);
+        }
       }
       if (empty || result?.chapters == 0) {
         await review.waitForPicker();
-        if (mounted && review.active) _failed(_BackupProblem.noMatch);
+        if (mounted && review.active) {
+          _failed(_BackupProblem.noMatch, illustrated: illustrated != null);
+        }
       }
     } catch (error) {
       await review.waitForPicker();
       if (!mounted || !review.active) return;
-      _failed(switch (error) {
+      final problem = switch (error) {
         BackupWriteUnconfirmed() => _BackupProblem.unconfirmed,
         BackupScheduleUnconfirmed() => _BackupProblem.schedule,
+        RestoreIssue.illustratedUnsupported => _BackupProblem.illustratedUnsupported,
         RestoreIssue.stale =>
-          legacy ? _BackupProblem.recoverChanged : _BackupProblem.changed,
+          recovering ? _BackupProblem.recoverChanged : _BackupProblem.changed,
         RestoreIssue.limit =>
-          legacy ? _BackupProblem.recoverLimit : _BackupProblem.limit,
-        _ => legacy ? _BackupProblem.recover : _BackupProblem.restore,
-      });
+          recovering ? _BackupProblem.recoverLimit : _BackupProblem.limit,
+        _ => recovering ? _BackupProblem.recover : _BackupProblem.restore,
+      };
+      _failed(problem, illustrated: illustrated != null);
       return;
     } finally {
       _finish(review);
@@ -403,10 +444,20 @@ class _BackupPageState extends State<_BackupView> {
       // The write belongs to the original library even after Back.
       onChanged();
       if (!mounted || !review.active) return;
+      if (illustrated != null &&
+          (reading?.incognito == true ||
+              review.security?.session.adultLocked == true ||
+              !identical(reading, ReadingScope.maybeOf(context)))) {
+        return;
+      }
       if (ReadingScope.maybeOf(context)?.incognito == true) {
         notify(context, context.l10n.backupRestoredSuccessfully);
       } else {
-        _completed(restored: report, recovered: result);
+        _completed(
+          restored: report,
+          recovered: result,
+          illustrated: illustrated != null,
+        );
       }
     }
   }
@@ -573,6 +624,8 @@ class _BackupPageState extends State<_BackupView> {
     final library = widget.library;
     final message = restored != null
         ? backupRestoreMessage(context, restored)
+        : recovered != null && receipt.illustrated
+        ? s.backupIllustratedDone(recovered.chapters, recovered.books)
         : recovered != null
         ? s.backupRecoverDone(recovered.chapters, recovered.books)
         : s.backupSaved;
@@ -624,7 +677,11 @@ class _BackupPageState extends State<_BackupView> {
     );
   }
 
-  Widget _feedback(AppStrings strings, _BackupProblem problem) {
+  Widget _feedback(
+    AppStrings strings,
+    _BackupProblem problem, {
+    required bool illustrated,
+  }) {
     final state = (problem, widget.library, _retrySections);
     final VoidCallback? retry = switch (state) {
       (_, final CustomBackupRepository library, Set<BackupSection>()) =>
@@ -642,7 +699,11 @@ class _BackupPageState extends State<_BackupView> {
         final LegacyTextRecovery library,
         _,
       ) =>
-        () => _restore(recovery: library),
+        illustrated
+            ? library is IllustratedChapterRecovery
+                ? () => _restore(illustrated: library)
+                : null
+            : () => _restore(text: library),
       _ => null,
     };
     return Semantics(
@@ -653,7 +714,14 @@ class _BackupPageState extends State<_BackupView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(problem.message(strings)),
+              if (illustrated) ...[
+                Text(
+                  strings.backupIllustrated,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: Space.sm),
+              ],
+              Text(problem.message(strings, illustrated: illustrated)),
               Wrap(
                 alignment: WrapAlignment.end,
                 spacing: Space.sm,
@@ -700,7 +768,11 @@ class _BackupPageState extends State<_BackupView> {
                   children: [
                     if (_receipt != null) _result(strings),
                     if (_problem case final problem?)
-                      _feedback(strings, problem),
+                      _feedback(
+                        strings,
+                        problem.issue,
+                        illustrated: problem.illustrated,
+                      ),
                     if (folders)
                       ActionTile(
                         icon: Icons.folder_outlined,
@@ -746,7 +818,14 @@ class _BackupPageState extends State<_BackupView> {
                         icon: Icons.text_snippet_outlined,
                         title: strings.backupRecoverText,
                         subtitle: strings.backupRecoverHint,
-                        onTap: busy ? null : () => _restore(recovery: library),
+                        onTap: busy ? null : () => _restore(text: library),
+                      ),
+                    if (widget.library case final IllustratedChapterRecovery library)
+                      ActionTile(
+                        icon: Icons.collections_outlined,
+                        title: strings.backupIllustrated,
+                        subtitle: strings.backupIllustratedHint,
+                        onTap: busy ? null : () => _restore(illustrated: library),
                       ),
                     const SizedBox(height: Space.lg),
                     SectionHeader(

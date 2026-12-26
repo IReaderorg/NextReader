@@ -58,7 +58,7 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `measured_query`, `plugin_consent`
+// These functions are ignored because they are not marked as `pub`: `measured_query`, `plugin_consent`, `portable_recovery`, `selected_portable_recovery`
 
 Future<String> createLockVerifier({required String secret}) =>
     RustLib.instance.api.crateApiCreateLockVerifier(secret: secret);
@@ -519,6 +519,27 @@ Future<LegacyRecoveryReview> recoverPortableSelected({
   required String previewId,
   required List<int> slots,
 }) => RustLib.instance.api.crateApiRecoverPortableSelected(
+  db: db,
+  path: path,
+  previewId: previewId,
+  slots: slots,
+);
+
+/// Complete illustrated chapters only. A text recovery cannot authorize this.
+Future<LegacyRecoveryOptions> recoverPortableIllustratedOptions({
+  required String db,
+  required String path,
+}) => RustLib.instance.api.crateApiRecoverPortableIllustratedOptions(
+  db: db,
+  path: path,
+);
+
+Future<LegacyRecoveryReview> recoverPortableIllustratedSelected({
+  required String db,
+  required String path,
+  required String previewId,
+  required List<int> slots,
+}) => RustLib.instance.api.crateApiRecoverPortableIllustratedSelected(
   db: db,
   path: path,
   previewId: previewId,

@@ -125,6 +125,7 @@ fn dispatch_checked(
         | "terminal_recover_legacy_checked"
         | "terminal_recover_legacy_selected"
         | "terminal_recover_portable_selected"
+        | "terminal_recover_portable_illustrated_selected"
         | "terminal_backup_create"
         | "terminal_backup_create_without_covers" => transfer::dispatch(state, method, params),
         "reading_preferences"

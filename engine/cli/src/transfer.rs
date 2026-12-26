@@ -90,6 +90,9 @@ const RECOVERY_SLOTS: usize = 10_000;
 
 #[derive(Args)]
 pub(crate) struct RecoverySelection {
+    /// Recover only missing illustrated chapters from an Omnira .nrb backup.
+    #[arg(long)]
+    illustrated: bool,
     /// With --dry-run, list eligible book slots and counts for a selective preview.
     #[arg(long, conflicts_with = "slot")]
     choices: bool,
@@ -112,7 +115,7 @@ pub(crate) enum BackupCommand {
     Inspect { file: PathBuf },
     /// Plan an additive merge against the current library.
     Preview { file: PathBuf },
-    /// Recover missing chapter text from Omnira (.nrb) or IReader backups.
+    /// Recover missing chapter text, or use --illustrated for Omnira (.nrb) backups.
     ///
     /// Start with --dry-run --choices. For .nrb, select at least one --slot.
     /// Apply with the returned --preview-id and --yes.
@@ -388,6 +391,8 @@ fn recovery_options(
 ) -> CliResult<(restore::LegacyRecoveryReview, Option<Value>)> {
     let options = if old {
         archive.missing_options(&ctx.db())
+    } else if selection.illustrated {
+        archive.portable_illustrated_options(&ctx.db())
     } else {
         archive.portable_missing_options(&ctx.db())
     }
@@ -428,8 +433,11 @@ fn recover_missing(
     preview_id: Option<&str>,
     mut selection: RecoverySelection,
 ) -> CliResult<Value> {
-    ctx.confirm()?;
     let old = restore::legacy_path(path);
+    if selection.illustrated && old {
+        return Err(CliError::new("invalid_input"));
+    }
+    ctx.confirm()?;
     let selected = !selection.slot.is_empty();
     if (!old && !selected && !selection.choices)
         || (!ctx.dry_run && (preview_id.is_none() || selection.choices))
@@ -487,6 +495,8 @@ fn recover_missing(
             params["slots"] = crate::files::encode(&slots).into();
             if old {
                 "terminal_recover_legacy_selected"
+            } else if selection.illustrated {
+                "terminal_recover_portable_illustrated_selected"
             } else {
                 "terminal_recover_portable_selected"
             }
@@ -512,6 +522,9 @@ fn recover_missing(
         "format":if old {"legacy"} else {"nrb"},
         "bytes":bytes, "books":review.books, "chapters":review.chapters
     });
+    if selection.illustrated {
+        result["illustrated"] = true.into();
+    }
     if ctx.dry_run && preview_id.is_none() {
         result["previewId"] = review.preview_id.into();
     }

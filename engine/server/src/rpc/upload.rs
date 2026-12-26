@@ -109,6 +109,12 @@ impl<'a> Document<'a> {
             "recover_portable_selected_upload" => {
                 Self::Restore(RestoreMode::portable(params, "name", true)?)
             }
+            "recover_portable_illustrated_options_upload" => {
+                Self::Restore(RestoreMode::illustrated(params, "name", false)?)
+            }
+            "recover_portable_illustrated_selected_upload" => {
+                Self::Restore(RestoreMode::illustrated(params, "name", true)?)
+            }
             "storage_clear_books_upload" => Self::ClearBooks,
             _ => return Ok(None),
         }))
@@ -160,6 +166,7 @@ pub(crate) fn dispatch_document(
                     | RestoreMode::RecoveryChecked(_)
                     | RestoreMode::RecoverySelected(..)
                     | RestoreMode::PortableSelected(..)
+                    | RestoreMode::IllustratedSelected(..)
             )
     );
     if params.keys().any(|key| match key.as_str() {
@@ -171,7 +178,11 @@ pub(crate) fn dispatch_document(
         ),
         "slots" => !matches!(
             &document,
-            Document::Restore(RestoreMode::RecoverySelected(..) | RestoreMode::PortableSelected(..))
+            Document::Restore(
+                RestoreMode::RecoverySelected(..)
+                    | RestoreMode::PortableSelected(..)
+                    | RestoreMode::IllustratedSelected(..)
+            )
         ),
         _ => true,
     }) {
@@ -232,6 +243,8 @@ pub(super) enum RestoreMode<'a> {
     RecoverySelected(&'a str, Vec<u32>),
     PortableOptions,
     PortableSelected(&'a str, Vec<u32>),
+    IllustratedOptions,
+    IllustratedSelected(&'a str, Vec<u32>),
 }
 
 impl<'a> RestoreMode<'a> {
@@ -293,6 +306,20 @@ impl<'a> RestoreMode<'a> {
         }
     }
 
+    pub(super) fn illustrated(
+        params: &'a Map<String, Value>,
+        input: &str,
+        selected: bool,
+    ) -> Result<Self, String> {
+        // Exactly the same input restrictions and canonical slot bitmap.
+        // The method chooses the scope, never an untrusted body parameter.
+        match Self::portable(params, input, selected)? {
+            Self::PortableSelected(id, slots) => Ok(Self::IllustratedSelected(id, slots)),
+            Self::PortableOptions => Ok(Self::IllustratedOptions),
+            _ => Err("restore.invalid".into()),
+        }
+    }
+
     fn selection(params: &'a Map<String, Value>) -> Result<(&'a str, Vec<u32>), String> {
         // The fixed bitmap covers all 10,000 archive book positions without
         // raising the framed document's metadata budget.
@@ -326,7 +353,10 @@ impl<'a> RestoreMode<'a> {
             | Self::RecoveryOptions
             | Self::RecoveryChecked(_)
             | Self::RecoverySelected(..) => legacy,
-            Self::PortableOptions | Self::PortableSelected(..) => !legacy,
+            Self::PortableOptions
+            | Self::PortableSelected(..)
+            | Self::IllustratedOptions
+            | Self::IllustratedSelected(..) => !legacy,
             Self::Legacy(_) | Self::Preview | Self::Checked(_) => true,
         };
         if !valid {
@@ -384,7 +414,7 @@ pub(super) fn restore(
     let db = state.db_path();
     let input = PreparedRestore::read(file, old);
     let recover = |approved: restore::ApprovedRecovery| {
-        // Text-only recovery must never create a library or migrate preferences.
+        // Recovery must never create a library or migrate preferences.
         let _guard = lock(&state.db_lock);
         encode(approved.apply().map_err(restore::checked_error)?)
     };
@@ -436,6 +466,17 @@ pub(super) fn restore(
         RestoreMode::RecoverySelected(id, slots) => {
             let approved = input
                 .and_then(|archive| archive.confirm_missing_selected(&db, id, slots))
+                .map_err(restore::checked_error)?;
+            recover(approved)
+        }
+        RestoreMode::IllustratedOptions => {
+            let archive = input.map_err(restore::checked_error)?;
+            let _guard = lock(&state.db_lock);
+            encode(archive.portable_illustrated_options(&db).map_err(restore::checked_error)?)
+        }
+        RestoreMode::IllustratedSelected(id, slots) => {
+            let approved = input
+                .and_then(|archive| archive.confirm_portable_illustrated_selected(&db, id, slots))
                 .map_err(restore::checked_error)?;
             recover(approved)
         }

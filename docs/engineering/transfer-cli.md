@@ -93,7 +93,7 @@ change independently. The final transaction rechecks the exact selection.
 
 ## Recover missing text from an Omnira backup
 
-Keep the `.nrb` extension. This operation fills empty, unavailable chapter
+Keep the `.nrb` extension. By default this operation fills empty, unavailable chapter
 text in selected books when the linked source or original IReader book and
 chapter identities still match. It skips replacements, images and books with
 download jobs. Existing text, metadata and the download queue stay unchanged.
@@ -116,6 +116,21 @@ Portable recovery always requires an explicit selection to write. Repeat
 Use the same file and profile for every step. A conflict requires a new
 review. Older servers reject this operation. There is no fallback to a
 full restore or whole-library recovery.
+
+## Recover illustrated chapters from an Omnira backup
+
+Use `--illustrated` on every step for a separate review of missing illustrated
+chapters. Only unambiguous linked books with exact source, book and chapter
+matches qualify. The `books` and `chapters` totals cover only that review.
+Use `--mode local --include-names` with `--choices` to see private names.
+Text recovery IDs and legacy backups are ineligible.
+
+```sh
+nextreader backup recover-missing library.nrb --illustrated --dry-run --choices --json
+# Use the returned previewId and a reviewed slot.
+nextreader backup recover-missing library.nrb --illustrated --slot 2 --preview-id "$ILLUSTRATED_ID" --dry-run --json
+nextreader backup recover-missing library.nrb --illustrated --slot 2 --preview-id "$ILLUSTRATED_ID" --yes --json
+```
 
 ## When the application cannot open
 
