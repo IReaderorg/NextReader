@@ -1,4 +1,64 @@
 {
+  "libraryCare.priorProgress": {
+    "en": "Previously translated {0} of {1} parts",
+    "es": "Se tradujeron {0} de {1} partes",
+    "fa": "پیش‌تر {0} از {1} بخش ترجمه شده است",
+    "ar": "تمت ترجمة {0} من أصل {1} من الأجزاء سابقًا"
+  },
+  "libraryCare.libraryCareRetryJob": {
+    "en": "Retry the existing translation request using the settings shown below.",
+    "es": "Reintenta la solicitud de traducción con los ajustes que se muestran abajo.",
+    "fa": "درخواست ترجمهٔ قبلی را با تنظیمات زیر دوباره امتحان کنید.",
+    "ar": "أعد محاولة طلب الترجمة السابق بالإعدادات الموضحة أدناه."
+  },
+  "libraryCare.libraryCareFreshJob": {
+    "en": "Review the current settings. A new request will use the downloaded chapter and may restart partial work.",
+    "es": "Revisa los ajustes actuales. La nueva solicitud usará el capítulo descargado y podría empezar la traducción desde cero.",
+    "fa": "تنظیمات فعلی را مرور کنید. درخواست جدید از فصل دانلودشده استفاده می‌کند و ممکن است ترجمه را از ابتدا شروع کند.",
+    "ar": "راجع الإعدادات الحالية. سيستخدم الطلب الجديد الفصل المنزّل وقد يعيد الترجمة الجزئية من البداية."
+  },
+  "libraryCare.libraryCareBatchScope": {
+    "en": "Only the chapters listed here are selected. Chapters already queued or running will be skipped.",
+    "es": "Solo se han seleccionado los capítulos de esta lista. Se omitirán los que estén en cola o en proceso.",
+    "fa": "فقط فصل‌های این فهرست انتخاب شده‌اند. از فصل‌هایی که در صف یا در حال ترجمه‌اند صرف‌نظر می‌شود.",
+    "ar": "تم اختيار الفصول المدرجة هنا فقط. سيتم تخطي الفصول الموجودة في قائمة الانتظار أو قيد الترجمة."
+  },
+  "libraryCare.libraryCareCheckJob": {
+    "en": "Check progress",
+    "es": "Consultar progreso",
+    "fa": "بررسی پیشرفت",
+    "ar": "عرض التقدم"
+  },
+  "libraryCare.libraryCareJobSearch": {
+    "en": "Search queue by title or chapter number",
+    "es": "Buscar en la cola por título o número de capítulo",
+    "fa": "جست‌وجو در صف با عنوان یا شمارهٔ فصل",
+    "ar": "البحث في القائمة بالعنوان أو رقم الفصل"
+  },
+  "libraryCare.libraryCareFailedJobs": {
+    "en": "Failed",
+    "es": "Fallidas",
+    "fa": "ناموفق",
+    "ar": "فشلت"
+  },
+  "libraryCare.libraryCareReviewJob": {
+    "en": "Review chapter",
+    "es": "Revisar capítulo",
+    "fa": "مرور فصل",
+    "ar": "مراجعة الفصل"
+  },
+  "libraryCare.libraryCarePauseJobs": {
+    "en": "Pause all books",
+    "es": "Pausar todos los libros",
+    "fa": "توقف موقت همهٔ کتاب‌ها",
+    "ar": "إيقاف كل الكتب مؤقتًا"
+  },
+  "libraryCare.libraryCareResumeJobs": {
+    "en": "Resume all books",
+    "es": "Reanudar todos los libros",
+    "fa": "ادامهٔ همهٔ کتاب‌ها",
+    "ar": "استئناف كل الكتب"
+  },
   "libraryCare.recoverySample": {
     "en": "Showing {0} sample titles. Recovery applies to all missing books in the preview.",
     "es": "Se muestran {0} títulos de ejemplo. La recuperación abarca todos los libros que faltan en la vista previa.",

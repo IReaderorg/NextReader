@@ -1,6 +1,57 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String libraryCarePriorProgress(String done, String total) => _text(
+    'libraryCare.priorProgress',
+    'Previously translated {0} of {1} parts',
+    [done, total],
+  );
+
+  String get libraryCareRetryJob => _text(
+    'libraryCare.libraryCareRetryJob',
+    'Retry the existing translation request using the settings shown below.',
+  );
+
+  String get libraryCareFreshJob => _text(
+    'libraryCare.libraryCareFreshJob',
+    'Review the current settings. A new request will use the downloaded chapter and may restart partial work.',
+  );
+
+  String get libraryCareBatchScope => _text(
+    'libraryCare.libraryCareBatchScope',
+    'Only the chapters listed here are selected. Chapters already queued or running will be skipped.',
+  );
+
+  String get libraryCareCheckJob => _text(
+    'libraryCare.libraryCareCheckJob',
+    'Check progress',
+  );
+
+  String get libraryCareJobSearch => _text(
+    'libraryCare.libraryCareJobSearch',
+    'Search queue by title or chapter number',
+  );
+
+  String get libraryCareFailedJobs => _text(
+    'libraryCare.libraryCareFailedJobs',
+    'Failed',
+  );
+
+  String get libraryCareReviewJob => _text(
+    'libraryCare.libraryCareReviewJob',
+    'Review chapter',
+  );
+
+  String get libraryCarePauseJobs => _text(
+    'libraryCare.libraryCarePauseJobs',
+    'Pause all books',
+  );
+
+  String get libraryCareResumeJobs => _text(
+    'libraryCare.libraryCareResumeJobs',
+    'Resume all books',
+  );
+
   String libraryCareRecoverySample(String count) => _text(
     'libraryCare.recoverySample',
     'Showing {0} sample titles. Recovery applies to all missing books in the preview.',

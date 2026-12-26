@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
@@ -77,6 +78,7 @@ class _TranslationSheetState extends State<TranslationSheet>
   bool _chat = false;
   bool _queueing = false;
   bool _replaceRetry = false;
+  bool _retryChanged = false;
   bool _closed = false;
   late final TranslationSheet _opened;
   late final List<int> _originalSelection;
@@ -112,6 +114,23 @@ class _TranslationSheetState extends State<TranslationSheet>
   ModalRoute<dynamic>? _route;
 
   bool get _watchConsent => _opened.publication != null || _offerNext;
+
+  bool _retryExisting(TranslationSettings settings) {
+    final previous = widget.retry;
+    return previous != null &&
+        !_replaceRetry &&
+        previous.revision == settings.rules.revision &&
+        previous.useGlossary == _useGlossary &&
+        previous.issue != TranslationIssue.stale;
+  }
+
+  bool get _privateQueue {
+    final security = SecurityScope.maybeOf(context);
+    return widget.reading?.incognito == true ||
+        ReadingScope.maybeOf(context)?.incognito == true ||
+        security?.sealed == true ||
+        security?.session.adultLocked == true;
+  }
 
   bool get _activeReview =>
       mounted &&
@@ -319,7 +338,40 @@ class _TranslationSheetState extends State<TranslationSheet>
     if (_busy || _configuring || _closed || queue && (!_save || _count == 0)) {
       return;
     }
-    if (!_sameSelection || ModalRoute.isCurrentOf(context) != true) return;
+    if (!_sameSelection || _retryChanged ||
+        ModalRoute.isCurrentOf(context) != true) return;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    final reading = ReadingScope.maybeOf(context);
+    bool approved() =>
+        mounted &&
+        !_closed &&
+        _sameSelection &&
+        ModalRoute.isCurrentOf(context) == true &&
+        identical(security, SecurityScope.maybeOf(context)) &&
+        security?.sealed != true &&
+        security?.coverSession == session &&
+        (!queue ||
+            identical(reading, ReadingScope.maybeOf(context)) &&
+                !_privateQueue);
+    if (!approved()) return;
+    if (queue && widget.retry?.issue == TranslationIssue.interrupted) {
+      final s = context.l10n;
+      final proceed = await confirmReaderAction(
+        context,
+        s.translationQueueTitle,
+        [
+          widget.title ?? widget.retry!.title,
+          s.translationInterrupted,
+          if (settings.server case final server?) ...[
+            server.provider.localizedLabel(s),
+            s.readingRuleLanguagePair(server.source, server.target),
+          ],
+        ].where((line) => line.isNotEmpty).join('\n\n'),
+        action: _retryExisting(settings) ? s.retry : s.translationQueue,
+      );
+      if (!proceed || !approved() || _busy) return;
+    }
     if (queue ||
         _submitted ||
         !_canPublish ||
@@ -372,6 +424,10 @@ class _TranslationSheetState extends State<TranslationSheet>
         }
       }
       final previous = widget.retry;
+      if (!approved()) {
+        _fail(TranslationIssue.cancelled);
+        return;
+      }
       if (previous != null &&
           (previous.foreground ||
               previous.bookId != _opened.bookId ||
@@ -402,7 +458,7 @@ class _TranslationSheetState extends State<TranslationSheet>
       if (queue) {
         final snapshot = await service.state();
         if (!mounted || _closed) return;
-        if (!_sameSelection || ModalRoute.isCurrentOf(context) != true) {
+        if (!approved()) {
           _fail(TranslationIssue.cancelled);
           return;
         }
@@ -416,8 +472,21 @@ class _TranslationSheetState extends State<TranslationSheet>
               existing.chapterIndex != previous.chapterIndex ||
               existing.revision != previous.revision ||
               existing.useGlossary != previous.useGlossary ||
-              existing.status == TranslationTaskStatus.completed) {
-            _fail(TranslationIssue.stale);
+              existing.saved ||
+              existing.status != previous.status ||
+              existing.issue != previous.issue ||
+              existing.done != previous.done ||
+              existing.total != previous.total ||
+              existing.status != TranslationTaskStatus.failed &&
+                  existing.status != TranslationTaskStatus.cancelled) {
+            // The queue changed while the sheet was open. A new review must
+            // start from its current row, never from this stale retry token.
+            setState(() {
+              _retryChanged = true;
+              _busy = _queueing = false;
+              _issue = TranslationIssue.stale;
+              _key.clear();
+            });
             return;
           }
         }
@@ -435,12 +504,7 @@ class _TranslationSheetState extends State<TranslationSheet>
         }
       }
 
-      if (queue &&
-          previous != null &&
-          !_replaceRetry &&
-          previous.revision == revision &&
-          previous.useGlossary == _useGlossary &&
-          previous.issue != TranslationIssue.stale) {
+      if (queue && previous != null && _retryExisting(settings)) {
         await service.control(
           TranslationAction.retry,
           id: previous.id,
@@ -452,7 +516,7 @@ class _TranslationSheetState extends State<TranslationSheet>
         return;
       }
 
-      if (!_sameSelection || ModalRoute.isCurrentOf(context) != true) {
+      if (!approved()) {
         _fail(TranslationIssue.cancelled);
         return;
       }
@@ -610,6 +674,8 @@ class _TranslationSheetState extends State<TranslationSheet>
             (data?.server?.provider.onDevice != true ||
                 DeviceTranslation.supported);
         final count = _count;
+        final privateQueue = _privateQueue;
+        final retryExisting = data != null && _retryExisting(data);
         final done = _progress?.done ?? 0;
         final total = _progress?.total ?? 0;
         final checkOnly =
@@ -623,7 +689,7 @@ class _TranslationSheetState extends State<TranslationSheet>
                 _batch ? s.translationQueueTitle : s.translateChapter,
                 style: theme.textTheme.titleLarge,
               ),
-              if (widget.title case final title?) ...[
+              if (widget.title case final title? when !_batch || !privateQueue) ...[
                 const SizedBox(height: Space.sm),
                 Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
               ],
@@ -644,7 +710,9 @@ class _TranslationSheetState extends State<TranslationSheet>
                       ? s.savedTranslationPreparing
                       : s.savedTranslationProgress(done, total),
                 ),
-              ] else if (data != null && !checkOnly)
+              ] else if (_batch && privateQueue)
+                Text(s.catalogTextPrivacy)
+              else if (data != null && !checkOnly && !_retryChanged)
                 ..._approval(context, data),
               if (_alreadyQueued)
                 Semantics(
@@ -687,6 +755,7 @@ class _TranslationSheetState extends State<TranslationSheet>
                     ),
                   if (!_busy &&
                       canSubmit &&
+                      !privateQueue &&
                       _save &&
                       !_batch &&
                       !checkOnly &&
@@ -697,11 +766,16 @@ class _TranslationSheetState extends State<TranslationSheet>
                       onPressed: () => _submit(data!, queue: true),
                       child: Text(s.translationQueue),
                     ),
-                  if (!_busy && canSubmit)
+                  if (!_busy && canSubmit && !_retryChanged &&
+                      (!_batch || !privateQueue && count > 0))
                     FilledButton(
                       onPressed: () => _submit(data!, queue: _batch),
                       child: Text(
-                        _batch
+                        checkOnly
+                            ? s.libraryCareCheckJob
+                            : retryExisting
+                            ? s.retry
+                            : _batch
                             ? s.translationQueueChapters(count)
                             : _issue == null
                             ? s.translate
@@ -720,7 +794,31 @@ class _TranslationSheetState extends State<TranslationSheet>
   List<Widget> _approval(BuildContext context, TranslationSettings data) {
     final s = context.l10n;
     final server = data.server;
+    final previous = widget.retry ?? _progress;
     return [
+      if (previous != null) ...[
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            _batch && !_retryExisting(data)
+                ? s.libraryCareFreshJob
+                : s.libraryCareRetryJob,
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+        ),
+        if (previous.issue == TranslationIssue.interrupted)
+          Text(s.translationInterrupted)
+        else if (previous.status == TranslationTaskStatus.cancelled)
+          Text(s.savedTranslationCancelled),
+        if (previous.total > 0 && previous.done > 0)
+          Text(
+            s.libraryCarePriorProgress(
+              s.formatNumber(previous.done),
+              s.formatNumber(previous.total),
+            ),
+          ),
+        const SizedBox(height: Space.md),
+      ],
       ActionTile(
         icon: Icons.translate_rounded,
         title: server?.provider.localizedLabel(s) ?? s.readingRuleServer,
@@ -765,6 +863,30 @@ class _TranslationSheetState extends State<TranslationSheet>
                 ),
             ],
           ),
+        if (_batch && _chapters.length == 1 && widget.title == null)
+          Text(s.savedTranslationChapter(_chapters.first + 1)),
+        if (_batch && _count > 1)
+          ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: Text(s.languageFlowFirstChapters(_count)),
+              subtitle: Text(s.libraryCareBatchScope),
+              children: [
+                SizedBox(
+                  height: MediaQuery.sizeOf(context).height * .24,
+                  child: ListView.builder(
+                    key: ValueKey(_count),
+                    primary: false,
+                    itemCount: _count,
+                    itemBuilder: (context, index) => Padding(
+                      padding: const EdgeInsets.symmetric(vertical: Space.xs),
+                      child: Text(
+                        s.savedTranslationChapter(_chapters[index] + 1),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
         const SizedBox(height: Space.md),
         if (server.provider.onDevice)
           Text(
