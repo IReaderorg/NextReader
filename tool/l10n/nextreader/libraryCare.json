@@ -1,4 +1,28 @@
 {
+  "libraryCare.libraryCarePeerIncoming": {
+    "en": "From the other device",
+    "es": "Del otro dispositivo",
+    "fa": "از دستگاه دیگر",
+    "ar": "من الجهاز الآخر"
+  },
+  "libraryCare.libraryCarePeerForward": {
+    "en": "Applying this position would move you forward.",
+    "es": "Al aplicar esta posición, avanzarás en la lectura.",
+    "fa": "با اعمال این موقعیت، در مطالعه جلو می‌روید.",
+    "ar": "سيؤدي تطبيق هذا الموضع إلى التقدّم في القراءة."
+  },
+  "libraryCare.libraryCarePeerSamePosition": {
+    "en": "Both devices have the same reading position.",
+    "es": "Ambos dispositivos tienen la misma posición de lectura.",
+    "fa": "موقعیت مطالعه در هر دو دستگاه یکسان است.",
+    "ar": "موضع القراءة هو نفسه على الجهازين."
+  },
+  "libraryCare.libraryCarePeerRounded": {
+    "en": "The difference is too small to show in whole percentages.",
+    "es": "La diferencia es demasiado pequeña para mostrarse en porcentajes enteros.",
+    "fa": "تفاوت آن‌قدر کم است که با گرد کردن درصدها دیده نمی‌شود.",
+    "ar": "الفرق صغير جدًا ولا يظهر عند تقريب النسب المئوية إلى أعداد صحيحة."
+  },
   "libraryCare.libraryCareGlossaryAllTerms": {
     "en": "All glossary terms",
     "es": "Todos los términos del glosario",

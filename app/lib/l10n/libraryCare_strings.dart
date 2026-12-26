@@ -1,6 +1,26 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCarePeerIncoming => _text(
+    'libraryCare.libraryCarePeerIncoming',
+    'From the other device',
+  );
+
+  String get libraryCarePeerForward => _text(
+    'libraryCare.libraryCarePeerForward',
+    'Applying this position would move you forward.',
+  );
+
+  String get libraryCarePeerSamePosition => _text(
+    'libraryCare.libraryCarePeerSamePosition',
+    'Both devices have the same reading position.',
+  );
+
+  String get libraryCarePeerRounded => _text(
+    'libraryCare.libraryCarePeerRounded',
+    'The difference is too small to show in whole percentages.',
+  );
+
   String get libraryCareGlossaryAllTerms => _text(
     'libraryCare.libraryCareGlossaryAllTerms',
     'All glossary terms',

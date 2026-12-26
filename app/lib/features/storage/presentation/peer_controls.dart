@@ -614,7 +614,7 @@ class _PeerControlsState extends State<_PeerControls>
     final date = DateTime.fromMillisecondsSinceEpoch(ms);
     final labels = MaterialLocalizations.of(context);
     return context.l10n.cloudStamp(
-      labels.formatMediumDate(date),
+      labels.formatShortDate(date),
       labels.formatTimeOfDay(
         TimeOfDay.fromDateTime(date),
         alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
@@ -640,40 +640,58 @@ class _PeerControlsState extends State<_PeerControls>
     ValueChanged<bool?>? onChanged,
   }) {
     final s = context.l10n;
+    final theme = Theme.of(context);
+    final title = Text(p.title.trim().isEmpty ? s.unknown : p.title);
+    final direction = _direction(p);
+    final sameChapter = p.incomingChapter == p.currentChapter;
+    final local = (p.currentProgress * 100).round();
+    final incoming = (p.incomingProgress * 100).round();
+    final status = direction < 0
+        ? s.libraryCarePeerEarlier
+        : direction > 0 ? s.libraryCarePeerForward : s.libraryCarePeerSamePosition;
     final detail = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(s.communityPair(
           s.libraryCarePreviewNumber(index + 1),
-          p.incomingChapter == p.currentChapter
-              ? s.libraryCarePeerSameChapter
-              : s.libraryCarePeerChapterChange,
+          sameChapter ? s.libraryCarePeerSameChapter : s.libraryCarePeerChapterChange,
         )),
-        Text(s.peerCompare(
-          s.cloudPosition(p.currentChapter + 1, (p.currentProgress * 100).round()),
-          _when(context, p.currentTime),
-          s.cloudPosition(p.incomingChapter + 1, (p.incomingProgress * 100).round()),
-          _when(context, p.incomingTime),
-        )),
-        if (_direction(p) < 0)
-          Text(
-            s.libraryCarePeerEarlier,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              color: Theme.of(context).colorScheme.error,
-            ),
+        const SizedBox(height: Space.xs),
+        Text(
+          s.cloudLocalPosition(s.cloudPosition(p.currentChapter + 1, local)),
+          style: theme.textTheme.labelLarge,
+        ),
+        Text(_when(context, p.currentTime)),
+        const SizedBox(height: Space.xs),
+        Text(
+          s.communityPair(
+            s.libraryCarePeerIncoming,
+            s.cloudPosition(p.incomingChapter + 1, incoming),
           ),
+          style: theme.textTheme.labelLarge,
+        ),
+        Text(_when(context, p.incomingTime)),
+        const SizedBox(height: Space.xs),
+        Text(
+          status,
+          style: theme.textTheme.labelLarge?.copyWith(
+            color: direction < 0 ? theme.colorScheme.error : null,
+          ),
+        ),
+        if (sameChapter && local == incoming && direction != 0)
+          Text(s.libraryCarePeerRounded),
       ],
     );
     if (reviewing) {
       return ListTile(
-        title: Text(p.title),
+        title: title,
         subtitle: detail,
       );
     }
     return CheckboxListTile(
       key: ValueKey(index),
       contentPadding: EdgeInsets.zero,
-      title: Text(p.title),
+      title: title,
       subtitle: detail,
       value: _selected.contains(p.id),
       onChanged: onChanged,
