@@ -2208,6 +2208,13 @@ Future<void> readerFontFavorite({
   });
 }
 
+Future<void> readerFontDeselect({
+  required String db,
+  required String digest,
+}) async {
+  await httpApiClient.call('reader_font_deselect', {'digest': digest});
+}
+
 Future<void> readerFontForget({
   required String db,
   required String digest,

@@ -221,6 +221,15 @@ class ReadingPreferences extends ChangeNotifier {
   Future<void> _saveFont(String? value) async {
     final store = _store;
     if (store == null) return;
+    final catalog = fonts?.catalog;
+    if (value == null && catalog != null) {
+      // The preference cache belongs to this window. Only SQLite knows
+      // whether another client selected a different face since it loaded.
+      final previous = fonts?.selected;
+      if (previous != null) await catalog.deselect(previous);
+      await store.reload();
+      return;
+    }
     final saved = value == null
         ? await store.remove(_fontKey)
         : await store.setString(_fontKey, value);

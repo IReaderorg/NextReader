@@ -2400,6 +2400,9 @@ void main() {
               return {'digest': 'a', 'name': 'Lora', 'size': 4};
             case 'reader_font_read':
               return call.params['digest'] == 'a' ? base64Encode(data) : null;
+            case 'reader_font_deselect':
+              expect(call.params, {'digest': 'a'});
+              return null;
             case 'reader_font_collect':
               expect(call.params['keep'], ['a']);
               return null;
@@ -2426,6 +2429,7 @@ void main() {
         data,
       );
       expect(await api.readerFontRead(db: db, digest: 'missing'), isNull);
+      await api.readerFontDeselect(db: db, digest: face.digest);
       await api.readerFontCollect(db: db, keep: ['a']);
       await api.validateWave(header: data, size: 123456);
     },

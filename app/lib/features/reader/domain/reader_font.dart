@@ -98,6 +98,9 @@ abstract interface class FontCatalog {
   Future<ReaderFont> download(String family, String variant);
   Future<void> favorite(String family, bool value);
   Future<void> keep(ReaderFont font);
+
+  /// Clear only this face, even when another session changed the setting.
+  Future<void> deselect(ReaderFont font);
   Future<void> forget(ReaderFont font);
 }
 

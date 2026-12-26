@@ -273,6 +273,27 @@ pub fn read(
     Ok(Some(saved.data))
 }
 
+/// Removing a font in an older window must not clear a newer selection.
+/// The app preference is a JSON string containing the encoded font record.
+/// Compare and remove with one statement, keeping unrelated keys untouched.
+pub fn deselect(db: &str, digest: &str) -> Result<(), String> {
+    if !valid_digest(digest) {
+        return Err(INVALID.into());
+    }
+    let mut library = SqliteLibrary::open(db).map_err(|_| IO)?;
+    library
+        .connection()
+        .execute(
+            "DELETE FROM app_kv
+             WHERE key='flutter.readerFont.v1' AND value_type='String'
+               AND CASE WHEN octet_length(value_json)<=8192
+                   THEN json_extract(json_extract(value_json, '$'), '$.digest') END = ?1",
+            [digest],
+        )
+        .map_err(|_| IO)?;
+    Ok(())
+}
+
 // Verify ownership before the short SQLite transaction. Refuse to delete a
 // file if another client changed the selected face since this request began.
 fn active(conn: &Connection, keep: &mut HashSet<String>) -> Result<(), String> {

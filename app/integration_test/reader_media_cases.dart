@@ -207,6 +207,30 @@ void readerMediaTests() {
       final fresh = session();
       await fresh.activate(font);
       expect(registered, hasLength(2));
+      const key = 'flutter.readerFont.v1';
+      final selection = jsonEncode(jsonEncode(font.asSaved().encode()));
+      await api.kvSet(
+        db: database,
+        key: key,
+        valueType: 'String',
+        valueJson: selection,
+      );
+      final previous = ReaderFont.restore({
+        ...font.encode(),
+        'digest': '0' * 64,
+      })!;
+      await files.deselect(previous);
+      expect(
+        (await api.kvGetAll(db: database))
+            .singleWhere((row) => row.key == key)
+            .valueJson,
+        selection,
+      );
+      await fresh.deselect(font);
+      expect(
+        (await api.kvGetAll(db: database)).where((row) => row.key == key),
+        isEmpty,
+      );
       await saved.writeAsBytes(
         Uint8List.fromList(prior)..[prior.length - 1] ^= 1,
       );

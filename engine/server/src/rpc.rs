@@ -2642,6 +2642,9 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             string(params, "family")?,
             bool_of(params, "value")?,
         )?),
+        "reader_font_deselect" => {
+            encode(api::reader_font_deselect(db(), string(params, "digest")?)?)
+        }
         "reader_font_forget" => encode(api::reader_font_forget(db(), string(params, "digest")?)?),
         "reader_font_keep" => encode(api::reader_font_keep(db(), string(params, "digest")?)?),
         "reader_font_save" => encode(api::reader_font_save(

@@ -1589,6 +1589,26 @@ fn vault_storage_and_fonts_work_across_rpc() {
         json!({ "digest": digest, "name": "different" }),
     );
     assert!(wrong.contains("mismatch"), "{wrong}");
+    // A second tab already switched fonts. Clearing its predecessor must
+    // preserve that newer selection, even across collection and reopen.
+    let key = "flutter.readerFont.v1";
+    let selection = info.to_string();
+    rpc_ok(
+        addr,
+        "prefs_set",
+        json!({"key": key, "valueType": "String", "value": selection}),
+    );
+    let clear = |id: &str| rpc_ok(addr, "reader_font_deselect", json!({"digest": id}));
+    clear(&bad_digest);
+    assert_eq!(
+        rpc_ok(addr, "prefs_get_all", json!({}))[key]["value"],
+        selection
+    );
+    rpc_ok(addr, "reader_font_collect", json!({ "keep": [] }));
+    assert_eq!(rpc_ok(addr, "reader_font_read", info.clone()), loaded);
+    clear(&digest);
+    clear(&digest);
+    assert!(rpc_ok(addr, "prefs_get_all", json!({})).get(key).is_none());
     rpc_ok(addr, "reader_font_collect", json!({ "keep": [] }));
     assert!(rpc_ok(addr, "reader_font_read", info).is_null());
 

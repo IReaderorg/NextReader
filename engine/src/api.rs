@@ -3608,6 +3608,10 @@ pub fn reader_font_favorite(db: String, family: String, value: bool) -> Result<(
     reader_fonts::google::favorite(&db, &family, value)
 }
 
+pub fn reader_font_deselect(db: String, digest: String) -> Result<(), String> {
+    reader_fonts::deselect(&db, &digest)
+}
+
 pub fn reader_font_forget(db: String, digest: String) -> Result<(), String> {
     reader_fonts::google::forget(&db, &digest)
 }

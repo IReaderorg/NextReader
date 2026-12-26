@@ -323,6 +323,13 @@ final class ReaderFontStore
   );
 
   @override
+  Future<void> deselect(ReaderFont font) => _run(
+    ReaderFontOperation.selection,
+    () async =>
+        api.readerFontDeselect(db: await _database.path, digest: font.digest),
+  );
+
+  @override
   Future<void> forget(ReaderFont font) => _run(
     ReaderFontOperation.collect,
     () async =>

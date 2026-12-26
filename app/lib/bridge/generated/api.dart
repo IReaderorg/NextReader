@@ -4013,6 +4013,9 @@ Future<void> readerFontFavorite({
   value: value,
 );
 
+Future<void> readerFontDeselect({required String db, required String digest}) =>
+    RustLib.instance.api.crateApiReaderFontDeselect(db: db, digest: digest);
+
 Future<void> readerFontForget({required String db, required String digest}) =>
     RustLib.instance.api.crateApiReaderFontForget(db: db, digest: digest);
 
