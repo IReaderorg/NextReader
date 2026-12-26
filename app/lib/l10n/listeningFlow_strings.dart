@@ -211,6 +211,42 @@ extension ListeningFlowStrings on AppStrings {
     'Showing {0} of {1} options',
     [formatNumber(shown), formatNumber(total)],
   );
+  String get listeningLocalMedia => _text(
+    'listeningFlow.localMedia',
+    'Play audio and video from this device',
+  );
+  String get listeningLocalPrivate => _text(
+    'listeningFlow.localPrivate',
+    'Choose one or more files for your playlist. Your files stay on this device.',
+  );
+  String get listeningChooseFiles => _text(
+    'listeningFlow.chooseFiles',
+    'Choose files',
+  );
+  String get listeningPreviousFile => _text(
+    'listeningFlow.previousFile',
+    'Previous file',
+  );
+  String get listeningNextFile => _text(
+    'listeningFlow.nextFile',
+    'Next file',
+  );
+  String get listeningQueueSearch => _text(
+    'listeningFlow.queueSearch',
+    'Find a file in this playlist',
+  );
+  String get listeningQueueMoveNext => _text(
+    'listeningFlow.queueMoveNext',
+    'Move after current file',
+  );
+  String get listeningQueueNext => _text(
+    'listeningFlow.queueNext',
+    'Up next',
+  );
+  String get listeningQueuePlaying => _text(
+    'listeningFlow.queuePlaying',
+    'Current file',
+  );
   String get listeningFlowReturnToSpeech =>
       _text('listeningFlow.returnToSpeech', 'Return to spoken text');
 }

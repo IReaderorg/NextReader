@@ -365,6 +365,60 @@
     "fa": "نمایش {0} گزینه از {1} گزینه",
     "ar": "عرض {0} من أصل {1} خيارًا"
   },
+  "listeningFlow.localMedia": {
+    "en": "Play audio and video from this device",
+    "es": "Reproducir audio y vídeo de este dispositivo",
+    "fa": "پخش صدا و ویدیو از این دستگاه",
+    "ar": "تشغيل الصوت والفيديو من هذا الجهاز"
+  },
+  "listeningFlow.localPrivate": {
+    "en": "Choose one or more files for your playlist. Your files stay on this device.",
+    "es": "Elige uno o más archivos para tu lista de reproducción. Tus archivos permanecen en este dispositivo.",
+    "fa": "یک یا چند فایل برای فهرست پخش خود انتخاب کنید. فایل‌هایتان در همین دستگاه می‌مانند.",
+    "ar": "اختر ملفًا واحدًا أو أكثر لقائمة التشغيل. تبقى ملفاتك على هذا الجهاز."
+  },
+  "listeningFlow.chooseFiles": {
+    "en": "Choose files",
+    "es": "Elegir archivos",
+    "fa": "انتخاب فایل‌ها",
+    "ar": "اختيار الملفات"
+  },
+  "listeningFlow.previousFile": {
+    "en": "Previous file",
+    "es": "Archivo anterior",
+    "fa": "فایل قبلی",
+    "ar": "الملف السابق"
+  },
+  "listeningFlow.nextFile": {
+    "en": "Next file",
+    "es": "Archivo siguiente",
+    "fa": "فایل بعدی",
+    "ar": "الملف التالي"
+  },
+  "listeningFlow.queueSearch": {
+    "en": "Find a file in this playlist",
+    "es": "Buscar un archivo en esta lista de reproducción",
+    "fa": "جست‌وجوی فایل در این فهرست پخش",
+    "ar": "البحث عن ملف في قائمة التشغيل هذه"
+  },
+  "listeningFlow.queueMoveNext": {
+    "en": "Move after current file",
+    "es": "Mover justo después del archivo actual",
+    "fa": "انتقال به بعد از فایل فعلی",
+    "ar": "نقل إلى ما بعد الملف الحالي مباشرةً"
+  },
+  "listeningFlow.queueNext": {
+    "en": "Up next",
+    "es": "A continuación",
+    "fa": "بعدی در صف پخش",
+    "ar": "التالي في قائمة التشغيل"
+  },
+  "listeningFlow.queuePlaying": {
+    "en": "Current file",
+    "es": "Archivo actual",
+    "fa": "فایل فعلی",
+    "ar": "الملف الحالي"
+  },
   "listeningFlow.returnToSpeech": {
     "en": "Return to spoken text",
     "es": "Volver al texto en lectura",
