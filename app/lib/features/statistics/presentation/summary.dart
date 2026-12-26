@@ -189,21 +189,36 @@ class _ProgressPair extends StatelessWidget {
               width: width,
               child: card(
                 Icons.star_rounded,
-                strings.insightLevel(
-                  profile.level,
-                  strings.rankLabel(profile.rank),
-                ),
-                strings.insightXp(
-                  profile.xp,
-                  profile.unlockedBadges,
-                  profile.badges.length,
-                ),
-                _ProgressStrip(
-                  current: profile.levelCurrent,
-                  target: profile.levelTarget,
-                  color: colors.primary,
-                  track: colors.outlineVariant,
-                  height: 7,
+                strings.levelName(profile),
+                switch (profile.readingLevel) {
+                  final level? => strings.readingLocalExperience(
+                    level.experience,
+                    level.targetXp,
+                  ),
+                  null => strings.insightXp(
+                    profile.xp,
+                    profile.unlockedBadges,
+                    profile.badges.length,
+                  ),
+                },
+                Column(
+                  children: [
+                    _ProgressStrip(
+                      current: profile.readingLevel?.hours ?? profile.levelCurrent,
+                      target: profile.readingLevel?.targetHours ?? profile.levelTarget,
+                      color: colors.primary,
+                      track: colors.outlineVariant,
+                      height: 7,
+                    ),
+                    if (profile.readingLevel case final level?) ...[
+                      const SizedBox(height: Space.xs),
+                      Text(
+                        strings.readingLevelHours(level.hours, level.targetHours),
+                        style: theme.textTheme.labelSmall,
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),

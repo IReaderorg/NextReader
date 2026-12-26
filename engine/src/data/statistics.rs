@@ -6,10 +6,11 @@ pub use hours::reading_hours;
 pub use reset::{apply_reset, review_reset};
 use super::sqlite::{SqliteLibrary, db_error};
 use crate::domain::statistics::{
-    COMPLETION_THRESHOLD, DayTotals, MAX_SESSION_MS, ReadingGoals, ReadingSession, ReadingSnapshot,
-    StatisticsRepository, completed_words,
+    COMPLETION_THRESHOLD, DayTotals, GenreCount, MAX_SESSION_MS, ReadingGoals, ReadingSession,
+    ReadingSnapshot, StatisticsRepository, completed_words,
 };
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use std::collections::BTreeMap;
 
 pub(super) fn upgrade_local_hour(conn: &Connection) -> Result<(), String> {
     let present = conn
@@ -158,6 +159,120 @@ fn delete_sessions(conn: &Connection) -> rusqlite::Result<usize> {
     conn.execute("DELETE FROM reading_sessions", [])
 }
 
+/// Profile and ranking consumers need daily totals without private library details.
+pub(crate) fn activity_snapshot(db: &str, today: u32) -> Result<ReadingSnapshot, String> {
+    let mut library = SqliteLibrary::open(db)?;
+    let tx = library.connection().transaction().map_err(db_error)?;
+    let snapshot = activity_in(&tx, today)?;
+    tx.commit().map_err(db_error)?;
+    Ok(snapshot)
+}
+
+fn activity_in(conn: &Connection, today: u32) -> Result<ReadingSnapshot, String> {
+    let goals = goals(conn).map_err(db_error)?.unwrap_or_default();
+    let month_start = conn
+        .query_row(
+            "SELECT unixepoch(?1*86400,'unixepoch','start of month')/86400",
+            [today],
+            |r| r.get(0),
+        )
+        .map_err(db_error)?;
+    let activity = conn
+        .prepare(include_str!("statistics/daily.sql"))
+        .map_err(db_error)?
+        .query_map([today], |r| {
+            Ok(DayTotals {
+                day: r.get(0)?,
+                elapsed_ms: u64::from(r.get::<_, u32>(1)?),
+                listening_ms: u64::from(r.get::<_, u32>(2)?),
+                sessions: r.get(3)?,
+                chapters: r.get(4)?,
+                books: r.get(5)?,
+                words: u64::from(r.get::<_, u32>(6)?),
+                longest_session_ms: r.get(7)?,
+                night_owl: r.get(8)?,
+                early_bird: r.get(9)?,
+            })
+        })
+        .map_err(db_error)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(db_error)?;
+    Ok(ReadingSnapshot {
+        milestones: Default::default(),
+        goals,
+        month_start,
+        activity,
+    })
+}
+
+fn favorite_genre_counts(conn: &Connection) -> Result<Option<Vec<GenreCount>>, String> {
+    // Tags come from external metadata. If almost every tag is unique, omit
+    // this optional projection rather than returning a partial ranking.
+    const MAX_DISTINCT_GENRES: usize = 16_384;
+    let imported = super::similar_titles::imported_genres_sql(conn)?;
+    let mut query = conn
+        .prepare(&format!(
+            "SELECT b.id, l.book_id IS NOT NULL,
+                    CASE WHEN l.book_id IS NULL THEN {imported}
+                         WHEN typeof(l.genres_json)='text' AND octet_length(l.genres_json)<=800000
+                         THEN l.genres_json END
+             FROM books b LEFT JOIN linked_books l ON l.book_id=b.id
+             WHERE b.favorite=1 AND (l.book_id IS NULL OR l.genres_json IS NOT NULL)"
+        ))
+        .map_err(db_error)?;
+    let mut rows = query.query([]).map_err(db_error)?;
+    // Each book contributes a single row. Remember its ID to collapse repeated
+    // tags without allocating a second set of labels for every book.
+    let mut counts = BTreeMap::<String, (u32, GenreCount)>::new();
+    while let Some(row) = rows.next().map_err(db_error)? {
+        let book: u32 = row.get(0).map_err(db_error)?;
+        let Some(raw) = row.get::<_, Option<String>>(2).map_err(db_error)? else {
+            continue;
+        };
+        let genres = if row.get::<_, bool>(1).map_err(db_error)? {
+            super::similar_titles::decode(Some(raw)).ok().flatten()
+        } else {
+            super::local::details::legacy_genres(&raw).ok()
+        };
+        let Some(genres) = genres else { continue };
+        for value in genres {
+            let label = value.trim();
+            if label.is_empty() || label.chars().any(char::is_control) {
+                continue;
+            }
+            let (last, count) = counts.entry(label.to_lowercase()).or_insert_with(|| {
+                (
+                    book,
+                    GenreCount {
+                        genre: label.to_owned(),
+                        book_count: 0,
+                    },
+                )
+            });
+            if count.book_count == 0 || *last != book {
+                count.book_count += 1;
+                *last = book;
+            }
+            if label < count.genre.as_str() {
+                count.genre = label.to_owned();
+            }
+            if counts.len() > MAX_DISTINCT_GENRES {
+                return Ok(None);
+            }
+        }
+    }
+    // Equal totals retain the map's case-insensitive alphabetical order.
+    let mut top = Vec::with_capacity(6);
+    for (_, count) in counts.into_values() {
+        let at = top.partition_point(|item: &GenreCount| item.book_count >= count.book_count);
+        if at < 5 {
+            top.insert(at, count);
+            top.truncate(5);
+        }
+    }
+    Ok(Some(top))
+}
+
 impl StatisticsRepository for SqliteLibrary {
     fn checkpoint(&mut self, session: &ReadingSession) -> Result<bool, String> {
         let tx = self
@@ -239,52 +354,25 @@ impl StatisticsRepository for SqliteLibrary {
 
     fn snapshot(&mut self, today: u32) -> Result<ReadingSnapshot, String> {
         let tx = self.connection().transaction().map_err(db_error)?;
-        let goals = goals(&tx).map_err(db_error)?.unwrap_or_default();
-        let month_start = tx
-            .query_row(
-                "SELECT unixepoch(?1*86400,'unixepoch','start of month')/86400",
-                [today],
-                |r| r.get(0),
-            )
-            .map_err(db_error)?;
-        let activity = tx
-            .prepare(include_str!("statistics/daily.sql"))
-            .map_err(db_error)?
-            .query_map([today], |r| {
-                Ok(DayTotals {
-                    day: r.get(0)?,
-                    elapsed_ms: u64::from(r.get::<_, u32>(1)?),
-                    listening_ms: u64::from(r.get::<_, u32>(2)?),
-                    sessions: r.get(3)?,
-                    chapters: r.get(4)?,
-                    books: r.get(5)?,
-                    words: u64::from(r.get::<_, u32>(6)?),
-                    longest_session_ms: r.get(7)?,
-                    night_owl: r.get(8)?,
-                    early_bird: r.get(9)?,
-                })
-            })
-            .map_err(db_error)?
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(db_error)?;
-        let quotes = super::quotes::count_in(&tx)?;
-        let currently_reading = tx
+        let mut snapshot = activity_in(&tx, today)?;
+        snapshot.milestones.quotes = super::quotes::count_in(&tx)?;
+        snapshot.milestones.currently_reading = tx
             .query_row(
                 "SELECT count(*) FROM books WHERE last_read>0 AND chapter+progress<chapter_count",
                 [],
                 |row| row.get(0),
             )
             .map_err(db_error)?;
-        // Session replays, listening and repeated genre labels must not give
-        // a single book more than one vote for each genre.
-        let favorite_genres = tx
+        // Keep the original reading-activity list for clients without library counts.
+        snapshot.milestones.favorite_genres = tx
             .prepare(
                 "WITH active AS (
                      SELECT DISTINCT book_id FROM reading_sessions
                      WHERE day<=?1 AND book_id IS NOT NULL
                  ), tags(book_id,genres) AS (
                      SELECT a.book_id, CASE
-                         WHEN l.book_id IS NOT NULL THEN l.genres_json
+                         WHEN l.book_id IS NOT NULL THEN CASE
+                             WHEN octet_length(l.genres_json)<=800000 THEN l.genres_json END
                          WHEN octet_length(d.data)<=49152 AND json_valid(d.data)
                          THEN json_extract(d.data,'$.genres') END
                      FROM active a
@@ -303,18 +391,9 @@ impl StatisticsRepository for SqliteLibrary {
             .map_err(db_error)?
             .collect::<rusqlite::Result<Vec<_>>>()
             .map_err(db_error)?;
+        snapshot.milestones.favorite_genre_counts = favorite_genre_counts(&tx)?;
         tx.commit().map_err(db_error)?;
-        Ok(ReadingSnapshot {
-            milestones: crate::domain::statistics::ReadingMilestones {
-                quotes,
-                currently_reading,
-                favorite_genres,
-                ..Default::default()
-            },
-            goals,
-            month_start,
-            activity,
-        })
+        Ok(snapshot)
     }
 
     fn set_goals(&mut self, value: &ReadingGoals) -> Result<(), String> {

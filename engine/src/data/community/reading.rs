@@ -8,6 +8,12 @@ use crate::domain::community::{LeaderboardEntry, ProfileSummary, reader_tier, re
 mod donations;
 pub use donations::{donation_leaderboard, own_donation};
 
+// Ranking and account totals do not need library genres, quotes or a calendar.
+fn activity_totals(db: &str, today: u32) -> Result<crate::domain::statistics::ReadingStatistics> {
+    let snapshot = crate::data::statistics::activity_snapshot(db, today).map_err(|_| STORAGE)?;
+    crate::domain::statistics::from_snapshot(snapshot, today, false).map_err(|_| STORAGE.into())
+}
+
 /// This projection stays on-device. Viewing it never publishes local totals.
 pub fn profile_summary(
     db: &str,
@@ -16,9 +22,7 @@ pub fn profile_summary(
     account_xp: i64,
 ) -> Result<ProfileSummary> {
     crate::domain::statistics::check_day(today).map_err(|_| REJECTED)?;
-    let mut repo = crate::data::statistics::open(db).map_err(|_| STORAGE)?;
-    let stats =
-        crate::domain::statistics::reading_statistics(&mut repo, today).map_err(|_| STORAGE)?;
+    let stats = activity_totals(db, today)?;
     Ok(ProfileSummary::from_activity(
         &stats,
         account_level,
@@ -156,10 +160,7 @@ fn share_stats(db: &str, today: u32, approved: bool, include_speed: bool) -> Res
     }
     crate::domain::statistics::check_day(today).map_err(|_| REJECTED)?;
     let client = Client::signed(db, Role::Auth)?;
-    let local = {
-        let mut repo = crate::data::statistics::open(db).map_err(|_| STORAGE)?;
-        crate::domain::statistics::reading_statistics(&mut repo, today).map_err(|_| STORAGE)?
-    };
+    let local = activity_totals(db, today)?;
     let mut stats = json!({
         "p_minutes":local.total_seconds/60,"p_chapters":local.chapters,
         "p_books":local.books,"p_streak":local.current_streak,"p_longest":local.longest_streak,

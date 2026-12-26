@@ -57,6 +57,8 @@ const ReadingStatistics earnedProfile = (
     visualPercent: 50,
     listeningPercent: 50,
     favoriteGenres: <String>[],
+    favoriteGenreCounts: null,
+    readingLevel: null,
     currentlyReading: null,
     averageDailySeconds: 1050,
     averageSessionSeconds: 466,
@@ -68,6 +70,7 @@ const ReadingStatistics earnedProfile = (
         current: 1,
         target: 1,
         unlocked: true,
+        xpReward: null,
       ),
       (
         id: 'page_turner',
@@ -75,6 +78,7 @@ const ReadingStatistics earnedProfile = (
         current: 25,
         target: 25,
         unlocked: true,
+        xpReward: null,
       ),
       (
         id: 'novel_devotee',
@@ -82,6 +86,7 @@ const ReadingStatistics earnedProfile = (
         current: 28,
         target: 100,
         unlocked: false,
+        xpReward: null,
       ),
       (
         id: 'streak_3',
@@ -89,6 +94,7 @@ const ReadingStatistics earnedProfile = (
         current: 3,
         target: 3,
         unlocked: true,
+        xpReward: null,
       ),
       (
         id: 'streak_7',
@@ -96,6 +102,7 @@ const ReadingStatistics earnedProfile = (
         current: 4,
         target: 7,
         unlocked: false,
+        xpReward: null,
       ),
       (
         id: 'hour_reader',
@@ -103,6 +110,7 @@ const ReadingStatistics earnedProfile = (
         current: 60,
         target: 60,
         unlocked: true,
+        xpReward: null,
       ),
       (
         id: 'deep_diver',
@@ -110,6 +118,7 @@ const ReadingStatistics earnedProfile = (
         current: 70,
         target: 600,
         unlocked: false,
+        xpReward: null,
       ),
       (
         id: 'audio_explorer',
@@ -117,6 +126,7 @@ const ReadingStatistics earnedProfile = (
         current: 30,
         target: 30,
         unlocked: true,
+        xpReward: null,
       ),
       (
         id: 'wordsmith',
@@ -124,6 +134,7 @@ const ReadingStatistics earnedProfile = (
         current: 50000,
         target: 50000,
         unlocked: true,
+        xpReward: null,
       ),
     ],
   ),
@@ -142,6 +153,8 @@ const ReadingInsights _active = (
   visualPercent: 83,
   listeningPercent: 17,
   favoriteGenres: <String>[],
+  favoriteGenreCounts: null,
+  readingLevel: null,
   currentlyReading: null,
   averageDailySeconds: 1800,
   averageSessionSeconds: 900,
@@ -153,6 +166,7 @@ const ReadingInsights _active = (
       current: 1,
       target: 1,
       unlocked: true,
+      xpReward: null,
     ),
     (
       id: 'streak_3',
@@ -160,6 +174,7 @@ const ReadingInsights _active = (
       current: 3,
       target: 3,
       unlocked: true,
+      xpReward: null,
     ),
     (
       id: 'hour_reader',
@@ -167,6 +182,7 @@ const ReadingInsights _active = (
       current: 60,
       target: 60,
       unlocked: true,
+      xpReward: null,
     ),
   ],
 );
@@ -184,6 +200,8 @@ const ReadingInsights _empty = (
   visualPercent: 100,
   listeningPercent: 0,
   favoriteGenres: <String>[],
+  favoriteGenreCounts: null,
+  readingLevel: null,
   currentlyReading: null,
   averageDailySeconds: 0,
   averageSessionSeconds: 0,
@@ -195,6 +213,7 @@ const ReadingInsights _empty = (
       current: 0,
       target: 1,
       unlocked: false,
+      xpReward: null,
     ),
   ],
 );

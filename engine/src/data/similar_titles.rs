@@ -69,6 +69,20 @@ const IMPORTED_GENRES: &str = "(
     FROM imported_book_details d WHERE d.book_id=b.id
 )";
 
+pub(super) fn imported_genres_sql(conn: &Connection) -> Result<String, String> {
+    if table_exists(conn, "legacy_books").map_err(db_error)? {
+        Ok(format!(
+            "coalesce({IMPORTED_GENRES}, (
+                SELECT legacy_genres FROM legacy_books WHERE book_id=b.id
+                AND typeof(legacy_genres)='text'
+                AND octet_length(legacy_genres) BETWEEN 1 AND {MAX_GENRES_JSON}
+            ))"
+        ))
+    } else {
+        Ok(IMPORTED_GENRES.to_owned())
+    }
+}
+
 fn imported_genres(raw: Option<String>) -> Option<Vec<String>> {
     legacy_genres(raw.as_deref()?).ok()
 }
@@ -85,18 +99,10 @@ pub fn find(db: &str, mut query: SimilarQuery) -> Result<Vec<u32>, String> {
     }
     let mut library = SqliteLibrary::open(db)?;
     let conn = library.connection().transaction().map_err(db_error)?;
-    let imported = if query.mode != "genre" {
-        "NULL".to_owned()
-    } else if table_exists(&conn, "legacy_books").map_err(db_error)? {
-        format!(
-            "coalesce({IMPORTED_GENRES}, (
-                SELECT legacy_genres FROM legacy_books WHERE book_id=b.id
-                AND typeof(legacy_genres)='text'
-                AND octet_length(legacy_genres) BETWEEN 1 AND {MAX_GENRES_JSON}
-            ))"
-        )
+    let imported = if query.mode == "genre" {
+        imported_genres_sql(&conn)?
     } else {
-        IMPORTED_GENRES.to_owned()
+        "NULL".to_owned()
     };
     if query.mode == "genre" && query.genres.is_empty() {
         let Some(id) = query.book_id.filter(|_| query.source_id.is_none()) else {

@@ -2,8 +2,27 @@
 //! No separate profile, credentials or upload is involved.
 use super::{
     BadgeUnit, ReadingBadge, ReadingInsights, ReadingMilestones, ReadingPrompt, ReadingRank,
-    ReadingStatistics,
+    ReadingLevelProgress, ReadingStatistics,
 };
+
+// IReader's display order and one-time rewards. Keep the v1 badge array
+// positions, extra badges and existing rank calculation intact for old clients.
+const BUDDY_REWARDS: [(&str, u32); 14] = [
+    ("first_chapter", 10),
+    ("first_book", 50),
+    ("streak_3", 30),
+    ("streak_7", 70),
+    ("streak_30", 300),
+    ("books_5", 100),
+    ("books_10", 200),
+    ("books_25", 500),
+    ("books_50", 1000),
+    ("novel_devotee", 150),
+    ("night_owl", 25),
+    ("early_bird", 25),
+    ("marathon", 75),
+    ("quote_collector", 50),
+];
 
 fn badges(stats: &ReadingStatistics, history: &ReadingMilestones) -> Vec<ReadingBadge> {
     use BadgeUnit::{Book, Chapter, Day, Minute, Quote, Session, Word};
@@ -31,14 +50,40 @@ fn badges(stats: &ReadingStatistics, history: &ReadingMilestones) -> Vec<Reading
         ("quote_collector", Quote, history.quotes, 10),
     ]
     .into_iter()
-    .map(|(id, unit, earned, target)| ReadingBadge {
-        id: id.into(),
-        unit,
-        current: earned.min(target),
-        target,
-        unlocked: earned >= target,
+    .map(|(id, unit, earned, target)| {
+        let reward = BUDDY_REWARDS.iter().position(|&(name, _)| id == name);
+        ReadingBadge {
+            id: id.into(),
+            unit,
+            current: earned.min(target),
+            target,
+            unlocked: earned >= target,
+            xp_reward: reward.map(|index| BUDDY_REWARDS[index].1),
+            buddy_order: reward.map(|index| index as u32),
+        }
     })
     .collect()
+}
+
+fn reading_level(stats: &ReadingStatistics, badges: &[ReadingBadge]) -> ReadingLevelProgress {
+    let (level, hours, target) =
+        crate::domain::community::reading_progress(i64::from(stats.total_seconds / 60));
+    let awards: u64 = badges.iter()
+        .filter(|badge| badge.unlocked)
+        .filter_map(|badge| badge.xp_reward.map(u64::from))
+        .sum();
+    let earned = u64::from(stats.chapters) * 5 + u64::from(stats.books) * 25 + awards;
+    // Each level costs 100 * level. Invert 50 * level * (level - 1)
+    // using whole numbers so a restored library never replays old events.
+    let buddy = (1 + 4 * (earned / 50)).isqrt().div_ceil(2);
+    ReadingLevelProgress {
+        level,
+        hours: hours as u32,
+        target_hours: target as u32,
+        buddy_level: buddy as u32,
+        experience: (earned - 50 * buddy * (buddy - 1)) as u32,
+        target_xp: (100 * buddy) as u32,
+    }
 }
 
 fn rank(xp: i64) -> (ReadingRank, u32, u32, u32) {
@@ -115,6 +160,8 @@ pub(super) fn summarize(stats: &ReadingStatistics, history: &ReadingMilestones) 
         unlocked_badges,
         favorite_genres: (!history.favorite_genres.is_empty())
             .then(|| history.favorite_genres.clone()),
+        favorite_genre_counts: history.favorite_genre_counts.clone(),
+        reading_level: Some(reading_level(stats, &badges)),
         currently_reading: Some(history.currently_reading),
         badges,
     }

@@ -9,6 +9,24 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 enum BadgeUnit { chapter, day, minute, word, book, quote, session }
 
+class GenreCount {
+  final String genre;
+  final int bookCount;
+
+  const GenreCount({required this.genre, required this.bookCount});
+
+  @override
+  int get hashCode => genre.hashCode ^ bookCount.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GenreCount &&
+          runtimeType == other.runtimeType &&
+          genre == other.genre &&
+          bookCount == other.bookCount;
+}
+
 class ReadingBadge {
   /// Stable v1 identifier, independent of translated names and descriptions.
   final String id;
@@ -17,12 +35,18 @@ class ReadingBadge {
   final int target;
   final bool unlocked;
 
+  /// Available for the original fourteen Reading Buddy achievements.
+  final int? xpReward;
+  final int? buddyOrder;
+
   const ReadingBadge({
     required this.id,
     required this.unit,
     required this.current,
     required this.target,
     required this.unlocked,
+    this.xpReward,
+    this.buddyOrder,
   });
 
   @override
@@ -31,7 +55,9 @@ class ReadingBadge {
       unit.hashCode ^
       current.hashCode ^
       target.hashCode ^
-      unlocked.hashCode;
+      unlocked.hashCode ^
+      xpReward.hashCode ^
+      buddyOrder.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -42,7 +68,9 @@ class ReadingBadge {
           unit == other.unit &&
           current == other.current &&
           target == other.target &&
-          unlocked == other.unlocked;
+          unlocked == other.unlocked &&
+          xpReward == other.xpReward &&
+          buddyOrder == other.buddyOrder;
 }
 
 class ReadingDay {
@@ -161,6 +189,8 @@ class ReadingInsights {
   final int unlockedBadges;
   final List<ReadingBadge> badges;
   final List<String>? favoriteGenres;
+  final List<GenreCount>? favoriteGenreCounts;
+  final ReadingLevelProgress? readingLevel;
   final int? currentlyReading;
 
   const ReadingInsights({
@@ -180,6 +210,8 @@ class ReadingInsights {
     required this.unlockedBadges,
     required this.badges,
     this.favoriteGenres,
+    this.favoriteGenreCounts,
+    this.readingLevel,
     this.currentlyReading,
   });
 
@@ -201,6 +233,8 @@ class ReadingInsights {
       unlockedBadges.hashCode ^
       badges.hashCode ^
       favoriteGenres.hashCode ^
+      favoriteGenreCounts.hashCode ^
+      readingLevel.hashCode ^
       currentlyReading.hashCode;
 
   @override
@@ -224,7 +258,50 @@ class ReadingInsights {
           unlockedBadges == other.unlockedBadges &&
           badges == other.badges &&
           favoriteGenres == other.favoriteGenres &&
+          favoriteGenreCounts == other.favoriteGenreCounts &&
+          readingLevel == other.readingLevel &&
           currentlyReading == other.currentlyReading;
+}
+
+/// Offline projection of sessions and current achievements. The reading
+/// tier follows elapsed time. Buddy XP has a separate, increasing target.
+class ReadingLevelProgress {
+  final int level;
+  final int hours;
+  final int targetHours;
+  final int buddyLevel;
+  final int experience;
+  final int targetXp;
+
+  const ReadingLevelProgress({
+    required this.level,
+    required this.hours,
+    required this.targetHours,
+    required this.buddyLevel,
+    required this.experience,
+    required this.targetXp,
+  });
+
+  @override
+  int get hashCode =>
+      level.hashCode ^
+      hours.hashCode ^
+      targetHours.hashCode ^
+      buddyLevel.hashCode ^
+      experience.hashCode ^
+      targetXp.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReadingLevelProgress &&
+          runtimeType == other.runtimeType &&
+          level == other.level &&
+          hours == other.hours &&
+          targetHours == other.targetHours &&
+          buddyLevel == other.buddyLevel &&
+          experience == other.experience &&
+          targetXp == other.targetXp;
 }
 
 enum ReadingPrompt {

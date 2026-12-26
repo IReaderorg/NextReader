@@ -2,7 +2,7 @@ part of 'leaderboard_profile_page.dart';
 
 String _hallTitle(AppStrings s, LeaderboardEntry entry) =>
     entry.levelTitle.trim().isEmpty
-    ? _levelTitle(s, entry.level)
+    ? s.readerLevelTitle(entry.level)
     : entry.levelTitle;
 
 String? _hallTier(AppStrings s, String tier) => switch (tier) {

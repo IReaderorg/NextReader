@@ -1,15 +1,5 @@
 part of 'leaderboard_profile_page.dart';
 
-String _levelTitle(AppStrings s, int level) => switch (level) {
-  <= 2 => s.communityNovice,
-  <= 5 => s.communityCurious,
-  <= 8 => s.communityAvid,
-  <= 11 => s.communityBookworm,
-  <= 14 => s.communityMaster,
-  <= 17 => s.communityLegend,
-  _ => s.communityDeity,
-};
-
 class _ProfileHeader extends StatefulWidget {
   const _ProfileHeader({
     super.key,
@@ -237,7 +227,7 @@ class _ProfileHeaderState extends State<_ProfileHeader>
                       Text(
                         local == null
                             ? s.accountLevel(profile)
-                            : _levelTitle(s, level),
+                            : s.readerLevelTitle(level),
                       ),
                       if (equipped.isNotEmpty) ...[
                         const SizedBox(height: Space.sm),
@@ -363,7 +353,7 @@ class _ProfileHeaderState extends State<_ProfileHeader>
                             sharing: sharing,
                             kind: 'level',
                             username: profile.username,
-                            title: _levelTitle(s, level),
+                            title: s.readerLevelTitle(level),
                             number: level,
                           ),
                         ),

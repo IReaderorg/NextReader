@@ -1,4 +1,64 @@
 {
+  "readingInsights.levelDetails": {
+    "en": "Level details",
+    "es": "Detalles del nivel",
+    "fa": "جزئیات سطح",
+    "ar": "تفاصيل المستوى"
+  },
+  "readingInsights.hoursProgress": {
+    "en": "{0} of {1} h in this level",
+    "es": "{0} de {1} h en este nivel",
+    "fa": "{0} از {1} ساعت در این سطح",
+    "ar": "{0} من {1} ساعة في هذا المستوى"
+  },
+  "readingInsights.localExperience": {
+    "en": "{0} of {1} XP",
+    "es": "{0} de {1} EXP",
+    "fa": "{0} از {1} امتیاز",
+    "ar": "{0} من {1} نقطة خبرة"
+  },
+  "readingInsights.buddyLevel": {
+    "en": "Reading Buddy · Level {0}",
+    "es": "Compañero de lectura · Nivel {0}",
+    "fa": "همراه مطالعه · سطح {0}",
+    "ar": "رفيق القراءة · المستوى {0}"
+  },
+  "readingInsights.experienceHint": {
+    "en": "Reading time sets your reader level. Your buddy earns 5 XP per chapter, 25 XP per finished book and a bonus for each achievement. XP is calculated from your current local records.",
+    "es": "El tiempo de lectura determina tu nivel de lector. Tu compañero obtiene 5 EXP por capítulo, 25 por libro terminado y una bonificación por cada logro. La EXP se calcula a partir de tus datos locales actuales.",
+    "fa": "زمان مطالعه سطح خواننده را تعیین می‌کند. همراه شما برای هر فصل ۵ امتیاز، هر کتاب تمام‌شده ۲۵ امتیاز و هر دستاورد یک پاداش می‌گیرد. امتیازها از داده‌های فعلی این دستگاه محاسبه می‌شوند.",
+    "ar": "يحدّد وقت القراءة مستوى القارئ. يكسب رفيقك 5 نقاط خبرة لكل فصل و25 نقطة لكل كتاب تُنهيه ومكافأة لكل إنجاز. تُحسب النقاط من السجلات الحالية على جهازك."
+  },
+  "readingInsights.classicRank": {
+    "en": "Omnira rank",
+    "es": "Rango de Omnira",
+    "fa": "رتبه در Omnira",
+    "ar": "رتبة Omnira"
+  },
+  "readingInsights.moreUnlocked": {
+    "en": "More unlocked badges",
+    "es": "Más insignias desbloqueadas",
+    "fa": "نشان‌های کسب‌شدهٔ بیشتر",
+    "ar": "المزيد من الشارات المكتسبة"
+  },
+  "readingInsights.badgeReward": {
+    "en": "+{0} XP",
+    "es": "+{0} EXP",
+    "fa": "\u2066+{0}\u2069 امتیاز",
+    "ar": "\u2066+{0}\u2069 نقطة خبرة"
+  },
+  "readingInsights.badgeRewardLabel": {
+    "en": "Reward · {0} XP",
+    "es": "Recompensa · {0} EXP",
+    "fa": "پاداش · {0} امتیاز",
+    "ar": "المكافأة · {0} نقطة خبرة"
+  },
+  "readingInsights.favoriteGenre": {
+    "en": "{0} · Book count {1}",
+    "es": "{0} · Número de libros {1}",
+    "fa": "{0} · تعداد کتاب‌ها {1}",
+    "ar": "{0} · عدد الكتب {1}"
+  },
   "readingInsights.resetDetail": {
     "en": "This clears recorded sessions, totals and streaks. Your books and reading goals stay in place.",
     "es": "Se borran las sesiones, los totales y las rachas. Se conservan tus libros y objetivos de lectura.",

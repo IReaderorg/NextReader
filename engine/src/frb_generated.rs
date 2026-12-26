@@ -25921,6 +25921,18 @@ impl SseDecode for crate::domain::shelf::FilingReview {
     }
 }
 
+impl SseDecode for crate::domain::statistics::GenreCount {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_genre = <String>::sse_decode(deserializer);
+        let mut var_bookCount = <u32>::sse_decode(deserializer);
+        return crate::domain::statistics::GenreCount {
+            genre: var_genre,
+            book_count: var_bookCount,
+        };
+    }
+}
+
 impl SseDecode for crate::domain::community::GlossaryUploadReview {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -26949,6 +26961,20 @@ impl SseDecode for Vec<crate::domain::community::FeaturePluginItem> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::domain::community::FeaturePluginItem>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::domain::statistics::GenreCount> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::domain::statistics::GenreCount>::sse_decode(
                 deserializer,
             ));
         }
@@ -29301,6 +29327,19 @@ impl SseDecode for Option<crate::domain::statistics::ReadingInsights> {
     }
 }
 
+impl SseDecode for Option<crate::domain::statistics::ReadingLevelProgress> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(
+                <crate::domain::statistics::ReadingLevelProgress>::sse_decode(deserializer),
+            );
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::domain::reading_preferences::ReadingServer> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -29614,6 +29653,19 @@ impl SseDecode for Option<Vec<crate::domain::community::DonorBadgeInfo>> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<Vec<crate::domain::community::DonorBadgeInfo>>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<Vec<crate::domain::statistics::GenreCount>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<Vec<crate::domain::statistics::GenreCount>>::sse_decode(
                 deserializer,
             ));
         } else {
@@ -30915,12 +30967,16 @@ impl SseDecode for crate::domain::statistics::ReadingBadge {
         let mut var_current = <u32>::sse_decode(deserializer);
         let mut var_target = <u32>::sse_decode(deserializer);
         let mut var_unlocked = <bool>::sse_decode(deserializer);
+        let mut var_xpReward = <Option<u32>>::sse_decode(deserializer);
+        let mut var_buddyOrder = <Option<u32>>::sse_decode(deserializer);
         return crate::domain::statistics::ReadingBadge {
             id: var_id,
             unit: var_unit,
             current: var_current,
             target: var_target,
             unlocked: var_unlocked,
+            xp_reward: var_xpReward,
+            buddy_order: var_buddyOrder,
         };
     }
 }
@@ -30995,6 +31051,10 @@ impl SseDecode for crate::domain::statistics::ReadingInsights {
         let mut var_badges =
             <Vec<crate::domain::statistics::ReadingBadge>>::sse_decode(deserializer);
         let mut var_favoriteGenres = <Option<Vec<String>>>::sse_decode(deserializer);
+        let mut var_favoriteGenreCounts =
+            <Option<Vec<crate::domain::statistics::GenreCount>>>::sse_decode(deserializer);
+        let mut var_readingLevel =
+            <Option<crate::domain::statistics::ReadingLevelProgress>>::sse_decode(deserializer);
         let mut var_currentlyReading = <Option<u32>>::sse_decode(deserializer);
         return crate::domain::statistics::ReadingInsights {
             level: var_level,
@@ -31013,7 +31073,29 @@ impl SseDecode for crate::domain::statistics::ReadingInsights {
             unlocked_badges: var_unlockedBadges,
             badges: var_badges,
             favorite_genres: var_favoriteGenres,
+            favorite_genre_counts: var_favoriteGenreCounts,
+            reading_level: var_readingLevel,
             currently_reading: var_currentlyReading,
+        };
+    }
+}
+
+impl SseDecode for crate::domain::statistics::ReadingLevelProgress {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_level = <u32>::sse_decode(deserializer);
+        let mut var_hours = <u32>::sse_decode(deserializer);
+        let mut var_targetHours = <u32>::sse_decode(deserializer);
+        let mut var_buddyLevel = <u32>::sse_decode(deserializer);
+        let mut var_experience = <u32>::sse_decode(deserializer);
+        let mut var_targetXp = <u32>::sse_decode(deserializer);
+        return crate::domain::statistics::ReadingLevelProgress {
+            level: var_level,
+            hours: var_hours,
+            target_hours: var_targetHours,
+            buddy_level: var_buddyLevel,
+            experience: var_experience,
+            target_xp: var_targetXp,
         };
     }
 }
@@ -37410,6 +37492,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::domain::shelf::FilingReview>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::statistics::GenreCount {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.genre.into_into_dart().into_dart(),
+            self.book_count.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::statistics::GenreCount
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::statistics::GenreCount>
+    for crate::domain::statistics::GenreCount
+{
+    fn into_into_dart(self) -> crate::domain::statistics::GenreCount {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::domain::community::GlossaryUploadReview {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -40029,6 +40132,8 @@ impl flutter_rust_bridge::IntoDart for crate::domain::statistics::ReadingBadge {
             self.current.into_into_dart().into_dart(),
             self.target.into_into_dart().into_dart(),
             self.unlocked.into_into_dart().into_dart(),
+            self.xp_reward.into_into_dart().into_dart(),
+            self.buddy_order.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -40134,6 +40239,8 @@ impl flutter_rust_bridge::IntoDart for crate::domain::statistics::ReadingInsight
             self.unlocked_badges.into_into_dart().into_dart(),
             self.badges.into_into_dart().into_dart(),
             self.favorite_genres.into_into_dart().into_dart(),
+            self.favorite_genre_counts.into_into_dart().into_dart(),
+            self.reading_level.into_into_dart().into_dart(),
             self.currently_reading.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -40147,6 +40254,31 @@ impl flutter_rust_bridge::IntoIntoDart<crate::domain::statistics::ReadingInsight
     for crate::domain::statistics::ReadingInsights
 {
     fn into_into_dart(self) -> crate::domain::statistics::ReadingInsights {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::domain::statistics::ReadingLevelProgress {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.level.into_into_dart().into_dart(),
+            self.hours.into_into_dart().into_dart(),
+            self.target_hours.into_into_dart().into_dart(),
+            self.buddy_level.into_into_dart().into_dart(),
+            self.experience.into_into_dart().into_dart(),
+            self.target_xp.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::domain::statistics::ReadingLevelProgress
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::domain::statistics::ReadingLevelProgress>
+    for crate::domain::statistics::ReadingLevelProgress
+{
+    fn into_into_dart(self) -> crate::domain::statistics::ReadingLevelProgress {
         self
     }
 }
@@ -45141,6 +45273,14 @@ impl SseEncode for crate::domain::shelf::FilingReview {
     }
 }
 
+impl SseEncode for crate::domain::statistics::GenreCount {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.genre, serializer);
+        <u32>::sse_encode(self.book_count, serializer);
+    }
+}
+
 impl SseEncode for crate::domain::community::GlossaryUploadReview {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -45861,6 +46001,16 @@ impl SseEncode for Vec<crate::domain::community::FeaturePluginItem> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::domain::community::FeaturePluginItem>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::domain::statistics::GenreCount> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::domain::statistics::GenreCount>::sse_encode(item, serializer);
         }
     }
 }
@@ -47605,6 +47755,16 @@ impl SseEncode for Option<crate::domain::statistics::ReadingInsights> {
     }
 }
 
+impl SseEncode for Option<crate::domain::statistics::ReadingLevelProgress> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::domain::statistics::ReadingLevelProgress>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::domain::reading_preferences::ReadingServer> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -47851,6 +48011,16 @@ impl SseEncode for Option<Vec<crate::domain::community::DonorBadgeInfo>> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <Vec<crate::domain::community::DonorBadgeInfo>>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<Vec<crate::domain::statistics::GenreCount>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <Vec<crate::domain::statistics::GenreCount>>::sse_encode(value, serializer);
         }
     }
 }
@@ -48698,6 +48868,8 @@ impl SseEncode for crate::domain::statistics::ReadingBadge {
         <u32>::sse_encode(self.current, serializer);
         <u32>::sse_encode(self.target, serializer);
         <bool>::sse_encode(self.unlocked, serializer);
+        <Option<u32>>::sse_encode(self.xp_reward, serializer);
+        <Option<u32>>::sse_encode(self.buddy_order, serializer);
     }
 }
 
@@ -48751,7 +48923,27 @@ impl SseEncode for crate::domain::statistics::ReadingInsights {
         <u32>::sse_encode(self.unlocked_badges, serializer);
         <Vec<crate::domain::statistics::ReadingBadge>>::sse_encode(self.badges, serializer);
         <Option<Vec<String>>>::sse_encode(self.favorite_genres, serializer);
+        <Option<Vec<crate::domain::statistics::GenreCount>>>::sse_encode(
+            self.favorite_genre_counts,
+            serializer,
+        );
+        <Option<crate::domain::statistics::ReadingLevelProgress>>::sse_encode(
+            self.reading_level,
+            serializer,
+        );
         <Option<u32>>::sse_encode(self.currently_reading, serializer);
+    }
+}
+
+impl SseEncode for crate::domain::statistics::ReadingLevelProgress {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.level, serializer);
+        <u32>::sse_encode(self.hours, serializer);
+        <u32>::sse_encode(self.target_hours, serializer);
+        <u32>::sse_encode(self.buddy_level, serializer);
+        <u32>::sse_encode(self.experience, serializer);
+        <u32>::sse_encode(self.target_xp, serializer);
     }
 }
 

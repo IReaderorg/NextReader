@@ -1,6 +1,33 @@
 part of 'app_strings.dart';
 
 extension ReadingInsightsStrings on AppStrings {
+  String get readingLevelDetails => _text(
+    'readingInsights.levelDetails',
+    'Level details',
+  );
+  String readingLevelHours(int hours, int target) => _text(
+    'readingInsights.hoursProgress',
+    '{0} of {1} h in this level',
+    [formatNumber(hours), formatNumber(target)],
+  );
+  String readingLocalExperience(int experience, int target) => _text(
+    'readingInsights.localExperience',
+    '{0} of {1} XP',
+    [formatNumber(experience), formatNumber(target)],
+  );
+  String readingBuddyLevel(int level) => _text(
+    'readingInsights.buddyLevel',
+    'Reading Buddy · Level {0}',
+    [formatNumber(level)],
+  );
+  String get readingLocalExperienceHint => _text(
+    'readingInsights.experienceHint',
+    'Reading time sets your reader level. Your buddy earns 5 XP per chapter, 25 XP per finished book and a bonus for each achievement. XP is calculated from your current local records.',
+  );
+  String get readingClassicRank => _text(
+    'readingInsights.classicRank',
+    'Omnira rank',
+  );
   String get insightResetDetail => _text(
     'readingInsights.resetDetail',
     'This clears recorded sessions, totals and streaks. Your books and reading goals stay in place.',
@@ -16,6 +43,20 @@ extension ReadingInsightsStrings on AppStrings {
     'Could not load your reading history on this device.',
   );
   String get insightBadges => _text('readingInsights.badges', 'Reading badges');
+  String get insightMoreUnlocked =>
+      _text('readingInsights.moreUnlocked', 'More unlocked badges');
+  String insightBadgeReward(int reward) =>
+      _text('readingInsights.badgeReward', '+{0} XP', [formatNumber(reward)]);
+  String insightBadgeRewardLabel(int reward) => _text(
+    'readingInsights.badgeRewardLabel',
+    'Reward · {0} XP',
+    [formatNumber(reward)],
+  );
+  String insightFavoriteGenre(String genre, int count) => _text(
+    'readingInsights.favoriteGenre',
+    '{0} · Book count {1}',
+    ['\u2068$genre\u2069', formatNumber(count)],
+  );
   String insightBadgeCount(int current, int target) => _text(
     'readingInsights.badgeCount',
     '{0} / {1}',

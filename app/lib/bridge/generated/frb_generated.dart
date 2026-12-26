@@ -27824,6 +27824,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ReadingLevelProgress dco_decode_box_autoadd_reading_level_progress(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_reading_level_progress(raw);
+  }
+
+  @protected
   ReadingServer dco_decode_box_autoadd_reading_server(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_reading_server(raw);
@@ -29504,6 +29512,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  GenreCount dco_decode_genre_count(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return GenreCount(
+      genre: dco_decode_String(arr[0]),
+      bookCount: dco_decode_u_32(arr[1]),
+    );
+  }
+
+  @protected
   GlossaryUploadReview dco_decode_glossary_upload_review(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -30170,6 +30190,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<FeaturePluginItem> dco_decode_list_feature_plugin_item(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_feature_plugin_item).toList();
+  }
+
+  @protected
+  List<GenreCount> dco_decode_list_genre_count(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_genre_count).toList();
   }
 
   @protected
@@ -31466,6 +31492,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ReadingLevelProgress? dco_decode_opt_box_autoadd_reading_level_progress(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null
+        ? null
+        : dco_decode_box_autoadd_reading_level_progress(raw);
+  }
+
+  @protected
   ReadingServer? dco_decode_opt_box_autoadd_reading_server(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_reading_server(raw);
@@ -31633,6 +31669,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<DonorBadgeInfo>? dco_decode_opt_list_donor_badge_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_list_donor_badge_info(raw);
+  }
+
+  @protected
+  List<GenreCount>? dco_decode_opt_list_genre_count(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_list_genre_count(raw);
   }
 
   @protected
@@ -32616,14 +32658,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ReadingBadge dco_decode_reading_badge(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return ReadingBadge(
       id: dco_decode_String(arr[0]),
       unit: dco_decode_badge_unit(arr[1]),
       current: dco_decode_u_32(arr[2]),
       target: dco_decode_u_32(arr[3]),
       unlocked: dco_decode_bool(arr[4]),
+      xpReward: dco_decode_opt_box_autoadd_u_32(arr[5]),
+      buddyOrder: dco_decode_opt_box_autoadd_u_32(arr[6]),
     );
   }
 
@@ -32674,8 +32718,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ReadingInsights dco_decode_reading_insights(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 17)
-      throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
+    if (arr.length != 19)
+      throw Exception('unexpected arr length: expect 19 but see ${arr.length}');
     return ReadingInsights(
       level: dco_decode_u_32(arr[0]),
       rank: dco_decode_reading_rank(arr[1]),
@@ -32693,7 +32737,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       unlockedBadges: dco_decode_u_32(arr[13]),
       badges: dco_decode_list_reading_badge(arr[14]),
       favoriteGenres: dco_decode_opt_list_String(arr[15]),
-      currentlyReading: dco_decode_opt_box_autoadd_u_32(arr[16]),
+      favoriteGenreCounts: dco_decode_opt_list_genre_count(arr[16]),
+      readingLevel: dco_decode_opt_box_autoadd_reading_level_progress(arr[17]),
+      currentlyReading: dco_decode_opt_box_autoadd_u_32(arr[18]),
+    );
+  }
+
+  @protected
+  ReadingLevelProgress dco_decode_reading_level_progress(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return ReadingLevelProgress(
+      level: dco_decode_u_32(arr[0]),
+      hours: dco_decode_u_32(arr[1]),
+      targetHours: dco_decode_u_32(arr[2]),
+      buddyLevel: dco_decode_u_32(arr[3]),
+      experience: dco_decode_u_32(arr[4]),
+      targetXp: dco_decode_u_32(arr[5]),
     );
   }
 
@@ -35776,6 +35838,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ReadingLevelProgress sse_decode_box_autoadd_reading_level_progress(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_reading_level_progress(deserializer));
+  }
+
+  @protected
   ReadingServer sse_decode_box_autoadd_reading_server(
     SseDeserializer deserializer,
   ) {
@@ -37784,6 +37854,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  GenreCount sse_decode_genre_count(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_genre = sse_decode_String(deserializer);
+    var var_bookCount = sse_decode_u_32(deserializer);
+    return GenreCount(genre: var_genre, bookCount: var_bookCount);
+  }
+
+  @protected
   GlossaryUploadReview sse_decode_glossary_upload_review(
     SseDeserializer deserializer,
   ) {
@@ -38779,6 +38857,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <FeaturePluginItem>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_feature_plugin_item(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<GenreCount> sse_decode_list_genre_count(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <GenreCount>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_genre_count(deserializer));
     }
     return ans_;
   }
@@ -41089,6 +41179,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ReadingLevelProgress? sse_decode_opt_box_autoadd_reading_level_progress(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_reading_level_progress(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   ReadingServer? sse_decode_opt_box_autoadd_reading_server(
     SseDeserializer deserializer,
   ) {
@@ -41402,6 +41505,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_list_donor_badge_info(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  List<GenreCount>? sse_decode_opt_list_genre_count(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_list_genre_count(deserializer));
     } else {
       return null;
     }
@@ -42593,12 +42709,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_current = sse_decode_u_32(deserializer);
     var var_target = sse_decode_u_32(deserializer);
     var var_unlocked = sse_decode_bool(deserializer);
+    var var_xpReward = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_buddyOrder = sse_decode_opt_box_autoadd_u_32(deserializer);
     return ReadingBadge(
       id: var_id,
       unit: var_unit,
       current: var_current,
       target: var_target,
       unlocked: var_unlocked,
+      xpReward: var_xpReward,
+      buddyOrder: var_buddyOrder,
     );
   }
 
@@ -42668,6 +42788,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_unlockedBadges = sse_decode_u_32(deserializer);
     var var_badges = sse_decode_list_reading_badge(deserializer);
     var var_favoriteGenres = sse_decode_opt_list_String(deserializer);
+    var var_favoriteGenreCounts = sse_decode_opt_list_genre_count(deserializer);
+    var var_readingLevel = sse_decode_opt_box_autoadd_reading_level_progress(
+      deserializer,
+    );
     var var_currentlyReading = sse_decode_opt_box_autoadd_u_32(deserializer);
     return ReadingInsights(
       level: var_level,
@@ -42686,7 +42810,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       unlockedBadges: var_unlockedBadges,
       badges: var_badges,
       favoriteGenres: var_favoriteGenres,
+      favoriteGenreCounts: var_favoriteGenreCounts,
+      readingLevel: var_readingLevel,
       currentlyReading: var_currentlyReading,
+    );
+  }
+
+  @protected
+  ReadingLevelProgress sse_decode_reading_level_progress(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_level = sse_decode_u_32(deserializer);
+    var var_hours = sse_decode_u_32(deserializer);
+    var var_targetHours = sse_decode_u_32(deserializer);
+    var var_buddyLevel = sse_decode_u_32(deserializer);
+    var var_experience = sse_decode_u_32(deserializer);
+    var var_targetXp = sse_decode_u_32(deserializer);
+    return ReadingLevelProgress(
+      level: var_level,
+      hours: var_hours,
+      targetHours: var_targetHours,
+      buddyLevel: var_buddyLevel,
+      experience: var_experience,
+      targetXp: var_targetXp,
     );
   }
 
@@ -46136,6 +46283,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_reading_level_progress(
+    ReadingLevelProgress self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_reading_level_progress(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_reading_server(
     ReadingServer self,
     SseSerializer serializer,
@@ -47668,6 +47824,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_genre_count(GenreCount self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.genre, serializer);
+    sse_encode_u_32(self.bookCount, serializer);
+  }
+
+  @protected
   void sse_encode_glossary_upload_review(
     GlossaryUploadReview self,
     SseSerializer serializer,
@@ -48460,6 +48623,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_feature_plugin_item(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_genre_count(
+    List<GenreCount> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_genre_count(item, serializer);
     }
   }
 
@@ -50563,6 +50738,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_reading_level_progress(
+    ReadingLevelProgress? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_reading_level_progress(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_reading_server(
     ReadingServer? self,
     SseSerializer serializer,
@@ -50881,6 +51069,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_list_donor_badge_info(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_list_genre_count(
+    List<GenreCount>? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_list_genre_count(self, serializer);
     }
   }
 
@@ -51745,6 +51946,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.current, serializer);
     sse_encode_u_32(self.target, serializer);
     sse_encode_bool(self.unlocked, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.xpReward, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.buddyOrder, serializer);
   }
 
   @protected
@@ -51797,7 +52000,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.unlockedBadges, serializer);
     sse_encode_list_reading_badge(self.badges, serializer);
     sse_encode_opt_list_String(self.favoriteGenres, serializer);
+    sse_encode_opt_list_genre_count(self.favoriteGenreCounts, serializer);
+    sse_encode_opt_box_autoadd_reading_level_progress(
+      self.readingLevel,
+      serializer,
+    );
     sse_encode_opt_box_autoadd_u_32(self.currentlyReading, serializer);
+  }
+
+  @protected
+  void sse_encode_reading_level_progress(
+    ReadingLevelProgress self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.level, serializer);
+    sse_encode_u_32(self.hours, serializer);
+    sse_encode_u_32(self.targetHours, serializer);
+    sse_encode_u_32(self.buddyLevel, serializer);
+    sse_encode_u_32(self.experience, serializer);
+    sse_encode_u_32(self.targetXp, serializer);
   }
 
   @protected

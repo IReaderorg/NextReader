@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/chapter_body.dart';
 import '../../../design/controls.dart';
 import '../../../design/motion.dart';
-import '../../../design/navigation.dart' show HomeToolbar;
+import '../../../design/navigation.dart' show CountBadge, HomeToolbar;
 import '../../../design/open_book.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
@@ -359,7 +359,8 @@ class _ReadingHubState extends State<ReadingHub> {
               if (data.insights case final profile?) ...[
                 const SizedBox(height: Space.lg),
                 _BadgesSection(profile: profile),
-                if (profile.favoriteGenres.isNotEmpty &&
+                if ((profile.favoriteGenreCounts?.isNotEmpty ??
+                        profile.favoriteGenres.isNotEmpty) &&
                     ReadingScope.maybeOf(context)?.incognito != true &&
                     !_failed &&
                     SecurityScope.maybeOf(context)?.sealed != true &&
@@ -372,15 +373,39 @@ class _ReadingHubState extends State<ReadingHub> {
                       height: 48 + MediaQuery.textScalerOf(context).scale(16),
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
-                        itemCount: profile.favoriteGenres.length,
+                        itemCount: profile.favoriteGenreCounts?.length ??
+                            profile.favoriteGenres.length,
                         separatorBuilder: (_, _) =>
                             const SizedBox(width: Space.sm),
-                        itemBuilder: (context, index) => Center(
-                          child: Chip(
-                            avatar: const Icon(Icons.bookmark_border_rounded),
-                            label: Text(profile.favoriteGenres[index]),
-                          ),
-                        ),
+                        itemBuilder: (context, index) {
+                          final row = profile.favoriteGenreCounts?[index];
+                          return Center(
+                            child: row == null
+                                ? Chip(
+                                    avatar: const Icon(
+                                      Icons.bookmark_border_rounded,
+                                    ),
+                                    label: Text(profile.favoriteGenres[index]),
+                                  )
+                                : Semantics(
+                                    label: context.l10n.insightFavoriteGenre(
+                                      row.genre,
+                                      row.bookCount,
+                                    ),
+                                    excludeSemantics: true,
+                                    child: Chip(
+                                      label: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(row.genre),
+                                          const SizedBox(width: Space.sm),
+                                          CountBadge(row.bookCount),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                          );
+                        },
                       ),
                     ),
                   ),

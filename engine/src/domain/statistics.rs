@@ -132,6 +132,31 @@ pub struct ReadingBadge {
     pub current: u32,
     pub target: u32,
     pub unlocked: bool,
+    /// Available for the original fourteen Reading Buddy achievements.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub xp_reward: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buddy_order: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GenreCount {
+    pub genre: String,
+    pub book_count: u32,
+}
+
+/// Offline projection of sessions and current achievements. The reading
+/// tier follows elapsed time. Buddy XP has a separate, increasing target.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadingLevelProgress {
+    pub level: u32,
+    pub hours: u32,
+    pub target_hours: u32,
+    pub buddy_level: u32,
+    pub experience: u32,
+    pub target_xp: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -155,6 +180,10 @@ pub struct ReadingInsights {
     pub badges: Vec<ReadingBadge>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub favorite_genres: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub favorite_genre_counts: Option<Vec<GenreCount>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reading_level: Option<ReadingLevelProgress>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub currently_reading: Option<u32>,
 }
@@ -180,6 +209,7 @@ pub struct ReadingMilestones {
     pub early_bird: bool,
     pub quotes: u32,
     pub favorite_genres: Vec<String>,
+    pub favorite_genre_counts: Option<Vec<GenreCount>>,
     pub currently_reading: u32,
 }
 
@@ -304,18 +334,26 @@ pub fn reading_statistics(
     today: u32,
 ) -> Result<ReadingStatistics, String> {
     check_day(today)?;
-    let snapshot = repo.snapshot(today)?;
+    from_snapshot(repo.snapshot(today)?, today, true)
+}
+
+pub(crate) fn from_snapshot(
+    snapshot: ReadingSnapshot,
+    today: u32,
+    with_insights: bool,
+) -> Result<ReadingStatistics, String> {
     let week_start = today.saturating_sub((today + 3) % 7);
     let start = today.saturating_sub(DAYS_SHOWN - 1);
     let mut result = ReadingStatistics {
         today,
         goals: snapshot.goals,
-        days: (start..=today)
-            .map(|day| ReadingDay {
-                day,
-                ..Default::default()
-            })
-            .collect(),
+        days: if with_insights {
+            (start..=today)
+                .map(|day| ReadingDay { day, ..Default::default() })
+                .collect()
+        } else {
+            Vec::new()
+        },
         ..Default::default()
     };
     let (mut elapsed, mut listening, mut week, mut month, mut words) =
@@ -354,7 +392,10 @@ pub fn reading_statistics(
         };
         result.longest_streak = result.longest_streak.max(result.current_streak);
         result.last_day = Some(day);
-        if day >= start {
+        if day == today {
+            result.today_seconds = count(row.elapsed_ms / 1000)?;
+        }
+        if with_insights && day >= start {
             result.days[(day - start) as usize] = ReadingDay {
                 day,
                 seconds: count(row.elapsed_ms / 1000)?,
@@ -373,8 +414,9 @@ pub fn reading_statistics(
     result.listening_seconds = count(listening / 1000)?;
     result.week_seconds = count(week / 1000)?;
     result.month_seconds = count(month / 1000)?;
-    result.today_seconds = result.days.last().map_or(0, |row| row.seconds);
     result.words_per_minute = count((words * 60_000).checked_div(elapsed).unwrap_or_default())?;
-    result.insights = Some(insights::summarize(&result, &milestones));
+    if with_insights {
+        result.insights = Some(insights::summarize(&result, &milestones));
+    }
     Ok(result)
 }

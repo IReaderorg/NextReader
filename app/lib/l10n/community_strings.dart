@@ -1,6 +1,16 @@
 part of 'app_strings.dart';
 
 extension CommunityStrings on AppStrings {
+  String readerLevelTitle(int level) => switch (level) {
+    <= 2 => communityNovice,
+    <= 5 => communityCurious,
+    <= 8 => communityAvid,
+    <= 11 => communityBookworm,
+    <= 14 => communityMaster,
+    <= 17 => communityLegend,
+    _ => communityDeity,
+  };
+
   String communityJoined(String date) =>
       _text('community.joined', 'Joined {0}', [date]);
   String communityLastClaim(String date) =>

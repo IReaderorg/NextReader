@@ -161,6 +161,13 @@ operations use native and authenticated app HTTP transports. There is no
 scheduled retry or implicit terminal batch. Older hosts retain single-book
 controls and cannot substitute an unconditional write for a reviewed one.
 
+The optional fields on `reading_statistics` add favorite-book genre counts,
+reading-time levels and local Reading Buddy rewards. Existing badge IDs,
+their wire order, rank and session-based genre labels remain available.
+An older server shows the earlier summary. Local XP is derived from current
+records, so deleted sessions or quotes can change it. Community totals
+exclude personal genre data and reading achievements.
+
 The optional `local_issue_counts` operation accepts only counters and
 an opaque revision. Collection starts disabled. Clearing or disabling
 rejects pending writes from an older review. Disable also clears the

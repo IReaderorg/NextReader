@@ -424,6 +424,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadingInsights dco_decode_box_autoadd_reading_insights(dynamic raw);
 
   @protected
+  ReadingLevelProgress dco_decode_box_autoadd_reading_level_progress(
+    dynamic raw,
+  );
+
+  @protected
   ReadingServer dco_decode_box_autoadd_reading_server(dynamic raw);
 
   @protected
@@ -848,6 +853,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FilingReview dco_decode_filing_review(dynamic raw);
 
   @protected
+  GenreCount dco_decode_genre_count(dynamic raw);
+
+  @protected
   GlossaryUploadReview dco_decode_glossary_upload_review(dynamic raw);
 
   @protected
@@ -1060,6 +1068,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<FeaturePluginItem> dco_decode_list_feature_plugin_item(dynamic raw);
+
+  @protected
+  List<GenreCount> dco_decode_list_genre_count(dynamic raw);
 
   @protected
   List<GlossaryUploadTerm> dco_decode_list_glossary_upload_term(dynamic raw);
@@ -1631,6 +1642,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReadingInsights? dco_decode_opt_box_autoadd_reading_insights(dynamic raw);
 
   @protected
+  ReadingLevelProgress? dco_decode_opt_box_autoadd_reading_level_progress(
+    dynamic raw,
+  );
+
+  @protected
   ReadingServer? dco_decode_opt_box_autoadd_reading_server(dynamic raw);
 
   @protected
@@ -1712,6 +1728,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<DonorBadgeInfo>? dco_decode_opt_list_donor_badge_info(dynamic raw);
+
+  @protected
+  List<GenreCount>? dco_decode_opt_list_genre_count(dynamic raw);
 
   @protected
   List<LegacyRecoveryBook>? dco_decode_opt_list_legacy_recovery_book(
@@ -1937,6 +1956,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReadingInsights dco_decode_reading_insights(dynamic raw);
+
+  @protected
+  ReadingLevelProgress dco_decode_reading_level_progress(dynamic raw);
 
   @protected
   ReadingPreferences dco_decode_reading_preferences(dynamic raw);
@@ -2839,6 +2861,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ReadingLevelProgress sse_decode_box_autoadd_reading_level_progress(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ReadingServer sse_decode_box_autoadd_reading_server(
     SseDeserializer deserializer,
   );
@@ -3391,6 +3418,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FilingReview sse_decode_filing_review(SseDeserializer deserializer);
 
   @protected
+  GenreCount sse_decode_genre_count(SseDeserializer deserializer);
+
+  @protected
   GlossaryUploadReview sse_decode_glossary_upload_review(
     SseDeserializer deserializer,
   );
@@ -3677,6 +3707,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<FeaturePluginItem> sse_decode_list_feature_plugin_item(
     SseDeserializer deserializer,
   );
+
+  @protected
+  List<GenreCount> sse_decode_list_genre_count(SseDeserializer deserializer);
 
   @protected
   List<GlossaryUploadTerm> sse_decode_list_glossary_upload_term(
@@ -4456,6 +4489,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  ReadingLevelProgress? sse_decode_opt_box_autoadd_reading_level_progress(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ReadingServer? sse_decode_opt_box_autoadd_reading_server(
     SseDeserializer deserializer,
   );
@@ -4571,6 +4609,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<DonorBadgeInfo>? sse_decode_opt_list_donor_badge_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<GenreCount>? sse_decode_opt_list_genre_count(
     SseDeserializer deserializer,
   );
 
@@ -4830,6 +4873,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReadingInsights sse_decode_reading_insights(SseDeserializer deserializer);
+
+  @protected
+  ReadingLevelProgress sse_decode_reading_level_progress(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ReadingPreferences sse_decode_reading_preferences(
@@ -5946,6 +5994,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_reading_level_progress(
+    ReadingLevelProgress self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_reading_server(
     ReadingServer self,
     SseSerializer serializer,
@@ -6654,6 +6708,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_filing_review(FilingReview self, SseSerializer serializer);
 
   @protected
+  void sse_encode_genre_count(GenreCount self, SseSerializer serializer);
+
+  @protected
   void sse_encode_glossary_upload_review(
     GlossaryUploadReview self,
     SseSerializer serializer,
@@ -7022,6 +7079,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_feature_plugin_item(
     List<FeaturePluginItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_genre_count(
+    List<GenreCount> self,
     SseSerializer serializer,
   );
 
@@ -8016,6 +8079,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_reading_level_progress(
+    ReadingLevelProgress? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_reading_server(
     ReadingServer? self,
     SseSerializer serializer,
@@ -8156,6 +8225,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_list_donor_badge_info(
     List<DonorBadgeInfo>? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_list_genre_count(
+    List<GenreCount>? self,
     SseSerializer serializer,
   );
 
@@ -8531,6 +8606,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_reading_insights(
     ReadingInsights self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_reading_level_progress(
+    ReadingLevelProgress self,
     SseSerializer serializer,
   );
 

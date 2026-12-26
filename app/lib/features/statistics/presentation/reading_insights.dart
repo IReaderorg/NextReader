@@ -60,11 +60,19 @@ extension _ReadingLabels on AppStrings {
     BadgeUnit.session => statsProgress(item.current, item.target),
   };
 
+  String levelName(ReadingInsights profile) => switch (profile.readingLevel) {
+    final level? => insightLevel(level.level, readerLevelTitle(level.level)),
+    null => insightLevel(profile.level, rankLabel(profile.rank)),
+  };
+
   String shareText(ReadingInsights profile, ReadingStatistics value) =>
       insightShareSummary(
-        level: profile.level,
-        rank: rankLabel(profile.rank),
-        xp: profile.xp,
+        level: profile.readingLevel?.level ?? profile.level,
+        rank: switch (profile.readingLevel) {
+          final level? => readerLevelTitle(level.level),
+          null => rankLabel(profile.rank),
+        },
+        xp: profile.readingLevel?.experience ?? profile.xp,
         unlocked: profile.unlockedBadges,
         total: profile.badges.length,
         chapters: value.chapters,
@@ -117,11 +125,7 @@ class _BadgesSection extends StatelessWidget {
     final main = profile.badges.where((b) => !extras.contains(b.id)).toList();
     final bonus = profile.badges.where((b) => extras.contains(b.id)).toList();
     final earned = main.where((b) => b.unlocked).toList();
-    final pending = main.where((b) => !b.unlocked).toList()
-      ..sort((a, b) {
-        final progress = (b.current * a.target).compareTo(a.current * b.target);
-        return progress != 0 ? progress : a.id.compareTo(b.id);
-      });
+    final pending = main.where((b) => !b.unlocked).toList();
     Widget cards(Iterable<ReadingBadge> badges) => Wrap(
       spacing: Space.sm,
       runSpacing: Space.sm,
@@ -142,7 +146,7 @@ class _BadgesSection extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (earned.isNotEmpty) ...[
-            _BadgeStrip(earned),
+            _BadgeStrip(earned.take(6).toList(growable: false)),
             const SizedBox(height: Space.md),
           ],
           if (pending.isNotEmpty) ...[
@@ -151,6 +155,13 @@ class _BadgesSection extends StatelessWidget {
             _BadgeStrip(pending.take(3).toList(growable: false)),
             const SizedBox(height: Space.md),
           ],
+          if (earned.length > 6)
+            ExpansionTile(
+              key: const PageStorageKey('reading-more-earned-badges'),
+              tilePadding: EdgeInsets.zero,
+              title: Text(strings.insightMoreUnlocked),
+              children: [cards(earned.skip(6))],
+            ),
           if (pending.length > 3)
             ExpansionTile(
               key: const PageStorageKey('reading-locked-badges'),
@@ -188,8 +199,9 @@ class _BadgeStrip extends StatelessWidget {
     final strings = context.l10n;
     final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
     final earned = badges.first.unlocked;
+    final compact = earned && badges.every((badge) => badge.xpReward == null);
     return SizedBox(
-      height: 66 + scale * (earned ? 42 : 62),
+      height: 66 + scale * (compact ? 42 : 62),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final width = ((constraints.maxWidth - 2 * Space.sm) / 3)
@@ -202,6 +214,7 @@ class _BadgeStrip extends StatelessWidget {
             separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
             itemBuilder: (context, index) {
               final badge = badges[index];
+              final reward = badge.unlocked ? badge.xpReward : null;
               final (title, _) = strings.badgeLabels(badge);
               final foreground = earned
                   ? colors.onSecondaryContainer
@@ -264,11 +277,18 @@ class _BadgeStrip extends StatelessWidget {
                               color: foreground,
                             ),
                           ),
-                          if (!earned) ...[
+                          if (!earned || reward != null) ...[
                             const SizedBox(height: Space.xs),
                             Text(
-                              strings.statsProgress(badge.current, badge.target),
-                              semanticsLabel: strings.badgeAmount(badge),
+                              reward == null
+                                  ? strings.statsProgress(
+                                      badge.current,
+                                      badge.target,
+                                    )
+                                  : strings.insightBadgeReward(reward),
+                              semanticsLabel: reward == null
+                                  ? strings.badgeAmount(badge)
+                                  : strings.insightBadgeRewardLabel(reward),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.labelSmall?.copyWith(
@@ -333,6 +353,16 @@ class _BadgeCard extends StatelessWidget {
                   ),
                 ],
               ),
+              if (badge.xpReward case final reward? when badge.unlocked) ...[
+                const SizedBox(height: Space.xs),
+                Text(
+                  strings.insightBadgeReward(reward),
+                  semanticsLabel: strings.insightBadgeRewardLabel(reward),
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: colors.primary,
+                  ),
+                ),
+              ],
               if (details.isNotEmpty) ...[
                 const SizedBox(height: Space.xs),
                 Text(
@@ -365,6 +395,77 @@ class _BadgeCard extends StatelessWidget {
   }
 }
 
+Future<void> _showReadingLevel(
+  BuildContext context,
+  ReadingInsights profile,
+) => showDialog<void>(
+  context: context,
+  builder: (context) {
+    final strings = context.l10n;
+    final level = profile.readingLevel!;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    Widget progress(String title, String detail, int current, int target) =>
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(title, style: theme.textTheme.titleSmall),
+            Text(detail, style: theme.textTheme.bodyMedium),
+            const SizedBox(height: Space.sm),
+            _ProgressStrip(
+              current: current,
+              target: target,
+              color: colors.primary,
+              track: colors.surfaceContainerHighest,
+              height: 6,
+            ),
+          ],
+        );
+    return AlertDialog(
+      scrollable: true,
+      title: Text(strings.readingLevelDetails),
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          progress(
+            strings.levelName(profile),
+            strings.readingLevelHours(level.hours, level.targetHours),
+            level.hours,
+            level.targetHours,
+          ),
+          const SizedBox(height: Space.lg),
+          progress(
+            strings.readingBuddyLevel(level.buddyLevel),
+            strings.readingLocalExperience(level.experience, level.targetXp),
+            level.experience,
+            level.targetXp,
+          ),
+          const SizedBox(height: Space.sm),
+          Text(strings.readingLocalExperienceHint),
+          const Divider(height: Space.xl),
+          Text(strings.readingClassicRank, style: theme.textTheme.labelLarge),
+          progress(
+            strings.insightLevel(profile.level, strings.rankLabel(profile.rank)),
+            strings.insightXp(
+              profile.xp,
+              profile.unlockedBadges,
+              profile.badges.length,
+            ),
+            profile.levelCurrent,
+            profile.levelTarget,
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(MaterialLocalizations.of(context).closeButtonLabel),
+        ),
+      ],
+    );
+  },
+);
+
 class _ReadingBuddyCard extends StatelessWidget {
   const _ReadingBuddyCard({required this.value, required this.profile});
   final ReadingStatistics value;
@@ -391,16 +492,17 @@ class _ReadingBuddyCard extends StatelessWidget {
             Row(
               children: [
                 Flexible(
-                  child: Chip(
-                    avatar: const Icon(Icons.star_rounded),
-                    label: Text(
-                      strings.insightLevel(
-                        profile.level,
-                        strings.rankLabel(profile.rank),
-                      ),
-                      softWrap: true,
-                    ),
-                  ),
+                  child: profile.readingLevel == null
+                      ? Chip(
+                          avatar: const Icon(Icons.star_rounded),
+                          label: Text(strings.levelName(profile)),
+                        )
+                      : ActionChip(
+                          avatar: const Icon(Icons.star_rounded),
+                          tooltip: strings.readingLevelDetails,
+                          label: Text(strings.levelName(profile)),
+                          onPressed: () => _showReadingLevel(context, profile),
+                        ),
                 ),
                 const SizedBox(width: Space.sm),
                 IconButton.filledTonal(

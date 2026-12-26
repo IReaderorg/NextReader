@@ -23,6 +23,18 @@ typedef ReadingBadge = ({
   int current,
   int target,
   bool unlocked,
+  int? xpReward,
+});
+
+typedef FavoriteGenre = ({String genre, int bookCount});
+
+typedef ReadingLevelProgress = ({
+  int level,
+  int hours,
+  int targetHours,
+  int buddyLevel,
+  int experience,
+  int targetXp,
 });
 
 typedef ReadingInsights = ({
@@ -38,6 +50,8 @@ typedef ReadingInsights = ({
   int visualPercent,
   int listeningPercent,
   List<String> favoriteGenres,
+  List<FavoriteGenre>? favoriteGenreCounts,
+  ReadingLevelProgress? readingLevel,
   int? currentlyReading,
   int averageDailySeconds,
   int averageSessionSeconds,

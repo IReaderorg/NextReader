@@ -4383,12 +4383,28 @@ class ReaderFontQuery {
   };
 }
 
+class GenreCount {
+  final String genre;
+  final int bookCount;
+
+  const GenreCount({required this.genre, required this.bookCount});
+
+  factory GenreCount.fromJson(Map<String, dynamic> json) => GenreCount(
+    genre: json['genre'] as String,
+    bookCount: (json['bookCount'] as num).toInt(),
+  );
+
+  Map<String, dynamic> toJson() => {'genre': genre, 'bookCount': bookCount};
+}
+
 class ReadingBadge {
   final String id;
   final BadgeUnit unit;
   final int current;
   final int target;
   final bool unlocked;
+  final int? xpReward;
+  final int? buddyOrder;
 
   const ReadingBadge({
     required this.id,
@@ -4396,6 +4412,8 @@ class ReadingBadge {
     required this.current,
     required this.target,
     required this.unlocked,
+    this.xpReward,
+    this.buddyOrder,
   });
 
   factory ReadingBadge.fromJson(Map<String, dynamic> json) => ReadingBadge(
@@ -4404,6 +4422,8 @@ class ReadingBadge {
     current: (json['current'] as num).toInt(),
     target: (json['target'] as num).toInt(),
     unlocked: json['unlocked'] as bool,
+    xpReward: (json['xpReward'] as num?)?.toInt(),
+    buddyOrder: (json['buddyOrder'] as num?)?.toInt(),
   );
 
   Map<String, dynamic> toJson() => {
@@ -4412,6 +4432,8 @@ class ReadingBadge {
     'current': current,
     'target': target,
     'unlocked': unlocked,
+    'xpReward': xpReward,
+    'buddyOrder': buddyOrder,
   };
 }
 
@@ -4520,6 +4542,8 @@ class ReadingInsights {
   final int unlockedBadges;
   final List<ReadingBadge> badges;
   final List<String>? favoriteGenres;
+  final List<GenreCount>? favoriteGenreCounts;
+  final ReadingLevelProgress? readingLevel;
   final int? currentlyReading;
 
   const ReadingInsights({
@@ -4539,6 +4563,8 @@ class ReadingInsights {
     required this.unlockedBadges,
     required this.badges,
     this.favoriteGenres,
+    this.favoriteGenreCounts,
+    this.readingLevel,
     this.currentlyReading,
   });
 
@@ -4565,6 +4591,17 @@ class ReadingInsights {
         favoriteGenres: json['favoriteGenres'] == null
             ? null
             : List<String>.from(json['favoriteGenres'] as List),
+        favoriteGenreCounts: json['favoriteGenreCounts'] == null
+            ? null
+            : [
+                for (final e in json['favoriteGenreCounts'] as List)
+                  GenreCount.fromJson(e as Map<String, dynamic>),
+              ],
+        readingLevel: json['readingLevel'] == null
+            ? null
+            : ReadingLevelProgress.fromJson(
+                json['readingLevel'] as Map<String, dynamic>,
+              ),
         currentlyReading: (json['currentlyReading'] as num?)?.toInt(),
       );
 
@@ -4585,7 +4622,46 @@ class ReadingInsights {
     'unlockedBadges': unlockedBadges,
     'badges': [for (final e in badges) e.toJson()],
     'favoriteGenres': favoriteGenres?.toList(),
+    'favoriteGenreCounts': favoriteGenreCounts?.map((e) => e.toJson()).toList(),
+    'readingLevel': readingLevel?.toJson(),
     'currentlyReading': currentlyReading,
+  };
+}
+
+class ReadingLevelProgress {
+  final int level;
+  final int hours;
+  final int targetHours;
+  final int buddyLevel;
+  final int experience;
+  final int targetXp;
+
+  const ReadingLevelProgress({
+    required this.level,
+    required this.hours,
+    required this.targetHours,
+    required this.buddyLevel,
+    required this.experience,
+    required this.targetXp,
+  });
+
+  factory ReadingLevelProgress.fromJson(Map<String, dynamic> json) =>
+      ReadingLevelProgress(
+        level: (json['level'] as num).toInt(),
+        hours: (json['hours'] as num).toInt(),
+        targetHours: (json['targetHours'] as num).toInt(),
+        buddyLevel: (json['buddyLevel'] as num).toInt(),
+        experience: (json['experience'] as num).toInt(),
+        targetXp: (json['targetXp'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'level': level,
+    'hours': hours,
+    'targetHours': targetHours,
+    'buddyLevel': buddyLevel,
+    'experience': experience,
+    'targetXp': targetXp,
   };
 }
 

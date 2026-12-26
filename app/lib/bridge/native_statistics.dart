@@ -111,6 +111,14 @@ mixin _NativeStatistics
 
   ReadingInsights? _readingInsights(wire.ReadingInsights? row) {
     if (row == null) return null;
+    final progress = row.readingLevel;
+    final genres = row.favoriteGenreCounts;
+    // Keep older snapshots and the bonus badges in their original order.
+    final ordered = row.badges.where((b) => b.buddyOrder != null).toList()
+      ..sort((a, b) => a.buddyOrder!.compareTo(b.buddyOrder!));
+    final badges = ordered.followedBy(
+      row.badges.where((b) => b.buddyOrder == null),
+    );
     return (
       level: row.level,
       rank: ReadingRank.values.byName(row.rank.name),
@@ -124,18 +132,34 @@ mixin _NativeStatistics
       visualPercent: row.visualPercent,
       listeningPercent: row.listeningPercent,
       favoriteGenres: row.favoriteGenres ?? const <String>[],
+      favoriteGenreCounts: genres == null
+          ? null
+          : List<FavoriteGenre>.unmodifiable(
+              genres.map((g) => (genre: g.genre, bookCount: g.bookCount)),
+            ),
+      readingLevel: progress == null
+          ? null
+          : (
+              level: progress.level,
+              hours: progress.hours,
+              targetHours: progress.targetHours,
+              buddyLevel: progress.buddyLevel,
+              experience: progress.experience,
+              targetXp: progress.targetXp,
+            ),
       currentlyReading: row.currentlyReading,
       averageDailySeconds: row.averageDailySeconds,
       averageSessionSeconds: row.averageSessionSeconds,
       unlockedBadges: row.unlockedBadges,
       badges: List<ReadingBadge>.unmodifiable(
-        row.badges.map(
+        badges.map(
           (badge) => (
             id: badge.id,
             unit: BadgeUnit.values.byName(badge.unit.name),
             current: badge.current,
             target: badge.target,
             unlocked: badge.unlocked,
+            xpReward: badge.xpReward,
           ),
         ),
       ),
