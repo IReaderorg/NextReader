@@ -219,53 +219,85 @@ class _SettingsState extends State<TranslationSettingsPage> with WidgetsBindingO
         );
         return;
       }
-      // This is the complete saved glossary at the revision passed to Rust,
-      // independent of the current list's book, search and enabled filters.
-      final terms = rules.entries
-          .where((entry) => entry.kind == RuleKind.glossary)
-          .toList(growable: false);
-      if (terms.isEmpty) {
-        notify(context, s.readingRuleEmptyGlossary);
-        return;
-      }
-      final reviewed = await showDialog<bool>(
-        context: context,
-        builder: (dialog) {
-          watch(ModalRoute.of(dialog)!);
-          return _GlossaryReview(
-            destination: destination,
-            terms: terms,
-            current: current,
-          );
-        },
+      final Object owner = community;
+      final reviewed = owner is ReviewedGlossarySync ? owner : null;
+      final plan = await reviewed?.reviewReadingGlossary(
+        revision: revision,
+        configRevision: config.revision,
+        approvedUrl: destination,
       );
-      _reviewRoute = null;
-      if (!mounted || reviewed != true || !current() || page?.isCurrent != true) return;
+      if (!mounted || !current() || page?.isCurrent != true) return;
       final labels = context.l10n;
-      final approved = await confirmReaderAction(
-        context,
-        labels.readingRuleSync,
-        [
-          labels.readingRuleSyncConfirm(destination),
-          labels.libraryCareGlossaryTotal(terms.length),
-        ].join('\n\n'),
-        action: labels.cloudUpload,
-        onRoute: watch,
-      );
-      if (!mounted || !approved || !current() ||
-          ModalRoute.of(context)?.isCurrent != true) {
-        return;
+      final Future<int> Function() upload;
+      if (plan == null) {
+        // Only a missing preview capability permits the older all-terms path.
+        final count = rules.entries.where((r) => r.kind == RuleKind.glossary).length;
+        if (count == 0) {
+          notify(context, labels.readingRuleEmptyGlossary);
+          return;
+        }
+        final approved = await confirmReaderAction(
+          context,
+          labels.readingRuleSync,
+          [
+            labels.libraryCareGlossaryUpgrade,
+            labels.readingRuleSyncConfirm(destination),
+            labels.libraryCareGlossaryTotal(count),
+          ].join('\n\n'),
+          action: labels.libraryCareGlossaryUploadAll,
+          onRoute: watch,
+        );
+        if (!approved) return;
+        upload = () => community.syncReadingGlossary(
+          revision: revision,
+          configRevision: config.revision,
+          approvedUrl: destination,
+        );
+      } else {
+        if (plan.terms.isEmpty) {
+          notify(context, labels.readingRuleEmptyGlossary);
+          return;
+        }
+        final terms = List<GlossaryUploadTerm>.unmodifiable(plan.terms);
+        final ids = terms.map((term) => term.id).toSet();
+        if (plan.approval.isEmpty || plan.account.trim().isEmpty ||
+            terms.length > ReadingRules.maxRules || ids.length != terms.length ||
+            ids.any((id) => id.isEmpty)) {
+          notify(context, labels.readingRuleSyncFailed);
+          return;
+        }
+        final selection = await showDialog<List<String>>(
+          context: context,
+          builder: (dialog) {
+            watch(ModalRoute.of(dialog)!);
+            return _GlossaryReview(
+              destination: destination,
+              account: plan.account,
+              terms: terms,
+              current: current,
+            );
+          },
+        );
+        if (selection == null || selection.isEmpty ||
+            selection.length > ReadingRules.maxRules ||
+            selection.toSet().length != selection.length ||
+            !ids.containsAll(selection)) return;
+        upload = () => reviewed!.uploadReviewedGlossary(
+          revision: revision,
+          configRevision: config.revision,
+          approvedUrl: destination,
+          approval: plan.approval,
+          selected: selection,
+        );
       }
+      _reviewRoute = null;
+      if (!mounted || !current() || page?.isCurrent != true) return;
       if ((_changed?.rules.revision ?? revision) != revision) {
         notify(context, context.l10n.readingRuleSyncStale);
         return;
       }
       setState(() => _syncing = _GlossarySync.uploading);
-      final uploaded = await community.syncReadingGlossary(
-        revision: revision,
-        configRevision: config.revision,
-        approvedUrl: destination,
-      );
+      final uploaded = await upload();
       if (mounted && current()) {
         notify(context, context.l10n.readingRuleSyncResult(uploaded));
       }
@@ -442,7 +474,7 @@ class _SettingsState extends State<TranslationSettingsPage> with WidgetsBindingO
                             ActionTile(
                               icon: Icons.cloud_sync_outlined,
                               title: s.readingRuleSync,
-                              subtitle: s.readingRuleSyncHint,
+                              subtitle: s.libraryCareGlossaryReviewHint,
                               onTap: _syncing != null
                                   ? null
                                   : () => _syncGlossaries(data.rules),
@@ -1409,12 +1441,14 @@ class _RuleSearchField extends StatelessWidget {
     required this.onChanged,
     required this.onSubmitted,
     this.books = false,
+    this.label,
   });
 
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
   final ValueChanged<String> onSubmitted;
   final bool books;
+  final String? label;
 
   @override
   Widget build(BuildContext context) {
@@ -1437,7 +1471,7 @@ class _RuleSearchField extends StatelessWidget {
                 onPressed: () => onSubmitted(controller.text),
               )
             : const Icon(Icons.search_rounded),
-        labelText: books ? s.communitySearchStories : s.libraryCareRuleSearch,
+        labelText: label ?? (books ? s.communitySearchStories : s.libraryCareRuleSearch),
         suffixIcon: ValueListenableBuilder<TextEditingValue>(
           valueListenable: controller,
           builder: (context, value, _) => value.text.isEmpty

@@ -1,4 +1,40 @@
 {
+  "libraryCare.libraryCareGlossaryReviewHint": {
+    "en": "Review a private upload of glossary terms, translations, notes and book titles.",
+    "es": "Revisa la subida privada de términos del glosario, traducciones, notas y títulos de libros.",
+    "fa": "بارگذاری خصوصی مدخل‌های واژه‌نامه، ترجمه‌ها، یادداشت‌ها و عنوان کتاب‌ها را مرور کنید.",
+    "ar": "راجع الرفع الخاص لمصطلحات المسرد والترجمات والملاحظات وعناوين الكتب."
+  },
+  "libraryCare.libraryCareGlossarySearch": {
+    "en": "Search terms, translations, books or notes",
+    "es": "Buscar términos, traducciones, libros o notas",
+    "fa": "جست‌وجو در مدخل‌ها، ترجمه‌ها، کتاب‌ها یا یادداشت‌ها",
+    "ar": "ابحث في المصطلحات أو الترجمات أو الكتب أو الملاحظات"
+  },
+  "libraryCare.libraryCareGlossaryReviewSelected": {
+    "en": "Review selection",
+    "es": "Revisar selección",
+    "fa": "مرور انتخاب‌ها",
+    "ar": "مراجعة التحديد"
+  },
+  "libraryCare.libraryCareGlossaryConsent": {
+    "en": "Upload only the terms below to this account? Translations, notes and book titles are included. Entries stay private. A blank note clears the synced note.",
+    "es": "¿Subir solo los términos siguientes a esta cuenta? Se incluyen las traducciones, las notas y los títulos de libros. Las entradas siguen siendo privadas. Una nota vacía borra la nota sincronizada.",
+    "fa": "فقط مدخل‌های زیر به همراه ترجمه‌ها، یادداشت‌ها و عنوان کتاب‌ها در این حساب بارگذاری شوند؟ مدخل‌ها خصوصی می‌مانند. یادداشت خالی، یادداشت همگام‌شده را پاک می‌کند.",
+    "ar": "هل تريد رفع المصطلحات أدناه فقط إلى هذا الحساب مع الترجمات والملاحظات وعناوين الكتب؟ تبقى المدخلات خاصة. تمحو الملاحظة الفارغة الملاحظة المتزامنة."
+  },
+  "libraryCare.libraryCareGlossaryUpgrade": {
+    "en": "Update the server to choose individual terms. This version can only upload the entire glossary. A blank note clears the synced note.",
+    "es": "Actualiza el servidor para elegir términos individuales. Esta versión solo permite subir el glosario completo. Una nota vacía borra la nota sincronizada.",
+    "fa": "برای انتخاب مدخل‌ها، سرور را به‌روز کنید. این نسخه فقط می‌تواند کل واژه‌نامه را بارگذاری کند. یادداشت خالی، یادداشت همگام‌شده را پاک می‌کند.",
+    "ar": "حدّث الخادم لاختيار مصطلحات محددة. لا يتيح هذا الإصدار إلا رفع المسرد بأكمله. تمحو الملاحظة الفارغة الملاحظة المتزامنة."
+  },
+  "libraryCare.libraryCareGlossaryUploadAll": {
+    "en": "Upload entire glossary",
+    "es": "Subir todo el glosario",
+    "fa": "بارگذاری کل واژه‌نامه",
+    "ar": "رفع المسرد بأكمله"
+  },
   "libraryCare.libraryCareSavedGlossary": {
     "en": "Saved glossary",
     "es": "Glosario guardado",
@@ -12,10 +48,10 @@
     "ar": "إجمالي المصطلحات المراد رفعها · {0}"
   },
   "libraryCare.libraryCareGlossaryScope": {
-    "en": "Search and filters only change this view. The upload includes disabled terms, but leaves out their enabled state, replacements and cleanup filters. It uses current book titles and trims surrounding spaces. A blank note clears the synced note.",
-    "es": "La búsqueda y los filtros solo cambian esta vista. La subida incluye los términos desactivados, pero omite su estado, los reemplazos y los filtros de limpieza. Usa los títulos actuales y quita los espacios al principio y al final. Una nota vacía borra la nota sincronizada.",
-    "fa": "جست‌وجو و فیلترها فقط نمایش این فهرست را تغییر می‌دهند. مدخل‌های غیرفعال هم بارگذاری می‌شوند. وضعیت فعال بودن، جایگزینی‌ها و فیلترهای پاک‌سازی ارسال نمی‌شوند. هنگام بارگذاری، عنوان فعلی کتاب‌ها به کار می‌رود و فاصله‌های ابتدا و انتهای متن حذف می‌شوند. یادداشت خالی، یادداشت همگام‌شده را پاک می‌کند.",
-    "ar": "يغيّر البحث والتصفية طريقة العرض فقط. يشمل الرفع المصطلحات المعطّلة ويستثني حالة التفعيل والاستبدالات وفلاتر التنظيف. تُستخدم عناوين الكتب الحالية وتُحذف المسافات في بداية النص ونهايته. ترك الملاحظة فارغة يمحو الملاحظة المتزامنة."
+    "en": "Choose terms from all books. Filters keep your selection. You can include disabled terms. Their enabled or disabled status stays on this device.",
+    "es": "Elige términos de todos los libros. Los filtros conservan la selección. Puedes incluir términos desactivados. El estado de activación se queda en este dispositivo.",
+    "fa": "از میان مدخل‌های همهٔ کتاب‌ها انتخاب کنید. فیلترها انتخاب‌ها را تغییر نمی‌دهند. مدخل‌های غیرفعال هم قابل انتخاب‌اند. وضعیت فعال یا غیرفعال بودن روی این دستگاه می‌ماند.",
+    "ar": "اختر مصطلحات من جميع الكتب. تحتفظ الفلاتر باختياراتك. يمكنك تضمين المصطلحات المعطّلة. تبقى حالة التفعيل أو التعطيل على هذا الجهاز."
   },
   "libraryCare.libraryCareOwnedBadges": {
     "en": "Owned badges",

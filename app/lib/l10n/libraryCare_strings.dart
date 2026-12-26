@@ -1,6 +1,36 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCareGlossaryReviewHint => _text(
+    'libraryCare.libraryCareGlossaryReviewHint',
+    'Review a private upload of glossary terms, translations, notes and book titles.',
+  );
+
+  String get libraryCareGlossarySearch => _text(
+    'libraryCare.libraryCareGlossarySearch',
+    'Search terms, translations, books or notes',
+  );
+
+  String get libraryCareGlossaryReviewSelected => _text(
+    'libraryCare.libraryCareGlossaryReviewSelected',
+    'Review selection',
+  );
+
+  String get libraryCareGlossaryConsent => _text(
+    'libraryCare.libraryCareGlossaryConsent',
+    'Upload only the terms below to this account? Translations, notes and book titles are included. Entries stay private. A blank note clears the synced note.',
+  );
+
+  String get libraryCareGlossaryUpgrade => _text(
+    'libraryCare.libraryCareGlossaryUpgrade',
+    'Update the server to choose individual terms. This version can only upload the entire glossary. A blank note clears the synced note.',
+  );
+
+  String get libraryCareGlossaryUploadAll => _text(
+    'libraryCare.libraryCareGlossaryUploadAll',
+    'Upload entire glossary',
+  );
+
   String get libraryCareSavedGlossary => _text(
     'libraryCare.libraryCareSavedGlossary',
     'Saved glossary',
@@ -14,7 +44,7 @@ extension LibraryCareStrings on AppStrings {
 
   String get libraryCareGlossaryScope => _text(
     'libraryCare.libraryCareGlossaryScope',
-    'Search and filters only change this view. The upload includes disabled terms, but leaves out their enabled state, replacements and cleanup filters. It uses current book titles and trims surrounding spaces. A blank note clears the synced note.',
+    'Choose terms from all books. Filters keep your selection. You can include disabled terms. Their enabled or disabled status stays on this device.',
   );
 
   String get libraryCareOwnedBadges => _text(
