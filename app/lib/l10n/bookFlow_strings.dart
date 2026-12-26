@@ -781,6 +781,32 @@ extension BookFlowStrings on AppStrings {
 
   String get bookFlowPublisher => _text('bookFlow.publisher', 'Publisher');
 
+  String get bookFlowPerCategory =>
+      _text('bookFlow.perCategory', 'Sort and filter by category');
+
+  String get bookFlowAllScope => _text(
+    'bookFlow.allScope',
+    'Categories use the settings from All until you change their sort or filters.',
+  );
+
+  String bookFlowCategoryScope(String name) => _text(
+    'bookFlow.categoryScope',
+    'Sort and filter changes apply only to “{0}”.',
+    [name],
+  );
+
+  String get bookFlowUseAll => _text('bookFlow.useAll', 'Use All settings');
+
+  String get bookFlowForgetViews => _text(
+    'bookFlow.forgetViews',
+    'Applying this change will discard custom sorting and filters for every category. All categories will use the settings from All.',
+  );
+
+  String get bookFlowResetViews => _text(
+    'bookFlow.resetViews',
+    'Resetting the library view will also turn off sorting and filtering by category and discard all category settings when you apply.',
+  );
+
   String bookFlowImportRemaining(int included, int remaining) => _text(
     'bookFlow.importRemaining',
     'Selected to import: {0} of {1}',

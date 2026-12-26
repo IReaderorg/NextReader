@@ -7,15 +7,18 @@ import '../../../settings.dart';
 import '../../preferences/presentation/library_display.dart';
 import '../domain/shelf/shelf_view.dart';
 import 'book_options.dart';
+import 'category_labels.dart';
 
 class LibraryOptionsSheet extends StatefulWidget {
   const LibraryOptionsSheet({
     super.key,
     required this.settings,
     required this.view,
+    this.categoryName,
   });
   final ReadingPreferences settings;
   final ShelfView view;
+  final String? categoryName;
 
   @override
   State<LibraryOptionsSheet> createState() => _LibraryOptionsSheetState();
@@ -26,18 +29,60 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
   late ShelfLayout layout = widget.settings.layout;
   late int columns = widget.settings.columns;
   late int landscapeColumns = widget.settings.landscapeColumns;
+  late final String _initial;
   bool saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _initial = widget.settings.shelfView;
+  }
+
+  Future<void> _scope(bool enabled, {bool reset = false}) async {
+    if (saving) return;
+    final before = view;
+    if (!enabled && before.perCategory &&
+        (widget.view.perCategory || before.hasCategoryOverride)) {
+      final s = context.l10n;
+      final confirmed = await confirmReaderAction(
+        context,
+        reset ? s.reset : s.bookFlowPerCategory,
+        reset ? s.bookFlowResetViews : s.bookFlowForgetViews,
+        action: reset ? s.reset : s.disable,
+      );
+      if (!confirmed || !mounted || saving || !identical(view, before) ||
+          ModalRoute.isCurrentOf(context) != true) return;
+    }
+    setState(() {
+      if (reset) {
+        view = ShelfView(category: view.category > 0 ? view.category : 0);
+        layout = ShelfLayout.compact;
+        columns = ReadingPreferences.defaultPortraitColumns;
+        landscapeColumns = ReadingPreferences.defaultLandscapeColumns;
+      } else {
+        view = view.withPerCategory(enabled);
+      }
+    });
+  }
 
   Future<void> _apply() async {
     if (saving) return;
-    setState(() => saving = true);
     final chosen = view;
+    final encoded = chosen.encode();
+    // A pending shelf query can resolve a deleted tab while this sheet is open.
+    final saved = widget.settings.shelfView;
+    if (saved != _initial && saved != encoded) {
+      notify(context, context.l10n.bookFlowShelfChanged);
+      return;
+    }
+    setState(() => saving = true);
     try {
-      await widget.settings.update(
-        shelfView: chosen.encode(),
-        layout: layout,
-        columns: columns,
-        landscapeColumns: landscapeColumns,
+      final settings = widget.settings;
+      await settings.update(
+        shelfView: saved == encoded ? null : encoded,
+        layout: layout == settings.layout ? null : layout,
+        columns: columns == settings.columns ? null : columns,
+        landscapeColumns: landscapeColumns == settings.landscapeColumns ? null : landscapeColumns,
       );
     } catch (_) {
       if (mounted) {
@@ -46,7 +91,11 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
       }
       return;
     }
-    if (mounted) Navigator.pop(context, chosen);
+    if (mounted && ModalRoute.isCurrentOf(context) == true) {
+      Navigator.pop(context, chosen);
+    } else if (mounted) {
+      setState(() => saving = false);
+    }
   }
 
   @override
@@ -64,6 +113,30 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
       ShelfRule.pinned: s.organizePinned,
     };
     final orders = libraryOrders(s);
+    final name = SmartCategory.byId(view.category)?.label(s) ?? widget.categoryName;
+    final scope = [
+      SwitchListTile.adaptive(
+        title: Text(s.bookFlowPerCategory),
+        subtitle: Text(
+          view.perCategory && view.category != 0 && name != null && name.isNotEmpty
+              ? s.bookFlowCategoryScope(name)
+              : s.bookFlowAllScope,
+          maxLines: 4,
+          overflow: TextOverflow.ellipsis,
+        ),
+        value: view.perCategory,
+        onChanged: saving ? null : _scope,
+      ),
+      if (view.perCategory && view.category != 0 && view.hasCategoryOverride)
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            icon: const Icon(Icons.restore_rounded),
+            label: Text(s.bookFlowUseAll),
+            onPressed: saving ? null : () => setState(() => view = view.resetCategory()),
+          ),
+        ),
+    ];
     Widget toggle(ShelfDisplay flag, String label) => SwitchListTile.adaptive(
       title: Text(label),
       value: view.show(flag),
@@ -73,6 +146,7 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
       ignoring: saving,
       child: BookOptions(
         filters: [
+          ...scope,
           for (final item in filters.entries)
             BookFilterTile(
               title: item.value,
@@ -81,6 +155,7 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
             ),
         ],
         sorting: [
+          ...scope,
           for (final item in orders.entries)
             ListTile(
               title: Text(item.value),
@@ -130,13 +205,7 @@ class _LibraryOptionsSheetState extends State<LibraryOptionsSheet> {
           toggle(ShelfDisplay.counts, s.showCountInCategoryTab),
           toggle(ShelfDisplay.resume, s.showResumeCard),
         ],
-        onReset: () => setState(() {
-          // User categories stay visible after Reset. Automatic tabs close.
-          view = ShelfView(category: view.category > 0 ? view.category : 0);
-          layout = ShelfLayout.compact;
-          columns = ReadingPreferences.defaultPortraitColumns;
-          landscapeColumns = ReadingPreferences.defaultLandscapeColumns;
-        }),
+        onReset: saving ? null : () => _scope(false, reset: true),
         onApply: saving ? null : _apply,
         applyLabel: s.apply,
       ),

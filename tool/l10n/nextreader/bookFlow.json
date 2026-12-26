@@ -911,6 +911,42 @@
     "fa": "ناشر",
     "ar": "الناشر"
   },
+  "bookFlow.perCategory": {
+    "en": "Sort and filter by category",
+    "es": "Orden y filtros por categoría",
+    "fa": "مرتب‌سازی و فیلتر جداگانه برای هر دسته",
+    "ar": "ترتيب وتصفية لكل فئة"
+  },
+  "bookFlow.allScope": {
+    "en": "Categories use the settings from All until you change their sort or filters.",
+    "es": "Cada categoría usa los ajustes de «Todo» hasta que cambies su orden o sus filtros.",
+    "fa": "هر دسته تا زمانی که ترتیب یا فیلترهایش را تغییر دهید از تنظیمات «همه» استفاده می‌کند.",
+    "ar": "تستخدم كل فئة إعدادات «الكل» إلى أن تغيّر ترتيبها أو عوامل تصفيتها."
+  },
+  "bookFlow.categoryScope": {
+    "en": "Sort and filter changes apply only to “{0}”.",
+    "es": "Los cambios de orden y filtros solo se aplican a «{0}».",
+    "fa": "تغییرات ترتیب و فیلترها فقط برای «{0}» اعمال می‌شود.",
+    "ar": "تنطبق تغييرات الترتيب والتصفية على «{0}» فقط."
+  },
+  "bookFlow.useAll": {
+    "en": "Use All settings",
+    "es": "Usar los ajustes de «Todo»",
+    "fa": "استفاده از تنظیمات «همه»",
+    "ar": "استخدام إعدادات «الكل»"
+  },
+  "bookFlow.forgetViews": {
+    "en": "Applying this change will discard custom sorting and filters for every category. All categories will use the settings from All.",
+    "es": "Al aplicar este cambio se borrarán el orden y los filtros personalizados de cada categoría. Todas usarán los ajustes de «Todo».",
+    "fa": "با اعمال این تغییر، ترتیب و فیلترهای سفارشی هر دسته حذف می‌شود و همهٔ دسته‌ها از تنظیمات «همه» استفاده می‌کنند.",
+    "ar": "سيؤدي تطبيق هذا التغيير إلى حذف الترتيب وعوامل التصفية المخصصة لكل فئة. ستستخدم جميع الفئات إعدادات «الكل»."
+  },
+  "bookFlow.resetViews": {
+    "en": "Resetting the library view will also turn off sorting and filtering by category and discard all category settings when you apply.",
+    "es": "Al aplicar el restablecimiento de la vista de la biblioteca se desactivarán el orden y los filtros por categoría y se borrarán sus ajustes personalizados.",
+    "fa": "با اعمال بازنشانی نمای کتابخانه، مرتب‌سازی و فیلتر جداگانه برای هر دسته نیز غیرفعال می‌شود و تنظیمات سفارشی دسته‌ها حذف می‌شود.",
+    "ar": "عند تطبيق إعادة ضبط عرض المكتبة، سيتوقف الترتيب والتصفية لكل فئة وستُحذف إعدادات الفئات المخصصة."
+  },
   "bookFlow.importRemaining": {
     "en": "Selected to import: {0} of {1}",
     "es": "Seleccionados para importar: {0} de {1}",

@@ -200,6 +200,7 @@ class LibraryShelfState extends State<LibraryShelf> {
   // Only a completed query owns actionable IDs. Preview tiles are read-only.
   List<int> get scope => _pages?.snapshot.ids ?? const [];
   List<ShelfTab> _tabs = const [];
+  bool _categoriesEdited = false;
   ShelfPages? _pages;
   SecurityController? _security;
   bool _sealed = false;
@@ -253,6 +254,7 @@ class LibraryShelfState extends State<LibraryShelf> {
     super.didUpdateWidget(oldWidget);
     if (!identical(widget.library, oldWidget.library)) {
       _tabs = const [];
+      _categoriesEdited = false;
       _resetSelection();
     }
     var changed = false;
@@ -380,10 +382,10 @@ class LibraryShelfState extends State<LibraryShelf> {
   Future<void> _load(int request, bool retryStale) async {
     if (!mounted || request != _request) return;
     final library = widget.library;
-    void failed(Object error) {
+    void failed(Object error, {bool retry = true}) {
       if (!mounted || request != _request) return;
       setState(() {
-        if (error is StaleShelf && retryStale) {
+        if (error is StaleShelf && retryStale && retry) {
           _reload(retryStale: false);
         } else {
           _pages?.dispose();
@@ -393,28 +395,65 @@ class LibraryShelfState extends State<LibraryShelf> {
       });
     }
 
-    late final ShelfSnapshot result;
+    final ordinary = !searching && !_archiveOpen;
+    late ShelfSnapshot result;
+    List<int>? retained;
     try {
       result = await library.queryShelf(
         _archiveOpen ? view.archive : view,
         search: _query ?? (_archiveOpen ? '' : null),
         limit: ShelfPages.size,
       );
+      if (!mounted || request != _request) return;
+      if (ordinary && result.category != view.category) {
+        // The engine resolved a hidden/deleted tab using the old tab's
+        // constraints. Never expose those IDs under a different rule set.
+        widget.returnCache?.clear();
+        final fallback = view.inCategory(result.category);
+        if (!_sameRules(view, fallback)) {
+          result = await library.queryShelf(fallback, limit: ShelfPages.size);
+          if (!mounted || request != _request) return;
+          if (!_sameRules(fallback, view.inCategory(result.category))) {
+            // A second conflicting fallback must not start a query loop.
+            failed(const StaleShelf(), retry: false);
+            return;
+          }
+        }
+      }
+      if (ordinary && view.perCategory && (_categoriesEdited ||
+          view.category > 0 && result.category != view.category && view.hasCategoryOverride)) {
+        // Empty categories can be hidden, so tabs alone cannot prove deletion.
+        try {
+          final groups = await library.collections();
+          if (!mounted || request != _request) return;
+          retained = [
+            for (final group in groups) group.id,
+            for (final smart in SmartCategory.values) smart.id,
+          ];
+          _categoriesEdited = false;
+        } catch (_) {
+          // Keep the saved overrides if the full category list is unavailable.
+        }
+      }
     } catch (error) {
       failed(error);
       return;
     }
     if (!mounted || request != _request) return;
     final previousCount = selection.count;
-    final categoryChanged = !searching && !_archiveOpen && result.category != view.category;
+    final categoryChanged = ordinary && result.category != view.category;
+    final categoryIds = retained;
+    if (categoryIds != null && result.category > 0 && !categoryIds.contains(result.category)) {
+      failed(const StaleShelf());
+      return;
+    }
     setState(() {
       _searchPreview.clear();
       if (searching) _shownSearch = request;
-      if (!searching && !_archiveOpen) {
+      if (ordinary) {
         _tabs = result.tabs;
-        if (categoryChanged) {
-          view = view.inCategory(result.category);
-        }
+        if (categoryChanged) view = view.inCategory(result.category);
+        if (categoryIds != null) view = view.retainCategories(categoryIds);
       }
       if (selection.active) {
         selection.restrict(result.ids);
@@ -431,6 +470,7 @@ class LibraryShelfState extends State<LibraryShelf> {
       widget.returnCache?.clear();
       _cacheEpoch = widget.returnCache?._epoch;
     });
+    if (categoryChanged || categoryIds != null) _saveView();
     if (previousCount > selection.count && _security?.sealed != true) {
       notify(context, context.l10n.bookFlowShelfDropped(previousCount - selection.count));
     } else if (categoryChanged && selection.active && _security?.sealed != true) {
@@ -449,9 +489,17 @@ class LibraryShelfState extends State<LibraryShelf> {
       view = view.inCategory(id);
       _reload();
     });
-    _savedView = view.encode();
+    _saveView();
+  }
+
+  void _saveView() {
+    final encoded = view.encode();
+    if (encoded == _savedView || _savedView != widget.settings.shelfView) return;
+    _savedView = encoded;
     widget.settings.update(shelfView: _savedView).catchError((Object _) {
-      if (mounted) notify(context, context.l10n.categoryRuleSelectionFailed);
+      if (mounted && _savedView == encoded) {
+        notify(context, context.l10n.categoryRuleSelectionFailed);
+      }
     });
   }
 
@@ -466,6 +514,7 @@ class LibraryShelfState extends State<LibraryShelf> {
       ),
     );
     if (!mounted || !identical(library, widget.library)) return;
+    _categoriesEdited = view.perCategory;
     if (selected != null && selected.id != view.category && !selection.active) {
       _setCategory(selected.id);
     } else {
@@ -473,15 +522,16 @@ class LibraryShelfState extends State<LibraryShelf> {
     }
   }
 
+  bool _sameRules(ShelfView a, ShelfView b) =>
+      a.order == b.order && a.ascending == b.ascending && mapEquals(a.filters, b.filters);
+
   // Only ordering, membership and the set of category tabs affect the query.
   // Layout, count visibility and badges can reuse the current ID snapshot.
   bool _adoptView(ShelfView next) {
     final old = view;
     view = next;
-    return old.order != next.order ||
-        old.ascending != next.ascending ||
+    return !_sameRules(old, next) ||
         old.category != next.category ||
-        !mapEquals(old.filters, next.filters) ||
         old.show(ShelfDisplay.all) != next.show(ShelfDisplay.all) ||
         old.show(ShelfDisplay.smartCategories) != next.show(ShelfDisplay.smartCategories) ||
         old.show(ShelfDisplay.hideCategorized) != next.show(ShelfDisplay.hideCategorized);
@@ -492,14 +542,18 @@ class LibraryShelfState extends State<LibraryShelf> {
     final settings = widget.settings;
     final result = await sheet<ShelfView>(
       context,
-      LibraryOptionsSheet(view: view, settings: settings),
+      LibraryOptionsSheet(
+        view: view,
+        settings: settings,
+        categoryName: _tabs.where((tab) => tab.id == view.category).firstOrNull?.name,
+      ),
     );
     if (result != null && mounted && identical(settings, widget.settings) &&
         _savedView != settings.shelfView) {
       setState(() {
         // Settings can notify the parent before the sheet finishes closing.
         _savedView = settings.shelfView;
-        if (_adoptView(result)) _reload();
+        if (_adoptView(ShelfView.decode(_savedView))) _reload();
       });
     }
   }
@@ -1264,6 +1318,9 @@ class LibraryShelfState extends State<LibraryShelf> {
               ),
       );
     }
+    // Saving another tab's rules must not invalidate this tab's scroll
+    // position or put the entire category preference table in every key.
+    final active = _archiveOpen ? view.archive : view;
     return RefreshIndicator(
       onRefresh: widget.onRefresh,
       notificationPredicate: (n) => !selection.active && !busy && n.depth == 0,
@@ -1274,7 +1331,12 @@ class LibraryShelfState extends State<LibraryShelf> {
             : PageStorageKey((
                 _archiveOpen ? 'archive' : 'library',
                 page,
-                (_archiveOpen ? view.archive : view).encode(),
+                ShelfView(
+                  order: active.order,
+                  ascending: active.ascending,
+                  filters: active.filters,
+                ).encode(),
+                page == 0 && active.show(ShelfDisplay.hideCategorized),
                 widget.settings.layout,
               )),
         layout: widget.settings.layout,
