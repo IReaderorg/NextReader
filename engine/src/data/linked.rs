@@ -333,36 +333,43 @@ pub(super) fn linked_chapter_window(
     Ok(Some(window))
 }
 
-pub(super) fn read_link(txn: &Connection, id: u32) -> Result<Option<LinkedDetails>, String> {
-    let version = super::sqlite::schema_version(txn, false)?;
+pub(super) fn read_link_metadata(
+    txn: &Connection,
+    id: u32,
+    version: u32,
+) -> Result<Option<LinkedDetails>, String> {
     let genres = if version >= 30 { "genres_json" } else { "NULL" };
     let publication = if version >= 27 {
         "NULLIF(publication_status,0)"
     } else {
         "NULL"
     };
-    let mut result = txn
-        .query_row(
-            &format!(
-                "SELECT source_id,book_url,title,author,synopsis,{publication},{genres} FROM linked_books
-             JOIN books ON id=book_id WHERE book_id=?"
-            ),
-            [id],
-            |r| {
-                Ok(LinkedDetails {
-                    genres: super::similar_titles::decode(r.get(6)?)?,
-                    source_id: r.get(0)?,
-                    book_url: r.get(1)?,
-                    title: r.get(2)?,
-                    author: r.get(3)?,
-                    synopsis: r.get(4)?,
-                    publication_status: r.get(5)?,
-                    chapters: Vec::new(),
-                })
-            },
-        )
-        .optional()
-        .map_err(db_error)?;
+    txn.query_row(
+        &format!(
+            "SELECT source_id,book_url,title,author,synopsis,{publication},{genres}
+             FROM linked_books JOIN books ON id=book_id WHERE book_id=?"
+        ),
+        [id],
+        |r| {
+            Ok(LinkedDetails {
+                genres: super::similar_titles::decode(r.get(6)?)?,
+                source_id: r.get(0)?,
+                book_url: r.get(1)?,
+                title: r.get(2)?,
+                author: r.get(3)?,
+                synopsis: r.get(4)?,
+                publication_status: r.get(5)?,
+                chapters: Vec::new(),
+            })
+        },
+    )
+    .optional()
+    .map_err(db_error)
+}
+
+pub(super) fn read_link(txn: &Connection, id: u32) -> Result<Option<LinkedDetails>, String> {
+    let version = super::sqlite::schema_version(txn, false)?;
+    let mut result = read_link_metadata(txn, id, version)?;
     if let Some(book) = result.as_mut() {
         let columns = chapter_columns(version);
         book.chapters = txn

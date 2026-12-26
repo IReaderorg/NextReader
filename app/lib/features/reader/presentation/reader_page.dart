@@ -1106,7 +1106,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           final owner = DownloadScope.of(context);
           final bookId = widget.book.id;
           if (owner.library != widget.library) return;
-          final link = await owner.library.linkedBook(bookId);
+          final link = (await owner.library.refreshTargets([bookId])).firstOrNull;
           if (!mounted ||
               closing ||
               revision != generation ||
@@ -1116,6 +1116,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             return;
           }
           if (link == null ||
+              link.bookId != bookId ||
               link.sourceId != id ||
               !identical(registry.find(id), item)) {
             notify(context, context.l10n.catalogChanged);
@@ -1128,7 +1129,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               bookId: bookId,
               revision: link.revision,
               sourceId: link.sourceId,
-              bookUrl: link.details.book.url,
+              bookUrl: link.book.url,
             ),
             onCommitted: () => owner.forget(bookId),
           );

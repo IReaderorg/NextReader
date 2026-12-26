@@ -11,6 +11,12 @@ book summaries together. The web client can read earlier servers with the two
 original calls. Review-bound edits require a matching server. Restore previews
 can include four new media notices. These changes remain unverified.
 
+Book Details uses `book_links` for one read of the active book, mapped local
+ordinals and previous provider identity. Chapter titles, fetch URLs and text
+are excluded. Older servers use `linked_state` and `migration_origin` with
+an identity check before display. Full catalogs remain available for explicit
+catalog operations. This is a private app read with no terminal route.
+
 The app-only `linked_chapter_window` read takes 1–256 distinct chapter ordinals.
 A missing link returns null. A link without requested mappings returns an empty
 selection. Native and HTTP preserve sparse ordinals and the mapping revision.

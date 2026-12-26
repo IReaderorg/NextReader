@@ -104,7 +104,7 @@ const _recoverableKinds = {
 
 class _ProviderLinksPageState extends State<ProviderLinksPage> {
   ProviderState? _state;
-  LinkedBook? _active;
+  ActiveBookLink? _active;
   Map<int, Book> _books = const {};
   List<ProviderEdition> _ordered = const [];
   Map<String, ProviderTarget> _links = const {};
@@ -150,7 +150,7 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
       if (state.bookId != widget.book.id) {
         throw const ProviderLinkFailure(ProviderLinkIssue.stale);
       }
-      final active = await widget.library.linkedBook(widget.book.id);
+      final active = (await widget.library.bookLinks(widget.book.id)).active;
       if (!mounted) return;
       var ordered = state.editions;
       Map<String, ProviderTarget> links = const {};
@@ -225,7 +225,7 @@ class _ProviderLinksPageState extends State<ProviderLinksPage> {
     if (id != null) return id != widget.book.id && _books.containsKey(id);
     final active = _active;
     if (active == null || item.sourceId != active.sourceId) return true;
-    final url = active.details.book.url.toString();
+    final url = active.book.url.toString();
     return url != item.bookUrl && !item.aliases.contains(url);
   }
 

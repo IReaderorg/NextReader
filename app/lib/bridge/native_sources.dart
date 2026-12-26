@@ -1,7 +1,11 @@
 part of 'native_library.dart';
 
 mixin _NativeSources
-    implements MigrationRepository, MigrationCandidateRepository, LinkedChapterReader {
+    implements
+        MigrationRepository,
+        MigrationCandidateRepository,
+        LinkedChapterReader,
+        BookLinkReader {
   Future<String> get _db;
   Book _book(wire.BookSummary row);
 
@@ -249,7 +253,39 @@ mixin _NativeSources
 
   @override
   Future<MigrationOrigin?> migrationOrigin(int bookId) async {
-    final info = await api.migrationOrigin(db: await _db, bookId: bookId);
+    return _origin(await api.migrationOrigin(db: await _db, bookId: bookId));
+  }
+
+  @override
+  Future<BookLinkReview> readBookLinks(int bookId) async {
+    final links = await api.bookLinks(db: await _db, bookId: bookId);
+    final saved = links.active;
+    if (links.origin?.sourceId != saved?.sourceId ||
+        links.origin?.bookUrl != saved?.bookUrl) {
+      // A provider switch may have separated the older server's two reads.
+      throw const SourceFailure(SourceIssue.changed);
+    }
+    return (
+      origin: _origin(links.origin),
+      active: saved == null
+          ? null
+          : ActiveBookLink(
+              sourceId: saved.sourceId,
+              revision: saved.revision,
+              book: (
+                url: Uri.parse(saved.bookUrl),
+                title: saved.title,
+                author: saved.author,
+              ),
+              summary: saved.synopsis,
+              genres: saved.genres,
+              publicationStatus: saved.publicationStatus,
+              ordinals: saved.ordinals,
+            ),
+    );
+  }
+
+  MigrationOrigin? _origin(wire.MigrationOrigin? info) {
     if (info == null) return null;
     return (
       sourceId: info.sourceId,

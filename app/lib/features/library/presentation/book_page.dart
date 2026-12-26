@@ -65,7 +65,7 @@ typedef _BookData = ({
   int firstReadable,
   bool canDownload,
   Set<int> mapped,
-  LinkedBook? link,
+  ActiveBookLink? link,
   MigrationOrigin? origin,
   List<String> categories,
 });
@@ -202,7 +202,7 @@ class _BookPageState extends State<BookPage> {
       }
       _flagRevisions = revisions;
       final link = current.link;
-      final edition = (link?.sourceId, link?.details.book.url, link?.revision);
+      final edition = (link?.sourceId, link?.book.url, link?.revision);
       if (_edition != null && edition != _edition) {
         // Ordinals from a replaced source must not target its successor.
         _selection.clear();
@@ -329,22 +329,23 @@ class _BookPageState extends State<BookPage> {
       return library.contents(id);
     }
 
-    Future<LinkedBook?> readLink() async {
-      final link = await library.linkedBook(id);
+    Future<BookLinkReview> readLink() async {
+      final review = await library.bookLinks(id);
       // Start the same one-shot import read while a large catalog is still
       // assembling. Later edition changes wait for _load to accept the link.
-      if (current() && _edition == null && link == null && library is ImportedBookReader) {
+      if (current() && _edition == null && review.active == null && library is ImportedBookReader) {
         _importRead ??= _readImported(library as ImportedBookReader, id);
       }
-      return link;
+      return review;
     }
 
-    final (rows, link, origin, categories) = await (
+    final (rows, links, categories) = await (
       readRows(),
       readLink(),
-      service.migrationOrigin(id),
       _categoryNames(library, id, current),
     ).wait;
+    final link = links.active;
+    final origin = links.origin;
     if (!current()) throw ChapterFlagsIssue.stale;
     _BookData? prior;
     if (reuse != null) {
@@ -355,7 +356,10 @@ class _BookPageState extends State<BookPage> {
       }
     }
     if (!current()) throw ChapterFlagsIssue.stale;
-    final mapped = <int>{};
+    final mapped = link?.mapped ?? const <int>{};
+    if (mapped.any((i) => i < 0 || i >= rows.length)) {
+      throw ChapterFlagsIssue.stale;
+    }
     var unchanged = prior != null && prior.rows.length == rows.length;
     var sameOrder = unchanged;
     var read = 0, available = 0, firstReadable = -1;
@@ -379,8 +383,7 @@ class _BookPageState extends State<BookPage> {
       } else if (firstUnread < 0 || _view.descending) {
         firstUnread = i;
       }
-      final linked = link?.byIndex.containsKey(i) == true;
-      if (linked) mapped.add(i);
+      final linked = mapped.contains(i);
       if (row.available) {
         available++;
       } else if (linked) {
@@ -1604,7 +1607,7 @@ class _BookPageState extends State<BookPage> {
     }
   }
 
-  Future<void> _website(LinkedBook link) async {
+  Future<void> _website(LinkedBookReference link) async {
     if (busy || _selection.active) return;
     final id = book.id;
     final owner = service;
@@ -1618,7 +1621,7 @@ class _BookPageState extends State<BookPage> {
           bookId: id,
           revision: link.revision,
           sourceId: link.sourceId,
-          bookUrl: link.details.book.url,
+          bookUrl: link.book.url,
         ),
         onCommitted: () => owner.forget(id),
       );
@@ -1636,7 +1639,7 @@ class _BookPageState extends State<BookPage> {
     }
   }
 
-  Future<void> _checkBook(LinkedBook shown) async {
+  Future<void> _checkBook(LinkedBookReference shown) async {
     if (busy || _selection.active || !_canTransfer ||
         !identical(service.library, widget.library)) return;
     final settings = widget.settings;
@@ -1676,7 +1679,7 @@ class _BookPageState extends State<BookPage> {
       }
       if (target == null || target.bookId != id ||
           target.sourceId != shown.sourceId || target.revision != shown.revision ||
-          target.book.url != shown.details.book.url) {
+          target.book.url != shown.book.url) {
         throw const SourceFailure(SourceIssue.changed);
       }
       final added = await service.refresh(id, cancelled: stopped);
@@ -2041,8 +2044,8 @@ class _BookPageState extends State<BookPage> {
           final sourceLabel = link == null
               ? s.bookLocal
               : service.registry.find(link.sourceId)?.source.name ??
-                    link.details.book.url.host;
-          final status = switch (link?.details.publicationStatus) {
+                    link.book.url.host;
+          final status = switch (link?.publicationStatus) {
             null || 0 => book.publicationStatus,
             final code => code,
           };
@@ -2056,7 +2059,7 @@ class _BookPageState extends State<BookPage> {
             if (book.author.trim().isNotEmpty)
               '${s.author}: ${book.author.trim()}',
             '${s.source}: $sourceLabel',
-            if (link != null) link.details.book.url.toString(),
+            if (link != null) link.book.url.toString(),
             '${s.status}: $statusLabel',
             ?_updatedLabel(),
             '${s.chapters}: ${current.rows.length} · ${s.read}: $readCount · ${s.downloaded}: $downloadedCount',
@@ -2885,7 +2888,7 @@ class _BookPageState extends State<BookPage> {
       bookId: book.id,
       title: book.title,
       sourceId: link?.sourceId ?? book.sourceId,
-      originalUrl: link?.details.book.url.toString(),
+      originalUrl: link?.book.url.toString(),
       onSave: localGenres ? null : service.save,
       genres: genres,
       explore: false,
@@ -2908,7 +2911,7 @@ class _BookPageState extends State<BookPage> {
                   title: book.title,
                   onSearch: busy ? null : () => _action('titleSearch'),
                   onAuthorSearch: busy || selecting ? null : _browseAuthor,
-                  publicationStatus: link?.details.publicationStatus,
+                  publicationStatus: link?.publicationStatus,
                   savedPublicationStatus: book.publicationStatus,
                   tracked: status.data ?? false,
                   onTrack: trackingSupported && !busy && !selecting
@@ -2925,7 +2928,7 @@ class _BookPageState extends State<BookPage> {
                   source: link == null
                       ? null
                       : service.registry.find(link.sourceId)?.source.name ??
-                            link.details.book.url.host,
+                            link.book.url.host,
                   chapters: parts.length,
                   read: current.readCount,
                   inLibrary: true,
@@ -2947,8 +2950,8 @@ class _BookPageState extends State<BookPage> {
                     ? const SizedBox.shrink()
                     : _downloadStatus(context, status),
               ),
-              if (link != null) BookSynopsis(text: link.details.summary),
-              if (link?.details.genres case final genres?)
+              if (link != null) BookSynopsis(text: link.summary),
+              if (link?.genres case final genres?)
                 BookTagChips(title: s.genres, tags: genres),
               if (link == null)
                 ValueListenableBuilder<ImportedBookDetails?>(
@@ -2997,7 +3000,7 @@ class _BookPageState extends State<BookPage> {
                   },
                 )
               else
-                suggestions(link?.details.genres),
+                suggestions(link?.genres),
             ],
           ),
         ),

@@ -11,6 +11,77 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'shelf_query.dart';
 
+/// Book Details needs availability and publication details, never a copy
+/// of every chapter title and private fetch URL.
+class ActiveBookLink {
+  final String sourceId;
+  final String bookUrl;
+  final String title;
+  final String author;
+  final String synopsis;
+  final List<String>? genres;
+  final int? publicationStatus;
+  final int revision;
+  final Uint32List ordinals;
+
+  const ActiveBookLink({
+    required this.sourceId,
+    required this.bookUrl,
+    required this.title,
+    required this.author,
+    required this.synopsis,
+    this.genres,
+    this.publicationStatus,
+    required this.revision,
+    required this.ordinals,
+  });
+
+  @override
+  int get hashCode =>
+      sourceId.hashCode ^
+      bookUrl.hashCode ^
+      title.hashCode ^
+      author.hashCode ^
+      synopsis.hashCode ^
+      genres.hashCode ^
+      publicationStatus.hashCode ^
+      revision.hashCode ^
+      ordinals.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ActiveBookLink &&
+          runtimeType == other.runtimeType &&
+          sourceId == other.sourceId &&
+          bookUrl == other.bookUrl &&
+          title == other.title &&
+          author == other.author &&
+          synopsis == other.synopsis &&
+          genres == other.genres &&
+          publicationStatus == other.publicationStatus &&
+          revision == other.revision &&
+          ordinals == other.ordinals;
+}
+
+class BookLinks {
+  final MigrationOrigin? origin;
+  final ActiveBookLink? active;
+
+  const BookLinks({this.origin, this.active});
+
+  @override
+  int get hashCode => origin.hashCode ^ active.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BookLinks &&
+          runtimeType == other.runtimeType &&
+          origin == other.origin &&
+          active == other.active;
+}
+
 /// Current library state for one source identity. A missing ordinal means
 /// that the requested chapter has no active local mapping.
 class CatalogLink {

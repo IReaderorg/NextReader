@@ -32,6 +32,29 @@ pub struct LinkedState {
     pub revision: u32,
 }
 
+/// Book Details needs availability and publication details, never a copy
+/// of every chapter title and private fetch URL.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActiveBookLink {
+    pub source_id: String,
+    pub book_url: String,
+    pub title: String,
+    pub author: String,
+    pub synopsis: String,
+    pub genres: Option<Vec<String>>,
+    pub publication_status: Option<u32>,
+    pub revision: u32,
+    pub ordinals: Vec<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BookLinks {
+    pub origin: Option<MigrationOrigin>,
+    pub active: Option<ActiveBookLink>,
+}
+
 /// Only the requested local ordinals which have active links. Never a
 /// replacement catalog. Chapters and ordinals have the same ordering.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -151,6 +174,7 @@ pub trait MigrationRepository {
     ) -> Result<(), String>;
     fn origin(&mut self, book_id: u32) -> Result<Option<MigrationOrigin>, String>;
     fn state(&mut self, book_id: u32) -> Result<Option<LinkedState>, String>;
+    fn book_links(&mut self, book_id: u32) -> Result<BookLinks, String>;
     fn chapter_window(
         &mut self,
         book_id: u32,
@@ -273,6 +297,11 @@ pub fn linked_state(
 ) -> Result<Option<LinkedState>, String> {
     check_id(book_id)?;
     repo.state(book_id)
+}
+
+pub fn book_links(repo: &mut impl MigrationRepository, book_id: u32) -> Result<BookLinks, String> {
+    check_id(book_id)?;
+    repo.book_links(book_id)
 }
 
 pub fn linked_chapter_window(

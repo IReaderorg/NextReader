@@ -12,7 +12,7 @@ class _EditionEditor extends StatefulWidget {
   final ProviderLinksPage owner;
   final ProviderState state;
   final ProviderEdition? original;
-  final LinkedBook? active;
+  final ActiveBookLink? active;
   final Map<int, Book> books;
 
   @override
@@ -25,7 +25,7 @@ class _EditionEditorState extends State<_EditionEditor> {
     text: widget.original?.title ?? _owner.title,
   );
   late final _url = TextEditingController(
-    text: widget.original?.bookUrl ?? widget.active?.details.book.url.toString(),
+    text: widget.original?.bookUrl ?? widget.active?.book.url.toString(),
   );
   late final _language = TextEditingController(
     text: widget.original?.language ?? _owner.sourceLanguage,
@@ -136,7 +136,7 @@ class _EditionEditorState extends State<_EditionEditor> {
         _aliases.addAll(widget.original!.aliases);
       } else {
         _url.text = id == widget.active?.sourceId
-            ? widget.active!.details.book.url.toString()
+            ? widget.active!.book.url.toString()
             : '';
       }
     });

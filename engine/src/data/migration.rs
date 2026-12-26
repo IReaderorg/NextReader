@@ -12,17 +12,17 @@ pub use recovery::{apply_recovery, preview_recovery};
 pub mod update;
 
 use super::{
-    linked::{INSERT_CHAPTER_LINK, INSERT_LINK, linked_digest, read_link},
+    linked::{INSERT_CHAPTER_LINK, INSERT_LINK, linked_digest, read_link, read_link_metadata},
     restore::{INSERT_CHAPTER, preview_library, table_exists, valid_publication},
     sqlite::{FIELDS, SqliteLibrary, by_digest, db_error, summary},
 };
 use crate::domain::{
     BookSummary,
-    linked::{LinkedDetails, valid_author, valid_heading, valid_title, validate_book},
+    linked::{self, LinkedDetails, valid_author, valid_heading, valid_title, validate_book},
     migration::{
-        CatalogLink, ChapterIdentity, LinkedChapterWindow, LinkedState, MigrationDraft,
-        MigrationOrigin, MigrationPlan,
-        MigrationRepository, MigrationRow, RefreshResult, RefreshTarget, plan,
+        ActiveBookLink, BookLinks, CatalogLink, ChapterIdentity, LinkedChapterWindow, LinkedState,
+        MigrationDraft, MigrationOrigin, MigrationPlan, MigrationRepository, MigrationRow,
+        RefreshResult, RefreshTarget, plan,
     },
 };
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params, params_from_iter};
@@ -96,6 +96,14 @@ fn origin(conn: &Connection, id: u32) -> Result<Option<MigrationOrigin>, String>
         )
         .optional()
         .map_err(db_error)?;
+    origin_with_active(conn, id, active)
+}
+
+fn origin_with_active(
+    conn: &Connection,
+    id: u32,
+    active: Option<(String, String)>,
+) -> Result<Option<MigrationOrigin>, String> {
     let legacy: Option<(String, String)> =
         if table_exists(conn, "legacy_books").map_err(db_error)? {
             conn.query_row(
@@ -128,6 +136,16 @@ fn origin(conn: &Connection, id: u32) -> Result<Option<MigrationOrigin>, String>
         book_url,
         can_undo,
     }))
+}
+
+fn linked_ordinals(conn: &Connection, id: u32, limit: usize) -> Result<Vec<u32>, String> {
+    conn.prepare("SELECT ordinal FROM linked_chapters WHERE book_id=? ORDER BY ordinal")
+        .map_err(db_error)?
+        .query_map([id], |r| r.get(0))
+        .map_err(db_error)?
+        .take(limit)
+        .collect::<rusqlite::Result<_>>()
+        .map_err(db_error)
 }
 
 pub(super) fn revision(conn: &Connection, id: u32) -> Result<u32, String> {
@@ -529,6 +547,36 @@ impl MigrationRepository for MigrationStore {
     fn origin(&mut self, id: u32) -> Result<Option<MigrationOrigin>, String> {
         self.read(|conn| origin(conn, id))
     }
+    fn book_links(&mut self, book_id: u32) -> Result<BookLinks, String> {
+        self.read(|conn| {
+            let version = super::sqlite::schema_version(conn, false)?;
+            let active = if let Some(book) = read_link_metadata(conn, book_id, version)? {
+                // One extra ordinal detects oversize mappings without silently truncating.
+                let ordinals = linked_ordinals(conn, book_id, linked::MAX_CHAPTERS + 1)?;
+                if !ordinals.is_empty() {
+                    linked::check_count(ordinals.len())?;
+                }
+                Some(ActiveBookLink {
+                    source_id: book.source_id,
+                    book_url: book.book_url,
+                    title: book.title,
+                    author: book.author,
+                    synopsis: book.synopsis,
+                    genres: book.genres,
+                    publication_status: book.publication_status,
+                    revision: revision(conn, book_id)?,
+                    ordinals,
+                })
+            } else {
+                None
+            };
+            let identity = active
+                .as_ref()
+                .map(|link| (link.source_id.clone(), link.book_url.clone()));
+            let origin = origin_with_active(conn, book_id, identity)?;
+            Ok(BookLinks { origin, active })
+        })
+    }
     fn chapter_window(
         &mut self,
         book_id: u32,
@@ -541,13 +589,7 @@ impl MigrationRepository for MigrationStore {
             let Some(details) = read_link(conn, id)? else {
                 return Ok(None);
             };
-            let ordinals = conn
-                .prepare("SELECT ordinal FROM linked_chapters WHERE book_id=? ORDER BY ordinal")
-                .map_err(db_error)?
-                .query_map([id], |r| r.get(0))
-                .map_err(db_error)?
-                .collect::<rusqlite::Result<Vec<_>>>()
-                .map_err(db_error)?;
+            let ordinals = linked_ordinals(conn, id, usize::MAX)?;
             Ok(Some(LinkedState {
                 details,
                 ordinals,

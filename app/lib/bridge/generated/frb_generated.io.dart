@@ -76,6 +76,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  ActiveBookLink dco_decode_active_book_link(dynamic raw);
+
+  @protected
   Activity dco_decode_activity(dynamic raw);
 
   @protected
@@ -115,6 +118,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BadgeUnit dco_decode_badge_unit(dynamic raw);
 
   @protected
+  BookLinks dco_decode_book_links(dynamic raw);
+
+  @protected
   BookOrganization dco_decode_book_organization(dynamic raw);
 
   @protected
@@ -125,6 +131,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool dco_decode_bool(dynamic raw);
+
+  @protected
+  ActiveBookLink dco_decode_box_autoadd_active_book_link(dynamic raw);
 
   @protected
   ActivityClearPreview dco_decode_box_autoadd_activity_clear_preview(
@@ -1394,6 +1403,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
+  ActiveBookLink? dco_decode_opt_box_autoadd_active_book_link(dynamic raw);
+
+  @protected
   AttachmentItem? dco_decode_opt_box_autoadd_attachment_item(dynamic raw);
 
   @protected
@@ -2281,6 +2293,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  ActiveBookLink sse_decode_active_book_link(SseDeserializer deserializer);
+
+  @protected
   Activity sse_decode_activity(SseDeserializer deserializer);
 
   @protected
@@ -2322,6 +2337,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BadgeUnit sse_decode_badge_unit(SseDeserializer deserializer);
 
   @protected
+  BookLinks sse_decode_book_links(SseDeserializer deserializer);
+
+  @protected
   BookOrganization sse_decode_book_organization(SseDeserializer deserializer);
 
   @protected
@@ -2332,6 +2350,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  ActiveBookLink sse_decode_box_autoadd_active_book_link(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ActivityClearPreview sse_decode_box_autoadd_activity_clear_preview(
@@ -4053,6 +4076,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
+  ActiveBookLink? sse_decode_opt_box_autoadd_active_book_link(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   AttachmentItem? sse_decode_opt_box_autoadd_attachment_item(
     SseDeserializer deserializer,
   );
@@ -5148,6 +5176,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
+  void sse_encode_active_book_link(
+    ActiveBookLink self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_activity(Activity self, SseSerializer serializer);
 
   @protected
@@ -5208,6 +5242,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_badge_unit(BadgeUnit self, SseSerializer serializer);
 
   @protected
+  void sse_encode_book_links(BookLinks self, SseSerializer serializer);
+
+  @protected
   void sse_encode_book_organization(
     BookOrganization self,
     SseSerializer serializer,
@@ -5224,6 +5261,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_active_book_link(
+    ActiveBookLink self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_activity_clear_preview(
@@ -7432,6 +7475,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_active_book_link(
+    ActiveBookLink? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_attachment_item(

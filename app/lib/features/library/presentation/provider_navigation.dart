@@ -71,7 +71,7 @@ Future<void> _visitProvider(
   required ProviderEdition item,
   required ProviderTarget target,
   required Book book,
-  required LinkedBook? link,
+  required ActiveBookLink? link,
   required bool switchProvider,
 }) async {
   final route = ModalRoute.of(context);
@@ -149,13 +149,13 @@ Future<void> _visitProvider(
   try {
     if (!active()) return;
     if (switchProvider) {
-      final origin = await service.migrationOrigin(book.id);
+      final links = await service.library.bookLinks(book.id);
       if (!current() || !active()) return;
-      final now = await service.library.linkedBook(book.id);
-      if (!current() || !active()) return;
+      final origin = links.origin;
+      final now = links.active;
       if (origin == null || now?.revision != link?.revision ||
-          now?.sourceId != link?.sourceId || now?.details.book.url != link?.details.book.url ||
-          origin.sourceId != now?.sourceId || origin.bookUrl != now?.details.book.url.toString()) {
+          now?.sourceId != link?.sourceId || now?.book.url != link?.book.url ||
+          origin.sourceId != now?.sourceId || origin.bookUrl != now?.book.url.toString()) {
         throw const ProviderLinkFailure(ProviderLinkIssue.stale);
       }
       await _requireTarget(owner, state, item, target, active);

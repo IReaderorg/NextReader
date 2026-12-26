@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../../library/domain/library.dart';
+import '../../migration/domain/migration.dart' show MigrationOrigin, MigrationRepository;
 import '../../sources/domain/source.dart';
 import 'storage_cleanup.dart';
 
@@ -75,7 +76,71 @@ abstract interface class LinkedChapterReader {
   Future<LinkedSelection?> linkedChapterWindow(int bookId, List<int> ordinals);
 }
 
-class LinkedBook {
+/// Book-level actions never need chapter URLs or a full remote catalog.
+abstract interface class LinkedBookReference {
+  String get sourceId;
+  RemoteBook get book;
+  int get revision;
+}
+
+final class ActiveBookLink implements LinkedBookReference {
+  ActiveBookLink({
+    required this.sourceId,
+    required this.book,
+    required this.revision,
+    required this.summary,
+    required this.genres,
+    required this.publicationStatus,
+    required Iterable<int> ordinals,
+  }) : mapped = Set<int>.unmodifiable(ordinals);
+
+  @override
+  final String sourceId;
+  @override
+  final RemoteBook book;
+  @override
+  final int revision;
+  final String summary;
+  final List<String>? genres;
+  final int? publicationStatus;
+  final Set<int> mapped;
+}
+
+typedef BookLinkReview = ({MigrationOrigin? origin, ActiveBookLink? active});
+
+abstract interface class BookLinkReader {
+  Future<BookLinkReview> readBookLinks(int bookId);
+}
+
+extension BookLinkLookup on LinkedLibrary {
+  Future<BookLinkReview> bookLinks(int bookId) async {
+    final owner = this;
+    if (owner is BookLinkReader) {
+      return (owner as BookLinkReader).readBookLinks(bookId);
+    }
+    // Existing preview and embedded libraries can still provide the full link.
+    final full = await linkedBook(bookId);
+    final origin = owner is MigrationRepository
+        ? await (owner as MigrationRepository).migrationOrigin(bookId)
+        : null;
+    return (
+      origin: origin,
+      active: full == null
+          ? null
+          : ActiveBookLink(
+              sourceId: full.sourceId,
+              book: full.book,
+              revision: full.revision,
+              summary: full.details.summary,
+              genres: full.details.genres,
+              publicationStatus: full.details.publicationStatus,
+              ordinals: full.byIndex.keys,
+            ),
+    );
+  }
+}
+
+class LinkedBook implements LinkedBookReference {
   LinkedBook({
     required this.sourceId,
     required this.details,
@@ -85,8 +150,12 @@ class LinkedBook {
          for (final (i, chapter) in details.chapters.indexed)
            (ordinals?[i] ?? i): chapter,
        });
+  @override
   final String sourceId;
   final BookDetails details;
+  @override
+  RemoteBook get book => details.book;
+  @override
   final int revision;
 
   /// Sparse after switching sources. A missing ordinal stays local-only.

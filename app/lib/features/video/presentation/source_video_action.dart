@@ -20,7 +20,7 @@ import 'video_player_page.dart';
 class SourceVideoAction extends StatefulWidget {
   const SourceVideoAction({
     super.key,
-    required LinkedBook link,
+    required LinkedBookReference link,
     required BuildContext bookContext,
   }) : _link = link,
        _bookContext = bookContext,
@@ -31,12 +31,12 @@ class SourceVideoAction extends StatefulWidget {
       _link = null,
       _bookContext = null;
 
-  final LinkedBook? _link;
+  final LinkedBookReference? _link;
   final BookMatch? _match;
   final BuildContext? _bookContext;
 
   String get _id => _link?.sourceId ?? _match!.source.id;
-  RemoteBook get _book => _link?.details.book ?? _match!.book;
+  RemoteBook get _book => _link?.book ?? _match!.book;
 
   @override
   State<SourceVideoAction> createState() => _SourceVideoActionState();

@@ -1279,6 +1279,79 @@ class LinkedDetails {
   };
 }
 
+class ActiveBookLink {
+  final String sourceId;
+  final String bookUrl;
+  final String title;
+  final String author;
+  final String synopsis;
+  final List<String>? genres;
+  final int? publicationStatus;
+  final int revision;
+  final Uint32List ordinals;
+
+  const ActiveBookLink({
+    required this.sourceId,
+    required this.bookUrl,
+    required this.title,
+    required this.author,
+    required this.synopsis,
+    this.genres,
+    this.publicationStatus,
+    required this.revision,
+    required this.ordinals,
+  });
+
+  factory ActiveBookLink.fromJson(Map<String, dynamic> json) => ActiveBookLink(
+    sourceId: json['sourceId'] as String,
+    bookUrl: json['bookUrl'] as String,
+    title: json['title'] as String,
+    author: json['author'] as String,
+    synopsis: json['synopsis'] as String,
+    genres: json['genres'] == null
+        ? null
+        : List<String>.from(json['genres'] as List),
+    publicationStatus: (json['publicationStatus'] as num?)?.toInt(),
+    revision: (json['revision'] as num).toInt(),
+    ordinals: Uint32List.fromList([
+      for (final e in json['ordinals'] as List) (e as num).toInt(),
+    ]),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'sourceId': sourceId,
+    'bookUrl': bookUrl,
+    'title': title,
+    'author': author,
+    'synopsis': synopsis,
+    'genres': genres?.toList(),
+    'publicationStatus': publicationStatus,
+    'revision': revision,
+    'ordinals': List<int>.from(ordinals),
+  };
+}
+
+class BookLinks {
+  final MigrationOrigin? origin;
+  final ActiveBookLink? active;
+
+  const BookLinks({this.origin, this.active});
+
+  factory BookLinks.fromJson(Map<String, dynamic> json) => BookLinks(
+    origin: json['origin'] == null
+        ? null
+        : MigrationOrigin.fromJson(json['origin'] as Map<String, dynamic>),
+    active: json['active'] == null
+        ? null
+        : ActiveBookLink.fromJson(json['active'] as Map<String, dynamic>),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'origin': origin?.toJson(),
+    'active': active?.toJson(),
+  };
+}
+
 class CatalogLink {
   final BookSummary book;
   final int revision;

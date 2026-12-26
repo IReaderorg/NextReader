@@ -56,7 +56,7 @@ final class _Selection {
 class SourceAttachmentAction extends StatefulWidget {
   const SourceAttachmentAction({
     super.key,
-    required LinkedBook link,
+    required LinkedBookReference link,
     required int bookId,
     required BuildContext bookContext,
   }) : _link = link,
@@ -70,12 +70,12 @@ class SourceAttachmentAction extends StatefulWidget {
       _bookId = null,
       _owner = null;
 
-  final LinkedBook? _link;
+  final LinkedBookReference? _link;
   final int? _bookId;
   final BuildContext? _owner;
   final BookMatch? _match;
   String get _id => _link?.sourceId ?? _match!.source.id;
-  Uri get _book => _link?.details.book.url ?? _match!.book.url;
+  Uri get _book => _link?.book.url ?? _match!.book.url;
 
   @override
   State<SourceAttachmentAction> createState() => _SourceAttachmentActionState();

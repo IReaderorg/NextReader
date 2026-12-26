@@ -36,11 +36,11 @@ part 'illustrated_story.dart';
 class SourceIllustratedAction extends StatefulWidget {
   SourceIllustratedAction({
     super.key,
-    required LinkedBook link,
+    required LinkedBookReference link,
     required this.bookContext,
     this.bookId,
   }) : id = link.sourceId,
-       book = link.details.book,
+       book = link.book,
        expected = null;
 
   SourceIllustratedAction.forSource({super.key, required BookMatch match})

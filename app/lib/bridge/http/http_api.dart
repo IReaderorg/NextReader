@@ -2567,6 +2567,36 @@ Future<CatalogLink?> linkedCatalog({
   return result == null ? null : _one(result, CatalogLink.fromJson);
 }
 
+Future<BookLinks> bookLinks({required String db, required int bookId}) async {
+  try {
+    return _one(
+      await httpApiClient.call('book_links', {'bookId': bookId}),
+      BookLinks.fromJson,
+    );
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'book_links'") rethrow;
+    final state = await linkedState(db: db, bookId: bookId);
+    final origin = await migrationOrigin(db: db, bookId: bookId);
+    final saved = state?.details;
+    return BookLinks(
+      origin: origin,
+      active: state == null || saved == null
+          ? null
+          : ActiveBookLink(
+              sourceId: saved.sourceId,
+              bookUrl: saved.bookUrl,
+              title: saved.title,
+              author: saved.author,
+              synopsis: saved.synopsis,
+              genres: saved.genres,
+              publicationStatus: saved.publicationStatus,
+              revision: state.revision,
+              ordinals: state.ordinals,
+            ),
+    );
+  }
+}
+
 Future<LinkedChapterWindow?> linkedChapterWindow({
   required String db,
   required int bookId,
