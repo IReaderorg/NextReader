@@ -1,9 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app_services.dart';
+import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/controls.dart';
+import '../../../design/input_prompt.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../security/security_controller.dart';
 import '../../storage/presentation/sync_backup_page.dart';
 import '../community_services.dart';
 
@@ -27,6 +30,140 @@ CommunityIssue communityIssue(Object error) =>
 
 String communityErrorText(AppStrings strings, Object error) =>
     strings.communityFailure(communityIssue(error));
+
+/// One local account review per dialog, including retries of the same draft.
+mixin CommunitySubmissionPrompt<T extends StatefulWidget> on State<T> {
+  bool _reviewing = false;
+  ModalRoute<dynamic>? _prompt;
+
+  void _dismissPrompt() {
+    final prompt = _prompt;
+    if (prompt == null) return;
+    _prompt = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (prompt.isActive) prompt.navigator?.removeRoute(prompt);
+    });
+  }
+
+  @override
+  void dispose() {
+    _dismissPrompt();
+    super.dispose();
+  }
+
+  Future<String?> reviewCommunitySubmission({
+    required CommunityRepository repository,
+    required String kind,
+    required bool Function() current,
+    required String title,
+    required String hint,
+    required String action,
+    List<PromptField> fields = const [],
+    Future<void> Function(List<String>, String)? submit,
+  }) async {
+    if (_reviewing || !mounted) return null;
+    final page = ModalRoute.of(context);
+    final owner = SecurityScope.maybeOf(context);
+    final session = owner?.coverSession;
+    final reading = ReadingScope.maybeOf(context);
+    var revoked = false;
+    bool restricted() =>
+        owner?.sealed == true ||
+        owner?.coverSession != session ||
+        reading?.incognito == true;
+    bool active() =>
+        mounted &&
+        !revoked &&
+        page?.isActive == true &&
+        current() &&
+        !restricted() &&
+        identical(owner, SecurityScope.maybeOf(context)) &&
+        identical(reading, ReadingScope.maybeOf(context)) &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    bool visible() => active() && page?.isCurrent == true;
+    if (!visible()) return null;
+    void revoke() {
+      revoked = true;
+      _dismissPrompt();
+    }
+
+    void watch() {
+      if (restricted()) revoke();
+    }
+
+    void remember(ModalRoute<dynamic> route) {
+      _prompt = route;
+      if (!mounted || revoked) _dismissPrompt();
+    }
+
+    _reviewing = true;
+    final lifecycle = AppLifecycleListener(
+      onStateChange: (state) {
+        if (state != AppLifecycleState.resumed) revoke();
+      },
+    );
+    owner?.addListener(watch);
+    reading?.addListener(watch);
+    try {
+      final review = await repository.reviewSubmission(kind);
+      if (!mounted || !visible()) return null;
+      final s = context.l10n;
+      if (review == null ||
+          review.account.trim().isEmpty ||
+          review.destination.trim().isEmpty ||
+          review.approval.trim().isEmpty) {
+        notify(context, s.communityInvalidResponse);
+        return null;
+      }
+      final detail = [
+        hint,
+        s.communitySignedIn('\u2068${review.account}\u2069'),
+        s.cloudProjectUrl,
+        '\u2066${review.destination}\u2069',
+      ].join('\n\n');
+      if (submit == null) {
+        final approved = await confirmReaderAction(
+          context,
+          title,
+          detail,
+          action: action,
+          onRoute: remember,
+        );
+        return approved && visible() ? review.approval : null;
+      }
+      final result = await showInputPrompt(
+        context,
+        title: title,
+        hint: detail,
+        action: action,
+        fields: fields,
+        onRoute: remember,
+        submit: (values) {
+          if (!active() || _prompt?.isCurrent != true) {
+            throw const CommunityBackendException(
+              CommunityIssue.stale,
+              operation: 'review_submission',
+            );
+          }
+          return submit(values, review.approval);
+        },
+        errorText: communityErrorText,
+      );
+      return result != null && visible() ? review.approval : null;
+    } catch (error) {
+      if (mounted && visible()) {
+        notify(context, communityErrorText(context.l10n, error));
+      }
+      return null;
+    } finally {
+      _reviewing = false;
+      _prompt = null;
+      owner?.removeListener(watch);
+      reading?.removeListener(watch);
+      lifecycle.dispose();
+    }
+  }
+}
 
 extension CommunityFeedback on AppStrings {
   String communityFailure(CommunityIssue issue) => switch (issue) {

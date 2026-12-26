@@ -262,6 +262,10 @@ pub(super) fn dispatch(
             db,
             typed(params, "bookTitle").map_err(|_| REJECTED)?,
         )?),
+        "community_review_submission" => encode(api::community_review_submission(
+            db,
+            typed(params, "kind").map_err(|_| REJECTED)?,
+        )?),
         "community_review_publication" => encode(api::community_review_publication(
             db,
             typed(params, "input").map_err(|_| REJECTED)?,

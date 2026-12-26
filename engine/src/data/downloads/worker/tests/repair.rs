@@ -59,6 +59,112 @@ fn check_copy(lib: &Library, id: u32, text: &str) {
 }
 
 #[test]
+fn reviewed_updates_cannot_enqueue_a_replacement_edition_or_a_partial_selection() {
+    let lib = Library::new();
+    let id = lib.enqueue("updates", &[2]);
+    downloads::control(&lib.db, Action::Cancel, Some(id)).expect("empty queue");
+    let conn = connection(&lib);
+    conn.execute("UPDATE chapters SET added_at=1234 WHERE book_id=?", [id])
+        .expect("visible updates");
+    let displayed =
+        || crate::data::activity::reviewed_updates(&conn, &[(id, 0), (id, 1)]).expect("updates");
+    let old = displayed();
+    conn.execute(
+        "UPDATE books SET link_revision=link_revision+1 WHERE id=?",
+        [id],
+    )
+    .expect("change edition without renumbering");
+    assert_eq!(
+        downloads::add_reviewed_updates(&lib.db, old).expect_err("wrong edition"),
+        "downloads.stale"
+    );
+    let stale = displayed();
+    conn.execute(
+        "UPDATE chapters SET bookmarked=1 WHERE book_id=? AND ordinal=1",
+        [id],
+    )
+    .expect("change one reviewed row");
+    assert_eq!(
+        downloads::add_reviewed_updates(&lib.db, stale).expect_err("one changed row"),
+        "downloads.stale"
+    );
+    assert!(downloads::load(&lib.db).expect("unchanged").jobs.is_empty());
+    downloads::add_reviewed_updates(&lib.db, displayed()).expect("reviewed chapters");
+    assert_eq!(
+        downloads::pending_chapters(&lib.db, id).expect("pending"),
+        [0, 1]
+    );
+}
+
+#[test]
+fn eviction_binds_the_copies_and_repairs_and_rolls_back_the_whole_selection() {
+    let lib = Library::new();
+    let id = flagged(&lib, "eviction");
+    let conn = connection(&lib);
+    conn.execute(
+        "UPDATE chapters SET body=?2,available=1 WHERE book_id=?1 AND ordinal=1",
+        params![id, COMPLETE],
+    )
+    .expect("second copy");
+    let catalog = crate::data::annotations::chapter_catalog(&lib.db, id).expect("display");
+    let review = || {
+        downloads::review_eviction(&lib.db, id, vec![0, 1], &catalog.read_revision)
+            .expect("review both")
+    };
+    let apply = |token: &str| downloads::evict_reviewed(&lib.db, id, vec![0, 1], token);
+    let before_repair = review();
+    queue(&lib, id);
+    assert_eq!(
+        apply(&before_repair).expect_err("new repair"),
+        "downloads.stale"
+    );
+    downloads::add(&lib.db, id, vec![2]).expect("unrelated pending chapter");
+    let before_edit = review();
+    let edited = COMPLETE.to_ascii_uppercase();
+    conn.execute(
+        "UPDATE chapters SET body=?2 WHERE book_id=?1 AND ordinal=1",
+        params![id, edited],
+    )
+    .expect("same-length change");
+    assert_eq!(
+        apply(&before_edit).expect_err("new copy"),
+        "downloads.stale"
+    );
+    let approved = review();
+    assert_eq!(
+        downloads::evict_reviewed(&lib.db, id, vec![0], &approved).expect_err("changed selection"),
+        "downloads.stale"
+    );
+    let before = downloads::load(&lib.db).expect("before");
+    conn.execute_batch(
+        "CREATE TRIGGER reject_eviction BEFORE UPDATE OF available ON chapters
+         WHEN OLD.ordinal=1 BEGIN SELECT RAISE(ABORT,'test'); END;",
+    )
+    .expect("interrupt eviction");
+    assert!(apply(&approved).is_err());
+    assert_eq!(downloads::load(&lib.db).expect("unchanged"), before);
+    assert_eq!(
+        downloads::pending_chapters(&lib.db, id).expect("pending"),
+        [0, 2]
+    );
+    check_copy(&lib, id, ORIGINAL);
+    assert_eq!(lib.body(id, 1), edited);
+    conn.execute_batch("DROP TRIGGER reject_eviction")
+        .expect("allow");
+    apply(&approved).expect("remove the two copies");
+    assert_eq!(
+        downloads::pending_chapters(&lib.db, id).expect("pending"),
+        [2]
+    );
+    assert!(lib.body(id, 0).is_empty());
+    assert!(lib.body(id, 1).is_empty());
+    assert_eq!(
+        apply(&approved).expect_err("already removed"),
+        "downloads.stale"
+    );
+}
+
+#[test]
 fn stale_or_partial_reports_never_clear_text_or_displace_an_active_job() {
     let lib = Library::new();
     let id = flagged(&lib, "original");

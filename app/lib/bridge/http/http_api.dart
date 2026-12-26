@@ -1142,6 +1142,20 @@ Future<Uint8List?> shelfCover({
   return cover(db: db, id: id);
 }
 
+Future<String> reviewBookRemoval({required String db, required int id}) async =>
+    await httpApiClient.call('review_book_removal', {'id': id}) as String;
+
+Future<void> removeReviewedBook({
+  required String db,
+  required int id,
+  required String review,
+}) async {
+  await httpApiClient.call('remove_reviewed_book', {
+    'id': id,
+    'review': review,
+  });
+}
+
 Future<void> removeBook({required String db, required int id}) async {
   await httpApiClient.call('remove_book', {'id': id});
 }
@@ -1898,6 +1912,35 @@ Future<DownloadQueue?> downloadsPoll({
   });
   return result == null ? null : _one(result, DownloadQueue.fromJson);
 }
+
+Future<DownloadQueue> queueReviewedUpdates({
+  required String db,
+  required List<ReviewedUpdate> entries,
+}) => _downloadQueue('queue_reviewed_updates', {
+  'entries': entries.map((entry) => entry.toJson()).toList(),
+});
+
+Future<String> reviewDownloadEviction({
+  required String db,
+  required int bookId,
+  required List<int> chapters,
+  required String readRevision,
+}) async => await httpApiClient.call('review_download_eviction', {
+  'bookId': bookId,
+  'chapters': chapters,
+  'readRevision': readRevision,
+}) as String;
+
+Future<DownloadQueue> evictReviewedDownloads({
+  required String db,
+  required int bookId,
+  required List<int> chapters,
+  required String review,
+}) => _downloadQueue('evict_reviewed_downloads', {
+  'bookId': bookId,
+  'chapters': chapters,
+  'review': review,
+});
 
 Future<DownloadQueue> downloadsAdd({
   required String db,
@@ -7312,6 +7355,14 @@ Future<List<RemoteBookReviewItem>> communityBookReviews({
 }) async => _many(
   await httpApiClient.call('community_book_reviews', {'bookTitle': bookTitle}),
   RemoteBookReviewItem.fromJson,
+);
+
+Future<CommunityReviewApproval> communityReviewSubmission({
+  required String db,
+  required String kind,
+}) async => _one(
+  await httpApiClient.call('community_review_submission', {'kind': kind}),
+  CommunityReviewApproval.fromJson,
 );
 
 Future<CommunityReviewApproval?> communityReviewPublication({

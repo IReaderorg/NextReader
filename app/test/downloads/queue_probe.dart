@@ -1,5 +1,7 @@
 import 'package:nextreader/features/downloads/domain/downloads.dart';
 import 'package:nextreader/features/library/domain/chapter_health.dart';
+import 'package:nextreader/features/library/domain/library.dart'
+    show ReviewedUpdate;
 
 /// Scripted bridge replies. The real Rust tests own chapter selection,
 /// checkpointing, retries, and cancellation while a transfer is in flight.
@@ -74,6 +76,44 @@ class QueueProbe implements DownloadStore {
   Future<DownloadSnapshot> work() async {
     starts++;
     return onWork == null ? response : await onWork!();
+  }
+}
+
+class ReviewedQueueProbe extends QueueProbe
+    implements ReviewedChapterDownloads {
+  final reviewed = <List<ReviewedUpdate>>[];
+  final previews = <(int, List<int>, String)>[];
+  final evictions = <(int, List<int>, String)>[];
+  bool stale = false;
+
+  @override
+  Future<DownloadSnapshot> queueReviewedUpdates(
+    List<ReviewedUpdate> entries,
+  ) async {
+    reviewed.add(entries);
+    if (stale) throw const DownloadException(DownloadIssue.stale);
+    return response;
+  }
+
+  @override
+  Future<String> reviewDownloadEviction(
+    int bookId,
+    List<int> chapters,
+    String readRevision,
+  ) async {
+    previews.add((bookId, chapters, readRevision));
+    return 'approved';
+  }
+
+  @override
+  Future<DownloadSnapshot> evictReviewedDownloads(
+    int bookId,
+    List<int> chapters,
+    String review,
+  ) async {
+    evictions.add((bookId, chapters, review));
+    if (stale) throw const DownloadException(DownloadIssue.stale);
+    return response;
   }
 }
 

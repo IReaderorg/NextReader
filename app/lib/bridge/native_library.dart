@@ -21,6 +21,7 @@ import 'api_client_io.dart'
     if (dart.library.js_interop) 'picked_file_web.dart'
     as device
     show importNamedFile;
+import 'reviewed_updates.dart';
 import 'text_results.dart';
 import 'wire.dart' as wire;
 import 'engine.dart';
@@ -446,17 +447,8 @@ class NativeLibrary
     List<ReviewedUpdate> entries,
     Future<void> Function(String db, List<wire.ReviewedUpdate> rows) apply,
   ) async {
-    final rows = [
-      for (final entry in entries)
-        wire.ReviewedUpdate(
-          bookId: entry.bookId,
-          index: entry.index,
-          revision: entry.revision,
-          bookmarked: entry.bookmarked,
-        ),
-    ];
     try {
-      await apply(await _db, rows);
+      await apply(await _db, reviewedUpdateRows(entries));
     } catch (error, stack) {
       final issue = switch (error.toString()) {
         'updates.stale' => UpdateSelectionIssue.stale,
@@ -1347,6 +1339,27 @@ class NativeLibrary
   @override
   Future<void> favorite(int id, bool value) async =>
       api.setFavorite(db: await _db, id: id, value: value);
+
+  @override
+  Future<Future<void> Function()> reviewRemoval(int id) async {
+    final db = await _db;
+    final review = await _removal(() => api.reviewBookRemoval(db: db, id: id));
+    return () =>
+        _removal(() => api.removeReviewedBook(db: db, id: id, review: review));
+  }
+
+  Future<T> _removal<T>(Future<T> Function() operation) async {
+    try {
+      return await operation();
+    } catch (error, stack) {
+      final issue = switch (error.toString()) {
+        'bookRemoval.changed' => BookRemovalIssue.changed,
+        'collection.limit' => BookRemovalIssue.limit,
+        _ => BookRemovalIssue.unavailable,
+      };
+      Error.throwWithStackTrace(issue, stack);
+    }
+  }
 
   @override
   Future<void> remove(int id) async => api.removeBook(db: await _db, id: id);

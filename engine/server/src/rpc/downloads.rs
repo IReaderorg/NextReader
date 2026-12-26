@@ -50,6 +50,21 @@ pub(super) fn dispatch(
             u32_list(params, "chapters")?,
             typed(params, "tokens").map_err(|_| invalid("tokens"))?,
         )?),
+        "queue_reviewed_updates" => {
+            snapshot(api::queue_reviewed_updates(db, typed(params, "entries")?)?)
+        }
+        "review_download_eviction" => encode(api::review_download_eviction(
+            db,
+            u32_of(params, "bookId")?,
+            u32_list(params, "chapters")?,
+            super::string(params, "readRevision")?,
+        )?),
+        "evict_reviewed_downloads" => snapshot(api::evict_reviewed_downloads(
+            db,
+            u32_of(params, "bookId")?,
+            u32_list(params, "chapters")?,
+            super::string(params, "review")?,
+        )?),
         "downloads_add" | "downloads_exclude" => {
             let id = u32_of(params, "bookId")?;
             let chapters = u32_list(params, "chapters")?;

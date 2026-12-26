@@ -968,6 +968,33 @@ class ActivityPageState extends State<ActivityPage> {
     return count;
   }
 
+  bool _canQueueUpdates(DownloadQueue queue, Iterable<(int, int)> rows) {
+    if (!queue.reviewsChapters &&
+        widget.library is! ActivityWindowRepository &&
+        _updates.isEmpty) {
+      return true;
+    }
+    if (queue.reviewsChapters &&
+        rows.every((key) => _updates[key]?.revision.isNotEmpty == true)) {
+      return true;
+    }
+    notify(context, context.l10n.workflowUpdateReviewRequired);
+    return false;
+  }
+
+  Future<void> _queueUpdates(
+    SourceLibrary service,
+    Book book,
+    List<int> indices,
+  ) {
+    if (!service.queue.reviewsChapters) return service.download(book, indices);
+    // The generation and displayed rows are rechecked after the mapping read.
+    // Keep the original order and never shrink a partially reviewed group.
+    return service.queue.addReviewedUpdates([
+      for (final index in indices) _updates[(book.id, index)]!,
+    ]);
+  }
+
   Future<void> _download(Book book, ChapterActivity event) async {
     final service = _downloads;
     final row = (book.id, event.index);
@@ -982,6 +1009,7 @@ class ActivityPageState extends State<ActivityPage> {
         !_actionCurrent(ticket) ||
         !_sameRow(event) ||
         _queued.contains(row) ||
+        !_canQueueUpdates(service.queue, [row]) ||
         !_adding.add(row)) {
       return;
     }
@@ -998,7 +1026,7 @@ class ActivityPageState extends State<ActivityPage> {
         notify(context, context.l10n.downloadUnavailable);
         return;
       }
-      await service.download(book, [event.index]);
+      await _queueUpdates(service, book, [event.index]);
       if (!mounted || !current()) return;
       final queue = service.queue;
       final job = queue.jobs.where((job) => job.bookId == book.id).firstOrNull;
@@ -1022,7 +1050,11 @@ class ActivityPageState extends State<ActivityPage> {
       }
       if (!_selecting && !_busy) widget.onChanged();
     } catch (error) {
-      if (mounted && current()) notify(context, context.l10n.problem(error));
+      if (!mounted || !current()) return;
+      notify(context, context.l10n.problem(error));
+      if (error is DownloadException && error.issue == DownloadIssue.stale) {
+        await _load(reset: true);
+      }
     } finally {
       if (mounted) setState(() => _adding.remove(row));
     }
@@ -1097,8 +1129,16 @@ class ActivityPageState extends State<ActivityPage> {
       }
       grouped.putIfAbsent(event.bookId, () => []).add(event);
     }
-    if (grouped.isEmpty) return;
-    bool current() => _actionCurrent(ticket) && identical(service, _downloads);
+    if (grouped.isEmpty || !_canQueueUpdates(service.queue, rows)) return;
+    if (grouped.values.any((group) => group.length > _updateSelectionLimit)) {
+      notify(context, context.l10n.workflowUpdateSelectionLimit);
+      return;
+    }
+    final selection = _selectionEpoch;
+    bool current() =>
+        _actionCurrent(ticket) &&
+        selection == _selectionEpoch &&
+        identical(service, _downloads);
     final retry = <(int, int)>{};
     setState(() {
       _busy = true;
@@ -1127,7 +1167,7 @@ class ActivityPageState extends State<ActivityPage> {
           final mapped = [for (final event in attempted) event.index];
           unavailable += entry.value.length - mapped.length;
           if (mapped.isEmpty) continue;
-          await service.download(book, mapped);
+          await _queueUpdates(service, book, mapped);
           if (!mounted || !current() || !attempted.every(_sameRow)) return;
           final queue = service.queue;
           final job = queue.jobs
@@ -1150,6 +1190,11 @@ class ActivityPageState extends State<ActivityPage> {
           }
         } catch (error) {
           if (error is DownloadException &&
+              error.issue == DownloadIssue.stale) {
+            firstFailure = error;
+            break;
+          }
+          if (error is DownloadException &&
               error.issue == DownloadIssue.paused) {
             paused = true;
           } else {
@@ -1167,6 +1212,19 @@ class ActivityPageState extends State<ActivityPage> {
       }
     }
     if (!mounted || !current()) return;
+    if (firstFailure case DownloadException(issue: DownloadIssue.stale)) {
+      _clearSelection();
+      final s = context.l10n;
+      notify(
+        context,
+        [
+          if (queuedCount > 0) s.downloadQueuedChapters(queuedCount),
+          s.problem(firstFailure),
+        ].join('\n'),
+      );
+      await _load(reset: true);
+      return;
+    }
     if (retry.isNotEmpty) {
       retry.retainAll({
         for (final group in grouped.values)

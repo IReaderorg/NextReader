@@ -136,31 +136,50 @@ fn account_label(client: &Client<'_>) -> Result<String> {
     Ok(label.to_owned())
 }
 
-fn publication<'db>(
-    db: &'db str,
-    input: &CommunityReviewDraft,
-    role: Role,
-) -> Result<(Client<'db>, CommunityReviewApproval)> {
+enum Scope<'a> {
+    Review(&'a CommunityReviewDraft),
+    Submission(&'a str),
+}
+
+fn preview<'db>(db: &'db str, scope: Scope<'_>) -> Result<(Client<'db>, CommunityReviewApproval)> {
+    let role = match scope {
+        Scope::Review(input) => destination(input.chapter_name.is_some()).0,
+        Scope::Submission("badge") => Role::Auth,
+        Scope::Submission("proof") => Role::Badges,
+        Scope::Submission("story") => Role::Analytics,
+        Scope::Submission("art") => Role::Library,
+        Scope::Submission(_) => return Err(REJECTED.into()),
+    };
     // Load only the authorized local vault. Even a refresh needs consent.
     let mut client = Client::new(db)?;
     let destination = client.endpoint(role, false)?.url.clone();
     client.vault = Some(session::Vault::load(&client)?);
     let account = account_label(&client)?;
     let stamp = client.vault.as_ref().and_then(|v| v.stamp).ok_or(STALE)?;
-    // Bind the unmodified draft too, including casing and surrounding spaces.
-    let scope = (
-        db,
-        &destination,
-        client.user()?,
-        &account,
-        input.chapter_name.is_some(),
-        input,
-    );
+    let user = client.user()?;
+    let (domain, fields): (&[u8], _) = match scope {
+        // Preserve the original review digest, including the unmodified draft.
+        Scope::Review(input) => (
+            b"nextreader/public-review/v1\0",
+            serde_json::to_vec(&(
+                db,
+                &destination,
+                user,
+                &account,
+                input.chapter_name.is_some(),
+                input,
+            )),
+        ),
+        Scope::Submission(kind) => (
+            b"nextreader/community-submission/v1\0",
+            serde_json::to_vec(&(db, &destination, user, &account, role, kind)),
+        ),
+    };
     let digest = Sha256::new()
-        .chain_update(b"nextreader/public-review/v1\0")
+        .chain_update(domain)
         .chain_update(client.config.revision.to_be_bytes())
         .chain_update(stamp)
-        .chain_update(serde_json::to_vec(&scope).map_err(|_| INVALID)?)
+        .chain_update(fields.map_err(|_| INVALID)?)
         .finalize();
     client.current()?;
     Ok((
@@ -179,8 +198,38 @@ pub fn review_publication(
 ) -> Result<CommunityReviewApproval> {
     let chapter = input.chapter_name.is_some();
     review_fields(&input, chapter)?;
-    let (role, _) = destination(chapter);
-    Ok(publication(db, &input, role)?.1)
+    Ok(preview(db, Scope::Review(&input))?.1)
+}
+
+pub fn review_submission(db: &str, kind: &str) -> Result<CommunityReviewApproval> {
+    Ok(preview(db, Scope::Submission(kind))?.1)
+}
+
+fn authorized<'db>(db: &'db str, scope: Scope<'_>, approval: &str) -> Result<Client<'db>> {
+    if !valid_position_revision(approval) {
+        return Err(REJECTED.into());
+    }
+    let (mut client, reviewed) = preview(db, scope)?;
+    if reviewed.approval != approval {
+        return Err(STALE.into());
+    }
+    if client.session().is_some_and(session::Session::expiring) {
+        // Refresh validates the old stamp, user ID and accepted replacement.
+        // Keep this client for every subsequent read and write.
+        client.vault = session::refresh(&client)?;
+        if account_label(&client)? != reviewed.account {
+            return Err(STALE.into());
+        }
+    }
+    Ok(client)
+}
+
+pub(super) fn submission_client<'db>(
+    db: &'db str,
+    kind: &str,
+    approval: Option<&str>,
+) -> Result<Client<'db>> {
+    authorized(db, Scope::Submission(kind), approval.ok_or(REJECTED)?)
 }
 
 fn submit<T>(
@@ -194,20 +243,7 @@ fn submit<T>(
     let title = display.to_lowercase();
     let (role, route) = destination(chapter);
     let client = if let Some(approval) = approval {
-        if !valid_position_revision(approval) {
-            return Err(REJECTED.into());
-        }
-        let (mut client, reviewed) = publication(db, &input, role)?;
-        if reviewed.approval != approval {
-            return Err(STALE.into());
-        }
-        if client.session().is_some_and(session::Session::expiring) {
-            client.vault = session::refresh(&client)?;
-            if account_label(&client)? != reviewed.account {
-                return Err(STALE.into());
-            }
-        }
-        client
+        authorized(db, Scope::Review(&input), approval)?
     } else {
         Client::signed(db, role)?
     };

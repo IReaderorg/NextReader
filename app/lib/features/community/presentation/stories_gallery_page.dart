@@ -48,7 +48,8 @@ class CommunityStoriesPage extends StatefulWidget {
   State<CommunityStoriesPage> createState() => _CommunityStoriesPageState();
 }
 
-class _CommunityStoriesPageState extends State<CommunityStoriesPage> {
+class _CommunityStoriesPageState extends State<CommunityStoriesPage>
+    with CommunitySubmissionPrompt<CommunityStoriesPage> {
   final _searchCtrl = TextEditingController();
   String? _pendingQuery;
   List<CommunityBookItem> _books = const [];
@@ -94,9 +95,14 @@ class _CommunityStoriesPageState extends State<CommunityStoriesPage> {
   }
 
   Future<void> _publish() async {
+    final repository = widget.repository;
+    final request = _request;
     final s = context.l10n;
-    final result = await showInputPrompt(
-      context,
+    final result = await reviewCommunitySubmission(
+      repository: repository,
+      kind: 'story',
+      current: () =>
+          request == _request && identical(repository, widget.repository),
       title: s.communityPublishStory,
       hint: s.communityStoryAudience,
       action: s.communityPublish,
@@ -116,8 +122,9 @@ class _CommunityStoriesPageState extends State<CommunityStoriesPage> {
         ),
         PromptField('story-body', s.communityChapterText, lines: 5),
       ],
-      submit: (values) async {
-        await widget.repository.publishCommunityBook(
+      submit: (values, approval) async {
+        await repository.publishCommunityBook(
+          approval: approval,
           title: values[0],
           author: values[1],
           genres: values[2],
@@ -126,7 +133,6 @@ class _CommunityStoriesPageState extends State<CommunityStoriesPage> {
           chapterContent: values[5],
         );
       },
-      errorText: communityErrorText,
     );
     if (!mounted || result == null) return;
     notify(context, context.l10n.communityPublishedStory);
@@ -485,7 +491,9 @@ class _GalleryThumbnail {
 }
 
 class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage>
-    with WidgetsBindingObserver {
+    with
+        WidgetsBindingObserver,
+        CommunitySubmissionPrompt<_ApprovedArtworkPage> {
   List<CharacterArtItem> _items = const [];
   bool _loading = false;
   CommunityIssue? _error;
@@ -664,10 +672,17 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage>
   Future<void> _uploadArt() async {
     if (_restricted || ModalRoute.isCurrentOf(context) != true) return;
     final scope = _scope;
+    final request = _request;
     final repository = widget.repository;
     final s = context.l10n;
-    final result = await showInputPrompt(
-      context,
+    final result = await reviewCommunitySubmission(
+      repository: repository,
+      kind: 'art',
+      current: () =>
+          !_restricted &&
+          scope == _scope &&
+          request == _request &&
+          identical(repository, widget.repository),
       title: s.communitySubmitArtTitle,
       hint: s.communityArtAudience,
       action: s.communitySubmit,
@@ -682,14 +697,9 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage>
         PromptField('art-model', s.communityModel),
         PromptField('art-description', s.description, lines: 2),
       ],
-      submit: (values) async {
-        if (!mounted ||
-            _restricted ||
-            scope != _scope ||
-            !identical(repository, widget.repository)) {
-          throw StateError('stale');
-        }
+      submit: (values, approval) async {
         await repository.submitCharacterArt(
+          approval: approval,
           characterName: values[0],
           bookTitle: values[1],
           imageUrl: values[2],
@@ -697,7 +707,6 @@ class _ApprovedArtworkPageState extends State<_ApprovedArtworkPage>
           description: values[4],
         );
       },
-      errorText: communityErrorText,
     );
     if (!mounted || result == null || scope != _scope || _restricted) return;
     notify(context, context.l10n.communityArtSubmitted);

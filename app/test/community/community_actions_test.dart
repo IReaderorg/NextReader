@@ -11,6 +11,13 @@ import 'package:nextreader/l10n/app_strings.dart';
 
 import 'community_fixture.dart';
 
+String _reviewedDetail(AppStrings s, String audience) => [
+  audience,
+  s.communitySignedIn('\u2068${reader.email}\u2069'),
+  s.cloudProjectUrl,
+  '\u2066https://project.example.org\u2069',
+].join('\n\n');
+
 void main() {
   testWidgets(
     'a rejected story draft remains editable and forwards raw genres once per submit',
@@ -23,7 +30,11 @@ void main() {
         CommunityStoriesPage(repository: fixture),
       );
       await pressCommunity(tester, find.text(s.communityPublish));
-      expect(find.text(s.communityStoryAudience), findsOneWidget);
+      expect(
+        find.text(_reviewedDetail(s, s.communityStoryAudience)),
+        findsOneWidget,
+      );
+      expect(find.textContaining('opaque-'), findsNothing);
       final submit = find.widgetWithText(FilledButton, s.communityPublish);
       await tester.enterText(communityField('story-title'), firstBook.title);
       await tester.enterText(
@@ -44,12 +55,73 @@ void main() {
       await pressCommunity(tester, submit);
       expect(fixture.stories, hasLength(2));
       expect(fixture.stories.last.$3, 'Updated');
+      expect(fixture.submissionReviews, ['story']);
+      expect(fixture.submissionTokens, [
+        ('story', 'opaque-story-1'),
+        ('story', 'opaque-story-1'),
+      ]);
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.text(firstBook.title), findsOneWidget);
       expect(find.text(s.communityPublishedStory), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('a pending story review is single and expires on background', (
+    tester,
+  ) async {
+    final pending = Completer<CommunityReviewApproval?>();
+    final fixture = CommunityFixture()..pendingSubmission = pending;
+    final s = await mountCommunity(
+      tester,
+      fixture,
+      CommunityStoriesPage(repository: fixture),
+    );
+    final publish = find.text(s.communityPublish);
+    await tester.tap(publish);
+    await tester.pump();
+    await tester.tap(publish);
+    expect(fixture.submissionReviews, ['story']);
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    pending.complete((
+      account: reader.email,
+      destination: 'https://project.example.org',
+      approval: 'expired',
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(fixture.submissionTokens, isEmpty);
+    fixture.pendingSubmission = null;
+    await pressCommunity(tester, publish);
+    expect(fixture.submissionReviews, ['story', 'story']);
+    expect(communityField('story-title'), findsOneWidget);
+    await pressCommunity(tester, find.text(s.cancel));
+    expect(fixture.stories, isEmpty);
+  });
+
+  testWidgets('missing identity blocks the story form', (tester) async {
+    final fixture = CommunityFixture()
+      ..pendingSubmission = (Completer<CommunityReviewApproval?>()
+        ..complete(null));
+    final s = await mountCommunity(
+      tester,
+      fixture,
+      CommunityStoriesPage(repository: fixture),
+    );
+    await pressCommunity(tester, find.text(s.communityPublish));
+    expect(find.text(s.communityInvalidResponse), findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(fixture.submissionTokens, isEmpty);
+  });
 
   testWidgets('an older search does not replace newer stories', (tester) async {
     final fixture = CommunityFixture()
@@ -93,6 +165,33 @@ void main() {
     },
   );
 
+  testWidgets('artwork submits only with the displayed account review', (
+    tester,
+  ) async {
+    final fixture = CommunityFixture()..profile = reader;
+    final s = await mountCommunity(
+      tester,
+      fixture,
+      CharacterArtGalleryPage(repository: fixture),
+    );
+    await pressCommunity(tester, find.text(s.communitySubmitArt));
+    expect(
+      find.text(_reviewedDetail(s, s.communityArtAudience)),
+      findsOneWidget,
+    );
+    expect(fixture.submissionReviews, ['art']);
+    expect(fixture.submissionTokens, isEmpty);
+    await tester.enterText(communityField('art-character'), art.characterName);
+    await tester.enterText(communityField('art-novel'), art.bookTitle);
+    await tester.enterText(communityField('art-image-url'), art.imageUrl);
+    await pressCommunity(
+      tester,
+      find.widgetWithText(FilledButton, s.communitySubmit),
+    );
+    expect(fixture.submissionTokens, [('art', 'opaque-art-1')]);
+    expect(find.text(s.communityArtSubmitted), findsOneWidget);
+  });
+
   testWidgets('a badge purchase uses the exact approved item and cost', (
     tester,
   ) async {
@@ -112,19 +211,59 @@ void main() {
     );
     await pressCommunity(tester, find.byTooltip(detail));
     expect(fixture.spends, isEmpty);
-    expect(find.text(detail), findsOneWidget);
+    expect(find.text(_reviewedDetail(s, detail)), findsOneWidget);
     await pressCommunity(tester, find.text(s.cancel));
     expect(fixture.spends, isEmpty);
+    expect(fixture.submissionTokens, isEmpty);
     await pressCommunity(tester, find.byTooltip(detail));
+    expect(fixture.submissionReviews, ['badge', 'badge']);
     await pressCommunity(
       tester,
       find.widgetWithText(FilledButton, s.communityRedeemAction),
     );
     expect(fixture.spends, [(badge.id, 2)]);
+    expect(fixture.submissionTokens, [('badge', 'opaque-badge-2')]);
     expect(
       find.text(s.communityUnlockedBadge(badge.name, s.communityStones(7))),
       findsOneWidget,
     );
+  });
+
+  testWidgets('payment proof uses only the approved wallet destination', (
+    tester,
+  ) async {
+    final fixture = CommunityFixture()
+      ..profile = reader
+      ..badges = [badge];
+    final s = await mountCommunity(
+      tester,
+      fixture,
+      SpiritStonesWalletPage(
+        repository: fixture,
+        onSignIn: showCloudProfilePage,
+      ),
+    );
+    final open = find.widgetWithText(FilledButton, s.communitySubmit);
+    await tester.scrollUntilVisible(
+      open,
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await pressCommunity(tester, open);
+    expect(
+      find.text(_reviewedDetail(s, s.communityProofAudience)),
+      findsOneWidget,
+    );
+    expect(fixture.submissionReviews, ['proof']);
+    expect(fixture.submissionTokens, isEmpty);
+    await tester.enterText(communityField('proof-method'), 'Transfer');
+    await tester.enterText(communityField('proof-transaction'), 'receipt-1');
+    await pressCommunity(
+      tester,
+      find.widgetWithText(FilledButton, s.communitySubmitProof),
+    );
+    expect(fixture.submissionTokens, [('proof', 'opaque-proof-1')]);
+    expect(find.text(s.communityProofSubmitted), findsOneWidget);
   });
 
   testWidgets('wallet sign-in and profile keep the same account on return', (

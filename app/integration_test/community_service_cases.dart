@@ -138,6 +138,31 @@ void communityServiceTests() {
         (await reopened.getCurrentProfile(forceRefresh: true))?.id,
         profile.id,
       );
+      final beforeReview = List.of(requests);
+      final approvals = <String, String>{};
+      for (final kind in ['badge', 'proof', 'story', 'art']) {
+        final review = (await reopened.reviewSubmission(kind))!;
+        expect(review.account, 'reader@example.test');
+        expect(Uri.parse(review.destination).origin, projectUrl);
+        expect(review.approval, isNotEmpty);
+        approvals[kind] = review.approval;
+      }
+      expect(approvals.values.toSet(), hasLength(4));
+      await expectLater(
+        reopened.redeemBadge(
+          approval: approvals['story']!,
+          badgeId: 'blue',
+          cost: 2,
+        ),
+        throwsA(
+          isA<CommunityBackendException>().having(
+            (e) => e.issue,
+            'issue',
+            CommunityIssue.stale,
+          ),
+        ),
+      );
+      expect(requests, beforeReview);
       expect(
         (await reopened.fetchCommunityBooks(query: 'winter')).single.title,
         'A Winter Passage',

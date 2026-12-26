@@ -882,6 +882,8 @@ abstract interface class CoverAccentReader {
   Future<int?> coverAccent(int id);
 }
 
+enum BookRemovalIssue implements Exception { changed, limit, unavailable }
+
 abstract interface class LibraryRepository
     implements
         CollectionRepository,
@@ -907,6 +909,9 @@ abstract interface class LibraryRepository
   Future<void> position(int id, int chapter, double progress);
   Future<void> bookmark(int id, int chapter, bool value);
   Future<void> favorite(int id, bool value);
+
+  /// Capture exactly what the removal prompt is asking the reader to delete.
+  Future<Future<void> Function()> reviewRemoval(int id);
   Future<void> remove(int id);
   Future<bool> export(
     Book book, {

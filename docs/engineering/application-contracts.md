@@ -24,6 +24,23 @@ The web adapter uses `linked_state` only if the server lacks this read. Large
 explicit selections use a single full snapshot. Keep private fetch URLs out of
 terminal output. No SDK, guest permissions or source ABI changes are required.
 
+Book removal uses `review_book_removal` and `remove_reviewed_book` on
+the same library. Recheck the visible edition before confirmation. The
+transaction rejects a changed book, notes, translations, reading rules,
+provider links or jobs and leaves downloads intact. Chapter-only cleanup
+uses `review_download_eviction` with the displayed read revision, then
+`evict_reviewed_downloads` for exactly those copies. `queue_reviewed_updates`
+uses the original Updates rows, including their revisions and bookmarks.
+
+Community badge, proof, story and art forms use `community_review_submission`
+before confirmation. Bind the submitted draft to that account, destination
+and operation. The reusable approval checks local identity and leaves draft
+contents to the form. Preserve the displayed draft and never auto-retry.
+Older strict readers reject the additional approval field. New hosts refuse
+missing or stale approvals. These six interactive operations are native and
+HTTP only. Ship the app and server together. Never retry a rejected write
+through an older method or send the approval to a provider.
+
 For a directly opened local chapter, `review_reader_bookmark` and
 `change_reader_bookmark` bind the bookmark to that edition, ordinal,
 heading and dates. Reading another chapter or marking it read does not

@@ -42,6 +42,7 @@ pub struct CommunityBookDraft {
     pub chapter_title: String,
     pub chapter_content: String,
     pub language: String,
+    pub approval: Option<String>,
 }
 
 #[derive(Clone, Default, Deserialize, Serialize)]
@@ -77,6 +78,7 @@ pub struct CommunityArtDraft {
     pub ai_model: String,
     pub prompt: String,
     pub tags: Vec<String>,
+    pub approval: Option<String>,
 }
 
 #[derive(Clone, Default, Deserialize, Serialize)]
@@ -85,6 +87,7 @@ pub struct CommunitySpend {
     pub item_type: String,
     pub item_id: String,
     pub cost: i64,
+    pub approval: Option<String>,
 }
 
 #[derive(Clone, Default, Deserialize, Serialize)]
@@ -94,6 +97,7 @@ pub struct CommunityProofDraft {
     pub transaction_id: String,
     pub payment_method: String,
     pub proof_image_url: String,
+    pub approval: Option<String>,
 }
 
 #[derive(Clone, Default, Deserialize, Serialize)]
@@ -131,8 +135,8 @@ pub struct CommunityReviewDraft {
     pub review_text: String,
 }
 
-/// A local preview for one public review. The approval is valid only for
-/// the exact draft, destination and authoring session.
+/// A local preview bound to the operation, project and authoring session.
+/// Public book and chapter reviews also bind the exact draft.
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CommunityReviewApproval {

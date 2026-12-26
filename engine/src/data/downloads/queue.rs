@@ -3,12 +3,13 @@
 use super::{CHANGED, INVALID, LIMIT, STORAGE, UNAVAILABLE, db_error, session, terminal_session};
 use crate::data::feature_preferences::{self, LegacyRows};
 use crate::domain::{
+    activity::ReviewedUpdate,
     downloads::{
         DownloadAction, DownloadFailure, DownloadJob, DownloadQueue, DownloadState, MAX_JOBS,
         MAX_PENDING,
     },
     hex_digest,
-    linked::{MAX_CHAPTERS, valid_title},
+    linked::{MAX_CHAPTERS, MAX_DOWNLOAD_BYTES, valid_title},
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Deserializer};
@@ -283,6 +284,171 @@ fn selection(id: u32, chapters: &[u32]) -> Result<(), String> {
         return Err(INVALID.into());
     }
     Ok(())
+}
+
+/// Updates submits one book at a time. Preserve its order and validate all
+/// displayed rows under the same writer lock as job admission.
+pub fn add_reviewed_updates(
+    db: &str,
+    entries: Vec<ReviewedUpdate>,
+) -> Result<DownloadQueue, String> {
+    let id = entries.first().ok_or(INVALID)?.book_id;
+    if db.is_empty() || id == 0 || entries.len() > 5_000 {
+        return Err(INVALID.into());
+    }
+    let mut keys = Vec::with_capacity(entries.len());
+    let mut seen = HashSet::with_capacity(entries.len());
+    for row in &entries {
+        if row.book_id != id
+            || row.index as usize >= MAX_CHAPTERS
+            || !seen.insert(row.index)
+            || !super::valid_review_id(&row.revision)
+        {
+            return Err(INVALID.into());
+        }
+        keys.push((id, row.index));
+    }
+    super::edit(db, |tx| {
+        let current = crate::data::activity::reviewed_updates(tx, &keys).map_err(|e| {
+            if e == "updates.stale" {
+                "downloads.stale".to_owned()
+            } else {
+                e
+            }
+        })?;
+        if current != entries {
+            return Err("downloads.stale".into());
+        }
+        let chapters: Vec<_> = keys.into_iter().map(|(_, index)| index).collect();
+        // Availability is deliberately not part of an update's flag token.
+        // Refuse to silently shrink the selection if a copy just arrived.
+        let missing: u32 = tx
+            .query_row(
+                "SELECT count(*) FROM json_each(?2) s
+             JOIN linked_chapters l ON l.book_id=?1 AND l.ordinal=s.value
+             JOIN chapters c USING(book_id,ordinal) WHERE c.available=0",
+                params![id, serde_json::to_string(&chapters).map_err(|_| INVALID)?],
+                |r| r.get(0),
+            )
+            .map_err(db_error)?;
+        if missing as usize != chapters.len() {
+            return Err("downloads.stale".into());
+        }
+        add(tx, id, chapters)
+    })
+}
+
+fn eviction_selection(db: &str, id: u32, chapters: &mut [u32], token: &str) -> Result<(), String> {
+    selection(id, chapters)?;
+    if db.is_empty() || chapters.is_empty() || !super::valid_review_id(token) {
+        return Err(INVALID.into());
+    }
+    chapters.sort_unstable();
+    if chapters.windows(2).any(|pair| pair[0] == pair[1]) {
+        return Err(INVALID.into());
+    }
+    Ok(())
+}
+
+/// Only matching pending work participates in this review. A checkpoint
+/// elsewhere in the queue must not invalidate a user's confirmation.
+fn eviction_digest(
+    tx: &Connection,
+    id: u32,
+    chapters: &[u32],
+    displayed: Option<&str>,
+) -> Result<String, String> {
+    let catalog = crate::data::annotations::catalog_read_revision(tx, id).map_err(|e| {
+        if e == "collection.missing" {
+            "downloads.stale".to_owned()
+        } else {
+            e
+        }
+    })?;
+    if displayed.is_some_and(|expected| expected != catalog) {
+        return Err("downloads.stale".into());
+    }
+    let links = super::replaceable_links(tx, Some(id))?;
+    let mut query = tx.prepare_cached(&format!(
+        "SELECT CASE WHEN octet_length(c.body)<=?3 THEN c.body END,
+                l.chapter_url,hex(i.revision),coalesce(j.generation,'')
+         FROM chapters c JOIN {links} l USING(book_id,ordinal)
+         JOIN books b ON b.id=c.book_id
+         LEFT JOIN chapter_image_sets i USING(book_id,ordinal)
+         LEFT JOIN download_pending p USING(book_id,ordinal)
+         LEFT JOIN download_jobs j ON j.book_id=p.book_id
+         WHERE c.book_id=?1 AND c.ordinal=?2 AND c.available=1
+           AND octet_length(l.chapter_url) BETWEEN 1 AND 4096
+           AND (p.book_id IS NULL OR (j.link_revision=b.link_revision AND octet_length(j.generation)=32))"
+    )).map_err(db_error)?;
+    let mut digest = Sha256::new()
+        .chain_update(b"nextreader/eviction/v1\0")
+        .chain_update(catalog.as_bytes());
+    // Same total hashing budget as offline storage cleanup. The image
+    // revision already binds the image set to its text and page digests.
+    let mut remaining = 512 * 1024 * 1024usize;
+    for &index in chapters {
+        let mut rows = query
+            .query(params![id, index, remaining.min(MAX_DOWNLOAD_BYTES) as i64])
+            .map_err(db_error)?;
+        let row = rows.next().map_err(db_error)?.ok_or("downloads.stale")?;
+        digest.update(index.to_be_bytes());
+        for column in 0..4 {
+            let field = row
+                .get_ref(column)
+                .map_err(db_error)?
+                .as_str()
+                .map_err(|_| LIMIT)?;
+            remaining = remaining.checked_sub(field.len()).ok_or(LIMIT)?;
+            digest.update((field.len() as u64).to_be_bytes());
+            digest.update(field.as_bytes());
+        }
+    }
+    Ok(hex_digest(&digest.finalize()))
+}
+
+pub fn review_eviction(
+    db: &str,
+    book_id: u32,
+    mut chapters: Vec<u32>,
+    read_revision: &str,
+) -> Result<String, String> {
+    eviction_selection(db, book_id, &mut chapters, read_revision)?;
+    let mut library = super::SqliteLibrary::open_existing(db).map_err(super::public_error)?;
+    let tx = library.connection().transaction().map_err(|_| STORAGE)?;
+    let review = eviction_digest(&tx, book_id, &chapters, Some(read_revision))
+        .map_err(super::public_error)?;
+    tx.commit().map_err(|_| STORAGE)?;
+    Ok(review)
+}
+
+pub fn evict_reviewed(
+    db: &str,
+    book_id: u32,
+    mut chapters: Vec<u32>,
+    review: &str,
+) -> Result<DownloadQueue, String> {
+    eviction_selection(db, book_id, &mut chapters, review)?;
+    super::edit(db, |tx| {
+        if eviction_digest(tx, book_id, &chapters, None)? != review {
+            return Err("downloads.stale".into());
+        }
+        exclude(tx, book_id, &chapters)?;
+        let changed = tx
+            .execute(
+                "UPDATE chapters SET body='',available=0 WHERE book_id=?1 AND available=1
+             AND ordinal IN (SELECT value FROM json_each(?2))",
+                params![
+                    book_id,
+                    serde_json::to_string(&chapters).map_err(|_| INVALID)?
+                ],
+            )
+            .map_err(db_error)?;
+        if changed != chapters.len() {
+            return Err("downloads.stale".into());
+        }
+        Ok(())
+    })
 }
 
 pub(super) fn exclude(conn: &Connection, id: u32, chapters: &[u32]) -> Result<(), String> {

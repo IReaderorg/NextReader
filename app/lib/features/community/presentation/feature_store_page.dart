@@ -32,7 +32,8 @@ class FeatureStorePage extends StatefulWidget {
 
 enum _BadgeFilter { all, owned }
 
-class _FeatureStorePageState extends State<FeatureStorePage> {
+class _FeatureStorePageState extends State<FeatureStorePage>
+    with CommunitySubmissionPrompt<FeatureStorePage> {
   List<FeaturePluginItem> _plugins = const [];
   List<BadgeCatalogItem> _badges = const [];
   List<FeaturePluginItem> _visiblePlugins = const [];
@@ -243,14 +244,17 @@ class _FeatureStorePageState extends State<FeatureStorePage> {
     setState(() => _busy = true);
     try {
       final s = context.l10n;
-      final approved = await confirmReaderAction(
-        context,
-        s.communityRedeemAction,
-        s.communityRedeem(badge.name, s.communityStones(cost)),
+      final approval = await reviewCommunitySubmission(
+        repository: repository,
+        kind: 'badge',
+        current: current,
+        title: s.communityRedeemAction,
+        hint: s.communityRedeem(badge.name, s.communityStones(cost)),
         action: s.communityRedeemAction,
       );
-      if (!approved || !visible()) return;
+      if (approval == null || !visible()) return;
       final balance = await repository.redeemBadge(
+        approval: approval,
         badgeId: badge.id,
         cost: cost,
       );
@@ -629,7 +633,8 @@ class SpiritStonesWalletPage extends StatefulWidget {
   State<SpiritStonesWalletPage> createState() => _SpiritStonesWalletPageState();
 }
 
-class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
+class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage>
+    with CommunitySubmissionPrompt<SpiritStonesWalletPage> {
   CloudProfile? _profile;
   TitleShelf? _titles;
   CommunityIssue? _titleIssue;
@@ -828,9 +833,19 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
   }
 
   Future<void> _submitProofDialog() async {
+    if (_busy || _loading || _profile == null) return;
+    final request = _request;
+    final profile = _profile;
+    final repository = widget.repository;
     final s = context.l10n;
-    final result = await showInputPrompt(
-      context,
+    setState(() => _busy = true);
+    final result = await reviewCommunitySubmission(
+      repository: repository,
+      kind: 'proof',
+      current: () =>
+          request == _request &&
+          identical(repository, widget.repository) &&
+          identical(profile, _profile),
       title: s.communityProofTitle,
       hint: s.communityProofAudience,
       action: s.communitySubmitProof,
@@ -852,15 +867,17 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage> {
           keyboardType: TextInputType.url,
         ),
       ],
-      submit: (values) => widget.repository.submitPaymentProof(
+      submit: (values, approval) => repository.submitPaymentProof(
+        approval: approval,
         badgeId: values[0],
         paymentMethod: values[1],
         transactionId: values[2],
         proofImageUrl: values[3],
       ),
-      errorText: communityErrorText,
     );
-    if (!mounted || result == null) return;
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (result == null) return;
     notify(context, context.l10n.communityProofSubmitted);
   }
 

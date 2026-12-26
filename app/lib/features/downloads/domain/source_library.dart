@@ -364,7 +364,44 @@ class SourceLibrary {
 
   Future<void> evict(int id, int index) => evictMany(id, {index});
 
+  Future<Future<void> Function()> reviewEviction(
+    int id,
+    Set<int> indices, {
+    required String? readRevision,
+  }) async {
+    final generation = _libraryGeneration;
+    void requireCurrent() {
+      if (_disposed || generation != _libraryGeneration) {
+        throw const DownloadException(DownloadIssue.stale);
+      }
+    }
+
+    requireCurrent();
+    final selected = Set<int>.unmodifiable(indices);
+    final Future<void> Function() apply;
+    if (queue.reviewsChapters ||
+        readRevision != null ||
+        library is ReviewedChapters) {
+      apply = await queue.reviewEviction(id, selected, readRevision);
+    } else {
+      apply = () => evictMany(id, selected);
+    }
+    requireCurrent();
+    var used = false;
+    return () async {
+      requireCurrent();
+      if (used) throw const DownloadException(DownloadIssue.stale);
+      used = true;
+      await apply();
+    };
+  }
+
+  /// Legacy preview stores have neither a catalog revision nor a reviewed
+  /// queue. Active stores must evict the copies and pending jobs atomically.
   Future<void> evictMany(int id, Set<int> indices) async {
+    if (queue.reviewsChapters || library is ReviewedChapters) {
+      throw const DownloadException(DownloadIssue.unavailable);
+    }
     final link = await _linked(id);
     final urls = [
       for (final index in indices)

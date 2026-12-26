@@ -62,6 +62,7 @@ fn publishing_validates_before_io_and_reports_partial_remote_success() {
         genres: " fantasy, , 月 ".into(),
         chapter_title: "I".into(),
         chapter_content: "The night began.".into(),
+        approval: Some(review_submission(&lib.db, "story").expect("story").approval),
         ..Default::default()
     };
     assert_eq!(
@@ -74,7 +75,33 @@ fn publishing_validates_before_io_and_reports_partial_remote_success() {
     assert_eq!(result.expect_err("partial creation"), "community.partial");
     assert_eq!(body(&r[4])["genres"], value!(["fantasy", "月"]));
     assert_eq!(body(&r[4])["contributor_name"], "Núria");
+    assert!(body(&r[4]).get("approval").is_none());
     assert_eq!(body(&r[5])["book_id"], "new");
+}
+
+#[test]
+fn reviewed_story_uses_the_same_author_after_a_permitted_refresh() {
+    let lib = project();
+    save(&lib.db, Some(&session(AUTH, 1)));
+    let mut replies = vec![grant()];
+    replies.extend(profile_rows(false));
+    replies.extend([json(r#"[{"id":"new","title":"Night"}]"#), json("")]);
+    let (result, requests) = provider(AUTH, replies, || {
+        let preview = review_submission(&lib.db, "story").expect("offline preview");
+        publish_book(
+            &lib.db,
+            CommunityBookDraft {
+                title: "Night".into(),
+                chapter_content: "The night began.".into(),
+                approval: Some(preview.approval),
+                ..Default::default()
+            },
+        )
+    });
+    assert_eq!(result.expect("publish").id, "new");
+    assert!(requests[0].line.contains("grant_type=refresh_token"));
+    assert_eq!(body(&requests[5])["contributor_id"], USER);
+    assert_eq!(body(&requests[6])["translator_id"], USER);
 }
 
 #[test]
@@ -350,6 +377,7 @@ fn art_mutations_require_identity_and_use_fixed_like_paths() {
                 character_name: "Artist".into(),
                 book_title: "Tales".into(),
                 image_url: "https://public.example/image".into(),
+                approval: Some(review_submission(&lib.db, "art").expect("art").approval),
                 ..Default::default()
             },
         )
@@ -359,6 +387,7 @@ fn art_mutations_require_identity_and_use_fixed_like_paths() {
         assert!(!toggle_like(&lib.db, "art2".into()).expect("unlike"));
     });
     assert_eq!(body(&r[4])["submitter_id"], USER);
+    assert!(body(&r[4]).get("approval").is_none());
     assert!(
         r[9].line
             .starts_with("DELETE /rest/v1/character_art_likes?")

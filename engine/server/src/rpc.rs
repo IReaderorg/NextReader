@@ -340,6 +340,9 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         "downloads_load"
         | "downloads_pending_chapters"
         | "downloads_poll"
+        | "queue_reviewed_updates"
+        | "review_download_eviction"
+        | "evict_reviewed_downloads"
         | "downloads_add"
         | "downloads_repair"
         | "downloads_add_books"
@@ -610,6 +613,18 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             )?))
         }
         "art_cancel" => encode(api::art_cancel(string(params, "requestId")?)?),
+        "review_book_removal" => {
+            let _guard = collection_lock(state)?;
+            encode(api::review_book_removal(db(), u32_of(params, "id")?)?)
+        }
+        "remove_reviewed_book" => {
+            let _guard = collection_lock(state)?;
+            encode(api::remove_reviewed_book(
+                db(),
+                u32_of(params, "id")?,
+                string(params, "review")?,
+            )?)
+        }
         "remove_book" => {
             let _guard = lock(&state.db_lock);
             encode(api::remove_book(db(), u32_of(params, "id")?)?)
@@ -2746,6 +2761,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "community_assign_badge"
         | "community_announce"
         | "community_book_reviews"
+        | "community_review_submission"
         | "community_review_publication"
         | "community_publish_book_review"
         | "community_publish_chapter_review"

@@ -516,7 +516,17 @@ final class EngineCommunityRepository
   );
 
   @override
+  Future<CommunityReviewApproval?> reviewSubmission(String kind) =>
+      _run<CommunityReviewApproval?>(
+        'review_submission',
+        (db) async => _publicationReview(
+          await api.communityReviewSubmission(db: db, kind: kind),
+        ),
+      );
+
+  @override
   Future<CommunityBookItem> publishCommunityBook({
+    required String approval,
     required String title,
     required String author,
     required String description,
@@ -530,6 +540,7 @@ final class EngineCommunityRepository
       await api.communityPublishBook(
         db: db,
         input: wire.CommunityBookDraft(
+          approval: approval,
           title: title,
           author: author,
           description: description,
@@ -618,6 +629,7 @@ final class EngineCommunityRepository
 
   @override
   Future<CharacterArtItem> submitCharacterArt({
+    required String approval,
     required String characterName,
     required String bookTitle,
     required String imageUrl,
@@ -632,6 +644,7 @@ final class EngineCommunityRepository
       await api.communitySubmitArt(
         db: db,
         input: wire.CommunityArtDraft(
+          approval: approval,
           characterName: characterName,
           bookTitle: bookTitle,
           imageUrl: imageUrl,
@@ -729,11 +742,16 @@ final class EngineCommunityRepository
   );
 
   @override
-  Future<int> redeemBadge({required String badgeId, required int cost}) => _run(
+  Future<int> redeemBadge({
+    required String approval,
+    required String badgeId,
+    required int cost,
+  }) => _run(
     'spend',
     (db) => api.communitySpend(
       db: db,
       input: wire.CommunitySpend(
+        approval: approval,
         itemType: 'BADGE',
         itemId: badgeId,
         cost: cost,
@@ -743,6 +761,7 @@ final class EngineCommunityRepository
 
   @override
   Future<void> submitPaymentProof({
+    required String approval,
     required String badgeId,
     required String transactionId,
     required String paymentMethod,
@@ -752,6 +771,7 @@ final class EngineCommunityRepository
     (db) => api.communitySubmitProof(
       db: db,
       input: wire.CommunityProofDraft(
+        approval: approval,
         badgeId: badgeId,
         transactionId: transactionId,
         paymentMethod: paymentMethod,

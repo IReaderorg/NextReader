@@ -378,6 +378,20 @@ Future<Uint8List?> shelfCover({
 }) =>
     RustLib.instance.api.crateApiShelfCover(db: db, id: id, maxWidth: maxWidth);
 
+/// Snapshot the selected book and dependent reader data before confirmation.
+Future<String> reviewBookRemoval({required String db, required int id}) =>
+    RustLib.instance.api.crateApiReviewBookRemoval(db: db, id: id);
+
+Future<void> removeReviewedBook({
+  required String db,
+  required int id,
+  required String review,
+}) => RustLib.instance.api.crateApiRemoveReviewedBook(
+  db: db,
+  id: id,
+  review: review,
+);
+
 Future<void> removeBook({required String db, required int id}) =>
     RustLib.instance.api.crateApiRemoveBook(db: db, id: id);
 
@@ -3753,6 +3767,38 @@ Future<Uint32List> downloadsPendingChapters({
   bookId: bookId,
 );
 
+/// Enqueue only unchanged rows from the same reviewed Updates selection.
+Future<DownloadQueue> queueReviewedUpdates({
+  required String db,
+  required List<ReviewedUpdate> entries,
+}) =>
+    RustLib.instance.api.crateApiQueueReviewedUpdates(db: db, entries: entries);
+
+/// Check the displayed chapter revision and bind consent to the local copies.
+Future<String> reviewDownloadEviction({
+  required String db,
+  required int bookId,
+  required List<int> chapters,
+  required String readRevision,
+}) => RustLib.instance.api.crateApiReviewDownloadEviction(
+  db: db,
+  bookId: bookId,
+  chapters: chapters,
+  readRevision: readRevision,
+);
+
+Future<DownloadQueue> evictReviewedDownloads({
+  required String db,
+  required int bookId,
+  required List<int> chapters,
+  required String review,
+}) => RustLib.instance.api.crateApiEvictReviewedDownloads(
+  db: db,
+  bookId: bookId,
+  chapters: chapters,
+  review: review,
+);
+
 Future<DownloadQueue> downloadsAdd({
   required String db,
   required int bookId,
@@ -5581,6 +5627,13 @@ Future<PlatformInt64> communityPurchaseTitle({
   titleId: titleId,
   cost: cost,
 );
+
+/// Preview the local signed-in identity and recipient before opening a form.
+Future<CommunityReviewApproval> communityReviewSubmission({
+  required String db,
+  required String kind,
+}) =>
+    RustLib.instance.api.crateApiCommunityReviewSubmission(db: db, kind: kind);
 
 Future<PlatformInt64> communitySpend({
   required String db,

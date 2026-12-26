@@ -132,10 +132,22 @@
     "ar": "هل تريد إزالة الكتاب من المكتبة؟"
   },
   "book.removeBody": {
-    "en": "This removes “{0}”, its offline chapters and progress. The original file stays on your device.",
-    "es": "Se quitará «{0}» junto con los capítulos guardados y el progreso de lectura. El archivo original seguirá en el dispositivo.",
-    "fa": "«{0}» همراه با فصل‌های آفلاین و پیشرفت مطالعه حذف می‌شود. فایل اصلی در دستگاه می‌ماند.",
-    "ar": "سيُزال «{0}» مع الفصول المحفوظة وتقدّم القراءة. سيبقى الملف الأصلي على جهازك."
+    "en": "Remove “{0}” and its offline chapters, progress, bookmarks, notes, highlights, reading rules, provider links and saved translations? This also cancels its downloads and translation jobs. The original file stays on your device.",
+    "es": "¿Quitar «{0}» y sus capítulos guardados, progreso, marcadores, notas, resaltados, reglas de lectura, enlaces a proveedores y traducciones guardadas? También se cancelarán sus descargas y tareas de traducción. El archivo original seguirá en el dispositivo.",
+    "ar": "هل تريد إزالة «{0}» وفصوله المحفوظة وتقدّم القراءة والإشارات المرجعية والملاحظات والتظليلات وقواعد القراءة وروابط المزوّدين والترجمات المحفوظة؟ ستُلغى تنزيلاته ومهام ترجمته أيضًا. سيبقى الملف الأصلي على جهازك.",
+    "fa": "«{0}» به‌همراه فصل‌های آفلاین، پیشرفت مطالعه، نشانک‌ها، یادداشت‌ها، بخش‌های برجسته، قواعد خواندن، پیوندهای ارائه‌دهندگان و ترجمه‌های ذخیره‌شده حذف شود؟ دانلودها و کارهای ترجمهٔ کتاب هم لغو می‌شوند. فایل اصلی در دستگاه می‌ماند."
+  },
+  "book.removeChanged": {
+    "en": "This book changed. Review it again before removing it.",
+    "es": "El libro ha cambiado. Revísalo antes de quitarlo.",
+    "ar": "تغيّر هذا الكتاب. راجعه مجددًا قبل إزالته.",
+    "fa": "این کتاب تغییر کرده است. پیش از حذف، دوباره آن را بررسی کنید."
+  },
+  "book.removeLimit": {
+    "en": "This book is too large to check for changes. Nothing was removed.",
+    "es": "El libro es demasiado grande para comprobar los cambios. No se ha eliminado nada.",
+    "ar": "هذا الكتاب كبير جدًا ولا يمكن التحقق من تغييراته. لم تتم إزالة أي شيء.",
+    "fa": "حجم این کتاب برای بررسی تغییرات بیش از حد زیاد است. چیزی حذف نشد."
   },
   "book.unfavorite": {
     "en": "Remove favorite",

@@ -120,7 +120,7 @@ pub fn publish_book(db: &str, input: CommunityBookDraft) -> Result<CommunityBook
     let language = bounded(&input.language, 64)?;
     let language = if language.is_empty() { "en" } else { language };
     let chapter_title = bounded(&input.chapter_title, 4096)?;
-    let client = Client::signed(db, Role::Analytics)?;
+    let client = reviews::submission_client(db, "story", input.approval.as_deref())?;
     let profile = profile::hydrate(&client)?;
     let name = bounded(&profile.effective_name, 4096)?;
     let now = values::now_ms();
@@ -332,7 +332,7 @@ pub fn submit_art(db: &str, input: CommunityArtDraft) -> Result<CharacterArtItem
         "description":bounded(&input.description,64*1024)?,"image_url":url,"ai_model":bounded(&input.ai_model,1024)?,
         "prompt":bounded(&input.prompt,64*1024)?,"tags":input.tags,"status":"PENDING",
     });
-    let client = Client::signed(db, Role::Library)?;
+    let client = reviews::submission_client(db, "art", input.approval.as_deref())?;
     let profile = profile::hydrate(&client)?;
     payload["submitter_id"] = json!(client.user()?);
     payload["submitter_username"] = json!(profile.effective_name);

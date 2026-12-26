@@ -216,6 +216,16 @@ fn split_origins_use_anonymous_public_reads_and_block_private_data() {
     assert_eq!(requests[0].headers["apikey"], "public-role");
     bearer(&requests[0], "public-role");
     assert!(!requests[0].line.contains(USER));
+    // Spending uses the wallet on Auth. Private submissions may not fall
+    // back to that project or use the anonymous keys of these other roles.
+    let wallet = review_submission(&lib.db, "badge").expect("wallet review");
+    assert_eq!(wallet.destination, AUTH);
+    for kind in ["proof", "story", "art"] {
+        assert_eq!(
+            review_submission(&lib.db, kind).err().as_deref(),
+            Some(ORIGIN)
+        );
+    }
     assert_eq!(
         toggle_like(&lib.db, "art-id".into()).expect_err("private"),
         "community.origin"

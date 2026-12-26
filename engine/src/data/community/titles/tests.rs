@@ -10,6 +10,7 @@ fn legacy_spend_rejects_titles_before_account_or_transport_access() {
             item_type: "TITLE".into(),
             item_id: "title_bookworm".into(),
             cost: 100,
+            approval: None,
         },
     );
     assert_eq!(

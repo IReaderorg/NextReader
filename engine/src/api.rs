@@ -305,6 +305,15 @@ pub fn shelf_cover(db: String, id: u32, max_width: u32) -> Result<Option<Vec<u8>
     Ok(original.map(|bytes| crate::data::cover::shelf_preview(bytes, max_width)))
 }
 
+/// Snapshot the selected book and dependent reader data before confirmation.
+pub fn review_book_removal(db: String, id: u32) -> Result<String, String> {
+    SqliteLibrary::open(&db)?.review_removal(id)
+}
+
+pub fn remove_reviewed_book(db: String, id: u32, review: String) -> Result<(), String> {
+    SqliteLibrary::open(&db)?.remove_reviewed(id, &review)
+}
+
 pub fn remove_book(db: String, id: u32) -> Result<(), String> {
     SqliteLibrary::open(&db)?.remove(id)
 }
@@ -3408,6 +3417,33 @@ pub fn downloads_pending_chapters(db: String, book_id: u32) -> Result<Vec<u32>, 
     downloads::pending_chapters(&db, book_id)
 }
 
+/// Enqueue only unchanged rows from the same reviewed Updates selection.
+pub fn queue_reviewed_updates(
+    db: String,
+    entries: Vec<ReviewedUpdate>,
+) -> Result<DownloadQueue, String> {
+    downloads::add_reviewed_updates(&db, entries)
+}
+
+/// Check the displayed chapter revision and bind consent to the local copies.
+pub fn review_download_eviction(
+    db: String,
+    book_id: u32,
+    chapters: Vec<u32>,
+    read_revision: String,
+) -> Result<String, String> {
+    downloads::review_eviction(&db, book_id, chapters, &read_revision)
+}
+
+pub fn evict_reviewed_downloads(
+    db: String,
+    book_id: u32,
+    chapters: Vec<u32>,
+    review: String,
+) -> Result<DownloadQueue, String> {
+    downloads::evict_reviewed(&db, book_id, chapters, &review)
+}
+
 pub fn downloads_add(
     db: String,
     book_id: u32,
@@ -4917,6 +4953,14 @@ pub fn community_purchase_title(
     cost: i64,
 ) -> Result<i64, String> {
     community::purchase_title(&db, &scope, &title_id, cost)
+}
+
+/// Preview the local signed-in identity and recipient before opening a form.
+pub fn community_review_submission(
+    db: String,
+    kind: String,
+) -> Result<crate::domain::community::CommunityReviewApproval, String> {
+    community::review_submission(&db, &kind)
 }
 
 pub fn community_spend(db: String, input: CommunitySpend) -> Result<i64, String> {

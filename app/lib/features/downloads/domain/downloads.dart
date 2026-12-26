@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../library/domain/chapter_health.dart';
+import '../../library/domain/library.dart' show ReviewedUpdate;
 
 enum DownloadState { queued, paused, failed }
 
@@ -105,6 +106,22 @@ abstract interface class DownloadStore {
   Future<DownloadSnapshot> exclude(int bookId, List<int> chapters);
   Future<DownloadSnapshot> control(DownloadAction operation, {int? bookId});
   Future<DownloadSnapshot> work();
+}
+
+/// Atomic chapter operations. A submitted review must never be downgraded
+/// to an ordinal-only write if its host is unavailable or rejects the rows.
+abstract interface class ReviewedChapterDownloads implements DownloadStore {
+  Future<DownloadSnapshot> queueReviewedUpdates(List<ReviewedUpdate> entries);
+  Future<String> reviewDownloadEviction(
+    int bookId,
+    List<int> chapters,
+    String readRevision,
+  );
+  Future<DownloadSnapshot> evictReviewedDownloads(
+    int bookId,
+    List<int> chapters,
+    String review,
+  );
 }
 
 /// A null poll guarantees an empty queue at this revision is still empty,
@@ -269,6 +286,47 @@ final class DownloadQueue {
 
   Future<void> add(int bookId, List<int> chapters) =>
       _apply(_store.add(bookId, chapters), start: true);
+
+  bool get reviewsChapters => _store is ReviewedChapterDownloads;
+
+  Future<void> addReviewedUpdates(List<ReviewedUpdate> entries) async {
+    final store = _store;
+    if (_disposed) throw const DownloadException(DownloadIssue.stale);
+    if (store is! ReviewedChapterDownloads) {
+      throw const DownloadException(DownloadIssue.unavailable);
+    }
+    await _apply(
+      store.queueReviewedUpdates(List<ReviewedUpdate>.unmodifiable(entries)),
+      start: true,
+    );
+  }
+
+  Future<Future<void> Function()> reviewEviction(
+    int bookId,
+    Set<int> indices,
+    String? readRevision,
+  ) async {
+    final store = _store;
+    if (_disposed) throw const DownloadException(DownloadIssue.stale);
+    if (store is! ReviewedChapterDownloads ||
+        readRevision == null ||
+        readRevision.isEmpty) {
+      throw const DownloadException(DownloadIssue.unavailable);
+    }
+    final chapters = List<int>.unmodifiable(indices);
+    final token = await store.reviewDownloadEviction(
+      bookId,
+      chapters,
+      readRevision,
+    );
+    if (_disposed || token.isEmpty) {
+      throw const DownloadException(DownloadIssue.stale);
+    }
+    return () {
+      if (_disposed) throw const DownloadException(DownloadIssue.stale);
+      return _apply(store.evictReviewedDownloads(bookId, chapters, token));
+    };
+  }
 
   Future<void> repair(int bookId, List<ChapterHealthRepair> chapters) =>
       _apply(_store.repair(bookId, chapters), start: true);

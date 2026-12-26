@@ -4,8 +4,10 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../../../bridge/api_client.dart' as api;
 import '../../../bridge/engine.dart';
+import '../../../bridge/reviewed_updates.dart';
 import '../../../bridge/wire.dart' as wire;
 import '../../library/domain/chapter_health.dart';
+import '../../library/domain/library.dart' show ReviewedUpdate;
 import '../../sources/data/wasm_backend_native.dart';
 import '../../sources/domain/source.dart';
 import '../domain/downloads.dart';
@@ -17,6 +19,7 @@ import 'download_errors.dart';
 final class EngineDownloads
     implements
         ReviewedDownloadStore,
+        ReviewedChapterDownloads,
         IdleDownloadPolling,
         DownloadPacing,
         PendingDownloadIndex,
@@ -123,6 +126,47 @@ final class EngineDownloads
   Future<DownloadSnapshot> add(int bookId, List<int> chapters) => _run(
     (db) async => _map(
       await api.downloadsAdd(db: db, bookId: bookId, chapters: chapters),
+    ),
+  );
+
+  @override
+  Future<DownloadSnapshot> queueReviewedUpdates(List<ReviewedUpdate> entries) =>
+      _run(
+        (db) async => _map(
+          await api.queueReviewedUpdates(
+            db: db,
+            entries: reviewedUpdateRows(entries),
+          ),
+        ),
+      );
+
+  @override
+  Future<String> reviewDownloadEviction(
+    int bookId,
+    List<int> chapters,
+    String readRevision,
+  ) => _run(
+    (db) => api.reviewDownloadEviction(
+      db: db,
+      bookId: bookId,
+      chapters: chapters,
+      readRevision: readRevision,
+    ),
+  );
+
+  @override
+  Future<DownloadSnapshot> evictReviewedDownloads(
+    int bookId,
+    List<int> chapters,
+    String review,
+  ) => _run(
+    (db) async => _map(
+      await api.evictReviewedDownloads(
+        db: db,
+        bookId: bookId,
+        chapters: chapters,
+        review: review,
+      ),
     ),
   );
 

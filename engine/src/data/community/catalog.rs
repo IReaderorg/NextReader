@@ -135,12 +135,11 @@ pub fn check_in(db: &str) -> Result<DailyCheckinResult> {
 pub fn spend(db: &str, input: CommunitySpend) -> Result<i64> {
     let item_type = id(&input.item_type)?;
     let item_id = id(&input.item_id)?;
-    // A title uses the account-bound, duplicate-safe purchase operation.
-    // The old generic wallet entry point must not bypass that approval.
-    if item_type.eq_ignore_ascii_case("title") || !(1..=i32::MAX as i64).contains(&input.cost) {
+    // A badge approval cannot cover another purchase, including a title.
+    if !item_type.eq_ignore_ascii_case("badge") || !(1..=i32::MAX as i64).contains(&input.cost) {
         return Err(REJECTED.into());
     }
-    let client = Client::signed(db, Role::Auth)?;
+    let client = reviews::submission_client(db, "badge", input.approval.as_deref())?;
     let row = client.rpc(
         remote::SPEND,
         json!({"p_item_type":item_type,"p_item_id":item_id,"p_cost":input.cost}),
@@ -160,7 +159,7 @@ pub fn submit_proof(db: &str, input: CommunityProofDraft) -> Result<()> {
     let transaction = id(&input.transaction_id).map_err(|_| "community.proof")?;
     let method = id(&input.payment_method).map_err(|_| "community.proof")?;
     let proof = https(&input.proof_image_url, false)?;
-    let client = Client::signed(db, Role::Badges)?;
+    let client = reviews::submission_client(db, "proof", input.approval.as_deref())?;
     let mut data = json!({
         "user_id":client.user()?,"badge_id":badge,"transaction_id":transaction,
         "payment_method":method,"status":"PENDING",

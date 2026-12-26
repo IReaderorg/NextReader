@@ -371,6 +371,7 @@ class CommunityArtDraft {
   final String aiModel;
   final String prompt;
   final List<String> tags;
+  final String? approval;
 
   const CommunityArtDraft({
     required this.characterName,
@@ -381,6 +382,7 @@ class CommunityArtDraft {
     required this.aiModel,
     required this.prompt,
     required this.tags,
+    this.approval,
   });
 
   @override
@@ -392,7 +394,8 @@ class CommunityArtDraft {
       description.hashCode ^
       aiModel.hashCode ^
       prompt.hashCode ^
-      tags.hashCode;
+      tags.hashCode ^
+      approval.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -406,7 +409,8 @@ class CommunityArtDraft {
           description == other.description &&
           aiModel == other.aiModel &&
           prompt == other.prompt &&
-          tags == other.tags;
+          tags == other.tags &&
+          approval == other.approval;
 }
 
 class CommunityBookDraft {
@@ -417,6 +421,7 @@ class CommunityBookDraft {
   final String chapterTitle;
   final String chapterContent;
   final String language;
+  final String? approval;
 
   const CommunityBookDraft({
     required this.title,
@@ -426,6 +431,7 @@ class CommunityBookDraft {
     required this.chapterTitle,
     required this.chapterContent,
     required this.language,
+    this.approval,
   });
 
   @override
@@ -436,7 +442,8 @@ class CommunityBookDraft {
       genres.hashCode ^
       chapterTitle.hashCode ^
       chapterContent.hashCode ^
-      language.hashCode;
+      language.hashCode ^
+      approval.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -449,7 +456,8 @@ class CommunityBookDraft {
           genres == other.genres &&
           chapterTitle == other.chapterTitle &&
           chapterContent == other.chapterContent &&
-          language == other.language;
+          language == other.language &&
+          approval == other.approval;
 }
 
 class CommunityBookItem {
@@ -804,12 +812,14 @@ class CommunityProofDraft {
   final String transactionId;
   final String paymentMethod;
   final String proofImageUrl;
+  final String? approval;
 
   const CommunityProofDraft({
     required this.badgeId,
     required this.transactionId,
     required this.paymentMethod,
     required this.proofImageUrl,
+    this.approval,
   });
 
   @override
@@ -817,7 +827,8 @@ class CommunityProofDraft {
       badgeId.hashCode ^
       transactionId.hashCode ^
       paymentMethod.hashCode ^
-      proofImageUrl.hashCode;
+      proofImageUrl.hashCode ^
+      approval.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -827,11 +838,12 @@ class CommunityProofDraft {
           badgeId == other.badgeId &&
           transactionId == other.transactionId &&
           paymentMethod == other.paymentMethod &&
-          proofImageUrl == other.proofImageUrl;
+          proofImageUrl == other.proofImageUrl &&
+          approval == other.approval;
 }
 
-/// A local preview for one public review. The approval is valid only for
-/// the exact draft, destination and authoring session.
+/// A local preview bound to the operation, project and authoring session.
+/// Public book and chapter reviews also bind the exact draft.
 class CommunityReviewApproval {
   final String account;
   final String destination;
@@ -892,15 +904,18 @@ class CommunitySpend {
   final String itemType;
   final String itemId;
   final PlatformInt64 cost;
+  final String? approval;
 
   const CommunitySpend({
     required this.itemType,
     required this.itemId,
     required this.cost,
+    this.approval,
   });
 
   @override
-  int get hashCode => itemType.hashCode ^ itemId.hashCode ^ cost.hashCode;
+  int get hashCode =>
+      itemType.hashCode ^ itemId.hashCode ^ cost.hashCode ^ approval.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -909,7 +924,8 @@ class CommunitySpend {
           runtimeType == other.runtimeType &&
           itemType == other.itemType &&
           itemId == other.itemId &&
-          cost == other.cost;
+          cost == other.cost &&
+          approval == other.approval;
 }
 
 class DailyCheckinResult {

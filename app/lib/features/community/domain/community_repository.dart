@@ -210,7 +210,10 @@ abstract interface class CommunityRepository {
 
   Future<String> fetchCommunityChapterContent(String chapterId);
 
+  Future<CommunityReviewApproval?> reviewSubmission(String kind);
+
   Future<CommunityBookItem> publishCommunityBook({
+    required String approval,
     required String title,
     required String author,
     required String description,
@@ -230,6 +233,7 @@ abstract interface class CommunityRepository {
   Future<Uint8List> artwork(String artId);
 
   Future<CharacterArtItem> submitCharacterArt({
+    required String approval,
     required String characterName,
     required String bookTitle,
     required String imageUrl,
@@ -252,9 +256,14 @@ abstract interface class CommunityRepository {
 
   Future<DailyCheckinResult> claimDailyCheckIn();
 
-  Future<int> redeemBadge({required String badgeId, required int cost});
+  Future<int> redeemBadge({
+    required String approval,
+    required String badgeId,
+    required int cost,
+  });
 
   Future<void> submitPaymentProof({
+    required String approval,
     required String badgeId,
     required String transactionId,
     required String paymentMethod,

@@ -6349,6 +6349,7 @@ class CommunityArtDraft {
   final String aiModel;
   final String prompt;
   final List<String> tags;
+  final String? approval;
 
   const CommunityArtDraft({
     required this.characterName,
@@ -6359,6 +6360,7 @@ class CommunityArtDraft {
     required this.aiModel,
     required this.prompt,
     required this.tags,
+    this.approval,
   });
 
   factory CommunityArtDraft.fromJson(Map<String, dynamic> json) =>
@@ -6371,6 +6373,7 @@ class CommunityArtDraft {
         aiModel: json['aiModel'] as String,
         prompt: json['prompt'] as String,
         tags: List<String>.from(json['tags'] as List),
+        approval: json['approval'] as String?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -6382,6 +6385,7 @@ class CommunityArtDraft {
     'aiModel': aiModel,
     'prompt': prompt,
     'tags': List<String>.from(tags),
+    'approval': approval,
   };
 }
 
@@ -6393,6 +6397,7 @@ class CommunityBookDraft {
   final String chapterTitle;
   final String chapterContent;
   final String language;
+  final String? approval;
 
   const CommunityBookDraft({
     required this.title,
@@ -6402,6 +6407,7 @@ class CommunityBookDraft {
     required this.chapterTitle,
     required this.chapterContent,
     required this.language,
+    this.approval,
   });
 
   factory CommunityBookDraft.fromJson(Map<String, dynamic> json) =>
@@ -6413,6 +6419,7 @@ class CommunityBookDraft {
         chapterTitle: json['chapterTitle'] as String,
         chapterContent: json['chapterContent'] as String,
         language: json['language'] as String,
+        approval: json['approval'] as String?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -6423,6 +6430,7 @@ class CommunityBookDraft {
     'chapterTitle': chapterTitle,
     'chapterContent': chapterContent,
     'language': language,
+    'approval': approval,
   };
 }
 
@@ -6777,12 +6785,14 @@ class CommunityProofDraft {
   final String transactionId;
   final String paymentMethod;
   final String proofImageUrl;
+  final String? approval;
 
   const CommunityProofDraft({
     required this.badgeId,
     required this.transactionId,
     required this.paymentMethod,
     required this.proofImageUrl,
+    this.approval,
   });
 
   factory CommunityProofDraft.fromJson(Map<String, dynamic> json) =>
@@ -6791,6 +6801,7 @@ class CommunityProofDraft {
         transactionId: json['transactionId'] as String,
         paymentMethod: json['paymentMethod'] as String,
         proofImageUrl: json['proofImageUrl'] as String,
+        approval: json['approval'] as String?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -6798,6 +6809,7 @@ class CommunityProofDraft {
     'transactionId': transactionId,
     'paymentMethod': paymentMethod,
     'proofImageUrl': proofImageUrl,
+    'approval': approval,
   };
 }
 
@@ -6859,23 +6871,27 @@ class CommunitySpend {
   final String itemType;
   final String itemId;
   final int cost;
+  final String? approval;
 
   const CommunitySpend({
     required this.itemType,
     required this.itemId,
     required this.cost,
+    this.approval,
   });
 
   factory CommunitySpend.fromJson(Map<String, dynamic> json) => CommunitySpend(
     itemType: json['itemType'] as String,
     itemId: json['itemId'] as String,
     cost: (json['cost'] as num).toInt(),
+    approval: json['approval'] as String?,
   );
 
   Map<String, dynamic> toJson() => {
     'itemType': itemType,
     'itemId': itemId,
     'cost': cost,
+    'approval': approval,
   };
 }
 

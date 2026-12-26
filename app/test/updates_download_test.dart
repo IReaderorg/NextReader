@@ -18,10 +18,14 @@ import 'downloads/queue_probe.dart';
 import 'downloads/source_library_test.dart' show Store, TestCatalog;
 
 class _Updates extends PreviewLibrary {
-  _Updates() : super(empty: true);
+  _Updates({QueueProbe? queue})
+    : store =
+          queue ??
+          (QueueProbe()
+            ..response = const DownloadSnapshot(revision: 1, jobs: [active])),
+      super(empty: true);
 
-  final store = QueueProbe()
-    ..response = const DownloadSnapshot(revision: 1, jobs: [active]);
+  final QueueProbe store;
   final catalog = TestCatalog();
   late final downloads = SourceLibrary(
     this,
@@ -165,10 +169,128 @@ class _Updates extends PreviewLibrary {
   }
 }
 
+class _ReviewedUpdates extends _Updates implements ActivityWindowRepository {
+  _ReviewedUpdates(QueueProbe queue) : super(queue: queue);
+
+  List<ReviewedUpdate> reviews = const [
+    (bookId: 2, index: 7, revision: 'seven', bookmarked: true),
+    (bookId: 2, index: 2, revision: 'two', bookmarked: false),
+  ];
+
+  @override
+  Future<ActivityWindow> activityWindow({
+    required bool history,
+    required int offset,
+    required int limit,
+    required ActivityFilter filter,
+  }) async => (
+    events: await activity(
+      history: history,
+      offset: offset,
+      limit: limit,
+      filter: filter,
+    ),
+    updates: reviews,
+    books: const [
+      Book(id: 2, title: 'Tide', author: 'Artist', count: 8),
+      Book(id: 5, title: 'Vale', author: 'Writer', count: 4),
+    ],
+    hasNextPage: false,
+  );
+
+  @override
+  Future<ActivityClearPreview> previewActivityClear({required bool history}) =>
+      fail('unexpected clear preview');
+
+  @override
+  Future<void> clearActivityReviewed(ActivityClearPreview preview) =>
+      fail('unexpected clear');
+
+  @override
+  Future<void> changeReviewedUpdates(
+    List<ReviewedUpdate> entries, {
+    bool? read,
+    bool? bookmarked,
+  }) => fail('unexpected flag change');
+}
+
 void main() {
   late _Updates library;
   setUp(() => library = _Updates());
   tearDown(() => library.downloads.dispose());
+
+  testWidgets('a stale Updates row never retries by ordinal', (tester) async {
+    final store = ReviewedQueueProbe()..stale = true;
+    final feed = _ReviewedUpdates(store);
+    library = feed;
+    final s = await feed.show(tester);
+    await tester.tap(find.byTooltip(s.download));
+    await tester.pumpAndSettle();
+    expect(store.reviewed.single, [feed.reviews.first]);
+    expect(store.adds, isEmpty);
+    expect(store.starts, 0);
+    expect(feed.offsets, [0, 0]);
+    expect(find.text(s.downloadChanged), findsOneWidget);
+  });
+
+  testWidgets('missing review data blocks both Updates download actions', (
+    tester,
+  ) async {
+    final store = ReviewedQueueProbe();
+    final feed = _ReviewedUpdates(store)..reviews = const [];
+    library = feed;
+    final s = await feed.show(tester);
+    await tester.tap(find.byTooltip(s.download));
+    await tester.pumpAndSettle();
+    expect(find.text(s.workflowUpdateReviewRequired), findsOneWidget);
+    await tester.tap(find.byTooltip(s.activityDownloadUpdates));
+    await tester.pumpAndSettle();
+    expect(feed.requests, isEmpty);
+    expect(store.reviewed, isEmpty);
+    expect(store.adds, isEmpty);
+  });
+
+  testWidgets(
+    'Download All submits exact reviewed rows per book in feed order',
+    (tester) async {
+      final store = ReviewedQueueProbe()
+        ..response = const DownloadSnapshot(revision: 4, wakeAfterMs: 200);
+      final feed = _ReviewedUpdates(store)
+        ..reviews = const [
+          (bookId: 2, index: 2, revision: 'two', bookmarked: false),
+          (bookId: 5, index: 0, revision: 'other', bookmarked: false),
+          (bookId: 2, index: 7, revision: 'seven', bookmarked: true),
+        ]
+        ..linkedOrdinals = {
+          2: [2, 7],
+          5: [0, 1],
+        };
+      library = feed;
+      feed.customPages = {
+        const ActivityFilter.all(): [
+          for (final (id, index) in [(2, 7), (5, 0), (2, 2)])
+            (
+              bookId: id,
+              index: index,
+              time: 1000.0,
+              title: 'Row $id-$index',
+              available: false,
+              wasRead: false,
+            ),
+        ],
+      };
+      final s = await feed.show(tester);
+      await tester.tap(find.byTooltip(s.activityDownloadUpdates));
+      await tester.pumpAndSettle();
+      expect(store.reviewed, [
+        [feed.reviews[2], feed.reviews[0]],
+        [feed.reviews[1]],
+      ]);
+      expect(store.adds, isEmpty);
+      expect(store.starts, 2);
+      expect(feed.downloads.queue.revision, 4);
+    },
+  );
 
   testWidgets(
     'Updates queues one exact missing ordinal and keeps reader actions',

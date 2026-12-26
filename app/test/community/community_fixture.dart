@@ -84,6 +84,7 @@ class CommunityFixture extends Fake implements CommunityRepository {
   List<LeaderboardEntry> rankingRows = const [];
   Completer<List<LeaderboardEntry>>? pendingRanking;
   Completer<List<CommunityBookItem>>? pendingBooks;
+  Completer<CommunityReviewApproval?>? pendingSubmission;
   Object? rankingProblem;
   CommunityIssue? loginProblem;
   CommunityIssue? storyProblem;
@@ -98,6 +99,8 @@ class CommunityFixture extends Fake implements CommunityRepository {
   final artworkIds = <String>[];
   final approvalRequests = <(int, bool)>[];
   final spends = <(String, int)>[];
+  final submissionReviews = <String>[];
+  final submissionTokens = <(String, String)>[];
   final signs = <(String, String)>[];
   final stories = <(String, String, String)>[];
   final moderation = <(String, ModerationStatus)>[];
@@ -181,9 +184,36 @@ class CommunityFixture extends Fake implements CommunityRepository {
   Future<List<BadgeCatalogItem>> fetchAvailableBadges() async => badges;
 
   @override
-  Future<int> redeemBadge({required String badgeId, required int cost}) async {
+  Future<CommunityReviewApproval?> reviewSubmission(String kind) async {
+    submissionReviews.add(kind);
+    if (pendingSubmission != null) return pendingSubmission!.future;
+    return (
+      account: reader.email,
+      destination: 'https://project.example.org',
+      approval: 'opaque-$kind-${submissionReviews.length}',
+    );
+  }
+
+  @override
+  Future<int> redeemBadge({
+    required String approval,
+    required String badgeId,
+    required int cost,
+  }) async {
+    submissionTokens.add(('badge', approval));
     spends.add((badgeId, cost));
     return 7;
+  }
+
+  @override
+  Future<void> submitPaymentProof({
+    required String approval,
+    required String badgeId,
+    required String transactionId,
+    required String paymentMethod,
+    String proofImageUrl = '',
+  }) async {
+    submissionTokens.add(('proof', approval));
   }
 
   @override
@@ -270,6 +300,7 @@ class CommunityFixture extends Fake implements CommunityRepository {
 
   @override
   Future<CommunityBookItem> publishCommunityBook({
+    required String approval,
     required String title,
     required String author,
     required String description,
@@ -278,6 +309,7 @@ class CommunityFixture extends Fake implements CommunityRepository {
     required String chapterContent,
     String language = 'en',
   }) async {
+    submissionTokens.add(('story', approval));
     stories.add((title, genres, chapterContent));
     if (storyProblem case final issue?) {
       throw CommunityBackendException(issue, operation: 'publish_book');
@@ -290,6 +322,22 @@ class CommunityFixture extends Fake implements CommunityRepository {
   Future<List<CharacterArtItem>> fetchApprovedCharacterArt({
     int limit = 50,
   }) async => gallery;
+
+  @override
+  Future<CharacterArtItem> submitCharacterArt({
+    required String approval,
+    required String characterName,
+    required String bookTitle,
+    required String imageUrl,
+    String bookAuthor = '',
+    String description = '',
+    String aiModel = '',
+    String prompt = '',
+    List<String> tags = const [],
+  }) async {
+    submissionTokens.add(('art', approval));
+    return art;
+  }
 
   @override
   Future<Uint8List> artwork(String artId) async {

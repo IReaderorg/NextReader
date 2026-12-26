@@ -186,6 +186,7 @@ fn invalid_forms_return_field_specific_codes_before_configuration_or_contact() {
         payment_method: "cash".into(),
         transaction_id: "proof".into(),
         proof_image_url: "https://127.0.0.1/image".into(),
+        approval: None,
     };
     assert_eq!(
         submit_proof(db, proof).expect_err("private URL"),

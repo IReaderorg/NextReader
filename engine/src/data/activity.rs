@@ -266,7 +266,10 @@ impl SqliteLibrary {
 /// One bounded lookup per group, independent of how many books it spans.
 /// Tokens bind each displayed update to the edition and both flags. The
 /// chapter body and source locator stay inside the engine.
-fn reviewed_updates(conn: &Connection, keys: &[(u32, u32)]) -> Result<Vec<ReviewedUpdate>, String> {
+pub(super) fn reviewed_updates(
+    conn: &Connection,
+    keys: &[(u32, u32)],
+) -> Result<Vec<ReviewedUpdate>, String> {
     let after = updates_after(conn)?;
     let mut result = HashMap::with_capacity(keys.len());
     for window in keys.chunks(250) {

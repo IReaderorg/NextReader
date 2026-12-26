@@ -6,6 +6,8 @@ pub mod storage;
 pub mod terminal;
 mod worker;
 
+pub use queue::{add_reviewed_updates, evict_reviewed, review_eviction};
+
 use super::{
     feature_preferences,
     sqlite::{SqliteLibrary, db_error},

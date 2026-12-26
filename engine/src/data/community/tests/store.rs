@@ -37,6 +37,7 @@ fn stones_and_proofs_are_checked_and_never_automatically_replayed() {
             item_type: "badge".into(),
             item_id: "star".into(),
             cost: 3,
+            approval: Some(review_submission(&lib.db, "badge").expect("badge").approval),
         };
         assert_eq!(
             spend(&lib.db, input.clone()).expect_err("denied"),
@@ -50,13 +51,128 @@ fn stones_and_proofs_are_checked_and_never_automatically_replayed() {
                 transaction_id: "123".into(),
                 payment_method: "cash".into(),
                 proof_image_url: String::new(),
+                approval: Some(review_submission(&lib.db, "proof").expect("proof").approval),
             },
         )
         .expect("submit");
     });
     assert_eq!(query(&r[0])["user_id"], format!("eq.{USER}"));
+    assert_eq!(
+        body(&r[3]),
+        value!({"p_item_type":"badge","p_item_id":"star","p_cost":3})
+    );
     assert_eq!(body(&r[4])["status"], "PENDING");
     assert_eq!(body(&r[4])["user_id"], USER);
+    assert!(body(&r[4]).get("approval").is_none());
+}
+
+#[test]
+fn submission_previews_are_local_and_never_authorize_another_operation() {
+    let lib = project();
+    let db = &lib.db;
+    save(db, Some(&session(AUTH, 1)));
+    let (_, requests) = provider(AUTH, vec![], || {
+        assert_eq!(
+            review_submission(db, "other").err().as_deref(),
+            Some(REJECTED)
+        );
+        let token = |kind| {
+            let preview = review_submission(db, kind).expect("offline review");
+            assert_eq!(preview.account, "reader@example.test");
+            assert_eq!(preview.destination, AUTH);
+            assert!(crate::domain::valid_position_revision(&preview.approval));
+            preview.approval
+        };
+        let badge = token("badge");
+        let proof = token("proof");
+        let story = token("story");
+        let art = token("art");
+        let unrelated = CommunitySpend {
+            item_type: "plugin".into(),
+            item_id: "star".into(),
+            cost: 3,
+            approval: Some(badge.clone()),
+        };
+        assert_eq!(spend(db, unrelated).expect_err("wrong purchase"), REJECTED);
+        for (approval, error) in [(None, REJECTED), (Some(art), STALE)] {
+            let purchase = CommunitySpend {
+                item_type: "BADGE".into(),
+                item_id: "star".into(),
+                cost: 3,
+                approval: approval.clone(),
+            };
+            assert_eq!(spend(db, purchase).expect_err("badge"), error);
+            let payment = CommunityProofDraft {
+                badge_id: "star".into(),
+                transaction_id: "123".into(),
+                payment_method: "cash".into(),
+                approval: approval.clone(),
+                ..Default::default()
+            };
+            assert_eq!(submit_proof(db, payment).expect_err("proof"), error);
+            let book = CommunityBookDraft {
+                title: "Night".into(),
+                chapter_content: "The night began.".into(),
+                approval,
+                ..Default::default()
+            };
+            assert_eq!(publish_book(db, book).expect_err("story"), error);
+        }
+        for approval in [None, Some(badge), Some(proof), Some(story)] {
+            let error = if approval.is_some() { STALE } else { REJECTED };
+            let draft = CommunityArtDraft {
+                character_name: "Artist".into(),
+                book_title: "Tales".into(),
+                image_url: "https://public.example/image".into(),
+                approval,
+                ..Default::default()
+            };
+            assert_eq!(submit_art(db, draft).expect_err("art"), error);
+        }
+    });
+    assert!(requests.is_empty());
+}
+
+#[test]
+fn badge_approval_cannot_survive_a_revision_or_session_change() {
+    let lib = signed();
+    let db = &lib.db;
+    let purchase = || CommunitySpend {
+        item_type: "BADGE".into(),
+        item_id: "star".into(),
+        cost: 3,
+        approval: Some(review_submission(db, "badge").expect("preview").approval),
+    };
+    let input = purchase();
+    let settings = sync_config::load(db, None).expect("settings");
+    sync_config::update(
+        db,
+        settings.revision,
+        crate::domain::sync_config::SyncSettingsPatch {
+            include_covers: Some(!settings.include_covers),
+            ..Default::default()
+        },
+    )
+    .expect("change settings");
+    let (result, _) = provider(AUTH, vec![], || spend(db, input));
+    assert_eq!(result.expect_err("configuration changed"), STALE);
+    let input = purchase();
+    save(db, Some(&session(AUTH, 1)));
+    let (result, _) = provider(AUTH, vec![], || spend(db, input));
+    assert_eq!(result.expect_err("same user, new session"), STALE);
+    let input = purchase();
+    let path = lib.db.clone();
+    let replacement = session(AUTH, 0).replace(USER, "reader-8");
+    let other = replacement.clone();
+    let (result, requests) = provider_with(
+        AUTH,
+        vec![grant()],
+        move || save(&path, Some(&other)),
+        || spend(db, input),
+    );
+    assert_eq!(result.expect_err("replaced during refresh"), STALE);
+    assert!(requests[0].line.contains("grant_type=refresh_token"));
+    assert_eq!(read(db), Some(replacement));
 }
 
 #[test]

@@ -964,6 +964,98 @@ fn library_path(server: &TestServer) -> String {
 
 #[cfg(target_os = "windows")]
 #[test]
+fn community_submission_reviews_are_local_and_bound_to_the_account_and_operation() {
+    use nextreader_engine::data::credentials;
+    let server = TestServer::start();
+    let addr = server.addr();
+    let db = library_path(&server);
+    let review = "community_review_submission";
+    for params in [json!({}), json!({"kind":1}), json!({"kind":"plugin"})] {
+        assert_eq!(rpc_err(addr, review, params), "community.rejected");
+    }
+
+    // No provider. Even an expired fixture session must be reviewable locally.
+    let origin = format!("http://{addr}");
+    let config = rpc_ok(addr, "sync_config_load", json!({}));
+    rpc_ok(
+        addr,
+        "sync_config_project",
+        json!({"url":origin,"anonKey":"fixture-public","revision":config["revision"]}),
+    );
+    assert_eq!(
+        rpc_err(addr, review, json!({"kind":"badge"})),
+        "community.signedOut"
+    );
+    let sign_in = |user: &str| {
+        let session = json!({
+            "projectUrl":origin, "userId":user, "email":format!("{user}@example.test"),
+            "accessToken":"fixture-access", "refreshToken":"fixture-renewal", "expiresAtMs":1
+        });
+        credentials::replace(
+            &db,
+            "community.supabaseSession.v1",
+            Some(session.to_string()),
+        )
+        .expect("seed local account");
+    };
+    sign_in("first");
+    let [badge, proof, story, art] = ["badge", "proof", "story", "art"].map(|kind| {
+        let result = rpc_ok(addr, review, json!({"kind":kind,"db":"ignored"}));
+        let approval = result["approval"].as_str().expect("opaque approval");
+        assert!(nextreader_engine::domain::valid_position_revision(approval));
+        assert_eq!(
+            result,
+            json!({"account":"first@example.test","destination":origin,"approval":approval})
+        );
+        approval.to_owned()
+    });
+    assert_eq!(
+        std::collections::HashSet::from([&badge, &proof, &story, &art]).len(),
+        4
+    );
+    let spend = json!({"itemType":"BADGE","itemId":"star","cost":3});
+    let mut wrong = spend.clone();
+    wrong["approval"] = json!(proof);
+    assert_eq!(
+        rpc_err(addr, "community_spend", json!({"input":wrong})),
+        "community.stale"
+    );
+    sign_in("second");
+    for (method, mut input, token) in [
+        ("community_spend", spend, badge),
+        (
+            "community_submit_proof",
+            json!({"badgeId":"star","transactionId":"123","paymentMethod":"cash","proofImageUrl":""}),
+            proof,
+        ),
+        (
+            "community_publish_book",
+            json!({"title":"Night","author":"","description":"","genres":"",
+                "chapterTitle":"","chapterContent":"The night began.","language":"en"}),
+            story,
+        ),
+        (
+            "community_submit_art",
+            json!({"characterName":"Artist","bookTitle":"Night","bookAuthor":"",
+                "imageUrl":"https://public.example/image","description":"","aiModel":"",
+                "prompt":"","tags":[]}),
+            art,
+        ),
+    ] {
+        assert_eq!(
+            rpc_err(addr, method, json!({"input":input})),
+            "community.rejected"
+        );
+        input["approval"] = Value::String(token);
+        assert_eq!(
+            rpc_err(addr, method, json!({"input":input})),
+            "community.stale"
+        );
+    }
+}
+
+#[cfg(target_os = "windows")]
+#[test]
 fn legacy_preferences_malformed_file_cannot_prevent_sign_out() {
     use nextreader_engine::data::credentials;
     let server = TestServer::start();
@@ -1333,6 +1425,14 @@ fn cloud_credentials_stay_private_on_an_unsupported_server() {
         json!({"flutter.theme":{"type":"String","value":"dark"}})
     );
     assert!(old.exists());
+    assert_eq!(
+        rpc_err(
+            server.addr(),
+            "community_review_submission",
+            json!({"kind":"badge"})
+        ),
+        "community.storage"
+    );
     let entry = json!({"namespace":"nextreader_cloud","key":"storage.googleDriveTokens.v1","value":"token"});
     for method in ["vault_read", "vault_replace"] {
         assert_eq!(
@@ -1624,6 +1724,46 @@ fn translation_book(addr: SocketAddr) -> u32 {
         }),
     );
     book["id"].as_u64().expect("id") as u32
+}
+
+#[test]
+fn reviewed_book_removal_preserves_edits_until_a_fresh_confirmation() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let id = translation_book(addr);
+    let review = "review_book_removal";
+    let remove = "remove_reviewed_book";
+    let book = json!({"id":id,"db":"ignored"});
+    let changed = "bookRemoval.changed";
+    assert_eq!(
+        rpc_err(addr, review, json!({"id":-1})),
+        "invalid parameter 'id'"
+    );
+    let old = rpc_ok(addr, review, book.clone());
+    assert!(
+        old.as_str()
+            .is_some_and(nextreader_engine::domain::valid_position_revision)
+    );
+    assert_eq!(
+        rpc_err(addr, remove, json!({"id":id,"review":"bad"})),
+        changed
+    );
+    rpc_ok(addr, "bookmark", json!({"id":id,"index":0,"value":true}));
+    assert_eq!(
+        rpc_err(addr, remove, json!({"id":id,"review":old})),
+        changed
+    );
+    assert_eq!(
+        rpc_ok(addr, "contents", book.clone())[0]["bookmarked"],
+        true
+    );
+    let fresh = rpc_ok(addr, review, book.clone());
+    assert_ne!(fresh, old);
+    let apply = json!({"id":id,"review":fresh});
+    assert_eq!(rpc_ok(addr, remove, apply.clone()), Value::Null);
+    assert_eq!(rpc_ok(addr, "list_books", json!({})), json!([]));
+    assert_eq!(rpc_err(addr, review, book), changed);
+    assert_eq!(rpc_err(addr, remove, apply), changed);
 }
 
 #[test]
@@ -2216,6 +2356,132 @@ fn queue_book(addr: SocketAddr, source: &str, url: &str) -> Value {
         }}),
     )["id"]
         .clone()
+}
+
+#[test]
+fn reviewed_updates_queue_only_the_unchanged_displayed_selection() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let id = queue_book(
+        addr,
+        "test.fixture.novel",
+        "https://example.org/chapter/first",
+    );
+    let method = "queue_reviewed_updates";
+    let displayed = || {
+        let window = rpc_ok(
+            addr,
+            "library_activity_window",
+            json!({"query":{"history":false,"offset":0,"limit":10,"groupByNovel":false}}),
+        );
+        assert_eq!(window["updates"].as_array().map(Vec::len), Some(2));
+        window["updates"].clone()
+    };
+    let old = displayed();
+    for entries in [json!([]), json!([old[0], old[0]])] {
+        assert_eq!(
+            rpc_err(addr, method, json!({"entries":entries})),
+            "downloads.invalid"
+        );
+    }
+    rpc_ok(
+        addr,
+        "mark_as_read",
+        json!({"id":id,"index":old[1]["index"],"value":true}),
+    );
+    let before = rpc_ok(addr, "downloads_load", json!({}));
+    assert_eq!(before["jobs"], json!([]));
+    assert_eq!(
+        rpc_err(addr, method, json!({"entries":old})),
+        "downloads.stale"
+    );
+    assert_eq!(rpc_ok(addr, "downloads_load", json!({})), before);
+    let current = displayed();
+    let queue = rpc_ok(addr, method, json!({"db":"ignored","entries":current}));
+    assert_eq!(queue["jobs"][0]["bookId"], id);
+    assert_eq!(queue["jobs"][0]["total"], 2);
+    assert_eq!(queue["jobs"][0]["state"], "queued");
+    assert_eq!(queue, rpc_ok(addr, "downloads_load", json!({})));
+    assert!(!queue.to_string().contains("example.org"));
+    assert_eq!(
+        rpc_ok(addr, "downloads_pending_chapters", json!({"bookId":id})),
+        json!([0, 1])
+    );
+}
+
+#[test]
+fn reviewed_download_eviction_binds_the_catalog_selection_and_local_copy() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let url = "https://example.org/chapter/first";
+    let id = queue_book(addr, "test.fixture.novel", url);
+    let store = |url: &str, text: &str| {
+        rpc_ok(
+            addr,
+            "store_download",
+            json!({"id":id,"url":url,"text":text}),
+        );
+    };
+    store(url, "Old copy");
+    store("https://example.org/chapter/next", "Keep this copy");
+    let catalog = || rpc_ok(addr, "chapter_catalog", json!({"bookId":id}));
+    let review = "review_download_eviction";
+    let evict = "evict_reviewed_downloads";
+    let select =
+        |view: &Value| json!({"bookId":id,"chapters":[0],"readRevision":view["readRevision"]});
+    let apply = |token: &Value| json!({"bookId":id,"chapters":[0],"review":token});
+    let old = catalog();
+    assert_eq!(
+        rpc_err(
+            addr,
+            review,
+            json!({"bookId":id,"chapters":[0,0],"readRevision":old["readRevision"]})
+        ),
+        "downloads.invalid"
+    );
+    rpc_ok(
+        addr,
+        "mark_as_read",
+        json!({"id":id,"index":0,"value":true}),
+    );
+    assert_eq!(rpc_err(addr, review, select(&old)), "downloads.stale");
+    let selection = select(&catalog());
+    let token = rpc_ok(addr, review, selection.clone());
+    assert!(
+        token
+            .as_str()
+            .is_some_and(nextreader_engine::domain::valid_position_revision)
+    );
+    assert_eq!(
+        rpc_err(addr, evict, apply(&json!("bad"))),
+        "downloads.invalid"
+    );
+    assert_eq!(
+        rpc_err(
+            addr,
+            evict,
+            json!({"bookId":id,"chapters":[1],"review":token})
+        ),
+        "downloads.stale"
+    );
+    store(url, "New copy");
+    assert_eq!(rpc_err(addr, evict, apply(&token)), "downloads.stale");
+    assert_eq!(
+        rpc_ok(addr, "read_chapter", json!({"id":id,"index":0}))["text"],
+        "New copy"
+    );
+    let fresh = rpc_ok(addr, review, selection);
+    assert_ne!(token, fresh);
+    let queue = rpc_ok(addr, evict, apply(&fresh));
+    assert_eq!(queue, rpc_ok(addr, "downloads_load", json!({})));
+    let current = catalog();
+    assert_eq!(current["rows"][0]["available"], false);
+    assert_eq!(current["rows"][0]["wasRead"], true);
+    assert_eq!(
+        rpc_ok(addr, "read_chapter", json!({"id":id,"index":1}))["text"],
+        "Keep this copy"
+    );
+    assert_eq!(rpc_err(addr, evict, apply(&fresh)), "downloads.stale");
 }
 
 #[test]

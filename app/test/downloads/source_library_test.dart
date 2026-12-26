@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nextreader/features/downloads/domain/downloads.dart';
 import 'package:nextreader/features/downloads/domain/linked_library.dart';
 import 'package:nextreader/features/downloads/domain/source_covers.dart';
 import 'package:nextreader/features/downloads/domain/source_library.dart';
@@ -153,6 +154,64 @@ class _RefreshLibrary extends PreviewLibrary {
 }
 
 void main() {
+  test(
+    'eviction binds the displayed catalog and exact approved copies',
+    () async {
+      final store = ReviewedQueueProbe()
+        ..response = const DownloadSnapshot(revision: 3, jobs: [paused]);
+      final service = SourceLibrary(
+        PreviewLibrary(empty: true),
+        SourceRegistry(Store()),
+        TestCatalog(),
+        store,
+      );
+      addTearDown(service.dispose);
+      final selected = {2, 1};
+      final apply = await service.reviewEviction(
+        2,
+        selected,
+        readRevision: 'read',
+      );
+      selected.clear();
+      expect(store.previews.single.$1, 2);
+      expect(store.previews.single.$2, [2, 1]);
+      expect(store.previews.single.$3, 'read');
+      expect(store.evictions, isEmpty);
+      await apply();
+      expect(store.evictions.single.$1, 2);
+      expect(store.evictions.single.$2, [2, 1]);
+      expect(store.evictions.single.$3, 'approved');
+      expect(service.queue.revision, 3);
+      expect(store.starts, 0);
+
+      final stale = throwsA(
+        isA<DownloadException>().having(
+          (e) => e.issue,
+          'issue',
+          DownloadIssue.stale,
+        ),
+      );
+      await expectLater(apply(), stale);
+      final outdated = await service.reviewEviction(2, {
+        0,
+      }, readRevision: 'next');
+      store.stale = true;
+      await expectLater(outdated(), stale);
+      final retired = await service.reviewEviction(2, {
+        1,
+      }, readRevision: 'next');
+      service.forgetLibrary();
+      await expectLater(retired(), stale);
+      await expectLater(
+        service.reviewEviction(2, {0}, readRevision: null),
+        throwsA(isA<DownloadException>()),
+      );
+      expect(store.evictions, hasLength(2));
+      expect(store.excludes, isEmpty);
+      expect(service.queue.jobs.single, same(paused));
+    },
+  );
+
   group('compact linked refresh', () {
     late _RefreshLibrary library;
     late _RefreshCatalog catalog;

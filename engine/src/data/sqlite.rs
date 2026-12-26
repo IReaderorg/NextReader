@@ -1,3 +1,4 @@
+mod removal;
 mod startup;
 #[cfg(feature = "cli-dev")]
 pub(super) use startup::{create as create_fixture, publish as publish_fixture};

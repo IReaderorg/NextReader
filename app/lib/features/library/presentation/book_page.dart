@@ -1051,15 +1051,25 @@ class _BookPageState extends State<BookPage> {
           return;
         }
         if (remove) {
-          if (await confirmRemoval(context, valid.length) != true || !mounted) {
-            return;
-          }
-          if (!sameSession()) return;
+          final evict = await service.reviewEviction(
+            book.id,
+            valid,
+            readRevision: current.catalog?.readRevision,
+          );
+          if (!mounted || !sameSession() || !sameSelection()) return;
           if (request != _refreshRequest) {
             notify(context, context.l10n.downloadChanged);
             return;
           }
-          await service.evictMany(book.id, valid);
+          if (await confirmRemoval(context, valid.length) != true || !mounted) {
+            return;
+          }
+          if (!sameSession() || !sameSelection()) return;
+          if (request != _refreshRequest) {
+            notify(context, context.l10n.downloadChanged);
+            return;
+          }
+          await evict();
         } else {
           // A new job can have appeared while the picker was open. Recheck
           // direct row actions, multi-select, Download All and retries here too.
@@ -1083,11 +1093,16 @@ class _BookPageState extends State<BookPage> {
           }
         }
       }
-      if (!mounted || transfer && (!sameSession() || !sameSelection())) return;
+      if (!mounted ||
+          (transfer || action == ChapterAction.remove) &&
+              (!sameSession() || !sameSelection())) {
+        return;
+      }
       _selection.indices.clear();
       if (action != ChapterAction.download) _refresh(chaptersOnly: true);
     } catch (error) {
-      if (mounted && (!transfer || sameSession())) {
+      if (mounted &&
+          (!(transfer || action == ChapterAction.remove) || sameSession())) {
         final message = switch (error) {
           SourceFailure(:final issue) => issue.label(context.l10n),
           DownloadException(:final issue) => context.l10n.queueIssue(issue),
@@ -2091,6 +2106,103 @@ class _BookPageState extends State<BookPage> {
     }
   }
 
+  Future<void> _removeBook() async {
+    final active = _transferGuard();
+    if (!active()) return;
+    final selected = book;
+    final owner = widget.library;
+    final downloads = service;
+    final route = ModalRoute.of(context);
+    final request = _refreshRequest;
+    final revisions = _flagRevisions;
+    bool current() => active() && request == _refreshRequest;
+    try {
+      final remove = await owner.reviewRemoval(selected.id);
+      if (!current()) return;
+      // The book may have been replaced before review in another window.
+      // Compare what the user sees with a fresh summary and opening page.
+      // The transaction then covers every edit made after review began.
+      try {
+        final latest = (await owner.shelfPage([selected.id])).single;
+        if (!current()) return;
+        if (latest.title != selected.title ||
+            latest.author != selected.author ||
+            _catalogChanged(latest)) {
+          throw BookRemovalIssue.changed;
+        }
+        if (revisions != null && owner is ReviewedChapters) {
+          final first = owner is ChapterWindowReader
+              ? (await (owner as ChapterWindowReader).headingWindow(
+                  selected.id,
+                  current: current,
+                ))?.first
+              : await (owner as ReviewedChapters).chapterCatalog(
+                  selected.id,
+                  current: current,
+                );
+          if (first == null ||
+              (first.readRevision, first.bookmarkRevision) != revisions) {
+            throw BookRemovalIssue.changed;
+          }
+        }
+      } on BookRemovalIssue {
+        rethrow;
+      } catch (_) {
+        throw BookRemovalIssue.unavailable;
+      }
+      if (!mounted || !current()) return;
+      final strings = context.l10n;
+      final confirmed = await confirmReaderAction(
+        context,
+        strings.bookRemoveTitle,
+        strings.bookRemoveBody(selected.title),
+        action: strings.remove,
+      );
+      if (!confirmed || !mounted || !active()) return;
+      if (!current()) throw BookRemovalIssue.changed;
+      // The confirmed transaction also cancels this book's jobs. Never
+      // cancel before the engine has checked the exact edition and notes.
+      await remove();
+    } on BookRemovalIssue catch (issue) {
+      if (!mounted || !active()) return;
+      final strings = context.l10n;
+      notify(context, switch (issue) {
+        BookRemovalIssue.changed => strings.bookRemoveChanged,
+        BookRemovalIssue.limit => strings.bookRemoveLimit,
+        BookRemovalIssue.unavailable => strings.error,
+      });
+      if (issue == BookRemovalIssue.changed) _refresh();
+      return;
+    }
+
+    // The next queue snapshot drops the deleted job. Stop this page from
+    // trying to reload a book that was just removed, even under another route.
+    if (mounted && identical(widget.library, owner) && book.id == selected.id) {
+      _refreshRequest++;
+      unawaited(_subscription.cancel());
+    }
+    downloads.forget(selected.id);
+    // A refresh failure cannot undo the deletion. The queue also observes
+    // the engine's revision on its next foreground poll.
+    try {
+      await downloads.queue.load();
+    } on DownloadException catch (error) {
+      if (mounted && active()) {
+        notify(context, context.l10n.queueIssue(error.issue));
+      }
+    }
+    if (!mounted ||
+        !identical(widget.library, owner) ||
+        book.id != selected.id) {
+      return;
+    }
+    if (route?.isCurrent == true) {
+      Navigator.pop(context);
+    } else if (route != null && route.isActive) {
+      route.navigator?.removeRoute(route);
+    }
+  }
+
   Future<void> _action(String action) async {
     if (busy) return;
     setState(() => _applying = true);
@@ -2511,28 +2623,7 @@ class _BookPageState extends State<BookPage> {
             notify(context, context.l10n.bookNewWindowError);
           }
         case 'remove':
-          final confirm = await showDialog<bool>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: Text(context.l10n.bookRemoveTitle),
-              content: Text(context.l10n.bookRemoveBody(book.title)),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context, false),
-                  child: Text(context.l10n.cancel),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(context, true),
-                  child: Text(context.l10n.remove),
-                ),
-              ],
-            ),
-          );
-          if (confirm != true) return;
-          if (downloading) await service.queue.cancel(book.id);
-          service.forget(book.id);
-          await widget.library.remove(book.id);
-          if (mounted) Navigator.pop(context);
+          await _removeBook();
       }
     } on EpubExportIssue catch (issue) {
       if (mounted) notify(context, epubExportMessage(context.l10n, issue));

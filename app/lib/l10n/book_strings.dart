@@ -73,8 +73,16 @@ extension BookStrings on AppStrings {
       _text('book.removeTitle', 'Remove from library?');
   String bookRemoveBody(String title) => _text(
     'book.removeBody',
-    'This removes “{0}”, its offline chapters and progress. The original file stays on your device.',
+    'Remove “{0}” and its offline chapters, progress, bookmarks, notes, highlights, reading rules, provider links and saved translations? This also cancels its downloads and translation jobs. The original file stays on your device.',
     [title],
+  );
+  String get bookRemoveChanged => _text(
+    'book.removeChanged',
+    'This book changed. Review it again before removing it.',
+  );
+  String get bookRemoveLimit => _text(
+    'book.removeLimit',
+    'This book is too large to check for changes. Nothing was removed.',
   );
   String get bookUnfavorite => _text('book.unfavorite', 'Remove favorite');
   String get bookFavorite => _text('book.favorite', 'Add to favorites');

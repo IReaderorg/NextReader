@@ -466,6 +466,10 @@ class PreviewLibrary
   Future<void> favorite(int id, bool value) async =>
       _update(id, favorite: value);
   @override
+  Future<Future<void> Function()> reviewRemoval(int id) async =>
+      () => remove(id);
+
+  @override
   Future<void> remove(int id) async {
     _notes.removeWhere((_, note) => note.bookId == id);
     _covers.remove(id);
