@@ -1208,18 +1208,23 @@ class LibraryShelfState extends State<LibraryShelf> {
               ),
             ),
           );
-    if (_archiveOpen ||
-        searching ||
-        !view.show(ShelfDisplay.tabs) ||
-        !tabs.any((tab) => tab.id == view.category)) {
+    // ShelfTabs resolves the active ID once per snapshot and keeps the
+    // plain page visible while a newly created category is still loading.
+    if (_archiveOpen || searching || _sealed || tabs.isEmpty ||
+        !view.show(ShelfDisplay.tabs)) {
       return page;
     }
+    final request = _request;
     return ShelfTabs(
       tabs: tabs,
       view: view,
-      selecting: selection.active || busy,
-      onChoose: _setCategory,
-      onManage: () => _categories(),
+      selecting: selection.active || busy || _security?.busy == true,
+      onChoose: (id) {
+        if (_active(request)) _setCategory(id);
+      },
+      onManage: () {
+        if (_active(request) && !selection.active && !busy) unawaited(_categories());
+      },
       page: page,
     );
   }
@@ -1331,11 +1336,11 @@ class LibraryShelfState extends State<LibraryShelf> {
             : PageStorageKey((
                 _archiveOpen ? 'archive' : 'library',
                 page,
-                ShelfView(
-                  order: active.order,
-                  ascending: active.ascending,
-                  filters: active.filters,
-                ).encode(),
+                active.order,
+                active.ascending,
+                // activeKey also contains global badges and tab preferences.
+                // Only the effective rule states affect this list's rows.
+                active.filters.isEmpty ? '' : ShelfRule.values.map((rule) => active.filters[rule]).join(','),
                 page == 0 && active.show(ShelfDisplay.hideCategorized),
                 widget.settings.layout,
               )),
