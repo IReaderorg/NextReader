@@ -7,7 +7,9 @@ use crate::{
     },
     domain::{
         ChapterInfo,
-        annotations::{ChapterCatalog, ChapterCatalogWindow, ChapterFlagChange, check_batch},
+        annotations::{
+            ChapterCatalog, ChapterCatalogWindow, ChapterFlagChange, ReaderBookmark, check_batch,
+        },
         collection_page::MAX_HEADING_BYTES,
         hex_digest, linked::MAX_CHAPTERS, valid_position_revision,
     },
@@ -144,9 +146,12 @@ fn page_hash(edition: &Sha256, start: u32) -> Sha256 {
 
 fn stamp_row(hash: &mut Sha256, ordinal: u32, row: &ChapterHeading<'_>) {
     heading(hash, ordinal, row.title);
+    hash.update([u8::from(row.bookmarked), u8::from(row.was_read)]);
+    stamp_availability(hash, row);
+}
+
+fn stamp_availability(hash: &mut Sha256, row: &ChapterHeading<'_>) {
     hash.update([
-        u8::from(row.bookmarked),
-        u8::from(row.was_read),
         u8::from(row.available),
         u8::from(row.added_at.is_some()),
         u8::from(row.uploaded_at_ms.is_some()),
@@ -222,6 +227,88 @@ pub fn open_chapter_catalog(db: &str, book_id: u32) -> Result<ChapterCatalogWind
 
 fn guarded_error(error: String) -> String {
     (if error == MISSING { STALE } else { UNAVAILABLE }).into()
+}
+
+/// Seek to the displayed chapter only. Reading progress and changes to other
+/// chapter flags must not invalidate an open Reader bookmark action.
+fn reader_bookmark(
+    conn: &Connection,
+    book_id: u32,
+    index: u32,
+) -> Result<ReaderBookmark, String> {
+    let (mut hash, total) = edition(conn, book_id)?;
+    if index >= total {
+        return Err(MISSING.into());
+    }
+    let mut statement = contents_query(conn, false).map_err(storage)?;
+    let mut cursor = statement
+        .query(params![book_id, index, 1, MAX_HEADING_BYTES as u32])
+        .map_err(storage)?;
+    let record = cursor.next().map_err(storage)?.ok_or(MISSING)?;
+    if record.get::<_, u32>(0).map_err(storage)? != index {
+        return Err(MISSING.into());
+    }
+    let row = chapter_heading(record).map_err(storage)?;
+    if !row.available || row.added_at.is_some_and(|date| !date.is_finite()) {
+        return Err(STORAGE.into());
+    }
+    hash.update(b"reader-bookmark/v1\0");
+    heading(&mut hash, index, row.title);
+    hash.update([u8::from(row.bookmarked)]);
+    stamp_availability(&mut hash, &row);
+    Ok(ReaderBookmark {
+        row: row.into_info(),
+        total,
+        revision: hex_digest(&hash.finalize()),
+    })
+}
+
+pub fn review_reader_bookmark(
+    db: &str,
+    book_id: u32,
+    index: u32,
+) -> Result<ReaderBookmark, String> {
+    if book_id == 0 || index >= MAX_CATALOG {
+        return Err(INVALID.into());
+    }
+    read(db, |conn| reader_bookmark(conn, book_id, index)).map_err(|_| UNAVAILABLE.into())
+}
+
+pub fn change_reader_bookmark(
+    db: &str,
+    book_id: u32,
+    index: u32,
+    value: bool,
+    revision: &str,
+) -> Result<ReaderBookmark, String> {
+    if book_id == 0 || index >= MAX_CATALOG || !valid_position_revision(revision) {
+        return Err(INVALID.into());
+    }
+    let mut library = SqliteLibrary::open_existing(db).map_err(|_| UNAVAILABLE)?;
+    let tx = library
+        .connection()
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|_| UNAVAILABLE)?;
+    let current = reader_bookmark(&tx, book_id, index).map_err(guarded_error)?;
+    if current.revision != revision || current.row.bookmarked == value {
+        return Err(STALE.into());
+    }
+    let changed = tx
+        .execute(
+            "UPDATE chapters SET bookmarked=?1
+             WHERE book_id=?2 AND ordinal=?3 AND available=1 AND bookmarked=?4",
+            params![value, book_id, index, !value],
+        )
+        .map_err(|_| UNAVAILABLE)?;
+    if changed != 1 {
+        return Err(STALE.into());
+    }
+    let saved = reader_bookmark(&tx, book_id, index).map_err(guarded_error)?;
+    if saved.row.bookmarked != value {
+        return Err(STALE.into());
+    }
+    tx.commit().map_err(|_| UNAVAILABLE)?;
+    Ok(saved)
 }
 
 pub fn chapter_catalog_page(

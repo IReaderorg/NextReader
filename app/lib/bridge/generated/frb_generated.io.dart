@@ -1811,6 +1811,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReaderAnnotation dco_decode_reader_annotation(dynamic raw);
 
   @protected
+  ReaderBookmark dco_decode_reader_bookmark(dynamic raw);
+
+  @protected
   ReaderFontDownload dco_decode_reader_font_download(dynamic raw);
 
   @protected
@@ -4578,6 +4581,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReaderAnnotation sse_decode_reader_annotation(SseDeserializer deserializer);
+
+  @protected
+  ReaderBookmark sse_decode_reader_bookmark(SseDeserializer deserializer);
 
   @protected
   ReaderFontDownload sse_decode_reader_font_download(
@@ -8100,6 +8106,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_reader_annotation(
     ReaderAnnotation self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_reader_bookmark(
+    ReaderBookmark self,
     SseSerializer serializer,
   );
 

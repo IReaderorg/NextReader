@@ -138,8 +138,70 @@ extension _DirectChapter on _ReaderPageState {
     }
   }
 
-  /// A single bookmark still uses the host's whole-edition revision. Fetch
-  /// only the page containing the tap before submitting the normal edit.
+  /// Returns false only if this server predates scoped bookmark reviews.
+  /// A rejected write never falls back to another operation.
+  Future<bool> _markDirect(
+    ReaderBookmarkStore store,
+    int target,
+    bool shown,
+    bool Function() current,
+  ) async {
+    final book = widget.book;
+    final heading = _singleHeading!;
+    bool accept(ReaderBookmark review) {
+      final row = review.row;
+      if (review.total != book.count || !row.available ||
+          row.title != heading.title || row.addedAt != heading.addedAt ||
+          row.uploadedAtMs != heading.uploadedAtMs) {
+        _catalogChanged = true;
+        notify(context, context.l10n.readingFlowBookmarkCatalogChanged);
+        return false;
+      }
+      _singleHeading = row;
+      _bookmarkRevision = null;
+      return true;
+    }
+
+    final before = await store.reviewReaderBookmark(book.id, target);
+    if (!current()) return true;
+    if (before == null) {
+      if (_rowBookmarkSupport == true) throw ChapterFlagsIssue.unavailable;
+      _rowBookmarkSupport = false;
+      return false;
+    }
+    _rowBookmarkSupport = _reviewSupport = true;
+    if (!accept(before)) return true;
+    if (_refreshBookmarks || before.row.bookmarked != shown) {
+      _refreshBookmarks = false;
+      notify(context, context.l10n.readingFlowBookmarksRefreshed);
+      return true;
+    }
+    try {
+      final after = await store.changeReaderBookmark(
+        book.id,
+        target,
+        value: !shown,
+        revision: before.revision,
+      );
+      if (current()) accept(after);
+    } on ChapterFlagsIssue catch (issue) {
+      if (issue != ChapterFlagsIssue.stale) rethrow;
+      if (!current()) return true;
+      // Refresh the icon, but require a new tap for a changed review.
+      _refreshBookmarks = true;
+      final fresh = await store.reviewReaderBookmark(book.id, target);
+      if (!current()) return true;
+      if (fresh == null) throw ChapterFlagsIssue.unavailable;
+      if (accept(fresh)) {
+        _refreshBookmarks = false;
+        notify(context, context.l10n.readingFlowBookmarksRefreshed);
+      }
+    }
+    return true;
+  }
+
+  /// Older hosts use the whole-edition revision. Fetch only the page
+  /// containing the tap before submitting the normal edit.
   Future<bool> _reviewCurrentBookmark(
     ChapterWindowReader reader,
     int target,

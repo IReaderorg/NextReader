@@ -948,6 +948,41 @@ Future<List<ChapterInfo>> contents({
   ChapterInfo.fromJson,
 );
 
+Future<ReaderBookmark?> reviewReaderBookmark({
+  required String db,
+  required int bookId,
+  required int index,
+}) async {
+  try {
+    return _one(
+      await httpApiClient.call('review_reader_bookmark', {
+        'bookId': bookId,
+        'index': index,
+      }),
+      ReaderBookmark.fromJson,
+    );
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'review_reader_bookmark'") rethrow;
+    return null;
+  }
+}
+
+Future<ReaderBookmark> changeReaderBookmark({
+  required String db,
+  required int bookId,
+  required int index,
+  required bool value,
+  required String revision,
+}) async => _one(
+  await httpApiClient.call('change_reader_bookmark', {
+    'bookId': bookId,
+    'index': index,
+    'value': value,
+    'revision': revision,
+  }),
+  ReaderBookmark.fromJson,
+);
+
 Future<ChapterInfo?> chapterHeadingAt({
   required String db,
   required int id,

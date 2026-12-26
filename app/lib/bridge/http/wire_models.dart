@@ -1005,6 +1005,30 @@ class ReaderAnnotation {
   };
 }
 
+class ReaderBookmark {
+  final ChapterInfo row;
+  final int total;
+  final String revision;
+
+  const ReaderBookmark({
+    required this.row,
+    required this.total,
+    required this.revision,
+  });
+
+  factory ReaderBookmark.fromJson(Map<String, dynamic> json) => ReaderBookmark(
+    row: ChapterInfo.fromJson(json['row'] as Map<String, dynamic>),
+    total: (json['total'] as num).toInt(),
+    revision: json['revision'] as String,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'row': row.toJson(),
+    'total': total,
+    'revision': revision,
+  };
+}
+
 class ReaderHighlight {
   final int id;
   final int startUtf16;

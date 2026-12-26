@@ -1712,6 +1712,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool marking = false;
   late String? _bookmarkRevision = widget.bookmarkRevision;
   late bool? _reviewSupport = widget.bookmarkRevision == null ? null : true;
+  bool? _rowBookmarkSupport;
   bool _refreshBookmarks = false;
   bool _catalogChanged = false;
   double fraction = 0;
@@ -2543,6 +2544,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         identical(rows, _chapters) && target == index && raw == original;
     setState(() => marking = true);
     try {
+      if (_singleHeading != null && _rowBookmarkSupport != false &&
+          library is ReaderBookmarkStore &&
+          await _markDirect(library as ReaderBookmarkStore, target, shown, current)) {
+        return;
+      }
+      if (!current()) return;
       if (library case final ReviewedChapters reviewed
           when _reviewSupport != false || _singleHeading != null) {
         if (_singleHeading != null || _bookmarkRevision == null || _refreshBookmarks) {

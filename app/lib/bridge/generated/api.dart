@@ -857,6 +857,30 @@ Future<SearchPage> searchBook({
   limit: limit,
 );
 
+Future<ReaderBookmark> reviewReaderBookmark({
+  required String db,
+  required int bookId,
+  required int index,
+}) => RustLib.instance.api.crateApiReviewReaderBookmark(
+  db: db,
+  bookId: bookId,
+  index: index,
+);
+
+Future<ReaderBookmark> changeReaderBookmark({
+  required String db,
+  required int bookId,
+  required int index,
+  required bool value,
+  required String revision,
+}) => RustLib.instance.api.crateApiChangeReaderBookmark(
+  db: db,
+  bookId: bookId,
+  index: index,
+  value: value,
+  revision: revision,
+);
+
 /// Read headings and independent read/bookmark revisions together.
 Future<ChapterCatalog> chapterCatalog({
   required String db,

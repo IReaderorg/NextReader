@@ -82,6 +82,7 @@ class NativeLibrary
         ChapterImagePreviewReader,
         PreparedChapterReader,
         ReaderPreloader,
+        ReaderBookmarkStore,
         ChapterHeadingReader,
         ChapterStepReader,
         ChapterWindowReader,
@@ -743,6 +744,52 @@ class NativeLibrary
       Error.throwWithStackTrace(issue, stack);
     }
   }
+
+  ReaderBookmark _readerBookmark(wire.ReaderBookmark value, int index) {
+    if (value.revision.length != 64 || value.total <= index ||
+        value.total > 100000 || !value.row.available) {
+      throw ChapterFlagsIssue.unavailable;
+    }
+    return (row: _heading(value.row), total: value.total, revision: value.revision);
+  }
+
+  @override
+  Future<ReaderBookmark?> reviewReaderBookmark(int bookId, int index) =>
+      _catalogOperation<ReaderBookmark?>(() async {
+        if (bookId <= 0 || bookId > 0xffffffff || index < 0 || index >= 100000) {
+          throw ChapterFlagsIssue.unavailable;
+        }
+        final wire.ReaderBookmark? item = await api.reviewReaderBookmark(
+          db: await _db,
+          bookId: bookId,
+          index: index,
+        );
+        return item == null ? null : _readerBookmark(item, index);
+      });
+
+  @override
+  Future<ReaderBookmark> changeReaderBookmark(
+    int bookId,
+    int index, {
+    required bool value,
+    required String revision,
+  }) => _catalogOperation(() async {
+    if (bookId <= 0 || bookId > 0xffffffff || index < 0 || index >= 100000 ||
+        revision.length != 64) {
+      throw ChapterFlagsIssue.unavailable;
+    }
+    final result = await api.changeReaderBookmark(
+      db: await _db,
+      bookId: bookId,
+      index: index,
+      value: value,
+      revision: revision,
+    );
+    if (result.revision == revision || result.row.bookmarked != value) {
+      throw ChapterFlagsIssue.stale;
+    }
+    return _readerBookmark(result, index);
+  });
 
   @override
   Future<ChapterInfo?> readHeading(int bookId, int index) async {

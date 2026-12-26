@@ -8,7 +8,9 @@ use nextreader_engine::domain::collection_page::{
     MAX_HEADING_BYTES, MAX_TEXT_BYTES,
 };
 use nextreader_engine::domain::{
-    PositionUpdate, ReaderPosition, annotations::ChapterFlagChange, reading_rules::ChapterImages,
+    PositionUpdate, ReaderPosition,
+    annotations::{ChapterFlagChange, ReaderBookmark},
+    reading_rules::ChapterImages,
     valid_position_revision,
 };
 use serde_json::{Value, json};
@@ -112,6 +114,9 @@ pub(crate) enum BookCommand {
         /// Apply one flag only if its revision from --review still matches.
         #[arg(long)]
         revision: Option<String>,
+        /// Scope --review or --revision to one chapter's bookmark. Use on both calls.
+        #[arg(long, requires = "bookmarked", conflicts_with = "read")]
+        chapter_scope: bool,
     },
     /// Permanently remove a book and its chapter data. Requires --yes.
     Remove { id: u32 },
@@ -285,19 +290,61 @@ fn reviewed_flags(
     bookmark: bool,
     value: bool,
     revision: Option<&str>,
+    chapter_scope: bool,
 ) -> CliResult<Value> {
     if id == 0 || revision.is_some_and(|s| !valid_position_revision(s)) {
         return Err(invalid());
     }
+    let apply = revision.filter(|_| !ctx.dry_run);
+    if apply.is_some() && bookmark && !value {
+        ctx.confirm()?;
+    }
     let mut params = json!({"bookId":id,"indices":indices,"bookmark":bookmark,"value":value});
-    if let Some(expected) = revision.filter(|_| !ctx.dry_run) {
-        if bookmark && !value {
-            ctx.confirm()?;
+    let scoped = if chapter_scope {
+        let &[index] = indices else {
+            return Err(invalid());
+        };
+        if !bookmark || index >= 100_000 {
+            return Err(invalid());
         }
-        params["revision"] = json!(expected);
+        let current = reader_bookmark(
+            ctx.rpc("review_reader_bookmark", json!({"bookId":id,"index":index}))?,
+            index,
+        )?;
+        if revision.is_some_and(|expected| expected != current.revision.as_str()) {
+            return Err(CliError::new("conflict"));
+        }
+        let pending = current.row.bookmarked != value;
+        if apply.is_none() {
+            return Ok(json!({
+                "revision":current.revision,"selected":1,"pending":u32::from(pending),
+            }));
+        }
+        Some((index, pending))
+    } else {
+        None
+    };
+    if let Some(expected) = apply {
         // Never fall back to batch_chapters on hosts without checked writes.
-        let result: ChapterFlagChange =
-            serde_json::from_value(ctx.rpc("change_chapter_flags", params)?)?;
+        let result: ChapterFlagChange = if let Some((index, pending)) = scoped {
+            let saved = reader_bookmark(
+                ctx.rpc(
+                    "change_reader_bookmark",
+                    json!({"bookId":id,"index":index,"value":value,"revision":expected}),
+                )?,
+                index,
+            )?;
+            if saved.row.bookmarked != value {
+                return Err(contract());
+            }
+            ChapterFlagChange {
+                changed: if pending { vec![index] } else { Vec::new() },
+                revision: saved.revision,
+            }
+        } else {
+            params["revision"] = json!(expected);
+            serde_json::from_value(ctx.rpc("change_chapter_flags", params)?)?
+        };
         if !valid_position_revision(&result.revision)
             || result.changed.len() > indices.len()
             || result.changed.windows(2).any(|p| p[0] >= p[1])
@@ -324,6 +371,17 @@ fn reviewed_flags(
         return Err(CliError::new("conflict"));
     }
     Ok(json!({"revision":current,"selected":indices.len(),"pending":pending}))
+}
+
+fn reader_bookmark(response: Value, index: u32) -> CliResult<ReaderBookmark> {
+    let bookmark: ReaderBookmark = serde_json::from_value(response).map_err(|_| contract())?;
+    if index >= bookmark.total || !valid_position_revision(&bookmark.revision) {
+        return Err(contract());
+    }
+    if !bookmark.row.available {
+        return Err(CliError::new("unavailable"));
+    }
+    Ok(bookmark)
 }
 
 pub(super) fn run(ctx: &Context, command: BookCommand) -> CliResult<Value> {
@@ -473,6 +531,7 @@ pub(super) fn run(ctx: &Context, command: BookCommand) -> CliResult<Value> {
             bookmarked,
             review,
             revision,
+            chapter_scope,
         } => {
             distinct(&chapters)?;
             if read.is_none() && bookmarked.is_none() {
@@ -485,7 +544,12 @@ pub(super) fn run(ctx: &Context, command: BookCommand) -> CliResult<Value> {
                     (None, Some(v)) => (true, v),
                     _ => return Err(invalid()),
                 };
-                return reviewed_flags(ctx, id, &indices, bookmark, value, revision.as_deref());
+                return reviewed_flags(
+                    ctx, id, &indices, bookmark, value, revision.as_deref(), chapter_scope,
+                );
+            }
+            if chapter_scope {
+                return Err(invalid());
             }
             if bookmarked == Some(false) {
                 ctx.confirm()?;

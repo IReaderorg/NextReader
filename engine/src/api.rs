@@ -673,6 +673,7 @@ pub fn evict_download(db: String, id: u32, url: String) -> Result<(), String> {
 
 use crate::domain::annotations::{
     self, AnnotationDraft, ChapterCatalog, ChapterCatalogWindow, ChapterFlagChange, ReaderAnnotation,
+    ReaderBookmark,
     ReaderHighlight, SearchPage,
 };
 
@@ -783,6 +784,26 @@ pub fn search_book(
         limit,
     )
 }
+pub fn review_reader_bookmark(
+    db: String,
+    book_id: u32,
+    index: u32,
+) -> Result<ReaderBookmark, String> {
+    measured_query(&db, "contents", || {
+        crate::data::annotations::review_reader_bookmark(&db, book_id, index)
+    })
+}
+
+pub fn change_reader_bookmark(
+    db: String,
+    book_id: u32,
+    index: u32,
+    value: bool,
+    revision: String,
+) -> Result<ReaderBookmark, String> {
+    crate::data::annotations::change_reader_bookmark(&db, book_id, index, value, &revision)
+}
+
 /// Read headings and independent read/bookmark revisions together.
 pub fn chapter_catalog(db: String, book_id: u32) -> Result<ChapterCatalog, String> {
     measured_query(&db, "contents", || {

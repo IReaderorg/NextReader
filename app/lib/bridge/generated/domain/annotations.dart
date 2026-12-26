@@ -183,6 +183,32 @@ class ReaderAnnotation {
           status == other.status;
 }
 
+/// Single local chapter review for a reader that has not opened the catalog.
+/// Its revision is scoped to one edition, chapter and bookmark value.
+class ReaderBookmark {
+  final ChapterInfo row;
+  final int total;
+  final String revision;
+
+  const ReaderBookmark({
+    required this.row,
+    required this.total,
+    required this.revision,
+  });
+
+  @override
+  int get hashCode => row.hashCode ^ total.hashCode ^ revision.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReaderBookmark &&
+          runtimeType == other.runtimeType &&
+          row == other.row &&
+          total == other.total &&
+          revision == other.revision;
+}
+
 /// Read-only paint data. Missing quotes keep unresolved rows in the page
 /// without making the underlying note or an invalid location paintable.
 class ReaderHighlight {

@@ -8,6 +8,16 @@ pub(crate) const MAX_QUOTE_BYTES: usize = 8192;
 const MAX_PAGE: u32 = 250;
 const MAX_COLOR: u32 = 5;
 
+/// Single local chapter review for a reader that has not opened the catalog.
+/// Its revision is scoped to one edition, chapter and bookmark value.
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReaderBookmark {
+    pub row: crate::domain::ChapterInfo,
+    pub total: u32,
+    pub revision: String,
+}
+
 /// One snapshot for Book Details. The two flag sets can be edited independently.
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]

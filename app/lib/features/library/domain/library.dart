@@ -218,6 +218,20 @@ typedef ChapterCatalog = ({
 typedef ChapterFlagChange = ({List<int> changed, String revision});
 
 enum ChapterFlagsIssue implements Exception { stale, unavailable }
+typedef ReaderBookmark = ({ChapterInfo row, int total, String revision});
+
+/// A row revision cannot be used for a catalog mutation or a different book.
+/// Only a missing operation on an older server returns no review.
+abstract interface class ReaderBookmarkStore {
+  Future<ReaderBookmark?> reviewReaderBookmark(int bookId, int index);
+  Future<ReaderBookmark> changeReaderBookmark(
+    int bookId,
+    int index, {
+    required bool value,
+    required String revision,
+  });
+}
+
 
 /// Opening a drawer needs only the first page and a handle for later pages.
 abstract interface class ChapterWindowReader {

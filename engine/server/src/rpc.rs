@@ -986,6 +986,24 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 u32_of(params, "limit")?,
             )?)
         }
+        "review_reader_bookmark" => {
+            drop(collection_lock(state)?);
+            encode(api::review_reader_bookmark(
+                db(),
+                u32_of(params, "bookId")?,
+                u32_of(params, "index")?,
+            )?)
+        }
+        "change_reader_bookmark" => {
+            let _guard = collection_lock(state)?;
+            encode(api::change_reader_bookmark(
+                db(),
+                u32_of(params, "bookId")?,
+                u32_of(params, "index")?,
+                bool_of(params, "value")?,
+                string(params, "revision")?,
+            )?)
+        }
         "open_chapter_catalog" => {
             drop(collection_lock(state)?);
             encode(api::open_chapter_catalog(db(), u32_of(params, "bookId")?)?)

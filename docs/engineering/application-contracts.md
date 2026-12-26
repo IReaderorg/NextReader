@@ -11,6 +11,16 @@ book summaries together. The web client can read earlier servers with the two
 original calls. Review-bound edits require a matching server. Restore previews
 can include four new media notices. These changes remain unverified.
 
+For a directly opened local chapter, `review_reader_bookmark` and
+`change_reader_bookmark` bind the bookmark to that edition, ordinal,
+heading and dates. Reading another chapter or marking it read does not
+invalidate the review. The reader refreshes on conflict and waits for
+another tap. An older host can still use catalog review if the initial
+scoped read is unsupported. Never retry an unsuccessful write through
+another method. The terminal opts in with `book flags --chapter-scope`,
+one chapter, `--bookmarked` and `--review` or `--revision`. Catalog revisions
+and scoped revisions are distinct.
+
 Schema 51 records local Updates dismissals against a chapter and its original
 addition time. `dismiss_reviewed_updates` takes 1–5,000 distinct entries from
 `library_activity_window` over native, HTTP or the terminal. If any entry has

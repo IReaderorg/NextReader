@@ -185,6 +185,8 @@ fn dispatch_checked(
         | "reader_position"
         | "set_position_checked"
         | "set_position"
+        | "review_reader_bookmark"
+        | "change_reader_bookmark"
         | "change_chapter_flags"
         | "batch_chapters"
         | "remove_book" => dispatch(state, method, params),
