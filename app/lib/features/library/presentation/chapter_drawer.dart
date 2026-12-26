@@ -35,6 +35,7 @@ class ChapterDrawer extends StatefulWidget {
     required this.onSelect,
     this.marks,
     this.canOpen,
+    this.canOpenLoaded,
     this.window,
     this.loadAll,
     this.onSelectLoaded,
@@ -44,6 +45,8 @@ class ChapterDrawer extends StatefulWidget {
   final int current;
   final List<bool>? marks;
   final bool Function(int)? canOpen;
+  /// Additional restriction for a loaded window heading, in source order.
+  final bool Function(int index, ChapterInfo heading)? canOpenLoaded;
   final ValueChanged<int>? onSelect;
   final ChapterHeadingWindow? window;
   final Future<bool> Function()? loadAll;
@@ -60,6 +63,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
   final _number = TextEditingController();
   final _numberFocus = FocusNode();
   bool _jumping = false, _invalidNumber = false, _clearedForJump = false;
+  bool _unavailableNumber = false;
   int? _jumpTarget;
   (SecurityController?, int?)? _session;
   final _rowFocus = FocusNode();
@@ -117,6 +121,10 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
 
   ChapterInfo? _heading(int i) =>
       _pages == null ? widget.chapters[i] : _pages!.at(i);
+
+  bool _canOpen(int index, ChapterInfo heading) =>
+      widget.canOpen?.call(index) != false &&
+      (_pages == null || widget.canOpenLoaded?.call(index, heading) != false);
 
   bool _marked(int i) {
     if (_pages != null) return _pages!.at(i)?.bookmarked == true;
@@ -344,6 +352,22 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
     _scanningWindow = true;
     var promoted = false;
     try {
+      // An unfiltered numbered jump needs just the destination page, never
+      // a search for every heading or promotion to the full catalog.
+      if (query.term.isEmpty && !_filtered) {
+        final target = _jumpTarget;
+        if (_locateAfterSearch && target != null && pages.at(target) == null) {
+          destination = target;
+          await pages.loadPage(target, current);
+        }
+        if (current()) {
+          setState(() {
+            _pending = null;
+            if (_locateAfterSearch) _locateChapter();
+          });
+        }
+        return;
+      }
       final number = query.number;
       // Reuse a completed search when a jump needs one extra destination page.
       final hits = pages.hits ?? await pages.window.matches(
@@ -485,7 +509,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
           _locateAfterSearch = _focusAfterSearch = false;
           _jumpTarget = null;
         }
-        _invalidNumber = false;
+        _invalidNumber = _unavailableNumber = false;
         _jumping = true;
       });
     }
@@ -505,7 +529,10 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
     if (!_jumping || !_canJump || !_number.value.composing.isCollapsed) return;
     final number = positiveInteger(_number.text);
     if (number == null || number > _total) {
-      setState(() => _invalidNumber = true);
+      setState(() {
+        _unavailableNumber = false;
+        _invalidNumber = true;
+      });
       _numberFocus.requestFocus();
       _number.selection = TextSelection(baseOffset: 0, extentOffset: _number.text.length);
       return;
@@ -563,6 +590,24 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
   void _locateChapter() {
     final index = _jumpTarget ?? widget.current;
     if (index < 0 || index >= _total || (_jumpTarget != null && !_canJump)) return;
+    if (_jumpTarget != null && _pages != null && widget.canOpenLoaded != null) {
+      final heading = _heading(index);
+      if (heading == null) {
+        final query = _completed ?? ChapterSearch('');
+        _pending = query;
+        _locateAfterSearch = _focusAfterSearch = true;
+        unawaited(_scan(query));
+        return;
+      }
+      if (!_canOpen(index, heading)) {
+        // Check before changing the anchor or clearing any search filters.
+        _jumpTarget = null;
+        _locateAfterSearch = _focusAfterSearch = false;
+        _jumping = _unavailableNumber = true;
+        _numberFocus.requestFocus();
+        return;
+      }
+    }
     final matches = _matches;
     if (matches != null) {
       // Hits stay in source order. Reversing only changes the display mapping.
@@ -632,7 +677,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
     } else if (select == null) {
       return;
     }
-    if (!_included(index) || widget.canOpen?.call(index) == false) return;
+    if (!_included(index) || !_canOpen(index, shown)) return;
     final scaffold = Scaffold.of(context);
     if (_selecting && !scaffold.isDrawerOpen) return;
     _selecting = true;
@@ -908,7 +953,8 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
           isDense: true,
           labelText: s.bookFlowOriginalNumber,
           hintText: s.transferRange(_total),
-          errorText: _invalidNumber ? s.providerOnlineInvalidTarget(s.formatNumber(_total)) : null,
+          errorText: _unavailableNumber ? s.activityUnavailable
+              : _invalidNumber ? s.providerOnlineInvalidTarget(s.formatNumber(_total)) : null,
           errorMaxLines: 4,
           suffixIcon: IconButton(
             tooltip: s.bookFlowJump,
@@ -917,7 +963,9 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
           ),
         ),
         onChanged: (_) {
-          if (_invalidNumber) setState(() => _invalidNumber = false);
+          if (_invalidNumber || _unavailableNumber) {
+            setState(() => _invalidNumber = _unavailableNumber = false);
+          }
         },
         onEditingComplete: _jump,
       ),
@@ -1000,8 +1048,14 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
     final pages = _pages;
     final matches = _matches;
     final reverse = _reverse;
-    final count = pages != null && _pending != null ? 0 : matches?.length ??
-        (_pending != null && _filtered ? 0 : _total);
+    // Keep the existing viewport mounted while checking a numbered target.
+    // Pending rows remain inert until the destination has been reviewed.
+    final checkingJump = pages != null && widget.canOpenLoaded != null &&
+        _pending != null && !_loadFailed &&
+        (matches != null || !_filtered && _pending!.term.isEmpty);
+    final waitingForResults = _pending != null && !checkingJump;
+    final count = pages != null && waitingForResults ? 0 : matches?.length ??
+        (waitingForResults && _filtered ? 0 : _total);
     int position(int i) => reverse ? count - 1 - i : i;
     final target = _anchor;
     final anchor = target == null || target < 0 || target >= count
@@ -1043,7 +1097,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
       }
       final marked = pages == null ? _marked(i) : chapter.bookmarked;
       final enabled = (pages == null ? widget.onSelect != null : widget.onSelectLoaded != null) &&
-          (widget.canOpen?.call(i) ?? true);
+          !checkingJump && _canOpen(i, chapter);
       final muted = chapter.wasRead || !enabled;
       return ColoredBox(
         key: ValueKey(i),
@@ -1158,7 +1212,7 @@ class _ChapterDrawerState extends State<ChapterDrawer> with WidgetsBindingObserv
                           ? MediaQuery.viewInsetsOf(context).bottom
                           : 0,
                     ),
-                    child: pages != null && (pages.stale || _pending != null)
+                    child: pages != null && (pages.stale || waitingForResults)
                         ? Center(
                             child: pages.stale || _loadFailed
                                 ? SingleChildScrollView(
