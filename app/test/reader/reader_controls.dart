@@ -24,13 +24,34 @@ double currentReaderProgress(WidgetTester tester) => tester
 Future<void> openReaderOverflow(WidgetTester tester) async {
   final bar = find.byType(ReaderTopBar);
   final labels = tester.element(bar).l10n;
-  Finder button(String tooltip) =>
-      find.descendant(of: bar, matching: find.byTooltip(tooltip));
-  if (button(labels.moreOptions).evaluate().isEmpty) {
-    await tester.tap(button(labels.readerActions));
-    await tester.pumpAndSettle();
-  }
-  await tester.tap(button(labels.moreOptions));
+  await tester.tap(
+    find.descendant(of: bar, matching: find.byTooltip(labels.readerActions)),
+  );
+  await tester.pumpAndSettle();
+  expect(find.byType(ReaderActionSheet), findsOneWidget);
+}
+
+Future<void> reloadReaderChapter(WidgetTester tester) async {
+  await openReaderOverflow(tester);
+  final labels = tester.element(find.byType(ReaderActionSheet)).l10n;
+  await tapReaderAction(tester, labels.readerReloadChapter);
+}
+
+Future<void> tapReaderAction(WidgetTester tester, String label) async {
+  final sheet = find.byType(ReaderActionSheet);
+  final action = find.descendant(of: sheet, matching: find.text(label));
+  await tester.scrollUntilVisible(
+    action,
+    160,
+    scrollable: find.descendant(
+      of: sheet,
+      matching: find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(action);
   await tester.pumpAndSettle();
 }
 

@@ -17,14 +17,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 final _home = find.byType(ReaderNavigation);
 final _footer = find.byType(ReaderNavigationBar);
 
-Finder _surface(Finder child) => find
-    .ancestor(
-      of: child,
-      matching: find.byWidgetPredicate(
-        (widget) => widget is Material && widget.shape is OutlinedBorder,
-      ),
-    )
-    .first;
+final _header = find.byType(ReaderTopBar);
+
+Finder _surface(Finder bar) =>
+    find.descendant(of: bar, matching: find.byType(Material)).first;
 
 Future<PreviewLibrary> _start(WidgetTester tester, Palette palette) async {
   tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -109,7 +105,7 @@ void main() {
         filters.add(tester.layers.whereType<BackdropFilterLayer>().length);
 
     sample();
-    final top = tester.getRect(_surface(find.text('River')));
+    final top = tester.getRect(_surface(_header));
     await tester.tapAt(top.topCenter + const Offset(0, 2));
     await tester.pumpAndSettle();
     expect(position.pixels, 0);
@@ -170,8 +166,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.widget<ReaderNavigationBar>(_footer).index, 1);
       expect(tester.layers.whereType<BackdropFilterLayer>(), isEmpty);
-      solid(find.text('River'));
-      solid(find.byKey(const Key('reader-chapters')));
+      solid(_header);
+      solid(_footer);
     });
   }
 }

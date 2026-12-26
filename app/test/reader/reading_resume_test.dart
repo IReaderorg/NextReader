@@ -119,6 +119,7 @@ double _page(WidgetTester tester) =>
 
 Future<void> _seek(WidgetTester tester) async {
   final slider = await readerProgressSlider(tester);
+  slider.onChangeStart!(slider.value);
   slider.onChanged!(.63);
   slider.onChangeEnd!(.63);
   await tester.pumpAndSettle();
@@ -273,8 +274,7 @@ void main() {
     await tapVisible(tester, open);
     await _seek(tester);
     final selected = currentReaderProgress(tester);
-    final reload = find.byTooltip(_labels(tester).readerReloadChapter);
-    await tapVisible(tester, reload);
+    await reloadReaderChapter(tester);
     expect(currentReaderProgress(tester), closeTo(selected, .001));
     expect((await library.latest).progress, closeTo(selected, .001));
     await _leave(tester);
@@ -298,10 +298,7 @@ void main() {
       await _seek(tester);
       final selected = currentReaderProgress(tester);
       library.failOnce = 0;
-      await tapVisible(
-        tester,
-        find.byTooltip(_labels(tester).readerReloadChapter),
-      );
+      await reloadReaderChapter(tester);
       expect((await library.latest).progress, closeTo(selected, .001));
       await tapVisible(tester, retry);
       expect(currentReaderProgress(tester), closeTo(selected, .001));
@@ -340,7 +337,7 @@ void main() {
     final selected = _page(tester);
     expect(selected, greaterThan(0));
     final labels = _labels(tester);
-    await tapVisible(tester, find.byTooltip(labels.readerReloadChapter));
+    await reloadReaderChapter(tester);
     expect(_page(tester), selected);
     expect(currentReaderProgress(tester), greaterThan(.45));
     await tapVisible(tester, find.byTooltip(labels.nextChapter));
@@ -370,10 +367,7 @@ void main() {
     await tapVisible(tester, find.byKey(_openButton));
     await _seek(tester);
     final selected = currentReaderProgress(tester);
-    await tapVisible(
-      tester,
-      find.byTooltip(_labels(tester).readerReloadChapter),
-    );
+    await reloadReaderChapter(tester);
     expect(currentReaderProgress(tester), closeTo(selected, .001));
     await _leave(tester);
     expect(library.writes, isEmpty);

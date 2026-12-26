@@ -120,12 +120,23 @@ void main() {
       );
       await tester.pumpAndSettle();
       final strings = tester.element(find.byType(PreferencesSheet)).l10n;
+      await tester.ensureVisible(find.text(strings.readerFonts));
+      await tester.pumpAndSettle();
       await tester.tap(find.text(strings.readerFonts));
       await tester.pumpAndSettle();
       final builtin = find.text('Roboto');
 
       Future<void> start() async {
-        await tester.ensureVisible(builtin);
+        await tester.scrollUntilVisible(
+          builtin,
+          100,
+          scrollable: find
+              .descendant(
+                of: find.byKey(const PageStorageKey(('reader-settings', 3))),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
         await tester.pumpAndSettle();
         await tester.tap(builtin);
         await tester.pumpAndSettle();

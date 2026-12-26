@@ -62,7 +62,8 @@ void main() {
       await tester.pumpAndSettle();
       final s = tester.element(find.byType(ActivityPage)).l10n;
       expect(find.text('Texto no disponible'), findsOneWidget);
-      await tapVisible(tester, find.byTooltip('Borrar historial'));
+      await tapVisible(tester, find.byTooltip(s.moreOptions));
+      await tapVisible(tester, find.text('Borrar historial'));
       expect(find.textContaining('todos los libros'), findsOneWidget);
       await tapVisible(tester, find.text(s.cancel));
       expect(library.cleared, isEmpty);

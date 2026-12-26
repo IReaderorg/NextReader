@@ -109,6 +109,17 @@ void main() {
       await tapVisible(tester, find.text(labels.readerColors));
       const title = 'ظلّ النص من الجهات الأربع';
       final text = find.text(title);
+      await tester.scrollUntilVisible(
+        text,
+        120,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const PageStorageKey(('reader-settings', 2))),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
       expect(text, findsOneWidget);
       final tile = find.ancestor(
         of: text,
@@ -303,6 +314,7 @@ void main() {
   testWidgets(
     'infinite chapters use the reader shadow while listening keeps its own paper',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       final settings = ReadingPreferences(null);
       addTearDown(settings.dispose);
       await settings.saveReaderOptions(
@@ -333,9 +345,17 @@ void main() {
           ),
         ),
       );
+      final stream = find.byKey(const Key('reader-infinite'));
+      final prose = find.descendant(
+        of: stream,
+        matching: find.byType(SelectableText),
+      );
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('reader-infinite')), findsOneWidget);
-      _check(_style(tester), Colors.black);
+      expect(stream, findsOneWidget);
+      expect(prose, findsAtLeastNWidgets(2));
+      for (final text in tester.widgetList<SelectableText>(prose)) {
+        _check(text.style!, Colors.black);
+      }
       await tester.pumpWidget(
         localizedFeature(
           SpeechSheet(

@@ -9,6 +9,7 @@ import 'package:nextreader/design/chapter_body.dart';
 import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/library/domain/notebook.dart';
 import 'package:nextreader/features/reader/domain/reader_options.dart';
+import 'package:nextreader/features/reader/presentation/image_viewer.dart';
 import 'package:nextreader/features/reader/presentation/notebook/notebook.dart';
 import 'package:nextreader/features/reader/presentation/reader_navigation.dart';
 import 'package:nextreader/features/reader/presentation/reader_page.dart';
@@ -98,6 +99,7 @@ Future<Book> _open(
   double resume = 0,
   Book? reopen,
   bool incognito = false,
+  String imageMode = 'ltr',
   TextRange? focus,
 }) async {
   tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -105,7 +107,11 @@ Future<Book> _open(
   addTearDown(() => tester.binding.setSurfaceSize(null));
   final settings = ReadingPreferences(null);
   addTearDown(settings.dispose);
-  if (incognito) await settings.update(incognito: true);
+  await settings.update(
+    incognito: incognito,
+    preloadNextChapter: mode == ReadingMode.infinite,
+  );
+  await settings.saveImageReadingMode(imageMode);
   await settings.saveReaderOptions(
     ReaderOptions(mode: mode, transitions: false, selectable: true),
   );
@@ -167,6 +173,16 @@ Future<void> _tapInChapter(WidgetTester tester, Finder target) async {
 
 ReaderNavigationBar _bar(WidgetTester tester) =>
     tester.widget<ReaderNavigationBar>(find.byType(ReaderNavigationBar));
+ImageChapterViewer _viewer(WidgetTester tester) =>
+    tester.widget<ImageChapterViewer>(find.byType(ImageChapterViewer));
+Slider _pages(WidgetTester tester) =>
+    tester.widget<Slider>(find.byKey(const Key('reader-image-pages')));
+Finder _retry(WidgetTester tester, int page) {
+  final label = _labels(tester).readingFlowRetryImage(page);
+  final compact = find.byTooltip(label);
+  return compact.evaluate().isEmpty ? find.text(label) : compact;
+}
+
 AppStrings _labels(WidgetTester tester) =>
     tester.element(find.byType(ReaderPage)).l10n;
 List<String> _prose(WidgetTester tester) => tester
@@ -198,7 +214,7 @@ void main() {
         const TextRange(start: 0, end: 3),
       );
       await tester.pumpAndSettle();
-      await tapVisible(tester, find.text(_labels(tester).save));
+      await tapVisible(tester, find.text(_labels(tester).readingFlowHighlight));
       final note = (await library.notes(book.id)).single;
       expect((note.start, note.end, note.quote), (6, 9, 'luz'));
       final tail = tester.widget<ChapterBody>(find.byType(ChapterBody).last);
@@ -233,40 +249,55 @@ void main() {
     },
   );
 
-  testWidgets(
-    'image-only scrolling reserves space, skips distant requests and drops stale replies',
-    (tester) async {
-      final pending = Completer<Uint8List>();
-      final library = _Library([for (var i = 0; i < 24; i++) _image(i, 0)])
-        ..reply = () => pending.future;
-      await _open(tester, library);
-      final position = tester
-          .widget<SingleChildScrollView>(find.byKey(const Key('reader-scroll')))
-          .controller!
-          .position;
-      expect(position.maxScrollExtent, greaterThan(6000));
-      final height = position.maxScrollExtent;
-      expect(library.calls.map((call) => call.$3), [0, 1]);
-      // Leave space for both final images above the chapter actions.
-      position.jumpTo(height - position.viewportDimension * .4);
-      await tester.pumpAndSettle();
-      expect(library.calls, hasLength(2));
-      library.reply = () async => Uint8List.fromList(_png);
-      pending.completeError(StateError('private body'));
-      await tester.pumpAndSettle();
-      expect(library.calls.map((call) => call.$3), [0, 1, 22, 23]);
-      expect(find.byType(Image), findsNWidgets(2));
-      expect(
-        find.text(_labels(tester).chapterIllustrationUnavailable),
-        findsNothing,
-      );
-      expect(position.maxScrollExtent, height);
-      position.jumpTo(height);
-      await tester.pumpAndSettle();
-      expect(library.calls.map((call) => call.$3), [0, 1, 22, 23]);
-      expect(_bar(tester).progress.value, 1);
-    },
-  );
+  for (final strip in [false, true]) {
+    testWidgets(
+      '${strip ? 'Image-only strips' : 'Inline illustrations'} reserve space, skip distant requests and drop stale replies',
+      (tester) async {
+        final pending = Completer<Uint8List>();
+        final library = _Library([for (var i = 0; i < 24; i++) _image(i, 0)])
+          ..reply = () => pending.future;
+        await _open(
+          tester,
+          library,
+          text: strip ? '' : 'Mar',
+          imageMode: strip ? 'webtoon' : 'ltr',
+        );
+        final controller = strip
+            ? tester.widget<GridView>(find.byType(GridView)).controller!
+            : tester
+                  .widget<SingleChildScrollView>(
+                    find.byKey(const Key('reader-scroll')),
+                  )
+                  .controller!;
+        final position = controller.position;
+        expect(position.maxScrollExtent, greaterThan(6000));
+        final height = position.maxScrollExtent;
+        expect(library.calls.map((call) => call.$3), [0, 1]);
+        // Only inline illustrations have a chapter footer below the final art.
+        position.jumpTo(
+          strip ? height : height - position.viewportDimension * .4,
+        );
+        await tester.pumpAndSettle();
+        expect(library.calls, hasLength(2));
+        library.reply = () async => Uint8List.fromList(_png);
+        pending.completeError(StateError('private body'));
+        await tester.pumpAndSettle();
+        // At the end of the strip, the final page gets priority.
+        final order = strip ? [0, 1, 23, 22] : [0, 1, 22, 23];
+        expect(library.calls.map((call) => call.$3), order);
+        expect(find.byType(Image), findsNWidgets(2));
+        expect(
+          find.text(_labels(tester).chapterIllustrationUnavailable),
+          findsNothing,
+        );
+        expect(position.maxScrollExtent, height);
+        position.jumpTo(height);
+        await tester.pumpAndSettle();
+        expect(library.calls.map((call) => call.$3), order);
+        expect(strip ? _pages(tester).value : _bar(tester).progress.value, 1);
+      },
+    );
+  }
 
   testWidgets(
     'the failed position can retry offline and a late page cannot replace another chapter',
@@ -285,9 +316,10 @@ void main() {
       expect(find.textContaining('private body'), findsNothing);
       final pending = Completer<Uint8List>();
       library.reply = () => pending.future;
-      await _tapInChapter(tester, find.byTooltip(strings.retry));
+      await tester.tap(_retry(tester, 1));
+      await tester.pumpAndSettle();
       library.reply = () async => Uint8List.fromList(_png);
-      _bar(tester).next!();
+      _viewer(tester).onBoundary(ReadingAction.forward);
       await tester.pumpAndSettle();
       expect(library.calls, [
         (book.id, 0, 7, 'part-0'),
@@ -304,10 +336,16 @@ void main() {
   );
 
   testWidgets(
-    'an infinite stream keeps image-only sections and loads pages as they come into view',
+    'an infinite stream keeps illustrated sections and loads pages as they come into view',
     (tester) async {
       final library = _Library([for (var i = 0; i < 4; i++) _image(i, 0)]);
-      await _open(tester, library, count: 3, mode: ReadingMode.infinite);
+      await _open(
+        tester,
+        library,
+        text: 'Mar',
+        count: 3,
+        mode: ReadingMode.infinite,
+      );
       expect(library.calls, isNotEmpty);
       expect(library.calls.every((call) => call.$2 == 0), isTrue);
       final position = tester
@@ -344,6 +382,7 @@ void main() {
         library,
         mode: ReadingMode.paged,
         language: 'ar',
+        imageMode: 'rtl',
         scale: 1.5,
         resume: .5,
       );
@@ -353,20 +392,28 @@ void main() {
         find.bySemanticsLabel(labels.chapterIllustration(2)),
         findsOneWidget,
       );
-      expect(find.bySemanticsLabel(labels.setupPosition(2, 3)), findsOneWidget);
-      expect(_bar(tester).progress.value, .5);
+      expect(find.bySemanticsLabel(labels.imageReaderJump), findsOneWidget);
+      expect(
+        tester.getSemantics(find.byKey(const Key('reader-image-jump'))).value,
+        labels.imageReaderPage(2, 3),
+      );
+      expect(
+        _pages(tester).semanticFormatterCallback!(.5),
+        labels.imageReaderPage(2, 3),
+      );
+      expect(_pages(tester).value, .5);
       expect(_prose(tester), isEmpty);
       await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
       await tester.pumpAndSettle();
       expect(library.calls.last.$3, 8);
-      expect(_bar(tester).progress.value, 1);
-      _bar(tester).seek!(0);
+      expect(_pages(tester).value, 1);
+      _pages(tester).onChangeEnd!(0);
       await tester.pumpAndSettle();
       expect(library.calls.last.$3, 0);
-      expect(_bar(tester).progress.value, 0);
+      expect(_pages(tester).value, 0);
       await tester.fling(find.byType(PageView), const Offset(200, 0), 750);
       await tester.pumpAndSettle();
-      expect(_bar(tester).progress.value, .5);
+      expect(_pages(tester).value, .5);
       await tester.pump(const Duration(milliseconds: 500));
       expect((await library.books()).single.progress, .5);
       expect(tester.takeException(), isNull);
@@ -425,19 +472,25 @@ void main() {
       pending.complete(Uint8List.fromList(_png));
       await tester.pumpAndSettle();
       expect(find.byType(Image, skipOffstage: false), findsNothing);
-      library.reply = () async => Uint8List.fromList(_png);
+      library.reply = () async => throw StateError('unavailable');
       owner.pop();
       await tester.pumpAndSettle();
       expect(library.calls, hasLength(2));
-      expect(find.byType(Image), findsOneWidget);
+      expect(_retry(tester, 1), findsOneWidget);
       tester.binding.handleMemoryPressure();
       await tester.pumpAndSettle();
       expect(find.byType(Image), findsNothing);
       expect(library.calls, hasLength(2));
-      await _tapInChapter(tester, find.byTooltip(_labels(tester).retry));
+      library.reply = () async => Uint8List.fromList(_png);
+      await tester.tap(_retry(tester, 1));
+      await tester.pumpAndSettle();
       expect(library.calls, hasLength(3));
       expect(find.byType(Image), findsOneWidget);
-      expect(find.byType(ReaderNavigationBar), findsOneWidget);
+      tester.binding.handleMemoryPressure();
+      await tester.pumpAndSettle();
+      expect(library.calls, hasLength(3));
+      expect(find.byType(Image), findsOneWidget);
+      expect(find.byType(ImageChapterViewer), findsOneWidget);
     },
   );
 
@@ -475,7 +528,7 @@ void main() {
       final body = tester.widget<ChapterBody>(find.byType(ChapterBody));
       expect(body.text, 'luz');
       expect(body.focus, const TextRange(start: 0, end: 3));
-      expect(body.spans!.single.style?.backgroundColor, isNotNull);
+      expect(body.focusStyle?.backgroundColor, isNotNull);
       expect(library.calls, isEmpty);
       expect(tester.takeException(), isNull);
     },
@@ -506,10 +559,10 @@ void main() {
         _image(0, 0, width: 4096),
         _image(1, 0, height: 4096),
       ])..reply = () async => throw StateError('unavailable');
-      await _open(tester, library, scale: 1.75);
+      await _open(tester, library, text: 'Mar', scale: 1.75);
       final labels = _labels(tester);
       final retry = find.ancestor(
-        of: find.byTooltip(labels.retry).first,
+        of: find.byTooltip(labels.readingFlowRetryImage(1)).first,
         matching: find.byType(IconButton),
       );
       expect(
@@ -597,14 +650,14 @@ void main() {
       );
       final pending = Completer<Uint8List>();
       library.reply = () => pending.future;
-      await tester.tap(find.byTooltip(_labels(tester).retry));
+      await tester.tap(_retry(tester, 2));
       await tester.pumpAndSettle();
-      expect(_bar(tester).progress.value, .5);
+      expect(_pages(tester).value, .5);
       library.reply = () async => Uint8List.fromList(_png);
-      _bar(tester).next!();
+      _viewer(tester).onBoundary(ReadingAction.forward);
       await tester.pumpAndSettle();
-      expect(_bar(tester).index, 1);
-      expect(_bar(tester).progress.value, 0);
+      expect(_viewer(tester).pictures.index, 1);
+      expect(_pages(tester).value, 0);
       expect(library.calls, [
         (saved.id, 0, 3, 'part-0'),
         (saved.id, 0, 3, 'part-0'),
@@ -613,8 +666,8 @@ void main() {
       pending.completeError(StateError('unavailable'));
       await tester.pumpAndSettle();
       expect(find.byType(Image), findsOneWidget);
-      expect(find.byTooltip(_labels(tester).retry), findsNothing);
-      _bar(tester).seek!(1);
+      expect(_retry(tester, 2), findsNothing);
+      _pages(tester).onChangeEnd!(1);
       await tester.pumpAndSettle();
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pumpWidget(const SizedBox.shrink());

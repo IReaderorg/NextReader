@@ -98,10 +98,11 @@ void main() {
       await tapVisible(tester, find.byTooltip('Marcar capítulo'));
       expect(find.byTooltip('Quitar marcador'), findsOneWidget);
       expect((await library.contents(book.id)).first.bookmarked, isTrue);
+      expect(find.byTooltip('Buscar en el capítulo'), findsOneWidget);
       await openReaderOverflow(tester);
-      expect(find.text('Buscar en el capítulo'), findsOneWidget);
+      expect(find.text(s.readingFlowSearchResults), findsOneWidget);
       expect(find.text(s.bookNotes), findsOneWidget);
-      await tapVisible(tester, find.text('Compartir capítulo'));
+      await tapReaderAction(tester, 'Compartir capítulo');
       expect(attempts, 1);
       expect(find.text(s.copyFailed), findsOneWidget);
       expect(find.textContaining('private-clipboard'), findsNothing);

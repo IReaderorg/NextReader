@@ -232,8 +232,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await openReaderOverflow(tester);
-    await tester.tap(find.text('Save quote'));
-    await tester.pumpAndSettle();
+    await tapReaderAction(tester, 'Save quote');
 
     final editor = find.byType(QuoteEditorSheet);
     expect(editor, findsOneWidget);

@@ -1,13 +1,18 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show AppLifecycleState;
 import 'package:nextreader/app.dart';
+import 'package:nextreader/design/chapter_body.dart';
 import 'package:nextreader/features/library/domain/library.dart';
+import 'package:nextreader/features/library/presentation/activity_page.dart';
 import 'package:nextreader/features/library/presentation/shelf_tile.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
 
 void main() {
   testWidgets('incognito reading leaves history and progress untouched', (
     tester,
   ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final library = PreviewLibrary();
     await tester.pumpWidget(NextReader(library: library));
     await tester.pumpAndSettle();
@@ -27,7 +32,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('The last ferry'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(ChapterBody),
+        matching: find.textContaining('The last ferry', findRichText: true),
+      ),
+      findsOneWidget,
+    );
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(await library.activity(history: true, offset: 0), isEmpty);
@@ -36,6 +47,7 @@ void main() {
   testWidgets(
     'open from Updates, continue from History and clear without deleting books',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       final library = PreviewLibrary(empty: true);
       await library.importBook();
       await tester.pumpWidget(NextReader(library: library));
@@ -44,15 +56,24 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Chapter 2').first);
       await tester.pumpAndSettle();
-      expect(find.textContaining('By morning'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(ChapterBody),
+          matching: find.textContaining('By morning', findRichText: true),
+        ),
+        findsOneWidget,
+      );
       await tester.pageBack();
       await tester.pumpAndSettle();
       await tester.tap(find.text('History').last);
       await tester.pumpAndSettle();
       expect(find.text('Chapter 2'), findsOneWidget);
-      await tester.tap(find.byTooltip('Clear history'));
+      final labels = tester.element(find.byType(ActivityPage)).l10n;
+      await tester.tap(find.byTooltip(labels.moreOptions));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('clear'));
+      await tester.tap(find.text('Clear history'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(labels.clear));
       await tester.pumpAndSettle();
       expect(find.text('No reading history'), findsOneWidget);
       expect((await library.books()).single.chapter, 1);

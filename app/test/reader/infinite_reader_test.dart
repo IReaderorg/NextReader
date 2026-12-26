@@ -6,6 +6,7 @@ import 'package:nextreader/features/reader/domain/reader_options.dart';
 import 'package:nextreader/features/reader/presentation/notebook/notebook.dart';
 import 'package:nextreader/features/reader/presentation/reader_navigation.dart';
 import 'package:nextreader/features/reader/presentation/reader_page.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
 import 'package:nextreader/settings.dart';
 
@@ -41,6 +42,7 @@ void main() {
     double resume = 0,
     bool narrow = false,
   }) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     final library = _Local();
     var book = await library.saveBook('Night journal', 'Test author', [
       for (int i = 0; i < 14; i++)
@@ -53,7 +55,7 @@ void main() {
     }
     final rows = await library.contents(book.id);
     final settings = ReadingPreferences(null);
-    await settings.update(incognito: incognito);
+    await settings.update(incognito: incognito, preloadNextChapter: true);
     await settings.saveReaderOptions(
       const ReaderOptions(mode: ReadingMode.infinite, transitions: false),
     );
@@ -123,6 +125,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(active(tester), 1);
       final slider = await readerProgressSlider(tester);
+      slider.onChangeStart!(slider.value);
       slider.onChangeEnd!(.72);
       await tester.pumpAndSettle();
       expect(controller.offset / first, closeTo(1.72, .03));
@@ -140,6 +143,7 @@ void main() {
   testWidgets(
     'the last loaded footer finishes a book of short chapters in one action',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.binding.setSurfaceSize(const Size(420, 1220));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final library = _Local();
@@ -210,7 +214,6 @@ void main() {
   testWidgets(
     'an auto scroll step never races ahead of the next local chapter',
     (tester) async {
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       final (library, settings, _) = await open(tester);
       final first = height(tester, 0);
       final controller = scroll(tester);
@@ -227,7 +230,8 @@ void main() {
         height(tester, 0) / 4,
         ratio,
       );
-      await tester.tap(find.bySemanticsLabel('Auto Scroll'));
+      final labels = tester.element(find.byType(ReaderNavigationBar)).l10n;
+      await tester.tap(find.byTooltip(labels.autoScroll));
       await tester.pump();
       for (int i = 0; i < 10; i++) {
         await tester.pump(step);
@@ -317,7 +321,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(library.reads, [0, 1]);
       expect(active(tester), 1);
-      expect(find.text('End of all loaded chapters'), findsOneWidget);
+      final labels = tester.element(find.byType(ReaderPage)).l10n;
+      expect(find.text(labels.readingFlowChapterMissing(3)), findsOneWidget);
       expect(find.text('Next chapter'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       await tester.pumpAndSettle();

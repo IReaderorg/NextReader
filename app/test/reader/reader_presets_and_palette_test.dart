@@ -64,7 +64,14 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Rob');
       await tester.pumpAndSettle();
       expect(find.text('Roboto'), findsOneWidget);
-      expect(find.text('Lora'), findsNothing);
+      expect(find.text('Lora'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byWidgetPredicate((w) => w is ListTile && w.onTap != null),
+          matching: find.text('Lora'),
+        ),
+        findsNothing,
+      );
       await tester.tap(find.text('Roboto'));
       await tester.pumpAndSettle();
       expect(settings.serif, isFalse);
@@ -159,7 +166,6 @@ void main() {
       await tester.pump(const Duration(milliseconds: 80));
       await tester.enterText(input, 'Atlas');
       await tester.pump(const Duration(milliseconds: 300));
-      await tester.pumpAndSettle();
       first.complete(CommandPage([command('Stale')]));
       await tester.pumpAndSettle();
       expect(requests, ['', 'Atlas']);

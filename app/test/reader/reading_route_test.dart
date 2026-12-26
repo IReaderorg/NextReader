@@ -13,6 +13,7 @@ import 'package:nextreader/features/speech/domain/speech.dart';
 import 'package:nextreader/features/speech/presentation/speech_sheet.dart'
     show SpeechSheet;
 import 'package:nextreader/features/speech/speech_services.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
 import 'package:nextreader/features/reader/presentation/preferences_sheet.dart';
 import 'package:nextreader/settings.dart';
@@ -328,11 +329,13 @@ void main() {
     (tester) async {
       final state = await open(tester, paged: false);
       await state.settings.update(incognito: true);
+      await tester.pumpAndSettle();
       final before = (await state.library.books()).single;
       await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
       await tester.pumpAndSettle();
       final slider = await readerProgressSlider(tester);
       expect(slider.value, greaterThan(0));
+      slider.onChangeStart!(slider.value);
       slider.onChanged!(.6);
       slider.onChangeEnd!(.6);
       await tester.pumpAndSettle();
@@ -409,6 +412,7 @@ void main() {
   testWidgets(
     'a matching narration pauses once when leaving the full-screen player',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       SharedPreferences.setMockInitialValues({});
       final library = PreviewLibrary(empty: true);
       const part = (title: 'Dawn', text: 'A synthetic spoken paragraph.');
@@ -443,7 +447,8 @@ void main() {
       await tester.tap(find.text('Open reader'));
       await tester.pumpAndSettle();
       expect(platform.calls, isEmpty);
-      await tester.tap(find.bySemanticsLabel('Listen'));
+      final labels = tester.element(find.byType(ReaderNavigationBar)).l10n;
+      await tester.tap(find.byTooltip(labels.bookListen));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       await platform.emit(tester, narration.id, 'speaking', 1);

@@ -163,6 +163,7 @@ void main() {
     await tester.pump();
     expect(slider().value, .4);
     expect(tester.widgetList<IconButton>(arrows), before);
+    slider().onChangeStart!(slider().value);
     slider().onChanged!(.8);
     progress.value = .5;
     await tester.pump();
@@ -224,13 +225,13 @@ void main() {
       final slider = find.byKey(const Key('reader-progress'));
       final initial = tester.widget<Slider>(slider);
       final menu = find.byKey(const Key('reader-chapters'));
-      final chapters = tester.widget<InkWell>(menu);
+      final chapters = tester.widget<TextButton>(menu);
       _expectAction(label, enabled: false, toggled: false);
       auto.report(scroll.position);
       await tester.pumpAndSettle();
       _expectAction(label, toggled: false);
       expect(tester.widget<Slider>(slider), same(initial));
-      expect(tester.widget<InkWell>(menu), same(chapters));
+      expect(tester.widget<TextButton>(menu), same(chapters));
       tester.semantics.tap(find.semantics.byLabel(label));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
@@ -240,7 +241,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(auto.running, isFalse);
       _expectAction(label, toggled: false);
-      expect(tester.widget<InkWell>(menu), same(chapters));
+      expect(tester.widget<TextButton>(menu), same(chapters));
       expect(ends, 0);
       expect(tester.takeException(), isNull);
     },

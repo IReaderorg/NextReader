@@ -105,7 +105,7 @@ void main() {
           : colors.primary;
       expect(
         tester.widget<Drawer>(find.byType(Drawer)).backgroundColor,
-        colors.surface,
+        theme.drawerTheme.backgroundColor ?? colors.surface,
       );
       expect(
         tester.widget<Text>(find.text('The Western Buoy')).style?.color,

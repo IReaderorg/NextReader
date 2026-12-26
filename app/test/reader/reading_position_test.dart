@@ -205,6 +205,7 @@ AppStrings _labels(WidgetTester tester) =>
 
 Future<void> _seek(WidgetTester tester, double next) async {
   final slider = await readerProgressSlider(tester);
+  slider.onChangeStart!(slider.value);
   slider.onChanged!(next);
   slider.onChangeEnd!(next);
   await tester.pumpAndSettle();
@@ -295,12 +296,12 @@ void main() {
       original: 'Otra edición.',
     );
     final labels = _labels(tester);
-    await tapVisible(tester, find.byTooltip(labels.readerReloadChapter));
+    await reloadReaderChapter(tester);
     expect(body(), startsWith('Amanece sobre el puerto.'));
     expect(find.text(labels.savedTranslationLoadFailed), findsNothing);
 
     library.translation = 'Dawn at the harbour.';
-    await tapVisible(tester, find.byTooltip(labels.readerReloadChapter));
+    await reloadReaderChapter(tester);
     expect(body(), 'Dawn at the harbour.');
     expect(library.openings, [0, 0, 0]);
     await _back(tester);
@@ -443,7 +444,7 @@ void main() {
     final other = library.snapshot;
     await _seek(tester, .44);
     await _seek(tester, .72);
-    await tapVisible(tester, find.byTooltip(labels.readerReloadChapter));
+    await reloadReaderChapter(tester);
     expect(library.attempts, ['start', 'step1']);
     await _back(tester);
     expect(find.text('أي موضع تريد حفظه؟'), findsOneWidget);

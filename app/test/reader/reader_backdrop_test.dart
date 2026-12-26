@@ -81,8 +81,20 @@ Future<void> _read(
   await tester.pumpAndSettle();
 }
 
+Finder _colorsScroll() => find
+    .descendant(
+      of: find.byKey(const PageStorageKey(('reader-settings', 2))),
+      matching: find.byType(Scrollable),
+    )
+    .first;
+
 Future<void> _tap(WidgetTester tester, String key) async {
   final target = paperControl(key);
+  if (key == 'choice' && target.evaluate().isEmpty) {
+    tester.state<ScrollableState>(_colorsScroll()).position.jumpTo(0);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(target, 100, scrollable: _colorsScroll());
+  }
   expect(target, findsOneWidget);
   await tester.ensureVisible(target);
   await tester.pump();
@@ -163,6 +175,8 @@ void main() {
       expect(original.debugDisposed, isTrue);
       await tapVisible(tester, find.text(labels.readerColors));
       await tapVisible(tester, find.byKey(const Key('reader-paper-0')));
+      tester.state<ScrollableState>(_colorsScroll()).position.jumpTo(0);
+      await tester.pumpAndSettle();
       await tapVisible(tester, find.byKey(const Key('reader-paper-reset')));
       expect(store.removes, isEmpty);
       await _tap(tester, 'choice');

@@ -216,7 +216,20 @@ class PagedChapterState extends State<PagedChapter> {
   }
 
   void _anchorPage(_PageLayout pages, int page) {
-    _offset = pages.prose?.range(page).start;
+    final range = pages.prose?.range(page);
+    final focus = _followOffset;
+    // Returning to a highlighted passage must survive the next reflow,
+    // even if its old page began several paragraphs earlier.
+    if (range != null &&
+        focus != null &&
+        range.start <= focus &&
+        focus < range.end) {
+      _offset = focus;
+      _picture = null;
+      _anchor = _focusFraction(focus);
+      return;
+    }
+    _offset = range?.start;
     _picture = pages.prose?.imageAt(page);
     _anchor = _fractionAt(pages, page);
   }

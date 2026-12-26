@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/controls.dart';
 import 'package:nextreader/design/theme.dart';
-import 'package:nextreader/features/reader/presentation/reader_appearance_controls.dart';
 import 'package:nextreader/features/reader/presentation/reader_navigation_controls.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/features/reader/presentation/preferences_sheet.dart';
@@ -93,7 +92,7 @@ void main() {
       expect(during, lessThan(390));
       await tester.drag(heading, const Offset(-265, 0));
       await tester.pumpAndSettle();
-      expect(find.byType(ReaderAppearanceControls), findsOneWidget);
+      expect(find.text(labels.customBrightness), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.byType(PreferencesSheet), findsNothing);
@@ -116,15 +115,21 @@ void main() {
       await tester.pumpAndSettle();
       final prior = offset();
       expect(prior, greaterThan(0));
+      await tester.ensureVisible(find.text(labels.readerFonts));
+      await tester.pumpAndSettle();
       await tester.tap(find.text(labels.readerFonts));
       await tester.pumpAndSettle();
       expect(offset(), 0);
       await tester.enterText(find.byType(TextField), 'Rob');
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text(labels.reader));
+      await tester.pumpAndSettle();
       await tester.tap(find.text(labels.reader));
       await tester.pumpAndSettle();
       expect(offset(), closeTo(prior, 0.5));
       expect(tester.testTextInput.isVisible, isFalse);
+      await tester.ensureVisible(find.text(labels.readerFonts));
+      await tester.pumpAndSettle();
       await tester.tap(find.text(labels.readerFonts));
       await tester.pumpAndSettle();
       expect(find.text('Rob'), findsOneWidget);
@@ -182,6 +187,8 @@ void main() {
       find.text(labels.translationSettingsTitle).hitTestable(),
       findsOneWidget,
     );
+    await tester.ensureVisible(find.text(labels.readerFonts));
+    await tester.pumpAndSettle();
     await tester.tap(find.text(labels.readerFonts));
     await tester.pump();
     expect(find.byType(TextField).hitTestable(), findsOneWidget);
@@ -190,12 +197,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     for (final name in [labels.reader, labels.general, labels.readerColors]) {
+      await tester.ensureVisible(find.text(name));
       await tester.tap(find.text(name));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 35));
     }
     await tester.pumpAndSettle();
-    expect(find.byType(ReaderAppearanceControls), findsOneWidget);
+    expect(find.text(labels.customBrightness), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -254,8 +262,11 @@ void main() {
     );
     Slider side() => margin(Icons.swap_horiz_rounded);
     Slider vertical() => margin(Icons.swap_vert_rounded);
-    final bionic = find.widgetWithText(SwitchListTile, labels.bionicReading);
-    final untouched = tester.widget(bionic);
+    final link = find.widgetWithText(
+      SwitchListTile,
+      labels.readerSeparateMargins,
+    );
+    final untouched = tester.widget(link);
     final otherAxis = vertical();
     side().onChanged!(31);
     await tester.pump();
@@ -269,7 +280,7 @@ void main() {
     );
     expect(settings.readerOptions.margin, isNull);
     final siblingStable = identical(vertical(), otherAxis);
-    final switchStable = identical(tester.widget(bionic), untouched);
+    final switchStable = identical(tester.widget(link), untouched);
     vertical().onChanged!(43);
     await tester.pump();
     side().onChangeEnd!(31);
@@ -305,7 +316,10 @@ void main() {
         query.isEmpty || query.startsWith('R') ? findsOneWidget : findsNothing,
       );
       expect(
-        find.text('Lora'),
+        find.descendant(
+          of: find.byWidgetPredicate((w) => w is ListTile && w.onTap != null),
+          matching: find.text('Lora'),
+        ),
         query.isEmpty || query == 'Lo' ? findsOneWidget : findsNothing,
       );
       expect(tester.testTextInput.isVisible, isTrue);

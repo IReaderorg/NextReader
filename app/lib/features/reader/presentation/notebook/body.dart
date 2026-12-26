@@ -529,7 +529,10 @@ class _NotebookBodyState extends State<NotebookBody> {
             ? range
             : null;
         if (_match == null && _returnRange == null) {
-          _followFocus = _validSpeech != null;
+          // A stopped narration returns to the notebook passage it covered.
+          _followFocus =
+              _validSpeech != null ||
+              (_followFocus && range == null && _focus != null);
         }
       }
       return _body(context, _match ?? _returnRange ?? _validSpeech ?? _focus);

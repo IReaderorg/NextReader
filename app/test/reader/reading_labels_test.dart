@@ -5,7 +5,6 @@ import 'package:nextreader/design/command_palette.dart';
 import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/features/preferences/presentation/preference_pages.dart';
 import 'package:nextreader/features/reader/domain/reader_options.dart';
-import 'package:nextreader/features/reader/presentation/reader_appearance_controls.dart';
 import 'package:nextreader/features/reader/presentation/reader_navigation_controls.dart';
 import 'package:nextreader/features/speech/domain/listening_style.dart';
 import 'package:nextreader/features/speech/presentation/listening_appearance.dart';
@@ -187,7 +186,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('الألوان'));
       await tester.pumpAndSettle();
-      expect(find.byType(ReaderAppearanceControls), findsOneWidget);
+      final labels = tester.element(find.byType(PreferencesSheet)).l10n;
+      expect(find.text(labels.customBrightness), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(
         _app(

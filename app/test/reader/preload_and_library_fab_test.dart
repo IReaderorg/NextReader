@@ -25,6 +25,13 @@ void main() {
   testWidgets(
     'ReaderPage preloading defaults off and caches next offline chapter once when enabled',
     (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      Future<void> waitForPreload() async {
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 450));
+        await tester.pumpAndSettle();
+      }
+
       SharedPreferences.setMockInitialValues({});
       final store = await SharedPreferences.getInstance();
       final settings = ReadingPreferences(store);
@@ -56,7 +63,7 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await waitForPreload();
       expect(defaultLibrary.readCounts[0], 1);
       expect(defaultLibrary.readCounts[1], isNull);
 
@@ -87,14 +94,14 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await waitForPreload();
 
       expect(library.readCounts[0], 1);
       expect(library.readCounts[1], 1); // preloaded!
       expect(library.readCounts[2], isNull);
 
       await tester.tap(find.byTooltip('Next chapter'));
-      await tester.pumpAndSettle();
+      await waitForPreload();
       // Chapter 1 served from cache without a second read!
       expect(library.readCounts[1], 1);
       expect(library.readCounts[2], 1); // next chapter preloaded

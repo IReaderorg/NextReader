@@ -32,7 +32,7 @@ class _ReadingBreakReminderDialogState
     extends State<ReadingBreakReminderDialog> {
   _Stage _stage = _Stage.reminder;
   int _seconds = 15;
-  final _elapsed = Stopwatch();
+  final _elapsed = WidgetsBinding.instance.samplingClock.stopwatch();
   int _duration = 15;
   Timer? _countdown;
   ModalRoute<dynamic>? _route;

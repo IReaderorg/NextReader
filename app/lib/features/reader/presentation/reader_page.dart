@@ -279,7 +279,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   late final scroll = _ReaderScroll(
     () => _infinite || _focus != null || _speechFocus != null ? 0 : fraction,
   );
-  final _session = Stopwatch();
+  final _session = WidgetsBinding.instance.samplingClock.stopwatch();
   late final _auto = ReaderAutoScroll(
     scroll,
     widget.settings,
@@ -935,7 +935,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   Timer? _debounce;
-  final _idle = Stopwatch();
+  final _idle = WidgetsBinding.instance.samplingClock.stopwatch();
   static const _saveDelay = Duration(milliseconds: 350);
   Future<void> _writing = Future.value();
   Chapter? chapter;

@@ -1120,41 +1120,43 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
         required String tooltip,
         required VoidCallback? onTap,
         bool? active,
-      }) => Semantics(
-        label: tooltip,
-        toggled: active,
-        child: Tooltip(
-          message: tooltip,
-          excludeFromSemantics: true,
-          child: TextButton(
-            key: key,
-            onPressed: onTap,
-            style: TextButton.styleFrom(
-              foregroundColor: active == true
-                  ? colors.onSecondaryContainer
-                  : colors.onSurface,
-              backgroundColor: active == true
-                  ? colors.secondaryContainer
-                  : null,
-              minimumSize: const Size.square(Space.target),
-              padding: const EdgeInsets.symmetric(
-                vertical: Space.xs,
-                horizontal: Space.xs,
-              ),
-              shape: const RoundedRectangleBorder(borderRadius: Space.control),
-              textStyle: theme.textTheme.labelSmall,
+      }) => Tooltip(
+        message: tooltip,
+        excludeFromSemantics: true,
+        child: TextButton(
+          key: key,
+          onPressed: onTap,
+          style: TextButton.styleFrom(
+            foregroundColor: active == true
+                ? colors.onSecondaryContainer
+                : colors.onSurface,
+            backgroundColor: active == true ? colors.secondaryContainer : null,
+            minimumSize: const Size.square(Space.target),
+            padding: const EdgeInsets.symmetric(
+              vertical: Space.xs,
+              horizontal: Space.xs,
             ),
-            child: ExcludeSemantics(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, size: 22),
-                  if (captions) ...[
-                    const SizedBox(height: Space.xs),
-                    Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  ],
+            shape: const RoundedRectangleBorder(borderRadius: Space.control),
+            textStyle: theme.textTheme.labelSmall,
+          ),
+          child: Semantics(
+            label: active == null ? tooltip : labels.autoScroll,
+            toggled: active,
+            excludeSemantics: true,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 22),
+                if (captions) ...[
+                  const SizedBox(height: Space.xs),
+                  Text(
+                    label,
+                    semanticsLabel: tooltip,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ],
-              ),
+              ],
             ),
           ),
         ),
