@@ -37,10 +37,17 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
   void _readEmbeddedNames() {
     final request = widget.embeddedNames;
     if (request == null) return;
+    final controls = widget.controls;
+    final lease = widget.lease;
     unawaited(request.then((names) {
-      if (mounted && identical(request, widget.embeddedNames) && _security?.sealed != true) {
+      if (mounted && !_retired && identical(request, widget.embeddedNames) &&
+          identical(controls, widget.controls) && identical(lease, widget.lease) &&
+          lease?.closing != true && _security?.sealed != true &&
+          _session == _security?.coverSession) {
         setState(() => _embedded = names);
       }
+    }, onError: (Object _) {
+      // Discovery is optional. Keep the supplied labels and active track.
     }));
   }
 
@@ -82,7 +89,9 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
       widget.controls.addListener(_selectionChanged);
       _previous = widget.controls.cues;
     }
-    if (!identical(widget.embeddedNames, oldWidget.embeddedNames)) {
+    if (!identical(widget.embeddedNames, oldWidget.embeddedNames) ||
+        !identical(widget.controls, oldWidget.controls) ||
+        !identical(widget.lease, oldWidget.lease)) {
       _embedded = null;
       _readEmbeddedNames();
     }
@@ -288,7 +297,12 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
     final generation = _generation;
     final route = ModalRoute.of(context);
     bool active() => _current(generation) && route?.isCurrent == true;
-    if (!active() || widget.controls._working) return;
+    final controls = widget.controls;
+    final track = controls._loadId;
+    bool canChoose() => active() && identical(choices, _choices) &&
+        controls._loadId == track && !controls._working &&
+        (_pending == null || _pending == _PersonalAction.status);
+    if (!canChoose()) return;
     final s = context.l10n;
     final ticket = widget.lease!.address;
     final choice = await sheet<SubtitleOption>(
@@ -319,7 +333,7 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
         },
       ),
     );
-    if (!mounted || choice == null || !active()) return;
+    if (!mounted || choice == null || !canChoose()) return;
     if (choice.origins.isNotEmpty) {
       final allowed = await confirmReaderAction(
         context,
@@ -327,11 +341,12 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
         s.videoCaptionConsent(choice.title, choice.origins.join('\n')),
         action: s.approve,
       );
-      if (!allowed || !active()) return;
+      if (!allowed || !canChoose()) return;
     }
     await widget.controls._load(
       index: -1,
       alternativeName: choice.title,
+      allowed: active,
       alternative: () async {
         if (!active()) return null;
         final request = subtitleReader.loadAlternative(ticket, choice, approved: active);
@@ -371,7 +386,9 @@ class _SubtitlePanelState extends State<SubtitlePanel> with WidgetsBindingObserv
       leading: const Icon(Icons.playlist_add_rounded),
       title: Text(s.videoOtherCaptions),
       trailing: const Icon(Icons.chevron_right_rounded),
-      onTap: widget.controls._working ? null : () => _choose(choices),
+      onTap: widget.controls._working ||
+              _pending != null && _pending != _PersonalAction.status
+          ? null : () => _choose(choices),
     );
   }
 

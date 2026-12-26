@@ -2004,6 +2004,8 @@
   "listeningExtra.keyUnavailable": "تتطلب مفاتيح API خادم صوت HTTPS وتطبيق أندرويد أو ويندوز. يظل التشغيل دون مفتاح متاحًا.",
   "listeningExtra.keyUse": "يرسل تطبيق الجهاز مفتاح API المحفوظ لهذا العنوان بالتحديد إن وجد.",
   "listeningExtra.keySaved": "المفتاح محفوظ على هذا الجهاز. اضغط لاستبداله أو حذفه.",
+  "listeningFlow.captionsEarlier": "عرض الترجمة مبكرًا",
+  "listeningFlow.captionsLater": "عرض الترجمة لاحقًا",
   "listeningFlow.returnToSpeech": "العودة إلى النص المقروء حاليًا",
   "mediaBackup.titles": "عناوين وسائط محفوظة ستُضاف · {0}. قد يتطلب فتحها تثبيتًا منفصلًا ومنح إذن.",
   "mediaBackup.local": "العناوين أو الإصدارات المحلية التي ستبقى · {0}",

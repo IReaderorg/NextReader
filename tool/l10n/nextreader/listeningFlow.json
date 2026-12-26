@@ -1,4 +1,16 @@
 {
+  "listeningFlow.captionsEarlier": {
+    "en": "Show captions earlier",
+    "es": "Adelantar los subtítulos",
+    "fa": "نمایش زودتر زیرنویس",
+    "ar": "عرض الترجمة مبكرًا"
+  },
+  "listeningFlow.captionsLater": {
+    "en": "Show captions later",
+    "es": "Retrasar los subtítulos",
+    "fa": "نمایش دیرتر زیرنویس",
+    "ar": "عرض الترجمة لاحقًا"
+  },
   "listeningFlow.returnToSpeech": {
     "en": "Return to spoken text",
     "es": "Volver al texto en lectura",

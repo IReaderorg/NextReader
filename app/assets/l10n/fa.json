@@ -1934,6 +1934,8 @@
   "listeningExtra.keyUnavailable": "کلید API به سرور صدای HTTPS و برنامهٔ اندروید یا ویندوز نیاز دارد. پخش بدون کلید همچنان در دسترس است.",
   "listeningExtra.keyUse": "برنامهٔ دستگاه کلید API ذخیره‌شده برای همین نشانی را ارسال می‌کند.",
   "listeningExtra.keySaved": "کلید در این دستگاه ذخیره شد. برای جایگزینی یا حذف ضربه بزنید.",
+  "listeningFlow.captionsEarlier": "نمایش زودتر زیرنویس",
+  "listeningFlow.captionsLater": "نمایش دیرتر زیرنویس",
   "listeningFlow.returnToSpeech": "بازگشت به متن در حال پخش",
   "mediaBackup.titles": "عنوان‌های رسانه‌ای ذخیره‌شده برای افزودن · {0}. ممکن است باز کردن آن‌ها به نصب جداگانه و مجوز نیاز داشته باشد.",
   "mediaBackup.local": "عنوان‌ها یا نسخه‌های محلی که حفظ می‌شوند · {0}",

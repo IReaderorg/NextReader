@@ -109,7 +109,7 @@ class PlayerEditionPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
-    final remove = backup && backupId != null;
+    final remove = backup && backupId != null && onPicked == null;
     return ListView.builder(
       padding: Space.sheet,
       shrinkWrap: true,
@@ -146,7 +146,9 @@ class PlayerEditionPicker extends StatelessWidget {
               : item.audioOnly ? Icons.headphones_rounded : Icons.high_quality_outlined),
           title: Text(item.label.isEmpty ? item.host : item.label),
           subtitle: EditionInfo(item),
-          trailing: active
+          trailing: current && backup
+              ? Icon(Icons.play_circle_outline, semanticLabel: s.videoNowPlaying)
+              : active
               ? const Icon(Icons.check_rounded)
               : item.deferred
               ? const Icon(Icons.chevron_right_rounded)
@@ -168,20 +170,36 @@ class EditionInfo extends StatelessWidget {
   const EditionInfo(this.item, {super.key});
   final PlaybackEdition item;
 
+  static Iterable<String?> _selection(PlaybackEdition item) => [
+      if (item.resolution case final pixels?) '${pixels}p',
+      item.language,
+      item.server,
+      item.edition,
+    ];
+
+  static String summary(PlaybackEdition item) {
+    final parts = _selection(item).whereType<String>().where((entry) => entry.isNotEmpty).toSet();
+    return parts.isEmpty
+        ? (item.label.isEmpty ? item.host : item.label)
+        : parts.join(' · ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final metadata = [
-      item.server,
-      item.language,
-      item.edition,
+      ..._selection(item),
       item.codec,
       if (item.format case final format?) format.toUpperCase(),
-      if (item.resolution case final pixels?) '${pixels}p',
       if (!item.deferred && !item.seekable && !item.live) context.l10n.videoNoSeek,
       if (!item.deferred) item.host,
     ].whereType<String>().where((entry) => entry.isNotEmpty).toSet();
     if (metadata.isEmpty) return const SizedBox.shrink();
-    return Text(metadata.join(' · '), overflow: TextOverflow.ellipsis, maxLines: 3);
+    final details = metadata.join(' · ');
+    return Tooltip(
+      message: details,
+      excludeFromSemantics: true,
+      child: Text(details, overflow: TextOverflow.ellipsis, maxLines: 4),
+    );
   }
 }
 
@@ -194,11 +212,13 @@ class PlayerServerPicker extends StatefulWidget {
     required this.load,
     required this.selectedId,
     required this.backup,
+    this.backupId,
   });
 
   final Stream<List<PlaybackEdition>> Function(BuildContext) load;
   final String? selectedId;
   final bool backup;
+  final String? backupId;
 
   @override
   State<PlayerServerPicker> createState() => _PlayerServerPickerState();
@@ -283,7 +303,7 @@ class _PlayerServerPickerState extends State<PlayerServerPicker> {
             candidates: _items.values.toList(growable: false),
             backup: widget.backup,
             selectedId: widget.selectedId,
-            backupId: null,
+            backupId: widget.backupId,
             onPicked: (item) => Navigator.pop(context, item),
           ),
         )

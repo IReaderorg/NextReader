@@ -157,6 +157,8 @@ class VideoControls {
 
   Future<void> play() => _command('play');
   Future<void> pause() => _command('pause');
+  Future<void> togglePlayback() => _command('toggle');
+  Future<void> seekBy(int milliseconds) => _command('seekBy', milliseconds);
   Future<void> seekTo(int milliseconds) => _command('seek', milliseconds);
 
   Future<void> resetCaptions() => _command('reset');

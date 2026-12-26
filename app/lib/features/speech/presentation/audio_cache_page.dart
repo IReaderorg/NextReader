@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../security/security_controller.dart';
 import '../domain/speech.dart';
 import '../domain/speech_server.dart';
 import '../speech_services.dart';
@@ -30,6 +31,7 @@ class _CachePageState extends State<_CachePage> {
   int? _bytes;
   int _completed = 0, _total = 0;
   bool _busy = false, _downloading = false, _saved = false;
+  bool _confirming = false, _cancelling = false, _retryDownload = false;
   SpeechIssue? _issue;
 
   @override
@@ -52,7 +54,15 @@ class _CachePageState extends State<_CachePage> {
             scrollable: true,
             title: Text(clear ? s.listeningClear : s.listeningDownload),
             content: clear
-                ? Text(s.listeningClearHint)
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (_bytes case final bytes?)
+                        Text(s.listeningCacheSize((bytes / 1024).ceil())),
+                      Text(s.listeningClearHint),
+                    ],
+                  )
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
@@ -86,13 +96,30 @@ class _CachePageState extends State<_CachePage> {
   }
 
   Future<void> _run({bool clear = false, bool download = false}) async {
-    if (_busy) return;
+    if (_busy || _confirming) return;
     if (clear || download) {
-      if (!await _confirm(clear: clear) || !mounted) return;
+      final route = ModalRoute.of(context);
+      final security = SecurityScope.maybeOf(context);
+      final session = security?.coverSession;
+      if (security?.sealed == true || route?.isCurrent != true) return;
+      _confirming = true;
+      try {
+        if (!await _confirm(clear: clear) ||
+            !mounted ||
+            route?.isCurrent != true ||
+            security?.sealed == true ||
+            security?.coverSession != session) {
+          return;
+        }
+      } finally {
+        _confirming = false;
+      }
     }
     setState(() {
       _busy = true;
       _downloading = download;
+      _cancelling = false;
+      if (clear || download) _retryDownload = false;
       _completed = _total = 0;
       _issue = null;
       if (clear || download) _saved = false;
@@ -103,7 +130,7 @@ class _CachePageState extends State<_CachePage> {
           done,
           total,
         ) {
-          if (!mounted) return;
+          if (!mounted || !_downloading || _cancelling) return;
           setState(() {
             _completed = done;
             _total = total;
@@ -113,10 +140,14 @@ class _CachePageState extends State<_CachePage> {
       }
     } on SynthesisFailure catch (failure) {
       _issue = failure.issue;
+      _retryDownload = download;
     } finally {
+      if (mounted && download) setState(() => _downloading = false);
       try {
         _bytes = await _cache.size(clear: clear);
+        if (_bytes == 0) _saved = false;
       } on SynthesisFailure catch (failure) {
+        _bytes = null;
         _issue ??= failure.issue;
       }
       if (mounted) {
@@ -136,7 +167,16 @@ class _CachePageState extends State<_CachePage> {
     final issue = _issue;
     final bytes = _bytes;
     return Scaffold(
-      appBar: AppBar(title: Text(s.listeningCache)),
+      appBar: AppBar(
+        title: Text(s.listeningCache),
+        actions: [
+          IconButton(
+            tooltip: s.refresh,
+            onPressed: _busy ? null : () => _run(),
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -144,6 +184,16 @@ class _CachePageState extends State<_CachePage> {
             child: ListView(
               padding: Space.sheet,
               children: [
+                if (bytes != null) ...[
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      s.listeningCacheSize((bytes / 1024).ceil()),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  const SizedBox(height: Space.md),
+                ],
                 if (chapter != null) ...[
                   Text(
                     chapter.title,
@@ -168,26 +218,41 @@ class _CachePageState extends State<_CachePage> {
                     ),
                     FilledButton.icon(
                       onPressed: _busy ? null : () => _run(download: true),
-                      icon: const Icon(Icons.download_rounded),
-                      label: Text(s.listeningDownload),
+                      icon: Icon(_retryDownload
+                          ? Icons.refresh
+                          : Icons.download_rounded),
+                      label: Text(_retryDownload ? s.retry : s.listeningDownload),
                     ),
                     if (_saved)
-                      TextButton(
-                        onPressed: () =>
+                      FilledButton.tonalIcon(
+                        icon: const Icon(Icons.offline_pin_outlined),
+                        onPressed: _busy ? null : () =>
                             Navigator.pop(context, server.withOffline(true)),
-                        child: Text(s.listeningUseOffline),
+                        label: Text(s.listeningUseOffline),
                       ),
                   ],
                   const Divider(height: Space.xl),
                 ] else
                   Text(s.listeningFromPlayer),
                 if (_busy) ...[
+                  if (_downloading && _total > 0)
+                    Text(s.downloadActiveProgress(_completed, _total)),
                   LinearProgressIndicator(
-                    value: _total == 0 ? null : _completed / _total,
-                    semanticsLabel: s.loading,
+                    value: !_downloading || _total == 0
+                        ? null
+                        : _completed / _total,
+                    semanticsLabel: _downloading ? s.listeningDownload : s.loading,
                   ),
                   if (_downloading)
-                    TextButton(onPressed: _cache.cancel, child: Text(s.cancel)),
+                    TextButton(
+                      onPressed: _cancelling
+                          ? null
+                          : () {
+                              setState(() => _cancelling = true);
+                              _cache.cancel();
+                            },
+                      child: Text(s.cancel),
+                    ),
                 ],
                 if (issue != null)
                   Text(
@@ -198,13 +263,19 @@ class _CachePageState extends State<_CachePage> {
                       color: Theme.of(context).colorScheme.error,
                     ),
                   ),
+                if (!_busy && bytes == null)
+                  TextButton.icon(
+                    onPressed: () => _run(),
+                    icon: const Icon(Icons.refresh),
+                    label: Text(s.retry),
+                  ),
                 ActionTile(
                   icon: Icons.delete_outline,
                   title: s.listeningClear,
-                  subtitle: bytes == null
-                      ? s.listeningClearHint
-                      : s.listeningCacheSize((bytes / 1024).ceil()),
-                  onTap: _busy || bytes == 0 ? null : () => _run(clear: true),
+                  subtitle: s.listeningClearHint,
+                  onTap: _busy || bytes == null || bytes == 0
+                      ? null
+                      : () => _run(clear: true),
                 ),
               ],
             ),

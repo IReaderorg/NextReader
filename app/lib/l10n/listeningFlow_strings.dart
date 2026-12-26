@@ -1,6 +1,10 @@
 part of 'app_strings.dart';
 
 extension ListeningFlowStrings on AppStrings {
+  String get videoCaptionsEarlier =>
+      _text('listeningFlow.captionsEarlier', 'Show captions earlier');
+  String get videoCaptionsLater =>
+      _text('listeningFlow.captionsLater', 'Show captions later');
   String get listeningFlowReturnToSpeech =>
       _text('listeningFlow.returnToSpeech', 'Return to spoken text');
 }

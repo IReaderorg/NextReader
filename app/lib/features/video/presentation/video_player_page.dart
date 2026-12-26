@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart' show ReadingScope;
@@ -558,6 +559,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
         PlayerServerPicker(
           load: (owner) => expand(owner, server),
           selectedId: _edition?.id,
+          backupId: _backup?.id,
           backup: backup,
         ),
       );
@@ -718,6 +720,71 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
     }
   }
 
+  KeyEventResult _transportKey(FocusNode node, KeyEvent event) {
+    final keyboard = HardwareKeyboard.instance;
+    if (event is KeyUpEvent || !_selected || !_foreground ||
+        keyboard.isControlPressed || keyboard.isAltPressed ||
+        keyboard.isMetaPressed || keyboard.isShiftPressed) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    // Leave activation and focus traversal to focused buttons and menus.
+    final primary = node.hasPrimaryFocus;
+    if (key == LogicalKeyboardKey.keyK ||
+        key == LogicalKeyboardKey.mediaPlayPause ||
+        (primary && key == LogicalKeyboardKey.space)) {
+      if (event is KeyDownEvent) unawaited(_transport());
+      return KeyEventResult.handled;
+    }
+    if (_edition?.seekable == false || _edition?.live == true) {
+      return KeyEventResult.ignored;
+    }
+    final back = key == LogicalKeyboardKey.keyJ ||
+        (primary && key == LogicalKeyboardKey.arrowLeft);
+    final forward = key == LogicalKeyboardKey.keyL ||
+        (primary && key == LogicalKeyboardKey.arrowRight);
+    if (!back && !forward) return KeyEventResult.ignored;
+    unawaited(_transport(offsetMs: back ? -10000 : 10000));
+    return KeyEventResult.handled;
+  }
+
+  Future<void> _transport({int? offsetMs}) async {
+    try {
+      if (offsetMs == null) {
+        await _controls.togglePlayback();
+      } else {
+        await _controls.seekBy(offsetMs);
+      }
+    } catch (_) {
+      if (_foreground) notify(context, context.l10n.videoUnavailable);
+    }
+  }
+
+  Widget _title(BuildContext context, bool unavailable) {
+    final labels = context.l10n;
+    final title = _offline && unavailable
+        ? labels.videoOffline
+        : widget.title ?? labels.videoPlayer;
+    final edition = _edition;
+    final details = !unavailable && _selected && edition != null
+        ? EditionInfo.summary(edition)
+        : '';
+    final theme = Theme.of(context).textTheme;
+    return Tooltip(
+      message: details.isEmpty ? title : labels.readerOptionValue(title, details),
+      excludeFromSemantics: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: theme.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
+          if (details.isNotEmpty && MediaQuery.textScalerOf(context).scale(12) <= 15)
+            Text(details, style: theme.labelSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ],
+      ),
+    );
+  }
+
   @override
   void dispose() {
     _renewal?.cancel();
@@ -734,6 +801,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
     if (_sealed) return const Scaffold();
     final unavailable = _retired || _unavailable;
     final wide = _theater && !unavailable;
+    final compact = MediaQuery.sizeOf(context).width < 420 &&
+        (_hasOptions || widget.lease == null) &&
+        _selected && !unavailable && !_leaving;
     final drain = _offline && !unavailable && _selected && _progress != null;
     return PopScope(
       canPop: !wide && !drain,
@@ -752,18 +822,47 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
         appBar: wide
             ? null
             : AppBar(
-                title: Text(
-                  _offline && unavailable ? s.videoOffline : widget.title ?? s.videoPlayer,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                titleSpacing: Space.xs,
+                title: _title(context, unavailable),
                 actions: [
-                  if (widget.lease == null)
+                  if (compact)
+                    MenuAnchor(
+                      menuChildren: [
+                        MenuItemButton(
+                          leadingIcon: Icon(_showingCaptions
+                              ? Icons.closed_caption_rounded
+                              : Icons.closed_caption_outlined),
+                          onPressed: _switching || _sharing ? null : _subtitles,
+                          child: Text(s.videoCaptions),
+                        ),
+                        if (_hasOptions)
+                          MenuItemButton(
+                            leadingIcon: const Icon(Icons.tune_rounded),
+                            onPressed: _switching || _sharing ? null : _actions,
+                            child: Text(s.videoRemoteControls),
+                          ),
+                        if (widget.lease == null)
+                          MenuItemButton(
+                            leadingIcon: const Icon(Icons.video_library_outlined),
+                            onPressed: _downloads,
+                            child: Text(s.videoOffline),
+                          ),
+                      ],
+                      builder: (context, controller, _) => IconButton(
+                        tooltip: s.more,
+                        icon: const Icon(Icons.more_vert),
+                        onPressed: () => controller.isOpen
+                            ? controller.close()
+                            : controller.open(),
+                      ),
+                    ),
+                  if (!compact && widget.lease == null)
                     IconButton(
                       tooltip: s.videoOffline,
                       icon: const Icon(Icons.video_library_outlined),
                       onPressed: _downloads,
                     ),
-                  if (_selected && !unavailable && !_leaving) ...[
+                  if (!compact && _selected && !unavailable && !_leaving) ...[
                     IconButton(
                       tooltip: s.videoCaptions,
                       isSelected: _showingCaptions,
@@ -786,7 +885,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
                     ),
                 ],
               ),
-        body: SafeArea(
+        body: Focus(
+          autofocus: true,
+          onKeyEvent: _transportKey,
+          child: SafeArea(
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -867,6 +969,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
                   child: LoadingBar(),
                 ),
             ],
+          ),
           ),
         ),
       ),

@@ -18,6 +18,7 @@ part 'personal_captions.dart';
 part 'subtitle_options.dart';
 
 enum _Problem { local, remote, translation, translationLimit, personal }
+enum _CaptionMode { original, translated, bilingual }
 
 /// Per-playback view state. The decoder owns the timed text track and Rust
 /// owns document parsing, credentials, translation and provider limits.
@@ -29,6 +30,7 @@ class SubtitleControls extends ChangeNotifier {
   List<SubtitleCue> _cues = const [];
   int _revision = 0;
   int _loadId = 0;
+  int _displayId = 0;
   int _focused = 0;
   int? _incomingFocus;
   final focused = ValueNotifier<int>(0);
@@ -165,9 +167,11 @@ class SubtitleControls extends ChangeNotifier {
   }
 
   void _update() {
+    final request = ++_displayId;
+    final revision = _revision;
     notifyListeners();
     unawaited(_display().catchError((Object _) {
-      if (_disposed) return;
+      if (!_current(revision) || request != _displayId) return;
       _problem = _Problem.remote;
       notifyListeners();
     }));
@@ -184,6 +188,7 @@ class SubtitleControls extends ChangeNotifier {
   }) async {
     if (_working || _disposed || !_view.ready || allowed?.call() == false) return;
     if (alternative == null && index != null && _sourceIndex == index && _cues.isNotEmpty) {
+      _problem = null;
       _visible = true;
       _update();
       return;
@@ -215,14 +220,18 @@ class SubtitleControls extends ChangeNotifier {
       if (rows.isEmpty) throw StateError('video.emptyTrack');
       // Selecting a file can be cancelled or return a malformed track. Keep
       // the previous subtitles and any translation running until accepted.
-      ++_revision;
-      _stop();
       _sending = true;
       // Do not hand a full-length film's cue list to a WebView in one call.
       for (var start = 0; start < rows.length; start += 96) {
         if (!current()) return;
         final stop = (start + 96).clamp(0, rows.length);
-        if (stop == rows.length) _incomingFocus = null;
+        if (stop == rows.length) {
+          // Until the swap, even a failed staging chunk should leave the
+          // current track's approved translation running.
+          ++_revision;
+          _stop();
+          _incomingFocus = null;
+        }
         await _view.append(
           rows.sublist(start, stop),
           first: start == 0,
@@ -324,21 +333,46 @@ class SubtitleControls extends ChangeNotifier {
     _update();
   }
 
-  Future<void> _translate(BuildContext context, {bool review = false}) async {
+  _CaptionMode get _mode => !_showTranslation
+      ? _CaptionMode.original
+      : _bilingual ? _CaptionMode.bilingual : _CaptionMode.translated;
+
+  void _selectMode(BuildContext context, _CaptionMode mode) {
+    if (_working || _disposed || _cues.isEmpty || mode == _mode) return;
+    if (mode == _CaptionMode.original) {
+      _disableTranslation();
+    } else if (_showTranslation) {
+      _bilingual = mode == _CaptionMode.bilingual;
+      _update();
+    } else {
+      unawaited(_translate(context, both: mode == _CaptionMode.bilingual));
+    }
+  }
+
+  Future<void> _translate(
+    BuildContext context, {
+    bool review = false,
+    bool? both,
+  }) async {
     if (_disposed || _working || _cues.isEmpty || _session != null) return;
     if (!review && _completed > 0 && _target != null) {
       // Showing previously translated lines is local, even after an
       // interrupted batch. Only an explicit retry can request more.
       _problem = _hasTranslation ? null : _Problem.translation;
+      _bilingual = both ?? _bilingual;
       _showTranslation = _visible = true;
       _update();
       return;
     }
     final revision = _revision;
+    final track = _loadId;
+    final showBoth = both ?? _bilingual;
+    final route = ModalRoute.of(context);
     final session = await approveSubtitleTranslation(context);
     if (session == null) return;
     if (!_current(revision) || _working || !_view.ready || !session.active ||
-        !context.mounted || _session != null) {
+        !context.mounted || _session != null || track != _loadId ||
+        route?.isCurrent == false) {
       session.close();
       return;
     }
@@ -346,15 +380,16 @@ class SubtitleControls extends ChangeNotifier {
     bool ownsTrack() => _current(revision) && identical(_session, session);
     try {
       if (_target != session.target || _configuration != session.revision) {
-        final reset = _translated.isNotEmpty;
-        _forgetTranslation();
-        if (reset) {
+        if (_translated.isNotEmpty) {
           await _view.clearTranslations();
-          if (!ownsTrack() || !session.active) return;
+          if (!ownsTrack()) return;
         }
+        _forgetTranslation();
+        if (!session.active) return;
       }
       _target = session.target;
       _configuration = session.revision;
+      _bilingual = showBoth;
       _showTranslation = _visible = true;
       _problem = null;
       _update();
@@ -451,7 +486,8 @@ class SubtitlePanel extends StatefulWidget {
     final loaded = state._cues.isNotEmpty;
     final selected = state._sourceIndex;
     final issue = state._problem;
-    final chosen = state.visible ? state._alternativeName : null;
+    final chosen = !state.visible ? s.off : state._alternativeName ??
+        (state._picked ? s.videoLocalTrack : s.videoOriginalTrack);
     Widget track({
       required IconData icon,
       required String title,
@@ -476,7 +512,7 @@ class SubtitlePanel extends StatefulWidget {
             children: [
               Expanded(
                 child: Text(
-                  chosen == null || chosen.isEmpty ? s.videoCaptions : s.videoSubtitleList(chosen),
+                  chosen.isEmpty ? s.videoCaptions : s.videoSubtitleList(chosen),
                   style: theme.textTheme.titleLarge,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -545,13 +581,17 @@ class SubtitlePanel extends StatefulWidget {
                   if (offline && lease != null && languages.isNotEmpty)
                     track(
                       icon: Icons.subtitles_outlined,
-                      title: languages.first,
+                      title: languages.first.isEmpty
+                          ? s.offlineCaptionTrack(s.formatNumber(1))
+                          : languages.first,
                       detail: s.offlineMediaLocalTrack,
                       active: state.visible && selected == 0,
                       select: () => state._load(
                         lease: lease,
                         index: 0,
-                        alternativeName: languages.first,
+                        alternativeName: languages.first.isEmpty
+                            ? s.offlineCaptionTrack(s.formatNumber(1))
+                            : languages.first,
                       ),
                     ),
                   ListTile(
@@ -568,9 +608,9 @@ class SubtitlePanel extends StatefulWidget {
                 const SizedBox(height: Space.md),
                 personal,
               ],
-              const SizedBox(height: Space.lg),
-              _translation(context, busy),
               if (state.visible) ...[
+                const SizedBox(height: Space.lg),
+                _translation(context, busy),
                 const SizedBox(height: Space.lg),
                 _SubtitleTiming(state, enabled: !busy),
               ],
@@ -612,7 +652,9 @@ class SubtitlePanel extends StatefulWidget {
                   active: state.visible && selected == -3 - index,
                   select: () => state._load(
                     index: -3 - index,
-                    alternativeName: label.isEmpty ? s.videoEmbedded : label,
+                    alternativeName: label.isEmpty
+                        ? s.offlineCaptionTrack(s.formatNumber(index + 1))
+                        : label,
                   ),
                 ),
             ],
@@ -637,8 +679,8 @@ class SubtitlePanel extends StatefulWidget {
                 : 0.0;
             return Column(
               children: [
-                SwitchListTile(
-                  secondary: const Icon(Icons.translate_rounded),
+                ListTile(
+                  leading: const Icon(Icons.translate_rounded),
                   title: Text(s.subtitleTranslationTitle),
                   subtitle: Text(
                     !loaded
@@ -649,21 +691,32 @@ class SubtitlePanel extends StatefulWidget {
                         ? s.videoLanguageTrack(state._target!)
                         : s.videoOriginalTrack,
                   ),
-                  value: state._showTranslation,
-                  onChanged: busy || !loaded
-                      ? null
-                      : (enabled) {
-                          if (enabled) {
-                            unawaited(state._translate(context));
-                          } else {
-                            state._disableTranslation();
-                          }
-                        },
                 ),
                 if (running) LinearProgressIndicator(value: progress),
               ],
             );
           },
+        ),
+        Padding(
+          padding: Space.gutter,
+          child: Wrap(
+            spacing: Space.sm,
+            runSpacing: Space.xs,
+            children: [
+              for (final mode in _CaptionMode.values)
+                ChoiceChip(
+                  label: Text(switch (mode) {
+                    _CaptionMode.original => s.videoOriginalTrack,
+                    _CaptionMode.translated => s.translated,
+                    _CaptionMode.bilingual => s.videoOriginalAndTranslated,
+                  }),
+                  selected: state._mode == mode,
+                  onSelected: busy || !loaded
+                      ? null
+                      : (_) => state._selectMode(context, mode),
+                ),
+            ],
+          ),
         ),
         if (!running && loaded &&
             (state._problem == _Problem.translation || state._showTranslation))
@@ -673,15 +726,6 @@ class SubtitlePanel extends StatefulWidget {
                 ? Icons.refresh_rounded : Icons.tune_rounded),
             title: Text(state._problem == _Problem.translation ? s.retry : s.translationSettingsTitle),
             onTap: busy ? null : () => unawaited(state._translate(context, review: true)),
-          ),
-        if (state._showTranslation)
-          SwitchListTile(
-            title: Text(s.videoOriginalAndTranslated),
-            value: state._bilingual,
-            onChanged: busy ? null : (value) {
-              state._bilingual = value;
-              state._update();
-            },
           ),
       ],
     );
@@ -701,9 +745,18 @@ class _SubtitleTiming extends StatefulWidget {
 class _SubtitleTimingState extends State<_SubtitleTiming> {
   int? _preview;
 
+  @override
+  void didUpdateWidget(_SubtitleTiming oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled || oldWidget.controls != widget.controls) {
+      _preview = null;
+    }
+  }
+
   void _apply(int value) {
+    if (!widget.enabled || widget.controls._working) return;
     setState(() => _preview = null);
-    widget.controls._delay = value;
+    widget.controls._delay = value.clamp(-5000, 5000);
     widget.controls._update();
   }
 
@@ -723,14 +776,37 @@ class _SubtitleTimingState extends State<_SubtitleTiming> {
             onPressed: !widget.enabled || delay == 0 ? null : () => _apply(0),
           ),
         ),
-        Slider(
-          min: -5000,
-          max: 5000,
-          divisions: 100,
-          value: delay.toDouble(),
-          semanticFormatterCallback: (value) => label(value.round()),
-          onChanged: widget.enabled ? (value) => setState(() => _preview = value.round()) : null,
-          onChangeEnd: (value) => _apply(value.round()),
+        Row(
+          children: [
+            IconButton(
+              tooltip: s.videoCaptionsEarlier,
+              icon: const Icon(Icons.remove_rounded),
+              onPressed: !widget.enabled || delay <= -5000
+                  ? null : () => _apply(delay - 100),
+            ),
+            Expanded(
+              child: Slider(
+                min: -5000,
+                max: 5000,
+                divisions: 100,
+                value: delay.clamp(-5000, 5000).toDouble(),
+                label: label(delay),
+                semanticFormatterCallback: (value) => label(value.round()),
+                onChanged: widget.enabled
+                    ? (value) => setState(() => _preview = value.round())
+                    : null,
+                onChangeEnd: (value) {
+                  if (_preview != null) _apply(value.round());
+                },
+              ),
+            ),
+            IconButton(
+              tooltip: s.videoCaptionsLater,
+              icon: const Icon(Icons.add_rounded),
+              onPressed: !widget.enabled || delay >= 5000
+                  ? null : () => _apply(delay + 100),
+            ),
+          ],
         ),
       ],
     );

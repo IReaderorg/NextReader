@@ -96,6 +96,12 @@ h1 {font-size:1.55rem;font-weight:550;line-height:1.18;margin:0;text-wrap:balanc
 p {color:var(--detail);font-size:.94rem;margin:12px auto 24px;text-wrap:pretty}
 #stage {display:flex;flex:1;min-height:72px;position:relative;background:black}
 video {width:100%;height:100%;position:absolute;inset:0;object-fit:contain}
+video:not([controls]) {touch-action:pan-y pinch-zoom}
+#seekPreview {
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  background:var(--tonal);color:var(--on-tonal);border-radius:24px;
+  padding:10px 18px;font-variant-numeric:tabular-nums;pointer-events:none
+}
 video::cue {font-family:system-ui,sans-serif;background:rgba(0,0,0,.76);color:white}
 #tools {background:var(--bg);flex:none;max-height:max(112px,42vh);overflow:auto}
 nav {max-width:1024px;margin:auto;padding:0 12px 8px;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
@@ -154,6 +160,7 @@ input[type=range] {margin:0;min-width:48px;height:48px;accent-color:var(--primar
 <main id="stage" ${local ? 'hidden' : ''}>
   <video id="video" aria-label="$title" controls tabindex="0" playsinline preload="metadata"
     controlslist="nodownload noremoteplayback" disablepictureinpicture></video>
+  <span id="seekPreview" dir="ltr" hidden aria-hidden="true"></span>
 </main>
 <div id="notice" role="alert" hidden>
   <span id="format">${escape(s.videoNotPlayable)}</span>
@@ -358,11 +365,12 @@ const _mediaScript = r'''
   function bounds() {
     if (playback?.seekable === false || pending || resume || restoreTrack ||
         video.error || video.readyState < 1) return null;
-    if (Number.isFinite(video.duration) && video.duration > 0) return [0, video.duration];
-    if (playback?.live && video.seekable.length) {
+    if (playback?.live) {
+      if (!video.seekable.length) return null;
       const last = video.seekable.length - 1;
       return [video.seekable.start(last), video.seekable.end(last)];
     }
+    if (Number.isFinite(video.duration) && video.duration > 0) return [0, video.duration];
     return null;
   }
   let clockStamp = '';
@@ -399,7 +407,8 @@ const _mediaScript = r'''
     timeline();
   }
   function togglePlay() {
-    if (!current || !onStage || !interactive || document.hidden) return;
+    if (!current || !onStage || !interactive || document.hidden || toggle.disabled) return;
+    if (resume?.play || adaptive?.willPlay()) return command({action:'pause'});
     if (video.paused || video.ended) {
       if (!video.error) play();
     } else command({action:'pause'});
@@ -420,7 +429,44 @@ const _mediaScript = r'''
     timeline();
   };
   toggle.onclick = togglePlay;
-  video.onclick = () => { if (!video.controls) togglePlay(); };
+  // Preview locally while dragging. Commit one seek on release, never one per move.
+  const previewTime = byId('seekPreview');
+  let drag = null, suppressTap = false;
+  function cancelDrag() {
+    drag = null;
+    previewTime.hidden = true;
+  }
+  video.onpointerdown = event => {
+    cancelDrag();
+    suppressTap = false;
+    if (!event.isPrimary || event.pointerType !== 'touch' || video.controls ||
+        !interactive || !onStage || !bounds()) return;
+    drag = {id:event.pointerId, x:event.clientX, y:event.clientY,
+      width:Math.max(1,video.clientWidth), start:video.currentTime, generation};
+  };
+  video.onpointermove = event => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const dx = event.clientX - drag.x;
+    if (!suppressTap && (Math.abs(dx) < 14 || Math.abs(dx) < Math.abs(event.clientY - drag.y))) return;
+    suppressTap = true;
+    const range = bounds();
+    if (!range || generation !== drag.generation) return cancelDrag();
+    const seconds = dx / drag.width * Math.min(90, range[1] - range[0]);
+    drag.target = Math.max(range[0], Math.min(range[1], drag.start + seconds));
+    previewTime.textContent = clock(drag.target);
+    previewTime.hidden = false;
+  };
+  video.onpointercancel = cancelDrag;
+  video.onpointerup = event => {
+    if (!drag || event.pointerId !== drag.id) return;
+    if (suppressTap && generation === drag.generation && interactive && onStage &&
+        !document.hidden && !video.controls) goTo(drag.target);
+    cancelDrag();
+  };
+  video.onclick = event => {
+    if (!video.controls && (!suppressTap || event.detail === 0)) togglePlay();
+    suppressTap = false;
+  };
   mute.onclick = () => {
     if (video.volume === 0) {
       video.volume = lastVolume;
@@ -635,6 +681,7 @@ const _mediaScript = r'''
         onStage = value.onStage === true;
         busy = value.busy === true;
         document.body.inert = !interactive;
+        if (!interactive || !onStage) cancelDrag();
         if (value.theater && byId('collapse').hidden) byId('tools').scrollTop = 0;
         byId('collapse').hidden = !value.theater;
         byId('options').hidden = !value.theater || !value.options;
@@ -653,6 +700,13 @@ const _mediaScript = r'''
           playingGeneration = -1;
           lastReport = '';
         } else rememberPlaying();
+        break;
+      case 'toggle':
+        if (!video.controls) togglePlay();
+        break;
+      case 'seekBy':
+        if (interactive && onStage && !document.hidden && !video.controls &&
+            Number.isFinite(value)) seek(value / 1000);
         break;
       case 'play':
         if (playback && !pending && onStage) play();
@@ -1043,10 +1097,11 @@ const _mediaScript = r'''
       notify('action', 'back');
       return;
     }
-    if (event.target.closest('button,select,input')) return;
-    if (event.key === 'ArrowLeft') seek(-10);
-    else if (event.key === 'ArrowRight') seek(10);
-    else if (event.key === ' ' || event.key === 'k' || event.key === 'Enter') {
+    if (event.target.closest('select,input') || event.isComposing) return;
+    if (event.key === 'ArrowLeft' || event.key === 'j') seek(-10);
+    else if (event.key === 'ArrowRight' || event.key === 'l') seek(10);
+    else if (event.key === 'k' || (!event.target.closest('button') &&
+        (event.key === ' ' || event.key === 'Enter'))) {
       if (!event.repeat) togglePlay();
     }
     else return;
