@@ -6,6 +6,9 @@ plugins {
 
 val readerTarget = providers.gradleProperty("target").orNull?.replace('\\', '/').orEmpty()
 val nextreaderNano = providers.gradleProperty("nextreaderNano").orNull == "true"
+val flutterRoot = rootProject.projectDir.parentFile
+val readerEntrypoint = readerTarget.isEmpty() ||
+    flutterRoot.resolve(readerTarget).canonicalFile == flutterRoot.resolve("lib/main.dart").canonicalFile
 val renderProbe = Regex("""(?:^|/)performance_test/render_probe\.dart$""").containsMatchIn(readerTarget)
 
 val startupProbe = Regex("""(?:^|/)performance_test/startup_probe\.dart$""").containsMatchIn(readerTarget)
@@ -37,7 +40,21 @@ android {
     }
 
     defaultConfig {
-
+        // Plugins may supply native binaries for more ABIs than Flutter and
+        // the Rust hook built. Only advertise complete targets in a single APK.
+        val targets = providers.gradleProperty("target-platform").orNull
+        if (!targets.isNullOrBlank() && !splits.abi.isEnable) {
+            val flutterAbis = targets.split(',').map {
+                when (it) {
+                    "android-arm" -> "armeabi-v7a"
+                    "android-arm64" -> "arm64-v8a"
+                    "android-x64" -> "x86_64"
+                    else -> error("Unsupported Flutter Android target: $it")
+                }
+            }
+            ndk.abiFilters.clear()
+            ndk.abiFilters.addAll(flutterAbis)
+        }
         applicationId = when {
             startupProbe -> "dev.nextreader.app.probe.startup"
             renderProbe -> "dev.nextreader.app.probe"
@@ -124,7 +141,8 @@ if (downloadTarget || integrationTarget) {
     androidComponents.beforeVariants { if (it.buildType != "debug") it.enable = false }
 } else if (startupProbe) {
     androidComponents.beforeVariants { if (it.buildType != "profile") it.enable = false }
-} else if (renderProbe) {
+} else if (!readerEntrypoint) {
+    // Never ship a listener, development playground or probe under the reader ID.
     androidComponents.beforeVariants(androidComponents.selector().withBuildType("release")) {
         it.enable = false
     }

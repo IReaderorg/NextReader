@@ -87,8 +87,18 @@ function Invoke-ReaderTool {
         (Test-Path -LiteralPath (Join-Path $PSScriptRoot '../.local/ireader-community.json') -PathType Leaf)) {
         $Arguments += '--dart-define-from-file=../.local/ireader-community.json'
     }
+    $releaseBuild = $Executable -eq 'flutter' -and $Arguments[0] -in @('run','build') -and $Arguments -contains '--release'
+    if ($releaseBuild) {
+        # Flutter must regenerate the release plugin list without development
+        # plugins such as integration_test. Keep the enforced lock unchanged.
+        $locked = (Get-FileHash -LiteralPath 'pubspec.lock').Hash
+        $Arguments = @($Arguments | Where-Object { $_ -ne '--no-pub' })
+    }
     & $Executable @Arguments
     if ($LASTEXITCODE -ne 0) { throw "$Executable $Arguments exited with $LASTEXITCODE" }
+    if ($releaseBuild -and $locked -cne (Get-FileHash -LiteralPath 'pubspec.lock').Hash) {
+        throw 'The release build changed pubspec.lock. Discard its outputs and resolve the dependency mismatch.'
+    }
 }
 
 $caller = Get-Location

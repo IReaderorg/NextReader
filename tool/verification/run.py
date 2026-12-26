@@ -57,13 +57,32 @@ def _validate(steps, jobs):
         raise VerificationError("Verification prerequisites contain a cycle.") from error
 
 
-def _check(step, root):
+def _pub_lock(path):
+    try:
+        return path.read_bytes()
+    except OSError:
+        return None
+
+
+def _check(step, root, release_lock=None):
+    def lock_current():
+        if release_lock is None:
+            return True
+        path, expected = release_lock
+        return expected is not None and _pub_lock(path) == expected
+
     started = time.monotonic()
     try:
-        outcome = invoke(step, root)
+        approved = lock_current()
+        outcome = invoke(step, root) if approved else 1
         code, suites = outcome if isinstance(outcome, tuple) else (outcome, ())
+        invalid_lock = not approved or not lock_current()
+        if invalid_lock:
+            code = code or 1
         row = {"status": "passed" if code == 0 else "failed", "exitCode": code}
-        if code and suites and step.key == "flutter.test":
+        if invalid_lock:
+            row["hint"] = "pubspec.lock changed or is unavailable. Discard release outputs before rebuilding."
+        elif code and suites and step.key == "flutter.test":
             row["hint"] = "From app, run flutter test --no-pub " + " ".join(suites)
         elif code and suites and step.key == "native.android":
             row["hint"] = (f"From the project root, run ./tool/dev.ps1 native -Device <id>. "
@@ -89,6 +108,14 @@ def execute(steps, root, *, progress=None, events=None, jobs=1, reuse=()):
     """
     steps = list(steps)
     _validate(steps, jobs)
+    # Pin the same input for pub get --enforce-lockfile and every release
+    # target. A changed lock must never become the next build's baseline.
+    releases = {step.key for step in steps
+                if step.argv[:2] == ("flutter", "build") and "--release" in step.argv}
+    release_lock = None
+    if releases:
+        lockfile = root / "app/pubspec.lock"
+        release_lock = (lockfile, _pub_lock(lockfile))
     remaining = list(steps)
     # Native plans include a long serialized Flutter sequence. Admit its
     # first eligible check alongside independent work. Preserve order within
@@ -159,7 +186,8 @@ def execute(steps, root, *, progress=None, events=None, jobs=1, reuse=()):
                     offset = elapsed()
                     rows[key] = {"id": key, "status": "running", "startedMs": offset,
                                  "waitMs": offset - ready[key], "contended": key in contention}
-                    running[pool.submit(_check, step, root)] = (step, resources, lease)
+                    guard = release_lock if key in releases else None
+                    running[pool.submit(_check, step, root, guard)] = (step, resources, lease)
                 if rows[key]["status"] != "running":
                     report(key)
                 remaining.remove(step)

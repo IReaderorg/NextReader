@@ -332,6 +332,24 @@ class Selection(unittest.TestCase):
         release = self.commands(args=("verify", "--level", "release"))
         self.assertTrue({"android.package", "performance.regression"}.issubset(release))
 
+    def test_only_release_builds_refresh_the_flutter_plugin_registrant(self):
+        release = self.plan(args=("verify", "--level", "release"))
+        steps = {step["id"]: step for step in release.describe()["checks"]}
+        self.assertEqual(steps["flutter.pub"]["argv"],
+                         ["flutter", "pub", "get", "--enforce-lockfile"])
+        self.assertIn("-Arm64Release", steps["android.package"]["argv"])
+        for key in ("web.build", "android.build", "windows.package"):
+            self.assertIn("flutter.pub", steps[key]["requires"])
+            self.assertIn("--release", steps[key]["argv"])
+            self.assertNotIn("--no-pub", steps[key]["argv"])
+        for key in ("flutter.test", "flutter.analyze"):
+            self.assertIn("--no-pub", steps[key]["argv"])
+        debug = self.commands("app/android/app/build.gradle.kts", args=("verify", "--changed", "--web"))
+        for key in ("web.build", "android.build"):
+            self.assertIn("--debug", debug[key])
+            self.assertIn("--no-pub", debug[key])
+        self.assertIn("--no-wasm-dry-run", debug["web.build"])
+
     def test_test_defaults_to_widgets_and_bounds_feature_concurrency(self):
         self.assertIn("test", self.commands(args=("test",))["flutter.test"])
         scoped = self.commands(args=("test", "--feature", "downloads"))
@@ -473,6 +491,34 @@ class Invocation(unittest.TestCase):
             self.assertEqual(command[0], f"C:/Test sdk/bin/{step.argv[0]}.bat")
             self.assertEqual(command[1:], list(step.argv[1:]))
             self.assertFalse(call.kwargs["shell"])
+
+    def test_release_build_cannot_replace_the_enforced_flutter_lock(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            lock = root / "app/pubspec.lock"
+            lock.parent.mkdir()
+            plan = build_plan(ROOT, parse(("verify", "--level", "release")), (), windows=True)
+            steps = [step for step in plan.steps if step.key in
+                     ("flutter.pub", "android.build", "android.package", "windows.package")]
+
+            def command(argv, **kwargs):
+                if argv[1:3] == ["build", "apk"]:
+                    lock.write_bytes(b"private replacement")
+                return subprocess.CompletedProcess(argv, 0)
+
+            lock.write_bytes(b"enforced")
+            with patch("verification.run.shutil.which", return_value="flutter"), \
+                    patch("verification.run.subprocess.run", side_effect=command) as run:
+                report = execute(steps, root)
+            self.assertEqual([row["status"] for row in report],
+                             ["passed", "failed", "blocked", "failed"])
+            self.assertEqual(run.call_count, 2)
+            self.assertIn("pubspec.lock", report[1]["hint"])
+            self.assertNotIn("private replacement", json.dumps(report))
+            self.assertEqual(lock.read_bytes(), b"private replacement")
+            with patch("verification.run.shutil.which", return_value="flutter"), \
+                    patch("verification.run.subprocess.run", return_value=subprocess.CompletedProcess([], 0)):
+                self.assertTrue(all(row["status"] == "passed" for row in execute(steps, root)))
 
     @staticmethod
     def _flutter_steps():

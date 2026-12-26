@@ -187,8 +187,9 @@ def _flutter(root, steps, selection, verify):
             "--reporter", "expanded", *tests,
         ), "app", requires))
     if "web" in gates:
-        mode = ("--release",) if "packaging" in gates else ("--debug", "--no-wasm-dry-run")
-        steps.append(Step("web.build", ("flutter", "build", "web", "--no-pub", *mode),
+        # Release builds regenerate Flutter's plugin list without test plugins.
+        mode = ("--release",) if "packaging" in gates else ("--no-pub", "--debug", "--no-wasm-dry-run")
+        steps.append(Step("web.build", ("flutter", "build", "web", *mode),
                           "app", requires))
 
 
@@ -204,9 +205,9 @@ def _platforms(steps, selection, windows, device):
             unavailable = None if windows else "Windows native integration requires a Windows runner."
             steps.append(Step("native.windows", native, unavailable=unavailable))
     if "android" in gates:
-        mode = "--release" if "packaging" in gates else "--debug"
+        mode = ("--release",) if "packaging" in gates else ("--no-pub", "--debug")
         steps.append(Step("android.build", (
-            "flutter", "build", "apk", "--no-pub", mode, "--target-platform", "android-arm64",
+            "flutter", "build", "apk", *mode, "--target-platform", "android-arm64",
         ), "app", ("flutter.pub",)))
         gradle = "gradlew.bat" if windows else "./gradlew"
         steps.append(Step("android.unit", (gradle, ":app:testDebugUnitTest", "--no-daemon"),
@@ -214,11 +215,11 @@ def _platforms(steps, selection, windows, device):
     if "packaging" in gates:
         steps.append(Step("android.package", (
             *ps, "tool/check-android-package.ps1", "-Apk",
-            "app/build/app/outputs/flutter-apk/app-release.apk",
+            "app/build/app/outputs/flutter-apk/app-release.apk", "-Arm64Release",
         ), requires=("android.build",)))
         if windows:
             steps.append(Step("windows.package", (
-                "flutter", "build", "windows", "--no-pub", "--release",
+                "flutter", "build", "windows", "--release",
             ), "app", ("flutter.pub",)))
     if "performance" in gates:
         steps.append(Step("performance.regression", (
