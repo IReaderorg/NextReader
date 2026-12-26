@@ -45,9 +45,11 @@ open class MainActivity : FlutterFragmentActivity() {
     private var readerResumed = false
     private var previousBarsBehavior: Int? = null
 
-    private val videoDestination = Regex(
-        """http://127[.]0[.]0[.]1:([1-9][0-9]{3,4})/[0-9a-f]{64}/video(?:#t=(0|[1-9][0-9]{0,5})[.][0-9]{3})?"""
-    )
+    private val videoDestination by lazy(LazyThreadSafetyMode.NONE) {
+        Regex(
+            """http://127[.]0[.]0[.]1:([1-9][0-9]{3,4})/[0-9a-f]{64}/video(?:#t=(0|[1-9][0-9]{0,5})[.][0-9]{3})?"""
+        )
+    }
 
     private fun openMediaPlayer(address: String?, audioOnly: Boolean): Boolean {
         if (address == null || address.length > 128 || !readerResumed ||

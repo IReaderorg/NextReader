@@ -100,15 +100,17 @@ internal object SpeechHost {
 @androidx.annotation.OptIn(UnstableApi::class)
 internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
     private lateinit var context: Context
-    private lateinit var catalog: VoiceCatalog
+    private var catalog: VoiceCatalog? = null
     private lateinit var commands: MethodChannel
     private lateinit var changes: EventChannel
     private val prefs by lazy { context.getSharedPreferences("narration", Context.MODE_PRIVATE) }
     private var sink: EventChannel.EventSink? = null
 
+    private fun voiceCatalog(): VoiceCatalog =
+        catalog ?: VoiceCatalog(context).also { catalog = it }
+
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         context = binding.applicationContext
-        catalog = VoiceCatalog(context)
         val messenger = binding.binaryMessenger
         commands = MethodChannel(messenger, "dev.nextreader.app/speech")
         changes = EventChannel(messenger, "dev.nextreader.app/speech/state")
@@ -123,7 +125,8 @@ internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
             SpeechHost.service?.detachServer()
             SpeechHost.synthesis = null
         }
-        catalog.close()
+        catalog?.close()
+        catalog = null
         onCancel(null)
         commands.setMethodCallHandler(null)
         changes.setStreamHandler(null)
@@ -159,8 +162,8 @@ internal class SpeechPlugin : FlutterPlugin, EventChannel.StreamHandler {
                     SpeechHost.hasPrevious(requireNotNull(args["book"] as? String))
                 )
                 "previousPosition" -> return result.success(SpeechHost.previous(Chapter.from(args)))
-                "voiceCatalog" -> return catalog.load(args["engine"] as? String ?: "", result)
-                "installVoices" -> catalog.install(requireNotNull(args["engine"] as? String))
+                "voiceCatalog" -> return voiceCatalog().load(args["engine"] as? String ?: "", result)
+                "installVoices" -> voiceCatalog().install(requireNotNull(args["engine"] as? String))
                 "start" -> {
                     val chapter = Chapter.from(args)
                     // Invoked by a foreground activity. Media3 promotes playback to a foreground service.

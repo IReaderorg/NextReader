@@ -21,6 +21,22 @@ fn pool() -> &'static Pool {
     SQLITE_POOL.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+fn take_idle(path: &Path, key: &Path) -> Option<(Connection, ProfileLease)> {
+    // Cold opens already admit the database and all sidecars in startup::profile.
+    // Only pay for a separate admission when there is a candidate to reuse.
+    let pool = SQLITE_POOL.get()?;
+    if pool.lock().ok()?.get(key)?.is_empty() {
+        return None;
+    }
+    // A second name can appear while a connection is idle. Check before
+    // removing it, without holding the pool lock across filesystem or SQL I/O.
+    let file = super::ownership::database_files(path).ok()??;
+    if file.len() == 0 {
+        return None;
+    }
+    pool.lock().ok()?.get_mut(key)?.pop()
+}
+
 fn pool_key(path: &str) -> Option<PathBuf> {
     if path.is_empty() || path == ":memory:" || path.starts_with("file::memory:") {
         return None;
@@ -143,17 +159,18 @@ const CHAPTER: &str =
      AND octet_length(title) + octet_length(body) <= ?3";
 
 pub(super) fn chapter_in(conn: &Connection, id: u32, index: u32) -> Result<Chapter, String> {
-    conn.query_row(
-        CHAPTER,
-        [id, index, crate::domain::MAX_EXPANDED_BOOK_BYTES as u32],
-        |r| {
-            Ok(Chapter {
-                title: r.get(0)?,
-                text: r.get(1)?,
-            })
-        },
-    )
-    .map_err(db_error)
+    conn.prepare_cached(CHAPTER)
+        .map_err(db_error)?
+        .query_row(
+            [id, index, crate::domain::MAX_EXPANDED_BOOK_BYTES as u32],
+            |r| {
+                Ok(Chapter {
+                    title: r.get(0)?,
+                    text: r.get(1)?,
+                })
+            },
+        )
+        .map_err(db_error)
 }
 
 #[test]
@@ -276,13 +293,7 @@ impl SqliteLibrary {
             return Err("profile.storage".into());
         }
         if let Some(ref lookup) = key
-            // A second name can appear while a connection is idle. Match
-            // cold admission without opening another file descriptor on Unix.
-            && super::ownership::database_files(Path::new(path))
-                .is_ok_and(|entry| entry.is_some_and(|file| file.len() > 0))
-            && let Ok(mut guard) = pool().lock()
-            && let Some(bucket) = guard.get_mut(lookup)
-            && let Some((conn, lease)) = bucket.pop()
+            && let Some((conn, lease)) = take_idle(Path::new(path), lookup)
             && conn.is_autocommit()
             && conn
                 .query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
@@ -306,12 +317,16 @@ impl SqliteLibrary {
         } else {
             Connection::open(path).map_err(db_error)?
         };
-        // A delayed write is authorized only against an already-openable
-        // current library. Foreground startup still owns schema upgrades.
-        if !allow_create && schema_version(&conn, false)? != SCHEMA_VERSION {
-            return Err("profile.storage".into());
+        if allow_create {
+            Self::configure(&mut conn, path, in_memory)?;
+        } else {
+            // Delayed operations require the current schema. Check it once
+            // after connection setup and never enter the migration path.
+            Self::connection_options(&conn)?;
+            if schema_version(&conn, false)? != SCHEMA_VERSION {
+                return Err("profile.storage".into());
+            }
         }
-        Self::configure(&mut conn, path, in_memory)?;
         // Recompute canonical key now that the file exists on disk.
         let key = pool_key(path);
         Ok(Self {
@@ -321,15 +336,19 @@ impl SqliteLibrary {
         })
     }
 
+    fn connection_options(conn: &Connection) -> Result<(), String> {
+        conn.busy_timeout(std::time::Duration::from_secs(5))
+            .map_err(db_error)?;
+        conn.execute_batch("PRAGMA foreign_keys=ON;")
+            .map_err(db_error)
+    }
+
     fn configure(
         conn: &mut Connection,
         path: &str,
         allow_initial_schema: bool,
     ) -> Result<(), String> {
-        conn.busy_timeout(std::time::Duration::from_secs(5))
-            .map_err(db_error)?;
-        conn.execute_batch("PRAGMA foreign_keys=ON;")
-            .map_err(db_error)?;
+        Self::connection_options(conn)?;
         let version = schema_version(conn, allow_initial_schema)?;
         if version < SCHEMA_VERSION {
             if version == 0 {
@@ -950,7 +969,7 @@ impl LibraryRepository for SqliteLibrary {
     fn contents(&self, id: u32) -> Result<Vec<ChapterInfo>, String> {
         let mut stmt = self
             .conn()
-            .prepare(
+            .prepare_cached(
                 "SELECT title,bookmarked,available,was_read,NULLIF(added_at,0.0),uploaded_at_ms
                  FROM chapters LEFT JOIN linked_chapters USING(book_id,ordinal)
                  WHERE book_id=? ORDER BY ordinal",
