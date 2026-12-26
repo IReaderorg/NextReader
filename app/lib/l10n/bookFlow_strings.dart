@@ -59,4 +59,20 @@ extension BookFlowStrings on AppStrings {
     'Missing chapter #{0} · {1}\nCopy from chapter #{2} · {3}',
     [formatNumber(missing), title, formatNumber(source), otherTitle],
   );
+
+  String get bookFlowRestoreChoice => _text(
+    'bookFlow.restoreChoice',
+    'Review my unsaved choice',
+  );
+
+  String get bookFlowInheritHint => _text(
+    'bookFlow.inheritHint',
+    'Use the library schedule and its exclusions. This won’t turn on automatic updates.',
+  );
+
+  String bookFlowMinimumHours(int hours) => _text(
+    'bookFlow.minimumHours',
+    'At least {0} h',
+    [formatNumber(hours)],
+  );
 }

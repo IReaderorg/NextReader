@@ -31,26 +31,43 @@ class BookCoverWindow extends StatefulWidget {
   State<BookCoverWindow> createState() => _BookCoverWindowState();
 }
 
+typedef _CoverKey = ({
+  LibraryRepository library,
+  int id,
+  Object? fetchedAt,
+  Object? updated,
+  int? generation,
+});
+
 final class _CoverRead {
-  _CoverRead(this.key, this.load);
-  final Object key;
-  final Future<Uint8List?> Function() load;
+  _CoverRead(this.key);
+  final _CoverKey key;
   final viewers = <BuildContext>{};
   final result = Completer<Uint8List?>();
 
-  bool get needed => viewers.any((view) => view.mounted);
+  // A list can reuse a mounted element for a different book during a fling.
+  bool get needed => viewers.any((view) {
+    if (!view.mounted) return false;
+    final tile = view.widget;
+    return tile is BookCover && tile.library == key.library &&
+        tile.book.id == key.id && tile.book.hasCover &&
+        tile.book.fetchedAt == key.fetchedAt && tile.book.lastUpdated == key.updated;
+  });
 }
 
 class _BookCoverWindowState extends State<BookCoverWindow>
     with WidgetsBindingObserver {
   static const _budget = 2 * 1024 * 1024;
-  final _pending = <Object, _CoverRead>{};
+  final _pending = <_CoverKey, _CoverRead>{};
   final _waiting = Queue<_CoverRead>();
-  final _recent = <Object, Uint8List>{};
+  final _recent = <_CoverKey, Uint8List>{};
+  ReadingPreferences get settings => widget.settings;
   int _bytes = 0;
   int _reading = 0;
   int _generation = 0;
+  int _pressure = 0;
   late bool _incognito;
+  late ThumbnailQuality _quality;
   ({
     SecurityController? owner,
     int? session,
@@ -64,13 +81,21 @@ class _BookCoverWindowState extends State<BookCoverWindow>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _incognito = widget.settings.incognito;
-    widget.settings.addListener(_privacy);
+    _quality = widget.settings.effectiveThumbnailQuality;
+    widget.settings.addListener(_settingsChanged);
   }
 
-  void _privacy() {
-    if (_incognito == widget.settings.incognito) return;
-    _incognito = widget.settings.incognito;
-    setState(_invalidate);
+  void _settingsChanged() {
+    final quality = widget.settings.effectiveThumbnailQuality;
+    final private = widget.settings.incognito;
+    if (_incognito == private && _quality == quality) return;
+    setState(() {
+      _quality = quality;
+      if (_incognito != private) {
+        _incognito = private;
+        _invalidate();
+      }
+    });
   }
 
   @override
@@ -92,9 +117,10 @@ class _BookCoverWindowState extends State<BookCoverWindow>
   void didUpdateWidget(BookCoverWindow old) {
     super.didUpdateWidget(old);
     if (old.settings != widget.settings) {
-      old.settings.removeListener(_privacy);
+      old.settings.removeListener(_settingsChanged);
       _incognito = widget.settings.incognito;
-      widget.settings.addListener(_privacy);
+      _quality = widget.settings.effectiveThumbnailQuality;
+      widget.settings.addListener(_settingsChanged);
       _invalidate();
     } else if (old.revision != widget.revision) {
       _invalidate();
@@ -112,7 +138,10 @@ class _BookCoverWindowState extends State<BookCoverWindow>
   }
 
   @override
-  void didHaveMemoryPressure() => _releaseBytes();
+  void didHaveMemoryPressure() {
+    _pressure++;
+    _releaseBytes();
+  }
 
   void _releaseBytes() {
     // Keep serving mounted tiles, but release all retained byte buffers.
@@ -123,15 +152,14 @@ class _BookCoverWindowState extends State<BookCoverWindow>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    widget.settings.removeListener(_privacy);
+    widget.settings.removeListener(_settingsChanged);
     _invalidate();
     super.dispose();
   }
 
   Future<Uint8List?> read(
     BuildContext viewer,
-    Object key,
-    Future<Uint8List?> Function() load,
+    _CoverKey key,
   ) {
     if (_session?.sealed == true) return SynchronousFuture<Uint8List?>(null);
     final bytes = _recent.remove(key);
@@ -144,7 +172,7 @@ class _BookCoverWindowState extends State<BookCoverWindow>
       existing.viewers.add(viewer);
       return existing.result.future;
     }
-    final request = _CoverRead(key, load)..viewers.add(viewer);
+    final request = _CoverRead(key)..viewers.add(viewer);
     _pending[key] = request;
     _waiting.add(request);
     _drain();
@@ -159,7 +187,7 @@ class _BookCoverWindowState extends State<BookCoverWindow>
   void _drain() {
     // Keep room for opening books and loading the next shelf page. Drop
     // transient rows from a fling before they reach the native bridge.
-    if (_waiting.length > 32) {
+    if (_waiting.length > 32 && _waiting.length % 16 == 0) {
       _waiting.removeWhere((request) {
         if (request.needed) return false;
         _discard(request);
@@ -180,10 +208,12 @@ class _BookCoverWindowState extends State<BookCoverWindow>
 
   Future<void> _fetch(_CoverRead request) async {
     final key = request.key;
+    final pressure = _pressure;
     try {
-      final value = await request.load();
+      final value = await key.library.cover(key.id);
       if (value != null &&
           mounted &&
+          pressure == _pressure &&
           !widget.settings.incognito &&
           _session?.hidden != true &&
           request.needed &&
@@ -208,17 +238,18 @@ class _BookCoverWindowState extends State<BookCoverWindow>
 
   @override
   Widget build(BuildContext context) =>
-      _LocalCovers(this, _generation, child: widget.child);
+      _LocalCovers(this, _generation, _quality, child: widget.child);
 }
 
 class _LocalCovers extends InheritedWidget {
-  const _LocalCovers(this.window, this.generation, {required super.child});
+  const _LocalCovers(this.window, this.generation, this.quality, {required super.child});
   final _BookCoverWindowState window;
   final int generation;
+  final ThumbnailQuality quality;
 
   @override
   bool updateShouldNotify(_LocalCovers old) =>
-      window != old.window || generation != old.generation;
+      window != old.window || generation != old.generation || quality != old.quality;
 }
 
 /// Shared by library, resume, history, and book details.
@@ -250,22 +281,20 @@ class BookCover extends StatelessWidget {
       return MissingBookCover(seed: book.id, label: missingLabel);
     }
     final covers = context.dependOnInheritedWidgetOfExactType<_LocalCovers>();
-    final identity = (
-      library,
-      book.id,
-      book.hasCover,
-      book.fetchedAt,
-      book.lastUpdated,
-      covers?.generation,
+    final _CoverKey identity = (
+      library: library,
+      id: book.id,
+      fetchedAt: book.fetchedAt,
+      updated: book.lastUpdated,
+      generation: covers?.generation,
     );
-    Future<Uint8List?> read() => library.cover(book.id);
     return BookArtwork(
-      identity: identity,
+      identity: (identity, book.hasCover),
       seed: book.id,
       width: width,
       missingLabel: missingLabel,
       load: book.hasCover
-          ? () => covers?.window.read(context, identity, read) ?? read()
+          ? () => covers?.window.read(context, identity) ?? library.cover(book.id)
           : null,
     );
   }
@@ -376,17 +405,19 @@ class _BookArtworkState extends State<BookArtwork> {
       if (bytes == null || snapshot.connectionState != ConnectionState.done) {
         return fallback;
       }
+      // The window listens only for changes relevant to artwork. Avoid
+      // rebuilding each image for every unrelated reading preference.
+      final window = context.dependOnInheritedWidgetOfExactType<_LocalCovers>();
+      final settings = window?.window.settings ?? ReadingScope.maybeOf(context);
+      final ratio = MediaQuery.devicePixelRatioOf(context);
       return CoveredArt(
         key: ValueKey(widget.identity),
         child: Image.memory(
           bytes,
           fit: BoxFit.cover,
           cacheWidth:
-              ReadingScope.maybeOf(context)?.coverDecodeBudget(
-                width,
-                MediaQuery.devicePixelRatioOf(context),
-              ) ??
-              (width * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(
+              settings?.coverDecodeBudget(width, ratio) ??
+              (width * ratio).ceil().clamp(
                 1,
                 ThumbnailQuality.high.maxPixels,
               ),

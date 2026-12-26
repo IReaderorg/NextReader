@@ -33,6 +33,10 @@ class BookTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final list = layout == ShelfLayout.list;
+    final separateBadges = list &&
+        badges != null &&
+        (MediaQuery.textScalerOf(context).scale(14) > 20 ||
+            MediaQuery.sizeOf(context).width < 360);
     final listAction = selected
         ? Icon(Icons.check_circle_rounded, color: colors.primary)
         : trailing;
@@ -41,6 +45,40 @@ class BookTile extends StatelessWidget {
       author: author,
       overlay: layout == ShelfLayout.compact,
     );
+    Widget listContent() {
+      final row = Row(
+        children: [
+          SizedBox(
+            width: 54,
+            height: 54 * Space.coverRatio,
+            child: ClipRRect(borderRadius: Space.book, child: cover),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: badges == null || separateBadges
+                ? caption
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [caption, const SizedBox(height: Space.xs), badges!],
+                  ),
+          ),
+          ?listAction,
+        ],
+      );
+      if (!separateBadges) return row;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          row,
+          const SizedBox(height: Space.xs),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: Space.md),
+            child: badges!,
+          ),
+        ],
+      );
+    }
+
     return Semantics(
       button: true,
       selected: selected,
@@ -55,32 +93,7 @@ class BookTile extends StatelessWidget {
                 color: selected ? colors.primaryContainer : Colors.transparent,
                 child: Padding(
                   padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 4, 8),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 54,
-                        height: 54 * Space.coverRatio,
-                        child: ClipRRect(
-                          borderRadius: Space.book,
-                          child: cover,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            caption,
-                            if (badges != null) ...[
-                              const SizedBox(height: Space.xs),
-                              badges!,
-                            ],
-                          ],
-                        ),
-                      ),
-                      ?listAction,
-                    ],
-                  ),
+                  child: listContent(),
                 ),
               )
             : Column(
@@ -107,8 +120,12 @@ class BookTile extends StatelessWidget {
                             PositionedDirectional(
                               start: 0,
                               top: 0,
-                              end: trailing != null ? 40 : 0,
-                              child: badges!,
+                              end: trailing != null ? Space.target : 0,
+                              bottom: layout == ShelfLayout.comfortable ? 0 : 56,
+                              child: Align(
+                                alignment: AlignmentDirectional.topStart,
+                                child: badges!,
+                              ),
                             ),
                           if (trailing != null)
                             Align(

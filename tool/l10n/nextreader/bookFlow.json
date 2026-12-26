@@ -64,5 +64,23 @@
     "es": "Capítulo que falta n.º {0} · {1}\nCopiar del capítulo n.º {2} · {3}",
     "fa": "فصل موجود نیست: شمارهٔ {0} · {1}\nکپی از فصل شمارهٔ {2} · {3}",
     "ar": "الفصل المفقود رقم {0} · {1}\nالنسخ من الفصل رقم {2} · {3}"
+  },
+  "bookFlow.restoreChoice": {
+    "en": "Review my unsaved choice",
+    "es": "Revisar mi elección sin guardar",
+    "fa": "بررسی انتخاب ذخیره‌نشدهٔ من",
+    "ar": "مراجعة اختياري غير المحفوظ"
+  },
+  "bookFlow.inheritHint": {
+    "en": "Use the library schedule and its exclusions. This won’t turn on automatic updates.",
+    "es": "Se aplican la programación de la biblioteca y sus exclusiones. Esto no activa las actualizaciones automáticas.",
+    "fa": "از زمان‌بندی کتابخانه و استثناهای آن استفاده می‌شود. این گزینه به‌روزرسانی خودکار را فعال نمی‌کند.",
+    "ar": "يُطبَّق جدول المكتبة واستثناءاته. لن يؤدي هذا إلى تفعيل التحديثات التلقائية."
+  },
+  "bookFlow.minimumHours": {
+    "en": "At least {0} h",
+    "es": "Al menos {0} h",
+    "fa": "حداقل {0} ساعت",
+    "ar": "{0} ساعة على الأقل"
   }
 }

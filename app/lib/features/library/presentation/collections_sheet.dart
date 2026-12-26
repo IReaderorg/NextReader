@@ -283,7 +283,8 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
       _failed = true;
       _failedFiling = filing;
       if (filing == null) _top();
-      _message = error is CategoryRuleFailure
+      _message = error is CategoryRuleFailure &&
+              !(reloadOnError && error.issue == CategoryRuleIssue.conflict)
           ? error.issue.message
           : failure ?? (s) => s.categoryRuleChangeFailed;
     } finally {
@@ -565,7 +566,7 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
               Semantics(
                 liveRegion: true,
                 child: Text(
-                  _error!(strings),
+                  _message!(strings),
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: _failed
                         ? theme.colorScheme.error
@@ -656,21 +657,17 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
                     child: PopupMenuButton<int>(
                       enabled: !busy,
                       icon: const Icon(Icons.drag_handle_rounded),
-                      tooltip: strings.categoryOrderMove,
+                      tooltip: [category.name, strings.categoryOrderMove].join('\n'),
                       onSelected: (to) {
-                        if (current()) _move(source, order, index, to);
+                        if (!current() || order.ids[index] != category.id) return;
+                        _move(source, order, index, to);
                       },
                       itemBuilder: (_) => [
                         if (index > 1)
                           PopupMenuItem(
                             value: 0,
                             child: Text(strings.categoryOrderFirst),
-                        if (index < order.ids.length - 2)
-                          PopupMenuItem(
-                            value: order.ids.length - 1,
-                            child: Text(strings.categoryOrderLast),
                           ),
-                      ],
                         if (index > 0)
                           PopupMenuItem(
                             value: index - 1,
@@ -680,6 +677,11 @@ class _CollectionsSheetState extends State<CollectionsSheet> {
                           PopupMenuItem(
                             value: index + 1,
                             child: Text(strings.readingRuleMoveDown),
+                          ),
+                        if (index < order.ids.length - 2)
+                          PopupMenuItem(
+                            value: order.ids.length - 1,
+                            child: Text(strings.categoryOrderLast),
                           ),
                       ],
                     ),
@@ -1019,7 +1021,7 @@ class _AutoRuleDialogState extends State<_AutoRuleDialog> {
               Semantics(
                 liveRegion: true,
                 child: Text(
-                  _message!(strings),
+                  _error!(strings),
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ),

@@ -48,13 +48,38 @@ class SimilarTitles extends StatelessWidget {
   final bool enabled;
   final VoidCallback onReturn;
 
+  bool get _canSearch =>
+      settings.similarTitles.enabled &&
+      settings.similarTitles.match == SimilarMatch.name &&
+      onSave != null &&
+      !settings.incognito &&
+      service.library is SimilarCatalog;
+
+  Future<void> _review(BuildContext context, [Book? suggestion]) async {
+    if (!enabled || !_canSearch || SecurityScope.maybeOf(context)?.sealed == true ||
+        ModalRoute.of(context)?.isCurrent != true) return;
+    final options = settings.similarTitles;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => _SimilarSourceSearch(
+          page: this,
+          suggestion: suggestion,
+          catalog: service.library as SimilarCatalog,
+          options: options,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final options = settings.similarTitles;
+    final security = SecurityScope.maybeOf(context);
     if (!options.enabled ||
         (!explore && options.exploreOnly) ||
         service.library is! SimilarTitleRepository ||
-        SecurityScope.maybeOf(context)?.sealed == true) {
+        security?.sealed == true) {
       return const SizedBox.shrink();
     }
     final strings = context.l10n;
@@ -69,30 +94,15 @@ class SimilarTitles extends StatelessWidget {
           Text(strings.similarNoGenre)
         else
           _Suggestions(
-            key: ValueKey((service, bookId, title, sourceId, genres, options)),
+            key: ValueKey((service, bookId, title, sourceId, genres, options,
+                security?.coverSession, security?.session.adultLocked)),
             page: this,
           ),
-        if (options.match == SimilarMatch.name &&
-            onSave != null &&
-            !settings.incognito &&
-            service.library is SimilarCatalog)
+        if (_canSearch)
           OutlinedButton.icon(
             icon: const Icon(Icons.travel_explore_outlined),
             label: Text(strings.similarOnline),
-            onPressed: !enabled
-                ? null
-                : () async {
-                    await Navigator.push<void>(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => _SimilarSourceSearch(
-                          page: this,
-                          catalog: service.library as SimilarCatalog,
-                          options: options,
-                        ),
-                      ),
-                    );
-                  },
+            onPressed: enabled ? () => _review(context) : null,
           ),
       ],
     );
@@ -111,6 +121,14 @@ class _SuggestionsState extends State<_Suggestions> {
   late Future<List<Book>> _results;
   late final StreamSubscription<void> _visibility;
   bool _opening = false;
+  int _revision = 0;
+  SecurityController? _security;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _security = SecurityScope.maybeOf(context);
+  }
 
   @override
   void initState() {
@@ -134,10 +152,11 @@ class _SuggestionsState extends State<_Suggestions> {
   }
 
   Future<List<Book>> _load() async {
+    final request = ++_revision;
     final page = widget.page;
     final service = page.service;
     await service.registry.load();
-    if (!mounted) return const [];
+    if (!mounted || request != _revision || _security?.sealed == true) return const [];
     final library = service.library;
     final ids = await (library as SimilarTitleRepository).similarTitleIds(
       bookId: page.bookId,
@@ -146,17 +165,26 @@ class _SuggestionsState extends State<_Suggestions> {
       genres: page.genres ?? const [],
       visibleSources: [
         for (final entry in service.registry.entries)
-          if (entry.enabled) entry.source.id,
+          if (entry.enabled &&
+              (!entry.source.adult || _security?.session.adultLocked != true))
+            entry.source.id,
       ],
       options: page.settings.similarTitles,
     );
-    if (!mounted || ids.isEmpty) return const [];
-    return library.shelfPage(ids);
+    if (!mounted || request != _revision || ids.isEmpty) return const [];
+    final books = await library.shelfPage(ids);
+    if (!mounted || request != _revision) return const [];
+    final requested = ids.toSet()..remove(page.bookId);
+    return [for (final book in books) if (requested.remove(book.id)) book];
   }
 
   bool _visible(Book book) {
     final id = book.sourceId;
-    return id == null || widget.page.service.registry.find(id)?.enabled == true;
+    if (_security?.sealed == true) return false;
+    if (id == null) return true;
+    final source = widget.page.service.registry.find(id);
+    return source != null && source.enabled &&
+        (!source.source.adult || _security?.session.adultLocked != true);
   }
 
   Future<void> _open(Book book) async {
@@ -196,6 +224,7 @@ class _SuggestionsState extends State<_Suggestions> {
           .where(_visible)
           .toList(growable: false);
       if (books.isEmpty) return Text(strings.noMatchesFound);
+      final revision = _revision;
       return SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
@@ -203,10 +232,14 @@ class _SuggestionsState extends State<_Suggestions> {
           children: [
             for (final book in books)
               SizedBox(
+                key: ValueKey(book.id),
                 width: 220,
                 child: Card(
                   clipBehavior: Clip.antiAlias,
-                  child: ListTile(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                  ListTile(
                     contentPadding: const EdgeInsets.all(Space.sm),
                     title: Text(
                       book.title,
@@ -225,9 +258,27 @@ class _SuggestionsState extends State<_Suggestions> {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
+                    trailing: Icon(Icons.library_books_outlined,
+                        semanticLabel: strings.inLibrary),
                     onTap: widget.page.enabled && !_opening
-                        ? () => _open(book)
+                        ? () {
+                            if (revision == _revision) unawaited(_open(book));
+                          }
                         : null,
+                  ),
+                  if (widget.page._canSearch)
+                    TextButton.icon(
+                      icon: const Icon(Icons.travel_explore_outlined),
+                      label: Text(strings.similarOnline),
+                      onPressed: !widget.page.enabled || _opening
+                          ? null
+                          : () {
+                              if (revision == _revision && _visible(book)) {
+                                unawaited(widget.page._review(context, book));
+                              }
+                            },
+                    ),
+                    ],
                   ),
                 ),
               ),

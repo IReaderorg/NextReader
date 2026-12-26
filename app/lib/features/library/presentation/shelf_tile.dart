@@ -11,6 +11,8 @@ import 'book_tile.dart';
 import 'selection_shortcut.dart';
 
 class ShelfTile extends StatelessWidget {
+  static final _defaultView = ShelfView();
+
   const ShelfTile({
     super.key,
     required this.book,
@@ -33,7 +35,7 @@ class ShelfTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final list = layout == ShelfLayout.list;
-    final options = view ?? ShelfView();
+    final options = view ?? _defaultView;
     final showShortcut =
         !selecting && !selected && options.show(ShelfDisplay.shortcut);
 
@@ -141,15 +143,15 @@ class _BookBadges extends StatelessWidget {
           color: tinted ? fill.withValues(alpha: .12) : fill,
           borderRadius: BorderRadius.circular(inline ? 10 : 4),
         ),
-        padding: EdgeInsets.symmetric(horizontal: inline ? 7 : 5, vertical: 2),
+        padding: EdgeInsets.symmetric(horizontal: inline ? 7 : 4, vertical: 2),
         child: Text(
           text,
           style: theme.textTheme.labelSmall?.copyWith(
             fontWeight: FontWeight.bold,
             color: tinted ? fill : foreground,
           ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+          maxLines: inline ? null : 1,
+          overflow: inline ? TextOverflow.visible : TextOverflow.ellipsis,
         ),
       ),
     );
@@ -168,10 +170,20 @@ class _BookBadges extends StatelessWidget {
     final unread = book.unread ?? book.count;
     final available = book.downloaded ?? book.count;
     final language = book.sourceLanguage;
-    final badges = Wrap(
-      spacing: 4,
-      runSpacing: 4,
-      children: [
+    Widget marker(IconData icon, String label, Color color) => DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surface.withValues(alpha: .94),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(2),
+        child: Icon(icon, size: 18, color: color, semanticLabel: label),
+      ),
+    );
+
+    final items = <Widget>[
+        if (book.pinned)
+          marker(Icons.push_pin, strings.organizePinned, colors.primary),
         if (options.show(ShelfDisplay.total))
           count(
             strings.totalChapters,
@@ -196,9 +208,13 @@ class _BookBadges extends StatelessWidget {
             colors.onTertiary,
           ),
         if (book.isLocal && options.show(ShelfDisplay.local))
-          badge(strings.bookLocal, colors.secondary, colors.onSecondary),
+          inline
+              ? badge(strings.bookLocal, colors.secondary, colors.onSecondary)
+              : marker(Icons.folder_rounded, strings.bookLocal, colors.secondary),
         if (book.archived)
-          badge(strings.organizeArchived, colors.error, colors.onError),
+          inline
+              ? badge(strings.organizeArchived, colors.error, colors.onError)
+              : marker(Icons.archive_rounded, strings.organizeArchived, colors.error),
         if (language != null &&
             language.isNotEmpty &&
             options.show(ShelfDisplay.language))
@@ -209,36 +225,27 @@ class _BookBadges extends StatelessWidget {
             label: strings.sourceReportLanguage(language),
           ),
         if (book.favorite)
-          Icon(
-            Icons.favorite_rounded,
-            color: colors.primary,
-            size: 18,
-            semanticLabel: strings.favorite,
-          ),
-      ],
+          marker(Icons.favorite_rounded, strings.favorite, colors.primary),
+    ];
+    if (items.isEmpty) return const SizedBox.shrink();
+    final badges = Wrap(
+      spacing: inline ? Space.xs : 2,
+      runSpacing: inline ? Space.xs : 2,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: items,
     );
-    if (!book.pinned) return badges;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.surface.withValues(alpha: .94),
-            borderRadius: BorderRadius.circular(4),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(2),
-            child: Icon(
-              Icons.push_pin,
-              size: 18,
-              color: colors.primary,
-              semanticLabel: strings.organizePinned,
-            ),
-          ),
+    // Let ordinary rows wrap at their natural size. Only dense overlays need
+    // a bounded fit to keep the caption clear on the smallest covers.
+    if (inline || items.length <= 3) return badges;
+    return LayoutBuilder(
+      builder: (context, box) => FittedBox(
+        alignment: AlignmentDirectional.topStart,
+        fit: BoxFit.scaleDown,
+        child: SizedBox(
+          width: box.maxWidth < 80 ? 80 : box.maxWidth,
+          child: badges,
         ),
-        badges,
-      ],
+      ),
     );
   }
 }

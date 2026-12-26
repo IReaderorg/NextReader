@@ -78,6 +78,7 @@ class _LibraryDisplayControlsState extends State<LibraryDisplayControls> {
           groupValue: widget.layout,
           onChanged: (value) {
             if (value != null && value != widget.layout) {
+              _preview = null;
               widget.onLayoutChanged(value);
             }
           },
@@ -109,9 +110,14 @@ class _LibraryDisplayControlsState extends State<LibraryDisplayControls> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
+                Text(strings.columns, style: Theme.of(context).textTheme.titleSmall),
+                const SizedBox(height: Space.xs),
+                OverflowBar(
+                  alignment: MainAxisAlignment.spaceBetween,
+                  overflowAlignment: OverflowBarAlignment.start,
+                  spacing: Space.sm,
+                  overflowSpacing: Space.xs,
                   children: [
-                    Expanded(child: Text(strings.columns)),
                     PopupMenuButton<Orientation>(
                       tooltip: title(orientation),
                       initialValue: orientation,
@@ -127,10 +133,21 @@ class _LibraryDisplayControlsState extends State<LibraryDisplayControls> {
                             child: Text(title(item)),
                           ),
                       ],
-                      icon: Icon(
-                        landscape
-                            ? Icons.stay_current_landscape_rounded
-                            : Icons.stay_current_portrait_rounded,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: Space.target),
+                        child: Wrap(
+                          spacing: Space.xs,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Icon(
+                              landscape
+                                  ? Icons.stay_current_landscape_rounded
+                                  : Icons.stay_current_portrait_rounded,
+                            ),
+                            Text(title(orientation)),
+                            const Icon(Icons.arrow_drop_down_rounded),
+                          ],
+                        ),
                       ),
                     ),
                     DecoratedBox(
@@ -160,9 +177,17 @@ class _LibraryDisplayControlsState extends State<LibraryDisplayControls> {
                     count(v.round()),
                     title(orientation),
                   ),
-                  onChanged: (v) => setState(() => _preview = v.round()),
+                  onChanged: (v) {
+                    if (v.round() != columns) {
+                      setState(() => _preview = v.round());
+                    }
+                  },
                   onChangeEnd: (v) {
                     setState(() => _preview = null);
+                    if (v.round() ==
+                        (landscape ? widget.landscapeColumns : widget.columns)) {
+                      return;
+                    }
                     if (landscape) {
                       widget.onLandscapeColumnsChanged(v.round());
                     } else {

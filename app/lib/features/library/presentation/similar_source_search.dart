@@ -3,10 +3,12 @@ part of 'similar_titles.dart';
 class _SimilarSourceSearch extends StatefulWidget {
   const _SimilarSourceSearch({
     required this.page,
+    required this.suggestion,
     required this.catalog,
     required this.options,
   });
   final SimilarTitles page;
+  final Book? suggestion;
   final SimilarCatalog catalog;
   final SimilarOptions options;
 
@@ -30,6 +32,9 @@ class _SimilarSourceSearchState extends State<_SimilarSourceSearch>
   int _failures = 0;
 
   SimilarTitles get page => widget.page;
+  String get _title => widget.suggestion?.title ?? page.title;
+  String? get _sourceId =>
+      widget.suggestion == null ? page.sourceId : widget.suggestion!.sourceId;
   SourceRegistry get registry => page.service.registry;
 
   @override
@@ -103,11 +108,11 @@ class _SimilarSourceSearchState extends State<_SimilarSourceSearch>
       await registry.load();
       if (!_allowed) return;
       _changes = registry.changes.listen((_) => _expire());
-      final original = page.sourceId == null
-          ? null
-          : registry.find(page.sourceId!);
-      if (page.sourceId != null &&
+      final sourceId = _sourceId;
+      final original = sourceId == null ? null : registry.find(sourceId);
+      if (sourceId != null &&
           (original == null ||
+              !original.enabled ||
               original.source.adult && _owner?.session.adultLocked == true)) {
         _expire();
         return;
@@ -117,8 +122,8 @@ class _SimilarSourceSearchState extends State<_SimilarSourceSearch>
           if (_eligible(entry)) entry.source.id: entry,
       };
       final plan = await widget.catalog.planSimilar(
-        title: page.title,
-        sourceId: page.sourceId,
+        title: _title,
+        sourceId: sourceId,
         visibleSources: entries.keys.toList(growable: false),
         options: widget.options,
       );
@@ -181,9 +186,9 @@ class _SimilarSourceSearchState extends State<_SimilarSourceSearch>
       final order = matches.isEmpty
           ? const <int>[]
           : await widget.catalog.rankSimilar(
-              title: page.title,
-              sourceId: page.sourceId,
-              originalUrl: page.originalUrl,
+              title: _title,
+              sourceId: _sourceId,
+              originalUrl: widget.suggestion == null ? page.originalUrl : null,
               sourceIds: approved.keys.toList(growable: false),
               options: widget.options,
               matches: [
@@ -197,7 +202,7 @@ class _SimilarSourceSearchState extends State<_SimilarSourceSearch>
             );
       if (!active()) return;
       _results = [
-        for (final index in order)
+        for (final index in order.toSet())
           if (index >= 0 && index < matches.length) matches[index],
       ];
     } catch (_) {
@@ -252,6 +257,8 @@ class _SimilarSourceSearchState extends State<_SimilarSourceSearch>
             : ListView(
                 padding: const EdgeInsets.all(Space.page),
                 children: [
+                  Text(_title, style: Theme.of(context).textTheme.titleLarge),
+                  const SizedBox(height: Space.sm),
                   Text(s.similarOnlineHint),
                   const SizedBox(height: Space.md),
                   Wrap(

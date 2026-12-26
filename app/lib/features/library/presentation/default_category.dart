@@ -143,7 +143,11 @@ class _DefaultCategoryTileState extends State<DefaultCategoryTile> {
       if (!mounted || !identical(store, _store)) return;
       final selected = await sheet<int>(
         context,
-        _Picker(store: store, selected: current.id),
+        _Picker(
+          store: store,
+          selected: current.id,
+          current: () => mounted && identical(store, _store),
+        ),
       );
       if (!mounted || !identical(store, _store)) return;
       final result = selected == null || selected == current.id
@@ -206,6 +210,7 @@ class _PickerState extends State<_Picker> {
   final _items = <Collection>[];
   static const _page = 50;
   var _busy = false, _more = true, _failed = false;
+  bool _changed = false;
 
   @override
   void initState() {
@@ -218,11 +223,24 @@ class _PickerState extends State<_Picker> {
     setState(() {
       _busy = true;
       _failed = false;
+      if (_changed) {
+        _items.clear();
+        _changed = false;
+      }
     });
     try {
-      final page = await widget.store.page(_items.length, _page);
+      // Re-read the boundary row so a shifted offset cannot silently skip
+      // or repeat a destination while the chooser is open.
+      final overlap = _items.isEmpty ? 0 : 1;
+      final page = await widget.store.page(_items.length - overlap, _page);
       if (!mounted || widget.current?.call() == false) return;
-      _items.addAll(page);
+      final ids = {for (final item in _items) item.id};
+      if ((overlap != 0 && (page.isEmpty || page.first.id != _items.last.id)) ||
+          page.skip(overlap).any((item) => !ids.add(item.id))) {
+        _changed = true;
+        return;
+      }
+      _items.addAll(page.skip(overlap));
       _more = page.length == _page;
     } catch (_) {
       _failed = true;
@@ -271,6 +289,14 @@ class _PickerState extends State<_Picker> {
           );
         }
         if (index > options.length) {
+          if (_changed) {
+            return Column(
+              children: [
+                Semantics(liveRegion: true, child: Text(s.filingChanged)),
+                TextButton(onPressed: _load, child: Text(s.retry)),
+              ],
+            );
+          }
           return _busy
               ? const LoadingBar()
               : TextButton(
@@ -281,13 +307,14 @@ class _PickerState extends State<_Picker> {
         final category = options[index - 1];
         final selected = category.id == widget.selected;
         return ListTile(
+          key: ValueKey(category.id),
           selected: selected,
           leading: Icon(
             selected ? Icons.radio_button_checked : Icons.radio_button_off,
           ),
           title: MetadataLabel(_label(s, category), maxLines: 2),
-          onTap: () {
-            if (widget.current?.call() != false &&
+          onTap: _changed ? null : () {
+            if (!_changed && widget.current?.call() != false &&
                 ModalRoute.isCurrentOf(context) == true) {
               Navigator.pop(context, category.id);
             }
