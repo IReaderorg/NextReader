@@ -11,11 +11,86 @@ import 'video_document.dart';
 import 'video_surface_io.dart'
     if (dart.library.js_interop) 'video_surface_web.dart';
 
+typedef PlayerSleep = ({
+  int minutes, DateTime? deadline, bool unconfirmed, bool failed,
+});
+
 /// Commands only on explicit actions and subtitle batches. Play/pause, seek,
 /// timing, captions and video decoding all stay inside the platform view.
 class VideoControls {
   Future<void> Function(String)? _send;
   bool get ready => _send != null;
+  final _sleep = ValueNotifier<PlayerSleep>(
+    (minutes: 0, deadline: null, unconfirmed: false, failed: false),
+  );
+  ValueListenable<PlayerSleep> get sleep => _sleep;
+  Timer? _deadline;
+  int _sleepId = 0;
+
+  void setSleep(int minutes) {
+    if (!ready || minutes < 0 || minutes > 120) return;
+    _deadline?.cancel();
+    final id = ++_sleepId;
+    final duration = Duration(minutes: minutes);
+    final until = minutes == 0 ? null : DateTime.now().add(duration);
+    _sleep.value = (minutes: minutes, deadline: until, unconfirmed: false, failed: false);
+    _deadline = until == null ? null : Timer(duration, () {
+      if (id == _sleepId) _expire();
+    });
+    _syncSleep();
+  }
+
+  // The decoder checks this same deadline on automatic transitions while
+  // Flutter is suspended. Only the player session owns a scheduled timer.
+  void _syncSleep() {
+    final id = _sleepId;
+    if (!ready || id == 0) return;
+    final value = _sleep.value;
+    if (value.deadline != null && _deadline == null) {
+      if (value.unconfirmed) _expire();
+      return;
+    }
+    unawaited(_command('sleep', [id, value.deadline?.millisecondsSinceEpoch ?? 0])
+        .catchError((Object _) {
+      if (id == _sleepId && _sleep.value == value) {
+        _sleep.value = (minutes: value.minutes, deadline: value.deadline,
+            unconfirmed: false, failed: true);
+      }
+    }));
+  }
+
+  void checkSleep() {
+    final value = _sleep.value;
+    if (value.unconfirmed || _deadline != null &&
+        value.deadline?.isAfter(DateTime.now()) == false) _expire();
+  }
+
+  void _expire() {
+    _deadline?.cancel();
+    _deadline = null;
+    final value = _sleep.value;
+    final id = _sleepId;
+    _sleep.value = (minutes: value.minutes, deadline: value.deadline,
+        unconfirmed: true, failed: false);
+    if (ready) {
+      unawaited(pause(sleepId: id).catchError((Object _) => _pauseResult(id, false)));
+    }
+  }
+
+  void _pauseResult(int id, bool paused) {
+    if (id != _sleepId || _sleep.value.deadline == null) return;
+    _deadline?.cancel();
+    _deadline = null;
+    final value = _sleep.value;
+    _sleep.value = (minutes: value.minutes, deadline: value.deadline,
+        unconfirmed: !paused, failed: !paused);
+  }
+
+  void disposeSleep() {
+    ++_sleepId;
+    _deadline?.cancel();
+    _sleep.dispose();
+  }
   CaptionAppearance _appearance = defaultCaptions;
   CaptionAppearance get appearance => _appearance;
   final _styling = ValueNotifier<bool>(false);
@@ -64,6 +139,11 @@ class VideoControls {
   Completer<List<String>>? _awaiting;
 
   void _readChunk(String message) {
+    if (message.startsWith('sleep:')) {
+      if (message == 'sleep:$_sleepId:paused') _pauseResult(_sleepId, true);
+      if (message == 'sleep:$_sleepId:failed') _pauseResult(_sleepId, false);
+      return;
+    }
     // Translation commits share the existing text channel, independently
     // of embedded-track reads and playback position samples.
     if (message.startsWith('swap:')) {
@@ -214,7 +294,7 @@ class VideoControls {
   }
 
   Future<void> play() => _command('play');
-  Future<void> pause() => _command('pause');
+  Future<void> pause({int? sleepId}) => _command('pause', sleepId);
   Future<void> togglePlayback() => _command('toggle');
   Future<void> seekBy(int milliseconds) => _command('seekBy', milliseconds);
   Future<void> seekTo(int milliseconds) => _command('seek', milliseconds);
@@ -580,6 +660,7 @@ class _VideoSurfaceState extends State<VideoSurface>
         controls._styling.value = false;
       }
       _syncView(sections: widget.markers.isNotEmpty);
+      controls._syncSleep();
       if (widget.address != null) widget.onItem();
     },
     onAction: (action) {

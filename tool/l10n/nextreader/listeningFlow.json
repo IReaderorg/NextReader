@@ -515,6 +515,24 @@
     "fa": "رد کردن تیتراژ پایانی",
     "ar": "تخطي شارة النهاية"
   },
+  "listeningFlow.playerTimerScope": {
+    "en": "Pauses this player only. It can’t stop casting or playback in another app.",
+    "es": "Solo pausa este reproductor. No puede detener la transmisión a otro dispositivo ni la reproducción en otra aplicación.",
+    "fa": "فقط پخش این پخش‌کننده را موقتاً متوقف می‌کند. نمی‌تواند پخش روی دستگاهی دیگر یا در برنامه‌ای دیگر را متوقف کند.",
+    "ar": "يوقف هذا المشغّل مؤقتًا فقط. لا يمكنه إيقاف البث إلى جهاز آخر أو التشغيل في تطبيق آخر."
+  },
+  "listeningFlow.playerPauseUnconfirmed": {
+    "en": "The sleep timer ended. The player couldn’t confirm the pause. Check playback.",
+    "es": "El temporizador de apagado terminó. El reproductor no pudo confirmar la pausa. Comprueba la reproducción.",
+    "fa": "زمان تایمر خواب به پایان رسید. پخش‌کننده نتوانست توقف موقت را تأیید کند. وضعیت پخش را بررسی کنید.",
+    "ar": "انتهى مؤقت النوم. تعذّر على المشغّل تأكيد الإيقاف المؤقت. تحقّق من حالة التشغيل."
+  },
+  "listeningFlow.playerTimerFailed": {
+    "en": "Couldn’t update the sleep timer. Check playback.",
+    "es": "No se pudo actualizar el temporizador de apagado. Comprueba la reproducción.",
+    "fa": "به‌روزرسانی تایمر خواب ممکن نشد. وضعیت پخش را بررسی کنید.",
+    "ar": "تعذّر تحديث مؤقت النوم. تحقّق من حالة التشغيل."
+  },
   "listeningFlow.returnToSpeech": {
     "en": "Return to spoken text",
     "es": "Volver al texto en lectura",

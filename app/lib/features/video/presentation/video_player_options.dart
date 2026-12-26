@@ -24,6 +24,7 @@ class PlayerActions extends StatelessWidget {
     required this.hasChapters,
     required this.hasPreview,
     required this.hasTranscript,
+    this.sleepTimer,
     this.episodes,
     this.canChooseSaved = false,
   });
@@ -36,6 +37,7 @@ class PlayerActions extends StatelessWidget {
   final bool hasChapters;
   final bool hasPreview;
   final bool hasTranscript;
+  final Widget? sleepTimer;
   final bool canChooseSaved;
   final ({String? previous, String current, String? next})? episodes;
 
@@ -73,6 +75,7 @@ class PlayerActions extends StatelessWidget {
         ],
         SettingsGroup(
           children: [
+            ?sleepTimer,
             if (canChooseSaved)
               tile(PlayerAction.chooseSaved, Icons.video_library_outlined,
                   s.listeningChooseSaved),

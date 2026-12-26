@@ -306,6 +306,18 @@ extension ListeningFlowStrings on AppStrings {
       _text('listeningFlow.skipRecap', 'Skip recap');
   String get listeningSkipOutro =>
       _text('listeningFlow.skipOutro', 'Skip credits');
+  String get listeningPlayerTimerScope => _text(
+    'listeningFlow.playerTimerScope',
+    'Pauses this player only. It can’t stop casting or playback in another app.',
+  );
+  String get listeningPlayerPauseUnconfirmed => _text(
+    'listeningFlow.playerPauseUnconfirmed',
+    'The sleep timer ended. The player couldn’t confirm the pause. Check playback.',
+  );
+  String get listeningPlayerTimerFailed => _text(
+    'listeningFlow.playerTimerFailed',
+    'Couldn’t update the sleep timer. Check playback.',
+  );
   String get listeningFlowReturnToSpeech =>
       _text('listeningFlow.returnToSpeech', 'Return to spoken text');
 }

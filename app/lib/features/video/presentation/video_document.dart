@@ -339,6 +339,14 @@ const _mediaScript = r'''
   let onStage = true, interactive = true, busy = false;
   let fileId = 0, picking = null, editing = null, highlighted = '', canAdvance = false;
   let intendedPlay = false;
+  let sleepId = 0, sleepAt = 0, pausedForSleep = 0;
+  // The host schedules the deadline. A suspended host can wake after the
+  // decoder, so also check the same instant before automatic continuation.
+  function sleepDue() {
+    if (!sleepAt || Date.now() < sleepAt) return false;
+    command({action:'pause', value:sleepId});
+    return true;
+  }
   let scrubbing = false, lastPosition = 0, lastVolume = 1;
   let restoreTrack = null, trackTimer, recovering = false;
   let track = null, rows = [], incoming = null, visible = true, translated = false;
@@ -767,7 +775,9 @@ const _mediaScript = r'''
   for (const event of ['play','pause','ended','volumechange']) {
     video.addEventListener(event, transport);
   }
+  video.addEventListener('play', sleepDue);
   video.addEventListener('playing', () => {
+    if (sleepDue() || video.paused) return;
     canAdvance = !!objectURL && video.currentSrc === current &&
       interactive && onStage && !document.hidden && !video.paused;
     if (!onStage || document.hidden) command({action:'pause'});
@@ -1068,6 +1078,15 @@ const _mediaScript = r'''
           playingGeneration = -1;
           lastReport = '';
         } else rememberPlaying();
+        sleepDue();
+        break;
+      case 'sleep':
+        if (Array.isArray(value) && Number.isSafeInteger(value[0]) &&
+            value[0] > sleepId && Number.isSafeInteger(value[1]) && value[1] >= 0) {
+          sleepId = value[0];
+          sleepAt = value[1];
+          sleepDue();
+        }
         break;
       case 'toggle':
         cancelGesture();
@@ -1083,17 +1102,34 @@ const _mediaScript = r'''
         if (playback && !pending && onStage) play();
         break;
       case 'pause':
+        if (value != null) {
+          if (!Number.isSafeInteger(value) || value <= 0 || value < sleepId) return;
+          if (pausedForSleep === value) {
+            notify('text', 'sleep:' + value + ':paused');
+            return;
+          }
+          sleepId = value;
+          sleepAt = 0;
+        }
         cancelGesture();
         intendedPlay = false;
         canAdvance = false;
         if (picking) picking.play = false;
-        video.pause();
-        if (canReport) progress();
         if (resume) resume.play = false;
         if (adaptive) adaptive.pause();
         if (pending) pending.restore.play = false;
         if (accepted) accepted.play = false;
         if (restoreTrack) restoreTrack.play = false;
+        try {
+          video.pause();
+        } finally {
+          if (value != null) {
+            const paused = video.paused && !adaptive?.willPlay();
+            if (paused) pausedForSleep = value;
+            notify('text', 'sleep:' + value + (paused ? ':paused' : ':failed'));
+          }
+        }
+        if (canReport) progress();
         break;
       case 'flush':
         if (Number.isInteger(value) && value > 0 && value <= 0xffffffff) progress(value);
@@ -1243,7 +1279,7 @@ const _mediaScript = r'''
   }
 
   function play() {
-    if (!onStage || document.hidden) return;
+    if (sleepDue() || !onStage || document.hidden) return;
     const request = video.play();
     if (request) request.catch(() => {});
   }
@@ -1381,6 +1417,7 @@ const _mediaScript = r'''
   }
 
   function load(url, position, shouldPlay, fragments) {
+    if (sleepDue()) shouldPlay = false;
     const rev = ++generation;
     cancelGesture();
     cancelSeekReport();
@@ -1552,7 +1589,7 @@ const _mediaScript = r'''
     publishPosition();
   });
   video.addEventListener('ended', () => {
-    if (!canAdvance || !video.ended || video.currentSrc !== objectURL) return;
+    if (sleepDue() || !canAdvance || !video.ended || video.currentSrc !== objectURL) return;
     canAdvance = false;
     if (queueActive() && !editing && !picking) select(files[index + 1]);
   });
@@ -1822,7 +1859,7 @@ const _mediaScript = r'''
     event.preventDefault();
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) command({action:'pause'});
+    if (!sleepDue() && document.hidden) command({action:'pause'});
   });
   window.addEventListener('pagehide', () => {
     if (canReport) progress();

@@ -10,6 +10,7 @@ import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../security/security_controller.dart';
 import '../../sources/domain/source_video.dart';
+import '../../speech/presentation/sleep_timer.dart' show SleepTimerTile;
 import '../domain/offline_media.dart' show CaptionDownloads, OfflineEpisode, OfflineMediaError;
 import '../domain/playback_history.dart';
 import '../domain/subtitles.dart';
@@ -193,14 +194,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
   bool _leaving = false;
   int _resumeMs = 0;
   int _historySession = 0;
-  bool _hasCues = false;
   bool _showingCaptions = false;
 
   bool get _offline => widget.lease != null && widget.edition == null;
   bool get _privacyBlocked => _sealed || _offline && _incognito;
 
-  bool get _hasOptions => widget.canChooseSaved || _edition != null || _hasCues ||
-      _timeline.markers.isNotEmpty || _timeline.transcript.isNotEmpty;
   bool get _hasAlternatives => widget.switchEdition != null &&
       widget.previewEdition != null &&
       widget.editions.any((item) => item.deferred
@@ -212,18 +210,20 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _captions.addListener(_captionState);
+    _controls.sleep.addListener(_sleepChanged);
+  }
+
+  void _sleepChanged() {
+    final timer = _controls.sleep.value;
+    if (!timer.failed || !_foreground) return;
+    final s = context.l10n;
+    notify(context, timer.unconfirmed
+        ? s.listeningPlayerPauseUnconfirmed : s.listeningPlayerTimerFailed);
   }
 
   void _captionState() {
-    // The title bar needs two flags, not a rebuild on every translation
-    // batch, slider tick or line change.
-    final loaded = _captions.cues.isNotEmpty;
-    if (!mounted || _privacyBlocked ||
-        (_hasCues == loaded && _showingCaptions == _captions.visible)) return;
-    setState(() {
-      _hasCues = loaded;
-      _showingCaptions = _captions.visible;
-    });
+    if (!mounted || _privacyBlocked || _showingCaptions == _captions.visible) return;
+    setState(() => _showingCaptions = _captions.visible);
   }
 
   void _playerAction(String action) {
@@ -238,7 +238,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
         }
       case 'captions' when _theater && _selected && _foreground:
         unawaited(_subtitles());
-      case 'options' when _theater && _selected && _hasOptions && _foreground:
+      case 'options' when _theater && _selected && _foreground:
         unawaited(_actions());
       case 'nextEpisode' when _selected && _foreground:
         if (_offline && widget.canChooseSaved) {
@@ -593,12 +593,55 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
   Future<void> _actions() async {
     if (!_foreground) return;
     final edition = _edition;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    final lease = _lease;
     final links = _episodeLinks;
     final labels = context.l10n;
     String? label(PlaybackEpisode? item) =>
         item == null ? null : _episodeLabel(labels, item);
     final option = await _panel<PlayerAction>(
       PlayerActions(
+        sleepTimer: ValueListenableBuilder<PlayerSleep>(
+          valueListenable: _controls.sleep,
+          builder: (sheet, timer, _) {
+            final s = sheet.l10n;
+            bool current() => _active && !_sharing && !_switching &&
+                identical(lease, _lease) && lease?.closing != true &&
+                identical(security, SecurityScope.maybeOf(sheet)) &&
+                security?.coverSession == session && security?.sealed != true;
+            final problem = timer.unconfirmed || timer.failed;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SleepTimerTile(
+                  minutes: timer.minutes,
+                  deadline: timer.deadline,
+                  onChanged: !current() ? null : (minutes) {
+                    if (sheet.mounted && current() && ModalRoute.of(sheet)?.isCurrent == true &&
+                        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+                      _controls.setSleep(minutes);
+                    }
+                  },
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm),
+                  child: Semantics(
+                    liveRegion: problem,
+                    child: Text(
+                      timer.unconfirmed ? s.listeningPlayerPauseUnconfirmed
+                          : timer.failed ? s.listeningPlayerTimerFailed
+                          : s.listeningPlayerTimerScope,
+                      style: Theme.of(sheet).textTheme.bodySmall?.copyWith(
+                        color: problem ? Theme.of(sheet).colorScheme.error : null,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
         canChooseSaved: widget.canChooseSaved,
         episodes: links == null ? null : (
           previous: label(links.previous),
@@ -685,7 +728,12 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
         await _controls.pause();
         return;
       }
-      if (resume && _onScreen && identical(lease, _lease)) await _controls.play();
+      if (!mounted) return;
+      _controls.checkSleep();
+      if (resume && _onScreen && identical(lease, _lease) &&
+          _controls.sleep.value.deadline?.isAfter(DateTime.now()) != false) {
+        await _controls.play();
+      }
     } catch (_) {
       if (_active) notify(context, context.l10n.videoUnavailable);
     } finally {
@@ -784,7 +832,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
       _captions.pauseTranslation();
       _cancelEdition();
     }
-    if (state == AppLifecycleState.resumed && mounted) _resumeRenewal();
+    if (state == AppLifecycleState.resumed && mounted) {
+      _controls.checkSleep();
+      _resumeRenewal();
+    }
   }
 
   void _cancelEdition() {
@@ -1043,6 +1094,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
   @override
   void dispose() {
     _renewal?.cancel();
+    _controls.disposeSleep();
     WidgetsBinding.instance.removeObserver(this);
     _captions.removeListener(_captionState);
     _captions.dispose();
@@ -1057,7 +1109,6 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
     final unavailable = _retired || _unavailable;
     final wide = _theater && !unavailable;
     final compact = MediaQuery.sizeOf(context).width < 420 &&
-        (_hasOptions || widget.lease == null) &&
         _selected && !unavailable && !_leaving;
     final drain = _offline && !unavailable && _selected && _progress != null;
     final nextEpisode = _episodeLinks?.next;
@@ -1091,12 +1142,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
                           onPressed: _switching || _sharing ? null : _subtitles,
                           child: Text(s.videoCaptions),
                         ),
-                        if (_hasOptions)
-                          MenuItemButton(
-                            leadingIcon: const Icon(Icons.tune_rounded),
-                            onPressed: _switching || _sharing ? null : _actions,
-                            child: Text(s.videoRemoteControls),
-                          ),
+                        MenuItemButton(
+                          leadingIcon: const Icon(Icons.tune_rounded),
+                          onPressed: _switching || _sharing ? null : _actions,
+                          child: Text(s.videoRemoteControls),
+                        ),
                         if (widget.lease == null)
                           MenuItemButton(
                             leadingIcon: const Icon(Icons.video_library_outlined),
@@ -1126,12 +1176,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
                       icon: const Icon(Icons.closed_caption_outlined),
                       selectedIcon: const Icon(Icons.closed_caption_rounded),
                     ),
-                    if (_hasOptions)
-                      IconButton(
-                        tooltip: s.videoRemoteControls,
-                        onPressed: _switching || _sharing ? null : _actions,
-                        icon: const Icon(Icons.tune_rounded),
-                      ),
+                    IconButton(
+                      tooltip: s.videoRemoteControls,
+                      onPressed: _switching || _sharing ? null : _actions,
+                      icon: const Icon(Icons.tune_rounded),
+                    ),
                   ],
                   if (_selected && !unavailable && !_leaving)
                     IconButton(
@@ -1206,7 +1255,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> with WidgetsBindingOb
                     s.listeningNextEpisode, _episodeLabel(s, nextEpisode),
                   ),
                   theater: wide,
-                  hasOptions: _hasOptions,
+                  hasOptions: _selected,
                   hasCaptions: _showingCaptions,
                   busy: _sharing || _switching || _leaving,
                   onAction: _playerAction,
