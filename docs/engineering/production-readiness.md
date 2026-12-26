@@ -4,6 +4,53 @@
 
 **Decision pending. No platform is approved for release.** This guide records the gates for phases 22–32. A verified development workflow can support a gate. A release decision requires direct evidence on the candidate, including its distribution and upgrade path. Keep a separate row for each release target, OS version and browser family. If the supported set changes, record the scope decision explicitly.
 
+## Release checklist
+
+Baseline on 26 December 2026 at `afa1ea31`. **12 of 12 selected workflows have implementation commits. 0 of 12 have been verified on this baseline. 0 of 11 release gates are signed off here.** Earlier evidence remains below. These counts cover the named outcomes only. They do not measure total IReader parity.
+
+| ID | Outcome to demonstrate | Coding evidence | Candidate verification |
+| --- | --- | --- | --- |
+| 01 | Pause a multi-file import, choose the next file and finish without duplicating books | `93302122` | Open |
+| 02 | Import an IReader book and retain its available publication details on reopen | `b5d31e3f` | Open |
+| 03 | Switch categories on a large shelf and restore each category’s sort and filters | `f92e3c91`, `f5b42fd8` | Open |
+| 04 | Open a large local book directly, turn a chapter and locate it in the drawer | `9d19aae2` | Open |
+| 05 | Return to History or Updates without losing the selected entries | `a533cd91` | Open |
+| 06 | Pause and resume selected download jobs without changing hidden jobs, then read offline | `d9245fba` | Open |
+| 07 | Read a wide manga page in halves and reverse the order in a continuous strip | `475e345c`, `64227dfd` | Open |
+| 08 | Select a saved voice and remove only the older audio clips confirmed in the review | `a3128cbc`, `afa1ea31` | Open |
+| 09 | Repeat a section of personal media and retain the chosen subtitle appearance | `904a1f0f`, `17716dfc` | Open |
+| 10 | Review the glossary destination and terms, then cancel without uploading | `eee4a6fd` | Open |
+| 11 | Review Wi-Fi progress changes and apply only selected entries | `12f04f43` | Open |
+| 12 | Recover missing text and illustrated chapters from a portable backup while preserving existing chapters | `dfc41f93`, `1c2b8631` | Open |
+
+**Changes since the baseline through `aba4ae2b`** — Exact author lookup (`719a63ce`, `2d102c01`), tighter review of glossary data for 10 (`719a63ce`) and separate manga and strip tap zones for 07 (`aba4ae2b`). No candidate checks recorded for these changes. Counts remain unchanged.
+
+**Source API status for gates 23 and 25** — Existing ABI 1 novel operations and the optional factory are established. Keep the SDK revision and lockfile together. The extended contracts and standalone author CLI remain provisional. Before declaring them final, record [compatibility results](source-compatibility.md) for direct and factory builds, old and new hosts, upgrade, offline reopen and rollback. Record the [CLI](source-cli.md) version, verified artifacts and trusted digests for supported platforms. Track these under the existing gates without increasing the workflow count.
+
+### Release gates
+
+Use the [master plan’s acceptance criteria](productivity-roadmap.md#product-readiness-and-release-gates) for each gate. The workflow list above samples the product. Every remaining parity gap still belongs in the phase 22 inventory.
+
+- [ ] 22. Classify every parity gap and intended difference.
+- [ ] 23. Close confirmed feature gaps and shared engine ownership issues.
+- [ ] 24. Complete UI, accessibility and localization coverage.
+- [ ] 25. Demonstrate authorized live integrations and failure recovery.
+- [ ] 26. Meet agreed startup, chapter opening, frame time and memory targets on older hardware.
+- [ ] 27. Demonstrate data safety, recovery and security.
+- [ ] 28. Cover supported platforms and lifecycle transitions.
+- [ ] 29. Complete stability and stress runs.
+- [ ] 30. Demonstrate packaged installation and upgrade safety.
+- [ ] 31. Complete private alpha and public beta.
+- [ ] 32. Record final acceptance and required approvals.
+
+### How to report progress
+
+Keep these IDs fixed. Attach fixes to the affected row. Put new proposals in the [roadmap](productivity-roadmap.md) and record any explicit release scope change with its date and previous totals. A newly discovered release blocker reopens the relevant gate immediately.
+
+At each milestone, report only changes since the previous revision, updated counts, blockers and the next open outcome. Link implementation commits in the coding column. Mark verification passed only with a candidate revision, platform and result in the [progress log](progress.md). Reopen affected rows after changes. Keep failed, blocked and deferred checks visible.
+
+**Next when verification resumes** — Start with 01–04 on one disposable library, then interrupt a download and exercise 06 and 12. Compare chapter opening and shelf navigation against the [prior measurements](rendering.md) before claiming a speed improvement.
+
 ## Active product work
 
 Begin phases 22–29 alongside the core CLI. Follow [track B](productivity-roadmap.md#b-product-readiness) and the [capability matrix](capability-matrix.md). The first release journey covers acquisition or import, library and categories, online and offline reading, resilient downloads, speech playback, migration, backup and recovery. Preserve secondary features and audit their visible actions. Optional expansion can wait. An unsupported operation needs a localized explanation, and every setting needs a tested effect or a clear capability limit.

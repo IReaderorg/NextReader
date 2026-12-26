@@ -4,6 +4,14 @@ The [source platform plan](universal-sources.md) keeps these modules as compatib
 
 These checks use existing compiled Rust guests. The application ships no modules or repository locations. Run the tests on controlled inputs before interpreting a successful manifest check as broader compatibility.
 
+## Frozen novel API
+
+The established ABI 1 novel contract is frozen. The source reference is `nextreader-sources` revision `9ada51dc6fc6b0cf203bbcad4fdc02272fca16d6` and its matching `Cargo.lock`. Only the established surface in that repository’s authoring guide is covered. This snapshot carries no release or verification claim.
+
+Keep existing compiled guests runnable and existing Rust sources buildable without edits. Preserve `Source`, `protocol`, `export_source!`, struct literals, the original imports and wire formats, and novel listing, search, details, chapter and content behavior. Keep the factory optional, with independent overrides and delegation. Preserve source and item identity, grants, preferences, downloads and reading progress through upgrades and rollback.
+
+Add features through optional, versioned capabilities. Omission retains legacy behavior. A breaking change requires a separate major contract, migration guidance and continued ABI 1 support. Before accepting changes, exercise direct SDK builds and both compiled reference guests against old and new hosts, including offline reopen and rollback. Defer bulk migrations using provisional features until their compatibility checks pass.
+
 ## Extension lifecycle
 
 The [standalone author workflow](source-cli.md#standalone-source-authoring) and the expanded host are unverified. The ABI 1 envelope and imports stay fixed. Preserve existing Rust literals, source and item keys, installed versions and grants. Legacy guests omit the new declaration. Typed `extensions.capabilities` accepts up to 32 unique IDs with a positive exact version and an optional required flag. Unknown optional declarations are skipped and unsupported requirements block activation. A host compatibility probe on the existing import is offline and discloses no profile state. Updated extended exports refuse to advertise mandatory features to a pre-negotiation host.
