@@ -561,6 +561,19 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 typed(params, "choice")?,
             )?)
         }
+        "category_pending_batch" => {
+            let _guard = collection_lock(state)?;
+            encode(api::category_pending_batch(db(), u32_list(params, "books")?)?)
+        }
+        "category_finish_batch" => {
+            let _guard = collection_lock(state)?;
+            encode(api::category_finish_batch(
+                db(),
+                u32_list(params, "books")?,
+                opt_u32(params, "categoryId")?,
+                opt_string(params, "expectedName")?,
+            )?)
+        }
         "category_pending" => {
             let _guard = collection_lock(state)?;
             encode(api::category_pending(db(), u32_of(params, "bookId")?)?)

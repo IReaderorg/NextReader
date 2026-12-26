@@ -25,6 +25,12 @@ class _PeerControlsState extends State<_PeerControls>
   LocalOffer? _offer;
   LocalPreview? _preview;
   Timer? _timer;
+  final _progress = ValueNotifier<PeerTransferProgress?>(null);
+  Timer? _receiveTimer;
+  PeerReceiveRequest? _pendingReceive;
+  bool _receiving = false;
+  bool _cancelling = false;
+  bool _cancelFailed = false;
   bool _sending = false;
   bool _hidden = false;
   bool _busy = false;
@@ -66,10 +72,13 @@ class _PeerControlsState extends State<_PeerControls>
         private ||
         security?.sealed == true ||
         security?.session.adultLocked == true;
+    final visible = ModalRoute.isCurrentOf(context) == true;
     if (hidden && !_hidden) {
       _end();
       _address.clear();
       _saved = const [];
+    } else if (_receiving && !_cancelling && !visible) {
+      _end();
     }
     final load = !hidden && (_initial || _hidden);
     _hidden = hidden;
@@ -91,6 +100,7 @@ class _PeerControlsState extends State<_PeerControls>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _end();
+    _progress.dispose();
     _code.dispose();
     _address.dispose();
     super.dispose();
@@ -109,6 +119,7 @@ class _PeerControlsState extends State<_PeerControls>
 
   void _end({PeerStore? owner}) {
     _epoch++;
+    _cancelReceive();
     _timer?.cancel();
     _timer = null;
     unawaited(_release(owner ?? widget.store, _offer?.id,
@@ -119,7 +130,9 @@ class _PeerControlsState extends State<_PeerControls>
     _scanning = false;
     _stopFailed = false;
     _applying = false;
-    _busy = false;
+    // A previous receive can still be releasing an unreviewed preview.
+    // Keep the slot occupied until the operation has settled.
+    _busy = _receiving;
     _offer = null;
     _preview = null;
     _selected.clear();
@@ -281,10 +294,53 @@ class _PeerControlsState extends State<_PeerControls>
     }
   }
 
+  void _pollReceive(PeerReceiveRequest request, int epoch) {
+    bool active() => _valid(epoch) && !_cancelling &&
+        identical(_pendingReceive?.result, request.result);
+    _receiveTimer = Timer(const Duration(milliseconds: 330), () async {
+      if (!active()) return;
+      try {
+        final value = await request.progress();
+        if (active() && value != null) _progress.value = value;
+      } catch (_) {
+        // A missing progress sample says nothing about the final preview.
+      }
+      if (active()) _pollReceive(request, epoch);
+    });
+  }
+
+  void _cancelReceive() {
+    if (!_receiving || _cancelling) return;
+    _cancelling = true;
+    _receiveTimer?.cancel();
+    final request = _pendingReceive;
+    if (request != null) unawaited(_stopRequest(request));
+  }
+
+  Future<void> _stopRequest(PeerReceiveRequest request) async {
+    try {
+      await Future<void>.sync(request.cancel);
+    } catch (_) {
+      if (mounted && identical(_pendingReceive?.result, request.result)) {
+        setState(() => _cancelFailed = true);
+      }
+    }
+  }
+
   Future<void> _receive() async {
     if (_busy) return;
     final store = widget.store;
     final epoch = _epoch;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    bool current() =>
+        _valid(epoch) &&
+        security?.coverSession == session &&
+        security?.sealed != true &&
+        security?.session.adultLocked != true &&
+        identical(security, SecurityScope.maybeOf(context)) &&
+        ReadingScope.maybeOf(context)?.incognito != true &&
+        ModalRoute.isCurrentOf(context) == true;
     final s = context.l10n;
     final peer = _address.text.trim();
     final code = _code.text.trim();
@@ -298,21 +354,32 @@ class _PeerControlsState extends State<_PeerControls>
           s.peerRequest('\u2066$peer\u2069', widget.port.toString()),
           s.connect,
         ) ||
-        !_canProceed(epoch) || _address.text.trim() != peer ||
+        !current() || _busy || _address.text.trim() != peer ||
         _code.text.trim() != code) {
       return;
     }
     _code.clear();
+    _progress.value = null;
     setState(() {
       _busy = true;
+      _receiving = true;
+      _cancelling = _cancelFailed = false;
       _sender = peer;
     });
     try {
-      final preview = await store.receive(peer, code, approved: true);
-      if (!_valid(epoch) || ModalRoute.isCurrentOf(context) != true) {
-        if (preview.positions.isNotEmpty) {
-          await store.finish(preview.id, const []);
+      final request = _pendingReceive = store is CancellablePeerStore
+          ? store.receiveRequest(peer, code, approved: true)
+          : null;
+      if (request != null) _pollReceive(request, epoch);
+      final preview = await (request?.result ??
+          store.receive(peer, code, approved: true));
+      _receiveTimer?.cancel();
+      _pendingReceive = null;
+      if (preview == null || _cancelling || !current()) {
+        if (preview != null && preview.id.isNotEmpty) {
+          await _release(store, null, preview.id);
         }
+        if (mounted && current()) notify(context, context.l10n.cancelled);
         return;
       }
       setState(() {
@@ -320,9 +387,17 @@ class _PeerControlsState extends State<_PeerControls>
         _selected.clear();
       });
     } catch (error) {
-      if (_valid(epoch)) _error(error);
+      if (current()) _error(error);
     } finally {
-      if (_valid(epoch)) setState(() => _busy = false);
+      _receiveTimer?.cancel();
+      _receiveTimer = null;
+      _pendingReceive = null;
+      if (mounted) {
+        setState(() {
+          _busy = _receiving = _cancelling = _cancelFailed = false;
+          if (_preview == null) _sender = null;
+        });
+      }
     }
   }
 
@@ -364,6 +439,52 @@ class _PeerControlsState extends State<_PeerControls>
         });
       }
     }
+  }
+
+  Widget _receiveStatus() {
+    final s = context.l10n;
+    final status = _cancelFailed
+        ? s.peerCancelFailed
+        : _cancelling
+        ? s.peerStopping
+        : s.peerReceiving;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!_cancelling && _pendingReceive != null)
+          OutlinedButton.icon(
+            onPressed: () => setState(_cancelReceive),
+            icon: const Icon(Icons.stop_circle_outlined),
+            label: Text(s.cancel),
+          ),
+        Semantics(liveRegion: true, child: Text(status)),
+        if (_sender case final sender?)
+          Text(sender, textDirection: TextDirection.ltr),
+        const SizedBox(height: Space.sm),
+        ValueListenableBuilder<PeerTransferProgress?>(
+          valueListenable: _progress,
+          builder: (context, progress, _) {
+            final received = progress?.received ?? 0;
+            final total = progress?.total ?? 0;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                LinearProgressIndicator(
+                  semanticsLabel: status,
+                  value: total > 0 && !_cancelling
+                      ? (received / total).clamp(0.0, 1.0).toDouble()
+                      : null,
+                ),
+                if (!_cancelling && (received > 0 || total > 0))
+                  Text(total > 0
+                      ? s.cloudTransferOf(received, total)
+                      : s.cloudTransfer(received)),
+              ],
+            );
+          },
+        ),
+      ],
+    );
   }
 
   Widget _devices(List<String> rows, {required bool saved}) {
@@ -520,15 +641,12 @@ class _PeerControlsState extends State<_PeerControls>
               }),
       ),
       const SizedBox(height: Space.md),
-      if (_busy) ...[
+      if (_busy && !_receiving)
         LinearProgressIndicator(
           semanticsLabel: _sending
               ? (_offer == null ? s.peerSend : s.stop)
               : (_scanning ? s.peerDiscover : s.peerReceive),
         ),
-        if (!_sending && !_scanning && _sender != null)
-          Text(_sender!, textDirection: TextDirection.ltr),
-      ],
       if (_sending) ...[
         if (_offer case final offer?) ...[
           if (_stopFailed)
@@ -613,11 +731,14 @@ class _PeerControlsState extends State<_PeerControls>
           decoration: InputDecoration(labelText: s.peerCode),
           onSubmitted: (_) => _receive(),
         ),
-        FilledButton.icon(
-          onPressed: _busy ? null : _receive,
-          icon: const Icon(Icons.sync_alt),
-          label: Text(s.connect),
-        ),
+        if (_receiving)
+          _receiveStatus()
+        else
+          FilledButton.icon(
+            onPressed: _busy ? null : _receive,
+            icon: const Icon(Icons.sync_alt),
+            label: Text(s.connect),
+          ),
       ],
     ], icon: Icons.devices);
   }

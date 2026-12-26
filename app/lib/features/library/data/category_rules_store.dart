@@ -8,7 +8,7 @@ import '../domain/library.dart';
 import '../domain/shelf/shelf_view.dart';
 
 final class EngineCategoryRulesStore
-    implements CategoryRulesStore, DefaultCategoryStore, CategoryOrderStore {
+    implements CategoryRulesStore, BatchCategoryStore, DefaultCategoryStore, CategoryOrderStore {
   EngineCategoryRulesStore({String? database}) : _db = EngineDatabase(database);
   final EngineDatabase _db;
 
@@ -61,6 +61,25 @@ final class EngineCategoryRulesStore
     ))
       Collection(row.id, row.name),
   ];
+
+  @override
+  Future<Set<int>?> pendingBatch(List<int> books) => _edit(() async {
+    final Uint32List? pending = await api.categoryPendingBatch(
+      db: await _db.path,
+      books: Uint32List.fromList(books),
+    );
+    return pending?.toSet();
+  });
+
+  @override
+  Future<void> finishBatch(List<int> books, Collection? chosen) => _edit(
+    () async => api.categoryFinishBatch(
+      db: await _db.path,
+      books: Uint32List.fromList(books),
+      categoryId: chosen?.id,
+      expectedName: chosen?.name,
+    ),
+  );
 
   @override
   Future<bool> pending(int book) async =>

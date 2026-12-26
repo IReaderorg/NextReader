@@ -546,20 +546,88 @@ pub fn pending_choice(db: &str, book: u32) -> Result<bool, String> {
         .map_err(db_error)
 }
 
+fn check_batch(books: &[u32]) -> Result<(), String> {
+    if books.len() > 50 || crate::domain::shelf::validate(books).is_err() {
+        return Err(CONFLICT.into());
+    }
+    Ok(())
+}
+
+/// Keep the import order. Duplicates already in the library and books filed
+/// by a default category do not normally have a prompt.
+pub fn pending_batch(db: &str, books: Vec<u32>) -> Result<Vec<u32>, String> {
+    check_batch(&books)?;
+    let mut store = SqliteLibrary::open_existing(db)?;
+    let tx = store.connection().transaction().map_err(db_error)?;
+    let mut pending = Vec::new();
+    {
+        let mut prompt = tx
+            .prepare("SELECT 1 FROM category_prompts WHERE book_id=?1")
+            .map_err(db_error)?;
+        for book in books {
+            if prompt.exists([book]).map_err(db_error)? {
+                pending.push(book);
+            }
+        }
+    }
+    tx.commit().map_err(db_error)?;
+    Ok(pending)
+}
+
+fn finish_in(conn: &Connection, books: &[u32], category: Option<u32>) -> Result<(), String> {
+    let mut dismiss = conn
+        .prepare("DELETE FROM category_prompts WHERE book_id=?1")
+        .map_err(db_error)?;
+    for &book in books {
+        if dismiss.execute([book]).map_err(db_error)? != 1 {
+            return Err(CONFLICT.into());
+        }
+        if let Some(id) = category {
+            file_new(conn, i64::from(book), i64::from(id))?;
+        }
+    }
+    Ok(())
+}
+
 pub fn finish_choice(db: &str, book: u32, category: Option<u32>) -> Result<(), String> {
     let mut store = SqliteLibrary::open(db)?;
     let tx = store
         .connection()
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(db_error)?;
-    let changed = tx
-        .execute("DELETE FROM category_prompts WHERE book_id=?1", [book])
+    finish_in(&tx, &[book], category)?;
+    tx.commit().map_err(db_error)
+}
+
+/// File or dismiss exactly the reviewed prompts. A changed destination or
+/// a missing prompt rolls back the entire choice, leaving the imports intact.
+pub fn finish_batch(
+    db: &str,
+    books: Vec<u32>,
+    category: Option<u32>,
+    expected_name: Option<String>,
+) -> Result<(), String> {
+    check_batch(&books)?;
+    let mut store = SqliteLibrary::open_existing(db)?;
+    let tx = store
+        .connection()
+        .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(db_error)?;
-    if changed != 1 {
-        return Err(CONFLICT.into());
+    match (category, expected_name) {
+        (None, None) => {}
+        // Imported categories can have longer names than newly created ones.
+        (Some(id), Some(name)) if id != 0 && name.len() <= 64 * 1024 && !name.trim().is_empty() => {
+            let matches = tx
+                .prepare("SELECT 1 FROM categories WHERE id=?1 AND name=?2 COLLATE BINARY")
+                .map_err(db_error)?
+                .exists(params![id, name])
+                .map_err(db_error)?;
+            if !matches {
+                return Err(CONFLICT.into());
+            }
+        }
+        _ => return Err(CONFLICT.into()),
     }
-    if let Some(id) = category {
-        file_new(&tx, i64::from(book), i64::from(id))?;
-    }
+    finish_in(&tx, &books, category)?;
     tx.commit().map_err(db_error)
 }

@@ -105,3 +105,23 @@ class PeerPreview {
           skipped == other.skipped &&
           positions == other.positions;
 }
+
+class PeerReceiveProgress {
+  final int received;
+
+  /// Zero until the transport accepts a bounded incoming frame.
+  final int total;
+
+  const PeerReceiveProgress({required this.received, required this.total});
+
+  @override
+  int get hashCode => received.hashCode ^ total.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PeerReceiveProgress &&
+          runtimeType == other.runtimeType &&
+          received == other.received &&
+          total == other.total;
+}

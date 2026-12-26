@@ -63,6 +63,13 @@ abstract interface class DefaultCategoryStore {
   Future<void> finish(int book, int? category);
 }
 
+/// Optional batch support. Null from [pendingBatch] means the connected
+/// server has only the original per-book prompt operations.
+abstract interface class BatchCategoryStore {
+  Future<Set<int>?> pendingBatch(List<int> books);
+  Future<void> finishBatch(List<int> books, Collection? chosen);
+}
+
 abstract interface class CategoryRulesStore {
   Future<CategoryOverview> overview({int? bookId});
   Future<CategoryAutoRule> saveRule(CategoryAutoRule rule);

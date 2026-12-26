@@ -1,4 +1,5 @@
 export 'generated/domain.dart';
+export 'generated/domain/peer_sync.dart';
 export 'generated/domain/activity.dart';
 export 'generated/domain/annotations.dart';
 export 'generated/domain/health.dart';

@@ -314,6 +314,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   OpdsPage dco_decode_box_autoadd_opds_page(dynamic raw);
 
   @protected
+  PeerPreview dco_decode_box_autoadd_peer_preview(dynamic raw);
+
+  @protected
+  PeerReceiveProgress dco_decode_box_autoadd_peer_receive_progress(dynamic raw);
+
+  @protected
   PersonalCaptions dco_decode_box_autoadd_personal_captions(dynamic raw);
 
   @protected
@@ -1373,6 +1379,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   OpdsPage? dco_decode_opt_box_autoadd_opds_page(dynamic raw);
 
   @protected
+  PeerPreview? dco_decode_opt_box_autoadd_peer_preview(dynamic raw);
+
+  @protected
+  PeerReceiveProgress? dco_decode_opt_box_autoadd_peer_receive_progress(
+    dynamic raw,
+  );
+
+  @protected
   PersonalCaptions? dco_decode_opt_box_autoadd_personal_captions(dynamic raw);
 
   @protected
@@ -1504,6 +1518,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PeerPreview dco_decode_peer_preview(dynamic raw);
+
+  @protected
+  PeerReceiveProgress dco_decode_peer_receive_progress(dynamic raw);
 
   @protected
   PersonalCaptions dco_decode_personal_captions(dynamic raw);
@@ -2381,6 +2398,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   OpdsPage sse_decode_box_autoadd_opds_page(SseDeserializer deserializer);
+
+  @protected
+  PeerPreview sse_decode_box_autoadd_peer_preview(SseDeserializer deserializer);
+
+  @protected
+  PeerReceiveProgress sse_decode_box_autoadd_peer_receive_progress(
+    SseDeserializer deserializer,
+  );
 
   @protected
   PersonalCaptions sse_decode_box_autoadd_personal_captions(
@@ -3802,6 +3827,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   OpdsPage? sse_decode_opt_box_autoadd_opds_page(SseDeserializer deserializer);
 
   @protected
+  PeerPreview? sse_decode_opt_box_autoadd_peer_preview(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PeerReceiveProgress? sse_decode_opt_box_autoadd_peer_receive_progress(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PersonalCaptions? sse_decode_opt_box_autoadd_personal_captions(
     SseDeserializer deserializer,
   );
@@ -3985,6 +4020,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PeerPreview sse_decode_peer_preview(SseDeserializer deserializer);
+
+  @protected
+  PeerReceiveProgress sse_decode_peer_receive_progress(
+    SseDeserializer deserializer,
+  );
 
   @protected
   PersonalCaptions sse_decode_personal_captions(SseDeserializer deserializer);
@@ -5044,6 +5084,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_opds_page(
     OpdsPage self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_peer_preview(
+    PeerPreview self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_peer_receive_progress(
+    PeerReceiveProgress self,
     SseSerializer serializer,
   );
 
@@ -6860,6 +6912,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_peer_preview(
+    PeerPreview? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_peer_receive_progress(
+    PeerReceiveProgress? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_personal_captions(
     PersonalCaptions? self,
     SseSerializer serializer,
@@ -7086,6 +7150,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_peer_preview(PeerPreview self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_peer_receive_progress(
+    PeerReceiveProgress self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_personal_captions(

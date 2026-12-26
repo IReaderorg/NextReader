@@ -1,7 +1,9 @@
 //! Capture and review locally available progress without touching the
 //! Supabase queue, local history, book files or source permissions.
 use super::{STALE, STORAGE, changes, peer_transport as transport, transaction};
-use crate::domain::peer_sync::{PeerOffer, PeerPosition, PeerPreview};
+use crate::data::wasm_sources::jobs::{self, Job};
+use crate::domain::peer_sync::{PeerOffer, PeerPosition, PeerPreview, PeerReceiveProgress};
+use nextreader_source_host::runtime::sha256_hex;
 use rusqlite::{
     Connection,
     TransactionBehavior::{Deferred, Immediate},
@@ -9,7 +11,7 @@ use rusqlite::{
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
 
@@ -127,19 +129,88 @@ struct Proposed {
 struct Review {
     id: String,
     db: String,
+    operation: Option<String>,
     config: (u16, i64),
     until: Instant,
     changes: HashMap<String, Proposed>,
 }
 
-static PENDING: Mutex<Option<Review>> = Mutex::new(None);
+struct Incoming {
+    db: String,
+    operation: Option<String>,
+    receiver: transport::Receiver,
+}
+
+impl Incoming {
+    fn current(&self) -> Result<()> {
+        if self.receiver.stopped() {
+            return Err(STALE.into());
+        }
+        Ok(())
+    }
+}
+
+// Register, cancel and publish under the same short lock. Only the worker
+// owns the receive lifetime. Never hold it across reads or database work.
+struct Inbox {
+    active: Weak<Incoming>,
+    review: Option<Review>,
+}
+
+static INBOX: Mutex<Inbox> = Mutex::new(Inbox {
+    active: Weak::new(),
+    review: None,
+});
+
+fn receive_key(db: &str, operation: &str) -> Result<String> {
+    if !(16..=96).contains(&operation.len())
+        || !operation
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+    {
+        return Err(INVALID.into());
+    }
+    Ok(sha256_hex(format!("peer/receive/{db}/{operation}").as_bytes()))
+}
+
+pub fn receive_progress(
+    db: &str,
+    operation: &str,
+    cancel: bool,
+) -> Result<Option<PeerReceiveProgress>> {
+    let key = receive_key(db, operation)?;
+    let mut inbox = INBOX.lock().map_err(|_| STORAGE)?;
+    let active = inbox.active.upgrade().filter(|request| {
+        request.db == db && request.operation.as_ref() == Some(&key)
+    });
+    if !cancel {
+        return Ok(active
+            .filter(|request| !request.receiver.stopped())
+            .map(|request| request.receiver.progress()));
+    }
+    if let Some(request) = active {
+        request.receiver.stop();
+    } else if inbox.review.as_ref().is_some_and(|review| {
+        review.db == db && review.operation.as_ref() == Some(&key)
+    }) {
+        // A stop can race the delivery of a complete preview to the UI.
+        inbox.review = None;
+    } else {
+        // Reuse the bounded early-cancellation queue for a queued worker.
+        jobs::cancel_scoped(key).map_err(|_| STORAGE)?;
+    }
+    Ok(None)
+}
 
 pub(crate) fn close(db: &str) {
     transport::close(db);
-    if let Ok(mut slot) = PENDING.lock()
-        && slot.as_ref().is_some_and(|v| v.db == db)
-    {
-        *slot = None;
+    if let Ok(mut inbox) = INBOX.lock() {
+        if let Some(active) = inbox.active.upgrade().filter(|request| request.db == db) {
+            active.receiver.stop();
+        }
+        if inbox.review.as_ref().is_some_and(|review| review.db == db) {
+            inbox.review = None;
+        }
     }
 }
 
@@ -147,7 +218,9 @@ fn match_positions(
     conn: &Connection,
     mut incoming: HashMap<String, Entry>,
     review: &mut Review,
+    request: &Incoming,
 ) -> Result<Vec<PeerPosition>> {
+    request.current()?;
     if settings(conn)? != review.config {
         return Err(STALE.into());
     }
@@ -161,6 +234,7 @@ fn match_positions(
     let mut rows = statement.query([]).map_err(|_| STORAGE)?;
     let mut result = Vec::new();
     while !incoming.is_empty() {
+        request.current()?;
         let Some(row) = rows.next().map_err(|_| STORAGE)? else {
             break;
         };
@@ -202,12 +276,89 @@ fn match_positions(
 }
 
 pub fn receive(db: &str, address: &str, code: String, approved: bool) -> Result<PeerPreview> {
+    receive_scoped(db, address, code, approved, None)?.ok_or_else(|| STALE.into())
+}
+
+pub fn receive_request(
+    db: &str,
+    address: &str,
+    code: String,
+    approved: bool,
+    operation: &str,
+) -> Result<Option<PeerPreview>> {
+    receive_scoped(db, address, code, approved, Some(operation))
+}
+
+fn receive_scoped(
+    db: &str,
+    address: &str,
+    code: String,
+    approved: bool,
+    operation: Option<&str>,
+) -> Result<Option<PeerPreview>> {
+    let mut code = Zeroizing::new(code);
     if !approved {
         return Err(DENIED.into());
     }
+    let request = Arc::new(Incoming {
+        db: db.to_owned(),
+        operation: operation.map(|id| receive_key(db, id)).transpose()?,
+        receiver: transport::Receiver::default(),
+    });
+    let registration = {
+        let mut inbox = INBOX.lock().map_err(|_| STORAGE)?;
+        let job = match &request.operation {
+            None => None,
+            Some(key) => match Job::start_scoped(key.clone()) {
+                Ok(job) => Some(job),
+                Err(error) if error == "source.cancelled" => return Ok(None),
+                Err(_) => return Err("cloud.peerBusy".into()),
+            },
+        };
+        if inbox.active.upgrade().is_some()
+            || request.operation.is_some() && inbox.review.as_ref().is_some_and(|review| {
+                review.operation == request.operation && review.until > Instant::now()
+            })
+        {
+            return Err("cloud.peerBusy".into());
+        }
+        inbox.active = Arc::downgrade(&request);
+        job
+    };
+
+    let result = prepare_review(db, address, &mut code, &request);
+    let mut inbox = INBOX.lock().map_err(|_| STORAGE)?;
+    inbox.active = Weak::new();
+    drop(registration);
+    if request.receiver.stopped() {
+        return Ok(None);
+    }
+    let (preview, review) = result?;
+    if !preview.positions.is_empty() {
+        if inbox
+            .review
+            .as_ref()
+            .is_some_and(|r| r.db != db && r.until > Instant::now())
+        {
+            return Err("cloud.peerBusy".into());
+        }
+        inbox.review = Some(review);
+    }
+    Ok(Some(preview))
+}
+
+fn prepare_review(
+    db: &str,
+    address: &str,
+    code: &mut String,
+    request: &Incoming,
+) -> Result<(PeerPreview, Review)> {
+    request.current()?;
     let ip = transport::private(address)?;
     let config = transaction(db, Deferred, settings)?;
-    let packet = transport::receive(ip, config.0, code)?;
+    request.current()?;
+    let packet = transport::receive(ip, config.0, std::mem::take(code), &request.receiver)?;
+    request.current()?;
     let entries: Vec<Entry> = serde_json::from_slice(&packet).map_err(|_| INVALID)?;
     let count = entries.len();
     if !(1..=MAX).contains(&count) {
@@ -230,34 +381,23 @@ pub fn receive(db: &str, address: &str, code: String, approved: bool) -> Result<
     let mut review = Review {
         id: id.clone(),
         db: db.to_owned(),
+        operation: request.operation.clone(),
         config,
         until: Instant::now() + Duration::from_secs(300),
         changes: HashMap::new(),
     };
+    request.current()?;
     let positions = transaction(db, Deferred, |conn| {
-        match_positions(conn, incoming, &mut review)
+        match_positions(conn, incoming, &mut review, request)
     })?;
     let skipped = (count - positions.len()) as u32;
-    if !positions.is_empty() {
-        let mut slot = PENDING.lock().map_err(|_| STORAGE)?;
-        if slot
-            .as_ref()
-            .is_some_and(|r| r.db != db && r.until > Instant::now())
-        {
-            return Err("cloud.peerBusy".into());
-        }
-        *slot = Some(review);
-    }
-    Ok(PeerPreview {
-        id,
-        positions,
-        skipped,
-    })
+    Ok((PeerPreview { id, positions, skipped }, review))
 }
 
 pub fn finish(db: &str, id: &str, selected: Vec<String>) -> Result<()> {
     let review = {
-        let mut slot = PENDING.lock().map_err(|_| STORAGE)?;
+        let mut inbox = INBOX.lock().map_err(|_| STORAGE)?;
+        let slot = &mut inbox.review;
         if !slot.as_ref().is_some_and(|r| r.db == db && r.id == id) {
             return Err(STALE.into());
         }

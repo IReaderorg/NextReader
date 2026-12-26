@@ -52,19 +52,28 @@ Future<void> askImportedCategories(BuildContext context, List<Book> imported) as
   final pending = <Book>[];
   var failed = false;
   try {
-    // Avoid a bridge query per file when automatic filing was in use.
-    if (distinct.length > 1 && (await store.current()).id != -1) return;
-    for (final book in distinct.values) {
-      if (!inFront()) return;
-      try {
-        if (await store.pending(book.id)) pending.add(book);
-      } catch (_) {
-        failed = true;
+    final batch = store is BatchCategoryStore ? store as BatchCategoryStore : null;
+    final prompts = await batch?.pendingBatch(distinct.keys.toList(growable: false));
+    if (!context.mounted || !inFront()) return;
+    if (prompts != null) {
+      for (final book in distinct.values) {
+        if (prompts.contains(book.id)) pending.add(book);
+      }
+    } else {
+      // Older hosts can report only one prompt at a time.
+      if (distinct.length > 1 && (await store.current()).id != -1) return;
+      for (final book in distinct.values) {
+        if (!inFront()) return;
+        try {
+          if (await store.pending(book.id)) pending.add(book);
+        } catch (_) {
+          failed = true;
+        }
       }
     }
     if (!context.mounted || !inFront()) return;
     if (pending.isNotEmpty) {
-      final result = await sheet<int>(
+      final result = await sheet<Collection>(
         context,
         _Picker(
           store: store,
@@ -73,17 +82,30 @@ Future<void> askImportedCategories(BuildContext context, List<Book> imported) as
           current: current,
         ),
       );
-      // Dismissal and No category both leave books unfiled. The engine
-      // atomically consumes each prompt, rejecting already-resolved books.
-      for (final book in pending) {
-        if (!inFront()) return;
-        try {
-          await store.finish(book.id, result == 0 ? null : result);
-        } catch (_) {
-          failed = true;
+      if (!inFront()) return;
+      // Dismissing a prompt and choosing No category leave books unfiled.
+      // Keep the reviewed name with the id until the engine accepts both.
+      final chosen = result == null || result.id == 0 ? null : result;
+      if (batch != null && prompts != null) {
+        await batch.finishBatch([for (final book in pending) book.id], chosen);
+      } else {
+        for (final book in pending) {
+          if (!inFront()) return;
+          try {
+            await store.finish(book.id, chosen?.id);
+          } catch (_) {
+            failed = true;
+          }
         }
       }
     }
+  } on CategoryRuleFailure catch (failure) {
+    if (failure.issue == CategoryRuleIssue.conflict &&
+        context.mounted && inFront()) {
+      notify(context, context.l10n.filingConflict);
+      return;
+    }
+    failed = true;
   } catch (_) {
     failed = true;
   }
@@ -141,7 +163,7 @@ class _DefaultCategoryTileState extends State<DefaultCategoryTile> {
     try {
       final current = await store.current();
       if (!mounted || !identical(store, _store)) return;
-      final selected = await sheet<int>(
+      final selected = await sheet<Collection>(
         context,
         _Picker(
           store: store,
@@ -150,9 +172,9 @@ class _DefaultCategoryTileState extends State<DefaultCategoryTile> {
         ),
       );
       if (!mounted || !identical(store, _store)) return;
-      final result = selected == null || selected == current.id
+      final result = selected == null || selected.id == current.id
           ? current
-          : await store.choose(current.id, selected);
+          : await store.choose(current.id, selected.id);
       if (mounted && identical(store, _store)) {
         setState(() => _current = result);
       }
@@ -316,7 +338,7 @@ class _PickerState extends State<_Picker> {
           onTap: _changed ? null : () {
             if (!_changed && widget.current?.call() != false &&
                 ModalRoute.isCurrentOf(context) == true) {
-              Navigator.pop(context, category.id);
+              Navigator.pop(context, category);
             }
           },
         );

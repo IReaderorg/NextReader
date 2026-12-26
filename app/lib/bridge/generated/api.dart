@@ -130,6 +130,31 @@ Future<PeerPreview> peerReceive({
   approved: approved,
 );
 
+/// Native-only. A stopped receive never authorizes applying positions.
+Future<PeerPreview?> peerReceiveRequest({
+  required String db,
+  required String address,
+  required String code,
+  required bool approved,
+  required String operationId,
+}) => RustLib.instance.api.crateApiPeerReceiveRequest(
+  db: db,
+  address: address,
+  code: code,
+  approved: approved,
+  operationId: operationId,
+);
+
+Future<PeerReceiveProgress?> peerReceiveProgress({
+  required String db,
+  required String operationId,
+  required bool cancel,
+}) => RustLib.instance.api.crateApiPeerReceiveProgress(
+  db: db,
+  operationId: operationId,
+  cancel: cancel,
+);
+
 Future<void> peerFinish({
   required String db,
   required String id,
@@ -2771,6 +2796,23 @@ Future<void> categoryFinish({
   db: db,
   bookId: bookId,
   categoryId: categoryId,
+);
+
+Future<Uint32List> categoryPendingBatch({
+  required String db,
+  required List<int> books,
+}) => RustLib.instance.api.crateApiCategoryPendingBatch(db: db, books: books);
+
+Future<void> categoryFinishBatch({
+  required String db,
+  required List<int> books,
+  int? categoryId,
+  String? expectedName,
+}) => RustLib.instance.api.crateApiCategoryFinishBatch(
+  db: db,
+  books: books,
+  categoryId: categoryId,
+  expectedName: expectedName,
 );
 
 Future<CategoryOverview> categoryOverview({required String db, int? bookId}) =>

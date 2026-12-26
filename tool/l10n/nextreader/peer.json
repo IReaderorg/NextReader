@@ -226,5 +226,23 @@
     "es": "La vista previa caducó o cambió una posición. Vuelve a emparejar para revisar las posiciones actuales.",
     "fa": "پیش‌نمایش منقضی شد یا موقعیتی تغییر کرد. برای دیدن آخرین موقعیت‌ها دوباره جفت شوید.",
     "ar": "انتهت المعاينة أو تغير أحد المواضع. أعد الاقتران لمراجعة أحدث المواضع."
+  },
+  "peer.receiving": {
+    "en": "Receiving reading positions…",
+    "es": "Recibiendo posiciones de lectura…",
+    "fa": "در حال دریافت موقعیت‌های مطالعه…",
+    "ar": "جارٍ استقبال مواضع القراءة…"
+  },
+  "peer.stopping": {
+    "en": "Stopping transfer…",
+    "es": "Deteniendo transferencia…",
+    "fa": "در حال توقف انتقال…",
+    "ar": "جارٍ إيقاف النقل…"
+  },
+  "peer.cancelFailed": {
+    "en": "Could not confirm cancellation. Any incoming positions will be discarded.",
+    "es": "No se pudo confirmar la cancelación. Se descartarán las posiciones que se reciban.",
+    "fa": "لغو انتقال تأیید نشد. همهٔ موقعیت‌های دریافتی نادیده گرفته می‌شوند.",
+    "ar": "تعذّر تأكيد الإلغاء. ستُتجاهل أي مواضع قراءة واردة."
   }
 }

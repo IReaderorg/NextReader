@@ -33,7 +33,7 @@ pub fn check_app_update(current_version: String, approved: bool) -> Result<Relea
 }
 
 use crate::data::cloud_sync::peer;
-use crate::domain::peer_sync::{PeerOffer, PeerPreview};
+use crate::domain::peer_sync::{PeerOffer, PeerPreview, PeerReceiveProgress};
 
 pub fn peer_addresses(
     db: String,
@@ -62,6 +62,25 @@ pub fn peer_receive(
     approved: bool,
 ) -> Result<PeerPreview, String> {
     peer::receive(&db, &address, code, approved)
+}
+
+/// Native-only. A stopped receive never authorizes applying positions.
+pub fn peer_receive_request(
+    db: String,
+    address: String,
+    code: String,
+    approved: bool,
+    operation_id: String,
+) -> Result<Option<PeerPreview>, String> {
+    peer::receive_request(&db, &address, code, approved, &operation_id)
+}
+
+pub fn peer_receive_progress(
+    db: String,
+    operation_id: String,
+    cancel: bool,
+) -> Result<Option<PeerReceiveProgress>, String> {
+    peer::receive_progress(&db, &operation_id, cancel)
 }
 
 pub fn peer_finish(db: String, id: String, selected: Vec<String>) -> Result<(), String> {
@@ -2288,6 +2307,19 @@ pub fn category_pending(db: String, book_id: u32) -> Result<bool, String> {
 }
 pub fn category_finish(db: String, book_id: u32, category_id: Option<u32>) -> Result<(), String> {
     category_rules::finish_choice(&db, book_id, category_id)
+}
+
+pub fn category_pending_batch(db: String, books: Vec<u32>) -> Result<Vec<u32>, String> {
+    category_rules::pending_batch(&db, books)
+}
+
+pub fn category_finish_batch(
+    db: String,
+    books: Vec<u32>,
+    category_id: Option<u32>,
+    expected_name: Option<String>,
+) -> Result<(), String> {
+    category_rules::finish_batch(&db, books, category_id, expected_name)
 }
 
 pub fn category_overview(db: String, book_id: Option<u32>) -> Result<CategoryOverview, String> {

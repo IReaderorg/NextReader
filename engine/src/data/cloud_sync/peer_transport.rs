@@ -2,12 +2,13 @@
 //! The invitation is a fresh 128-bit key shared out of band. The listener
 //! accepts a proof of possession before sending the sealed snapshot.
 use super::peer::{DENIED, INVALID, IO, LIMIT, Result};
-use crate::domain::peer_sync::PeerOffer;
+use crate::domain::peer_sync::{PeerOffer, PeerReceiveProgress};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use ring::aead::{AES_128_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
 use std::collections::BTreeSet;
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream, UdpSocket};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -41,7 +42,15 @@ fn key(secret: &[u8]) -> Result<LessSafeKey> {
         .map_err(|_| INVALID.into())
 }
 
-fn receive_exact(socket: &mut TcpStream, mut buf: &mut [u8]) -> Result<()> {
+fn receive_exact(socket: &mut TcpStream, buf: &mut [u8]) -> Result<()> {
+    receive_counted(socket, buf, |_| {})
+}
+
+fn receive_counted(
+    socket: &mut TcpStream,
+    mut buf: &mut [u8],
+    mut received: impl FnMut(usize),
+) -> Result<()> {
     let end = Instant::now() + TIMEOUT;
     while !buf.is_empty() {
         let remaining = end.checked_duration_since(Instant::now()).ok_or(IO)?;
@@ -50,6 +59,7 @@ fn receive_exact(socket: &mut TcpStream, mut buf: &mut [u8]) -> Result<()> {
         if n == 0 {
             return Err(IO.into());
         }
+        received(n);
         buf = &mut buf[n..];
     }
     Ok(())
@@ -104,7 +114,53 @@ fn serve(socket: &mut TcpStream, secret: &LessSafeKey, payload: &[u8], live: &Li
     Ok(())
 }
 
-pub(super) fn receive(ip: Ipv4Addr, port: u16, code: String) -> Result<Bytes> {
+/// The receiving worker owns the stream. Its only shared handle is used to
+/// interrupt a blocked read, and is released before local review matching.
+#[derive(Default)]
+pub(super) struct Receiver {
+    stopped: AtomicBool,
+    socket: Mutex<Option<TcpStream>>,
+    received: AtomicU32,
+    total: AtomicU32,
+}
+
+impl Receiver {
+    pub(super) fn stopped(&self) -> bool {
+        self.stopped.load(Ordering::Acquire)
+    }
+
+    pub(super) fn progress(&self) -> PeerReceiveProgress {
+        PeerReceiveProgress {
+            received: self.received.load(Ordering::Acquire),
+            total: self.total.load(Ordering::Acquire),
+        }
+    }
+
+    fn attach(&self, stream: &TcpStream) -> Result<()> {
+        let mut slot = self.socket.lock().map_err(|_| IO)?;
+        if self.stopped() {
+            return Err(IO.into());
+        }
+        *slot = Some(stream.try_clone().map_err(|_| IO)?);
+        Ok(())
+    }
+
+    pub(super) fn stop(&self) {
+        self.stopped.store(true, Ordering::Release);
+        if let Ok(mut slot) = self.socket.lock()
+            && let Some(socket) = slot.take()
+        {
+            let _ = socket.shutdown(Shutdown::Both);
+        }
+    }
+}
+
+pub(super) fn receive(
+    ip: Ipv4Addr,
+    port: u16,
+    code: String,
+    receiver: &Receiver,
+) -> Result<Bytes> {
     let code = Zeroizing::new(code);
     if code.len() != 22 {
         return Err(INVALID.into());
@@ -115,8 +171,12 @@ pub(super) fn receive(ip: Ipv4Addr, port: u16, code: String) -> Result<Bytes> {
             .map_err(|_| INVALID)?,
     );
     let secret = key(&raw)?;
+    if receiver.stopped() {
+        return Err(IO.into());
+    }
     let mut socket =
         TcpStream::connect_timeout(&SocketAddr::new(ip.into(), port), TIMEOUT).map_err(|_| IO)?;
+    receiver.attach(&socket)?;
     socket.set_write_timeout(Some(TIMEOUT)).map_err(|_| IO)?;
     let mut hello = [0u8; 24];
     receive_exact(&mut socket, &mut hello)?;
@@ -144,13 +204,17 @@ pub(super) fn receive(ip: Ipv4Addr, port: u16, code: String) -> Result<Bytes> {
     if !(16..=MAX_FRAME).contains(&n) {
         return Err(INVALID.into());
     }
+    receiver.total.store(n as u32, Ordering::Release);
     let mut nonce = [0u8; 12];
     receive_exact(&mut socket, &mut nonce)?;
     if nonce[0] != 1 {
         return Err(DENIED.into());
     }
     let mut bytes = Zeroizing::new(vec![0u8; n]);
-    receive_exact(&mut socket, &mut bytes)?;
+    receive_counted(&mut socket, &mut bytes, |count| {
+        receiver.received.fetch_add(count as u32, Ordering::Release);
+    })?;
+    drop(receiver.socket.lock().map_err(|_| IO)?.take());
     let len = secret
         .open_in_place(
             Nonce::assume_unique_for_key(nonce),

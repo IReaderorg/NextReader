@@ -4169,6 +4169,35 @@ Future<DefaultCategory> categoryChooseDefault({
   DefaultCategory.fromJson,
 );
 
+Future<Uint32List?> categoryPendingBatch({
+  required String db,
+  required List<int> books,
+}) async {
+  try {
+    final values = await httpApiClient.call('category_pending_batch', {
+      'books': books,
+    }) as List;
+    return Uint32List.fromList(values.cast<int>());
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'category_pending_batch'") rethrow;
+    // Keep filing on older servers using their original per-book operations.
+    return null;
+  }
+}
+
+Future<void> categoryFinishBatch({
+  required String db,
+  required List<int> books,
+  int? categoryId,
+  String? expectedName,
+}) async {
+  await httpApiClient.call('category_finish_batch', {
+    'books': books,
+    if (categoryId != null) 'categoryId': categoryId,
+    if (expectedName != null) 'expectedName': expectedName,
+  });
+}
+
 Future<bool> categoryPending({required String db, required int bookId}) async =>
     await httpApiClient.call('category_pending', {'bookId': bookId}) as bool;
 

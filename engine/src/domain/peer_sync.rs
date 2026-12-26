@@ -2,6 +2,14 @@
 //! identity is included in a position preview.
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct PeerReceiveProgress {
+    pub received: u32,
+    /// Zero until the transport accepts a bounded incoming frame.
+    pub total: u32,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PeerOffer {
     pub id: String,
     pub code: String,

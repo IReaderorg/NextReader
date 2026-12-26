@@ -25,3 +25,21 @@ abstract interface class PeerStore {
   });
   Future<void> finish(String id, List<String> selected);
 }
+
+typedef PeerTransferProgress = ({int received, int total});
+
+/// Only the result settles a receive. If cancellation races an existing
+/// preview, the caller must discard its handle with an empty selection.
+typedef PeerReceiveRequest = ({
+  Future<LocalPreview?> result,
+  Future<PeerTransferProgress?> Function() progress,
+  Future<void> Function() cancel,
+});
+
+abstract interface class CancellablePeerStore implements PeerStore {
+  PeerReceiveRequest receiveRequest(
+    String address,
+    String code, {
+    required bool approved,
+  });
+}
