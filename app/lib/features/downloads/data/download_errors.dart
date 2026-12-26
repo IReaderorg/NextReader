@@ -8,7 +8,7 @@ Future<T> checkedDownload<T>(Future<T> Function() operation) async {
     rethrow;
   } catch (error, stack) {
     final code = error.toString();
-    final issue = code == 'categoryRule.conflict'
+    final issue = code == 'categoryRule.conflict' || code == 'downloads.changed'
         ? DownloadIssue.stale
         : code == 'categoryRule.full'
         ? DownloadIssue.limit

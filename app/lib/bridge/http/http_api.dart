@@ -1360,6 +1360,39 @@ Future<DownloadQueue> downloadsExclude({
   'chapters': chapters,
 });
 
+Future<List<String>?> downloadsReviewControls({
+  required String db,
+  required int revision,
+  required Uint32List bookIds,
+}) async {
+  try {
+    final values = await httpApiClient.call('downloads_review_controls', {
+      'revision': revision,
+      'bookIds': bookIds,
+    }) as List;
+    return List<String>.unmodifiable(values.cast<String>());
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'downloads_review_controls'") rethrow;
+    return null;
+  }
+}
+
+Future<DownloadQueue> downloadsControlReviewed({
+  required String db,
+  required DownloadAction operation,
+  required int bookId,
+  required String review,
+}) => _downloadQueue('downloads_control_reviewed', {
+  'operation': operation.name,
+  'bookId': bookId,
+  'review': review,
+});
+
+Future<DownloadQueue> downloadsClearReviewed({
+  required String db,
+  required int revision,
+}) => _downloadQueue('downloads_clear_reviewed', {'revision': revision});
+
 Future<DownloadQueue> downloadsControl({
   required String db,
   required DownloadAction operation,
@@ -1794,6 +1827,39 @@ Future<SearchPage> searchBook({
     'limit': limit,
   }),
   SearchPage.fromJson,
+);
+
+Future<ChapterCatalog?> chapterCatalog({
+  required String db,
+  required int bookId,
+}) async {
+  try {
+    return _one(
+      await httpApiClient.call('chapter_catalog', {'bookId': bookId}),
+      ChapterCatalog.fromJson,
+    );
+  } on RpcFailure catch (error) {
+    if (error.message != "unknown RPC method 'chapter_catalog'") rethrow;
+    return null;
+  }
+}
+
+Future<ChapterFlagChange> changeChapterFlags({
+  required String db,
+  required int bookId,
+  required List<int> indices,
+  required bool bookmark,
+  required bool value,
+  required String revision,
+}) async => _one(
+  await httpApiClient.call('change_chapter_flags', {
+    'bookId': bookId,
+    'indices': indices,
+    'bookmark': bookmark,
+    'value': value,
+    'revision': revision,
+  }),
+  ChapterFlagChange.fromJson,
 );
 
 Future<int> batchChapters({

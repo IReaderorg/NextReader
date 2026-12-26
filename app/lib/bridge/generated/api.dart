@@ -719,6 +719,29 @@ Future<SearchPage> searchBook({
   limit: limit,
 );
 
+/// Read headings and independent read/bookmark revisions together.
+Future<ChapterCatalog> chapterCatalog({
+  required String db,
+  required int bookId,
+}) => RustLib.instance.api.crateApiChapterCatalog(db: db, bookId: bookId);
+
+/// The returned changed ordinals plus the new revision support one-shot undo.
+Future<ChapterFlagChange> changeChapterFlags({
+  required String db,
+  required int bookId,
+  required List<int> indices,
+  required bool bookmark,
+  required bool value,
+  required String revision,
+}) => RustLib.instance.api.crateApiChangeChapterFlags(
+  db: db,
+  bookId: bookId,
+  indices: indices,
+  bookmark: bookmark,
+  value: value,
+  revision: revision,
+);
+
 Future<int> batchChapters({
   required String db,
   required int bookId,
@@ -3414,6 +3437,38 @@ Future<DownloadQueue> downloadsExclude({
   db: db,
   bookId: bookId,
   chapters: chapters,
+);
+
+/// One digest per job at the displayed revision. No internal attempt IDs,
+/// request data or permissions leave the download owner.
+Future<List<String>> downloadsReviewControls({
+  required String db,
+  required PlatformInt64 revision,
+  required List<int> bookIds,
+}) => RustLib.instance.api.crateApiDownloadsReviewControls(
+  db: db,
+  revision: revision,
+  bookIds: bookIds,
+);
+
+Future<DownloadQueue> downloadsControlReviewed({
+  required String db,
+  required DownloadAction operation,
+  required int bookId,
+  required String review,
+}) => RustLib.instance.api.crateApiDownloadsControlReviewed(
+  db: db,
+  operation: operation,
+  bookId: bookId,
+  review: review,
+);
+
+Future<DownloadQueue> downloadsClearReviewed({
+  required String db,
+  required PlatformInt64 revision,
+}) => RustLib.instance.api.crateApiDownloadsClearReviewed(
+  db: db,
+  revision: revision,
 );
 
 Future<DownloadQueue> downloadsControl({

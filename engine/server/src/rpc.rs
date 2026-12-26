@@ -284,6 +284,9 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "downloads_add"
         | "downloads_repair"
         | "downloads_add_books"
+        | "downloads_review_controls"
+        | "downloads_control_reviewed"
+        | "downloads_clear_reviewed"
         | "downloads_control"
         | "downloads_exclude"
         | "downloads_work"
@@ -910,6 +913,21 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 u32_of(params, "fromIndex")?,
                 u32_of(params, "fromUtf16")?,
                 u32_of(params, "limit")?,
+            )?)
+        }
+        "chapter_catalog" => {
+            drop(collection_lock(state)?);
+            encode(api::chapter_catalog(db(), u32_of(params, "bookId")?)?)
+        }
+        "change_chapter_flags" => {
+            let _guard = collection_lock(state)?;
+            encode(api::change_chapter_flags(
+                db(),
+                u32_of(params, "bookId")?,
+                u32_list(params, "indices")?,
+                bool_of(params, "bookmark")?,
+                bool_of(params, "value")?,
+                string(params, "revision")?,
             )?)
         }
         "batch_chapters" => {

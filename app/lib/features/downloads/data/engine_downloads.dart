@@ -15,7 +15,7 @@ import 'download_errors.dart';
 /// Both transports return the same persisted queue snapshot. Keep wire types,
 /// verification requests and engine failures out of the presentation layer.
 final class EngineDownloads
-    implements DownloadStore, DownloadPacing, PendingDownloadIndex, CoverRenderer {
+    implements ReviewedDownloadStore, DownloadPacing, PendingDownloadIndex, CoverRenderer {
   EngineDownloads({
     String? database,
     String? sourceDirectory,
@@ -171,6 +171,41 @@ final class EngineDownloads
           ),
         ),
       );
+
+  @override
+  Future<List<String>?> reviewControls({
+    required int revision,
+    required List<int> bookIds,
+  }) => _run<List<String>?>(
+    (db) => api.downloadsReviewControls(
+      db: db,
+      revision: revision,
+      bookIds: Uint32List.fromList(bookIds),
+    ),
+  );
+
+  @override
+  Future<DownloadSnapshot> controlReviewed(
+    DownloadAction operation, {
+    required int bookId,
+    required String review,
+  }) => _run(
+    (db) async => _map(
+      await api.downloadsControlReviewed(
+        db: db,
+        operation: wire.DownloadAction.values.byName(operation.name),
+        bookId: bookId,
+        review: review,
+      ),
+    ),
+  );
+
+  @override
+  Future<DownloadSnapshot> clearReviewed({required int revision}) => _run(
+    (db) async => _map(
+      await api.downloadsClearReviewed(db: db, revision: revision),
+    ),
+  );
 
   @override
   Future<DownloadSnapshot> work() => _run((db) async {

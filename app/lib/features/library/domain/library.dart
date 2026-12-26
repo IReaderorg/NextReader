@@ -129,6 +129,28 @@ typedef ChapterInfo = ({
   int? uploadedAtMs,
 });
 
+/// Book Details can offer an inverse edit for exactly the rows that changed.
+/// Read and bookmark revisions are independent and specific to one edition.
+typedef ChapterCatalog = ({
+  List<ChapterInfo> rows,
+  String readRevision,
+  String bookmarkRevision,
+});
+typedef ChapterFlagChange = ({List<int> changed, String revision});
+
+enum ChapterFlagsIssue implements Exception { stale, unavailable }
+
+abstract interface class ReviewedChapters {
+  Future<ChapterCatalog?> chapterCatalog(int bookId);
+  Future<ChapterFlagChange> changeChapterFlags(
+    int bookId,
+    List<int> indices, {
+    required bool bookmark,
+    required bool value,
+    required String revision,
+  });
+}
+
 enum BackupNoticeKind {
   unmatchedHistory,
   missingOfflineText,

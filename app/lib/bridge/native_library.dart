@@ -75,6 +75,7 @@ class NativeLibrary
         ChapterImageReader,
         PreparedChapterReader,
         ReaderPreloader,
+        ReviewedChapters,
         CheckedReaderPositions,
         BackupArchive,
         CustomBackupRepository,
@@ -608,18 +609,65 @@ class NativeLibrary
   Future<int?> coverAccent(int id) async =>
       api.coverAccent(db: await _db, id: id);
 
+  ChapterInfo _heading(wire.ChapterInfo ch) => (
+    title: ch.title,
+    bookmarked: ch.bookmarked,
+    available: ch.available,
+    wasRead: ch.wasRead,
+    addedAt: ch.addedAt ?? 0.0,
+    uploadedAtMs: ch.uploadedAtMs?.toInt(),
+  );
+
   @override
-  Future<List<ChapterInfo>> contents(int id) async => [
-    for (final ch in await api.contents(db: await _db, id: id))
-      (
-        title: ch.title,
-        bookmarked: ch.bookmarked,
-        available: ch.available,
-        wasRead: ch.wasRead,
-        addedAt: ch.addedAt ?? 0.0,
-        uploadedAtMs: ch.uploadedAtMs?.toInt(),
-      ),
-  ];
+  Future<List<ChapterInfo>> contents(int id) async =>
+      (await api.contents(db: await _db, id: id)).map(_heading).toList();
+
+  @override
+  Future<ChapterCatalog?> chapterCatalog(int bookId) async {
+    try {
+      final wire.ChapterCatalog? plan =
+          await api.chapterCatalog(db: await _db, bookId: bookId);
+      if (plan == null) return null;
+      return (
+        rows: plan.rows.map(_heading).toList(growable: false),
+        readRevision: plan.readRevision,
+        bookmarkRevision: plan.bookmarkRevision,
+      );
+    } catch (error, stack) {
+      Error.throwWithStackTrace(ChapterFlagsIssue.unavailable, stack);
+    }
+  }
+
+  @override
+  Future<ChapterFlagChange> changeChapterFlags(
+    int bookId,
+    List<int> indices, {
+    required bool bookmark,
+    required bool value,
+    required String revision,
+  }) async {
+    try {
+      final update = await api.changeChapterFlags(
+        db: await _db,
+        bookId: bookId,
+        indices: Uint32List.fromList(indices),
+        bookmark: bookmark,
+        value: value,
+        revision: revision,
+      );
+      return (
+        changed: List<int>.unmodifiable(update.changed),
+        revision: update.revision,
+      );
+    } catch (error, stack) {
+      Error.throwWithStackTrace(
+        error.toString() == 'chapterFlags.stale'
+            ? ChapterFlagsIssue.stale
+            : ChapterFlagsIssue.unavailable,
+        stack,
+      );
+    }
+  }
 
   @override
   Future<PreloadedReading?> preloadReading(int id, int index) async {

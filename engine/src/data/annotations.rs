@@ -11,7 +11,9 @@ use crate::domain::collection_page::{AnnotationEntry, INVALID, validate_page};
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
 
+mod flags;
 mod notebook;
+pub use flags::{change_chapter_flags, chapter_catalog};
 pub use notebook::export_notebook;
 
 pub fn open(db: &str) -> Result<impl AnnotationRepository + use<>, String> {

@@ -574,4 +574,33 @@ extension BookFlowStrings on AppStrings {
     'Retry all eligible failed books ({0})',
     [formatNumber(count)],
   );
+
+  String bookFlowMarkedRead(int count) => _text(
+    'bookFlow.markedRead',
+    'Chapters marked as read · {0}',
+    [formatNumber(count)],
+  );
+
+  String bookFlowMarkedUnread(int count) => _text(
+    'bookFlow.markedUnread',
+    'Chapters marked as unread · {0}',
+    [formatNumber(count)],
+  );
+
+  String bookFlowBookmarksAdded(int count) => _text(
+    'bookFlow.bookmarksAdded',
+    'Chapter bookmarks added · {0}',
+    [formatNumber(count)],
+  );
+
+  String bookFlowBookmarksRemoved(int count) => _text(
+    'bookFlow.bookmarksRemoved',
+    'Chapter bookmarks removed · {0}',
+    [formatNumber(count)],
+  );
+
+  String get bookFlowFlagsUnavailable => _text(
+    'bookFlow.flagsUnavailable',
+    'Could not update chapter flags. Reload the book and try again.',
+  );
 }

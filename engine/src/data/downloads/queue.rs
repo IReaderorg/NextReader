@@ -1,17 +1,19 @@
 //! SQLite owns order, checkpoints and job identity. A mutation that changes a
 //! selection rotates its generation so a previous fetch cannot complete it.
-use super::{INVALID, LIMIT, STORAGE, UNAVAILABLE, db_error, session, terminal_session};
+use super::{CHANGED, INVALID, LIMIT, STORAGE, UNAVAILABLE, db_error, session, terminal_session};
 use crate::data::feature_preferences::{self, LegacyRows};
 use crate::domain::{
     downloads::{
         DownloadAction, DownloadFailure, DownloadJob, DownloadQueue, DownloadState, MAX_JOBS,
         MAX_PENDING,
     },
+    hex_digest,
     linked::{MAX_CHAPTERS, valid_title},
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Deserializer};
 use serde_json::value::RawValue;
+use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 
 #[cfg(any(test, target_os = "android"))]
@@ -139,6 +141,81 @@ pub(in crate::data) fn check_capacity(
         .reserve(new_jobs, new_chapters)
         .then_some(())
         .ok_or_else(|| LIMIT.into())
+}
+
+/// A bounded selection needs one indexed lookup per chosen ID within one
+/// statement. The digest excludes completed counts and pending ordinals:
+/// ordinary checkpoints advance those, while edits rotate the generation.
+pub(super) fn control_digests(
+    conn: &Connection,
+    ids: &[u32],
+    operation: Option<DownloadAction>,
+) -> Result<Vec<String>, String> {
+    let mut query = conn
+        .prepare_cached(
+            "SELECT j.book_id,j.state,j.failure,j.link_revision=b.link_revision,
+                coalesce(j.owner IN (?2,?3) OR j.owner GLOB ?4,0),
+                CASE WHEN octet_length(j.generation)=32 AND coalesce(octet_length(j.owner),0)<=128
+                     THEN json_array(j.position,j.book_id,j.generation,j.owner,
+                                     j.state,j.failure,j.link_revision,b.link_revision) END
+         FROM json_each(?1) wanted
+         CROSS JOIN download_jobs j ON j.book_id=wanted.value
+         JOIN books b ON b.id=j.book_id
+         ORDER BY wanted.key",
+        )
+        .map_err(db_error)?;
+    let mut rows = query
+        .query(params![
+            serde_json::to_string(ids).map_err(|_| INVALID)?,
+            session()?,
+            terminal_session()?,
+            visible_pattern(),
+        ])
+        .map_err(db_error)?;
+    let mut result = Vec::with_capacity(ids.len());
+    for &id in ids {
+        let row = rows.next().map_err(db_error)?.ok_or(CHANGED)?;
+        if row.get::<_, u32>(0).map_err(db_error)? != id {
+            return Err(CHANGED.into());
+        }
+        let active = row.get::<_, bool>(4).map_err(db_error)?;
+        if let Some(action) = operation {
+            let state = row.get::<_, String>(1).map_err(db_error)?;
+            let failure = row.get::<_, Option<String>>(2).map_err(db_error)?;
+            let linked = row.get::<_, bool>(3).map_err(db_error)?;
+            // Stale process owners appear paused, just as in snapshot().
+            // Verification must go through its separately guarded handoff.
+            let eligible = match action {
+                DownloadAction::Cancel => true,
+                DownloadAction::Pause => state == "queued" && active,
+                DownloadAction::Resume => {
+                    linked
+                        && !active
+                        && matches!(
+                            (state.as_str(), failure.as_deref()),
+                            ("paused" | "queued", None)
+                                | ("failed", Some("network" | "content" | "unavailable" | "storage"))
+                        )
+                }
+                DownloadAction::RetryFailed => false,
+            };
+            if !eligible {
+                return Err(CHANGED.into());
+            }
+        }
+        let identity = row
+            .get_ref(5)
+            .map_err(db_error)?
+            .as_str()
+            .map_err(|_| STORAGE)?;
+        let digest = Sha256::new()
+            .chain_update(b"nextreader/download-control/v1\0")
+            .chain_update([u8::from(active)])
+            .chain_update(identity.as_bytes())
+            .finalize();
+        result.push(hex_digest(&digest));
+    }
+    Ok(result)
 }
 
 pub(super) fn control(

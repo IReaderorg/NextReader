@@ -937,6 +937,27 @@ impl SqliteLibrary {
     }
 }
 
+/// Book Details consumes the same rows as the legacy contents call, including
+/// the actual ordinal so reviewed changes can reject gaps or reordered rows.
+pub(super) fn contents_query(conn: &Connection) -> rusqlite::Result<rusqlite::CachedStatement<'_>> {
+    conn.prepare_cached(
+        "SELECT ordinal,title,bookmarked,was_read,available,NULLIF(added_at,0.0),uploaded_at_ms
+         FROM chapters LEFT JOIN linked_chapters USING(book_id,ordinal)
+         WHERE book_id=? ORDER BY ordinal",
+    )
+}
+
+pub(super) fn chapter_info(row: &Row<'_>) -> rusqlite::Result<ChapterInfo> {
+    Ok(ChapterInfo {
+        title: row.get(1)?,
+        bookmarked: row.get(2)?,
+        was_read: row.get(3)?,
+        available: row.get(4)?,
+        added_at: row.get(5)?,
+        uploaded_at_ms: row.get(6)?,
+    })
+}
+
 impl LibraryRepository for SqliteLibrary {
     fn insert(&mut self, digest: &[u8], book: &Manuscript) -> Result<BookSummary, String> {
         self.insert_with_images(digest, book, &[], || Ok(()))
@@ -967,27 +988,11 @@ impl LibraryRepository for SqliteLibrary {
         Ok(())
     }
     fn contents(&self, id: u32) -> Result<Vec<ChapterInfo>, String> {
-        let mut stmt = self
-            .conn()
-            .prepare_cached(
-                "SELECT title,bookmarked,available,was_read,NULLIF(added_at,0.0),uploaded_at_ms
-                 FROM chapters LEFT JOIN linked_chapters USING(book_id,ordinal)
-                 WHERE book_id=? ORDER BY ordinal",
-            )
-            .map_err(db_error)?;
-        stmt.query_map([id], |r| {
-            Ok(ChapterInfo {
-                title: r.get(0)?,
-                bookmarked: r.get(1)?,
-                available: r.get(2)?,
-                was_read: r.get(3)?,
-                added_at: r.get(4)?,
-                uploaded_at_ms: r.get(5)?,
-            })
-        })
-        .map_err(db_error)?
-        .collect::<Result<_, _>>()
-        .map_err(db_error)
+        let mut stmt = contents_query(self.conn()).map_err(db_error)?;
+        stmt.query_map([id], chapter_info)
+            .map_err(db_error)?
+            .collect::<Result<_, _>>()
+            .map_err(db_error)
     }
 
     fn set_favorite(&self, id: u32, value: bool) -> Result<(), String> {

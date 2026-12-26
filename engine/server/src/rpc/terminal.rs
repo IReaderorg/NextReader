@@ -75,6 +75,40 @@ fn dispatch_checked(
                 "previewId": plan.preview_id,
             }))
         }
+        "terminal_chapter_flag_review" => {
+            let params = params.as_object().ok_or("collection.invalid")?;
+            let id = super::u32_of(params, "bookId")?;
+            let bookmark = super::bool_of(params, "bookmark")?;
+            let value = super::bool_of(params, "value")?;
+            let count = super::value(params, "indices")?
+                .as_array()
+                .ok_or("collection.invalid")?
+                .len();
+            if !(1..=nextreader_engine::domain::shelf_query::MAX_PAGE).contains(&count) {
+                return Err("collection.invalid".into());
+            }
+            let mut indices = super::u32_list(params, "indices")?;
+            indices.sort_unstable();
+            if indices.windows(2).any(|p| p[0] == p[1]) {
+                return Err("collection.invalid".into());
+            }
+            drop(super::collection_lock(state)?);
+            // Keep the full snapshot inside the engine process. Never send
+            // titles, unselected statuses or the other flag's revision.
+            let catalog = super::api::chapter_catalog(state.db_path(), id)?;
+            let mut pending = 0u32;
+            for index in indices {
+                let row = catalog.rows.get(index as usize).ok_or("collection.invalid")?;
+                let before = if bookmark { row.bookmarked } else { row.was_read };
+                pending += u32::from(before != value);
+            }
+            let revision = if bookmark {
+                catalog.bookmark_revision
+            } else {
+                catalog.read_revision
+            };
+            Ok(serde_json::json!({"revision":revision,"selected":count,"pending":pending}))
+        }
         "terminal_chapter_images" => {
             let params = params.as_object().ok_or("collection.invalid")?;
             drop(super::collection_lock(state)?);
@@ -151,6 +185,7 @@ fn dispatch_checked(
         | "reader_position"
         | "set_position_checked"
         | "set_position"
+        | "change_chapter_flags"
         | "batch_chapters"
         | "remove_book" => dispatch(state, method, params),
         _ => Err("platform.unavailable".into()),

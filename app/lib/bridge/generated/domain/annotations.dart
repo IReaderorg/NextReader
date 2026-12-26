@@ -3,6 +3,7 @@
 
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
+import '../domain.dart';
 import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -48,6 +49,51 @@ class AnnotationDraft {
           quote == other.quote &&
           note == other.note &&
           color == other.color;
+}
+
+/// One snapshot for Book Details. The two flag sets can be edited independently.
+class ChapterCatalog {
+  final List<ChapterInfo> rows;
+  final String readRevision;
+  final String bookmarkRevision;
+
+  const ChapterCatalog({
+    required this.rows,
+    required this.readRevision,
+    required this.bookmarkRevision,
+  });
+
+  @override
+  int get hashCode =>
+      rows.hashCode ^ readRevision.hashCode ^ bookmarkRevision.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ChapterCatalog &&
+          runtimeType == other.runtimeType &&
+          rows == other.rows &&
+          readRevision == other.readRevision &&
+          bookmarkRevision == other.bookmarkRevision;
+}
+
+/// Only these ordinals may be inverted by the corresponding undo operation.
+class ChapterFlagChange {
+  final Uint32List changed;
+  final String revision;
+
+  const ChapterFlagChange({required this.changed, required this.revision});
+
+  @override
+  int get hashCode => changed.hashCode ^ revision.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ChapterFlagChange &&
+          runtimeType == other.runtimeType &&
+          changed == other.changed &&
+          revision == other.revision;
 }
 
 class ReaderAnnotation {

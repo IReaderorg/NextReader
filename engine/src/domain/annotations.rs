@@ -8,6 +8,23 @@ pub(crate) const MAX_QUOTE_BYTES: usize = 8192;
 const MAX_PAGE: u32 = 250;
 const MAX_COLOR: u32 = 5;
 
+/// One snapshot for Book Details. The two flag sets can be edited independently.
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChapterCatalog {
+    pub rows: Vec<crate::domain::ChapterInfo>,
+    pub read_revision: String,
+    pub bookmark_revision: String,
+}
+
+/// Only these ordinals may be inverted by the corresponding undo operation.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChapterFlagChange {
+    pub changed: Vec<u32>,
+    pub revision: String,
+}
+
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AnnotationDraft {
@@ -635,7 +652,7 @@ pub fn search_book(
     Ok(page)
 }
 
-fn check_batch(count: usize) -> Result<(), String> {
+pub(crate) fn check_batch(count: usize) -> Result<(), String> {
     if !(1..=super::linked::MAX_CHAPTERS).contains(&count) {
         return Err("Select between 1 and 10,000 chapters.".into());
     }

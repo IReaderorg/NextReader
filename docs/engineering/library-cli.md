@@ -45,6 +45,20 @@ For an illustrated chapter, add `--images` to list sequence numbers, UTF-16 text
 
 Saving `--progress` accepts a fraction from 0 to 1 within the selected chapter and updates visit history. Completing a chapter marks it read. Use `stats --day N` to specify a date as days since 1970-01-01. The default comes from the CLI calendar. `library stats` shows inventory counts and `stats` shows reading activity and goals.
 
+### Review a chapter edit
+
+```sh
+nextreader --profile demo book flags 2 --chapter 1,3 --read true --review
+nextreader --profile demo book flags 2 --chapter 1,3 --read true --revision "$REVISION"
+```
+
+Choose one flag, `--read` or `--bookmarked`. Review returns the selected
+and pending counts and a revision for that flag. Use the same arguments
+and the returned revision when applying. To undo, invert the value for
+only the one-based chapter numbers returned by the write, using its new
+revision. Removing bookmarks also requires `--yes`. A stale revision
+requires a new review.
+
 ### Protect another reader's progress
 
 `nextreader --profile demo --json book progress 2` returns the saved chapter, fraction, visit time and an opaque `result.revision`. When another reader can edit this book, pass the revision you reviewed to both the preview and the save. Without `--if-position`, the existing command saves unconditionally.

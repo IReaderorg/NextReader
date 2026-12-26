@@ -60,6 +60,21 @@ pub(super) fn dispatch(
             };
             snapshot(update(db, id, chapters)?)
         }
+        "downloads_review_controls" => encode(api::downloads_review_controls(
+            db,
+            typed(params, "revision")?,
+            u32_list(params, "bookIds")?,
+        )?),
+        "downloads_control_reviewed" => snapshot(api::downloads_control_reviewed(
+            db,
+            typed(params, "operation").map_err(|_| invalid("operation"))?,
+            u32_of(params, "bookId")?,
+            super::string(params, "review")?,
+        )?),
+        "downloads_clear_reviewed" => snapshot(api::downloads_clear_reviewed(
+            db,
+            typed(params, "revision")?,
+        )?),
         "downloads_control" => snapshot(api::downloads_control(
             db,
             typed(params, "operation").map_err(|_| invalid("operation"))?,

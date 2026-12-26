@@ -528,6 +528,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Chapter dco_decode_chapter(dynamic raw);
 
   @protected
+  ChapterCatalog dco_decode_chapter_catalog(dynamic raw);
+
+  @protected
   ChapterConstraint dco_decode_chapter_constraint(dynamic raw);
 
   @protected
@@ -535,6 +538,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ChapterFilter dco_decode_chapter_filter(dynamic raw);
+
+  @protected
+  ChapterFlagChange dco_decode_chapter_flag_change(dynamic raw);
 
   @protected
   ChapterHealthFinding dco_decode_chapter_health_finding(dynamic raw);
@@ -2786,6 +2792,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Chapter sse_decode_chapter(SseDeserializer deserializer);
 
   @protected
+  ChapterCatalog sse_decode_chapter_catalog(SseDeserializer deserializer);
+
+  @protected
   ChapterConstraint sse_decode_chapter_constraint(SseDeserializer deserializer);
 
   @protected
@@ -2793,6 +2802,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ChapterFilter sse_decode_chapter_filter(SseDeserializer deserializer);
+
+  @protected
+  ChapterFlagChange sse_decode_chapter_flag_change(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ChapterHealthFinding sse_decode_chapter_health_finding(
@@ -5653,6 +5667,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_chapter(Chapter self, SseSerializer serializer);
 
   @protected
+  void sse_encode_chapter_catalog(
+    ChapterCatalog self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_chapter_constraint(
     ChapterConstraint self,
     SseSerializer serializer,
@@ -5663,6 +5683,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_chapter_filter(ChapterFilter self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_chapter_flag_change(
+    ChapterFlagChange self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_chapter_health_finding(

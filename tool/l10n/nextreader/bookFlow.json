@@ -640,5 +640,35 @@
     "es": "Reintentar todas las descargas fallidas que admiten reintentos ({0})",
     "fa": "تلاش دوباره برای همهٔ دانلودهای ناموفق قابل تکرار ({0})",
     "ar": "إعادة محاولة تنزيل كل الكتب المؤهلة التي تعذّر تنزيلها ({0})"
+  },
+  "bookFlow.markedRead": {
+    "en": "Chapters marked as read · {0}",
+    "es": "Capítulos marcados como leídos · {0}",
+    "fa": "فصل‌های علامت‌گذاری‌شده به‌عنوان خوانده‌شده · {0}",
+    "ar": "الفصول التي تم تحديدها كمقروءة · {0}"
+  },
+  "bookFlow.markedUnread": {
+    "en": "Chapters marked as unread · {0}",
+    "es": "Capítulos marcados como no leídos · {0}",
+    "fa": "فصل‌های علامت‌گذاری‌شده به‌عنوان خوانده‌نشده · {0}",
+    "ar": "الفصول التي تم تحديدها كغير مقروءة · {0}"
+  },
+  "bookFlow.bookmarksAdded": {
+    "en": "Chapter bookmarks added · {0}",
+    "es": "Marcadores de capítulos añadidos · {0}",
+    "fa": "نشانک‌های افزوده‌شده به فصل‌ها · {0}",
+    "ar": "الإشارات المرجعية المضافة إلى الفصول · {0}"
+  },
+  "bookFlow.bookmarksRemoved": {
+    "en": "Chapter bookmarks removed · {0}",
+    "es": "Marcadores de capítulos eliminados · {0}",
+    "fa": "نشانک‌های حذف‌شده از فصل‌ها · {0}",
+    "ar": "الإشارات المرجعية المحذوفة من الفصول · {0}"
+  },
+  "bookFlow.flagsUnavailable": {
+    "en": "Could not update chapter flags. Reload the book and try again.",
+    "es": "No se pudieron actualizar las marcas de los capítulos. Vuelve a cargar el libro e inténtalo de nuevo.",
+    "fa": "به‌روزرسانی وضعیت فصل‌ها انجام نشد. کتاب را دوباره بارگیری کنید و دوباره تلاش کنید.",
+    "ar": "تعذّر تحديث علامات الفصول. أعد تحميل الكتاب وحاول مرة أخرى."
   }
 }

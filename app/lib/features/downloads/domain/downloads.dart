@@ -107,6 +107,23 @@ abstract interface class DownloadStore {
   Future<DownloadSnapshot> work();
 }
 
+/// A pre-review server can report unsupported by returning null. A failed
+/// review or checked write must never fall back to a book ID alone.
+abstract interface class ReviewedDownloadStore implements DownloadStore {
+  Future<List<String>?> reviewControls({
+    required int revision,
+    required List<int> bookIds,
+  });
+  Future<DownloadSnapshot> controlReviewed(
+    DownloadAction operation, {
+    required int bookId,
+    required String review,
+  });
+  Future<DownloadSnapshot> clearReviewed({required int revision});
+}
+
+typedef DownloadControl = Future<void> Function(DownloadAction operation);
+
 /// A projection shared by the book and queue screens. The engine schedules
 /// transfers independently, so closing a screen stops only progress polling.
 final class DownloadQueue {
@@ -127,6 +144,7 @@ final class DownloadQueue {
   );
   Stream<void> get changes => _events.stream;
   DownloadSnapshot _snapshot = const DownloadSnapshot(revision: -1);
+  int get revision => _snapshot.revision;
   List<DownloadJob> get jobs => _snapshot.jobs;
   DownloadIssue? _issue;
   DownloadIssue? get issue => _issue;
@@ -134,6 +152,7 @@ final class DownloadQueue {
   bool _disposed = false;
   bool _polling = false;
   bool _verifying = false;
+  bool _reviewed = false;
 
   void _stop() {
     _timer?.cancel();
@@ -248,6 +267,10 @@ final class DownloadQueue {
         start: true,
       );
     }
+    await _verify(verification);
+  }
+
+  Future<void> _verify(DownloadVerification verification) async {
     if (_verifying) throw const DownloadException(DownloadIssue.busy);
     _verifying = true;
     try {
@@ -259,6 +282,100 @@ final class DownloadQueue {
 
   Future<void> cancel(int bookId) =>
       _apply(_store.control(DownloadAction.cancel, bookId: bookId));
+
+  void _requireRevision(int expected) {
+    if (_disposed || expected < 0 || expected != revision) {
+      throw const DownloadException(DownloadIssue.stale);
+    }
+  }
+
+  Future<List<String>?> _tokens(int expected, List<int> ids) async {
+    _requireRevision(expected);
+    final store = _store;
+    if (store is! ReviewedDownloadStore) return null;
+    final tokens = await store.reviewControls(revision: expected, bookIds: ids);
+    if (_disposed || (tokens == null && _reviewed)) {
+      throw const DownloadException(DownloadIssue.stale);
+    }
+    if (tokens == null) return null;
+    _reviewed = true;
+    if (tokens.length != ids.length || tokens.any((token) => token.isEmpty)) {
+      throw const DownloadException(DownloadIssue.stale);
+    }
+    return tokens;
+  }
+
+  /// Bind each opaque review to its own job. The UI can retain these actions
+  /// while the worker advances progress or another reviewed job is changed.
+  Future<Map<int, DownloadControl>> reviewControls({
+    required int revision,
+    required List<int> bookIds,
+    bool verification = false,
+  }) async {
+    _requireRevision(revision);
+    if (bookIds.isEmpty || bookIds.length > 1024 ||
+        bookIds.any((id) => id <= 0 || id > 0xffffffff) ||
+        bookIds.toSet().length != bookIds.length) {
+      throw const DownloadException(DownloadIssue.invalid);
+    }
+    if (verification) {
+      final challenge = _snapshot.verification;
+      if (challenge == null || bookIds.length != 1 || challenge.bookId != bookIds.single) {
+        throw const DownloadException(DownloadIssue.verification);
+      }
+      return {
+        challenge.bookId: (action) {
+          if (_disposed || action != DownloadAction.resume) {
+            throw const DownloadException(DownloadIssue.stale);
+          }
+          return _verify(challenge);
+        },
+      };
+    }
+    final ids = List<int>.unmodifiable(bookIds);
+    final tokens = await _tokens(revision, ids);
+    return {
+      for (var i = 0; i < ids.length; i++) ids[i]: _controlFor(ids[i], tokens?[i]),
+    };
+  }
+
+  DownloadControl _controlFor(int id, String? token) => (operation) {
+    if (_disposed || (token == null && _reviewed)) {
+      throw const DownloadException(DownloadIssue.stale);
+    }
+    if (operation == DownloadAction.retryFailed) {
+      throw const DownloadException(DownloadIssue.invalid);
+    }
+    return _apply(
+      token == null
+          ? _store.control(operation, bookId: id)
+          : (_store as ReviewedDownloadStore).controlReviewed(
+              operation,
+              bookId: id,
+              review: token,
+            ),
+      start: operation == DownloadAction.resume,
+    );
+  };
+
+  /// Decide support before the confirmation opens. A newer queue needs a new
+  /// confirmation even when every visible field still looks identical.
+  Future<Future<void> Function()> reviewClear(int expected) async {
+    _requireRevision(expected);
+    if (jobs.isEmpty) throw const DownloadException(DownloadIssue.stale);
+    final checked = _reviewed || await _tokens(expected, [jobs.first.bookId]) != null;
+    _requireRevision(expected);
+    return () {
+      _requireRevision(expected);
+      if (checked) {
+        return _apply(
+          (_store as ReviewedDownloadStore).clearReviewed(revision: expected),
+        );
+      }
+      if (_reviewed) throw const DownloadException(DownloadIssue.stale);
+      return clearAll();
+    };
+  }
 
   Future<void> pauseAll() => _apply(_store.control(DownloadAction.pause));
   Future<void> resumeAll() =>

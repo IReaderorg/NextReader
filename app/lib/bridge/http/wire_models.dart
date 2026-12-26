@@ -737,6 +737,53 @@ class AnnotationDraft {
   };
 }
 
+class ChapterCatalog {
+  final List<ChapterInfo> rows;
+  final String readRevision;
+  final String bookmarkRevision;
+
+  const ChapterCatalog({
+    required this.rows,
+    required this.readRevision,
+    required this.bookmarkRevision,
+  });
+
+  factory ChapterCatalog.fromJson(Map<String, dynamic> json) => ChapterCatalog(
+    rows: [
+      for (final e in json['rows'] as List)
+        ChapterInfo.fromJson(e as Map<String, dynamic>),
+    ],
+    readRevision: json['readRevision'] as String,
+    bookmarkRevision: json['bookmarkRevision'] as String,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'rows': [for (final e in rows) e.toJson()],
+    'readRevision': readRevision,
+    'bookmarkRevision': bookmarkRevision,
+  };
+}
+
+class ChapterFlagChange {
+  final Uint32List changed;
+  final String revision;
+
+  const ChapterFlagChange({required this.changed, required this.revision});
+
+  factory ChapterFlagChange.fromJson(Map<String, dynamic> json) =>
+      ChapterFlagChange(
+        changed: Uint32List.fromList([
+          for (final e in json['changed'] as List) (e as num).toInt(),
+        ]),
+        revision: json['revision'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'changed': List<int>.from(changed),
+    'revision': revision,
+  };
+}
+
 class ReaderAnnotation {
   final int id;
   final int bookId;

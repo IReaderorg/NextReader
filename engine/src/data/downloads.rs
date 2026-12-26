@@ -11,7 +11,7 @@ use super::{
     sqlite::{SqliteLibrary, db_error},
 };
 use crate::domain::{
-    downloads::{DownloadAction, DownloadChallenge, DownloadQueue, DownloadSelection},
+    downloads::{DownloadAction, DownloadChallenge, DownloadQueue, DownloadSelection, MAX_JOBS},
     shelf,
     shelf_query::MAX_PAGE,
 };
@@ -21,6 +21,7 @@ use std::sync::OnceLock;
 pub(super) const FEATURE_KEY: &str = "downloads.v1";
 const STORAGE: &str = "downloads.storage";
 const INVALID: &str = "downloads.invalid";
+const CHANGED: &str = "downloads.changed";
 const LIMIT: &str = "downloads.limit";
 const UNAVAILABLE: &str = "downloads.unavailable";
 
@@ -314,6 +315,72 @@ pub fn control(
     book_id: Option<u32>,
 ) -> Result<DownloadQueue, String> {
     edit(db, |tx| queue::control(tx, operation, book_id, session()?))
+}
+
+fn require_revision(conn: &Connection, revision: i64) -> Result<(), String> {
+    if queue_revision(conn)? != revision {
+        return Err(CHANGED.into());
+    }
+    Ok(())
+}
+
+/// Capture the chosen jobs at the exact displayed revision. Subsequent
+/// checkpoints or edits to other books need not invalidate these reviews.
+pub fn review_controls(
+    db: &str,
+    revision: i64,
+    book_ids: Vec<u32>,
+) -> Result<Vec<String>, String> {
+    if db.is_empty()
+        || revision < 0
+        || book_ids.len() > MAX_JOBS
+        || shelf::validate(&book_ids).is_err()
+    {
+        return Err(INVALID.into());
+    }
+    let mut library = SqliteLibrary::open_existing(db).map_err(public_error)?;
+    let tx = library.connection().transaction().map_err(|_| STORAGE)?;
+    require_revision(&tx, revision)?;
+    let reviews = queue::control_digests(&tx, &book_ids, None).map_err(public_error)?;
+    tx.commit().map_err(|_| STORAGE)?;
+    Ok(reviews)
+}
+
+pub fn control_reviewed(
+    db: &str,
+    operation: DownloadAction,
+    book_id: u32,
+    review: &str,
+) -> Result<DownloadQueue, String> {
+    if db.is_empty()
+        || book_id == 0
+        || operation == DownloadAction::RetryFailed
+        || !valid_review_id(review)
+    {
+        return Err(INVALID.into());
+    }
+    edit(db, |tx| {
+        let current = queue::control_digests(tx, &[book_id], Some(operation))?;
+        if current.first().map(String::as_str) != Some(review) {
+            return Err(CHANGED.into());
+        }
+        queue::control(tx, operation, Some(book_id), session()?)?;
+        if tx.changes() != 1 {
+            return Err(CHANGED.into());
+        }
+        Ok(())
+    })
+}
+
+/// Whole-queue confirmation must also cover every intervening addition.
+pub fn clear_reviewed(db: &str, revision: i64) -> Result<DownloadQueue, String> {
+    if db.is_empty() || revision < 0 {
+        return Err(INVALID.into());
+    }
+    edit(db, |tx| {
+        require_revision(tx, revision)?;
+        queue::control(tx, DownloadAction::Cancel, None, session()?)
+    })
 }
 
 /// Schedule once after enqueue or resume. The Rust worker owns retrieval,

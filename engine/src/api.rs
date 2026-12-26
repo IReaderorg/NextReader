@@ -520,7 +520,9 @@ pub fn evict_download(db: String, id: u32, url: String) -> Result<(), String> {
     linked::evict_download(&mut crate::data::linked::open(&db)?, id, &url)
 }
 
-use crate::domain::annotations::{self, AnnotationDraft, ReaderAnnotation, SearchPage};
+use crate::domain::annotations::{
+    self, AnnotationDraft, ChapterCatalog, ChapterFlagChange, ReaderAnnotation, SearchPage,
+};
 
 pub fn create_annotation(db: String, draft: AnnotationDraft) -> Result<ReaderAnnotation, String> {
     annotations::create_annotation(&mut crate::data::annotations::open(&db)?, draft)
@@ -618,6 +620,27 @@ pub fn search_book(
         limit,
     )
 }
+/// Read headings and independent read/bookmark revisions together.
+pub fn chapter_catalog(db: String, book_id: u32) -> Result<ChapterCatalog, String> {
+    measured_query(&db, "contents", || {
+        crate::data::annotations::chapter_catalog(&db, book_id)
+    })
+}
+
+/// The returned changed ordinals plus the new revision support one-shot undo.
+pub fn change_chapter_flags(
+    db: String,
+    book_id: u32,
+    indices: Vec<u32>,
+    bookmark: bool,
+    value: bool,
+    revision: String,
+) -> Result<ChapterFlagChange, String> {
+    crate::data::annotations::change_chapter_flags(
+        &db, book_id, indices, bookmark, value, &revision,
+    )
+}
+
 pub fn batch_chapters(
     db: String,
     book_id: u32,
@@ -2857,6 +2880,29 @@ pub fn downloads_exclude(
     chapters: Vec<u32>,
 ) -> Result<DownloadQueue, String> {
     downloads::exclude(&db, book_id, chapters)
+}
+
+/// One digest per job at the displayed revision. No internal attempt IDs,
+/// request data or permissions leave the download owner.
+pub fn downloads_review_controls(
+    db: String,
+    revision: i64,
+    book_ids: Vec<u32>,
+) -> Result<Vec<String>, String> {
+    downloads::review_controls(&db, revision, book_ids)
+}
+
+pub fn downloads_control_reviewed(
+    db: String,
+    operation: DownloadAction,
+    book_id: u32,
+    review: String,
+) -> Result<DownloadQueue, String> {
+    downloads::control_reviewed(&db, operation, book_id, &review)
+}
+
+pub fn downloads_clear_reviewed(db: String, revision: i64) -> Result<DownloadQueue, String> {
+    downloads::clear_reviewed(&db, revision)
 }
 
 pub fn downloads_control(

@@ -7,7 +7,8 @@ use nextreader_engine::domain::collection_page::{
     ChapterConstraint, ChapterFilter, ChapterOrder, ChapterPage, ChapterQuery, MAX_TEXT_BYTES,
 };
 use nextreader_engine::domain::{
-    PositionUpdate, ReaderPosition, reading_rules::ChapterImages, valid_position_revision,
+    PositionUpdate, ReaderPosition, annotations::ChapterFlagChange, reading_rules::ChapterImages,
+    valid_position_revision,
 };
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -68,6 +69,12 @@ pub(crate) enum BookCommand {
         read: Option<bool>,
         #[arg(long)]
         bookmarked: Option<bool>,
+        /// Preview one flag, returning only counts and its current revision.
+        #[arg(long, conflicts_with = "revision")]
+        review: bool,
+        /// Apply one flag only if its revision from --review still matches.
+        #[arg(long)]
+        revision: Option<String>,
     },
     /// Permanently remove a book and its chapter data. Requires --yes.
     Remove { id: u32 },
@@ -234,6 +241,54 @@ fn progress(
     )
 }
 
+fn reviewed_flags(
+    ctx: &Context,
+    id: u32,
+    indices: &[u32],
+    bookmark: bool,
+    value: bool,
+    revision: Option<&str>,
+) -> CliResult<Value> {
+    if id == 0 || revision.is_some_and(|s| !valid_position_revision(s)) {
+        return Err(invalid());
+    }
+    let mut params = json!({"bookId":id,"indices":indices,"bookmark":bookmark,"value":value});
+    if let Some(expected) = revision.filter(|_| !ctx.dry_run) {
+        if bookmark && !value {
+            ctx.confirm()?;
+        }
+        params["revision"] = json!(expected);
+        // Never fall back to batch_chapters on hosts without checked writes.
+        let result: ChapterFlagChange =
+            serde_json::from_value(ctx.rpc("change_chapter_flags", params)?)?;
+        if !valid_position_revision(&result.revision)
+            || result.changed.len() > indices.len()
+            || result.changed.windows(2).any(|p| p[0] >= p[1])
+            || result.changed.iter().any(|i| !indices.contains(i))
+        {
+            return Err(contract());
+        }
+        let chapters: Vec<_> = result.changed.into_iter().map(|i| i + 1).collect();
+        return Ok(json!({
+            "revision":result.revision,"selected":indices.len(),
+            "applied":chapters.len(),"chapters":chapters,
+        }));
+    }
+    let review = ctx.rpc("terminal_chapter_flag_review", params)?;
+    let current = review["revision"]
+        .as_str()
+        .filter(|s| valid_position_revision(s))
+        .ok_or_else(contract)?;
+    let pending = review["pending"].as_u64().ok_or_else(contract)?;
+    if review["selected"].as_u64() != Some(indices.len() as u64) || pending > indices.len() as u64 {
+        return Err(contract());
+    }
+    if revision.is_some_and(|expected| expected != current) {
+        return Err(CliError::new("conflict"));
+    }
+    Ok(json!({"revision":current,"selected":indices.len(),"pending":pending}))
+}
+
 pub(super) fn run(ctx: &Context, command: BookCommand) -> CliResult<Value> {
     use BookCommand::*;
     match command {
@@ -319,10 +374,21 @@ pub(super) fn run(ctx: &Context, command: BookCommand) -> CliResult<Value> {
             chapters,
             read,
             bookmarked,
+            review,
+            revision,
         } => {
             distinct(&chapters)?;
             if read.is_none() && bookmarked.is_none() {
                 return Err(invalid());
+            }
+            let indices: Vec<_> = chapters.iter().map(|n| n - 1).collect();
+            if review || revision.is_some() {
+                let (bookmark, value) = match (read, bookmarked) {
+                    (Some(v), None) => (false, v),
+                    (None, Some(v)) => (true, v),
+                    _ => return Err(invalid()),
+                };
+                return reviewed_flags(ctx, id, &indices, bookmark, value, revision.as_deref());
             }
             if bookmarked == Some(false) {
                 ctx.confirm()?;
@@ -331,7 +397,6 @@ pub(super) fn run(ctx: &Context, command: BookCommand) -> CliResult<Value> {
             if chapters.iter().any(|n| *n > book.chapter_count) {
                 return Err(invalid());
             }
-            let indices: Vec<_> = chapters.iter().map(|n| n - 1).collect();
             if !ctx.dry_run {
                 ctx.rpc(
                     "batch_chapters",

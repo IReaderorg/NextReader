@@ -94,9 +94,10 @@ impl CliError {
             "EPUB export is too large" => "limit",
             "Cannot export a book with unavailable chapters." => "conflict",
             "collection.invalid"
+            | "chapterFlags.invalid"
             | "Enter a collection name of 1 to 80 characters."
             | "Invalid reading progress." => "invalid_input",
-            "collection.unavailable" => "unavailable",
+            "collection.unavailable" | "chapterFlags.unavailable" => "unavailable",
             "collection.storage" => "storage",
             "collection.schema" => "incompatible",
             "collection.busy" => "busy",

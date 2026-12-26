@@ -31,7 +31,7 @@ enum _QueueAction { pause, resume, retry, clear, storage, selectAll }
 
 // Keep the scope from the menu the reader saw, even when a pending search
 // finishes and the toolbar rebuilds while that menu is open.
-typedef _QueueChoice = (_QueueAction, _QueueActions);
+typedef _QueueChoice = (_QueueAction, _QueueActions, _QueuePresentation);
 
 Future<void> showDownloads(BuildContext context) => Navigator.push<void>(
   context,
@@ -101,6 +101,7 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
+    if (!_foreground) _window?.background();
     _window?.watch(_visible && _foreground);
   }
 
@@ -119,22 +120,23 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
       context.getInheritedWidgetOfExactType<SecurityScope>()?.notifier?.sealed != true &&
       ModalRoute.isCurrentOf(context) != false;
 
-  Future<void> _batch(
+  void _transfer(
     _QueueWindow owner,
-    Future<void> Function() action, [
-    String Function(AppStrings)? message,
-  ]) => owner.run(() async {
-    await action();
-    if (message != null && _current(owner)) notify(context, message(context.l10n));
-  });
-
-  void _transfer(_QueueWindow owner, _Transfer action, _QueueActions shown) {
+    _Transfer action,
+    _QueueActions shown,
+    _QueuePresentation snapshot,
+  ) {
     FocusScope.of(context).unfocus();
-    unawaited(owner.run(() => owner.transfer(action, shown)));
+    unawaited(owner.run(() => owner.transfer(action, shown, snapshot)));
   }
 
-  Future<void> _clearAll(_QueueWindow owner) async {
-    if (!_current(owner)) return;
+  Future<void> _clearAll(_QueueWindow owner, _QueuePresentation snapshot) => owner.run(() async {
+    final permitted = owner._permission();
+    final clear = await owner.service.queue.reviewClear(snapshot.revision);
+    if (!permitted()) return;
+    if (owner.presented != snapshot) {
+      throw const DownloadException(DownloadIssue.stale);
+    }
     final strings = context.l10n;
     final displayed = owner._jobs;
     final ok = await confirmReaderAction(
@@ -143,14 +145,13 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
       strings.downloadClearHint,
       action: strings.downloadClearAll,
     );
-    if (!ok || !_current(owner)) return;
-    await _batch(owner, () async {
-      if (owner.view.changed(displayed, owner.service.queue.jobs)) {
-        throw const DownloadException(DownloadIssue.stale);
-      }
-      await owner.service.queue.clearAll();
-    }, (s) => s.downloadCleared);
-  }
+    if (!ok || !_current(owner) || owner._session != snapshot.session) return;
+    if (owner.view.changed(displayed, owner.service.queue.jobs)) {
+      throw const DownloadException(DownloadIssue.stale);
+    }
+    await clear();
+    if (_current(owner)) notify(context, context.l10n.downloadCleared);
+  });
 
   List<Widget> _actions(_QueueWindow owner, _QueueActions actions) {
     final s = context.l10n;
@@ -163,7 +164,7 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
             MediaQuery.textScalerOf(context).scale(12) > 18);
     PopupMenuItem<_QueueChoice> command(_QueueAction action, IconData icon, String label) =>
         PopupMenuItem(
-          value: (action, actions),
+          value: (action, actions, owner.presented),
           child: Row(
             children: [
               Icon(icon),
@@ -205,8 +206,9 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
           tooltip: s.downloadActions,
           onSelected: (choice) {
             if (!_current(owner)) return;
-            final (value, shown) = choice;
-            if (owner.view.version != shown.version ||
+            final (value, shown, snapshot) = choice;
+            if (owner._session != snapshot.session ||
+                owner.view.version != shown.version ||
                 owner.search.text.trim() != owner.view.query) {
               notify(context, s.downloadChanged);
               return;
@@ -215,15 +217,15 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
               case _QueueAction.storage:
                 showStorageCleanup(context);
               case _QueueAction.selectAll:
-                owner.select(null, all: true);
+                owner.select(null, all: true, shown: snapshot);
               case _QueueAction.pause:
-                _transfer(owner, _Transfer.pause, shown);
+                _transfer(owner, _Transfer.pause, shown, snapshot);
               case _QueueAction.resume:
-                _transfer(owner, _Transfer.resume, shown);
+                _transfer(owner, _Transfer.resume, shown, snapshot);
               case _QueueAction.retry:
-                _transfer(owner, _Transfer.retry, shown);
+                _transfer(owner, _Transfer.retry, shown, snapshot);
               case _QueueAction.clear:
-                unawaited(_clearAll(owner));
+                unawaited(_clearAll(owner, snapshot));
             }
           },
           itemBuilder: (_) => [
@@ -255,17 +257,17 @@ class _DownloadsPageState extends State<DownloadsPage> with WidgetsBindingObserv
               ),
             if (compact)
               PopupMenuItem(
-                value: (_QueueAction.storage, actions),
+                value: (_QueueAction.storage, actions, owner.presented),
                 child: Text(s.downloadStorageCleanup),
               ),
             if (!selected && owner.canSelect)
               PopupMenuItem(
-                value: (_QueueAction.selectAll, actions),
+                value: (_QueueAction.selectAll, actions, owner.presented),
                 child: Text(s.selectAll),
               ),
             if (browsing)
               PopupMenuItem(
-                value: (_QueueAction.clear, actions),
+                value: (_QueueAction.clear, actions, owner.presented),
                 child: Text(s.downloadClearQueue),
               ),
           ],
@@ -575,6 +577,7 @@ class _DownloadRow extends StatelessWidget {
   const _DownloadRow({
     super.key,
     required this.owner,
+    required this.presented,
     required this.job,
     required this.book,
     required this.artwork,
@@ -582,6 +585,7 @@ class _DownloadRow extends StatelessWidget {
     required this.player,
   });
   final _QueueWindow owner;
+  final _QueuePresentation Function() presented;
   final DownloadJob job;
   final Book? book;
   final bool artwork;
@@ -594,14 +598,13 @@ class _DownloadRow extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final service = owner.service;
-    final queue = service.queue;
     final strings = context.l10n;
     final verify = job.failure == DownloadFailure.verification;
     final selected = owner.view.selection.contains(job.bookId);
     final selecting = owner.view.selection.active;
     final select = player || owner._busy || !_selectableJob(job) && !selected
         ? null
-        : () => owner.select(job.bookId);
+        : () => owner.select(job.bookId, displayed: job, shown: presented());
     final paused = job.state == DownloadState.paused || verify;
     final retry = !verify && job.state == DownloadState.failed;
     final status = strings.jobProgress(job, active: active);
@@ -636,14 +639,20 @@ class _DownloadRow extends StatelessWidget {
             ),
             onPressed: owner._busy
                 ? null
-                : () => owner.one(job, retry || paused ? queue.resume : queue.pause),
+                : () => owner.one(
+                    job,
+                    retry || paused ? DownloadAction.resume : DownloadAction.pause,
+                    presented(),
+                  ),
           );
     final cancel = selecting
         ? const SizedBox(width: Space.target)
         : IconButton(
             tooltip: strings.cancelDownload,
             icon: const Icon(Icons.close_rounded),
-            onPressed: owner._busy ? null : () => owner.one(job, queue.cancel),
+            onPressed: owner._busy
+                ? null
+                : () => owner.one(job, DownloadAction.cancel, presented()),
           );
     final content = Padding(
       padding: const EdgeInsets.all(Space.md),
