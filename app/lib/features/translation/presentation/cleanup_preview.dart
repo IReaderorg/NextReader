@@ -152,6 +152,7 @@ typedef _PreviewResult = ({String? saved, String? output, RuleIssue? error});
 
 class _RulePreviewState extends State<_RulePreview> {
   late final _text = TextEditingController(text: widget.sample);
+  final _resultStart = GlobalKey();
   late bool _inContext =
       widget.entry == null || widget.startInContext && widget.scope != null;
   bool _tooLong = false;
@@ -231,7 +232,21 @@ class _RulePreviewState extends State<_RulePreview> {
         error: issue,
       );
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() => _busy = false);
+        if (_result != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!current() || _tooLong) return;
+            final start = _resultStart.currentContext;
+            if (start != null) {
+              Scrollable.ensureVisible(
+                start,
+                alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+              );
+            }
+          });
+        }
+      }
     }
   }
 
@@ -248,16 +263,6 @@ class _RulePreviewState extends State<_RulePreview> {
     final scope = widget.scope;
     final action = _inContext ? s.libraryCarePreviewEnabled : s.cleanupPreview;
     final result = _result;
-    final saved = result?.saved;
-    Widget heading(String label) => Semantics(
-      header: true,
-      child: Text(label, style: Theme.of(context).textTheme.titleSmall),
-    );
-    Widget output(String text) => text.isEmpty
-        ? Text(s.cleanupEmpty)
-        : text == _text.text
-        ? Text(s.cleanupUnchanged)
-        : SelectableText(text);
     return SingleChildScrollView(
       padding: Space.sheet,
       child: Column(
@@ -326,10 +331,9 @@ class _RulePreviewState extends State<_RulePreview> {
               TextInputFormatter.withFunction((oldValue, next) {
                 final rejected = !_fits(next.text);
                 if (rejected != _tooLong) {
-                  setState(() {
-                    _tooLong = rejected;
-                    _invalidate();
-                  });
+                  // A rejected paste leaves the reviewed sample untouched.
+                  // Only an accepted text change invalidates its result.
+                  setState(() => _tooLong = rejected);
                 }
                 return rejected ? oldValue : next;
               }),
@@ -357,35 +361,117 @@ class _RulePreviewState extends State<_RulePreview> {
           ),
           const SizedBox(height: Space.md),
           if (_busy)
-            const LinearProgressIndicator()
+            const LoadingBar()
           else if (_text.text.isEmpty && !_tooLong)
             Text(s.libraryCareEnterSample)
           else if (result != null)
-            Semantics(
-              liveRegion: true,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (saved != null) ...[
-                    heading(s.libraryCareSavedOutput),
-                    output(saved),
-                    const Divider(height: Space.section),
-                    heading(s.libraryCareDraftOutput),
-                  ],
-                  if (result.error case final issue?)
-                    Text(
-                      issue.message(s),
-                      style: TextStyle(color: Theme.of(context).colorScheme.error),
-                    )
-                  else if (saved != null && saved == result.output)
-                    Text(s.libraryCareSameOutput)
-                  else if (result.output case final text?)
-                    output(text),
-                ],
-              ),
+            _PreviewComparison(
+              key: ValueKey(_revision),
+              start: _resultStart,
+              original: _text.text,
+              result: result,
             ),
         ],
       ),
+    );
+  }
+}
+
+enum _PreviewPane { original, saved, output }
+
+class _PreviewComparison extends StatefulWidget {
+  const _PreviewComparison({
+    super.key,
+    required this.start,
+    required this.original,
+    required this.result,
+  });
+
+  final GlobalKey start;
+  final String original;
+  final _PreviewResult result;
+
+  @override
+  State<_PreviewComparison> createState() => _PreviewComparisonState();
+}
+
+class _PreviewComparisonState extends State<_PreviewComparison> {
+  // Keep only scroll offsets, scoped to this one result. Rules may remove
+  // entire lines, so positions in different panes need not correspond.
+  final _offsets = PageStorageBucket();
+  _PreviewPane? _selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    final result = widget.result;
+    final saved = result.saved;
+    final same = saved != null && saved == result.output;
+    final active = _selected ?? (same || result.output == null
+        ? _PreviewPane.saved : _PreviewPane.output);
+    final text = switch (active) {
+      _PreviewPane.original => widget.original,
+      _PreviewPane.saved => saved,
+      _PreviewPane.output => result.output,
+    };
+    Widget choice(_PreviewPane pane, String label) => ChoiceChip(
+      label: Text(label),
+      selected: active == pane,
+      onSelected: (value) {
+        if (value) setState(() => _selected = pane);
+      },
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          key: widget.start,
+          liveRegion: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (result.error case final issue?)
+                Text(
+                  issue.message(s),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                )
+              else if (same)
+                Text(s.libraryCareSameOutput),
+              if (text != null)
+                Wrap(
+                  spacing: Space.sm,
+                  children: [
+                    choice(_PreviewPane.original, s.readingFlowOriginal),
+                    if (saved != null)
+                      choice(_PreviewPane.saved, s.libraryCareSavedOutput),
+                    if (result.output != null && !same)
+                      choice(_PreviewPane.output,
+                          saved == null ? s.pluginOutput : s.libraryCareDraftOutput),
+                  ],
+                ),
+              if (text != null && active != _PreviewPane.original)
+                if (text.isEmpty)
+                  Text(s.cleanupEmpty)
+                else if (text == widget.original)
+                  Text(s.cleanupUnchanged),
+            ],
+          ),
+        ),
+        if (text != null && text.isNotEmpty) ...[
+          const SizedBox(height: Space.sm),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .45),
+            child: PageStorage(
+              bucket: _offsets,
+              child: SingleChildScrollView(
+                key: PageStorageKey<_PreviewPane>(active),
+                primary: false,
+                child: SelectableText(text),
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
