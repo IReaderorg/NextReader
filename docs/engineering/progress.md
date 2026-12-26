@@ -2,6 +2,16 @@
 
 Use the [phase plan](productivity-roadmap.md) for priorities and the [main roadmap](../engineering-roadmap.md) for engineering goals. Check the current Git status and recent commits before resuming. Keep the two existing Windows Flutter registration changes out of unrelated commits.
 
+## 2026-12-26 · Coding in progress, unverified
+
+- Local coding checkpoints on `main` include `93f76a3` (Android background work and playback), `8db97cd` (speech and download UI), `5aa795c` (shared engine and native/web contracts), `b0ae7b9` (editing, settings and localization) and `5a436dc` (Library, reading and playback integration). These are unverified commits, not release evidence.
+- The [parity notes](../../PARITY.md#reader-and-media-changes--unverified) describe the main app changes. When verification resumes, cover cancellation and duplicate handling during multi-file imports, guarded clears, offline subtitles and progress, restore on earlier data, interrupted Android work and navigation on older hardware.
+
+- The [author CLI](source-cli.md#standalone-source-authoring) and [extension contracts](source-compatibility.md#extension-lifecycle) are drafts. See `AUTHORING.md` in the separate `nextreader-sources` checkout. The existing ABI 1 and optional HTML factory remain the authoring baseline. The separately authorized IReader novel ports are unpublished drafts in the sources checkout. They are paused while the main app takes priority. No standalone release or distribution pins are available. Keep the transitional app SDK until the coordinated migration.
+- Work spans reader and book navigation, plugin and source reviews, accounts, provider recovery and switching, discovery, mixed publications, dynamic illustrated catalogs and playback. Database changes cover versions 42–47. Optional portable sections use v17 for provider links and v18 for saved titles and illustrated reading data. Keep these drafts and the existing user changes together for integration.
+- Dedicated extractors remain manageable outside search. Versioned WASM dependency plans review each new grant, reuse compatible installs, commit once and offer an offline group rollback. Exercise conflicts, stale approvals, shared consumers, disabled packages, interrupted writes and a mixed upgrade with a new dependency when checks resume.
+- Verification is paused by request. Source generation is not acceptance evidence. Resume with affected Rust, CLI, Flutter, server, catalog and boundary checks, then the combined milestone gates. Include both guests, offline replay, rollback, restore, older hardware and Android document-provider behavior. Prior receipts apply only to their recorded revisions.
+
 ## Current owners and handoff
 
 Follow the [reordered parallel tracks](productivity-roadmap.md#execution-order). All phases 0–32 and their acceptance criteria remain. Keep the [matrix](capability-matrix.md), [parity](../../PARITY.md) and [release evidence](production-readiness.md) current. No release is approved.

@@ -8,6 +8,8 @@ Use the [execution order](#execution-order) for the next milestone on each track
 
 ### Execution order
 
+**Current priority, 26 December 2026.** Work on the main app first, especially smooth reading, navigation, offline use and recovery. Keep existing novel port drafts paused and unpublished. The order below applies when source work resumes. The current coding pass uses local milestone commits with verification explicitly pending. Keep all acceptance gates open.
+
 ### Universal source implementation order
 
 Prioritize [S10 authoring](source-cli.md#standalone-source-authoring) and the [S12 compatibility contract](source-compatibility.md#extension-lifecycle) so authors can target ABI 1 now. Preserve in-flight app work and continue in the remaining dependency order below. Verification and distribution are deferred. S1–S12 retain their original identifiers. E1–E3 add shared extraction, repositories and playback destinations. Finish the current player, subtitle and illustrated reader edits alongside S1. Preserve the [existing migrations](universal-sources.md#measured-migration) and extend their owners. All rows describe requested scope. Defer all verification until the user resumes it and keep acceptance and release gates open.

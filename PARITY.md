@@ -1,5 +1,16 @@
 # Feature migration checklist
 
+## Reader and media changes · unverified
+
+- Library can import up to 50 selected files sequentially. Stop takes effect between books. Category assignment stays separate and one book can fail without undoing earlier additions. Locked sessions may require confirmation after the system picker.
+- Library search keeps the previous results visible but inactive while new results load. Updates searches book and chapter titles within a category. History supports a custom date range. Whole-list deletion previews a count and rejects intervening edits. The History menu owns Clear. A jump-to-top action appears on long lists.
+- Speech, the download queue, settings and the reader use more localized updates. Quotes, notes and translation rules protect unsaved edits while mounted. Android interruption handling, downloads, notifications and file picking still need device checks.
+- Downloaded video and audio can show a saved position. A personal subtitle file can be saved locally with timing and a separately approved completed translation. It remains separate from the provider track. This data and playback history are outside portable backups.
+
+- The requested Material 3 redesign uses a top-aligned, theme-aware chapter drawer for reading and listening, consolidated reader controls and adaptive book details. Illustrated pages support continuous strips and left-to-right or right-to-left paging. Local CBZ, EPUB illustrations and eligible source copies use the library’s normal image and progress storage. Source copies are independent of the original link. Dynamic illustrated catalogs ask before fetching chapter and page lists. Image access and saving are separate decisions.
+- The player includes track and server choices, file and embedded captions, approved subtitle providers, optional translation, timing, transcripts, playback positions and selected offline media. Decoding depends on the platform. Adaptive playback covers a limited set of clear HLS and single-period DASH streams. HLS WebVTT is restricted to eligible same-origin video on demand. Offline media requires explicit rights and a direct stream. External playback and manual LAN casting are opt-in and device-specific.
+- No current build, platform, performance or service results are claimed. Both existing source packages remain unchanged. Playback, illustrated chapters, publishing and account capabilities require a compatible provider.
+
 ## Batch 5 in progress · unverified
 
 - Reader presets now include IReader’s six phone and tablet variants, plus E-Ink and Night Focus. Lora and Roboto are bundled. Other preset families use the font picker. Existing imported fonts remain active. The reader uses an 8–180 size range and reserves at least one line of type. Auto-scroll follows the active IReader reader’s 16 ms interval. Its separate settings screenshot shows 5,000 ms.
