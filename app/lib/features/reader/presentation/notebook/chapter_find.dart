@@ -54,7 +54,7 @@ class ChapterFind extends ChangeNotifier {
   SearchCursor? _next;
   _NoteIssue? _issue;
   bool _disposed = false, _loading = false, _changed = false;
-  ({int page, bool last})? _failed;
+  ({int page, bool last, int? position})? _failed;
 
   TextRange? get match => _changed || _hits.isEmpty ? null : _hits[_position];
   String get query => _query;
@@ -63,6 +63,8 @@ class ChapterFind extends ChangeNotifier {
   int get total => _total;
   bool get more => _next != null;
   bool get loading => _loading || _timer != null;
+  bool get canJump => !loading && !more && _issue == null &&
+      _total > 1 && match != null && _active;
   String? error(AppStrings s) {
     if (notebook == null) {
       if (_issue == _NoteIssue.upgrade) return s.savedTranslationUpgrade;
@@ -120,6 +122,24 @@ class ChapterFind extends ChangeNotifier {
     _preview = false;
   }
 
+  void jumpTo(int number) {
+    if (!canJump || number < 1 || number > _total || number == this.number) return;
+    // Byte-limited batches need not contain 50 matches. Find the last
+    // retained cursor whose first match is at or before this ordinal.
+    final target = number - 1;
+    var low = 0, high = _pages.length;
+    while (high - low > 1) {
+      final mid = (low + high) ~/ 2;
+      if (_pages[mid].base <= target) {
+        low = mid;
+      } else {
+        high = mid;
+      }
+    }
+    if (_preview) _stepFrom = match;
+    _request(low, position: target - _pages[low].base);
+  }
+
   void step(bool forward) {
     if (!_active || _loading || _query.isEmpty || _issue == _NoteIssue.query) {
       return;
@@ -150,7 +170,7 @@ class ChapterFind extends ChangeNotifier {
     }
     final failed = _failed;
     if (failed != null) {
-      _request(failed.page, last: failed.last);
+      _request(failed.page, last: failed.last, position: failed.position);
     } else {
       _reset();
       _request(0);
@@ -177,13 +197,13 @@ class ChapterFind extends ChangeNotifier {
     _position = position;
   }
 
-  void _request(int page, {bool last = false}) {
+  void _request(int page, {bool last = false, int? position}) {
     _countDelay?.cancel();
     _timer?.cancel();
     _timer = null;
     if (!_active || _loading) return;
     if (page == _page && _hits.isNotEmpty) {
-      _select(page, _hits, last ? _hits.length - 1 : 0);
+      _select(page, _hits, position ?? (last ? _hits.length - 1 : 0));
       notifyListeners();
       return;
     }
@@ -192,10 +212,13 @@ class ChapterFind extends ChangeNotifier {
     _loading = true;
     final revision = ++_revision;
     notifyListeners();
-    unawaited(_read(revision, page, last));
+    unawaited(_read(revision, page, last, position: position));
   }
 
-  Future<void> _read(int revision, int page, bool last, {bool counting = false}) async {
+  Future<void> _read(int revision, int page, bool last, {
+    bool counting = false,
+    int? position,
+  }) async {
     bool live() => revision == _revision && _active;
     if (!live()) return;
     final append = page == _pages.length;
@@ -266,7 +289,7 @@ class ChapterFind extends ChangeNotifier {
             continue;
           }
         } else if (!counting) {
-          _select(page, hits, last ? hits.length - 1 : 0);
+          _select(page, hits, position ?? (last ? hits.length - 1 : 0));
         }
         // Only ordinary chapters count ahead. Each saved-translation request
         // rechecks the full displayed revision, so page those on demand.
@@ -293,7 +316,7 @@ class ChapterFind extends ChangeNotifier {
       }
       if (seed != null && _hits.isNotEmpty) return;
       _issue = _NoteIssue.search;
-      _failed = (page: page, last: last);
+      _failed = (page: page, last: last, position: position);
     } finally {
       if (revision == _revision) {
         _loading = false;

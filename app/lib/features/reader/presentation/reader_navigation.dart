@@ -9,6 +9,7 @@ import 'package:nextreader/design/navigation.dart' show HomeToolbar, SectionHead
 import 'package:nextreader/design/theme.dart';
 import 'package:nextreader/design/reading_bottom_bar.dart';
 import 'package:nextreader/l10n/app_strings.dart';
+import 'package:nextreader/shared/domain/numbers.dart' show positiveInteger;
 
 import '../domain/reader_options.dart';
 import 'auto_scroll.dart';
@@ -279,6 +280,10 @@ class ChapterFindBar extends StatefulWidget {
 
 class _ChapterFindBarState extends State<ChapterFindBar> {
   final _input = TextEditingController();
+  final _number = TextEditingController();
+  final _numberFocus = FocusNode();
+  ChapterFind? _jump;
+  bool _invalid = false;
   String _committed = '';
 
   @override
@@ -291,7 +296,10 @@ class _ChapterFindBarState extends State<ChapterFindBar> {
   @override
   void didUpdateWidget(ChapterFindBar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(widget.search, oldWidget.search)) _seedQuery();
+    if (!identical(widget.search, oldWidget.search)) {
+      _detachJump();
+      _seedQuery();
+    }
   }
 
   void _seedQuery() {
@@ -304,6 +312,9 @@ class _ChapterFindBarState extends State<ChapterFindBar> {
 
   @override
   void dispose() {
+    _detachJump();
+    _numberFocus.dispose();
+    _number.dispose();
     _input.dispose();
     super.dispose();
   }
@@ -313,10 +324,86 @@ class _ChapterFindBarState extends State<ChapterFindBar> {
   void _changed() {
     // Composition can finish without a text change, so observe the editing
     // value but ignore cursor movement and unfinished conversion candidates.
+    if (_jump != null && (_composing || _input.text != _committed)) _invalidateJump();
     if (_composing || _input.text == _committed) return;
     _committed = _input.text;
     widget.search.change(_committed);
   }
+
+  // Keep the search route current. Pushing a number dialog would end Find
+  // and invalidate the saved-translation lookup.
+  void _startJump() {
+    final search = widget.search;
+    if (_jump != null || _composing || !search.canJump ||
+        _input.text.trim() != search.query || ModalRoute.isCurrentOf(context) != true) return;
+    final value = search.number.toString();
+    _number.value = TextEditingValue(
+      text: value,
+      selection: TextSelection(baseOffset: 0, extentOffset: value.length),
+    );
+    setState(() {
+      _invalid = false;
+      _jump = search..addListener(_invalidateJump);
+    });
+    _numberFocus.requestFocus();
+  }
+
+  void _detachJump() {
+    _jump?.removeListener(_invalidateJump);
+    _jump = null;
+  }
+
+  void _invalidateJump() {
+    if (_jump != null) setState(_detachJump);
+  }
+
+  void _cancelJump() {
+    _invalidateJump();
+    if (ModalRoute.isCurrentOf(context) == true) widget.field.requestFocus();
+  }
+
+  void _submitJump() {
+    final search = _jump;
+    if (search == null || !_number.value.composing.isCollapsed) return;
+    if (!search.canJump || _composing || _input.text.trim() != search.query ||
+        ModalRoute.isCurrentOf(context) != true ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      _invalidateJump();
+      return;
+    }
+    final target = positiveInteger(_number.text);
+    if (target == null || target > search.total) {
+      setState(() => _invalid = true);
+      _numberFocus.requestFocus();
+      _number.selection = TextSelection(baseOffset: 0, extentOffset: _number.text.length);
+      return;
+    }
+    _cancelJump();
+    search.jumpTo(target);
+  }
+
+  Widget _jumpField(AppStrings s) => TextField(
+    key: const Key('reader-match-number'),
+    controller: _number,
+    focusNode: _numberFocus,
+    keyboardType: TextInputType.number,
+    textInputAction: TextInputAction.done,
+    textDirection: TextDirection.ltr,
+    autocorrect: false,
+    enableSuggestions: false,
+    enableIMEPersonalizedLearning: false,
+    onEditingComplete: _submitJump,
+    onChanged: (_) {
+      if (_invalid) setState(() => _invalid = false);
+    },
+    decoration: InputDecoration(
+      isDense: true,
+      labelText: s.readingFlowMatchNumber,
+      hintText: s.readingFlowMatch(widget.search.number, widget.search.total),
+      errorText: _invalid ? s.readingFlowMatchRange(widget.search.total) : null,
+      errorMaxLines: 5,
+    ),
+  );
 
   void _step(bool forward) {
     final search = widget.search;
@@ -404,7 +491,18 @@ class _ChapterFindBarState extends State<ChapterFindBar> {
                   (search.total > 1 || search.more);
               final actions = Row(
                 mainAxisSize: MainAxisSize.min,
-                children: [
+                children: _jump != null ? [
+                  IconButton(
+                    tooltip: s.cancel,
+                    onPressed: _cancelJump,
+                    icon: const Icon(Icons.cancel_outlined),
+                  ),
+                  IconButton.filled(
+                    tooltip: s.readingFlowGoToMatch,
+                    onPressed: _submitJump,
+                    icon: const Icon(Icons.check_rounded),
+                  ),
+                ] : [
                   IconButton(
                     tooltip: s.readingFlowPreviousMatch,
                     onPressed: canStep && (!search.more || search.number > 1)
@@ -418,9 +516,17 @@ class _ChapterFindBarState extends State<ChapterFindBar> {
                   ),
                 ],
               );
-              final message = Semantics(
+              final message = _jump != null ? _jumpField(s) : Semantics(
                 liveRegion: true,
-                child: Text(
+                child: search.canJump
+                    ? Tooltip(
+                        message: s.readingFlowGoToMatch,
+                        child: TextButton(
+                          onPressed: _startJump,
+                          child: Text(status),
+                        ),
+                      )
+                    : Text(
                   status,
                   style: theme.textTheme.labelLarge?.copyWith(
                     color: error == null
@@ -429,7 +535,12 @@ class _ChapterFindBarState extends State<ChapterFindBar> {
                   ),
                 ),
               );
-              return LayoutBuilder(
+              return CallbackShortcuts(
+                bindings: {
+                  if (_jump != null)
+                    const SingleActivator(LogicalKeyboardKey.escape): _cancelJump,
+                },
+                child: LayoutBuilder(
                 builder: (context, box) {
                   final unit = MediaQuery.textScalerOf(context).scale(14);
                   final compact = box.maxWidth < Space.target * 3 + unit * 24;
@@ -465,6 +576,7 @@ class _ChapterFindBarState extends State<ChapterFindBar> {
                     ],
                   );
                 },
+                ),
               );
             },
           ),

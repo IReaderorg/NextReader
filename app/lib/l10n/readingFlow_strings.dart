@@ -39,6 +39,15 @@ extension ReadingFlowStrings on AppStrings {
       _text('readingFlow.previousMatch', 'Previous match');
   String get readingFlowNextMatch =>
       _text('readingFlow.nextMatch', 'Next match');
+  String get readingFlowGoToMatch =>
+      _text('readingFlow.goToMatch', 'Go to match');
+  String get readingFlowMatchNumber =>
+      _text('readingFlow.matchNumber', 'Match number');
+  String readingFlowMatchRange(int total) => _text(
+    'readingFlow.matchRange',
+    'Enter a match number from 1 to {0}.',
+    [formatNumber(total)],
+  );
   String readingFlowMatch(int current, int total) => _text(
     'readingFlow.match',
     'Match {0} of {1}',

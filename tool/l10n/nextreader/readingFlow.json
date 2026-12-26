@@ -95,6 +95,24 @@
     "fa": "نتیجهٔ بعدی",
     "ar": "النتيجة التالية"
   },
+  "readingFlow.goToMatch": {
+    "en": "Go to match",
+    "es": "Ir a la coincidencia",
+    "fa": "رفتن به نتیجه",
+    "ar": "الانتقال إلى النتيجة"
+  },
+  "readingFlow.matchNumber": {
+    "en": "Match number",
+    "es": "Número de coincidencia",
+    "fa": "شمارهٔ نتیجه",
+    "ar": "رقم النتيجة"
+  },
+  "readingFlow.matchRange": {
+    "en": "Enter a match number from 1 to {0}.",
+    "es": "Introduce un número de coincidencia del 1 al {0}.",
+    "fa": "شمارهٔ نتیجه را از ۱ تا {0} وارد کنید.",
+    "ar": "أدخل رقم نتيجة من ١ إلى {0}."
+  },
   "readingFlow.match": {
     "en": "Match {0} of {1}",
     "es": "Coincidencia {0} de {1}",
