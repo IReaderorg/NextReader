@@ -251,12 +251,16 @@ class _DriveControlsState extends State<_DriveControls> {
     bool legacy = false,
   }) async {
     final Object provider = store;
+    // Repeated filenames are normal. A repeated file ID makes the target
+    // ambiguous and can also make the last copy look like two backups.
+    final seen = <String>{};
+    bool invalid(DriveFile file) => file.id.isEmpty || !seen.add(file.id);
     if (!legacy && provider is ReviewedDriveBackups) {
       final choices = await provider.backupChoices();
       if (!current()) return null;
       if (choices != null) {
         _requireRevision = true;
-        if (choices.any((choice) => choice.revision.isEmpty)) {
+        if (choices.any((choice) => choice.revision.isEmpty || invalid(choice.file))) {
           throw const CloudException(CloudIssue.stale);
         }
         return [for (final choice in choices) (file: choice.file, choice: choice)];
@@ -266,6 +270,7 @@ class _DriveControlsState extends State<_DriveControls> {
     // revert to actions authorized by file ID alone.
     if (_requireRevision) throw const CloudException(CloudIssue.stale);
     final files = await store.listBackups();
+    if (files.any(invalid)) throw const CloudException(CloudIssue.stale);
     return [for (final file in files) (file: file, choice: null)];
   }
 
@@ -327,10 +332,8 @@ class _DriveControlsState extends State<_DriveControls> {
     final scope = _scope;
     if (!_current(store, revision, scope) || !delete && !widget.hasLibrary) return;
     final s = context.l10n;
-    setState(() {
-      _selected = copy;
-      _reviewing = true;
-    });
+    final previous = _selected;
+    setState(() => _reviewing = true);
     try {
       final label = _copyLabel(copy, index, listed.length);
       final confirmed = await _confirm(
@@ -347,9 +350,13 @@ class _DriveControlsState extends State<_DriveControls> {
         onRoute: (route) => _watch(route, scope),
       );
       _reviewDialog = null;
-      bool current() => _current(store, revision, scope) &&
-          identical(listed, _files) && _selected == copy;
-      if (!confirmed || !current() || widget.busy) return;
+      bool sameListing() => _current(store, revision, scope) &&
+          identical(listed, _files) && listed[index] == copy;
+      if (!confirmed || !sameListing() || widget.busy || previous != _selected) return;
+      // Only a confirmed preview changes the candidate. A delete targets
+      // its own reviewed copy, even when another backup is selected.
+      if (!delete) setState(() => _selected = copy);
+      bool current() => sameListing() && _selected == (delete ? previous : copy);
       await widget.submit(() async {
         // A filename alone cannot identify a copy. Recheck both the account
         // snapshot and the selected record before acting on a remote listing.
@@ -595,7 +602,10 @@ class _DriveControlsState extends State<_DriveControls> {
     final s = context.l10n;
     final copy = listed[index];
     final file = copy.file;
-    final selected = _selected == copy;
+    final candidate = _selected;
+    final selected = candidate == copy;
+    final selectable = widget.hasLibrary && listed.length > 1 &&
+        (!_requireRevision || copy.choice != null);
     final busy = widget.busy || _reviewing;
     final theme = Theme.of(context);
     return Semantics(
@@ -614,12 +624,27 @@ class _DriveControlsState extends State<_DriveControls> {
                 spacing: Space.sm,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  if (selected) const Icon(Icons.check_circle_outline),
+                  if (selected && !selectable) const Icon(Icons.check_circle_outline),
                   Text(
                     '${s.formatNumber(index + 1)} / ${s.formatNumber(listed.length)}',
                     textDirection: TextDirection.ltr,
                     style: theme.textTheme.labelLarge,
                   ),
+                  if (selectable)
+                    Semantics(
+                      label: s.libraryCarePreviewNumber(index + 1),
+                      child: ChoiceChip(
+                        label: Text(selected ? s.selected : s.select),
+                        selected: selected,
+                        onSelected: busy ? null : (value) {
+                          if (!mounted || widget.busy || _reviewing ||
+                              !widget.hasLibrary || !identical(listed, _files) ||
+                              candidate != _selected ||
+                              !_current(widget.store, _revision, _scope)) return;
+                          setState(() => _selected = value ? copy : null);
+                        },
+                      ),
+                    ),
                 ],
               ),
               MetadataLabel(file.name, maxLines: selected ? 6 : 2),
