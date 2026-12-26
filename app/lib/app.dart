@@ -864,6 +864,26 @@ class _HomeState extends State<_Home> {
         security?.sealed != true && security?.coverSession == session;
     setState(() => importing = true);
     var changed = false;
+    var batch = false;
+    final destination = tab;
+    final route = ModalRoute.of(context);
+    void openImported(Book book) {
+      if (!current() || tab != destination || route?.isCurrent != true) return;
+      final request = ++_linkRequest;
+      final prior = _bookRequest;
+      // Category assignment or another window may have changed the record
+      // since import. Do not retain picker handles across the lookup.
+      unawaited(openBookById(
+        context,
+        library: library,
+        id: book.id,
+        current: () => current() && tab == destination &&
+            route?.isCurrent == true && !selecting && request == _linkRequest &&
+            prior == _bookRequest,
+        open: (latest, _) => _open(latest),
+      ));
+    }
+
     try {
       final Book? book;
       if (catalog != null) {
@@ -888,14 +908,22 @@ class _HomeState extends State<_Home> {
           session = security?.coverSession;
           if (!current()) return;
           if (selection.count > 1) {
-            final imported = await importPickedBooks(context, selection, current: current);
+            batch = true;
+            Book? target;
+            final imported = await importPickedBooks(
+              context,
+              selection,
+              current: current,
+              onOpen: (row) => target = row,
+            );
             changed = imported.isNotEmpty;
             if (changed && mounted && current()) {
               await askImportedCategories(context, imported);
             }
-            return;
+            book = imported.where((row) => row.id == target?.id).firstOrNull;
+          } else {
+            book = await selection.importAt(0, current);
           }
-          book = await selection.importAt(0, current);
         } finally {
           await selection.release();
         }
@@ -905,6 +933,10 @@ class _HomeState extends State<_Home> {
       if (book == null) return;
       changed = true;
       if (!mounted || !current()) return;
+      if (batch) {
+        openImported(book);
+        return;
+      }
       await askBookCategory(context, book);
       if (!mounted || !current()) return;
       final s = context.l10n;
@@ -922,7 +954,7 @@ class _HomeState extends State<_Home> {
                   unawaited(showImportSummaryDialog(
                     context,
                     book: book,
-                    onOpen: () => _open(book),
+                    onOpen: () => openImported(book),
                   ));
                 }
               },

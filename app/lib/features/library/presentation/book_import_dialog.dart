@@ -13,19 +13,22 @@ part 'book_import_pending.dart';
 
 /// The picker grants access to the selected documents, not a folder.
 /// Process them one at a time and retain only summaries and typed failures.
+/// [onOpen] records the user's choice for the caller to open after filing.
 Future<List<Book>> importPickedBooks(
   BuildContext context,
   PickedBooks selection, {
   required bool Function() current,
+  ValueChanged<Book>? onOpen,
 }) async {
   final saved = <int, Book>{};
   Future<void>? work;
   var closed = false;
-  await showDialog<void>(
+  final chosenId = await showDialog<int>(
     context: context,
     barrierDismissible: false,
     builder: (_) => _ImportDialog(
       selection: selection,
+      allowOpen: onOpen != null,
       current: () => !closed && current(),
       onImported: (book) => saved.putIfAbsent(book.id, () => book),
       onRun: (run) => work = run,
@@ -35,6 +38,12 @@ Future<List<Book>> importPickedBooks(
   // the caller releases the picker and files the completed books.
   closed = true;
   await work;
+  // Duplicate rows refer to the same book that will be filed by the caller.
+  final chosen = saved[chosenId];
+  if (chosen != null && onOpen != null && context.mounted && current() &&
+      ModalRoute.isCurrentOf(context) != false) {
+    onOpen(chosen);
+  }
   return saved.values.toList(growable: false);
 }
 
@@ -51,12 +60,14 @@ typedef _Result = ({
 class _ImportDialog extends StatefulWidget {
   const _ImportDialog({
     required this.selection,
+    required this.allowOpen,
     required this.current,
     required this.onImported,
     required this.onRun,
   });
 
   final PickedBooks selection;
+  final bool allowOpen;
   final bool Function() current;
   final ValueChanged<Book> onImported;
   final ValueChanged<Future<void>> onRun;
@@ -74,6 +85,7 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
   _ImportPhase _phase = _ImportPhase.running;
   int _next = 0;
   bool _working = false;
+  bool _closing = false;
   bool _foreground = true;
   ModalRoute<dynamic>? _route;
 
@@ -215,6 +227,15 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
     }
   }
 
+  void _finish([int? id]) {
+    if (!mounted || _closing || _active || _route?.isCurrent != true) return;
+    if (id != null && (!_interactive || !widget.allowOpen || !_bookIds.contains(id))) {
+      return;
+    }
+    _closing = true;
+    Navigator.pop<int>(context, id);
+  }
+
   Widget _row(BuildContext context, int index) {
     final s = context.l10n;
     if (index >= _failed.length + _saved.length) {
@@ -234,6 +255,8 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
         : _saved[index - _failed.length];
     final book = result.book;
     final failed = book == null;
+    final canOpen = widget.allowOpen && !_active && book != null &&
+        result.issue == null && book.id > 0 && book.id <= 0xffffffff;
     final name = result.name;
     final file = name == null || name.isEmpty
         ? s.appHomeImportFile(s.formatNumber(result.index + 1))
@@ -261,6 +284,13 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
             ? importIssueMessage(s, result.issue!)
             : s.appHomeImportFailedFile,
       ),
+      trailing: canOpen
+          ? IconButton(
+              tooltip: s.bookOpen,
+              icon: const Icon(Icons.menu_book_outlined),
+              onPressed: () => _finish(book.id),
+            )
+          : null,
     );
   }
 
@@ -278,7 +308,7 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
     final visible = _interactive;
     final canPause = visible && _phase == _ImportPhase.running && remaining > 1;
     final pausing = _phase == _ImportPhase.pausing;
-    return PopScope<void>(
+    return PopScope<int>(
       canPop: !_active,
       onPopInvokedWithResult: (popped, _) {
         if (!popped) _stop();
@@ -396,9 +426,7 @@ class _ImportDialogState extends State<_ImportDialog> with WidgetsBindingObserve
                   children: [
                     if (!_active)
                       FilledButton(
-                        onPressed: () {
-                          if (_route?.isCurrent == true) Navigator.pop(context);
-                        },
+                        onPressed: _finish,
                         child: Text(s.close),
                       )
                     else if (_paused && visible) ...[
