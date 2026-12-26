@@ -407,8 +407,13 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     final rows = <int, _Preview>{};
     final first = widget.chapter!.chapterIndex! + 1;
     for (var i = first; i < chapters.length && i < first + 5; i++) {
-      if (!chapters[i].available) continue;
       final title = chapters[i].title;
+      // Show gaps in the five-chapter window without looking up their text
+      // or treating an unavailable chapter as an empty audio cache.
+      if (!chapters[i].available) {
+        rows[i] = (title: title, coverage: null, issue: null);
+        continue;
+      }
       ChapterAudioCoverage? coverage;
       SpeechIssue? issue;
       try {
@@ -525,6 +530,9 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
             (batch && (!_canBrowse ||
                 selection.any((i) => !_selectable(i, _upcoming[i])))) ||
             (download && !_canDownload))) {
+      // The review advanced the generation. Rebind the existing choices
+      // after Cancel even if the dialog used a different navigator.
+      if (_current(generation) && _expanded) setState(() {});
       return;
     }
     if (clear && (!_canClear || days != _minimumDays ||
@@ -719,12 +727,15 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
   String _chapterLabel(AppStrings s, int index, String title) =>
       s.readerOptionValue(s.formatNumber(index + 1), title);
 
-  bool _selectable(int index, _Preview? row) {
+  bool _available(int index, _Preview row) {
     final chapters = widget.book?.chapters;
-    return row != null && row.issue == null && row.coverage?.complete == false &&
-        chapters != null && index >= 0 && index < chapters.length &&
+    return chapters != null && index >= 0 && index < chapters.length &&
         chapters[index].available && chapters[index].title == row.title;
   }
+
+  bool _selectable(int index, _Preview? row) =>
+      row != null && row.issue == null && row.coverage?.complete == false &&
+      _available(index, row);
 
   bool _canSelect(int generation) =>
       _current(generation) && _expanded && !_busy && _review == null && _canBrowse;
@@ -766,9 +777,11 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
       Wrap(
         spacing: Space.xs,
         children: [
-          action(s.selectAll, all),
-          if (partial.isNotEmpty && partial.length < all.length)
+          action(s.listeningSelectIncompleteAudio, all),
+          if (partial.isNotEmpty && partial.length < all.length) ...[
+            action(s.listeningSelectMissingAudio, all.difference(partial)),
             action(s.listeningSelectPartialAudio, partial),
+          ],
           action(s.deselectAll, const <int>{}),
         ],
       ),
@@ -778,19 +791,20 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
   Widget _choice(AppStrings s, int generation, int index, _Preview row) {
     final coverage = row.coverage;
     final label = _chapterLabel(s, index, row.title);
-    final status = row.issue?.message(s) ?? (coverage != null
+    final available = _available(index, row);
+    final status = !available ? s.speechMissingChapter : row.issue?.message(s) ?? (coverage != null
         ? _status(s, coverage)
         : widget.chapter!.translated
         ? s.speechTranslationUnavailable
         : s.speechMissingChapter);
     if (!_selectable(index, row)) {
-      final ready = coverage?.complete == true;
+      final ready = available && coverage?.complete == true;
       return ListTile(
         contentPadding: EdgeInsets.zero,
         leading: Icon(ready ? Icons.offline_pin_outlined : Icons.block,
             semanticLabel: ready ? s.listeningCacheReady : null),
         title: Text(label),
-        subtitle: Text(coverage != null && !ready ? s.listeningChapterChanged : status),
+        subtitle: Text(available && coverage != null && !ready ? s.listeningChapterChanged : status),
       );
     }
     return CheckboxListTile.adaptive(
@@ -806,8 +820,10 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
     );
   }
 
-  Iterable<ChapterAudioCoverage> get _checked =>
-      _upcoming.values.map((row) => row.coverage).whereType<ChapterAudioCoverage>();
+  Iterable<ChapterAudioCoverage> get _checked => _upcoming.entries
+      .where((entry) => _available(entry.key, entry.value))
+      .map((entry) => entry.value.coverage)
+      .whereType<ChapterAudioCoverage>();
 
   bool get _resumeSelected => _retryUpcoming || _selectedUpcoming.any(
     (index) => (_upcoming[index]?.coverage?.available ?? 0) > 0,
@@ -827,6 +843,7 @@ class _CachePageState extends State<_CachePage> with WidgetsBindingObserver {
       )
     else ...[
       Text(s.listeningUpcoming, style: Theme.of(context).textTheme.titleMedium),
+      Text(s.listeningUpcomingScope, style: Theme.of(context).textTheme.bodySmall),
       if ((!_busy || _filtering) && _checked.isNotEmpty)
         Semantics(
           liveRegion: true,

@@ -405,6 +405,18 @@ extension ListeningFlowStrings on AppStrings {
       '\u2066$time\u2069',
     ],
   );
+  String get listeningUpcomingScope => _text(
+    'listeningFlow.upcomingScope',
+    'Up to five upcoming chapters are listed. Audio is checked only for locally available text in the selected edition and voice.',
+  );
+  String get listeningSelectMissingAudio => _text(
+    'listeningFlow.selectMissingAudio',
+    'Select chapters with no saved clips',
+  );
+  String get listeningSelectIncompleteAudio => _text(
+    'listeningFlow.selectIncompleteAudio',
+    'Select all incomplete chapters',
+  );
   String get listeningFlowReturnToSpeech =>
       _text('listeningFlow.returnToSpeech', 'Return to spoken text');
 }

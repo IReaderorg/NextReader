@@ -707,6 +707,24 @@
     "fa": "زمانی بین {0} و {1} وارد کنید.",
     "ar": "أدخل وقتًا بين {0} و{1}."
   },
+  "listeningFlow.upcomingScope": {
+    "en": "Up to five upcoming chapters are listed. Audio is checked only for locally available text in the selected edition and voice.",
+    "es": "Se muestran hasta cinco capítulos siguientes. Solo se comprueba el audio del texto disponible en el dispositivo para la edición y la voz seleccionadas.",
+    "fa": "حداکثر پنج فصل بعدی نمایش داده می‌شود. در نسخه و صدای انتخاب‌شده، فقط صدای متن‌های موجود روی دستگاه بررسی می‌شود.",
+    "ar": "تُعرض خمسة فصول قادمة على الأكثر. يُفحص الصوت فقط للنص المتاح على الجهاز وفقًا للإصدار والصوت المحددين."
+  },
+  "listeningFlow.selectMissingAudio": {
+    "en": "Select chapters with no saved clips",
+    "es": "Seleccionar capítulos sin clips guardados",
+    "fa": "انتخاب فصل‌های بدون کلیپ صوتی ذخیره‌شده",
+    "ar": "تحديد الفصول التي لا تحتوي على مقاطع محفوظة"
+  },
+  "listeningFlow.selectIncompleteAudio": {
+    "en": "Select all incomplete chapters",
+    "es": "Seleccionar todos los capítulos incompletos",
+    "fa": "انتخاب همهٔ فصل‌های ناقص",
+    "ar": "تحديد جميع الفصول غير المكتملة"
+  },
   "listeningFlow.returnToSpeech": {
     "en": "Return to spoken text",
     "es": "Volver al texto en lectura",

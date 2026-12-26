@@ -144,6 +144,23 @@ final class ListeningBook {
     return next;
   }
 
+  /// One explicit review contains at most five consecutive upcoming chapters.
+  /// Indices are local to the book and the end is exclusive.
+  ({int start, int end})? cacheRange(Narration anchor, int page) {
+    final at = anchor.chapterIndex;
+    if (!remember || !anchor.scoped || anchor.bookId != book.id ||
+        anchor.translated != isTranslated || at == null || at < 0 ||
+        at >= chapters.length - 1 || page < 0) {
+      return null;
+    }
+    const size = 5;
+    final remaining = chapters.length - at - 1;
+    if (page > (remaining - 1) ~/ size) return null;
+    final start = at + 1 + page * size;
+    final end = start + size;
+    return (start: start, end: end > chapters.length ? chapters.length : end);
+  }
+
   /// Prepare only the requested local edition for an explicit audio review.
   /// Unlike a playback jump this must not register the chapter for listening
   /// history, change the selected text, restore an offset or start a player.
@@ -151,21 +168,13 @@ final class ListeningBook {
     Narration anchor,
     int target, {
     required bool Function() current,
+    int page = 0,
   }) async {
-    final at = anchor.chapterIndex;
+    final range = cacheRange(anchor, page);
     final before = _active;
     bool valid() => current() && _active == before;
-    if (!valid() ||
-        !remember ||
-        !anchor.scoped ||
-        anchor.bookId != book.id ||
-        anchor.translated != isTranslated ||
-        at == null ||
-        at < 0 ||
-        target <= at ||
-        target - at > 5 ||
-        target >= chapters.length ||
-        !chapters[target].available) {
+    if (!valid() || range == null || target < range.start ||
+        target >= range.end || !chapters[target].available) {
       return null;
     }
     final offset = target - index;
