@@ -14,45 +14,50 @@ Future<({int from, int to})?> chooseChapterPosition(
   int? extendFrom,
 }) {
   final range = extendFrom != null;
-  var start = range ? (extendFrom + 1).toString() : '';
-  var end = '';
+  // Resolve only the edited endpoint. The visible order is frozen for the
+  // lifetime of this dialog, including keyboard submission before a rebuild.
+  ({String text, int slot, bool hidden}) resolve(String text) {
+    final ordinal = positiveInteger(text);
+    if (ordinal == null || ordinal > rows.length) {
+      return (text: text, slot: -1, hidden: false);
+    }
+    final slot = visible.indexOf(ordinal - 1);
+    return (text: text, slot: slot, hidden: slot < 0);
+  }
+
+  var start = resolve(range ? (extendFrom + 1).toString() : '');
+  var end = resolve('');
   return showDialog<({int from, int to})>(
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, update) {
         final s = context.l10n;
         final title = range ? s.bookFlowSelectRange : s.bookFlowJump;
-        int position(String value) {
-          final ordinal = positiveInteger(value);
-          if (ordinal == null || ordinal > rows.length) return -1;
-          return visible.indexOf(ordinal - 1);
-        }
-
-        final from = position(start);
-        final to = range ? position(end) : from;
+        final from = start.slot;
+        final to = range ? end.slot : from;
         final valid = from >= 0 && to >= 0;
         void submit() {
-          final first = position(start);
-          final last = range ? position(end) : first;
+          final first = start.slot;
+          final last = range ? end.slot : first;
           if (first >= 0 && last >= 0 && ModalRoute.isCurrentOf(context) == true) {
             Navigator.pop(context, (from: first, to: last));
           }
         }
 
-        Widget field(String value, int slot, {required bool first}) {
+        Widget field({required bool first}) {
           final last = !range || !first;
-          final ordinal = positiveInteger(value);
-          final hidden = ordinal != null && ordinal <= rows.length && slot < 0;
+          final input = first ? start : end;
+          final slot = input.slot;
           return TextFormField(
-            initialValue: value,
+            initialValue: input.text,
             autofocus: last,
             keyboardType: TextInputType.number,
             textInputAction: last ? TextInputAction.done : TextInputAction.next,
             onChanged: (text) => update(() {
               if (first) {
-                start = text;
+                start = resolve(text);
               } else {
-                end = text;
+                end = resolve(text);
               }
             }),
             onFieldSubmitted: last ? (_) => submit() : null,
@@ -63,9 +68,9 @@ Future<({int from, int to})?> chooseChapterPosition(
                   : first ? s.startChapter : s.endChapter,
               helperText: slot < 0 ? null : rows[visible[slot]].title,
               helperMaxLines: 2,
-              errorText: value.trim().isEmpty || slot >= 0
+              errorText: input.text.trim().isEmpty || slot >= 0
                   ? null
-                  : hidden ? s.bookFlowHiddenChapter : s.transferRange(rows.length),
+                  : input.hidden ? s.bookFlowHiddenChapter : s.transferRange(rows.length),
               errorMaxLines: 4,
             ),
           );
@@ -81,10 +86,10 @@ Future<({int from, int to})?> chooseChapterPosition(
               Text(s.transferRange(rows.length)),
               if (range) Text(s.bookFlowRangeHint),
               const SizedBox(height: Space.lg),
-              field(start, from, first: true),
+              field(first: true),
               if (range) ...[
                 const SizedBox(height: Space.lg),
-                field(end, to, first: false),
+                field(first: false),
               ],
               const SizedBox(height: Space.md),
               Semantics(

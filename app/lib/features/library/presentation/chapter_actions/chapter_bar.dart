@@ -112,42 +112,96 @@ AppBar chapterSelectionBar(
   );
 }
 
-class ChapterActionBar extends StatelessWidget {
+class ChapterActionBar extends StatefulWidget {
   const ChapterActionBar({
     super.key,
     required this.rows,
     required this.selected,
     required this.mapped,
     required this.onAction,
+    this.selectionRevision,
+    this.toggledIndex,
   });
   final List<ChapterInfo> rows;
   final Set<int> selected;
   final Set<int> mapped;
   final ValueChanged<ChapterAction>? onAction;
 
+  /// Increment for every mutation. Supply an index only for a single toggle.
+  /// A new chapter snapshot must replace the rows or mapping instance.
+  final int? selectionRevision;
+  final int? toggledIndex;
+
   @override
-  Widget build(BuildContext context) {
-    final strings = context.l10n;
-    var read = false, unread = false;
-    var bookmarked = false, unmarked = false;
-    var offline = false, downloadable = false, removable = false;
-    for (final index in selected) {
-      final row = rows[index];
-      read |= row.wasRead;
-      unread |= !row.wasRead;
-      bookmarked |= row.bookmarked;
-      unmarked |= !row.bookmarked;
-      if (row.available) {
-        offline = true;
-        if (!removable) removable = mapped.contains(index);
-      } else if (!downloadable) {
-        downloadable = mapped.contains(index);
-      }
-      if (read && unread && bookmarked && unmarked &&
-          (mapped.isEmpty || downloadable && removable) && offline) {
-        break;
+  State<ChapterActionBar> createState() => _ChapterActionBarState();
+}
+
+class _ChapterActionBarState extends State<ChapterActionBar> {
+  int _count = 0;
+  int _read = 0;
+  int _bookmarked = 0;
+  int _offline = 0;
+  int _downloadable = 0;
+  int _removable = 0;
+
+  void _adjust(int index, int delta) {
+    final row = widget.rows[index];
+    _count += delta;
+    if (row.wasRead) _read += delta;
+    if (row.bookmarked) _bookmarked += delta;
+    if (row.available) {
+      _offline += delta;
+      if (widget.mapped.contains(index)) _removable += delta;
+    } else if (widget.mapped.contains(index)) {
+      _downloadable += delta;
+    }
+  }
+
+  void _recount() {
+    _count = _read = _bookmarked = _offline = _downloadable = _removable = 0;
+    for (final index in widget.selected) {
+      if (index >= 0 && index < widget.rows.length) _adjust(index, 1);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.selectionRevision != null) _recount();
+  }
+
+  @override
+  void didUpdateWidget(ChapterActionBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final revision = widget.selectionRevision;
+    if (revision == null) return;
+    final previous = oldWidget.selectionRevision;
+    if (previous != null &&
+        identical(oldWidget.rows, widget.rows) &&
+        identical(oldWidget.mapped, widget.mapped)) {
+      // The parent can mutate the same set in place. Compare against the
+      // accumulated count, never against oldWidget.selected.
+      if (revision == previous && _count == widget.selected.length) return;
+      final index = widget.toggledIndex;
+      if (revision == previous + 1 &&
+          index != null &&
+          index >= 0 &&
+          index < widget.rows.length) {
+        final delta = widget.selected.contains(index) ? 1 : -1;
+        if (_count + delta == widget.selected.length) {
+          _adjust(index, delta);
+          return;
+        }
       }
     }
+    _recount();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.selectionRevision == null) _recount();
+    final strings = context.l10n;
+    final onAction = widget.onAction;
     Widget action(ChapterAction item, IconData icon, String tooltip) =>
         IconButton(
           key: ValueKey(item),
@@ -159,7 +213,7 @@ class ChapterActionBar extends StatelessWidget {
                 ? Theme.of(context).colorScheme.error
                 : null,
           ),
-          onPressed: onAction == null ? null : () => onAction!(item),
+          onPressed: onAction == null ? null : () => onAction(item),
         );
     return Material(
       color: Theme.of(context).colorScheme.surfaceContainer,
@@ -174,31 +228,31 @@ class ChapterActionBar extends StatelessWidget {
               child: Wrap(
                 alignment: WrapAlignment.spaceEvenly,
             children: [
-              if (downloadable)
+              if (_downloadable > 0)
                 action(
                   ChapterAction.download,
                   Icons.download_outlined,
                   strings.download,
                 ),
-              if (unmarked)
+              if (_bookmarked < _count)
                 action(
                   ChapterAction.bookmark,
                   Icons.bookmark_add_outlined,
                   strings.bookmark,
                 ),
-              if (bookmarked)
+              if (_bookmarked > 0)
                 action(
                   ChapterAction.unbookmark,
                   Icons.bookmark_remove_outlined,
                   strings.readerRemoveBookmark,
                 ),
-              if (unread)
+              if (_read < _count)
                 action(
                   ChapterAction.read,
                   Icons.done_rounded,
                   strings.markAsRead,
                 ),
-              if (read)
+              if (_read > 0)
                 action(
                   ChapterAction.unread,
                   Icons.remove_done_rounded,
@@ -209,13 +263,13 @@ class ChapterActionBar extends StatelessWidget {
                 Icons.playlist_add_check_rounded,
                 strings.markPreviousAsRead,
               ),
-              if (offline)
+              if (_offline > 0)
                 action(
                   ChapterAction.translate,
                   Icons.translate_rounded,
                   strings.translate,
                 ),
-              if (removable)
+              if (_removable > 0)
                 action(
                   ChapterAction.remove,
                   Icons.delete_outline_rounded,

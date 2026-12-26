@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport, RenderBox;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/l10n/app_strings.dart';
@@ -67,6 +68,9 @@ typedef _BookData = ({
 typedef _BookDownload = ({DownloadJob job, bool active, DownloadIssue? issue});
 
 enum _BookCheck { running, stopping }
+
+bool _wideDetails(Size size, double scaledText) =>
+    size.width >= 920 && size.height >= 520 && scaledText <= 26;
 
 int _startChapter(Book book, _BookData data) {
   final resume = book.finished ? 0 : book.chapter;
@@ -157,13 +161,28 @@ class _BookPageState extends State<BookPage> {
         // Ordinals from a replaced source must not target its successor.
         _selection.clear();
         _anchor = null;
+        _listGeneration++;
+      } else if (previous != null) {
+        final first = _firstVisible();
+        if (first != null && first.index < current.rows.length &&
+            current.rows[first.index].title == first.title) {
+          final visible = _query.value.results(current.rows, current.prepared);
+          // Keep the live scroll position if the row is still in place.
+          final sameSlot = first.slot < visible.length && visible[first.slot] == first.index;
+          final sameOrigin = _anchor == null || _anchorSlot >= 0 &&
+              _anchorSlot < visible.length && visible[_anchorSlot] == _anchor;
+          if (!sameSlot || !sameOrigin) {
+            final slot = sameSlot ? first.slot : visible.indexOf(first.index);
+            if (slot >= 0) _restoreRow(first, slot);
+          }
+        }
       }
       _edition = edition;
       final target = _anchor;
       if (_selection.active || target != null) {
         final visible = _query.value.results(current.rows, current.prepared);
         if (_selection.active) _selection.restrict(visible);
-        if (target != null && !visible.contains(target)) _anchor = null;
+        if (target != null && _anchorIn(visible) == null) _anchor = null;
       }
       return current;
     } finally {
@@ -231,7 +250,7 @@ class _BookPageState extends State<BookPage> {
       if (previous != null &&
           (next == null ||
               next.state != previous.state && next.state != DownloadState.queued)) {
-        _refresh();
+        _refresh(chaptersOnly: true);
       }
     });
     unawaited(
@@ -244,6 +263,7 @@ class _BookPageState extends State<BookPage> {
   @override
   void dispose() {
     _searchDelay?.cancel();
+    _selectionRevision.dispose();
     _query.dispose();
     _search.dispose();
     _searchFocus.dispose();
@@ -259,10 +279,26 @@ class _BookPageState extends State<BookPage> {
     widget.settings.chapterView(book.id),
   );
   final _selection = ChapterSelection();
+  final _selectionRevision = ValueNotifier(0);
+  int? _toggledIndex;
+
+  void _editSelection(VoidCallback change, {int? index, VoidCallback? redraw}) {
+    final selecting = _selection.active;
+    change();
+    _toggledIndex = index;
+    _selectionRevision.value++;
+    if (selecting && _selection.active && redraw != null) {
+      redraw();
+    } else {
+      // Entering or leaving selection also changes tools, focus and navigation.
+      setState(() {});
+    }
+  }
+
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
   final _toolsKey = GlobalKey();
-  final _scroll = ScrollController();
+  final _scroll = ScrollController(keepScrollOffset: false);
   final _compactResume = ValueNotifier(false);
 
   void _sizeResumeButton() {
@@ -272,6 +308,83 @@ class _BookPageState extends State<BookPage> {
   }
 
   int? _anchor;
+  int _anchorSlot = -1;
+  double? _restoredFraction;
+  int _listGeneration = 0;
+  (Orientation, bool, double)? _geometry;
+  final _mountedRows = <_ChapterSlotState>{};
+
+  int? _anchorIn(List<int> visible) {
+    final target = _anchor;
+    if (target == null) return null;
+    if (_anchorSlot < 0 || _anchorSlot >= visible.length ||
+        visible[_anchorSlot] != target) {
+      _anchorSlot = visible.indexOf(target);
+    }
+    return _anchorSlot < 0 ? null : _anchorSlot;
+  }
+
+  // Sample only the mounted sliver children at a layout or data transition.
+  // No measurements, controller writes or chapter scans run during scrolling.
+  _VisibleChapter? _firstVisible() {
+    if (_mountedRows.isEmpty || _scroll.positions.length != 1) return null;
+    final position = _scroll.position;
+    if (!position.hasContentDimensions || position.extentBefore <= 0 ||
+        position.isScrollingNotifier.value) return null;
+    _VisibleChapter? first;
+    var clipped = false;
+    for (final state in _mountedRows) {
+      if (!state.mounted || !identical(state.widget.query, _query.value)) continue;
+      final box = state.context.findRenderObject();
+      if (box is! RenderBox || !box.attached || !box.hasSize) continue;
+      final viewport = RenderAbstractViewport.maybeOf(box);
+      if (viewport == null) continue;
+      final height = viewport.paintBounds.height;
+      final top = box.localToGlobal(Offset.zero, ancestor: viewport).dy;
+      if (!top.isFinite || height <= 0 || top >= height || top + box.size.height <= 0) {
+        continue;
+      }
+      final row = state.widget;
+      // Prefer a whole row below a clipped one so its fractional position
+      // can be represented by the sliver anchor without negative offsets.
+      if (first == null || clipped && top >= 0 ||
+          clipped == (top < 0) && row.slot < first.slot) {
+        clipped = top < 0;
+        first = (
+          index: row.index,
+          title: row.title,
+          slot: row.slot,
+          fraction: (top / height).clamp(0.0, .8).toDouble(),
+        );
+      }
+    }
+    return first;
+  }
+
+  void _restoreRow(_VisibleChapter first, int slot) {
+    _anchor = first.index;
+    _anchorSlot = slot;
+    _restoredFraction = first.fraction;
+    _listGeneration++;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final size = MediaQuery.sizeOf(context);
+    final scaledText = MediaQuery.textScalerOf(context).scale(16);
+    final geometry = (
+      MediaQuery.orientationOf(context),
+      _wideDetails(size, scaledText),
+      scaledText,
+    );
+    if (_geometry != null && _geometry != geometry) {
+      final first = _firstVisible();
+      if (first != null) _restoreRow(first, first.slot);
+    }
+    _geometry = geometry;
+  }
+
   bool _searching = false;
   final _query = ValueNotifier(ChapterSearch(''));
   Timer? _searchDelay;
@@ -281,6 +394,7 @@ class _BookPageState extends State<BookPage> {
   bool _loading = false;
   bool get busy => _applying || _loading;
   int _refreshRequest = 0;
+  int _artworkRevision = 0;
   (String?, Uri?, int?)? _edition;
   _BookCheck? _bookCheck;
   int _checkAttempt = 0;
@@ -346,9 +460,12 @@ class _BookPageState extends State<BookPage> {
     _refresh();
   }
 
-  void _refresh() {
+  void _refresh({bool chaptersOnly = false}) {
     if (!mounted) return;
     setState(() {
+      // Local chapter changes leave cover bytes alone. BookCover still
+      // invalidates on changed book metadata, artwork settings or session.
+      if (!chaptersOnly) _artworkRevision++;
       // FutureBuilder owns the retry UI. A newer refresh can replace this
       // future before the next build subscribes to it.
       data = _load(previous: data)..ignore();
@@ -541,7 +658,7 @@ class _BookPageState extends State<BookPage> {
       }
       if (!mounted || transfer && (!sameSession() || !sameSelection())) return;
       _selection.indices.clear();
-      if (action != ChapterAction.download) _refresh();
+      if (action != ChapterAction.download) _refresh(chaptersOnly: true);
     } catch (error) {
       if (mounted && (!transfer || sameSession())) {
         final message = switch (error) {
@@ -699,7 +816,7 @@ class _BookPageState extends State<BookPage> {
     final extending = _selection.active;
     if (!extending && _searchDelay?.isActive == true) {
       _searchDelay?.cancel();
-      _query.value = ChapterSearch(_search.text);
+      _query.value = _query.value.refine(_search.text);
     }
     final query = _query.value;
     final visible = query.results(current.rows, current.prepared);
@@ -724,7 +841,7 @@ class _BookPageState extends State<BookPage> {
       return;
     }
     if (extending) {
-      _selection.addRange(visible, result.from, result.to);
+      _editSelection(() => _selection.addRange(visible, result.from, result.to));
     }
     _jumpToChapter(visible[result.to]);
   }
@@ -732,7 +849,10 @@ class _BookPageState extends State<BookPage> {
   void _jumpToChapter(int target) {
     FocusScope.of(context).unfocus();
     if (_scroll.hasClients) _scroll.jumpTo(0);
-    setState(() => _anchor = target);
+    setState(() {
+      _anchor = target;
+      _restoredFraction = null;
+    });
   }
 
   void _locate(List<int> visible) {
@@ -774,8 +894,10 @@ class _BookPageState extends State<BookPage> {
     _searchDelay?.cancel();
     void apply() {
       if (!mounted || !_searching || _selection.active) return;
+      final next = _query.value.refine(value);
+      if (identical(next, _query.value)) return;
       if (_anchor != null) setState(() => _anchor = null);
-      if (_query.value.term != value.trim()) _query.value = ChapterSearch(value);
+      _query.value = next;
     }
 
     if (ChapterSearch.defer(count, value)) {
@@ -1384,7 +1506,7 @@ class _BookPageState extends State<BookPage> {
 
   @override
   Widget build(BuildContext context) => BookCoverWindow(
-    revision: (widget.library, book.id, _refreshRequest),
+    revision: (widget.library, book.id, _artworkRevision),
     settings: widget.settings,
     child: _BookAccent(
       library: widget.library,
@@ -1403,7 +1525,7 @@ class _BookPageState extends State<BookPage> {
           : _query.value.results(current.rows, current.prepared);
       final selected = _selection.indices;
       final selecting = current != null && selected.isNotEmpty;
-      void clear() => setState(selected.clear);
+      void clear() => _editSelection(_selection.clear);
       final start = current == null ? -1 : _startChapter(book, current);
       return CallbackShortcuts(
         bindings: {
@@ -1415,17 +1537,31 @@ class _BookPageState extends State<BookPage> {
         listenable: widget.settings,
         builder: (context, _) => LayoutBuilder(
           builder: (context, constraints) {
-            final wide =
-                constraints.maxWidth >= 920 &&
-                constraints.maxHeight >= 520 &&
-                MediaQuery.textScalerOf(context).scale(16) <= 26;
+            final wide = _wideDetails(
+              constraints.biggest,
+              MediaQuery.textScalerOf(context).scale(16),
+            );
             final maxWidth = wide ? Space.maxWidth : 720.0;
             final inset = constraints.maxWidth > maxWidth
                 ? (constraints.maxWidth - maxWidth) / 2
                 : 0.0;
             final floating = !wide && widget.settings.novelInfoFab &&
                 !selecting && start >= 0;
-            return PopScope(
+            return ValueListenableBuilder<int>(
+              valueListenable: _selectionRevision,
+              child: snapshot.hasError
+                  ? EmptyPanel(
+                      title: context.l10n.bookUnavailable,
+                      message: context.l10n.bookRetry,
+                      action: FilledButton(
+                        onPressed: _refresh,
+                        child: Text(context.l10n.retry),
+                      ),
+                    )
+                  : current == null
+                  ? const Center(child: LoadingSpinner())
+                  : _content(context, current, start, wide),
+              builder: (context, revision, content) => PopScope(
               canPop: !selecting,
               onPopInvokedWithResult: (popped, _) {
                 if (!popped && selecting && !_applying) clear();
@@ -1440,9 +1576,9 @@ class _BookPageState extends State<BookPage> {
                         busy: _applying,
                         loading: _loading,
                         close: clear,
-                        selectAll: () => setState(() => _selection.all(visible)),
-                        invert: () => setState(() => _selection.invert(visible)),
-                        between: () => setState(() => _selection.between(visible)),
+                        selectAll: () => _editSelection(() => _selection.all(visible)),
+                        invert: () => _editSelection(() => _selection.invert(visible)),
+                        between: () => _editSelection(() => _selection.between(visible)),
                       )
                     : _appBar(context, current, wide, inset),
                 floatingActionButton: floating && current != null
@@ -1453,6 +1589,8 @@ class _BookPageState extends State<BookPage> {
                         rows: current.rows,
                         selected: selected,
                         mapped: current.mapped,
+                        selectionRevision: revision,
+                        toggledIndex: _toggledIndex,
                         onAction: busy
                             ? null
                             : (action) => _change(current, action),
@@ -1463,21 +1601,11 @@ class _BookPageState extends State<BookPage> {
                   child: Center(
                     child: ConstrainedBox(
                       constraints: BoxConstraints(maxWidth: maxWidth),
-                      child: snapshot.hasError
-                          ? EmptyPanel(
-                              title: context.l10n.bookUnavailable,
-                              message: context.l10n.bookRetry,
-                              action: FilledButton(
-                                onPressed: _refresh,
-                                child: Text(context.l10n.retry),
-                              ),
-                            )
-                          : current == null
-                          ? const Center(child: LoadingSpinner())
-                          : _content(context, current, start, wide),
+                      child: content,
                     ),
                   ),
                 ),
+              ),
               ),
             );
           },
@@ -1722,61 +1850,74 @@ class _BookPageState extends State<BookPage> {
     final parts = current.rows;
     final selecting = _selection.active;
     final query = _query.value;
-    final anchor = _anchor == null ? null : visible.indexOf(_anchor!);
+    final anchor = _anchorIn(visible);
     return ChapterList(
+      key: ValueKey(_listGeneration),
       controller: _scroll,
       header: header,
       endPadding: endPadding,
       count: visible.length,
       anchor: header == null && anchor == 0 ? null : anchor,
-      anchorPosition: header == null ? 0 : .3,
+      anchorPosition: _restoredFraction ?? (header == null ? 0 : .3),
       row: (context, i) {
         final index = visible[i];
         final info = parts[index];
         final mapped = current.mapped.contains(index);
-        return ChapterRow(
+        return _ChapterSlot(
           key: ValueKey(index),
+          mountedRows: _mountedRows,
+          query: query,
+          slot: i,
           index: index,
-          info: info,
-          mapped: mapped,
-          current: index == book.chapter && book.started,
-          selecting: selecting,
-          selected: _selection.indices.contains(index),
-          numbersOnly: _view.numbersOnly,
-          highlight: query.pattern,
-          matchNumber: query.number == index + 1,
-          showUpload: _view.order == ChapterOrder.uploaded,
-          showFetched: _view.order == ChapterOrder.fetched,
-          linkedBook: current.link != null,
-          extend: busy || !selecting
-              ? null
-              : () => setState(() => _selection.extend(visible, index)),
-          open: busy || !info.available && !mapped
-              ? null
-              : () => _open(parts, index),
-          select: busy
-              ? null
-              : () {
-                  FocusScope.of(context).unfocus();
-                  if (!selecting && _searchDelay?.isActive == true) {
-                    _searchDelay?.cancel();
-                    final pending = ChapterSearch(_search.text);
-                    _query.value = pending;
-                    if (!pending.results(parts, current.prepared).contains(index)) {
-                      return;
+          title: info.title,
+          builder: (redraw) => ChapterRow(
+            index: index,
+            info: info,
+            mapped: mapped,
+            current: index == book.chapter && book.started,
+            selecting: selecting,
+            selected: _selection.indices.contains(index),
+            numbersOnly: _view.numbersOnly,
+            highlight: query.pattern,
+            matchNumber: query.number == index + 1,
+            showUpload: _view.order == ChapterOrder.uploaded,
+            showFetched: _view.order == ChapterOrder.fetched,
+            linkedBook: current.link != null,
+            extend: busy || !selecting
+                ? null
+                : () => _editSelection(() => _selection.extend(visible, index)),
+            open: busy || !info.available && !mapped
+                ? null
+                : () => _open(parts, index),
+            select: busy
+                ? null
+                : () {
+                    if (busy || !identical(query, _query.value)) return;
+                    FocusScope.of(context).unfocus();
+                    if (!selecting && _searchDelay?.isActive == true) {
+                      _searchDelay?.cancel();
+                      final pending = query.refine(_search.text);
+                      _query.value = pending;
+                      if (!pending.results(parts, current.prepared).contains(index)) {
+                        return;
+                      }
                     }
-                  }
-                  setState(() => _selection.toggle(index));
-                },
-          transfer: busy
-              ? null
-              : () => _change(
-                  current,
-                  info.available
-                      ? ChapterAction.remove
-                      : ChapterAction.download,
-                  targets: [index],
-                ),
+                    _editSelection(
+                      () => _selection.toggle(index),
+                      index: index,
+                      redraw: redraw,
+                    );
+                  },
+            transfer: busy
+                ? null
+                : () => _change(
+                    current,
+                    info.available
+                        ? ChapterAction.remove
+                        : ChapterAction.download,
+                    targets: [index],
+                  ),
+          ),
         );
       },
     );
@@ -1970,7 +2111,7 @@ class _BookPageState extends State<BookPage> {
             if (busy || selecting || value.trim().isEmpty) return;
             _searchDelay?.cancel();
             if (_query.value.term != value.trim()) {
-              _query.value = ChapterSearch(value);
+              _query.value = _query.value.refine(value);
             }
             final query = _query.value;
             final matches = query.results(parts, current.prepared);
@@ -2009,6 +2150,52 @@ class _BookPageState extends State<BookPage> {
       ],
     );
   }
+}
+
+typedef _VisibleChapter = ({int index, String title, int slot, double fraction});
+
+/// Only live sliver children participate in anchor capture. A single toggle
+/// redraws this child and the selection controls, leaving its siblings intact.
+class _ChapterSlot extends StatefulWidget {
+  const _ChapterSlot({
+    super.key,
+    required this.mountedRows,
+    required this.query,
+    required this.slot,
+    required this.index,
+    required this.title,
+    required this.builder,
+  });
+
+  final Set<_ChapterSlotState> mountedRows;
+  final ChapterSearch query;
+  final int slot, index;
+  final String title;
+  final Widget Function(VoidCallback redraw) builder;
+
+  @override
+  State<_ChapterSlot> createState() => _ChapterSlotState();
+}
+
+class _ChapterSlotState extends State<_ChapterSlot> {
+  @override
+  void initState() {
+    super.initState();
+    widget.mountedRows.add(this);
+  }
+
+  @override
+  void dispose() {
+    widget.mountedRows.remove(this);
+    super.dispose();
+  }
+
+  void _redraw() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_redraw);
 }
 
 /// Keep the same page subtree while its optional local cover color loads.

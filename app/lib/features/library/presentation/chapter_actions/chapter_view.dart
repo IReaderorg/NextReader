@@ -252,12 +252,37 @@ final class ChapterSearch {
   List<int>? _prepared;
   List<ChapterInfo>? _rows;
   List<int>? _matches;
+  bool _needsRefinement = false;
   int? _firstUnread;
 
-  List<int> results(List<ChapterInfo> rows, List<int> prepared) {
-    if (identical(_prepared, prepared) && identical(_rows, rows)) {
-      return _matches!;
+  ChapterSearch refine(String value) {
+    final next = ChapterSearch(value, titlesOnly: titlesOnly);
+    if (next.term == term) return this;
+    // Ordinals can introduce hits outside the old title matches. Compare
+    // exact prefixes here and leave all case folding to the Unicode matcher.
+    if (_matches == null || term.isEmpty || !next.term.startsWith(term) ||
+        number != null || next.number != null) {
+      return next;
     }
+    // An IME may complete a surrogate pair across two edits. The previous
+    // unpaired high surrogate need not match the resulting code point.
+    final last = term.codeUnitAt(term.length - 1);
+    if (last >= 0xd800 && last <= 0xdbff) return next;
+
+    // Reuse the single result slot as candidates until results() sees the
+    // actual inputs. No work on abandoned edits or reference to this search.
+    next._prepared = _prepared;
+    next._rows = _rows;
+    next._matches = _matches;
+    next._needsRefinement = true;
+    return next;
+  }
+
+  List<int> results(List<ChapterInfo> rows, List<int> prepared) {
+    final sameInputs = identical(_prepared, prepared) && identical(_rows, rows);
+    if (sameInputs && !_needsRefinement) return _matches!;
+    final candidates = sameInputs ? _matches! : prepared;
+    _needsRefinement = false;
     _prepared = prepared;
     _rows = rows;
     _firstUnread = null;
@@ -268,7 +293,7 @@ final class ChapterSearch {
       return _matches = [if (prepared.contains(ordinal - 1)) ordinal - 1];
     }
     return _matches = [
-      for (final i in prepared)
+      for (final i in candidates)
         if (i + 1 == ordinal || (matcher?.hasMatch(rows[i].title) ?? false)) i,
     ];
   }
