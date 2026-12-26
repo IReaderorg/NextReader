@@ -14,20 +14,74 @@ import 'speech_messages.dart';
 import 'voice_adjustments.dart';
 import 'voice_picker.dart';
 
-Future<void> showVoiceBench(BuildContext context, SpeechServer? server) =>
+/// Shared only by the two presentations of the same Studio session.
+class StudioVoiceDraft {
+  final sample = TextEditingController();
+  final filters = VoicePickerFilters();
+  SpeechProfiles? _profiles;
+  AudioEngineProfile? alternative;
+  bool hasAlternative = false;
+  bool comparing = false;
+  bool _initialized = false;
+  int revision = 0;
+
+  void initialize(String initial) {
+    if (_initialized) return;
+    sample.text = initial;
+    _initialized = true;
+  }
+
+  void bind(SpeechProfiles? profiles) {
+    if (identical(profiles, _profiles)) return;
+    _profiles = profiles;
+    alternative = null;
+    hasAlternative = false;
+    comparing = false;
+    revision++;
+  }
+
+  void reset() {
+    bind(null);
+    revision++;
+    filters.clear();
+    sample.clear();
+    _initialized = false;
+  }
+
+  void dispose() {
+    revision++;
+    sample.dispose();
+  }
+}
+
+Future<void> showVoiceBench(
+  BuildContext context,
+  SpeechServer? server, {
+  StudioVoiceDraft? draft,
+  SpeechProfiles? profiles,
+  bool Function()? current,
+}) =>
     Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => StudioVoiceBench(server: server)),
+      MaterialPageRoute(builder: (_) => StudioVoiceBench(
+        server: server, draft: draft, profiles: profiles, current: current,
+      )),
     );
 
 class StudioVoiceBench extends StatefulWidget {
   const StudioVoiceBench({
     super.key,
     this.name,
+    this.draft,
+    this.profiles,
+    this.current,
     required this.server,
     this.enabled = true,
   });
   final SpeechServer? server;
   final String? name;
+  final StudioVoiceDraft? draft;
+  final SpeechProfiles? profiles;
+  final bool Function()? current;
   final bool enabled;
 
   @override
@@ -35,19 +89,25 @@ class StudioVoiceBench extends StatefulWidget {
 }
 
 class _VoiceBenchState extends State<StudioVoiceBench> {
-  final _filters = VoicePickerFilters();
+  late final _draft = widget.draft ?? StudioVoiceDraft();
+  TextEditingController get _sample => _draft.sample;
+  SpeechServer? get _target =>
+      _draft.comparing ? _draft.alternative?.server : widget.server;
+  late final AppLifecycleListener _lifecycle;
+  int _revision = 0;
+  bool _cancelPending = false;
   Completer<void>? _starting;
-  late final TextEditingController _sample;
   late final StreamSubscription<SpeechState> _subscription;
   SpeechState? _state;
   String? _preview;
   bool _busy = false;
   bool _stopping = false;
-  bool _initialized = false;
 
   @override
   void initState() {
     super.initState();
+    _draft.bind(widget.profiles);
+    _lifecycle = AppLifecycleListener(onInactive: _revoke);
     _subscription = speechRepository.changes.listen(
       (state) {
         final starting = _starting;
@@ -57,7 +117,17 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
             (state.chapterId == _preview || state.phase == SpeechPhase.failed)) {
           starting.complete();
         }
+        if (_cancelPending && state.chapterId == _preview &&
+            state.phase != SpeechPhase.idle && state.phase != SpeechPhase.failed) {
+          _cancelPending = false;
+          _preview = null;
+          unawaited(speechRepository.command(SpeechAction.stop).catchError((Object _) {}));
+        }
+        if (!mounted) return;
         final before = _state;
+        if (before?.chapterId != state.chapterId || before?.phase != state.phase) {
+          _revision++;
+        }
         if (before != null &&
             before.phase == state.phase &&
             before.chapterId == state.chapterId &&
@@ -82,8 +152,9 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
         }
       },
       onError: (Object _) {
+        _revision++;
         if (mounted) {
-          setState(() => _state = const SpeechState(phase: SpeechPhase.failed));
+          setState(() => _state = null);
         }
       },
     );
@@ -92,17 +163,18 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_initialized) {
-      _sample = TextEditingController(text: context.l10n.speechSampleText);
-      _initialized = true;
-    }
+    _draft.initialize(context.l10n.speechSampleText);
+    if (SecurityScope.maybeOf(context)?.sealed == true ||
+        (ModalRoute.isCurrentOf(context) == false && _preview != null)) _revoke();
   }
 
   bool get _ours => _preview != null && _state?.chapterId == _preview;
   bool get _idle =>
       _state?.phase == SpeechPhase.idle || _state?.phase == SpeechPhase.failed;
 
-  void _stopPreview() {
+  void _revoke() {
+    _revision++;
+    if (_starting != null && _preview != null && !_ours) _cancelPending = true;
     if (_ours && !_idle) {
       _preview = null;
       unawaited(
@@ -114,14 +186,27 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
   @override
   void didUpdateWidget(StudioVoiceBench oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.server != oldWidget.server || !widget.enabled) _stopPreview();
+    if (widget.server != oldWidget.server || !widget.enabled ||
+        !identical(widget.profiles, oldWidget.profiles)) {
+      _revoke();
+      _draft.bind(widget.profiles);
+    }
   }
 
   @override
   void dispose() {
-    _stopPreview();
-    unawaited(_subscription.cancel());
-    _sample.dispose();
+    _lifecycle.dispose();
+    _revoke();
+    if (_cancelPending) {
+      // A late start needs its own acknowledgement before a global Stop
+      // is safe. Keep observing only for the existing startup window.
+      unawaited(_starting!.future
+          .timeout(const Duration(seconds: 5), onTimeout: () {})
+          .whenComplete(_subscription.cancel));
+    } else {
+      unawaited(_subscription.cancel());
+    }
+    if (widget.draft == null) _draft.dispose();
     super.dispose();
   }
 
@@ -149,15 +234,29 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
     }
   }
 
+  bool Function() _guard({bool changingVoice = false}) {
+    final revision = _revision;
+    final draftRevision = _draft.revision;
+    final owner = SecurityScope.maybeOf(context);
+    final session = owner?.coverSession;
+    final server = _target;
+    final profiles = widget.profiles;
+    final state = _state;
+    return () => mounted && widget.enabled && widget.current?.call() != false &&
+        revision == _revision && _draft.revision == draftRevision &&
+        identical(_target, server) && identical(widget.profiles, profiles) &&
+        (changingVoice || (state?.engine == _state?.engine &&
+            state?.voice == _state?.voice && state?.online == _state?.online)) &&
+        identical(owner, SecurityScope.maybeOf(context)) &&
+        owner?.sealed != true && owner?.coverSession == session &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+  }
+
   Future<void> _previewVoice() async {
-    final server = widget.server;
-    final security = SecurityScope.maybeOf(context);
-    final session = security?.coverSession;
+    final server = _target;
+    final current = _guard();
     final route = ModalRoute.of(context);
-    final engine = _state?.engine;
-    final voice = _state?.voice;
-    final online = _state?.online;
-    if (!_idle || security?.sealed == true || !widget.enabled) return;
+    if (!current() || !_idle || route?.isCurrent != true) return;
     final s = context.l10n;
     final text = _sample.text.trim();
     if (text.isEmpty || text.length > 320) {
@@ -165,12 +264,12 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
       return;
     }
     if (server != null) {
-      if (!await confirmSynthesis(context, server, sample: true)) return;
+      if (!await confirmSynthesis(context, server, sample: true, sampleText: text)) return;
     } else if (_state?.online == true) {
       if (!await confirmReaderAction(
         context,
         s.listeningBench,
-        s.speechShareSample,
+        [s.speechShareSample, _voiceLabel(s, null), text].join('\n\n'),
         action: s.play,
       )) {
         return;
@@ -178,21 +277,12 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
     }
     // A consent dialog can outlive a profile, voice or foreground session.
     // Never redirect an approved sample to the newly selected destination.
-    if (!mounted ||
-        !_idle ||
-        !widget.enabled ||
-        route?.isCurrent != true ||
-        security?.sealed == true ||
-        security?.coverSession != session ||
-        _sample.text.trim() != text ||
-        widget.server != server ||
-        _state?.engine != engine ||
-        _state?.voice != voice ||
-        _state?.online != online) {
-      return;
-    }
+    if (!mounted || !current() || !_idle || route?.isCurrent != true ||
+        _sample.text.trim() != text) return;
+    final profile = _draft.comparing ? _draft.alternative : widget.profiles?.active;
     final sample = Narration(
-      title: s.listeningBench,
+      title: s.readerOptionValue(s.listeningBench,
+          server == null ? _voiceLabel(s, null) : profile?.name ?? server.kind.label(s)),
       text: text,
       remember: false,
       server: server,
@@ -201,16 +291,124 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
     // Keep voice changes and repeat taps locked across that gap.
     final starting = Completer<void>();
     _starting = starting;
+    _cancelPending = false;
     _preview = sample.id;
     try {
       await speechRepository.play(sample, offset: 0);
-      if (mounted && _idle) {
+      if (!starting.isCompleted) {
         await starting.future.timeout(const Duration(seconds: 5));
       }
     } finally {
       _starting = null;
+      _cancelPending = false;
       if (!_ours || _idle) _preview = null;
     }
+  }
+
+  String _voiceLabel(AppStrings s, AudioEngineProfile? profile) {
+    if (profile != null) {
+      final server = profile.server;
+      return [
+        profile.name,
+        if (server.speaker.isNotEmpty) server.speaker,
+        if (server.kind == ServerKind.openai) server.model,
+      ].join(' · ');
+    }
+    final state = _state;
+    final voice = state == null || state.voice.isEmpty
+        ? s.systemDefault : state.voices[state.voice] ?? state.voice;
+    return s.readerOptionValue(s.speechSystemTts, voice);
+  }
+
+  Future<void> _compare(SpeechProfiles profiles) async {
+    if (_busy || _stopping || !_idle) return;
+    final current = _guard();
+    if (!current()) return;
+    final s = context.l10n;
+    final choices = <AudioEngineProfile?>[null, ...profiles.items];
+    final result = await sheet<int>(context, ListView.builder(
+      shrinkWrap: true,
+      padding: Space.sheet,
+      itemCount: choices.length + 1,
+      itemBuilder: (context, index) {
+        if (index == 0) {
+          return ListTile(
+            title: Text(s.listeningFlowCompare),
+            subtitle: Text(s.listeningFlowPreviewHint),
+            trailing: const CloseButton(),
+          );
+        }
+        final profile = choices[index - 1];
+        final server = profile?.server;
+        final active = identical(profiles.active, profile);
+        return ListTile(
+          title: Text(_voiceLabel(s, profile)),
+          subtitle: Text([
+            if (active) s.currentEngine,
+            if (server != null) ...[
+              server.kind.label(s),
+              Uri.parse(server.address).origin,
+              if (server.kind == ServerKind.gradio) server.apiName,
+            ] else s.speechSystemHint,
+          ].join(' · ')),
+          selected: _draft.comparing ? identical(profile, _draft.alternative) : active,
+          onTap: () => Navigator.pop(context, index - 1),
+        );
+      },
+    ));
+    if (result == null || !current() || !_idle || _busy ||
+        ModalRoute.isCurrentOf(context) != true) return;
+    final choice = choices[result];
+    setState(() {
+      _draft.comparing = !identical(choice, profiles.active);
+      if (_draft.comparing) {
+        _draft.hasAlternative = true;
+        _draft.alternative = choice;
+      }
+      _draft.revision++;
+    });
+  }
+
+  Widget _comparison(AppStrings s, SpeechProfiles profiles, {Color? color}) {
+    final canChoose = widget.enabled && !_busy && !_stopping && _idle;
+    final other = _draft.comparing ? profiles.active : _draft.alternative;
+    final style = TextButton.styleFrom(foregroundColor: color);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            s.readerOptionValue(
+              _draft.comparing ? s.listeningFlowPreviewVoice : s.currentEngine,
+              _voiceLabel(s, _draft.comparing ? _draft.alternative : profiles.active),
+            ),
+            style: TextStyle(color: color),
+          ),
+        ),
+        Wrap(children: [
+          TextButton.icon(
+            style: style,
+            onPressed: canChoose ? () => _compare(profiles) : null,
+            icon: const Icon(Icons.compare_arrows_rounded),
+            label: Text(s.listeningFlowCompare),
+          ),
+          if (_draft.hasAlternative)
+            TextButton.icon(
+              style: style,
+              onPressed: canChoose ? () => setState(() {
+                _draft.comparing = !_draft.comparing;
+                _draft.revision++;
+              }) : null,
+              icon: const Icon(Icons.swap_horiz_rounded),
+              label: Text(s.readerOptionValue(
+                _draft.comparing ? s.currentEngine : s.listeningFlowPreviewVoice,
+                _voiceLabel(s, other),
+              )),
+            ),
+        ]),
+      ],
+    );
   }
 
   @override
@@ -218,7 +416,9 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
     final s = context.l10n;
     final state = _state;
     final voices = voiceRepository;
-    final server = widget.server;
+    final server = _target;
+    final profiles = widget.profiles;
+    final compare = profiles != null && profiles.items.isNotEmpty;
     final blocked = !_idle && !_ours;
     final playingSample = _ours && !_idle;
     final VoidCallback? audition = !widget.enabled || _stopping || state == null
@@ -232,17 +432,20 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
         ? s.systemDefault
         : state.voices[state.voice] ?? state.voice;
     final pickVoice = !widget.enabled || _busy || !_idle ||
-            state == null || voices == null || server != null
+            state == null || voices == null || server != null || _draft.comparing
         ? null
-        : () => showVoicePicker(
+        : () {
+          final current = _guard(changingVoice: true);
+          if (!current()) return;
+          unawaited(showVoicePicker(
             context,
             repository: voices,
             engine: state.engine,
             voice: state.voice,
-            filters: _filters,
-            active: () => mounted && widget.enabled &&
-                widget.server == null && _idle,
-          );
+            filters: _draft.filters,
+            active: () => current() && _idle,
+          ));
+        };
     if (widget.name case final name?) {
       final theme = Theme.of(context);
       final colors = theme.colorScheme;
@@ -257,13 +460,15 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
+              if (compare)
+                _comparison(s, profiles, color: colors.onPrimary)
+              else Text(
                 name,
                 style: theme.textTheme.titleMedium?.copyWith(
                   color: colors.onPrimary,
                 ),
               ),
-              if (server == null && voices != null && state != null)
+              if (server == null && !_draft.comparing && voices != null && state != null)
                 Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: TextButton.icon(
@@ -272,7 +477,7 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
                     ),
                     onPressed: pickVoice,
                     icon: const Icon(Icons.record_voice_over_outlined),
-                    label: Text(voiceName),
+                    label: Text(compare ? s.selectVoice : voiceName),
                   ),
                 ),
               const SizedBox(height: Space.sm),
@@ -345,14 +550,15 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
                 if (state == null)
                   const LinearProgressIndicator()
                 else ...[
-                  if (server == null && voices != null)
+                  if (compare) _comparison(s, profiles),
+                  if (server == null && !_draft.comparing && voices != null)
                     ActionTile(
                       icon: Icons.record_voice_over_outlined,
                       title: s.voice,
                       subtitle: voiceName,
                       onTap: pickVoice,
                     )
-                  else if (server != null)
+                  else if (server != null && !compare)
                     ListTile(
                       title: Text(server.kind.label(s)),
                       subtitle: Text(
@@ -384,7 +590,7 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
                   VoiceAdjustments(
                     state: state,
                     server: server,
-                    awaiting: _busy || blocked,
+                    awaiting: _busy || blocked || playingSample || _draft.comparing,
                     repository: speechRepository,
                     run: _run,
                   ),

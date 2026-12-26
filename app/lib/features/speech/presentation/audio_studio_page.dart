@@ -48,6 +48,9 @@ enum _ProfileAction { edit, remove }
 
 class _AudioStudioPageState extends State<AudioStudioPage> {
   AudioStudioStore get _store => widget.store ?? audioStudioStore;
+  final _draft = StudioVoiceDraft();
+  SecurityController? _owner;
+  int? _sessionId;
   int _generation = 0;
   SpeechProfiles? _profiles;
   SpeechIssue? _issue;
@@ -55,9 +58,30 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
   int _tab = 0;
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final owner = SecurityScope.maybeOf(context);
+    if (!identical(owner, _owner) || _sessionId != owner?.coverSession ||
+        owner?.sealed == true) {
+      _owner = owner;
+      _sessionId = owner?.coverSession;
+      _draft.reset();
+    }
+    _draft.initialize(context.l10n.speechSampleText);
+  }
+
+  @override
+  void dispose() {
+    _draft.dispose();
+    super.dispose();
+  }
+
+  @override
   void didUpdateWidget(AudioStudioPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.store != oldWidget.store) {
+      _draft.reset();
+      _draft.initialize(context.l10n.speechSampleText);
       _profiles = null;
       _load();
     }
@@ -267,7 +291,9 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
                     children: [
                       if (speechSupported)
                         StudioVoiceBench(
-                          key: ValueKey((active?.id, profiles.revision)),
+                          key: ObjectKey(profiles),
+                          draft: _draft,
+                          profiles: profiles,
                           server: active?.server,
                           name: active?.name ?? labels.speechDefaultVoice,
                           enabled: editable,
@@ -306,7 +332,11 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
                           title: labels.listeningBench,
                           subtitle: active?.name ?? labels.speechDefaultVoice,
                           onTap: editable && speechSupported
-                              ? () => showVoiceBench(context, active?.server)
+                              ? () => showVoiceBench(
+                                  context, active?.server,
+                                  draft: _draft, profiles: profiles,
+                                  current: _session(),
+                                )
                               : null,
                         ),
                         if (active?.server.kind == ServerKind.openai)
@@ -379,8 +409,11 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
                         ),
                         if (active != null) ...[
                           const SizedBox(height: Space.lg),
-                          SectionHeader(labels.speechSampleTest),
+                          SectionHeader(labels.readerOptionValue(
+                            labels.speechSampleTest, active.name,
+                          )),
                           _SamplePanel(
+                            sample: _draft.sample,
                             server: active.server,
                             probe: widget.probe,
                             enabled: editable,
@@ -398,10 +431,12 @@ class _AudioStudioPageState extends State<AudioStudioPage> {
 
 class _SamplePanel extends StatefulWidget {
   const _SamplePanel({
+    required this.sample,
     required this.server,
     required this.probe,
     required this.enabled,
   });
+  final TextEditingController sample;
   final SpeechServer server;
   final SpeechProbe? probe;
   final bool enabled;
@@ -410,10 +445,12 @@ class _SamplePanel extends StatefulWidget {
   State<_SamplePanel> createState() => _SamplePanelState();
 }
 
-class _SamplePanelState extends State<_SamplePanel> {
-  late final _probe = widget.probe ?? createSpeechProbe();
-  final _sample = TextEditingController();
-  bool _initialized = false;
+class _SamplePanelState extends State<_SamplePanel> with WidgetsBindingObserver {
+  late final _defaultProbe = createSpeechProbe();
+  SpeechProbe? _pendingProbe;
+  SecurityController? _owner;
+  int? _session;
+  late String _text;
   bool _empty = false;
   SpeechIssue? _issue;
   WaveMetadata? _result;
@@ -421,23 +458,62 @@ class _SamplePanelState extends State<_SamplePanel> {
   bool _testing = false;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _text = widget.sample.text;
+    widget.sample.addListener(_edited);
+  }
+
+  void _edited() {
+    if (_text == widget.sample.text) return;
+    _text = widget.sample.text;
+    setState(_reset);
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_initialized) {
-      _sample.text = context.l10n.speechSampleText;
-      _initialized = true;
+    final owner = SecurityScope.maybeOf(context);
+    if (!identical(owner, _owner)) {
+      _owner?.removeListener(_securityChanged);
+      _owner = owner;
+      _session = owner?.coverSession;
+      owner?.addListener(_securityChanged);
+      _reset();
     }
+  }
+
+  void _securityChanged() {
+    if (_owner?.sealed == true || _session != _owner?.coverSession) {
+      _session = _owner?.coverSession;
+      setState(_reset);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) setState(_reset);
   }
 
   @override
   void didUpdateWidget(_SamplePanel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.server != widget.server || !widget.enabled) _reset();
+    final replaced = !identical(oldWidget.sample, widget.sample);
+    if (replaced) {
+      oldWidget.sample.removeListener(_edited);
+      _text = widget.sample.text;
+      widget.sample.addListener(_edited);
+    }
+    if (replaced || !identical(oldWidget.server, widget.server) ||
+        !identical(oldWidget.probe, widget.probe) ||
+        oldWidget.enabled != widget.enabled) _reset();
   }
 
   void _reset() {
     _revision++;
-    if (_testing) _probe.cancel();
+    _pendingProbe?.cancel();
+    _pendingProbe = null;
     _testing = _empty = false;
     _result = null;
     _issue = null;
@@ -445,51 +521,54 @@ class _SamplePanelState extends State<_SamplePanel> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _owner?.removeListener(_securityChanged);
+    widget.sample.removeListener(_edited);
     _reset();
-    _sample.dispose();
     super.dispose();
   }
 
   Future<void> _test() async {
     if (_testing || !widget.enabled) return;
-    final owner = SecurityScope.maybeOf(context);
+    final owner = _owner;
     final session = owner?.coverSession;
-    final sample = _sample.text.trim();
+    final route = ModalRoute.of(context);
+    final revision = ++_revision;
+    final server = widget.server;
+    final sample = widget.sample.text.trim();
+    bool current() => mounted && revision == _revision && widget.enabled &&
+        identical(widget.server, server) && identical(_owner, owner) &&
+        owner?.sealed != true && owner?.coverSession == session &&
+        route?.isCurrent == true &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (!current()) return;
     if (sample.isEmpty) {
       setState(() => _empty = true);
       return;
     }
-    final server = widget.server;
-    final revision = ++_revision;
-    if (!await confirmSynthesis(context, server, sample: true) ||
-        !mounted ||
-        revision != _revision ||
-        _sample.text.trim() != sample ||
-        !widget.enabled) {
-      return;
-    }
+    final approved = await confirmSynthesis(
+      context, server, sample: true, sampleText: sample,
+    );
+    if (!approved || !current()) return;
+    final probe = widget.probe ?? _defaultProbe;
     setState(() {
+      _pendingProbe = probe;
       _testing = true;
       _issue = null;
       _result = null;
     });
-    void revoke() {
-      if (mounted && revision == _revision &&
-          (owner?.sealed == true || owner?.coverSession != session)) {
-        setState(_reset);
-      }
-    }
-    owner?.addListener(revoke);
     try {
-      final metadata = await _probe.probe(server, sample);
-      if (mounted && revision == _revision) setState(() => _result = metadata);
+      final metadata = await probe.probe(server, sample);
+      if (current()) _result = metadata;
     } on SynthesisFailure catch (error) {
-      if (mounted && revision == _revision) {
-        setState(() => _issue = error.issue);
-      }
+      if (current()) _issue = error.issue;
     } finally {
-      owner?.removeListener(revoke);
-      if (mounted && revision == _revision) setState(() => _testing = false);
+      if (mounted && revision == _revision) {
+        setState(() {
+          _pendingProbe = null;
+          _testing = false;
+        });
+      }
     }
   }
 
@@ -505,23 +584,27 @@ class _SamplePanelState extends State<_SamplePanel> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextField(
-                controller: _sample,
-                enabled: widget.enabled && !_testing,
-                minLines: 2,
-                maxLines: 4,
-                onChanged: (_) {
-                  if (_empty || _issue != null || _result != null) {
-                    setState(_reset);
-                  }
-                },
-                decoration: InputDecoration(
-                  labelText: labels.speechSample,
-                  errorText: _empty ? labels.speechSampleHint : null,
-                  errorMaxLines: 3,
+              if (!speechSupported)
+                TextField(
+                  controller: widget.sample,
+                  enabled: widget.enabled && !_testing,
+                  minLines: 2,
+                  maxLines: 4,
+                  decoration: InputDecoration(
+                    labelText: labels.speechSample,
+                    errorText: _empty ? labels.speechSampleHint : null,
+                    errorMaxLines: 3,
+                  ),
+                )
+              else if (_empty)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    labels.speechSampleHint,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.error),
+                  ),
                 ),
-              ),
-              const SizedBox(height: Space.md),
+              if (!speechSupported || _empty) const SizedBox(height: Space.md),
               if (_testing) const LinearProgressIndicator(),
               FilledButton.icon(
                 onPressed: _testing
@@ -530,7 +613,7 @@ class _SamplePanelState extends State<_SamplePanel> {
                     ? _test
                     : null,
                 icon: Icon(
-                  _testing ? Icons.cancel_outlined : Icons.play_arrow_rounded,
+                  _testing ? Icons.cancel_outlined : Icons.graphic_eq_rounded,
                 ),
                 label: Text(_testing ? labels.cancel : labels.speechTest),
               ),

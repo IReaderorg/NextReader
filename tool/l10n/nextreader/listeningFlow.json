@@ -1,4 +1,34 @@
 {
+  "listeningFlow.compare": {
+    "en": "Compare voices",
+    "es": "Comparar voces",
+    "fa": "مقایسهٔ صداها",
+    "ar": "مقارنة الأصوات"
+  },
+  "listeningFlow.previewVoice": {
+    "en": "Preview only",
+    "es": "Solo para probar",
+    "fa": "فقط برای پیش‌شنیدن",
+    "ar": "للمعاينة فقط"
+  },
+  "listeningFlow.previewHint": {
+    "en": "Choose a voice to test with your sample. Your reading engine stays the same.",
+    "es": "Elige una voz para probarla con tu muestra. El motor de lectura no cambiará.",
+    "fa": "صدایی را برای آزمایش با متن نمونه انتخاب کنید. موتور خواندن شما تغییر نمی‌کند.",
+    "ar": "اختر صوتًا لتجربته مع النص النموذجي. سيبقى محرّك القراءة كما هو."
+  },
+  "listeningFlow.applyVoice": {
+    "en": "Use {0} as your reading voice? This changes the voice for future playback.",
+    "es": "¿Usar {0} como voz de lectura? Se cambiará la voz para las próximas reproducciones.",
+    "fa": "از {0} برای خواندن استفاده شود؟ صدای پخش‌های بعدی تغییر می‌کند.",
+    "ar": "هل تريد استخدام {0} للقراءة؟ سيتغيّر الصوت في مرات التشغيل المقبلة."
+  },
+  "listeningFlow.voiceSelectionHint": {
+    "en": "Selecting a voice changes future playback. You can listen to it in Audio Studio.",
+    "es": "La voz elegida se usará en las próximas reproducciones. Puedes escucharla en el estudio de audio.",
+    "fa": "انتخاب صدا روی پخش‌های بعدی تأثیر می‌گذارد. می‌توانید آن را در استودیوی صدا بشنوید.",
+    "ar": "يُستخدم الصوت المحدد في مرات التشغيل المقبلة. يمكنك الاستماع إليه في استوديو الصوت."
+  },
   "listeningFlow.chooseSaved": {
     "en": "Choose another download",
     "es": "Elegir otra descarga",

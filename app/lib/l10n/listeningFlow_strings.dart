@@ -1,6 +1,23 @@
 part of 'app_strings.dart';
 
 extension ListeningFlowStrings on AppStrings {
+  String get listeningFlowCompare =>
+      _text('listeningFlow.compare', 'Compare voices');
+  String get listeningFlowPreviewVoice =>
+      _text('listeningFlow.previewVoice', 'Preview only');
+  String get listeningFlowPreviewHint => _text(
+    'listeningFlow.previewHint',
+    'Choose a voice to test with your sample. Your reading engine stays the same.',
+  );
+  String listeningFlowApplyVoice(String name) => _text(
+    'listeningFlow.applyVoice',
+    'Use {0} as your reading voice? This changes the voice for future playback.',
+    ['\u2068$name\u2069'],
+  );
+  String get listeningFlowVoiceSelectionHint => _text(
+    'listeningFlow.voiceSelectionHint',
+    'Selecting a voice changes future playback. You can listen to it in Audio Studio.',
+  );
   String get listeningChooseSaved =>
       _text('listeningFlow.chooseSaved', 'Choose another download');
   String get listeningLastPlayed =>

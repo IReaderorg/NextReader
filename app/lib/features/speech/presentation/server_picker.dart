@@ -14,6 +14,7 @@ Future<bool> confirmSynthesis(
   BuildContext context,
   SpeechServer server, {
   bool sample = false,
+  String? sampleText,
 }) async {
   final labels = context.l10n;
   final provider = server.kind.label(labels);
@@ -23,7 +24,14 @@ Future<bool> confirmSynthesis(
   if (owner?.sealed == true || route?.isCurrent != true) return false;
   final approved = await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (context) => sample && (owner?.sealed == true ||
+            owner?.coverSession != session ||
+            !identical(owner, SecurityScope.maybeOf(context)))
+            ? AlertDialog(
+                content: Text(context.l10n.speechMoved),
+                actions: const [CloseButton()],
+              )
+            : AlertDialog(
           scrollable: true,
           title: Text(
             sample
@@ -49,6 +57,10 @@ Future<bool> confirmSynthesis(
                 if (detail.isNotEmpty)
                   Text(detail, textDirection: TextDirection.ltr),
               const SizedBox(height: Space.md),
+              if (sample && sampleText != null) ...[
+                Text(sampleText, style: Theme.of(context).textTheme.bodyMedium),
+                const SizedBox(height: Space.md),
+              ],
               Text(sample ? labels.speechShareSample : labels.speechShareBook),
               if (server.kind == ServerKind.openai &&
                   server.address.startsWith('https://'))
