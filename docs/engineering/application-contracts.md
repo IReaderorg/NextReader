@@ -47,6 +47,14 @@ Schema 52 indexes the latest addition per book for shelf and activity pages.
 Building it costs a one-time chapter scan and additional local storage.
 Check upgrade time and space on an older device before rollout.
 
+Schema 53 keeps optional IReader genres and original chapter upload dates.
+Import accepts up to 32 genre labels of 128 UTF-8 bytes each. A zero or
+unknown date stays unset. Imported labels use the existing Book Details
+and genre lookup paths. Linked chapters keep provider dates distinct.
+[Portable backup v19](../backup.md#what-travels-with-the-library) carries
+these fields in the original book and chapter records. Earlier formats
+remain readable. The source ABI and cloud upload scope are unchanged.
+
 The reader previews the number of entries affected by clearing History or Updates.
 The Rust write compares the approved scope again in the same transaction. An
 older server must be updated to clear the whole list from this UI.

@@ -32,6 +32,7 @@ pub struct LegacyBook {
     pub publication_status: i64,
     pub last_updated: f64,
     pub categories: Vec<String>,
+    pub genres: Vec<String>,
     pub chapters: Vec<LegacyChapter>,
 }
 
@@ -43,6 +44,7 @@ pub struct LegacyChapter {
     pub read: bool,
     pub bookmark: bool,
     pub added_at: f64,
+    pub uploaded_at_ms: Option<i64>,
     pub last_page_read: i64,
     pub last_read: i64,
     pub progress: f64,
@@ -152,6 +154,11 @@ impl Import {
                 4 => chapter.read = f.int()? != 0,
                 5 => chapter.bookmark = f.int()? != 0,
                 6 => chapter.added_at = self.seconds(f)?,
+                7 => match f {
+                    Field::Int(0) => {}
+                    Field::Int(ms @ 1..=253_402_300_799_999) => chapter.uploaded_at_ms = Some(ms),
+                    _ => self.unsupported = true,
+                },
                 8 => chapter.number = f.float()?,
                 9 => chapter.source_order = f.int()?,
                 10 => {
@@ -205,6 +212,18 @@ impl Import {
                 3 => book.title = f.string()?,
                 4 => book.author = f.string()?,
                 5 => book.description = f.string()?,
+                // Genre is a repeated string, independent of the reader's
+                // categories. Ignore oversized optional values before copying.
+                6 => match f {
+                    Field::Bytes(bytes) if book.genres.len() < 32 && bytes.len() <= 128 => {
+                        if let Ok(value) = std::str::from_utf8(bytes) {
+                            book.genres.push(value.to_owned());
+                        } else {
+                            self.unsupported = true;
+                        }
+                    }
+                    _ => self.unsupported = true,
+                },
                 7 => {
                     book.publication_status = match f.int()? {
                         status @ 0..=6 => status,
@@ -238,6 +257,9 @@ impl Import {
             }
             Ok(())
         })?;
+        let genre_count = book.genres.len();
+        book.genres = super::local::details::normalize_genres(book.genres);
+        self.unsupported |= book.genres.len() != genre_count;
         book.source_id = source.ok_or(INVALID)?;
         if book.key.is_empty() || book.title.trim().is_empty() {
             return Err("Missing IReader book key or title.".into());
@@ -684,6 +706,7 @@ fn archive(bytes: &[u8]) -> Result<Import, String> {
                 if dest.title.trim().is_empty() && !chapter.title.trim().is_empty() {
                     dest.title = chapter.title;
                 }
+                dest.uploaded_at_ms = dest.uploaded_at_ms.or(chapter.uploaded_at_ms);
                 // Either ZIP record may carry the first discovery time.
                 if chapter.added_at > 0.0
                     && (dest.added_at == 0.0 || chapter.added_at < dest.added_at)

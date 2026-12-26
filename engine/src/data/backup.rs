@@ -71,6 +71,8 @@ const ORGANIZATION_MAGIC: &[u8] = b"NextReader\x1a\x10";
 const PROVIDERS_MAGIC: &[u8] = b"NextReader\x1a\x11";
 // Only titles or illustrated reading state require the v18 media section.
 const MEDIA_MAGIC: &[u8] = b"NextReader\x1a\x12";
+// Do not let older clients silently discard original IReader genres or dates.
+const ORIGINAL_METADATA_MAGIC: &[u8] = b"NextReader\x1a\x13";
 const MAX_MARKS: usize = 100_000;
 const MIB: usize = 1024 * 1024;
 pub const MAX_FILE: usize = 128 * MIB;
@@ -306,6 +308,8 @@ struct SourceBook {
     publication_status: i64,
     #[prost(double, tag = "9")]
     last_updated: f64,
+    #[prost(string, optional, tag = "10")]
+    legacy_genres: Option<String>,
 }
 impl SourceBook {
     fn read(r: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
@@ -319,12 +323,16 @@ impl SourceBook {
             categories: r.get(6)?,
             publication_status: r.get(7)?,
             last_updated: r.get(8)?,
+            legacy_genres: r.get(9)?,
         })
     }
     fn has_publication(&self) -> bool {
         self.publication_status != 0 || self.last_updated != 0.0
     }
     fn validate(&self) -> Result<(), String> {
+        if let Some(raw) = &self.legacy_genres {
+            details::legacy_genres(raw).map_err(|_| INVALID)?;
+        }
         if self.key.is_empty()
             || self.title.trim().is_empty()
             || !valid_publication(self.publication_status, self.last_updated)
@@ -352,6 +360,7 @@ impl SourceBook {
             self.categories,
             status,
             updated,
+            self.legacy_genres,
         ])?;
         Ok(())
     }
@@ -370,6 +379,8 @@ struct SourceChapter {
     last_read: i64,
     #[prost(double, tag = "6")]
     progress: f64,
+    #[prost(int64, optional, tag = "7")]
+    uploaded_at_ms: Option<i64>,
 }
 
 impl BackupBook {
@@ -452,6 +463,7 @@ impl BackupBook {
                     || !keys.insert(&item.key)
                     || !(0.0..=1.0).contains(&item.progress)
                     || item.number.is_some_and(|n| !n.is_finite())
+                    || item.uploaded_at_ms.is_some_and(|date| !(1..=253_402_300_799_999).contains(&date))
                     || c.available == (c.image_count == 0 && c.body.trim().is_empty())
                 {
                     return Err(INVALID.into());
@@ -858,7 +870,16 @@ fn write_snapshot_in<W: Write>(
     ).map_err(db_error)?;
     let media = media::collect(txn)?;
     let providers = providers::present(txn)?;
-    let magic = if media.present() {
+    let original_metadata = legacy && txn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM legacy_books WHERE legacy_genres IS NOT NULL)
+             OR EXISTS(SELECT 1 FROM legacy_chapters l JOIN chapters c USING(book_id,ordinal)
+                       WHERE c.imported_upload_ms IS NOT NULL)",
+        [],
+        |row| row.get::<_, bool>(0),
+    ).map_err(db_error)?;
+    let magic = if original_metadata {
+        ORIGINAL_METADATA_MAGIC
+    } else if media.present() {
         MEDIA_MAGIC
     } else if providers {
         PROVIDERS_MAGIC
@@ -922,7 +943,7 @@ fn write_snapshot_in<W: Write>(
     if selection.cloud {
         cloud_sync::write(txn, &mut out, counts.cloud)?;
     }
-    if magic == MEDIA_MAGIC {
+    if magic == MEDIA_MAGIC || magic == ORIGINAL_METADATA_MAGIC {
         media.write(&mut out, providers)?;
     }
     if providers {
@@ -933,7 +954,7 @@ fn write_snapshot_in<W: Write>(
 }
 
 const SOURCES: &str = "SELECT source_id,book_key,title,author,description,cover_url,category_names,
-            publication_status,last_updated FROM legacy_books";
+            publication_status,last_updated,legacy_genres FROM legacy_books";
 
 fn write_catalog(
     conn: &Connection,
@@ -1066,7 +1087,8 @@ fn write_snapshot(
         .prepare(if legacy {
             "SELECT ordinal,title,CASE WHEN octet_length(body)<=?2 THEN body END,
                     bookmarked,available,was_read,added_at,visited_at,
-                    chapter_url,chapter_key,source_order,chapter_number,last_page_read,last_read_ms,progress,uploaded_at_ms
+                    chapter_url,chapter_key,source_order,chapter_number,last_page_read,last_read_ms,
+                    progress,uploaded_at_ms,imported_upload_ms
              FROM chapters LEFT JOIN linked_chapters USING(book_id,ordinal)
              LEFT JOIN legacy_chapters USING(book_id,ordinal)
              WHERE book_id=?1 ORDER BY ordinal"
@@ -1162,6 +1184,7 @@ fn write_snapshot(
                         page: r.get(12)?,
                         last_read: r.get(13)?,
                         progress: r.get(14)?,
+                        uploaded_at_ms: r.get("imported_upload_ms")?,
                     })
                 } else {
                     None
@@ -1259,6 +1282,7 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
         && magic != ORGANIZATION_MAGIC
         && magic != PROVIDERS_MAGIC
         && magic != MEDIA_MAGIC
+        && magic != ORIGINAL_METADATA_MAGIC
     {
         return Err("Choose a supported Omnira .nrb backup.".into());
     }
@@ -1291,10 +1315,12 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
     if collections.values().collect::<HashSet<_>>().len() != collections.len() {
         return Err(INVALID.into());
     }
+    let mut original_metadata = false;
     let mut pending = Vec::new();
     for _ in 0..header.pending {
         let source: SourceBook = frames.get()?;
         source.validate()?;
+        original_metadata |= source.legacy_genres.is_some();
         pending.push(source);
     }
     let mut links = MAX_MEMBERSHIPS;
@@ -1304,6 +1330,7 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
     let mut image_budget = images::Budget::new();
     for position in 0..header.books {
         let book: BackupBook = frames.get()?;
+        original_metadata |= book.source.as_ref().is_some_and(|s| s.legacy_genres.is_some());
         // Validate even duplicate records before offering a restore preview.
         let _ = book.imported_details()?;
         links = links.checked_sub(book.collections.len()).ok_or(LIMIT)?;
@@ -1321,12 +1348,14 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
         let mut local = book.local_identity();
         for index in 0..book.count {
             let chapter: BackupChapter = frames.get()?;
+            original_metadata |= chapter.source.as_ref().is_some_and(|s| s.uploaded_at_ms.is_some());
             if chapter.image_count > 0 {
                 if (magic != IMAGES_MAGIC
                     && magic != PUBLICATION_MAGIC
                     && magic != ORGANIZATION_MAGIC
                     && magic != PROVIDERS_MAGIC
-                    && magic != MEDIA_MAGIC)
+                    && magic != MEDIA_MAGIC
+                    && magic != ORIGINAL_METADATA_MAGIC)
                     || !book.migrated && book.source.is_some()
                 {
                     return Err(INVALID.into());
@@ -1360,8 +1389,12 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
             saved,
         });
     }
+    if original_metadata != (magic == ORIGINAL_METADATA_MAGIC) {
+        return Err(INVALID.into());
+    }
+    let has_media_section = magic == MEDIA_MAGIC || original_metadata;
     if header.text_rules > 0 || header.downloads > 0
-        || magic == PROVIDERS_MAGIC || magic == MEDIA_MAGIC
+        || magic == PROVIDERS_MAGIC || has_media_section
     {
         // Each portable rule or job must resolve to one distinct book frame.
         // A normal export is unique by digest. Reject ambiguous scopes before
@@ -1410,7 +1443,7 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
             counts,
         )
     };
-    if magic != expected && magic != PROVIDERS_MAGIC && magic != MEDIA_MAGIC {
+    if magic != expected && magic != PROVIDERS_MAGIC && !has_media_section {
         return Err(INVALID.into());
     }
     let quotes = quotes::read(&mut frames, counts.quotes)?;
@@ -1418,8 +1451,8 @@ pub(super) fn read_snapshot(mut file: File, digest: &mut Sha256) -> Result<Snaps
     let text_rules = reading_rules::read(&mut frames, counts.text_rules, books.len())?;
     let downloads = downloads::read(&mut frames, counts.downloads, &books)?;
     let strategy = cloud_sync::read(&mut frames, counts.cloud)?;
-    let (media, has_providers) = if magic == MEDIA_MAGIC {
-        media::read(&mut frames, &books)?
+    let (media, has_providers) = if has_media_section {
+        media::read(&mut frames, &books, original_metadata)?
     } else {
         (media::Archive::default(), magic == PROVIDERS_MAGIC)
     };
@@ -1527,7 +1560,8 @@ fn insert(
             chapter.available,
             chapter.was_read,
             chapter.added_at,
-            chapter.visited_at
+            chapter.visited_at,
+            chapter.source.as_ref().and_then(|original| original.uploaded_at_ms),
         ])?;
         if chapter.added_at == 0.0 {
             // The insert trigger dates new chapters. Pre-v3 rows may have no known date.

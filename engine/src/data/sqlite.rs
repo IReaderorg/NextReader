@@ -257,7 +257,7 @@ pub(super) fn write_position(
     )
 }
 
-pub const SCHEMA_VERSION: u32 = 52;
+pub const SCHEMA_VERSION: u32 = 53;
 
 fn upgrade_publication(conn: &Connection) -> Result<(), String> {
     // Older recovery fixtures can retain columns from a later schema.
@@ -835,6 +835,32 @@ impl SqliteLibrary {
                 ).map_err(db_error)?;
                 txn.pragma_update(None, "user_version", 52).map_err(db_error)?;
             }
+            if current < 53 {
+                // Older profiles have no recorded upload time for a legacy
+                // chapter. Leave it unknown even when a fetch time exists.
+                for (table, field, kind) in [
+                    ("chapters", "imported_upload_ms", "INTEGER"),
+                    ("legacy_books", "legacy_genres", "TEXT"),
+                ] {
+                    if table == "legacy_books"
+                        && !super::restore::table_exists(&txn, table).map_err(db_error)?
+                    {
+                        continue;
+                    }
+                    let exists = txn.query_row(
+                        "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?1)
+                         WHERE name=?2 AND upper(type)=?3 AND [notnull]=0 AND dflt_value IS NULL)",
+                        params![table, field, kind],
+                        |row| row.get::<_, bool>(0),
+                    ).map_err(db_error)?;
+                    if !exists {
+                        txn.execute_batch(&format!(
+                            "ALTER TABLE {table} ADD COLUMN {field} {kind};"
+                        )).map_err(db_error)?;
+                    }
+                }
+                txn.pragma_update(None, "user_version", 53).map_err(db_error)?;
+            }
             txn.commit().map_err(db_error)?;
         }
         Ok(())
@@ -1076,7 +1102,8 @@ impl SqliteLibrary {
 
 // Keep the legacy projection separate from the bounded range's WHERE clause.
 const CONTENT_FIELDS: &str =
-    "bookmarked,was_read,available,NULLIF(added_at,0.0),uploaded_at_ms
+    "bookmarked,was_read,available,NULLIF(added_at,0.0),
+     CASE WHEN chapter_url IS NULL THEN imported_upload_ms ELSE uploaded_at_ms END
      FROM chapters LEFT JOIN linked_chapters USING(book_id,ordinal)";
 
 pub(super) fn contents_query(

@@ -178,9 +178,14 @@ pub(super) fn collect(conn: &Connection) -> Result<Archive, String> {
 }
 
 pub(super) fn read(
-    frames: &mut Frames<impl Read>, books: &[Entry],
+    frames: &mut Frames<impl Read>, books: &[Entry], original_metadata: bool,
 ) -> Result<(Archive, bool), String> {
     let header: Header = frames.get()?;
+    // v19 can carry original publication data alone. Its section header
+    // indicates whether the provider footer follows, even with no media.
+    if header.owners == 0 && original_metadata {
+        return Ok((Archive::default(), header.providers));
+    }
     if header.owners == 0 || header.owners as usize > MAX_OWNERS { return Err(INVALID.into()); }
     let mut links = HashMap::new();
     for (index, book) in books.iter().enumerate() {

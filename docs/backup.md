@@ -106,6 +106,13 @@ positions and illustrated chapter bookmarks. These formats are in development.
 Use a matching reader to restore them. A library without these records keeps
 the earlier format.
 
+Version 19 preserves original IReader genres and chapter upload dates when
+present. Genres remain separate from library categories. Date Uploaded can
+differ from Date Fetched. An active chapter mapping uses its provider's
+upload date, while the original date remains available for rollback. Older
+clients require an upgrade for these archives. Keep a pre-upgrade backup
+until the schema 53 migration and version 19 recovery have been tested.
+
 Restore matches illustrated pages to the original work and provider. It keeps
 local positions and bookmarks and adds missing ones. Video files, player
 sessions, playback positions and source permissions stay on the original device.
@@ -244,6 +251,13 @@ The header contains the ASCII bytes `NextReader`, byte `0x1a` and a version byte
 | 10 | Ordered reading rules, including book-specific rules |
 | 11 | Pending chapter selections for linked books |
 | 12 | Explicit sync conflict preference |
+| 13 | Pending reading sessions |
+| 14 | Chapter images |
+| 15 | Publication status and last catalog update |
+| 16 | Shelf organization and category display |
+| 17 | Reviewed links between editions |
+| 18 | Saved media and illustrated reading state |
+| 19 | IReader genres and original chapter upload dates |
 
 A single gzip stream contains a count header, collections, pending source records and the books. Each book is followed by its chapters, annotations, saved translations and reviews. The book review precedes chapter reviews in chapter order. Goals are in the header. After the books come sessions, standalone quote cards, category rules, reading rules, pending downloads and the optional conflict preference, in that order. Each record holds a four-byte little-endian length and a protobuf message. See the definitions in `engine/src/data/backup.rs` and `engine/src/data/backup/`.
 

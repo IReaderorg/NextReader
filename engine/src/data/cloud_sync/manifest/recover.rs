@@ -7,6 +7,7 @@ use super::{
 use crate::{
     data::{
         legacy::{LegacyBackup, LegacyBook, LegacyChapter},
+        local::details::normalize_genres,
         restore,
     },
     domain::{linked, shelf_query::LOCAL_SOURCE},
@@ -14,6 +15,8 @@ use crate::{
 
 #[cfg(test)]
 mod tests;
+
+const MAX_DATE_MS: i64 = 253_402_300_799_999;
 
 fn exact_key(item: &Value, source: i64) -> Option<&str> {
     let key = item.get("key")?.as_str()?;
@@ -66,6 +69,17 @@ fn book(item: &Value, source_id: i64, key: &str) -> Result<LegacyBook, String> {
             categories.push(name.to_owned());
         }
     }
+    // Linked sources may carry more labels than the local import format.
+    // Bound the optional display metadata before copying any remote strings.
+    let genres = item["genres"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(32)
+        .filter_map(Value::as_str)
+        .filter(|genre| genre.len() <= 128)
+        .map(str::to_owned)
+        .collect();
     Ok(LegacyBook {
         source_id,
         key: key.to_owned(),
@@ -73,8 +87,9 @@ fn book(item: &Value, source_id: i64, key: &str) -> Result<LegacyBook, String> {
         author: author.to_owned(),
         description: description.to_owned(),
         categories,
+        genres: normalize_genres(genres),
         publication_status: integer(item, "status", 6)?,
-        last_updated: integer(item, "lastModified", 253_402_300_799_999)? as f64 / 1000.0,
+        last_updated: integer(item, "lastModified", MAX_DATE_MS)? as f64 / 1000.0,
         ..Default::default()
     })
 }
@@ -131,7 +146,10 @@ fn chapters(
             key: key.to_owned(),
             title: title.to_owned(),
             source_order: integer(row, "sourceOrder", i64::MAX)?,
-            added_at: integer(row, "dateFetch", 253_402_300_799_999)? as f64 / 1000.0,
+            added_at: integer(row, "dateFetch", MAX_DATE_MS)? as f64 / 1000.0,
+            uploaded_at_ms: row["dateUpload"]
+                .as_i64()
+                .filter(|ms| (1..=MAX_DATE_MS).contains(ms)),
             number: row["number"]
                 .as_f64()
                 .filter(|n| n.abs() <= f32::MAX as f64)

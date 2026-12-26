@@ -1,5 +1,9 @@
 //! Offline similarity across the current library. No provider requests or cover loads.
-use super::sqlite::{SqliteLibrary, db_error};
+use super::{
+    local::details::{MAX_GENRES_JSON, legacy_genres},
+    restore::table_exists,
+    sqlite::{SqliteLibrary, db_error},
+};
 use crate::domain::similar_titles::{SimilarQuery, Similarity, valid_genres};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::cmp::Reverse;
@@ -55,18 +59,18 @@ pub(super) fn decode(raw: Option<String>) -> rusqlite::Result<Option<Vec<String>
 
 // Match the import owner's 48 KiB record and 32 subject limits. SQLite
 // evaluates this lookup only for unlinked books in a genre search. Entire
-// descriptions never cross into the ranking loop.
+// descriptions never cross into the ranking loop. An empty local list still
+// takes precedence over legacy metadata. Only a missing row returns NULL.
 const IMPORTED_GENRES: &str = "(
-    SELECT CASE WHEN typeof(d.data)='text' AND octet_length(d.data) BETWEEN 1 AND 49152
+    SELECT coalesce(CASE WHEN typeof(d.data)='text' AND octet_length(d.data) BETWEEN 1 AND 49152
            THEN CASE WHEN json_valid(d.data)
            THEN CASE WHEN json_array_length(d.data,'$.genres') BETWEEN 1 AND 32
-           THEN json_extract(d.data,'$.genres') END END END
+           THEN json_extract(d.data,'$.genres') END END END, '[]')
     FROM imported_book_details d WHERE d.book_id=b.id
 )";
 
 fn imported_genres(raw: Option<String>) -> Option<Vec<String>> {
-    let genres = decode(raw).ok()??;
-    genres.iter().all(|g| g.len() <= 128).then_some(genres)
+    legacy_genres(raw.as_deref()?).ok()
 }
 
 pub fn find(db: &str, mut query: SimilarQuery) -> Result<Vec<u32>, String> {
@@ -81,6 +85,19 @@ pub fn find(db: &str, mut query: SimilarQuery) -> Result<Vec<u32>, String> {
     }
     let mut library = SqliteLibrary::open(db)?;
     let conn = library.connection().transaction().map_err(db_error)?;
+    let imported = if query.mode != "genre" {
+        "NULL".to_owned()
+    } else if table_exists(&conn, "legacy_books").map_err(db_error)? {
+        format!(
+            "coalesce({IMPORTED_GENRES}, (
+                SELECT legacy_genres FROM legacy_books WHERE book_id=b.id
+                AND typeof(legacy_genres)='text'
+                AND octet_length(legacy_genres) BETWEEN 1 AND {MAX_GENRES_JSON}
+            ))"
+        )
+    } else {
+        IMPORTED_GENRES.to_owned()
+    };
     if query.mode == "genre" && query.genres.is_empty() {
         let Some(id) = query.book_id.filter(|_| query.source_id.is_none()) else {
             return Ok(Vec::new());
@@ -88,7 +105,7 @@ pub fn find(db: &str, mut query: SimilarQuery) -> Result<Vec<u32>, String> {
         let raw = conn
             .query_row(
                 &format!(
-                    "SELECT {IMPORTED_GENRES} FROM books b WHERE b.id=?1
+                    "SELECT {imported} FROM books b WHERE b.id=?1
                      AND NOT EXISTS(SELECT 1 FROM linked_books WHERE book_id=b.id)"
                 ),
                 [id],
@@ -106,7 +123,7 @@ pub fn find(db: &str, mut query: SimilarQuery) -> Result<Vec<u32>, String> {
         .prepare(&format!(
             "SELECT b.id, l.source_id, CASE WHEN ?1='name' THEN b.title END,
             CASE WHEN ?1<>'genre' THEN NULL
-                 WHEN l.book_id IS NULL THEN {IMPORTED_GENRES}
+                 WHEN l.book_id IS NULL THEN {imported}
                  WHEN octet_length(l.genres_json)<=800000 THEN l.genres_json END,
             CASE WHEN ?1='category' THEN (
                 SELECT count(*) FROM membership a JOIN membership c USING(category_id)

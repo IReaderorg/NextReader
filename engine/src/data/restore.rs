@@ -392,17 +392,19 @@ fn plan(
 
 pub(super) const INSERT_SOURCE_BOOK: &str =
     "INSERT INTO legacy_books(source_id,book_key,book_id,title,author,
-                              description,cover_url,category_names,publication_status,last_updated)
-             VALUES(?,?,?,?,?,?,?,?,?,?)
+                              description,cover_url,category_names,publication_status,last_updated,
+                              legacy_genres)
+             VALUES(?,?,?,?,?,?,?,?,?,?,?)
              ON CONFLICT(source_id,book_key) DO UPDATE SET book_id=excluded.book_id,
-                 publication_status=0,last_updated=0
+                 publication_status=0,last_updated=0,
+                 legacy_genres=coalesce(legacy_books.legacy_genres,excluded.legacy_genres)
              WHERE legacy_books.book_id IS NULL AND excluded.book_id IS NOT NULL";
 pub(super) const INSERT_SOURCE_CHAPTER: &str =
     "INSERT INTO legacy_chapters(book_id,ordinal,chapter_key,source_order,chapter_number,
          last_page_read,last_read_ms,progress) VALUES(?,?,?,?,?,?,?,?)";
 pub(super) const INSERT_CHAPTER: &str =
-    "INSERT INTO chapters(book_id,ordinal,title,body,bookmarked,available,was_read,added_at,visited_at)
-         VALUES(?,?,?,?,?,?,?,?,?)";
+    "INSERT INTO chapters(book_id,ordinal,title,body,bookmarked,available,was_read,added_at,visited_at,
+         imported_upload_ms) VALUES(?,?,?,?,?,?,?,?,?,?)";
 pub(super) const LINK_COLLECTION: &str =
     "INSERT INTO membership(book_id,category_id) SELECT ?,id FROM categories WHERE name=?
          ON CONFLICT(book_id,category_id) DO NOTHING";
@@ -420,6 +422,7 @@ CREATE TABLE IF NOT EXISTS legacy_books (
     category_names TEXT NOT NULL,
     publication_status INTEGER NOT NULL DEFAULT 0,
     last_updated REAL NOT NULL DEFAULT 0,
+    legacy_genres TEXT,
     PRIMARY KEY(source_id,book_key)
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS legacy_chapters (
@@ -536,7 +539,8 @@ fn add_book(txn: &Connection, book: &LegacyBook) -> rusqlite::Result<i64> {
             c.text.is_some(),
             c.read,
             c.added_at,
-            if current == ordinal { last_read } else { 0.0 }
+            if current == ordinal { last_read } else { 0.0 },
+            c.uploaded_at_ms,
         ])?;
         // The insertion trigger dates newly discovered chapters. Leave unknown dates unset.
         if c.added_at == 0.0 {
@@ -584,6 +588,10 @@ pub(super) fn merge_legacy(
             };
             let categories =
                 serde_json::to_string(&book.categories).map_err(|_| "Cannot encode categories.")?;
+            let genres = (!book.genres.is_empty())
+                .then(|| serde_json::to_string(&book.genres))
+                .transpose()
+                .map_err(|_| "import.details")?;
             source
                 .execute(params![
                     book.source_id,
@@ -595,7 +603,8 @@ pub(super) fn merge_legacy(
                     book.cover,
                     categories,
                     status,
-                    updated
+                    updated,
+                    genres,
                 ])
                 .map_err(db_error)?;
         }
