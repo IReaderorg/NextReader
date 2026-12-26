@@ -13,6 +13,48 @@ const _connected = CloudSyncState(
   drive: CloudDrive(connected: true, hasAccessToken: true),
 );
 
+class _PeerReview extends Fake implements PeerStore {
+  final applied = <List<String>>[];
+
+  @override
+  Future<List<String>> addresses({String? address, bool save = false}) async =>
+      const [];
+
+  @override
+  Future<LocalPreview> receive(
+    String address,
+    String code, {
+    required bool approved,
+  }) async {
+    expect(approved, isTrue);
+    expect(address, '192.0.2.9');
+    expect(code, 'fixture');
+    return (
+      id: 'preview-1',
+      skipped: 0,
+      positions: [
+        for (final (index, title) in ['Harbor', 'Hills', 'Forest'].indexed)
+          (
+            id: 'change-$index',
+            title: title,
+            currentChapter: index,
+            currentProgress: 0.25,
+            currentTime: 1704067200000,
+            incomingChapter: index,
+            incomingProgress: 0.75,
+            incomingTime: 1704153600000,
+          ),
+      ],
+    );
+  }
+
+  @override
+  Future<void> finish(String id, List<String> selected) async {
+    expect(id, 'preview-1');
+    applied.add(List.of(selected));
+  }
+}
+
 class _LocalBackup extends PreviewLibrary {
   _LocalBackup(this.cloud);
   final CloudFixture cloud;
@@ -33,10 +75,13 @@ Future<void> _show(
   WidgetTester tester,
   CloudFixture cloud, {
   VoidCallback? changed,
+  PeerStore? peers,
   String language = 'en',
   double scale = 1,
 }) async {
-  final settings = SyncConfigFixture.connected();
+  final settings = peers == null
+      ? SyncConfigFixture.connected()
+      : SyncConfigFixture(state: const SyncConfig(wifiSyncEnabled: true));
   await tester.pumpWidget(
     MaterialApp(
       builder: (context, child) => MediaQuery(
@@ -50,6 +95,8 @@ Future<void> _show(
       home: SyncAndBackupPage(
         store: settings,
         cloudStore: cloud,
+        peers: peers,
+        focusWifi: peers != null,
         library: _LocalBackup(cloud),
         onChanged: changed,
       ),
@@ -73,6 +120,57 @@ Future<void> _press(WidgetTester tester, Finder target) async {
 }
 
 void main() {
+  testWidgets(
+    'Wi-Fi review includes a filtered selection and only applies it after approval',
+    (tester) async {
+      final peers = _PeerReview();
+      var changed = 0;
+      await _show(
+        tester,
+        CloudFixture(),
+        peers: peers,
+        changed: () => changed++,
+      );
+      final s = tester.element(find.byType(SyncAndBackupPage)).l10n;
+      Future<void> enter(String label, String value) async {
+        final field = find.byWidgetPredicate(
+          (w) => w is TextField && w.decoration?.labelText == label,
+        );
+        await tester.ensureVisible(field);
+        await tester.pumpAndSettle();
+        await tester.enterText(field, value);
+        await tester.pumpAndSettle();
+      }
+
+      await enter(s.peerAddress, '192.0.2.9');
+      await enter(s.peerCode, 'fixture');
+      await _press(tester, find.text(s.connect));
+      await _press(tester, find.byKey(const ValueKey('cloud-confirm')));
+      await _press(tester, find.text('Harbor'));
+      await enter(s.comparisonQuery, 'Hills');
+      expect(find.text('Harbor'), findsNothing);
+      expect(find.widgetWithText(CheckboxListTile, 'Hills'), findsOneWidget);
+      final review = find.text(s.recoveryReviewSelection);
+      await _press(tester, review);
+      final dialog = find.byType(Dialog);
+      Finder reviewed(String label) =>
+          find.descendant(of: dialog, matching: find.text(label));
+      expect(reviewed('Harbor'), findsOneWidget);
+      expect(reviewed(s.libraryCarePeerOutsideFilters), findsOneWidget);
+      expect(reviewed('Hills'), findsNothing);
+      await _press(tester, reviewed(s.cancel));
+      expect(peers.applied, isEmpty);
+      expect(changed, 0);
+      await _press(tester, review);
+      await _press(tester, find.text(s.peerSelected(s.formatNumber(1))));
+      expect(peers.applied, [
+        ['change-0'],
+      ]);
+      expect(changed, 1);
+      expect(find.text(s.peerSaved), findsOneWidget);
+    },
+  );
+
   testWidgets('returning from a local restore shows the new conflict policy', (
     tester,
   ) async {

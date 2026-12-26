@@ -39,6 +39,54 @@ class _Glossary extends Fake implements CommunityRepository {
   }
 }
 
+class _ReviewedGlossary extends _Glossary implements ReviewedGlossarySync {
+  _ReviewedGlossary(this.rules);
+
+  final ReadingRules rules;
+  final previews = <(int, int, String)>[];
+  final uploads = <(int, int, String, String)>[];
+  final selections = <List<String>>[];
+
+  @override
+  Future<GlossaryUploadReview?> reviewReadingGlossary({
+    required int revision,
+    required int configRevision,
+    required String approvedUrl,
+  }) async {
+    previews.add((revision, configRevision, approvedUrl));
+    return (
+      account: 'Fixture Reader',
+      approval: 'review-${previews.length}',
+      terms: [
+        for (final rule in rules.entries)
+          (
+            id: rule.id,
+            enabled: rule.enabled,
+            bookKey: 'global',
+            bookTitle: '',
+            sourceTerm: rule.source,
+            targetTerm: rule.target,
+            termType: rule.type.name,
+            notes: rule.note,
+          ),
+      ],
+    );
+  }
+
+  @override
+  Future<int> uploadReviewedGlossary({
+    required int revision,
+    required int configRevision,
+    required String approvedUrl,
+    required String approval,
+    required List<String> selected,
+  }) async {
+    uploads.add((revision, configRevision, approvedUrl, approval));
+    selections.add(List.of(selected));
+    return selected.length;
+  }
+}
+
 class _LocalRules extends TestSettingsStore {
   _LocalRules()
     : super(
@@ -98,6 +146,79 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
 }
 
 void main() {
+  testWidgets(
+    'cancelling selected terms sends nothing and a new review uploads only its selection',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(540, 1080));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final local = _LocalRules();
+      await local.putRule(
+        const TextRule(
+          id: '',
+          kind: RuleKind.glossary,
+          source: 'Maple',
+          target: 'Arce',
+          note: 'Tree name',
+        ),
+        revision: 31,
+      );
+      final rules = local.settings.rules;
+      final service = _ReviewedGlossary(rules);
+      final s = await _mount(tester, service, local: local);
+      final dialog = find.byType(Dialog);
+      Finder inside(Finder item) => find.descendant(of: dialog, matching: item);
+      final upload = inside(find.text(s.cloudUpload));
+
+      Future<void> review() async {
+        await _tap(tester, find.text(s.readingRuleSync));
+        final rows = inside(find.byType(CheckboxListTile));
+        expect(rows, findsNWidgets(2));
+        for (final row in tester.widgetList<CheckboxListTile>(rows)) {
+          expect(row.value, isFalse);
+        }
+        await _tap(tester, inside(find.byKey(ValueKey(rules.entries.last.id))));
+        await _tap(
+          tester,
+          inside(find.text(s.libraryCareGlossaryReviewSelected)),
+        );
+        expect(inside(find.text(_destination)), findsOneWidget);
+        expect(inside(find.textContaining('Fixture Reader')), findsOneWidget);
+        expect(inside(find.text(s.libraryCareGlossaryConsent)), findsOneWidget);
+        for (final value in ['Maple', 'Arce', 'Tree name']) {
+          expect(inside(find.textContaining(value)), findsOneWidget);
+        }
+        for (final value in [
+          'Personal text',
+          'Private notes',
+          'Private translation',
+        ]) {
+          expect(inside(find.textContaining(value)), findsNothing);
+        }
+        expect(upload, findsOneWidget);
+        expect(service.calls, isEmpty);
+        expect(service.uploads, isEmpty);
+      }
+
+      await review();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await _tap(tester, inside(find.byType(CloseButton)));
+      expect(dialog, findsNothing);
+      expect(service.calls, isEmpty);
+      expect(service.uploads, isEmpty);
+      expect(local.settings.rules, same(rules));
+
+      await review();
+      await _tap(tester, upload);
+      final request = (rules.revision, 17, _destination);
+      expect(service.previews, [request, request]);
+      expect(service.uploads, [(rules.revision, 17, _destination, 'review-2')]);
+      expect(service.selections.single, [rules.entries.last.id]);
+      expect(service.calls, isEmpty);
+      expect(find.text(s.readingRuleSyncResult(1)), findsOneWidget);
+    },
+  );
+
   testWidgets(
     'a private upload names the actual auth project and requires fresh approval',
     (tester) async {

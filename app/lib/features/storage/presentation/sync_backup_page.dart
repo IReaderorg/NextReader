@@ -48,6 +48,7 @@ class SyncAndBackupPage extends StatefulWidget {
     super.key,
     this.store,
     this.cloudStore,
+    this.peers,
     this.library,
     this.onChanged,
     this.focusWifi = false,
@@ -55,6 +56,7 @@ class SyncAndBackupPage extends StatefulWidget {
 
   final SyncConfigStore? store;
   final CloudSyncStore? cloudStore;
+  final PeerStore? peers;
   final LibraryRepository? library;
   final VoidCallback? onChanged;
   final bool focusWifi;
@@ -64,6 +66,7 @@ class SyncAndBackupPage extends StatefulWidget {
 }
 
 class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
+  PeerStore? get _peers => widget.peers ?? peerStore;
   late SyncConfigStore _store;
   int _editorRevision = 0;
   final _port = TextEditingController();
@@ -281,7 +284,7 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
       SwitchListTile.adaptive(
         contentPadding: EdgeInsets.zero,
         title: Text(s.cloudEnableLan),
-        subtitle: Text(peerStore == null ? s.cloudLanHint : s.peerEnable),
+        subtitle: Text(_peers == null ? s.cloudLanHint : s.peerEnable),
         value: config.wifiSyncEnabled,
         onChanged: _saving
             ? null
@@ -541,7 +544,7 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                           ],
                           KeyedSubtree(key: _wifi, child: _network(config)),
                           if (config.wifiSyncEnabled)
-                            if (peerStore case final store?)
+                            if (_peers case final store?)
                               _PeerControls(
                                 key: ValueKey(config.wifiSyncPort),
                                 store: store,

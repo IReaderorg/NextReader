@@ -16,12 +16,15 @@ import 'package:nextreader/app.dart';
 import 'package:nextreader/app_services.dart';
 import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/preview.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../l10n/feature_locale.dart' show tapVisible;
 import '../support/category_rules_fixture.dart';
 
 class _ObservedShelf extends PreviewLibrary {
   _ObservedShelf();
-  _ObservedShelf.large() : super.fromBooks(_books());
+  _ObservedShelf.large({bool varied = false})
+    : super.fromBooks(_books(varied: varied));
   int fullReads = 0;
   int queries = 0;
   int staleReads = 0;
@@ -73,13 +76,15 @@ class _ObservedShelf extends PreviewLibrary {
   }
 }
 
-List<Book> _books() => List.generate(
+List<Book> _books({required bool varied}) => List.generate(
   10000,
   (i) => Book(
     id: i + 1,
     title: 'Book ${i.toString().padLeft(5, '0')}',
     author: 'Tester',
-    count: 1,
+    count: varied && i.isOdd ? 2 : 1,
+    downloaded: varied && i.isEven ? 1 : null,
+    unread: varied && i % 3 == 0 ? 0 : null,
   ),
 );
 
@@ -194,6 +199,90 @@ void main() {
       expect(library.queries, 2);
       expect(library.fullReads, 0);
       expect(library.pages, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'large shelf restores each category sort and filter across tabs and restart',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      addTearDown(() => SharedPreferences.setMockInitialValues({}));
+      final preferences = await SharedPreferences.getInstance();
+      final library = _ObservedShelf.large(varied: true);
+      final coast = await library.createCollection('Coast');
+      final hills = await library.createCollection('Hills');
+      for (var i = 0; i < 600; i++) {
+        await library.assign(i < 300 ? coast : hills, i + 1, true);
+      }
+
+      Future<void> mount() async {
+        await tester.pumpWidget(
+          NextReader(library: library, preferences: preferences),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      final viewport = find.byType(BookViewport);
+      void expectShelf(int count, List<int> first) {
+        expect(tester.widget<BookViewport>(viewport).itemCount, count);
+        final tiles = tester.widgetList<ShelfTile>(find.byType(ShelfTile));
+        expect(tiles.take(first.length).map((tile) => tile.book.id), first);
+      }
+
+      Future<void> tap(String label) => tapVisible(tester, find.text(label));
+      await mount();
+      final s = tester.element(viewport).l10n;
+      expectShelf(10000, [1, 2]);
+      await tap('Coast');
+      await tapVisible(tester, find.byTooltip(s.filter));
+      await tap(s.bookFlowPerCategory);
+      await tap(s.downloaded);
+      await tap(s.sort);
+      await tap(s.title);
+      await tap(s.apply);
+      expectShelf(150, [299, 297]);
+
+      await tap('Hills');
+      expectShelf(300, [301, 302]);
+      await tapVisible(tester, find.byTooltip(s.filter));
+      await tap(s.unread);
+      await tap(s.sort);
+      final sortingList = find.byWidgetPredicate(
+        (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+      );
+      await tester.scrollUntilVisible(
+        find.text(s.totalChapters),
+        120,
+        scrollable: sortingList.last,
+      );
+      await tap(s.totalChapters);
+      await tap(s.apply);
+      expectShelf(200, [303, 305]);
+      await tap('Coast');
+      expectShelf(150, [299, 297]);
+
+      await tester.pumpWidget(const SizedBox());
+      await preferences.reload();
+      await mount();
+      expectShelf(150, [299, 297]);
+      await tap('Hills');
+      expectShelf(200, [303, 305]);
+      expect(library.pages, isEmpty);
+      final scroll = find.descendant(
+        of: viewport,
+        matching: find.byType(Scrollable),
+      );
+      final position = tester.state<ScrollableState>(scroll.first).position;
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(find.text('Book 00599'), findsOneWidget);
+      expect(library.pages, isNotEmpty);
+      expect(
+        library.pages.every((page) => page.length <= ShelfPages.size),
+        isTrue,
+      );
+      expect(library.fullReads, 0);
+      expect(library.queries, 8);
     },
   );
 

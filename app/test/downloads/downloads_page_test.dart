@@ -58,6 +58,89 @@ void main() {
   }
 
   testWidgets(
+    'select all pauses and resumes only the two matching queue jobs',
+    (tester) async {
+      Future<Book> wave(String title) => service.library.saveBook(
+        title,
+        'Ada',
+        [(title: 'First', text: title)],
+      );
+      final rows = [await wave('Wave A'), book, await wave('Wave B')];
+      DownloadJob job(Book row, DownloadState state) => DownloadJob(
+        bookId: row.id,
+        title: row.title,
+        total: row.count,
+        completed: row.count - 1,
+        state: state,
+      );
+      final initial = [for (final row in rows) job(row, DownloadState.queued)];
+      store.response = DownloadSnapshot(revision: 1, jobs: initial);
+      store.onControl = (action, id) async {
+        final jobs = store.response.jobs.toList();
+        final index = jobs.indexWhere((row) => row.bookId == id);
+        jobs[index] = job(
+          rows[index],
+          action == DownloadAction.pause
+              ? DownloadState.paused
+              : DownloadState.queued,
+        );
+        store.response = DownloadSnapshot(
+          revision: store.response.revision + 1,
+          jobs: jobs,
+        );
+        return store.response;
+      };
+      await mount(tester, const Locale('en'));
+      final s = tester.element(find.byType(DownloadsPage)).l10n;
+      await tester.tap(find.byTooltip(s.downloadSearch));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Wave');
+      await tester.pumpAndSettle();
+
+      Future<void> command(String label) async {
+        await tester.tap(find.byTooltip(s.downloadActions));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+
+      for (final pause in [true, false]) {
+        expect(find.text(rows.first.title), findsOneWidget);
+        expect(find.text(rows.last.title), findsOneWidget);
+        expect(find.text(book.title), findsNothing);
+        await command(s.selectAll);
+        expect(
+          find.text(s.downloadSelectionCount(s.formatNumber(2))),
+          findsOneWidget,
+        );
+        await command(
+          pause ? s.bookFlowPauseSelected(2) : s.bookFlowResumeSelected(2),
+        );
+        expect(store.actions, [
+          (DownloadAction.pause, rows.first.id),
+          (DownloadAction.pause, rows.last.id),
+          if (!pause) ...[
+            (DownloadAction.resume, rows.first.id),
+            (DownloadAction.resume, rows.last.id),
+          ],
+        ]);
+        final state = pause ? DownloadState.paused : DownloadState.queued;
+        expect(service.queue.jobs.map((j) => (j.bookId, j.state)), [
+          (rows.first.id, state),
+          (book.id, DownloadState.queued),
+          (rows.last.id, state),
+        ]);
+        expect(service.queue.jobs[1], same(initial[1]));
+        expect(find.text(s.bookFlowQueueProgress(2, 2)), findsOneWidget);
+      }
+      await tester.tap(find.byTooltip(s.closeSearch));
+      await tester.pumpAndSettle();
+      expect(find.text(book.title), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'clearing a queue emptied mid-drag loads previously unseen covers',
     (tester) async {
       DownloadJob job(Book row) => DownloadJob(
