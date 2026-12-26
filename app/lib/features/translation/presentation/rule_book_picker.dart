@@ -21,6 +21,7 @@ class _RuleBookPickerState extends State<_RuleBookPicker> {
   Timer? _debounce;
   String _applied = '';
   int _offset = 0;
+  int _request = 0;
   List<RuleBook>? _books;
   bool _loading = false;
   bool _failed = false;
@@ -31,12 +32,26 @@ class _RuleBookPickerState extends State<_RuleBookPicker> {
     _load();
   }
 
+  @override
+  void didUpdateWidget(_RuleBookPicker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(widget.tools, oldWidget.tools) && widget.kind == oldWidget.kind) {
+      return;
+    }
+    _debounce?.cancel();
+    _debounce = null;
+    _query.clear();
+    _applied = '';
+    _page(0);
+  }
+
   // Keep one bounded Rust lookup in flight. If typing or paging overtakes
   // it, discard its result and load only the newest settled request.
   Future<void> _load() async {
     if (_loading) return;
     _loading = true;
     while (mounted) {
+      final request = _request;
       final query = _applied;
       final offset = _offset;
       List<RuleBook>? result;
@@ -51,7 +66,12 @@ class _RuleBookPickerState extends State<_RuleBookPicker> {
         result = null;
       }
       if (!mounted) return;
-      if (_applied != query || _offset != offset) continue;
+      if (request != _request) {
+        if (_debounce == null) continue;
+        // A newer edit is still settling. Let its timer own the next read.
+        _loading = false;
+        return;
+      }
       setState(() {
         _books = result;
         _failed = result == null;
@@ -62,6 +82,7 @@ class _RuleBookPickerState extends State<_RuleBookPicker> {
   }
 
   void _page(int offset) {
+    _request++;
     if (_scroll.hasClients) _scroll.jumpTo(0);
     setState(() {
       _offset = offset;
@@ -76,7 +97,8 @@ class _RuleBookPickerState extends State<_RuleBookPicker> {
     _debounce = null;
     if (submit) FocusScope.of(context).unfocus();
     final query = _query.text.trim();
-    if (_applied == query && _offset == 0 && !_failed) {
+    if (_applied == query && (!submit || _offset == 0) &&
+        (_books != null || _loading)) {
       setState(() {});
       return;
     }
@@ -106,6 +128,18 @@ class _RuleBookPickerState extends State<_RuleBookPicker> {
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
+    final request = _request;
+    final selectedId = widget.selectedId;
+    bool current() =>
+        mounted &&
+        request == _request &&
+        widget.selectedId == selectedId &&
+        _debounce == null &&
+        _query.text.trim() == _applied &&
+        ModalRoute.isCurrentOf(context) == true;
+    void navigate(int offset) {
+      if (current() && !_loading) _page(offset);
+    }
     final rows = _debounce == null ? _books : null;
     final count = rows == null ? 0 : rows.length.clamp(0, _size);
     return Scrollbar(
@@ -134,7 +168,7 @@ class _RuleBookPickerState extends State<_RuleBookPicker> {
                   const SizedBox(height: Space.md),
                   if (_failed && _debounce == null)
                     TextButton(
-                      onPressed: () => _page(_offset),
+                      onPressed: () => navigate(_offset),
                       child: Text(s.retry),
                     )
                   else if (rows == null)
@@ -150,12 +184,12 @@ class _RuleBookPickerState extends State<_RuleBookPicker> {
                 children: [
                   if (_offset > 0 && _debounce == null)
                     TextButton(
-                      onPressed: () => _page(_offset - _size),
+                      onPressed: () => navigate(_offset - _size),
                       child: Text(s.back),
                     ),
                   if (rows != null && rows.length > _size)
                     TextButton(
-                      onPressed: () => _page(_offset + _size),
+                      onPressed: () => navigate(_offset + _size),
                       child: Text(s.next),
                     ),
                 ],
@@ -186,9 +220,7 @@ class _RuleBookPickerState extends State<_RuleBookPicker> {
                   ? const Icon(Icons.check_rounded)
                   : const Icon(Icons.chevron_right),
               onTap: () {
-                if (identical(_books, rows) &&
-                    _query.text.trim() == _applied &&
-                    ModalRoute.of(context)?.isCurrent == true) {
+                if (current() && identical(_books, rows)) {
                   Navigator.pop(context, book);
                 }
               },

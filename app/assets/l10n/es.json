@@ -2064,6 +2064,8 @@
   "leaderboardExtra.badges": "Insignias obtenidas",
   "leaderboardExtra.rarity": "Mayor rareza de insignia",
   "leaderboardExtra.unranked": "Tu puesto no está disponible.",
+  "libraryCare.libraryCareRuleSavedOutside": "Regla guardada. La lista cambió y no se pudo localizar la entrada en este ámbito.",
+  "libraryCare.libraryCareRuleSavedHidden": "Regla guardada. Los filtros actuales la ocultan.",
   "libraryCare.libraryCareMatchedTotals": "Libros coincidentes · {0}\nCapítulos faltantes en estos libros · {1}",
   "libraryCare.libraryCareSelectedBooks": "Solo libros seleccionados",
   "libraryCare.libraryCareReturnToMatches": "Volver a los resultados",

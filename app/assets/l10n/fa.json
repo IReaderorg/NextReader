@@ -2025,6 +2025,8 @@
   "leaderboardExtra.badges": "نشان‌های من",
   "leaderboardExtra.rarity": "کمیاب‌ترین نشان",
   "leaderboardExtra.unranked": "رتبهٔ شما در دسترس نیست.",
+  "libraryCare.libraryCareRuleSavedOutside": "قانون ذخیره شد. فهرست تغییر کرده و مورد ذخیره‌شده در این محدوده پیدا نشد.",
+  "libraryCare.libraryCareRuleSavedHidden": "قانون ذخیره شد. فیلترهای فعلی آن را پنهان کرده‌اند.",
   "libraryCare.libraryCareMatchedTotals": "کتاب‌های مطابق · {0}\nفصل‌های فاقد متن در این کتاب‌ها · {1}",
   "libraryCare.libraryCareSelectedBooks": "فقط کتاب‌های انتخاب‌شده",
   "libraryCare.libraryCareReturnToMatches": "بازگشت به نتایج",

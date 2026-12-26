@@ -587,6 +587,7 @@ class RuleEditor extends StatefulWidget {
     required this.revision,
     required this.onConflict,
     this.currentRules,
+    this.onSaved,
     this.entry,
     this.bookTitle,
     this.sample = '',
@@ -598,6 +599,7 @@ class RuleEditor extends StatefulWidget {
   final int revision;
   final Future<void> Function() onConflict;
   final ReadingRules? Function()? currentRules;
+  final void Function(TextRule draft, int revision)? onSaved;
   final TextRule? entry;
   final String? bookTitle;
   final String sample;
@@ -609,6 +611,7 @@ class RuleEditor extends StatefulWidget {
 
 class _RuleEditorState extends State<RuleEditor> {
   late String _sample = widget.sample;
+  late TextRule? _savedRule = widget.entry;
   late int _revision = widget.revision;
   late bool _enabled = widget.entry?.enabled ?? true;
   bool _sampleEdited = false;
@@ -648,8 +651,13 @@ class _RuleEditorState extends State<RuleEditor> {
     return _revision;
   }
 
-  Future<void> _save() =>
-      widget.repository.putRule(_draft(), revision: _checkedRevision());
+  Future<void> _save() async {
+    final draft = _draft();
+    final revision = _checkedRevision();
+    final onSaved = widget.onSaved;
+    await widget.repository.putRule(draft, revision: revision);
+    onSaved?.call(draft, revision);
+  }
 
   String _describe(AppStrings s, TextRule rule) => [
     s.communityPair(switch (rule.kind) {
@@ -754,6 +762,7 @@ class _RuleEditorState extends State<RuleEditor> {
     setState(() {
       _revision = latest.revision;
       _enabled = proposed.enabled;
+      _savedRule = current;
     });
     return true;
   }
@@ -763,7 +772,7 @@ class _RuleEditorState extends State<RuleEditor> {
       context,
       _CleanupPresets(tools: tools),
     );
-    if (!mounted || preset == null) return;
+    if (!mounted || preset == null || ModalRoute.isCurrentOf(context) != true) return;
     await _replacePattern(
       preset.source,
       regex: preset.isRegex,
@@ -787,7 +796,7 @@ class _RuleEditorState extends State<RuleEditor> {
         s.cleanupReplaceHint,
         action: s.apply,
       );
-      if (!mounted || !approved) return;
+      if (!mounted || !approved || ModalRoute.isCurrentOf(context) != true) return;
     }
     setState(() {
       source.text = pattern;
@@ -807,6 +816,16 @@ class _RuleEditorState extends State<RuleEditor> {
       inputs: [source, target, note],
       snapshot: () =>
           (source.text, target.text, note.text, matchCase, isRegex, type),
+      // Resuming after a conflict changes the saved baseline, not the draft.
+      // Closing after reverting to the old values may still lose a change.
+      ruleBaseline: () => (
+        _savedRule?.source ?? '',
+        _savedRule?.target ?? '',
+        _savedRule?.note ?? '',
+        _savedRule?.matchCase ?? false,
+        _savedRule?.isRegex ?? false,
+        _savedRule?.type ?? TermType.custom,
+      ),
       save: _save,
       onConflict: widget.onConflict,
       reviewRule: widget.currentRules == null ? null : _reviewIssue,
@@ -963,6 +982,7 @@ class _EditorFrame extends StatefulWidget {
     required this.title,
     required this.inputs,
     required this.snapshot,
+    this.ruleBaseline,
     this.stale = false,
     required this.save,
     required this.remove,
@@ -976,6 +996,7 @@ class _EditorFrame extends StatefulWidget {
   final String title;
   final List<Listenable> inputs;
   final Object Function() snapshot;
+  final Object Function()? ruleBaseline;
   final bool stale;
   final Future<void> Function() save;
   final Future<void> Function()? remove;
@@ -999,6 +1020,7 @@ class _EditorFrameState extends State<_EditorFrame> {
   late final Listenable _inputs;
   bool _dirty = false;
   bool _confirming = false;
+  Object get _baseline => widget.ruleBaseline?.call() ?? _opened;
 
   @override
   void initState() {
@@ -1011,14 +1033,14 @@ class _EditorFrameState extends State<_EditorFrame> {
   void didUpdateWidget(_EditorFrame oldWidget) {
     super.didUpdateWidget(oldWidget);
     // Chips and switches rebuild the parent, text and sliders notify directly.
-    _dirty = widget.snapshot() != _opened;
+    _dirty = widget.snapshot() != _baseline;
     if (issue == RuleIssue.duplicate && widget.snapshot() != _duplicateDraft) {
       issue = null;
     }
   }
 
   void _edited() {
-    final changed = widget.snapshot() != _opened;
+    final changed = widget.snapshot() != _baseline;
     final clear = issue == RuleIssue.duplicate && widget.snapshot() != _duplicateDraft;
     if (_dirty != changed || clear) {
       setState(() {
@@ -1030,7 +1052,8 @@ class _EditorFrameState extends State<_EditorFrame> {
 
   Future<void> _reviewRule() async {
     final reason = issue;
-    if (_confirming || saving || reason == null || widget.reviewRule == null) return;
+    if (_confirming || saving || reason == null || widget.reviewRule == null ||
+        ModalRoute.isCurrentOf(context) != true) return;
     setState(() => saving = true);
     try {
       final resumed = await widget.reviewRule!(reason);
@@ -1047,19 +1070,25 @@ class _EditorFrameState extends State<_EditorFrame> {
   }
 
   Future<void> _leave({bool popRoute = false}) async {
-    if (saving || _confirming) return;
-    if (widget.snapshot() != _opened) {
+    if (saving || _confirming || ModalRoute.isCurrentOf(context) != true) return;
+    final draft = widget.snapshot();
+    if (draft != _baseline) {
       _confirming = true;
-      final s = context.l10n;
-      final discard = await confirmReaderAction(
-        context,
-        widget.title,
-        s.providerDiscard,
-        action: s.readerLeaveUnsaved,
-      );
-      _confirming = false;
-      if (!mounted || !discard || ModalRoute.of(context)?.isCurrent != true) {
-        return;
+      try {
+        final s = context.l10n;
+        final discard = await confirmReaderAction(
+          context,
+          widget.title,
+          s.providerDiscard,
+          action: s.readerLeaveUnsaved,
+        );
+        if (!mounted || !discard || saving ||
+            ModalRoute.isCurrentOf(context) != true ||
+            draft != widget.snapshot()) {
+          return;
+        }
+      } finally {
+        _confirming = false;
       }
     }
     if (popRoute) {
@@ -1088,15 +1117,22 @@ class _EditorFrameState extends State<_EditorFrame> {
   }
 
   Future<void> _submit({bool remove = false}) async {
-    if (saving || conflict || _confirming) return;
+    if (saving || conflict || _confirming ||
+        ModalRoute.isCurrentOf(context) != true) return;
     final s = context.l10n;
-    if (remove &&
-        !await confirmReaderAction(
+    if (remove) {
+      final draft = widget.snapshot();
+      _confirming = true;
+      try {
+        final approved = await confirmReaderAction(
           context,
           s.readingRuleRemoveTitle,
           s.readingRuleRemoveHint,
-        )) {
-      return;
+        );
+        if (!mounted || !approved || draft != widget.snapshot()) return;
+      } finally {
+        _confirming = false;
+      }
     }
     if (!mounted ||
         saving ||
@@ -1150,7 +1186,10 @@ class _EditorFrameState extends State<_EditorFrame> {
               Text(title, style: Theme.of(context).textTheme.titleLarge),
               for (final field in fields) ...[
                 const SizedBox(height: Space.lg),
-                IgnorePointer(ignoring: saving, child: field),
+                ExcludeFocus(
+                  excluding: saving && widget.ruleBaseline != null,
+                  child: IgnorePointer(ignoring: saving, child: field),
+                ),
               ],
               if (message != null) ...[
                 const SizedBox(height: Space.md),
@@ -1211,10 +1250,13 @@ class _EditorFrameState extends State<_EditorFrame> {
           ),
         );
     final panels = widget.panels;
+    // A controller edit or Save can immediately precede Back, before the
+    // next frame updates PopScope. Rule sheets always consult live state.
+    final ruleSheet = widget.ruleBaseline != null;
     return PopScope(
-      canPop: !saving && !_dirty,
+      canPop: !ruleSheet && !saving && !_dirty,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped && _dirty && !saving) _leave(popRoute: true);
+        if (!popped && (ruleSheet || _dirty) && !saving) _leave(popRoute: true);
       },
       child: panels == null
           ? form(widget.title, widget.children)

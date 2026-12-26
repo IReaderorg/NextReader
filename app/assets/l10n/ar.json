@@ -2095,6 +2095,8 @@
   "leaderboardExtra.badges": "الشارات المملوكة",
   "leaderboardExtra.rarity": "أعلى ندرة للشارات",
   "leaderboardExtra.unranked": "ترتيبك غير متاح.",
+  "libraryCare.libraryCareRuleSavedOutside": "حُفظت القاعدة. تغيّرت القائمة وتعذّر العثور على العنصر المحفوظ في هذا النطاق.",
+  "libraryCare.libraryCareRuleSavedHidden": "حُفظت القاعدة. تخفيها الفلاتر الحالية.",
   "libraryCare.libraryCareMatchedTotals": "الكتب المطابقة · {0}\nالفصول الناقصة في هذه الكتب · {1}",
   "libraryCare.libraryCareSelectedBooks": "الكتب المحددة فقط",
   "libraryCare.libraryCareReturnToMatches": "العودة إلى النتائج",

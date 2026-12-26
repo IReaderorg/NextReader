@@ -1,6 +1,16 @@
 part of 'app_strings.dart';
 
 extension LibraryCareStrings on AppStrings {
+  String get libraryCareRuleSavedOutside => _text(
+    'libraryCare.libraryCareRuleSavedOutside',
+    'Rule saved. The list changed, so the saved entry could not be located in this scope.',
+  );
+
+  String get libraryCareRuleSavedHidden => _text(
+    'libraryCare.libraryCareRuleSavedHidden',
+    'Rule saved. Your current filters hide it.',
+  );
+
   String libraryCareMatchedTotals(String books, String chapters) => _text(
     'libraryCare.libraryCareMatchedTotals',
     'Matching books · {0}\nMissing chapters in these books · {1}',

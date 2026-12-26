@@ -1,4 +1,16 @@
 {
+  "libraryCare.libraryCareRuleSavedOutside": {
+    "en": "Rule saved. The list changed, so the saved entry could not be located in this scope.",
+    "es": "Regla guardada. La lista cambió y no se pudo localizar la entrada en este ámbito.",
+    "fa": "قانون ذخیره شد. فهرست تغییر کرده و مورد ذخیره‌شده در این محدوده پیدا نشد.",
+    "ar": "حُفظت القاعدة. تغيّرت القائمة وتعذّر العثور على العنصر المحفوظ في هذا النطاق."
+  },
+  "libraryCare.libraryCareRuleSavedHidden": {
+    "en": "Rule saved. Your current filters hide it.",
+    "es": "Regla guardada. Los filtros actuales la ocultan.",
+    "fa": "قانون ذخیره شد. فیلترهای فعلی آن را پنهان کرده‌اند.",
+    "ar": "حُفظت القاعدة. تخفيها الفلاتر الحالية."
+  },
   "libraryCare.libraryCareMatchedTotals": {
     "en": "Matching books · {0}\nMissing chapters in these books · {1}",
     "es": "Libros coincidentes · {0}\nCapítulos faltantes en estos libros · {1}",
