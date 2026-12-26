@@ -55,6 +55,7 @@ final class _QueueWindow {
   // discovers token support for a different book.
   final _reviewedIds = <int>{};
   Future<void>? _watchRead;
+  Future<void>? _activeLoad;
   bool _loading = false, _scrolling = false;
   bool _scheduled = false, _staleRetried = false;
   final _reads = <int>{};
@@ -137,6 +138,26 @@ final class _QueueWindow {
     final generation = _generation;
     _loading = true;
     _loadIssue = null;
+    // Hiding the route retires its UI, not an already dispatched restart.
+    // Don't let a returning read expose Retry before that command settles.
+    final pending = _activeLoad;
+    if (pending != null) {
+      await pending;
+      if (!_valid(generation)) return;
+      // Another waiter from this visit already started the fresh read.
+      if (_activeLoad case final next?) {
+        await next;
+        return;
+      }
+    }
+    final read = _readQueue(generation, restart).whenComplete(() {
+      _activeLoad = null;
+    });
+    _activeLoad = read;
+    await read;
+  }
+
+  Future<void> _readQueue(int generation, bool restart) async {
     try {
       if (restart) {
         await service.queue.retry();
