@@ -161,6 +161,11 @@ fn apply(db: &str, change: TrackingChange) -> Result<()> {
             if enabled && link.reading.is_none() {
                 return Err(Rejected);
             }
+            if let Some(key) = change.review_key
+                && sync::current_book(db, &operation, book)?.review_key != Some(key)
+            {
+                return Err(Stale);
+            }
             link.automatic = enabled;
         }
         Refresh | Send => {
@@ -169,7 +174,11 @@ fn apply(db: &str, change: TrackingChange) -> Result<()> {
             // The proposed reading is an explicit edit and may deliberately
             // differ from the local chapter, status or score.
             let send = if let Some(reading) = change.reading {
-                Some((reading, sync::current_book(db, &operation, book)?))
+                let current = sync::current_book(db, &operation, book)?;
+                if change.review_key.is_some() && change.review_key != current.review_key {
+                    return Err(Stale);
+                }
+                Some((reading, current))
             } else {
                 None
             };

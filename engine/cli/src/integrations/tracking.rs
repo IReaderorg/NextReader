@@ -92,6 +92,7 @@ pub(crate) fn run(ctx: &Context, command: TrackingCommand) -> CliResult<Value> {
                 title: None,
                 enabled: None,
                 reading: Some(reading),
+                review_key: None,
             };
             change
                 .validate()

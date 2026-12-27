@@ -37,7 +37,7 @@ pub fn review_progress(
             return Err(Stale);
         }
         let account = row.snapshot?.ok_or(Stale)?;
-        let books = sync::local_books(&tx, book_ids.iter().copied())?;
+        let books = sync::local_books(&tx, book_ids.iter().copied(), true)?;
         if books.len() != book_ids.len() {
             return Err(Stale);
         }
@@ -64,7 +64,7 @@ pub fn send_progress(
         let (operation, row) = Operation::begin(db, tracker, Some(revision))?;
         let mut account = row.snapshot?.ok_or(Stale)?;
         let reviewed = sync::current_book(db, &operation, id)?;
-        let current = review(&account, reviewed.book.clone())?;
+        let current = review(&account, reviewed.clone())?;
         if current != item {
             return Err(Stale);
         }

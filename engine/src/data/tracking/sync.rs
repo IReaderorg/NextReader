@@ -6,6 +6,7 @@ use crate::{
     domain::tracking::{TrackingLinkedBook, TrackingSyncEvent, TrackingSyncPolicy},
 };
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use sha2::{Digest, Sha256};
 
 const KEY: &str = "tracking.syncLimits.v1";
 const LAST: &str = "tracking.lastAutomaticAttempt.v1";
@@ -26,7 +27,7 @@ pub fn linked(
         .ok_or_else(|| Stale.public())?;
     let mut library = SqliteLibrary::open(db).map_err(|_| Storage.public())?;
     let mut items =
-        local_books(library.connection(), account.linked_ids()).map_err(TrackIssue::public)?;
+        local_books(library.connection(), account.linked_ids(), false).map_err(TrackIssue::public)?;
     items.sort_by(|a, b| a.title.cmp(&b.title).then(a.book_id.cmp(&b.book_id)));
     Ok(items)
 }
@@ -34,25 +35,46 @@ pub fn linked(
 pub(super) fn local_books(
     conn: &Connection,
     ids: impl IntoIterator<Item = u32>,
+    review: bool,
 ) -> Result<Vec<TrackingLinkedBook>, TrackIssue> {
     let mut query = conn
         .prepare(
             "SELECT substr(title,1,512),
             COALESCE((SELECT MAX(ordinal)+1 FROM chapters WHERE book_id=books.id AND was_read=1),0),
-            (SELECT COUNT(*) FROM chapters WHERE book_id=books.id)
+            (SELECT COUNT(*) FROM chapters WHERE book_id=books.id),
+            CASE WHEN ?2 AND octet_length(digest)=32 THEN digest END, link_revision
          FROM books WHERE id=?1",
         )
         .map_err(|_| Storage)?;
     let mut items = Vec::new();
     for book_id in ids {
         let book = query
-            .query_row([book_id], |r| {
-                Ok(TrackingLinkedBook {
+            .query_row(params![book_id, review], |r| {
+                let mut book = TrackingLinkedBook {
                     book_id,
                     title: r.get(0)?,
                     chapter: r.get(1)?,
                     chapter_count: r.get(2)?,
-                })
+                    review_key: None,
+                };
+                if review {
+                    // A replacement or undo may leave every visible field
+                    // unchanged. Bind consent to the local edition and reading,
+                    // without sending the document digest across the bridge.
+                    let digest: Vec<u8> = r.get(3)?;
+                    let revision: u32 = r.get(4)?;
+                    let key = Sha256::new()
+                        .chain_update(b"tracking-review-v1")
+                        .chain_update(book_id.to_le_bytes())
+                        .chain_update(digest)
+                        .chain_update(revision.to_le_bytes())
+                        .chain_update(book.chapter.to_le_bytes())
+                        .chain_update(book.chapter_count.to_le_bytes())
+                        .chain_update(book.title.as_bytes())
+                        .finalize();
+                    book.review_key = Some(format!("{key:x}"));
+                }
+                Ok(book)
             })
             .optional()
             .map_err(|_| Storage)?;
@@ -63,29 +85,8 @@ pub(super) fn local_books(
     Ok(items)
 }
 
-// The public projection can be identical after changing sources or undoing
-// a migration. Keep the edition with the reviewed progress only in memory.
-#[derive(PartialEq, Eq)]
-pub(super) struct SendBook {
-    pub book: TrackingLinkedBook,
-    digest: Vec<u8>,
-    link_revision: u32,
-}
-
-fn send_book_in(conn: &Connection, id: u32) -> Result<SendBook, TrackIssue> {
-    let book = local_books(conn, [id])?.pop().ok_or(Stale)?;
-    conn.query_row(
-        "SELECT digest,link_revision FROM books WHERE id=?1 AND octet_length(digest)=32",
-        [id],
-        |row| {
-            Ok(SendBook {
-                book,
-                digest: row.get(0)?,
-                link_revision: row.get(1)?,
-            })
-        },
-    )
-    .map_err(|_| Storage)
+fn send_book_in(conn: &Connection, id: u32) -> Result<TrackingLinkedBook, TrackIssue> {
+    local_books(conn, [id], true)?.pop().ok_or(Stale)
 }
 
 // Each call releases its read transaction before the next provider request.
@@ -93,7 +94,7 @@ pub(super) fn current_book(
     db: &str,
     operation: &Operation<'_>,
     id: u32,
-) -> Result<SendBook, TrackIssue> {
+) -> Result<TrackingLinkedBook, TrackIssue> {
     let mut library = SqliteLibrary::open_existing(db).map_err(|_| Storage)?;
     let tx = library.connection().transaction().map_err(|_| Storage)?;
     let book = send_book_in(&tx, id)?;
@@ -240,12 +241,12 @@ pub(super) fn can_push_automatic(
     db: &str,
     operation: &Operation<'_>,
     wifi_connected: bool,
-    reviewed: &SendBook,
+    reviewed: &TrackingLinkedBook,
     chapter: i32,
 ) -> Result<bool, TrackIssue> {
     let mut library = SqliteLibrary::open_existing(db).map_err(|_| Storage)?;
     let tx = library.connection().transaction().map_err(|_| Storage)?;
-    let id = reviewed.book.book_id;
+    let id = reviewed.book_id;
     if send_book_in(&tx, id)? != *reviewed {
         return Err(Stale);
     }

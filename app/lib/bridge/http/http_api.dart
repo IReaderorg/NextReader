@@ -6909,7 +6909,10 @@ Future<void> trackingChange({
   required String db,
   required TrackingChange change,
 }) async {
-  await httpApiClient.call('tracking_change', {'change': change.toJson()});
+  // Older servers reject unknown fields. Never drop an actual approval.
+  final payload = change.toJson();
+  if (change.reviewKey == null) payload.remove('reviewKey');
+  await httpApiClient.call('tracking_change', {'change': payload});
 }
 
 Future<void> trackingRecord({

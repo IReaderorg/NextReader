@@ -270,11 +270,11 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
     TrackingAction action, {
     bool? enabled,
     Reading? reading,
+    (String, String, String)? confirmation,
   }) async {
     if (!mounted || blocked || !active || _reloadPending) return;
-    if (_needsReview && (action == TrackingAction.send || enabled == true)) {
-      return;
-    }
+    final sharing = action == TrackingAction.send || enabled == true;
+    if (sharing && (_needsReview || confirmation == null)) return;
     final review = _review;
     final account = _account;
     final service = widget.service;
@@ -283,10 +283,11 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
         mounted && active && review == _review && identical(account, _account);
     await run(() async {
       try {
-        // A manual proposal can differ from local progress. Compare the
-        // book the user saw, never the proposed chapter, before sharing it.
-        if ((action == TrackingAction.send || enabled == true) &&
-            service is TrackerProgressSync) {
+        // Read the local edition before presenting the confirmation. The
+        // engine checks it again before contacting the tracker, independently
+        // of a deliberately different chapter entered by the reader.
+        String? reviewKey;
+        if (sharing && service is TrackerProgressSync) {
           final rows = await (service as TrackerProgressSync).reviewProgress(
             account,
             [_book.id],
@@ -304,13 +305,20 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
             _bookChanged(rows.single.book);
             return;
           }
+          reviewKey = rows.single.reviewKey;
         }
+        if (confirmation != null &&
+            !await _confirm(confirmation.$1, confirmation.$2, confirmation.$3)) {
+          return;
+        }
+        if (!mounted || !current() || draft != _draft) return;
         await service.change(
           account,
           action,
           bookId: _book.id,
           enabled: enabled,
           reading: reading,
+          reviewKey: reviewKey,
         );
         if (mounted && current()) Navigator.pop(context, true);
       } on TrackingFailure catch (failure) {
@@ -481,40 +489,45 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
     );
     final lower = value < (_link.last?.chapter ?? 0);
     final strings = context.l10n;
-    final approved = await _ask(
-      lower ? strings.trackerMoveBack : strings.trackerSendPrompt,
-      [
-        _match(strings),
-        if (_link.last case final saved?)
-          strings.trackerAccount(
-            strings.libraryCareTrackerLastKnown,
-            _lastKnown(strings, saved),
-          ),
-        strings.trackerAccount(strings.trackerSend, reading.label(strings)),
-        if (_account.scores && reading.score == null)
-          strings.trackerAccount(strings.trackerScore, strings.trackerNoChange),
-      ].join('\n\n'),
-      strings.trackerSend,
+    await _change(
+      TrackingAction.send,
+      reading: reading,
+      confirmation: (
+        lower ? strings.trackerMoveBack : strings.trackerSendPrompt,
+        [
+          _match(strings),
+          if (_link.last case final saved?)
+            strings.trackerAccount(
+              strings.libraryCareTrackerLastKnown,
+              _lastKnown(strings, saved),
+            ),
+          strings.trackerAccount(strings.trackerSend, reading.label(strings)),
+          if (_account.scores && reading.score == null)
+            strings.trackerAccount(strings.trackerScore, strings.trackerNoChange),
+        ].join('\n\n'),
+        strings.trackerSend,
+      ),
     );
-    if (approved) await _change(TrackingAction.send, reading: reading);
   }
 
   Future<void> _auto(bool enable) async {
     if (_dirty && !await _discard()) return;
     if (!mounted || blocked || !active) return;
     final strings = context.l10n;
-    if (enable &&
-        !await _ask(
-          strings.trackerAutomaticPrompt,
-          [
-            _match(strings),
-            strings.trackerAutomaticHint(_account.destination(strings)),
-          ].join('\n\n'),
-          strings.enable,
-        )) {
-      return;
-    }
-    await _change(TrackingAction.automatic, enabled: enable);
+    await _change(
+      TrackingAction.automatic,
+      enabled: enable,
+      confirmation: enable
+          ? (
+              strings.trackerAutomaticPrompt,
+              [
+                _match(strings),
+                strings.trackerAutomaticHint(_account.destination(strings)),
+              ].join('\n\n'),
+              strings.enable,
+            )
+          : null,
+    );
   }
 
   Future<void> _unlink() async {

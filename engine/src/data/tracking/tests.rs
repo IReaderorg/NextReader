@@ -51,6 +51,21 @@ fn library() -> (TestLibrary, String) {
     let initial = accounts(&db, None).expect("read accounts");
     assert_eq!(initial.len(), 5);
     assert!(initial.iter().all(|row| !row.connected && !row.unreadable));
+    // A progress write requires a real, still-present library edition.
+    let conn = Connection::open(&db).expect("fixture database");
+    conn.execute(
+        "INSERT INTO books(id,digest,title,author,chapter_count)
+         VALUES (?1,zeroblob(32),'Moon','Fixture',12)",
+        [BOOK],
+    )
+    .expect("linked edition");
+    conn.execute(
+        "WITH RECURSIVE pages(i) AS (VALUES(0) UNION ALL SELECT i+1 FROM pages WHERE i<11)
+         INSERT INTO chapters(book_id,ordinal,title,body,was_read)
+         SELECT ?1,i,'Chapter '||(i+1),'Text',i<4 FROM pages",
+        [BOOK],
+    )
+    .expect("chapter history");
     (
         TestLibrary {
             dir,
@@ -91,6 +106,7 @@ fn request(db: &str, tracker: Tracker, action: TrackingAction) -> TrackingChange
         title: None,
         enabled: None,
         reading: None,
+        review_key: None,
     }
 }
 

@@ -39,6 +39,7 @@ enum TrackerProgressState {
 /// Immutable progress proposal for a linked book and its stored tracker entry.
 typedef TrackerProgressItem = ({
   TrackedBook book,
+  String reviewKey,
   TrackerTitle title,
   Reading? previous,
   TrackerProgressState state,
@@ -170,6 +171,7 @@ abstract interface class TrackingService {
     TrackerTitle? title,
     bool? enabled,
     Reading? reading,
+    String? reviewKey,
   });
   Future<void> record({
     required int bookId,

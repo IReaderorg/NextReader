@@ -9,6 +9,9 @@ pub struct TrackingLinkedBook {
     pub title: String,
     pub chapter: u32,
     pub chapter_count: u32,
+    /// Present for a progress review only. Never sent to a tracker.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_key: Option<String>,
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -293,6 +296,8 @@ pub struct TrackingChange {
     pub title: Option<TrackerTitle>,
     pub enabled: Option<bool>,
     pub reading: Option<Reading>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_key: Option<String>,
 }
 
 impl TrackingChange {
@@ -303,6 +308,11 @@ impl TrackingChange {
             || self.enabled.is_some() != (self.action == TrackingAction::Automatic)
             || self.reading.is_some() != (self.action == TrackingAction::Send)
             || self.reading.is_some_and(|v| !v.valid(self.tracker))
+            || self.review_key.as_ref().is_some_and(|key| {
+                (self.action != TrackingAction::Send && self.enabled != Some(true))
+                    || key.len() != 64
+                    || !key.bytes().all(|byte| byte.is_ascii_hexdigit())
+            })
         {
             return Err(TrackIssue::Rejected);
         }

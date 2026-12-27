@@ -196,6 +196,7 @@ final class EngineTrackingService
     TrackerTitle? title,
     bool? enabled,
     Reading? reading,
+    String? reviewKey,
   }) => _run(
     action.name,
     (db) => api.trackingChange(
@@ -206,6 +207,7 @@ final class EngineTrackingService
         action: wire.TrackingAction.values.byName(action.name),
         bookId: bookId,
         enabled: enabled,
+        reviewKey: reviewKey,
         title: title == null
             ? null
             : wire.TrackerTitle(
@@ -264,7 +266,10 @@ final class EngineTrackingService
       }
       final items = <TrackerProgressItem>[];
       for (final row in rows) {
-        if (row.book.bookId != ids[items.length]) {
+        final key = row.book.reviewKey;
+        if (row.book.bookId != ids[items.length] ||
+            key == null ||
+            key.length != 64) {
           throw const TrackingFailure(
             TrackIssue.invalidResponse,
             'reviewProgress',
@@ -272,6 +277,7 @@ final class EngineTrackingService
         }
         items.add((
           book: _book(row.book),
+          reviewKey: key,
           title: _title(row.title),
           previous: _reading(row.previous),
           state: TrackerProgressState.values.byName(row.state.name),
@@ -298,6 +304,7 @@ final class EngineTrackingService
           title: item.book.title,
           chapter: item.book.chapter,
           chapterCount: item.book.chapterCount,
+          reviewKey: item.reviewKey,
         ),
         title: wire.TrackerTitle(
           id: item.title.id,

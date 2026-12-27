@@ -213,6 +213,13 @@ account and CLI actions keep their previous permissions.
 `tracking_review_progress` reads stored progress for up to 25 selected
 books on one account. `tracking_send_progress` compares one reviewed entry
 with the local and online state and returns its own committed revision.
+The local review includes an opaque `book.reviewKey` for the current
+edition, link revision and progress. Each batch item returns that key.
+The editor passes it in `tracking_change` for sends and enabling automatic
+updates. A source replacement or progress edit invalidates approval even
+when the visible titles match. Keep the key local and out of provider
+requests and diagnostics. A missing key on a new reader requires a
+matching engine. Legacy direct changes keep their existing account checks.
 The next item uses that revision. Errors stop the sequence. These reader
 operations use native and authenticated app HTTP transports. There is no
 scheduled retry or implicit terminal batch. Older hosts retain single-book

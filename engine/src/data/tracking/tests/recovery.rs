@@ -9,6 +9,33 @@ fn legacy(tracker: Tracker) -> String {
 }
 
 #[test]
+fn replacing_the_edition_invalidates_both_approvals_before_provider_access() {
+    let (_dir, db) = library();
+    assert!(import(&db, MyAnimeList, legacy(MyAnimeList)).expect("import"));
+    let mut change_request = request(&db, MyAnimeList, TrackingAction::Send);
+    let revision = change_request.revision.clone();
+    let item = review_progress(&db, MyAnimeList, &revision, vec![BOOK])
+        .expect("review")
+        .pop()
+        .expect("one title");
+    assert!(item.state == TrackingProgressState::Ready);
+    change_request.review_key = item.book.review_key.clone();
+    change_request.reading = item.advance();
+    Connection::open(&db)
+        .expect("edition change")
+        .execute("UPDATE books SET link_revision=link_revision+1 WHERE id=?1", [BOOK])
+        .expect("same title and progress, different source");
+    let (_, calls) = provider(MAL, vec![], || {
+        assert_eq!(change(&db, change_request), Err("tracking.stale".into()));
+        assert_eq!(
+            send_progress(&db, MyAnimeList, &revision, item),
+            Err("tracking.stale".into())
+        );
+    });
+    assert!(calls.is_empty());
+}
+
+#[test]
 fn import_is_private_idempotent_and_disconnect_prevents_reimport() {
     let (dir, db) = library();
     let raw = legacy(AniList);

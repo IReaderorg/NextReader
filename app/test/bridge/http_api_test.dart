@@ -3314,6 +3314,20 @@ void main() {
       ),
     );
     expect((calls.last.params['change'] as Map)['title'], title);
+    expect((calls.last.params['change'] as Map).containsKey('reviewKey'), isFalse);
+    final key = 'a' * 64;
+    await api.trackingChange(
+      db: db,
+      change: wire.TrackingChange(
+        tracker: tracker,
+        revision: 'saved',
+        action: wire.TrackingAction.automatic,
+        bookId: 8,
+        enabled: true,
+        reviewKey: key,
+      ),
+    );
+    expect((calls.last.params['change'] as Map)['reviewKey'], key);
     await api.trackingRecord(
       db: db,
       bookId: 8,
