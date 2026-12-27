@@ -1444,6 +1444,41 @@ fn cloud_credentials_stay_private_on_an_unsupported_server() {
 }
 
 #[test]
+fn damaged_native_vault_blocks_server_ownership_before_registration() {
+    let dir = tempfile::tempdir().expect("private server profile");
+    let path = dir.path().join("vault.dpapi");
+    std::fs::write(&path, b"incomplete").expect("synthetic native lock");
+    let mut config = ServerConfig::new(dir.path());
+    config.bind = "127.0.0.1:0".into();
+    let result = start_with_challenge(config, None);
+    assert!(matches!(result, Err(ref reason) if reason == "profile.locked"));
+    assert_eq!(std::fs::read(path).expect("retained"), b"incomplete");
+    for name in [
+        "vault.json",
+        ".nextreader-server.v1.json",
+        "library.sqlite3",
+    ] {
+        assert!(!dir.path().join(name).exists());
+    }
+}
+
+#[test]
+fn stopping_registered_server_releases_its_idle_profile_before_restart() {
+    use nextreader_engine::{api, data::ownership};
+    let dir = tempfile::tempdir().expect("private retry profile");
+    let path = dir.path();
+    let mut config = ServerConfig::new(path);
+    config.bind = "127.0.0.1:0".into();
+    let running = start_with_challenge(config.clone(), None).expect("start server");
+    let db = path.join("library.sqlite3").to_string_lossy().into_owned();
+    api::categories(db).expect("use registered profile");
+    assert!(ownership::claim(path).is_err());
+    running.stop();
+    drop(ownership::claim(path).expect("last connection released"));
+    start_with_challenge(config, None).expect("restart").stop();
+}
+
+#[test]
 fn damaged_vault_cannot_open_an_unlocked_session_or_be_replaced() {
     let server = TestServer::start();
     let addr = server.addr();

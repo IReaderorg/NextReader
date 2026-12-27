@@ -19,6 +19,7 @@ import 'features/security/preview_security.dart'
     if (dart.library.io) 'features/security/security_services.dart';
 import 'features/storage/data/preview_folders.dart'
     if (dart.library.io) 'features/storage/data/native_folders.dart';
+import 'platform/domain/secure_vault.dart' show DesktopProfileUnavailable;
 import 'platform/server_preferences.dart';
 import 'startup_recovery.dart';
 
@@ -26,9 +27,7 @@ Future<void> main([List<String> arguments = const []]) async {
   WidgetsFlutterBinding.ensureInitialized();
   if (arguments.isNotEmpty) deepLinkChannel.captureWindowLaunch(arguments);
   configureServerPreferences();
-  // Start independent local reads together. The privacy gate alone decides
-  // when to show content, after checking capture protection and lock state.
-  final security = createSecurity()..prepare();
+  final security = createSecurity();
   final reader = await startReader((preferences) {
     final services = AppServices.create(
       preferences: preferences,
@@ -47,24 +46,39 @@ Future<void> main([List<String> arguments = const []]) async {
       storage: createStorage(preferences),
       services: services,
     );
-  });
+  }, prepareSecurity: security.prepare);
   runApp(reader);
 }
 
-Future<Widget> startReader(Widget Function(SharedPreferences) open) async {
+Future<Widget> startReader(
+  Widget Function(SharedPreferences) open, {
+  VoidCallback? prepareSecurity,
+}) async {
+  // A native Windows retry can follow a different launcher's lease. Read its
+  // current lock only after acquiring the library. Other clients can overlap
+  // the vault and settings reads as before.
+  final desktop = !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+  if (!desktop) prepareSecurity?.call();
+  DesktopProfileUnavailable? unavailable;
   Future<Widget?> load() async {
+    unavailable = null;
     final SharedPreferences preferences;
     try {
       preferences = await SharedPreferences.getInstance();
+    } on DesktopProfileUnavailable catch (error) {
+      unavailable = error;
+      return null;
     } catch (_) {
       // Keep the library closed if the settings store is unavailable.
       return null;
     }
+    if (desktop) prepareSecurity?.call();
     // Android workers require the current schema. Opening preferences
     // completes the foreground migration, including on a successful retry.
     unawaited(platformNotificationBridge.recoverSchedules());
     return open(preferences);
   }
 
-  return await load() ?? StartupRecovery(retry: load);
+  return await load() ??
+      StartupRecovery(retry: load, profile: () => unavailable);
 }

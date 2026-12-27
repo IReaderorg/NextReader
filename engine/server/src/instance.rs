@@ -1,6 +1,6 @@
 //! Loopback discovery is scoped to an explicitly selected storage directory.
 //! The registration identifies a running instance. It grants no permissions.
-use nextreader_engine::data::ownership;
+use nextreader_engine::data::{library_access, ownership};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{File, OpenOptions},
@@ -37,7 +37,7 @@ fn lease(root: &Path, create: bool) -> io::Result<File> {
 
 impl Registration {
     pub(crate) fn new(root: &Path, address: SocketAddr, secure: bool) -> Result<Self, String> {
-        let profile = ownership::shared(root)?;
+        let profile = library_access::server_lease(root)?;
         let lease = lease(root, true).map_err(|_| UNAVAILABLE)?;
         lease.try_lock().map_err(|_| BUSY)?;
         // Do not publish a LAN address. Keep discovery independent of

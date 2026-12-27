@@ -68,6 +68,16 @@ pub struct ServerState {
     pub challenge_solver: Option<Arc<dyn ChallengeSolver>>,
 }
 
+impl Drop for ServerState {
+    fn drop(&mut self) {
+        // Drop the pool's handle while this registration still owns the
+        // profile. A failed launch or a direct CLI call owns no registration.
+        if self.registration.is_some() {
+            nextreader_engine::api::release_idle_library(self.db_path());
+        }
+    }
+}
+
 impl ServerState {
     pub fn new(config: ServerConfig) -> Result<Self, String> {
         Self::with_challenge(config, None)
@@ -261,28 +271,135 @@ pub fn default_data_dir() -> PathBuf {
         .join("NextReader")
 }
 
-/// Finds the compiled Flutter web build (`app/build/web`) near the current
-/// directory or the executable.
+/// Resolve an explicit override or a web build owned by this executable.
+/// The launcher validates the final path after applying any --web-root flag.
 pub fn default_web_root() -> Option<PathBuf> {
-    if let Ok(root) = std::env::var("NEXTREADER_WEB_ROOT")
-        && !root.trim().is_empty()
-    {
-        let path = PathBuf::from(root);
-        if path.join("index.html").is_file() {
-            return Some(path);
+    web_root_from(
+        std::env::var_os("NEXTREADER_WEB_ROOT").map(PathBuf::from),
+        std::env::current_exe().ok().as_deref(),
+    )
+}
+
+fn web_root_from(configured: Option<PathBuf>, executable: Option<&Path>) -> Option<PathBuf> {
+    // Never fall back to another UI when the configured root is invalid.
+    if configured.is_some() {
+        return configured;
+    }
+    let bin = executable.filter(|exe| exe.is_absolute())?.parent()?;
+    for relative in ["web", "app/build/web", "build/web"] {
+        if let Some(root) = bundled_web(bin, relative) {
+            return Some(root);
         }
     }
-    let mut candidates = vec![PathBuf::from("app/build/web"), PathBuf::from("build/web")];
-    if let Ok(exe) = std::env::current_exe() {
-        let mut dir = exe.parent().map(Path::to_path_buf);
-        for _ in 0..5 {
-            let Some(current) = dir else { break };
-            candidates.push(current.join("app").join("build").join("web"));
-            candidates.push(current.join("build").join("web"));
-            dir = current.parent().map(Path::to_path_buf);
+
+    // Only the workspace's normal Cargo outputs may use the sibling app.
+    // Custom target directories use the explicit root passed by dev.ps1.
+    if !bin.ends_with("engine/target/debug") && !bin.ends_with("engine/target/release") {
+        return None;
+    }
+    let repo = bin.ancestors().nth(3)?;
+    for marker in [
+        "engine/Cargo.toml",
+        "engine/server/Cargo.toml",
+        "app/pubspec.yaml",
+    ] {
+        if !repo.join(marker).is_file() {
+            return None;
         }
     }
-    candidates
-        .into_iter()
-        .find(|path| path.join("index.html").is_file())
+    bundled_web(repo, "app/build/web")
+}
+
+fn bundled_web(owner: &Path, relative: &str) -> Option<PathBuf> {
+    use nextreader_engine::data::ownership::link;
+
+    let mut root = owner.to_path_buf();
+    for component in Path::new(relative) {
+        root.push(component);
+        let info = root.symlink_metadata().ok()?;
+        if !info.is_dir() || link(&info) {
+            return None;
+        }
+    }
+    let index = root.join("index.html").symlink_metadata().ok()?;
+    (index.is_file() && !link(&index)).then_some(root)
+}
+
+#[cfg(test)]
+mod web_root_tests {
+    use super::*;
+
+    fn build(root: &Path, relative: &str) -> PathBuf {
+        let path = root.join(relative);
+        fs::create_dir_all(&path).expect("web folder");
+        fs::write(path.join("index.html"), "fixture").expect("entry");
+        path
+    }
+
+    #[test]
+    fn web_root_ignores_unrelated_ancestors_and_prefers_the_bundle() {
+        let home = tempfile::tempdir().expect("private folder");
+        let bin = home.path().join("installed");
+        let exe = bin.join("nextreader-server.exe");
+        build(home.path(), "app/build/web");
+        build(home.path(), "build/web");
+        assert_eq!(web_root_from(None, None), None);
+        assert_eq!(web_root_from(None, Some(&exe)), None);
+        let beside = build(&bin, "build/web");
+        assert_eq!(web_root_from(None, Some(&exe)), Some(beside));
+        let app = build(&bin, "app/build/web");
+        assert_eq!(web_root_from(None, Some(&exe)), Some(app));
+        let bundled = build(&bin, "web");
+        assert_eq!(web_root_from(None, Some(&exe)), Some(bundled));
+
+        for configured in [
+            build(home.path(), "explicit"),
+            home.path().join("missing"),
+            PathBuf::new(),
+        ] {
+            assert_eq!(
+                web_root_from(Some(configured.clone()), Some(&exe)),
+                Some(configured)
+            );
+        }
+    }
+
+    #[test]
+    fn web_root_requires_a_cargo_checkout_for_the_sibling_app() {
+        let home = tempfile::tempdir().expect("private folder");
+        let repo = home.path();
+        let app = build(repo, "app/build/web");
+        let debug = repo.join("engine/target/debug/nextreader-server");
+        let release = repo.join("engine/target/release/nextreader-server");
+        assert_eq!(web_root_from(None, Some(&debug)), None);
+        fs::create_dir_all(repo.join("engine/server")).expect("workspace");
+        for marker in [
+            "engine/Cargo.toml",
+            "engine/server/Cargo.toml",
+            "app/pubspec.yaml",
+        ] {
+            fs::write(repo.join(marker), "").expect("manifest");
+        }
+        for exe in [debug, release] {
+            assert_eq!(web_root_from(None, Some(&exe)), Some(app.clone()));
+        }
+        assert_eq!(
+            web_root_from(None, Some(&repo.join("tools/nextreader-server"))),
+            None
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn web_root_does_not_follow_a_redirected_bundle() {
+        let home = tempfile::tempdir().expect("private folder");
+        let outside = build(home.path(), "other");
+        let bin = home.path().join("installed");
+        fs::create_dir(&bin).expect("installation");
+        std::os::unix::fs::symlink(outside, bin.join("web")).expect("redirect");
+        assert_eq!(
+            web_root_from(None, Some(&bin.join("nextreader-server"))),
+            None
+        );
+    }
 }

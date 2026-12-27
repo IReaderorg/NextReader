@@ -56,6 +56,81 @@ SecurityController _controller(
 );
 
 void main() {
+  testWidgets(
+    'locked cold start keeps the shelf sealed at 320dp with large text and keyboard',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.physicalSize = const Size(320, 720);
+      addTearDown(tester.view.resetPhysicalSize);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      const keyboard = 280.0;
+      tester.view.viewInsets = const FakeViewPadding(bottom: keyboard);
+      addTearDown(tester.view.resetViewInsets);
+
+      final store = TestVault();
+      final setup = AppLock(store, TestVerifier());
+      await setup.open();
+      await setup.setSecret(SecretKind.pin, '7489');
+      final library = _Library();
+      final controller = _controller(store, []);
+      addTearDown(controller.dispose);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpWidget(
+        NextReader(library: library, security: controller),
+      );
+      await tester.pumpAndSettle();
+      expect(controller.sealed, isTrue);
+      expect(library.reads, 0);
+      expect(tester.takeException(), isNull);
+
+      final field = find.byType(TextField);
+      final context = tester.element(field);
+      final wrongCode = context.l10n.safeLockWrong;
+      expect(MediaQuery.sizeOf(context).width, 320);
+      expect(MediaQuery.textScalerOf(context).scale(16), 32);
+      expect(find.text(wrongCode), findsNothing);
+
+      Future<void> submit(String pin) async {
+        await tester.ensureVisible(field);
+        await tester.enterText(field, pin);
+        await tester.pump();
+        expect(
+          tester.widget<TextField>(field).textInputAction,
+          TextInputAction.done,
+        );
+        expect(controller.sealed, isTrue);
+        expect(library.reads, 0);
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+      }
+
+      await submit('1111');
+      await tester.pumpAndSettle();
+      expect(controller.sealed, isTrue);
+      expect(library.reads, 0);
+      final error = find.text(wrongCode);
+      expect(error, findsOneWidget);
+      await tester.ensureVisible(error);
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(error).dy, greaterThanOrEqualTo(0));
+      expect(
+        tester.getBottomRight(error).dy,
+        lessThanOrEqualTo(720 - keyboard),
+      );
+      expect(tester.takeException(), isNull);
+
+      await submit('7489');
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(controller.sealed, isFalse);
+      expect(error, findsNothing);
+      expect(library.shelfReads, 1);
+      expect(library.fullReads, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('a pending translation never flashes English or the shelf', (
     tester,
   ) async {

@@ -144,15 +144,43 @@ abstract interface class LocalVerifier {
   Future<bool> check(String secret, String verifier);
 }
 
-/// Require a fresh unlock when storage is unavailable or a new process opens.
-/// An authentication started before leaving the app cannot unlock the return.
-final class AppLock {
-  AppLock(this._repository, this._verifier, {Duration Function()? clock})
-    : _clock = clock ?? _elapsed();
+/// Shared retry policy for local credentials, including startup recovery.
+final class UnlockAttempts {
+  UnlockAttempts({Duration Function()? clock}) : _clock = clock ?? _elapsed();
+
   static Duration Function() _elapsed() {
     final time = Stopwatch()..start();
     return () => time.elapsed;
   }
+
+  final Duration Function() _clock;
+  int _attempts = 0;
+  Duration? _retry;
+  Duration get retryIn {
+    final value = _retry;
+    if (value == null) return Duration.zero;
+    final remaining = value - _clock();
+    return remaining.isNegative ? Duration.zero : remaining;
+  }
+
+  void record(bool accepted) {
+    if (accepted) {
+      _attempts = 0;
+      _retry = null;
+    } else {
+      _attempts++;
+      if (_attempts >= 5) {
+        _retry = _clock() + Duration(seconds: 5 << (_attempts - 5).clamp(0, 5));
+      }
+    }
+  }
+}
+
+/// Require a fresh unlock when storage is unavailable or a new process opens.
+/// An authentication started before leaving the app cannot unlock the return.
+final class AppLock {
+  AppLock(this._repository, this._verifier, {Duration Function()? clock})
+    : _clock = clock ?? UnlockAttempts._elapsed();
 
   final Duration Function() _clock;
   final PrivacyRepository _repository;
@@ -166,15 +194,9 @@ final class AppLock {
   bool _busy = false;
   bool _adultOpen = false;
   bool get adultLocked => ready && profile.adultLock && !_adultOpen;
-  int _attempts = 0;
-  Duration? _retry;
+  late final attempts = UnlockAttempts(clock: _clock);
   Duration? _left;
-  Duration get retryIn {
-    final value = _retry;
-    if (value == null) return Duration.zero;
-    final remaining = value - _clock();
-    return remaining.isNegative ? Duration.zero : remaining;
-  }
+  Duration get retryIn => attempts.retryIn;
 
   Future<T> _exclusive<T>(Future<T> Function() action) async {
     if (_busy) {
@@ -250,17 +272,14 @@ final class AppLock {
           LockOperation.verify,
           () => _verifier.check(secret, credential.verifier),
         );
-    if (_revision != revision || _left != null) return false;
-    if (ok) {
-      _attempts = 0;
-      _retry = null;
-    } else {
-      _attempts++;
-      if (_attempts >= 5) {
-        _retry = _clock() + Duration(seconds: 5 << (_attempts - 5).clamp(0, 5));
-      }
+    if (!ok) {
+      // A failed attempt still counts when focus changes during verification.
+      attempts.record(false);
+      return false;
     }
-    return ok;
+    if (_revision != revision || _left != null) return false;
+    attempts.record(true);
+    return true;
   }
 
   Future<bool> unlock(String secret) => _exclusive(() async {
@@ -284,8 +303,7 @@ final class AppLock {
           return false;
         }
         _locked = false;
-        _retry = null;
-        _attempts = 0;
+        attempts.record(true);
         return true;
       });
 

@@ -112,13 +112,8 @@ fn run() -> Result<(), String> {
         });
     }
 
-    if let Some(root) = config.web_root.as_ref()
-        && !root.join("index.html").is_file()
-    {
-        return Err(format!(
-            "--web-root {} does not contain index.html (run `flutter build web` in app/)",
-            root.display()
-        ));
+    if let Some(root) = config.web_root.as_deref() {
+        validate_web_root(root)?;
     }
 
     if headless {
@@ -128,6 +123,19 @@ fn run() -> Result<(), String> {
         return serve(config);
     }
     run_desktop(config.clone(), DesktopOptions::new(config.data_dir))
+}
+
+fn validate_web_root(root: &std::path::Path) -> Result<(), String> {
+    if root.as_os_str().to_string_lossy().trim().is_empty() {
+        return Err("--web-root needs a nonempty directory".into());
+    }
+    if !root.join("index.html").is_file() {
+        return Err(format!(
+            "--web-root {} does not contain index.html (run `flutter build web` in app/)",
+            root.display()
+        ));
+    }
+    Ok(())
 }
 
 fn serve(config: ServerConfig) -> Result<(), String> {
@@ -152,5 +160,26 @@ fn main() -> ExitCode {
             eprintln!("error: {error}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn web_root_rejects_empty_blank_and_missing_entries() {
+        for blank in ["", " \t "] {
+            assert_eq!(
+                validate_web_root(Path::new(blank)).expect_err("blank directory"),
+                "--web-root needs a nonempty directory"
+            );
+        }
+        let home = tempfile::tempdir().expect("private folder");
+        assert!(validate_web_root(&home.path().join("missing")).is_err());
+        assert!(validate_web_root(home.path()).is_err());
+        std::fs::write(home.path().join("index.html"), "fixture").expect("entry");
+        validate_web_root(home.path()).expect("explicit root");
     }
 }

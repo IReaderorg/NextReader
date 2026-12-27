@@ -53,6 +53,27 @@ bool ValidKey(const std::string& key) {
          key.find('\0') == std::string::npos;
 }
 
+// Keep the spelling used by the existing vault. The Windows plugin normally
+// supplies the bare key, but earlier clients could include the namespace.
+std::optional<std::string> StoredKey(
+    const std::map<std::string, std::string>& entries, const std::string& key) {
+  constexpr char kProfile[] = "nextreader.privacy.v1";
+  constexpr char kScoped[] = "nextreader_lock:nextreader.privacy.v1";
+  if (key != kProfile && key != kScoped) return key;
+  std::optional<std::string> match;
+  for (const auto& entry : entries) {
+    const auto& name = entry.first;
+    if (name == kProfile || name == kScoped) {
+      if (match) return std::nullopt;
+      match = name;
+    } else if (name.starts_with("nextreader_lock:") ||
+               name.starts_with("nextreader.privacy.")) {
+      return std::nullopt;
+    }
+  }
+  return match.value_or(key);
+}
+
 bool ValidValue(const std::string& value) {
   return value.size() <= kMaxValueBytes &&
          value.find('\0') == std::string::npos;
@@ -98,7 +119,7 @@ bool DecodeEntries(const uint8_t* data, size_t size,
     std::string value(reinterpret_cast<const char*>(data + cursor), val_len);
     cursor += val_len;
     if (!ValidKey(key) || !ValidValue(value)) return false;
-    (*out)[std::move(key)] = std::move(value);
+    if (!out->emplace(std::move(key), std::move(value)).second) return false;
   }
   return cursor == size;
 }
@@ -248,7 +269,9 @@ bool VaultStore::Read(const std::string& key,
   value->reset();
   std::map<std::string, std::string> entries;
   if (!ValidKey(key) || !ReadAll(&entries)) return false;
-  const auto it = entries.find(key);
+  const auto stored = StoredKey(entries, key);
+  if (!stored) return false;
+  const auto it = entries.find(*stored);
   if (it != entries.end()) *value = std::move(it->second);
   return true;
 }
@@ -272,7 +295,9 @@ bool VaultStore::Write(const std::string& key, const std::string& value) {
   std::lock_guard lock(mutex_);
   std::map<std::string, std::string> entries;
   if (!LoadLocked(&entries)) return false;
-  entries[key] = value;
+  const auto stored = StoredKey(entries, key);
+  if (!stored) return false;
+  entries[*stored] = value;
   return SaveLocked(entries);
 }
 
@@ -281,7 +306,9 @@ bool VaultStore::Delete(const std::string& key) {
   std::lock_guard lock(mutex_);
   std::map<std::string, std::string> entries;
   if (!LoadLocked(&entries)) return false;
-  if (entries.erase(key) == 0) return true;
+  const auto stored = StoredKey(entries, key);
+  if (!stored) return false;
+  if (entries.erase(*stored) == 0) return true;
   return SaveLocked(entries);
 }
 

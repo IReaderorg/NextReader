@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show Platform;
 
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:shared_preferences_platform_interface/types.dart';
@@ -7,6 +8,7 @@ import '../bridge/api_client_io.dart' as api;
 import '../bridge/engine.dart';
 import '../bridge/generated/data/kv.dart' show KvEntry;
 import 'cloud_credentials.dart';
+import 'domain/secure_vault.dart' show DesktopProfileUnavailable;
 import 'engine_vault_io.dart';
 
 /// Migrate the native OS snapshot once, after SQLite establishes whether
@@ -25,7 +27,8 @@ final class SqlitePreferencesStore extends SharedPreferencesStorePlatform {
     this._legacy, {
     EngineDatabase? database,
     required this._credentials,
-  }) : _database = database ?? EngineDatabase();
+  }) : _database = database ?? EngineDatabase(),
+       _claimDesktop = database == null && Platform.isWindows;
 
   static const _defaultPrefix = 'flutter.';
 
@@ -34,6 +37,7 @@ final class SqlitePreferencesStore extends SharedPreferencesStorePlatform {
   final CloudCredentialMigration _credentials;
   Future<void>? _migration;
   bool _originRecorded = false;
+  bool _claimDesktop;
 
   Future<String?> _db({bool retry = false}) async {
     try {
@@ -175,6 +179,28 @@ final class SqlitePreferencesStore extends SharedPreferencesStorePlatform {
     final db = await _db(retry: true);
     // Returning an empty map here would cache defaults for the entire session.
     if (db == null) throw StateError('profile.storage');
+    // Do this outside best-effort migration. A different launcher's active
+    // profile or protected vault must never look like an empty installation.
+    if (_claimDesktop) {
+      try {
+        await api.deviceVaultClaimProfile(db: db);
+        _claimDesktop = false;
+      } catch (error) {
+        if (error == 'profile.dualPin') {
+          throw DesktopProfileUnavailable(
+            unlock: (secret) async {
+              if (!await api.deviceVaultUnlockProfile(db: db, secret: secret)) {
+                return null;
+              }
+              return () {
+                _claimDesktop = false;
+              };
+            },
+          );
+        }
+        throw const DesktopProfileUnavailable();
+      }
+    }
     await _ensureMigrated(db);
     final entries = await api.kvGetAll(db: db);
     final filter = parameters.filter;

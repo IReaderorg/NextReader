@@ -37,6 +37,16 @@ extension ShelfStrings on AppStrings {
     'Could not check the selected category for updates.',
   );
   String get shelfSearch => _text('shelf.search', 'Search library');
+  String get desktopBrowserLock => _text(
+    'shelf.desktopBrowserLock',
+    'This library has two locks. Enter the code you set in the browser, then unlock the Windows app.',
+  );
+  String get desktopBrowserSecret =>
+      _text('shelf.desktopBrowserSecret', 'Browser PIN or password');
+  String get shelfDesktopBlocked => _text(
+    'shelf.desktopBlocked',
+    'Close the Omnira server and try again. If you locked this library in the browser, open it there to manage the lock.',
+  );
   String get shelfUnavailable =>
       _text('shelf.unavailable', 'Library unavailable');
   String get shelfLoadFailed =>

@@ -216,7 +216,10 @@ class _LockScreenState extends State<_LockScreen> {
                       if (error != null)
                         Padding(
                           padding: const EdgeInsets.only(top: Space.sm),
-                          child: LockIssueText(error!, controller.session),
+                          child: LockIssueText(
+                            error!,
+                            controller.session.attempts,
+                          ),
                         ),
                       const SizedBox(height: Space.lg),
                       FilledButton(

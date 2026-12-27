@@ -15,9 +15,11 @@ class SecretEntry extends StatefulWidget {
     this.focusNode,
     this.nextFocus,
     this.onSubmit,
+    this.label,
   });
   final SecretKind kind;
   final TextEditingController controller;
+  final String? label;
   final bool confirm;
   final bool current;
   final bool enabled;
@@ -54,7 +56,9 @@ class _SecretEntryState extends State<SecretEntry> with WidgetsBindingObserver {
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       widget.controller.clear();
-      if (!_hidden) setState(() => _hidden = true);
+    }
+    if (state != AppLifecycleState.resumed && !_hidden) {
+      setState(() => _hidden = true);
     }
   }
 
@@ -102,7 +106,7 @@ class _SecretEntryState extends State<SecretEntry> with WidgetsBindingObserver {
             ]
           : [LengthLimitingTextInputFormatter(256)],
       decoration: InputDecoration(
-        labelText: label,
+        labelText: widget.label ?? label,
         floatingLabelBehavior: FloatingLabelBehavior.always,
         border: const OutlineInputBorder(),
         suffixIcon: IconButton(

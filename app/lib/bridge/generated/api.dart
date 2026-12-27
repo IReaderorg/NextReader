@@ -4282,6 +4282,20 @@ Future<DriveProgress?> driveProgress({
   required String transfer,
 }) => RustLib.instance.api.crateApiDriveProgress(db: db, transfer: transfer);
 
+/// Native Windows startup only. The server acquires its own launcher lease.
+Future<void> deviceVaultClaimProfile({required String db}) =>
+    RustLib.instance.api.crateApiDeviceVaultClaimProfile(db: db);
+
+/// Windows only. Authenticate the other launcher's credential before
+/// handing the protected profile to the regular native unlock screen.
+Future<bool> deviceVaultUnlockProfile({
+  required String db,
+  required String secret,
+}) => RustLib.instance.api.crateApiDeviceVaultUnlockProfile(
+  db: db,
+  secret: secret,
+);
+
 Future<String> deviceVaultSlot({required String db}) =>
     RustLib.instance.api.crateApiDeviceVaultSlot(db: db);
 

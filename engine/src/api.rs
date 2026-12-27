@@ -3827,6 +3827,33 @@ pub fn drive_progress(db: String, transfer: String) -> Result<Option<DriveProgre
     drive::progress(&db, &transfer)
 }
 
+/// Native Windows startup only. The server acquires its own launcher lease.
+pub fn device_vault_claim_profile(db: String) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        crate::data::library_access::claim_desktop(&db)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = db;
+        Err("profile.unavailable".into())
+    }
+}
+
+/// Windows only. Authenticate the other launcher's credential before
+/// handing the protected profile to the regular native unlock screen.
+pub fn device_vault_unlock_profile(db: String, secret: String) -> Result<bool, String> {
+    #[cfg(windows)]
+    {
+        crate::data::library_access::claim_desktop_with_pin(&db, secret)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (db, secret);
+        Err("profile.unavailable".into())
+    }
+}
+
 // The mobile OS vault holds this opaque key, never a provider credential.
 // These three functions are native-only and have no web RPC equivalent.
 pub fn device_vault_slot(db: String) -> Result<String, String> {

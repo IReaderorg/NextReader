@@ -560,7 +560,7 @@ class _CredentialDialogState extends State<_CredentialDialog> {
                 ),
               ),
             if (error case final issue?)
-              LockIssueText(issue, widget.owner.session),
+              LockIssueText(issue, widget.owner.session.attempts),
             if (saving) const LoadingBar(),
           ],
         ),

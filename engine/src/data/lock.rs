@@ -37,8 +37,7 @@ pub(crate) fn create(secret: String) -> Result<String, String> {
     Ok(result.to_string())
 }
 
-pub(crate) fn verify(secret: String, verifier: &str) -> Result<bool, String> {
-    let secret = bounded(secret)?;
+pub(super) fn checked_verifier(verifier: &str) -> Result<PasswordHash<'_>, String> {
     let Some(rest) = verifier.strip_prefix(PREFIX) else {
         return Err(INVALID.into());
     };
@@ -51,6 +50,12 @@ pub(crate) fn verify(secret: String, verifier: &str) -> Result<bool, String> {
     {
         return Err(INVALID.into());
     }
+    Ok(checked)
+}
+
+pub(crate) fn verify(secret: String, verifier: &str) -> Result<bool, String> {
+    let secret = bounded(secret)?;
+    let checked = checked_verifier(verifier)?;
     let _guard = HASH.lock().map_err(|_| ERROR)?;
     match kdf()?.verify_password(secret.as_bytes(), &checked) {
         Ok(()) => Ok(true),

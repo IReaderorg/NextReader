@@ -1,4 +1,22 @@
 {
+  "shelf.desktopBrowserLock": {
+    "en": "This library has two locks. Enter the code you set in the browser, then unlock the Windows app.",
+    "es": "Esta biblioteca tiene dos bloqueos. Introduce el código que configuraste en el navegador y luego desbloquea la aplicación de Windows.",
+    "fa": "این کتابخانه دو قفل دارد. کدی را که در مرورگر تعیین کردید وارد کنید، سپس قفل برنامه ویندوز را باز کنید.",
+    "ar": "لهذه المكتبة قفلان. أدخل الرمز الذي عيّنته في المتصفح، ثم افتح قفل تطبيق Windows."
+  },
+  "shelf.desktopBrowserSecret": {
+    "en": "Browser PIN or password",
+    "es": "PIN o contraseña del navegador",
+    "fa": "پین یا گذرواژه مرورگر",
+    "ar": "رمز PIN أو كلمة مرور المتصفح"
+  },
+  "shelf.desktopBlocked": {
+    "en": "Close the Omnira server and try again. If you locked this library in the browser, open it there to manage the lock.",
+    "es": "Cierra el servidor de Omnira e inténtalo de nuevo. Si bloqueaste esta biblioteca en el navegador, ábrela allí para gestionar el bloqueo.",
+    "ar": "أغلق خادم Omnira وحاول مرة أخرى. إذا قفلت هذه المكتبة في المتصفح، فافتحها هناك لإدارة القفل.",
+    "fa": "سرور Omnira را ببندید و دوباره تلاش کنید. اگر این کتابخانه را در مرورگر قفل کرده‌اید، برای مدیریت قفل آن را در مرورگر باز کنید."
+  },
   "shelf.dateFetched": {
     "en": "Date Fetched",
     "es": "Fecha de obtención",

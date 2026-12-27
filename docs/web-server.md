@@ -32,6 +32,10 @@ Flags and environment variables for the binary:
 | `--data-dir <dir>` | Data directory (also `NEXTREADER_DATA_DIR`) |
 | `--web-root <dir>` | Serve a different web build (also `NEXTREADER_WEB_ROOT`) |
 
+For a standalone bundle, place the trusted web build in `web` beside the executable. Adjacent `app/build/web` and `build/web` layouts also work. A normal workspace Cargo build recognizes the corresponding app checkout. Other layouts need an explicit web root. Invalid explicit roots stop startup. The launcher no longer searches the current directory or arbitrary parents.
+
+On Windows, close the native reader before starting the server on the same library. Use the client where you set the lock to manage it. If both clients already have locks, use the native reader and enter the browser credential followed by the Windows credential. The terminal cannot unlock either vault. If a lock record is unreadable or ambiguous, preserve both vaults and the library for recovery.
+
 WebView2 keeps its profile under `<data-dir>/webview/main` (main UI) and
 `<data-dir>/webview/challenge` (verification window).
 

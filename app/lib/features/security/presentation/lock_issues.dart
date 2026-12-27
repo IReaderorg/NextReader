@@ -40,7 +40,7 @@ class LockIssueText extends StatefulWidget {
   const LockIssueText(this.issue, this.session, {super.key});
 
   final LockIssue issue;
-  final AppLock session;
+  final UnlockAttempts session;
 
   @override
   State<LockIssueText> createState() => _LockIssueTextState();

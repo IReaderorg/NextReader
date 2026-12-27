@@ -44,6 +44,8 @@ int main() {
 
   const fs::path vault_file = temp_dir / L"vault.dpapi";
   std::optional<std::string> value;
+  const std::string profile = "nextreader.privacy.v1";
+  const std::string scoped = "nextreader_lock:" + profile;
   bool present = true;
   std::map<std::string, std::string> entries;
 
@@ -67,6 +69,12 @@ int main() {
     assert(std::string(raw.begin(), raw.begin() + 8) == "NRVAULT1");
     assert(!ContainsSubstr(raw, "super-secret-pin-hash"));
     assert(!ContainsSubstr(raw, "nextreader_lock:pin"));
+
+    // An unknown lock entry must not look like a fresh privacy profile.
+    assert(!store.Read(profile, &value) && !value);
+    assert(!store.Write(profile, "replacement"));
+    assert(!store.Delete(profile));
+    assert(ReadRawFile(vault_file) == raw);
   }
 
   // Reopen fresh instance to verify persistence across restarts.
@@ -87,6 +95,27 @@ int main() {
     // Clear removes file on disk.
     assert(reopened.DeleteAll());
     assert(!fs::exists(vault_file));
+  }
+
+  // The app asks for the bare key even when the vault contains a scoped one.
+  {
+    nextreader::VaultStore store(vault_file);
+    assert(store.Write(scoped, "original"));
+    assert(store.Write("nextreader_tracking:anilist", "retained"));
+    nextreader::VaultStore reopened(vault_file);
+    assert(reopened.ContainsKey(profile, &present) && present);
+    assert(reopened.Read(profile, &value) && value == "original");
+    assert(reopened.Write(profile, "changed"));
+    assert(reopened.ReadAll(&entries) && entries.size() == 2);
+    assert(entries.at(scoped) == "changed" && !entries.contains(profile));
+    assert(reopened.Delete(profile));
+    assert(reopened.Read(scoped, &value) && !value);
+    assert(reopened.Write(profile, "new"));
+    assert(reopened.Read(scoped, &value) && value == "new");
+    assert(reopened.ReadAll(&entries) && entries.size() == 2);
+    assert(entries.at(profile) == "new" && !entries.contains(scoped));
+    assert(entries.at("nextreader_tracking:anilist") == "retained");
+    assert(reopened.DeleteAll());
   }
 
   // An unreadable vault must not look like a new profile with no lock.
