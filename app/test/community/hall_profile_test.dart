@@ -294,12 +294,17 @@ void main() {
     );
     await pressCommunity(tester, find.byTooltip(s.communitySyncStats));
     expect(find.byType(AlertDialog), findsOneWidget);
+    final review = ModalRoute.of(tester.element(find.byType(AlertDialog)))!;
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.idle();
+    expect(review.isActive, isFalse);
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
     expect(fixture.approvalRequests, isEmpty);
+    expect(fixture.submissionTokens, isEmpty);
     await pressCommunity(tester, find.byTooltip(s.communitySyncStats));
+    expect(fixture.submissionReviews, ['reading_stats', 'reading_stats']);
     expect(find.text(s.communityShareStats), findsOneWidget);
     await pressCommunity(tester, find.text(s.cancel));
   });

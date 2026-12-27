@@ -1764,7 +1764,9 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
     final review = _statsReview;
     if (review == null) return;
     _statsReview = null;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    // Leave any in-progress build before removing this route. Backgrounding
+    // may not produce another frame to run a post-frame callback.
+    scheduleMicrotask(() {
       if (review.isActive) review.navigator?.removeRoute(review);
     });
   }
