@@ -2183,12 +2183,9 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     }
   }
 
-  Widget _pageActions(
-    int page,
-    String label,
-    int first,
-    int last,
-  ) => LayoutBuilder(
+  int _pageNumber(double fraction) => (fraction * (_count - 1)).round() + 1;
+
+  Widget _pageActions(int page, int first, int last) => LayoutBuilder(
     builder: (context, box) {
       final s = context.l10n;
       final unit = MediaQuery.textScalerOf(context).scale(14);
@@ -2218,20 +2215,37 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
         'webtoon' => Icons.view_day_outlined,
         _ => Icons.swipe_right_rounded,
       };
-      final half = _halfStops && _drag.value == null
-          ? (_secondHalf ? s.readingFlowSecondHalf : s.readingFlowFirstHalf)
-          : null;
-      final pageLabel = longLabel || _paired
-          ? label
-          : s.chapterRatio(page, _count);
-      final counter = Text(
-        half == null ? pageLabel : '$pageLabel\n$half',
-        semanticsLabel: half == null ? label : '$label\n$half',
-        textAlign: TextAlign.center,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: Theme.of(context).textTheme.labelLarge,
-      );
+      // Scrubbing previews only the number. Keep the menu and its actions
+      // bound to the actual spread until the seek commits.
+      Widget counter(BuildContext context, double? drag, Widget? _) {
+        final shown = drag == null ? page : _pageNumber(drag);
+        final spoken = s.imageReaderPage(shown, _count);
+        final label = first != last && drag == null
+            ? s.imageReaderSpread(first + 1, last + 1, _count)
+            : spoken;
+        final half = _halfStops && drag == null
+            ? (_secondHalf ? s.readingFlowSecondHalf : s.readingFlowFirstHalf)
+            : null;
+        final pageLabel = longLabel || _paired
+            ? label
+            : s.chapterRatio(shown, _count);
+        final text = Text(
+          half == null ? pageLabel : '$pageLabel\n$half',
+          semanticsLabel: half == null ? label : '$label\n$half',
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.labelLarge,
+        );
+        if (_count == 1) return text;
+        return Semantics(
+          excludeSemantics: true,
+          label: s.imageReaderJump,
+          value: spoken,
+          hint: _paired ? label : half,
+          child: text,
+        );
+      }
       return Row(
         children: [
           IconButton(
@@ -2242,7 +2256,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
           ),
           Expanded(
             child: _count == 1
-                ? counter
+                ? counter(context, null, null)
                 : CallbackShortcuts(
                     // Space normally turns a page in the reader. A focused button
                     // should keep its usual keyboard activation instead.
@@ -2262,12 +2276,9 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
                             horizontal: Space.xs,
                           ),
                         ),
-                        child: Semantics(
-                          excludeSemantics: true,
-                          label: s.imageReaderJump,
-                          value: s.imageReaderPage(page, _count),
-                          hint: _paired ? label : half,
-                          child: counter,
+                        child: ValueListenableBuilder<double?>(
+                          valueListenable: _drag,
+                          builder: counter,
                         ),
                       ),
                     ),
@@ -2480,19 +2491,13 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     final single = _count == 1;
     return ReadingBottomBar(
       child: ListenableBuilder(
-        listenable: Listenable.merge([_location, _panRoom, _drag]),
+        listenable: Listenable.merge([_location, _panRoom]),
         builder: (context, _) {
           final current = _location.value;
-          final value =
-              _drag.value ?? (single ? _fraction : current.page / (_count - 1));
-          int number(double fraction) => (fraction * (_count - 1)).round() + 1;
-          final page = number(value);
-          final spread = _spread(page - 1);
+          final value = single ? _fraction : current.page / (_count - 1);
+          final spread = _spread(current.page);
           final first = _first(spread);
           final last = _last(spread);
-          final label = first != last && _drag.value == null
-              ? s.imageReaderSpread(first + 1, last + 1, _count)
-              : s.imageReaderPage(page, _count);
           final room = _panRoom.value;
           final split = _halfStops;
           final atStart =
@@ -2535,7 +2540,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
             divisions: !single && _count <= 40 ? _count - 1 : null,
             semanticFormatterCallback: (v) => single
                 ? s.readerProgressPercent((v * 100).round())
-                : s.imageReaderPage(number(v), _count),
+                : s.imageReaderPage(_pageNumber(v), _count),
             onChanged: (v) => _drag.value = v,
             onChangeEnd: (v) {
               _drag.value = null;
@@ -2546,7 +2551,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
           return Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _pageActions(page, label, first, last),
+              _pageActions(current.page + 1, first, last),
               Directionality(
                 textDirection: direction,
                 child: Row(
@@ -2566,7 +2571,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
                       Expanded(
                         child: single && _strip != null
                             ? ListenableBuilder(
-                                listenable: _scroll,
+                                listenable: Listenable.merge([_scroll, _drag]),
                                 builder: (context, _) {
                                   final position = _drag.value ?? _fraction;
                                   return Row(
@@ -2593,7 +2598,10 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
                                   );
                                 },
                               )
-                            : slider(value),
+                            : ValueListenableBuilder<double?>(
+                                valueListenable: _drag,
+                                builder: (_, drag, _) => slider(drag ?? value),
+                              ),
                       ),
                       IconButton(
                         tooltip: next,
