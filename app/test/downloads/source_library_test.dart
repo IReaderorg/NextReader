@@ -2,16 +2,24 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart'
+    show ListTile, MaterialApp, Scaffold;
+import 'package:nextreader/app_services.dart';
 import 'package:nextreader/features/downloads/domain/downloads.dart';
 import 'package:nextreader/features/downloads/domain/linked_library.dart';
 import 'package:nextreader/features/downloads/domain/source_covers.dart';
 import 'package:nextreader/features/downloads/domain/source_library.dart';
+import 'package:nextreader/features/downloads/download_services.dart';
 import 'package:nextreader/features/library/domain/library.dart';
+import 'package:nextreader/features/library/presentation/shelf.dart';
 import 'package:nextreader/features/sources/domain/source.dart';
 import 'package:nextreader/features/sources/domain/registry.dart';
+import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
+import 'package:nextreader/settings.dart';
 
 import '../sources/fixtures.dart';
+import '../support/category_rules_fixture.dart';
 import 'queue_probe.dart';
 
 class Store implements SourceRepository {
@@ -153,7 +161,105 @@ class _RefreshLibrary extends PreviewLibrary {
   }
 }
 
+class _CategoryRefreshLibrary extends _RefreshLibrary
+    implements BulkRefreshLibrary {
+  final applied = <int>[];
+
+  @override
+  Future<List<RefreshTarget>> bulkRefreshTargets(List<int> bookIds) =>
+      refreshTargets(bookIds);
+
+  @override
+  Future<RefreshResult> refreshLinked(
+    int id,
+    int revision,
+    String sourceId,
+    BookDetails details,
+  ) async {
+    final result = await super.refreshLinked(id, revision, sourceId, details);
+    applied.add(result.book.id);
+    return result;
+  }
+}
+
 void main() {
+  testWidgets('Update category applies each of 129 linked books once', (
+    tester,
+  ) async {
+    final library = _CategoryRefreshLibrary();
+    final catalog = _RefreshCatalog();
+    final registry = SourceRegistry(Store());
+    await registry.install([testSource], null);
+    final downloads = SourceLibrary(library, registry, catalog, QueueProbe());
+    final settings = ReadingPreferences(null);
+    final services = AppServices.create(
+      categoryRules: CategoryRulesFixture(library),
+    );
+    addTearDown(services.dispose);
+    addTearDown(settings.dispose);
+    addTearDown(downloads.dispose);
+
+    // A full-library refresh would also request this unselected book.
+    await library.linkSource(testSource.id, catalog.current);
+    final category = await library.createCollection('Selected shelf');
+    final ids = <int>[];
+    final urls = <Uri>[];
+    for (var i = 0; i < 129; i++) {
+      final url = testSource.base.resolve('/title/$i');
+      final saved = await library.linkSource(testSource.id, (
+        book: (title: 'Title $i', author: 'Writer', url: url),
+        genres: null,
+        publicationStatus: null,
+        summary: '',
+        chapters: [catalog.chapters.first],
+      ));
+      await library.assign(category, saved.id, true);
+      ids.add(saved.id);
+      urls.add(url);
+    }
+    await tester.pumpWidget(
+      AppServicesScope(
+        services: services,
+        child: DownloadScope(
+          downloads: downloads,
+          child: MaterialApp(
+            home: Scaffold(
+              body: LibraryShelf(
+                library: library,
+                settings: settings,
+                open: (_, _) async {},
+                onImport: () {},
+                onSources: () {},
+                onRefresh: () async => fail('Unexpected full refresh.'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final s = tester.element(find.byType(LibraryShelf)).l10n;
+    await tester.tap(find.byTooltip(s.moreOptions));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(s.updateCategory));
+    await tester.pumpAndSettle();
+    expect(catalog.requests, isEmpty);
+    await tester.tap(find.widgetWithText(ListTile, 'Selected shelf'));
+    await tester.pumpAndSettle();
+
+    // Each target is rechecked after its catalog response, including #129.
+    expect(library.batches, [
+      ids.take(128).toList(),
+      for (final id in ids.take(128)) [id],
+      [ids.last],
+      [ids.last],
+    ]);
+    expect(catalog.requests, urls);
+    expect(library.applied, ids);
+    final last = await library.linkedBook(ids.last);
+    expect(last!.details.chapters, catalog.chapters);
+  });
+
   test(
     'eviction binds the displayed catalog and exact approved copies',
     () async {
