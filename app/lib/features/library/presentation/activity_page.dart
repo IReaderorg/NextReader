@@ -1282,6 +1282,7 @@ class ActivityPageState extends State<ActivityPage> {
       notify(context, context.l10n.workflowUpdateReviewRequired);
       return;
     }
+    var wroteGroup = false;
     setState(() => _busy = true);
     try {
       if (library is ActivityWindowRepository) {
@@ -1304,6 +1305,7 @@ class ActivityPageState extends State<ActivityPage> {
             read: read,
             bookmarked: bookmarked,
           );
+          wroteGroup = true;
           if (!_actionCurrent(ticket)) return;
         }
       }
@@ -1330,6 +1332,12 @@ class ActivityPageState extends State<ActivityPage> {
     } catch (_) {
       if (mounted && ticket == generation) {
         notify(context, context.l10n.activityChapterFailed);
+        // Legacy hosts commit each book separately. A later failure must
+        // not leave already-applied rows selected for another write.
+        if (wroteGroup) {
+          _clearSelection();
+          await _publishChange();
+        }
       }
     } finally {
       if (mounted) setState(() => _busy = false);

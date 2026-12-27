@@ -46,6 +46,7 @@ class _Updates extends PreviewLibrary {
   Completer<List<ChapterActivity>>? pendingActivity;
   bool failLoad = false;
   bool failClearUpdates = false;
+  int? failChangeBook;
   int clearedUpdates = 0;
   int changes = 0;
   int refreshes = 0;
@@ -109,6 +110,7 @@ class _Updates extends PreviewLibrary {
     bool? read,
     bool? bookmarked,
   }) async {
+    if (bookId == failChangeBook) throw StateError('Change failed');
     batchChanges.add((bookId, List<int>.from(indices), read, bookmarked));
     return indices.length;
   }
@@ -225,6 +227,43 @@ class _ReviewedUpdates extends _Updates
 }
 
 void main() {
+  testWidgets('Updates reconciles a partially applied multi-book edit', (
+    tester,
+  ) async {
+    final library = _Updates()..failChangeBook = 5;
+    addTearDown(library.downloads.dispose);
+    library.customPages = {
+      const ActivityFilter.all(): [
+        for (final id in [2, 5])
+          (
+            bookId: id,
+            index: 0,
+            time: 1000.0 - id,
+            title: 'Chapter $id',
+            available: false,
+            wasRead: false,
+          ),
+      ],
+    };
+    final s = await library.show(tester);
+    final boxes = find.byType(Checkbox);
+    await tester.tap(boxes.first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(s.selectAll));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, '2'), findsOneWidget);
+    final loads = library.offsets.length;
+    await tester.tap(find.byTooltip(s.bookmark));
+    await tester.pumpAndSettle();
+
+    expect(find.text(s.activityChapterFailed), findsOneWidget);
+    expect(library.batchChanges.single.$1, 2);
+    expect(library.batchChanges.single.$4, isTrue);
+    expect(library.selectionEvents, [true, false]);
+    expect(library.changes, 1);
+    expect(library.offsets.skip(loads), [0]);
+  });
+
   late _Updates library;
   setUp(() => library = _Updates());
   tearDown(() => library.downloads.dispose());
