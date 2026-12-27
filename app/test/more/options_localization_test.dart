@@ -92,6 +92,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Acerca de Omnira'), findsOneWidget);
+    expect(find.text('Versiones en GitHub'), findsOneWidget);
     expect(find.text('Licencias de código abierto'), findsOneWidget);
     await _press(tester, find.text('Registro de cambios'));
     expect(

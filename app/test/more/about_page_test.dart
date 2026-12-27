@@ -28,6 +28,7 @@ void main() {
       await tester.pumpWidget(const MaterialApp(home: AboutPage()));
       await tester.pumpAndSettle();
 
+      final labels = tester.element(find.byType(AboutPage)).l10n;
       expect(find.byType(Card), findsOneWidget);
       expect(find.textContaining('Build type: Debug'), findsOneWidget);
       await tester.tap(find.byTooltip('Copy version info'));
@@ -35,6 +36,24 @@ void main() {
       expect(copied, contains('Omnira v${AboutPage.appVersion}'));
       expect(copied, contains('Debug'));
       expect(find.text('Version info copied to clipboard.'), findsOneWidget);
+
+      expect(find.text(labels.checkForUpdates), findsOneWidget);
+      expect(
+        labels.aboutReleases.toLowerCase(),
+        isNot(labels.checkForUpdates.toLowerCase()),
+      );
+      final releases = find.text('GitHub releases');
+      await tester.ensureVisible(releases);
+      await tester.pumpAndSettle();
+      await tester.tap(releases);
+      await tester.pumpAndSettle();
+      expect(find.text(labels.aboutExternal), findsOneWidget);
+      expect(
+        tester.widget<SelectableText>(find.byType(SelectableText)).data,
+        endsWith('/releases'),
+      );
+      await tester.tap(find.text(labels.cancel));
+      await tester.pumpAndSettle();
 
       final changelog = find.text('Changelog');
       await tester.scrollUntilVisible(changelog, 200);

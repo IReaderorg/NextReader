@@ -11,10 +11,10 @@ extension AboutExtraStrings on AppStrings {
       _text('aboutExtra.invite', 'View the IReader Discord invite');
   String aboutBuildTime(String time) =>
       _text('aboutExtra.buildTime', 'Build time: {0}', [time]);
-  String get aboutReleases => _text('aboutExtra.releases', 'Check for updates');
+  String get aboutReleases => _text('aboutExtra.releases', 'GitHub releases');
   String get aboutReleasesDetail => _text(
     'aboutExtra.releasesDetail',
-    'Compare your version with Omnira releases on GitHub.',
+    'View release notes and available downloads on GitHub.',
   );
   String get aboutProject => _text('aboutExtra.project', 'Omnira on GitHub');
   String get aboutIssues =>

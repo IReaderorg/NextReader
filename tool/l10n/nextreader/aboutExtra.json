@@ -24,16 +24,16 @@
     "ar": "وقت البناء: {0}"
   },
   "aboutExtra.releases": {
-    "en": "Check for updates",
-    "es": "Buscar actualizaciones",
-    "fa": "بررسی به‌روزرسانی‌ها",
-    "ar": "التحقق من التحديثات"
+    "en": "GitHub releases",
+    "es": "Versiones en GitHub",
+    "fa": "نسخه‌ها در گیت‌هاب",
+    "ar": "إصدارات GitHub"
   },
   "aboutExtra.releasesDetail": {
-    "en": "Compare your version with Omnira releases on GitHub.",
-    "es": "Compara tu versión con las versiones de Omnira en GitHub.",
-    "fa": "نسخه خود را با نسخه‌های Omnira در گیت‌هاب مقایسه کنید.",
-    "ar": "قارن نسختك بإصدارات Omnira على GitHub."
+    "en": "View release notes and available downloads on GitHub.",
+    "es": "Consulta las notas de cada versión y las descargas disponibles en GitHub.",
+    "fa": "تغییرات نسخه‌ها و فایل‌های قابل دانلود را در گیت‌هاب ببینید.",
+    "ar": "اطّلع على ملاحظات الإصدارات والتنزيلات المتاحة على GitHub."
   },
   "aboutExtra.project": {
     "en": "Omnira on GitHub",
