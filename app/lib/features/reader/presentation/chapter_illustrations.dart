@@ -302,7 +302,7 @@ class _IllustrationState extends State<_Illustration>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    widget.visibleWindow?.addListener(_check);
+    widget.visibleWindow?.addListener(_windowChanged);
   }
 
   @override
@@ -320,7 +320,7 @@ class _IllustrationState extends State<_Illustration>
       _scroll = position;
       _scroll?.addListener(_check);
     }
-    if (_failed) _watchRetry();
+    if (_failed && _visible) _watchRetry();
     if (!_enabled || !_active) _suspend();
     _check();
   }
@@ -329,10 +329,10 @@ class _IllustrationState extends State<_Illustration>
   void didUpdateWidget(_Illustration oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.visibleWindow != widget.visibleWindow) {
-      oldWidget.visibleWindow?.removeListener(_check);
-      widget.visibleWindow?.addListener(_check);
+      oldWidget.visibleWindow?.removeListener(_windowChanged);
+      widget.visibleWindow?.addListener(_windowChanged);
     }
-    if (_failed && oldWidget.transform != widget.transform) {
+    if (_failed && _visible && oldWidget.transform != widget.transform) {
       oldWidget.transform?.removeListener(_check);
       widget.transform?.addListener(_check);
     }
@@ -399,7 +399,7 @@ class _IllustrationState extends State<_Illustration>
   void dispose() {
     _stopWatchingRetry();
     _clear();
-    widget.visibleWindow?.removeListener(_check);
+    widget.visibleWindow?.removeListener(_windowChanged);
     _scroll?.removeListener(_check);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -426,6 +426,9 @@ class _IllustrationState extends State<_Illustration>
   }
 
   void _hide() {
+    // A kept-alive page still observes the shared window. Release its
+    // per-gesture listeners and re-place the guarded button on re-entry.
+    if (_failed && _visible) _stopWatchingRetry();
     _visible = false;
     if (_image == null) {
       _clear();
@@ -460,6 +463,12 @@ class _IllustrationState extends State<_Illustration>
     return start < scroll.viewportDimension && start + extent > 0;
   }
 
+  void _windowChanged() {
+    // Only crossing a window edge affects this panel. Its own layout and
+    // lifecycle changes still trigger checks, as do gestures over a retry.
+    if (_inWindow != _visible) _check();
+  }
+
   void _check() {
     // Drop queued and cancellable work immediately. A local read cannot be
     // stopped; let a reversal reuse it only while this same slot stays live.
@@ -475,7 +484,11 @@ class _IllustrationState extends State<_Illustration>
         return;
       }
       if (visible && _failed) {
-        _visible = true;
+        if (!_visible) {
+          _visible = true;
+          _watchRetry();
+          widget.transform?.addListener(_check);
+        }
         _placeRetry();
         _report(false);
         return;
@@ -756,8 +769,10 @@ class _IllustrationState extends State<_Illustration>
       _clear();
       _failed = true;
     });
-    _watchRetry();
-    widget.transform?.addListener(_check);
+    if (_visible) {
+      _watchRetry();
+      widget.transform?.addListener(_check);
+    }
     _check();
   }
 
