@@ -10,9 +10,7 @@ import 'presentation/challenge/webview_challenge_page.dart';
 final GlobalKey<NavigatorState> challengeNavigatorKey =
     GlobalKey<NavigatorState>(debugLabel: 'nextreader-challenge');
 
-const String _fallbackUserAgent =
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
-    '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const String _fallbackUserAgent = 'Mozilla/5.0 (compatible; Omnira/1.0)';
 
 /// Native implementation of [WebViewChallengeBridge]: opens [WebViewChallengePage]
 /// with the same user agent the Rust HTTP client sends, so clearance cookies stay

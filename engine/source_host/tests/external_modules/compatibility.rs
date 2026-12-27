@@ -2,12 +2,13 @@
 //! No fixture has a network fallback. Keep guest bytes and headers out of panics.
 use super::{BOOK, DETAILS, Pages, expect_challenge, expect_code, filter, verified_fixture};
 use nextreader_source_host::{
-    http::{HttpTransport, RawHttpResponse},
+    cookies::CookieJar,
+    http::{HttpBroker, HttpTransport, RawHttpResponse},
     policy::NetworkPolicy,
     runtime::{SourceContext, WasmSourceHost},
     webview::{WebViewChallengeCache, WebViewFetcher, WebViewResult},
 };
-use nextreader_source_sdk::protocol::HostWebViewRequest;
+use nextreader_source_sdk::protocol::{HostHttpRequest, HostWebViewRequest};
 use std::sync::{Arc, Mutex, atomic::Ordering};
 use std::time::Duration;
 use url::Url;
@@ -69,6 +70,13 @@ impl HttpTransport for Fixture {
                 LAST_LIST.into()
             }
             ("/search", Some(query)) if query.ends_with("&page=2") => LAST_LIST.into(),
+            ("/fixture-cover.gif", None) if url.host_str() == Some("fixture.invalid") => {
+                return Ok(RawHttpResponse {
+                    status: 200,
+                    headers: vec![("content-type".into(), "image/gif".into())],
+                    body: b"GIF89a".to_vec(),
+                });
+            }
             ("/novel/8", None) => format!("{EDITION}{DETAILS}"),
             ("/novel/edition", Some("ajax=chapters&page=1&pageSize=200")) => CHAPTERS.into(),
             ("/chapter/3", None) => PROSE.into(),
@@ -107,6 +115,43 @@ fn redirect(target: &str) -> RawHttpResponse {
         status: 302,
         headers: vec![("location".into(), target.into())],
         body: vec![],
+    }
+}
+
+#[test]
+fn legacy_requests_and_covers_identify_omnira_without_browser_metadata() {
+    let fixture = Fixture::default();
+    let origin = "https://fixture.invalid";
+    let policy = NetworkPolicy::for_local_test(vec![origin.into()]);
+    let mut cookies = CookieJar::new();
+    let mut broker = HttpBroker::new(&fixture, &policy, &mut cookies);
+    broker
+        .execute(&HostHttpRequest::get(format!("{origin}/novel/8")))
+        .expect("page");
+    broker
+        .fetch_cover(&format!("{origin}/fixture-cover.gif"))
+        .expect("cover");
+
+    let calls = fixture.calls.lock().expect("trace");
+    let [Call::Get(_, page, _), Call::Get(_, cover, _)] = calls.as_slice() else {
+        panic!("expected page and cover requests");
+    };
+    for headers in [page, cover] {
+        let agents = headers
+            .iter()
+            .filter(|(name, _)| name.eq_ignore_ascii_case("user-agent"))
+            .map(|(_, value)| value.as_str());
+        assert!(agents.eq(["Mozilla/5.0 (compatible; Omnira/1.0)"]));
+        assert!(headers.iter().all(|(name, _)| {
+            !name.to_ascii_lowercase().starts_with("sec-")
+                && !name.eq_ignore_ascii_case("upgrade-insecure-requests")
+        }));
+    }
+    for header in ["accept", "accept-language"] {
+        assert!(
+            page.iter()
+                .any(|(name, _)| name.eq_ignore_ascii_case(header))
+        );
     }
 }
 
