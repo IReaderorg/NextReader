@@ -395,7 +395,9 @@ class SubtitleControls extends ChangeNotifier {
         rows = await subtitleReader.pick();
         picked = true;
       } else if (index <= -3) {
-        rows = await subtitleReader.embedded(await _view.embedded(-3 - index));
+        final chunks = await _view.embedded(-3 - index);
+        if (!current()) return;
+        rows = chunks.isEmpty ? const [] : await subtitleReader.embedded(chunks);
       } else {
         rows = await subtitleReader.source(lease!.address, index);
       }

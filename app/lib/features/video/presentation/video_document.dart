@@ -1154,6 +1154,7 @@ const _mediaScript = r'''
   function embeddedChanged(event) {
     const native = event.track;
     if (!native || native === track || !['subtitles','captions'].includes(native.kind)) return;
+    if (event.type === 'removetrack' && native === readingTrack?.selected) releaseEmbedded();
     if (event.type === 'addtrack' && native !== readingTrack?.selected &&
         (rows.length || !visible)) native.mode = 'disabled';
     // Only signal the change. The foreground sheet requests bounded labels
@@ -1189,18 +1190,21 @@ const _mediaScript = r'''
     const selected = list[slot];
     if (!selected) { publish('invalid'); return; }
     readingTrack = {selected, previous:selected.mode, generation};
-    selected.mode = 'hidden';
+    const reading = () => generation === rev && pendingTrack === id &&
+      readingTrack?.selected === selected;
     try {
+      selected.mode = 'hidden';
       for (let i=0; i<10 && (!selected.cues || !selected.cues.length); i++) {
-        if (generation !== rev || pendingTrack !== id) return;
+        if (!reading()) throw Error();
         await new Promise(resolve => setTimeout(resolve, 75));
       }
       const cues = selected.cues;
-      if (!cues || !cues.length || cues.length > 6000) throw Error();
+      if (!reading() || !cues || !cues.length || cues.length > 6000) throw Error();
       const count = cues.length;
       let budget = 2097152;
       for (let i=0; i<count; i+=64) {
-        if (generation !== rev || pendingTrack !== id || cues.length !== count) throw Error();
+        if (i) await new Promise(resolve => setTimeout(resolve, 0));
+        if (!reading() || cues.length !== count) throw Error();
         const batch = [];
         for (let j=i; j<Math.min(count,i+64); j++) {
           const cue = cues[j];
@@ -1211,11 +1215,13 @@ const _mediaScript = r'''
         budget -= payload.length;
         if (budget < 0) throw Error();
         publish(payload);
-        await new Promise(resolve => setTimeout(resolve, 0));
       }
+      // A removed track may retain its cue list. Never commit those rows
+      // for another track that has since taken the same slot.
+      if (!reading() || cues.length !== count || textTracks()[slot] !== selected) throw Error();
       publish('end');
     } catch (_) {
-      publish('invalid');
+      if (pendingTrack === id) publish('invalid');
     } finally {
       if (pendingTrack === id) releaseEmbedded();
     }
