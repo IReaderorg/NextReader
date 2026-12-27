@@ -159,6 +159,34 @@ fn deleted_books_and_their_children_do_not_reappear() {
 }
 
 #[test]
+fn book_and_chapter_tombstones_only_block_matching_edits() {
+    let remote = json!({"tombstones":[
+        {"itemType":"CHAPTER","globalId":"7|book"},
+        {"itemType":"BOOK","globalId":"7|one"},
+        {"itemType":"CHAPTER","globalId":"7|two"}
+    ]});
+    let local = json!({
+        "books":[{"globalId":"7|book","key":"book","sourceId":7}],
+        "chapters":[
+            {"globalId":"7|one","bookGlobalId":"7|book","key":"one","bookmark":true},
+            {"globalId":"7|two","bookGlobalId":"7|book","key":"two","read":true}
+        ],
+        "progress":[
+            {"bookGlobalId":"7|book","chapterGlobalId":"7|one","chapterKey":"one","lastRead":42},
+            {"bookGlobalId":"7|book","chapterGlobalId":"7|two","chapterKey":"two","lastRead":43}
+        ],
+        "tracking":[{"bookGlobalId":"7|book","siteId":1,"mediaId":2}]
+    });
+    let merged = combine(&remote, local.clone()).expect("merge typed removals");
+    assert_eq!(merged["tombstones"], remote["tombstones"]);
+    assert_eq!(merged["books"], local["books"]);
+    assert_eq!(merged["tracking"], local["tracking"]);
+    for group in ["chapters", "progress"] {
+        assert_eq!(merged[group], json!([local[group][0]]));
+    }
+}
+
+#[test]
 fn reader_merge_uses_per_field_baseline_and_stats_do_not_double_count() {
     let base = PersonalReader {
         font_size: 16,

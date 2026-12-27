@@ -524,7 +524,9 @@ fn import_links(conn: &Connection, remote: &Value) -> Result<u32, String> {
     }
     if let Some(removals) = remote["tombstones"].as_array() {
         for item in removals {
-            if let Some(key) = item["globalId"].as_str() {
+            if item["itemType"] == "BOOK"
+                && let Some(key) = item["globalId"].as_str()
+            {
                 keys.remove(key);
             }
         }

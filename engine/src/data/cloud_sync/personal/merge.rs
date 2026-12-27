@@ -139,6 +139,34 @@ fn merge_item(group: &str, saved: &mut Value, mut item: Value) -> Result<(), Str
     Ok(())
 }
 
+// Source IDs and URLs can coincide across record types. A book deletion
+// covers its children, while a chapter deletion only covers that chapter.
+#[derive(Default)]
+pub(super) struct Tombstones<'a> {
+    pub(super) books: HashSet<&'a str>,
+    pub(super) chapters: HashSet<&'a str>,
+    other: HashSet<&'a str>,
+}
+
+pub(super) fn tombstones(remote: &Value) -> Result<Tombstones<'_>, String> {
+    let mut removed = Tombstones::default();
+    if let Some(values) = remote.get("tombstones") {
+        let tombstones = values.as_array().ok_or(INVALID)?;
+        if tombstones.len() > 10_000 {
+            return Err(LIMIT.into());
+        }
+        for item in tombstones {
+            let group = match string(item, "itemType")? {
+                "BOOK" => &mut removed.books,
+                "CHAPTER" => &mut removed.chapters,
+                _ => &mut removed.other,
+            };
+            group.insert(string(item, "globalId")?);
+        }
+    }
+    Ok(removed)
+}
+
 pub(super) fn combine(
     remote: &Value,
     mut local: Value,
@@ -146,16 +174,7 @@ pub(super) fn combine(
     baseline: Option<PersonalReader>,
 ) -> Result<(Value, Option<PersonalReader>), String> {
     let mut result = remote.clone();
-    let mut removed = HashSet::new();
-    if let Some(values) = remote.get("tombstones") {
-        let tombstones = values.as_array().ok_or(INVALID)?;
-        if tombstones.len() > 10_000 {
-            return Err(LIMIT.into());
-        }
-        for item in tombstones {
-            removed.insert(string(item, "globalId")?);
-        }
-    }
+    let removed = tombstones(remote)?;
     for (group, bound) in [
         ("categories", 2000),
         ("books", 2000),
@@ -189,10 +208,18 @@ pub(super) fn combine(
         let mut next = category_ids.iter().copied().max().unwrap_or(0);
         for mut item in additions.drain(..) {
             let identity = key(group, &item)?;
-            if removed.contains(identity.as_str())
-                || ["bookGlobalId", "chapterGlobalId"]
-                    .iter()
-                    .any(|field| item[*field].as_str().is_some_and(|id| removed.contains(id)))
+            let deleted = match group {
+                "books" => &removed.books,
+                "chapters" => &removed.chapters,
+                _ => &removed.other,
+            };
+            if deleted.contains(identity.as_str())
+                || item["bookGlobalId"]
+                    .as_str()
+                    .is_some_and(|id| removed.books.contains(id))
+                || item["chapterGlobalId"]
+                    .as_str()
+                    .is_some_and(|id| removed.chapters.contains(id))
             {
                 continue;
             }

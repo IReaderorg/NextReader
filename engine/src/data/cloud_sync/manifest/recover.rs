@@ -182,18 +182,19 @@ fn chapters(
 fn grouped<'a>(
     doc: &'a Value,
     name: &str,
-    deleted: &HashSet<&str>,
+    removed_books: &HashSet<&str>,
+    removed_chapters: &HashSet<&str>,
 ) -> Result<HashMap<&'a str, Vec<&'a Value>>, String> {
     let mut result = HashMap::<&str, Vec<&Value>>::new();
     let mut seen = HashSet::new();
     for row in list(doc, name, CHAPTERS)? {
         let global = field(row, "bookGlobalId")?;
-        if deleted.contains(global) {
+        if removed_books.contains(global) {
             continue;
         }
         if name == "chapters" {
             let id = field(row, "globalId")?;
-            if deleted.contains(id) {
+            if removed_chapters.contains(id) {
                 continue;
             }
             if !seen.insert(id) {
@@ -217,19 +218,27 @@ fn candidates(
         return Err(INVALID.into());
     }
     Budget(BYTES).charge(doc)?;
-    let mut deleted = HashSet::new();
+    // A book and a chapter can share the same source and URL.
+    let mut removed_books = HashSet::new();
+    let mut removed_chapters = HashSet::new();
     for marker in list(doc, "tombstones", CHAPTERS)? {
-        if matches!(field(marker, "itemType")?, "BOOK" | "CHAPTER") {
-            deleted.insert(field(marker, "globalId")?);
+        match field(marker, "itemType")? {
+            "BOOK" => {
+                removed_books.insert(field(marker, "globalId")?);
+            }
+            "CHAPTER" => {
+                removed_chapters.insert(field(marker, "globalId")?);
+            }
+            _ => {}
         }
     }
     let entries = if options.chapters {
-        grouped(doc, "chapters", &deleted)?
+        grouped(doc, "chapters", &removed_books, &removed_chapters)?
     } else {
         HashMap::new()
     };
     let history = if options.chapters && options.progress {
-        grouped(doc, "progress", &deleted)?
+        grouped(doc, "progress", &removed_books, &removed_chapters)?
     } else {
         HashMap::new()
     };
@@ -251,7 +260,7 @@ fn candidates(
     let mut eligible = Vec::new();
     for item in list(doc, "books", BOOKS)? {
         let global = field(item, "globalId")?;
-        if deleted.contains(global) || item.get("favorite").is_some_and(|v| v != true) {
+        if removed_books.contains(global) || item.get("favorite").is_some_and(|v| v != true) {
             continue;
         }
         let source = item["sourceId"].as_i64().ok_or(INVALID)?;
@@ -274,11 +283,11 @@ fn candidates(
         let mut saved = book(item, source, key)?;
         if let Some(rows) = entries.get(global) {
             let positions = history.get(global).map(Vec::as_slice).unwrap_or_default();
-            chapters(&mut saved, rows, positions, &deleted, options, now)?;
+            chapters(&mut saved, rows, positions, &removed_chapters, options, now)?;
         }
         let pending = saved.chapters.is_empty();
         result.pending += u32::from(pending);
-        eligible.push((global, pending));
+        eligible.push((global, saved.chapters.len()));
         if result.titles.len() < 8 {
             result.titles.push(saved.title.chars().take(128).collect());
         }

@@ -39,6 +39,64 @@ fn commit(
 }
 
 #[test]
+fn recovery_scopes_tombstones_to_their_record_type() {
+    for content in [false, true] {
+        let (_dir, mut store) = fixture();
+        let conn = store.connection();
+        let options = PersonalSelection {
+            content,
+            ..Default::default()
+        };
+        let mut value = document();
+        value["tombstones"] = json!([
+            {"itemType":"CHAPTER","globalId":"7|https://reader.example/book"},
+            {"itemType":"BOOK","globalId":"7|https://reader.example/one"},
+            {"itemType":"CHAPTER","globalId":"7|https://reader.example/two"}
+        ]);
+        let preview = plan(conn, &value, &options, false).expect("preview recovery");
+        assert_eq!((preview.added, preview.pending), (1, 0));
+        let mut expanded = value.clone();
+        expanded["tombstones"]
+            .as_array_mut()
+            .expect("markers")
+            .pop();
+        let additional = plan(conn, &expanded, &options, false).expect("preview both chapters");
+        assert_ne!(preview.fingerprint, additional.fingerprint);
+        commit(conn, &value, &options).expect("recover live rows");
+        let projected = project(conn, &options).expect("project recovered rows");
+        assert_eq!(
+            projected["chapters"]
+                .as_array()
+                .expect("chapter rows")
+                .len(),
+            1
+        );
+        assert_eq!(
+            projected["chapters"][0]["globalId"],
+            value["chapters"][1]["globalId"]
+        );
+        assert_eq!(projected["chapters"][0]["bookmark"], true);
+        let saved: (u32, f64, f64) = conn
+            .query_row("SELECT chapter,progress,last_read FROM books", [], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            })
+            .expect("persisted reading position");
+        assert_eq!(saved, (0, 0.5, 60.0));
+        if content {
+            assert_eq!(projected["progress"][0]["lastRead"], 60000);
+            assert_eq!(
+                projected["progress"][0]["chapterGlobalId"],
+                value["chapters"][1]["globalId"]
+            );
+        } else {
+            // Metadata-only recovery preserves the position locally. Do not
+            // publish progress until its chapter is available on this device.
+            assert_eq!(projected["progress"], json!([]));
+        }
+    }
+}
+
+#[test]
 fn preview_then_recover_keeps_ireader_identity_without_activating_sources() {
     let (_dir, mut store) = fixture();
     let conn = store.connection();

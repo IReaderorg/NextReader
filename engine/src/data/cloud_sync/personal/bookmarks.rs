@@ -8,7 +8,7 @@ use crate::domain::{
 };
 use manifest::bookmarks::{Comparison, differences};
 use rusqlite::OptionalExtension;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 const PAGE: usize = 100;
 const MAX_MARKS: usize = 10_000;
@@ -111,12 +111,7 @@ impl Baseline {
                 return Err(CONFLICT.into());
             }
         }
-        let removed: HashSet<_> = remote["tombstones"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|row| row["globalId"].as_str())
-            .collect();
+        let removed = merge::tombstones(remote)?;
         let old = remote["chapters"].as_array();
         for (index, row) in combined
             .get_mut("chapters")
@@ -127,8 +122,10 @@ impl Baseline {
         {
             let id = row["globalId"].as_str().ok_or(INVALID)?;
             let Some(&mine) = by_id.get(id) else { continue };
-            if removed.contains(id)
-                || removed.contains(mine["bookGlobalId"].as_str().ok_or(INVALID)?)
+            if removed.chapters.contains(id)
+                || removed
+                    .books
+                    .contains(mine["bookGlobalId"].as_str().ok_or(INVALID)?)
             {
                 continue;
             }
@@ -421,4 +418,53 @@ pub fn resolve_bookmarks(
             error
         }
     })
+}
+
+#[test]
+fn unrelated_tombstones_do_not_reinstate_a_locally_cleared_bookmark() {
+    use crate::data::sqlite::SqliteLibrary;
+
+    let mut library = SqliteLibrary::open(":memory:").expect("private library");
+    let tx = library
+        .connection()
+        .transaction()
+        .expect("sync transaction");
+    tx.execute_batch(
+        "INSERT INTO books(id,digest,title,author,chapter_count,favorite)
+         VALUES(7,zeroblob(32),'Voyage','Writer',1,1);
+         INSERT INTO chapters(book_id,ordinal,title,body,bookmarked)
+         VALUES(7,0,'Arrival','A sail.',0);",
+    )
+    .expect("local removal");
+    let options = PersonalSelection::default();
+    let local = manifest::project(&tx, &options).expect("outgoing changes");
+    let chapter = &local["chapters"][0];
+    let base = Baseline {
+        scope: [0; 32],
+        marks: BTreeSet::from([key(chapter).expect("previously shared bookmark")]),
+        unknown: false,
+    };
+    let mut remote = json!({
+        "chapters":[chapter],
+        "tombstones":[
+            {"itemType":"CHAPTER","globalId":chapter["bookGlobalId"]},
+            {"itemType":"BOOK","globalId":chapter["globalId"]}
+        ]
+    });
+    remote["chapters"][0]["bookmark"] = json!(true);
+    remote["chapters"][0]["read"] = json!(true);
+    let (mut combined, _) = merge::combine(&remote, local.clone(), None, None).expect("merge");
+    let plan = base.plan(&local, &remote, &mut combined).expect("review");
+    assert_eq!(combined["chapters"][0]["bookmark"], true);
+    plan.prepare_local(&tx, &mut remote).expect("hold removal");
+    manifest::apply(&tx, &remote, &options).expect("apply unrelated change");
+    let state: (bool, bool, u32) = tx
+        .query_row(
+            "SELECT bookmarked,was_read,(SELECT conflicts FROM personal_bookmark_base WHERE singleton=1)
+             FROM chapters WHERE book_id=7 AND ordinal=0",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .expect("retained local edit");
+    assert_eq!(state, (false, true, 1));
 }
