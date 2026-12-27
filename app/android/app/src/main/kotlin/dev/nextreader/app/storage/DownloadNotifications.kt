@@ -41,7 +41,10 @@ internal class NotificationWindow(
 }
 
 /** Never send titles, source names, paths or private content to System UI. */
-internal class DownloadNotifications(private val context: Context) {
+internal class DownloadNotifications(
+    private val context: Context,
+    private val running: () -> Boolean = { true },
+) {
     companion object {
         private const val CHANNEL_ID = "nextreader_downloads"
         private const val ID = 4102
@@ -159,7 +162,15 @@ internal class DownloadNotifications(private val context: Context) {
         // Channel creation and building can race with a permission or policy change.
         if (!canPost(fresh = true)) return false
         val post = { manager.notify(id, notice) }
-        if (run != null) return DownloadSchedule.active.postNotification(run, post, ::clear)
+        if (run != null) {
+            // WorkManager can stop this worker before the shared run slot
+            // is released. Check both sides of notification IPC while the
+            // slot still belongs to this worker.
+            if (!running() || !DownloadSchedule.active.postNotification(run, post, ::clear)) return false
+            if (running()) return true
+            clear()
+            return false
+        }
         post()
         return true
     }

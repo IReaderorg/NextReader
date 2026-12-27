@@ -22,7 +22,9 @@ internal class DownloadWorker(context: Context, params: WorkerParameters) : Work
     private val stopped = AtomicBoolean()
     private val network = context.getSystemService(ConnectivityManager::class.java)
     private val battery = context.getSystemService(BatteryManager::class.java)
-    private val alerts = DownloadNotifications(applicationContext)
+    private val alerts = DownloadNotifications(applicationContext) {
+        !isStopped && !stopped.get()
+    }
     private lateinit var policy: DownloadPolicy
     private lateinit var selected: Network
     private var device = ""
