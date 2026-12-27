@@ -1426,12 +1426,6 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   void _zoomChanged() {
     final scroll = _scroll;
     final strip = _strip;
-    if (strip != null && scroll is _StripScroll && scroll.hasClients) {
-      _stripWindow(
-        strip,
-        scroll.anchor ?? scroll.offset.clamp(0.0, strip.extent),
-      );
-    }
     final scale = _zoom.value.getMaxScaleOnAxis();
     final active = scale > 1.001;
     final limits = _panLimits(scale);
@@ -1445,6 +1439,14 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
           ..setTranslationRaw(left, top, 0);
         return;
       }
+    }
+    // The corrected transform above notifies us synchronously. Publishing
+    // the rejected pan first can cancel reads for panels that never left.
+    if (strip != null && scroll is _StripScroll && scroll.hasClients) {
+      _stripWindow(
+        strip,
+        scroll.anchor ?? scroll.offset.clamp(0.0, strip.extent),
+      );
     }
     if (_paired && widget.pictures.requests.lowMemory) _pagedWindow();
     _panRoom.value = (

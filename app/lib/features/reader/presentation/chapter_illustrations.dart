@@ -17,6 +17,7 @@ import 'reader_navigation.dart';
 // A very narrow image must not stretch a section to millions of logical
 // pixels. Keep its proportions inside a bounded box, even while retrying.
 const _displayEdge = 2048;
+const _lowMemoryEdge = 1024;
 
 /// One snapshot for an entire section. The owner provides UTF-16 boundaries
 /// for the exact text on screen. Images never insert characters into prose.
@@ -260,6 +261,7 @@ class _IllustrationState extends State<_Illustration>
   ResizeImage? _image;
   ({Size size, double density})? _decodedFor;
   double? _frameAspect;
+  bool _frameFitsLowMemory = false;
   BoxFit _fit = BoxFit.contain;
   bool _queued = false, _visible = false, _failed = false, _enabled = false;
   bool _reading = false;
@@ -378,8 +380,12 @@ class _IllustrationState extends State<_Illustration>
       _settle?.cancel();
       _settle = null;
     }
+    // A fit request can be larger than the delivered image. When the
+    // existing frame callback already observed a small frame, keep it.
     if (image == null ||
-        (image.width ?? 0) <= 1024 && (image.height ?? 0) <= 1024) {
+        _frameFitsLowMemory ||
+        (image.width ?? 0) <= _lowMemoryEdge &&
+            (image.height ?? 0) <= _lowMemoryEdge) {
       return;
     }
     // Release the large decode without another file read or network request.
@@ -388,8 +394,8 @@ class _IllustrationState extends State<_Illustration>
     setState(() {
       _image = ResizeImage(
         image.imageProvider,
-        width: math.min(image.width ?? 1024, 1024),
-        height: math.min(image.height ?? 1024, 1024),
+        width: math.min(image.width ?? _lowMemoryEdge, _lowMemoryEdge),
+        height: math.min(image.height ?? _lowMemoryEdge, _lowMemoryEdge),
         policy: ResizeImagePolicy.fit,
       );
     });
@@ -421,6 +427,7 @@ class _IllustrationState extends State<_Illustration>
     _image = null;
     _decodedFor = null;
     _frameAspect = null;
+    _frameFitsLowMemory = false;
     _trimmed = false;
     _decoded = _reported = false;
   }
@@ -574,7 +581,10 @@ class _IllustrationState extends State<_Illustration>
       final larger =
           after > before * 1.65 && !widget.section.requests._lowMemory;
       if (!larger && after * 2 > before) return;
-      setState(() => _image = next);
+      setState(() {
+        _frameFitsLowMemory = false;
+        _image = next;
+      });
       unawaited(image.evict());
     });
   }
@@ -596,7 +606,7 @@ class _IllustrationState extends State<_Illustration>
     // Leave detail for zoom, without decoding again during the gesture.
     final lean = widget.section.requests._lowMemory;
     final density = !lean && widget.zoomable && ratio < 2 ? ratio * 1.5 : ratio;
-    final edge = lean ? 1024 : _displayEdge;
+    final edge = lean ? _lowMemoryEdge : _displayEdge;
     var width = (size.width * density).ceil().clamp(1, edge);
     var height = widget.onAspect != null && (widget.strip || !widget.zoomable)
         ? edge
@@ -722,6 +732,8 @@ class _IllustrationState extends State<_Illustration>
       final image = child.image;
       if (image != null && image.width > 0 && image.height > 0) {
         _frameAspect ??= image.width / image.height;
+        _frameFitsLowMemory =
+            image.width <= _lowMemoryEdge && image.height <= _lowMemoryEdge;
         widget.onAspect?.call(widget.ordinal, image.height / image.width);
       }
     }
