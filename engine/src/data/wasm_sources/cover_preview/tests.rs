@@ -62,7 +62,7 @@ impl Fixture {
     fn request<'a>(&'a self, transport: &'a dyn HttpTransport) -> Request<'a> {
         Request {
             dir: self.dir(),
-            id: SOURCE,
+            id: &self.row.id,
             expected: Some(&self.row.sha256),
             image: IMAGE,
             transport,
@@ -328,8 +328,40 @@ fn one_thumbnail_replaces_two_full_image_transfers() {
 #[test]
 fn isolated_by_database_root_permissions_settings_and_session() {
     let cache = cache::Cache::default();
-    let fixture = Fixture::new();
-    let other = Fixture::new();
+    // Legacy cookie merges inspect the installed guest before touching the
+    // jar. A digest-only cache fixture cannot establish that contract.
+    let cookie = || super::super::WasmCookie {
+        name: "session".into(),
+        value: "new".into(),
+        domain: "8.8.8.8".into(),
+        path: "/".into(),
+        secure: true,
+    };
+    let unchecked = Fixture::new();
+    assert_eq!(
+        super::super::source_merge_cookies(unchecked.dir(), SOURCE, vec![cookie()]),
+        Err("source.permission".into())
+    );
+    assert!(!unchecked.dir.path().join("state").exists());
+
+    let module = super::super::browser_tests::fixture();
+    let install = || {
+        let dir = tempfile::tempdir().expect("isolated installation");
+        let row = SourceInstaller::new(dir.path())
+            .install_wasm(
+                super::super::host(),
+                &module,
+                None,
+                vec![CATALOG.into()],
+                vec!["https://8.8.8.8".into()],
+                None,
+            )
+            .expect("install legacy browser fixture");
+        Fixture { dir, row }
+    };
+    let fixture = install();
+    let other = install();
+    let id = fixture.row.id.as_str();
     let calls = AtomicUsize::new(0);
     let transport = Transport(&|| {
         calls.fetch_add(1, Ordering::SeqCst);
@@ -345,22 +377,15 @@ fn isolated_by_database_root_permissions_settings_and_session() {
 
     let installer = SourceInstaller::new(fixture.dir());
     installer
-        .save_settings(SOURCE, &[("v".into(), "new".into())].into())
+        .save_settings(id, &[("v".into(), "new".into())].into())
         .expect("settings");
     load(&req, "db");
-    super::super::source_merge_cookies(
-        fixture.dir(),
-        SOURCE,
-        vec![super::super::WasmCookie {
-            name: "session".into(),
-            value: "new".into(),
-            domain: "8.8.8.8".into(),
-            path: "/".into(),
-            secure: true,
-        }],
-    )
-    .expect("cookie change");
+    assert_eq!(calls.load(Ordering::SeqCst), 4);
+    super::super::source_merge_cookies(fixture.dir(), id, vec![cookie()]).expect("cookie change");
     load(&req, "db");
+    load(&req, "db");
+    load(&other.request(&transport), "db");
+    assert_eq!(calls.load(Ordering::SeqCst), 5);
     let mut changed = fixture.row.clone();
     changed.version += 1;
     fixture.save(&changed);
@@ -372,7 +397,7 @@ fn isolated_by_database_root_permissions_settings_and_session() {
     changed.cover_origins.clear();
     fixture.save(&changed);
     assert_eq!(cache.preview(&req, "db"), Err(UNAVAILABLE));
-    installer.uninstall(SOURCE).expect("remove source");
+    installer.uninstall(id).expect("remove source");
     assert_eq!(cache.preview(&req, "db"), Err(UNAVAILABLE));
     assert_eq!(calls.load(Ordering::SeqCst), 6);
 }
