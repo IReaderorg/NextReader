@@ -131,6 +131,36 @@ fn malformed_ids_target_changes_and_valid_archive_replacements_never_initialize_
 }
 
 #[test]
+fn restoring_layout_cannot_undo_showing_empty_categories_after_preview() {
+    let (source, original, old) = fixture(vec![book("/port")]);
+    restore(&original, &old, true).expect("source");
+    let (_target, db, _) = fixture(vec![]);
+    for library in [&original, &db] {
+        let order = api::category_order(library.clone()).expect("order");
+        let ids = order.ids.clone();
+        api::category_reorder(library.clone(), order, ids, false).expect("hide empty");
+    }
+    let path = source.path().join("archive.nrb").display().to_string();
+    snapshot(&original, &path);
+    let preview = api::restore_backup_preview(db.clone(), path.clone()).expect("preview");
+    let order = api::category_order(db.clone()).expect("target");
+    assert!(order.ids.is_empty());
+    api::category_reorder(db.clone(), order, vec![], true).expect("show empty");
+    assert_eq!(
+        api::restore_backup_checked(db.clone(), path, preview.preview_id).expect_err("changed"),
+        "restore.stale"
+    );
+    assert!(
+        api::category_order(db.clone())
+            .expect("retained")
+            .show_empty
+    );
+    assert!(api::list_books(db.clone()).expect("atomic").is_empty());
+    api::release_idle_library(db);
+    api::release_idle_library(original);
+}
+
+#[test]
 fn both_formats_recheck_under_the_writer_reservation_after_preflight() {
     let (source, original, old) = fixture(vec![book("/port")]);
     restore(&original, &old, true).expect("source");

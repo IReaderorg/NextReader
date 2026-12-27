@@ -8,6 +8,14 @@ use rusqlite::Connection;
 impl Snapshot {
     pub(in crate::data) fn bind(&self, conn: &Connection, guard: &mut Guard) -> Result<(), String> {
         guard.catalog(conn)?;
+        if self.shelf.hide_empty_categories || !self.shelf.positions.is_empty() {
+            // Clearing the preference can make a previously skipped layout eligible.
+            guard.scan(
+                conn,
+                "category_display",
+                "SELECT show_empty FROM category_display WHERE NOT EXISTS(SELECT 1 FROM categories)",
+            )?;
+        }
         self.media.bind(conn, guard)?;
         if !self.providers.is_empty() {
             guard.scan(
