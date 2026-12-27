@@ -10,6 +10,7 @@ import 'package:nextreader/features/sources/domain/wasm_backend.dart';
 import 'package:nextreader/features/sources/domain/webview_handoff.dart';
 import 'package:nextreader/features/sources/presentation/add_source_page.dart';
 import 'package:nextreader/features/sources/presentation/repositories/repositories_page.dart';
+import 'package:nextreader/features/sources/presentation/source_install_controls.dart';
 import 'package:nextreader/features/sources/presentation/source_settings_page.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
@@ -412,12 +413,19 @@ void main() {
           ),
         ],
       );
+      backend.nextIndex = index;
+      final directory = RepositoryDirectory(
+        _MemoryRepoStore(),
+        fetchIndex: backend.fetchRepositoryIndex,
+      );
       await tester.pumpWidget(
         MaterialApp(
           locale: const Locale('es'),
           supportedLocales: AppStrings.supportedLocales,
           localizationsDelegates: AppStrings.delegates,
           home: AddSourcePage(
+            repository: Uri.parse('https://sources.example.org/index.json'),
+            directory: directory,
             initialIndex: index,
             backend: backend,
             registry: registry,
@@ -448,14 +456,34 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      Future<void> reviewAgain() async {
+        // A mismatched package invalidates the entire approval, including
+        // the index. Only a fresh review may offer an install again.
+        expect(find.text('Instalar'), findsNothing);
+        final error = find.byType(SourceInstallError);
+        final labels = tester.element(error).l10n;
+        final review = find.descendant(
+          of: error,
+          matching: find.text(labels.sourceInstallReview),
+        );
+        await tester.ensureVisible(review);
+        await tester.tap(review);
+        await tester.pumpAndSettle();
+        expect(error, findsNothing);
+        expect(registry.entries, isEmpty);
+      }
+
       await approve();
       expect(find.textContaining('El paquete no coincide'), findsOneWidget);
       expect(find.textContaining('source.id_mismatch'), findsNothing);
+      await reviewAgain();
       backend.installFailure = const SourceFailure(
         SourceIssue.metadataMismatch,
       );
       await approve();
       expect(find.textContaining('El paquete no coincide'), findsOneWidget);
+      expect(find.textContaining('source.metadata_mismatch'), findsNothing);
+      await reviewAgain();
       backend.installFailure = const SourceFailure(
         SourceIssue.unavailable,
         cause: 'private-path?token=private',

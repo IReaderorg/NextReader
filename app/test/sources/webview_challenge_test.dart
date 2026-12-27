@@ -94,6 +94,9 @@ Future<(_FakeChallengeWebView, Future<WebViewChallengeSolution?>)> _signIn(
       home: const Text('Previous screen'),
     ),
   );
+  // The Spanish catalog loads before MaterialApp mounts its navigator.
+  await tester.pumpAndSettle();
+  expect(find.text('Previous screen'), findsOneWidget);
   late _FakeChallengeWebView web;
   final result = navigator.currentState!.push<WebViewChallengeSolution?>(
     MaterialPageRoute(
