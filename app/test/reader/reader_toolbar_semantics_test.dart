@@ -58,6 +58,9 @@ void main() {
       await tester.pumpAndSettle();
       final labels = tester.element(find.byType(ReaderNavigationBar)).l10n;
       _expectAction(labels.autoScroll, enabled: false, toggled: false);
+      expect(find.byTooltip(labels.previousChapter), findsNothing);
+      expect(find.byTooltip(labels.nextChapter), findsNothing);
+      expect(find.byKey(const Key('reader-progress')).hitTestable(), findsOneWidget);
       final label = find.byWidgetPredicate(
         (w) => w is Text && w.semanticsLabel == labels.autoScroll,
       );

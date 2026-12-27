@@ -3,10 +3,59 @@ package dev.nextreader.app.speech
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlaybackSessionTest {
+    @Test
+    fun stoppedDeliveryCannotConsumeTheSameChapterAfterRestart() {
+        val starts = PlaybackStarts()
+        lateinit var old: String
+        starts.submit(chapter.copy(renderer = "a".repeat(32))) { old = it }
+        assertEquals("a".repeat(32), starts.cancel()?.chapter?.renderer)
+        assertNull(starts.take(old))
+
+        lateinit var current: String
+        starts.submit(chapter) { current = it }
+        val paused = requireNotNull(starts.pending)
+        paused.playWhenReady = false
+        assertNull(starts.take(old))
+        assertNull(starts.take(null))
+        assertSame(paused, starts.pending)
+        val delivered = requireNotNull(starts.take(current))
+        assertSame(paused, delivered)
+        assertNull(starts.take(current))
+        assertNull(starts.pending)
+        val session = delivered.open(null, ready = true, focus = FocusPolicy())
+        assertNull(session.next())
+        session.resume()
+        assertEquals("One sentence.", session.next()?.text)
+    }
+
+    @Test
+    fun onlyAcceptedReplacementsRetireEarlierStartCommands() {
+        val starts = PlaybackStarts()
+        lateinit var old: String
+        starts.submit(chapter) { old = it }
+        val original = requireNotNull(starts.pending)
+        val next = Chapter("next", "Two", "More.")
+        lateinit var rejected: String
+        assertThrows(IllegalStateException::class.java) {
+            starts.submit(next) {
+                rejected = it
+                error("Start rejected")
+            }
+        }
+        assertNull(starts.take(rejected))
+        assertSame(original, starts.pending)
+        lateinit var replacement: String
+        starts.submit(next) { replacement = it }
+        assertNull(starts.take(old))
+        assertEquals(next, starts.take(replacement)?.chapter)
+    }
+
     @Test
     fun localSuccessorRequiresThePlayingScopedBookAndCanBeRevokedIndependently() {
         val first = chapter.copy(book = "a".repeat(64), slot = "b".repeat(64), mergeLimit = 72)

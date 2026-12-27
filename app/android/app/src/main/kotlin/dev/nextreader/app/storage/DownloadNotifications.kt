@@ -157,8 +157,10 @@ internal class DownloadNotifications(private val context: Context) {
     private fun show(id: Int, builder: NotificationCompat.Builder, run: Long? = null): Boolean {
         val notice = builder.build()
         // Channel creation and building can race with a permission or policy change.
-        if (!canPost(fresh = true) || (run != null && !DownloadSchedule.active.accepts(run))) return false
-        manager.notify(id, notice)
+        if (!canPost(fresh = true)) return false
+        val post = { manager.notify(id, notice) }
+        if (run != null) return DownloadSchedule.active.postNotification(run, post, ::clear)
+        post()
         return true
     }
 

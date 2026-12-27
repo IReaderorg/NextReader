@@ -162,6 +162,7 @@ dependencies {
     implementation("com.google.mlkit:translate:17.0.3")
     if (nextreaderNano) implementation("com.google.mlkit:genai-prompt:1.0.0")
     implementation("androidx.work:work-runtime:2.12.0")
+    implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.media3:media3-session:1.6.1")
     testImplementation("junit:junit:4.13.2")
 }

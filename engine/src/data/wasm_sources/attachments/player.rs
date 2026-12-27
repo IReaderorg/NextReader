@@ -86,13 +86,9 @@ impl CaptionScope {
         else {
             return false;
         };
-        url.path().rsplit_once('.').is_some_and(|(_, ext)| {
-            matches!(
-                ext.to_ascii_lowercase().as_str(),
-                "vtt" | "srt" | "ass" | "ssa"
-            )
-        }) && NetworkPolicy::canonical_origin(&url)
-            .is_ok_and(|origin| origin == self.playback_origin)
+        super::super::video::caption_format(&url, track.format.as_deref()).is_some()
+            && NetworkPolicy::canonical_origin(&url)
+                .is_ok_and(|origin| origin == self.playback_origin)
     }
 
     pub(super) fn bind(&self, item: &mut AttachmentItem, asset: Asset<'_>) -> Result<(), String> {

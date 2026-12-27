@@ -49,6 +49,64 @@ class _Recovery extends _Manual implements LegacyTextRecovery {
   }
 }
 
+class _SelectedRecovery extends _Manual implements IllustratedChapterRecovery {
+  _SelectedRecovery(this.firstFailure);
+  final Exception firstFailure;
+  final modes = <bool>[];
+  final decisions = <List<int>?>[];
+  int blanketRequests = 0;
+  bool? fallbackApproved;
+  int writes = 0;
+
+  @override
+  Future<LegacyRecovery?> recoverLegacyText(
+    Future<bool> Function(LegacyRecovery) approve,
+  ) async {
+    blanketRequests++;
+    return null;
+  }
+
+  @override
+  Future<LegacyRecovery?> recoverSelectedText({
+    required RecoverySelection select,
+    required Future<bool> Function(LegacyRecovery) approveLegacy,
+  }) => _pick(select, false, approveLegacy);
+
+  @override
+  Future<LegacyRecovery?> recoverIllustratedChapters({
+    required RecoverySelection select,
+  }) => _pick(select, true, null);
+
+  Future<LegacyRecovery?> _pick(
+    RecoverySelection select,
+    bool illustrated,
+    Future<bool> Function(LegacyRecovery)? fallback,
+  ) async {
+    modes.add(illustrated);
+    const plan = (books: 2, chapters: 12);
+    // Duplicate titles and sparse, changing slots distinguish preview order
+    // from the identifiers authorized by this particular archive.
+    final slots = await select(plan, [
+      (slot: 82, title: 'Volume', author: 'A', chapters: 7),
+      (
+        slot: modes.length == 1 ? 7 : 45,
+        title: 'Volume',
+        author: 'B',
+        chapters: 5,
+      ),
+    ]);
+    decisions.add(slots);
+    if (slots == null) {
+      // A second offer after a cancelled selector must be declined silently.
+      if (fallback != null) fallbackApproved = await fallback(plan);
+      return null;
+    }
+    if (modes.length == 1) throw firstFailure;
+    writes++;
+    return (books: 1, chapters: 5);
+  }
+}
+
 Future<AppStrings> _mount(
   WidgetTester tester,
   _Manual library, {
@@ -119,6 +177,96 @@ Finder _approvalDetail(AppStrings s, int chapters, int books) => find.text(
 );
 
 void main() {
+  for (final (illustrated, failedStop) in const [
+    (false, false),
+    (true, false),
+    (false, true),
+    (true, true),
+  ]) {
+    final kind = illustrated ? 'illustrated chapters' : 'text';
+    testWidgets(
+      '$kind retries reselect exact slots without a blanket fallback'
+      '${failedStop ? " after a failed schedule stop" : ""}',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(800, 1100);
+        addTearDown(tester.view.reset);
+        final library = _SelectedRecovery(
+          failedStop
+              ? const BackupScheduleUnconfirmed('private')
+              : RestoreIssue.stale,
+        );
+        final s = await _mount(tester, library);
+        final start = illustrated ? s.backupIllustrated : s.backupRecoverText;
+        final confirm = illustrated
+            ? s.backupIllustratedConfirm
+            : s.backupRecoverConfirm;
+        Finder row(int slot) => find.byKey(ValueKey(slot));
+        Future<void> tap(Finder target) async {
+          await tester.ensureVisible(target);
+          await tester.pumpAndSettle();
+          await tester.tap(target);
+          await tester.pumpAndSettle();
+        }
+
+        await tap(find.text(start));
+        await tap(row(7));
+        await tap(row(82));
+        await tap(find.text(s.recoveryReviewSelection));
+        await tap(find.text(s.libraryCareEditReviewed));
+        await tap(row(82));
+        await tap(find.text(s.recoveryReviewSelection));
+        expect(row(82), findsNothing);
+        expect(row(7), findsOneWidget);
+        expect(library.decisions, isEmpty);
+        await tap(find.text(confirm));
+        expect(
+          find.text(failedStop ? s.cloudScheduleError : s.backupRecoverChanged),
+          findsOneWidget,
+        );
+        expect(find.textContaining('private'), findsNothing);
+        expect(library.restores, 0);
+        expect(library.decisions.single, [7]);
+        expect(library.writes, 0);
+        expect(library.changes, 0);
+
+        await tap(find.text(s.retry));
+        expect(library.restores, 0);
+        expect(row(7), findsNothing);
+        expect(tester.widget<CheckboxListTile>(row(45)).value, isFalse);
+        await tap(row(45));
+        await tap(find.text(s.cancel));
+        expect(library.decisions.last, isNull);
+        if (!illustrated) expect(library.fallbackApproved, isFalse);
+        expect(library.writes, 0);
+        expect(library.changes, 0);
+
+        await tap(find.text(start));
+        expect(tester.widget<CheckboxListTile>(row(45)).value, isFalse);
+        await tap(row(45));
+        await tap(find.text(s.recoveryReviewSelection));
+        await tap(find.text(confirm));
+        expect(library.modes, [illustrated, illustrated, illustrated]);
+        expect(library.decisions, [
+          [7],
+          null,
+          [45],
+        ]);
+        expect(library.blanketRequests, 0);
+        expect(library.writes, 1);
+        expect(library.changes, 1);
+        expect(
+          find.text(
+            illustrated
+                ? s.backupIllustratedDone(5, 1)
+                : s.backupRecoverDone(5, 1),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+  }
+
   testWidgets('manual restore stays separate when recovery is unavailable', (
     tester,
   ) async {
@@ -304,6 +452,16 @@ void main() {
     expect(library.changes, 0);
     expect(library.writes, 0);
     library.writeError = null;
+    await _tap(tester, s.retry);
+    await tester.pumpAndSettle();
+    expect(library.picks, 2);
+    expect(library.restores, 0);
+    expect(find.text(s.backupRecoverTitle), findsOneWidget);
+    expect(library.writes, 0);
+    await tester.tap(find.text(s.cancel));
+    await tester.pumpAndSettle();
+    expect(library.decisions, [true, false]);
+    expect(library.writes, 0);
     await _tap(tester, s.backupRecoverText);
     await tester.pumpAndSettle();
     expect(find.text(s.backupRecoverTitle), findsOneWidget);

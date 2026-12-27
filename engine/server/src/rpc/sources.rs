@@ -1,8 +1,9 @@
 //! Server-owned installation selection. Ordinary GUI and guarded CLI reads
 //! share the same engine operations. Only the GUI may request a WebView.
 use super::{
-    ChallengeSolver, ServerState, api, bool_of, bytes, encode, lock, opt_string, opt_u32,
-    parse_challenge, retry_with_challenge, store_verified_page, string, string_list, typed, u32_of,
+    ChallengeSolver, ServerState, api, begin_legacy_webview, bool_of, bytes, encode, lock,
+    opt_string, opt_u32, parse_challenge, retry_with_challenge, store_verified_page, string,
+    string_list, typed, u32_of,
 };
 use nextreader_engine::data::{
     source_comparison,
@@ -104,8 +105,7 @@ fn invoke(
         NetworkPolicy::strict(row.approved_origins.clone())
             .validate_cached_response(&request.url, "")
             .map_err(|_| PERMISSION)?;
-        let receipt =
-            api::wasm_source_begin_webview(state.sources_dir(), row.id.clone(), request.url)?;
+        let receipt = begin_legacy_webview(state.sources_dir(), row.id.clone(), request.url)?;
         review.receipt.set(Some(receipt));
     }
     result

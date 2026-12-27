@@ -39,6 +39,7 @@ extension _PickerAudition on _VoicePickerState {
     }
 
     final revision = _revision;
+    final interaction = _interaction;
     final engine = catalog.engine;
     final name = catalog.engines[engine] ?? engine;
     final request = newSpeechToken();
@@ -52,6 +53,7 @@ extension _PickerAudition on _VoicePickerState {
         !dismissed &&
         mounted &&
         _validSession &&
+        interaction == _interaction &&
         revision == _revision &&
         identical(catalog, _catalog) &&
         engine == _engine &&
@@ -69,7 +71,11 @@ extension _PickerAudition on _VoicePickerState {
       if (started && !finished) {
         stopping = Future<void>.sync(() => port.cancelVoicePreview(request))
             .catchError((Object _) {
-              if (mounted && _validSession && widget.active?.call() == true) {
+              if (mounted &&
+                  interaction == _interaction &&
+                  revision == _revision &&
+                  _validSession &&
+                  widget.active?.call() == true) {
                 notify(context, labels.speechUnavailable);
               }
             });
@@ -162,7 +168,7 @@ extension _PickerAudition on _VoicePickerState {
         );
       },
     );
-    _cancelAudition = dismiss;
+    _setAudition(dismiss);
     sample.addListener(sampleChanged);
     invalidated.addListener(dismiss);
     try {
@@ -175,7 +181,7 @@ extension _PickerAudition on _VoicePickerState {
       invalidated.removeListener(dismiss);
       sample.removeListener(sampleChanged);
       await stopping;
-      if (mounted) _cancelAudition = null;
+      if (identical(_cancelAudition, dismiss)) _setAudition(null);
     }
   }
 }

@@ -76,6 +76,7 @@ class LibraryMediaView extends StatefulWidget {
     required this.showResume,
     required this.onSources,
     required this.openItem,
+    this.debounceSearch = false,
     this.emptyBooks,
   });
 
@@ -85,6 +86,7 @@ class LibraryMediaView extends StatefulWidget {
   final LibraryMode mode;
   final LibraryStyle style;
   final String? search;
+  final bool debounceSearch;
   final bool showResume;
   final VoidCallback onSources;
   final Future<void> Function(BuildContext context, SavedMedia item) openItem;
@@ -98,6 +100,8 @@ class _LibraryMediaViewState extends State<LibraryMediaView> {
   final _cursors = <int?>[null];
   Future<LibraryMediaPage>? _page;
   Timer? _debounce;
+  bool _readingFilter = false;
+  bool _filterWaiting = false;
   bool _opening = false;
 
   bool get _rail =>
@@ -130,12 +134,35 @@ class _LibraryMediaViewState extends State<LibraryMediaView> {
 
   void _start() {
     _debounce?.cancel();
+    _filterWaiting = false;
     _page = null;
-    if (widget.search?.isNotEmpty == true) {
-      _debounce = Timer(const Duration(milliseconds: 180), _refresh);
+    // Global search and the universal shelf already wait for a settled query.
+    if (widget.debounceSearch && widget.search?.isNotEmpty == true) {
+      _debounce = Timer(const Duration(milliseconds: 180), _search);
     } else {
       _page = _load();
     }
+  }
+
+  // A slow page includes artwork. Keep only the latest settled filter behind
+  // it, while clearing the search can still reopen the shelf immediately.
+  void _search() {
+    if (!mounted || savedMediaAccess(context) == null) return;
+    if (_readingFilter) {
+      _filterWaiting = true;
+      return;
+    }
+    _readingFilter = true;
+    final page = _load().whenComplete(() {
+      _readingFilter = false;
+      if (_filterWaiting) {
+        _filterWaiting = false;
+        _search();
+      }
+    });
+    setState(() {
+      _page = page;
+    });
   }
 
   Future<LibraryMediaPage> _load() async {
@@ -268,48 +295,42 @@ class _LibraryMediaViewState extends State<LibraryMediaView> {
       ].join(' · '),
       progress: style.progress ? row.progress : null,
       nextTitle: style.metadata ? row.nextTitle : null,
-      nextLabel: switch (row.media.kind) {
-        'series' ||
-        'anime' ||
-        'serial' ||
-        'tv' => context.l10n.libraryModesNextEpisode,
-        'manga' ||
-        'manhua' ||
-        'manhwa' ||
-        'comic' ||
-        'cbz' => context.l10n.nextChapter,
+      nextLabel: switch (savedMediaLayout(row.media.kind)) {
+        LibraryMode.series => context.l10n.libraryModesNextEpisode,
+        LibraryMode.manga => context.l10n.nextChapter,
         _ => null,
       },
       onOpen: () => unawaited(_open(row)),
     );
   }
 
-  double? _ratio(LibraryMediaItem row) {
-    if (!_rail) return widget.style.ratioFor(widget.mode);
-    // Only the presentation shape is inferred here. The engine decides
-    // membership, including records outside the named media groups.
-    final mode = switch (row.media.kind) {
-      'audiobook' || 'podcast' || 'radio' => LibraryMode.audio,
-      'series' || 'serial' || 'anime' || 'tv' => LibraryMode.series,
-      _ => LibraryMode.universal,
-    };
-    return widget.style.ratioFor(mode);
-  }
+  double? _ratio(LibraryMediaItem row) => widget.style.ratioFor(
+    _rail ? savedMediaLayout(row.media.kind) : widget.mode,
+  );
 
   Widget? _pager(LibraryMediaPage page) {
     if (!page.hasMore && _cursors.length == 1) return null;
     final s = context.l10n;
+    final request = _page;
+    void turn(int? before) {
+      // The old controls can still receive input until the next frame.
+      if (!mounted || !identical(request, _page) || widget.settings.incognito) {
+        return;
+      }
+      if (before == null) {
+        _cursors.removeLast();
+      } else {
+        _cursors.add(before);
+      }
+      _refresh();
+    }
+
     return Row(
       children: [
         IconButton(
           tooltip: s.imageReaderPrevious,
           icon: const Icon(Icons.arrow_back_rounded),
-          onPressed: _cursors.length == 1
-              ? null
-              : () {
-                  _cursors.removeLast();
-                  _refresh();
-                },
+          onPressed: _cursors.length == 1 ? null : () => turn(null),
         ),
         Expanded(
           child: Text(
@@ -322,10 +343,7 @@ class _LibraryMediaViewState extends State<LibraryMediaView> {
           icon: const Icon(Icons.arrow_forward_rounded),
           onPressed: !page.hasMore || page.items.isEmpty
               ? null
-              : () {
-                  _cursors.add(page.items.last.media.id);
-                  _refresh();
-                },
+              : () => turn(page.items.last.media.id),
         ),
       ],
     );
@@ -334,43 +352,58 @@ class _LibraryMediaViewState extends State<LibraryMediaView> {
   Widget _horizontal(LibraryMediaPage page) {
     final s = context.l10n;
     final scaler = MediaQuery.textScalerOf(context);
-    final large = scaler.scale(14) > 20;
-    final height = large ? 104.0 : 148.0;
+    // Keep the original artwork shape even with large captions. Leave a
+    // glimpse of the next item on phones when an episode uses a wide frame.
+    final height = scaler.scale(14) > 20 ? 184.0 : 148.0;
     final caption = 10 + scaler.scale(56);
     final resume = _resume(page.resume);
     final pager = _pager(page);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ?resume,
-        SectionHeader(s.savedMediaTitle),
-        SizedBox(
-          height: height + caption,
-          child: ListView.separated(
-            key: ValueKey(_cursors.last),
-            primary: false,
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: Space.shelfMargin),
-            itemCount: page.items.length,
-            separatorBuilder: (_, _) => const SizedBox(width: Space.shelfGap),
-            itemBuilder: (context, index) {
-              final row = page.items[index];
-              final ratio = _ratio(row) ?? Space.coverRatio;
-              final width = large ? 224.0 : height / ratio;
-              return SizedBox(
-                width: width,
-                child: _tile(
-                  row,
-                  ShelfLayout.comfortable,
-                  large ? height / width : ratio,
-                ),
-              );
-            },
-          ),
-        ),
-        ?pager,
-      ],
+    final heading = SectionHeader(
+      s.savedMediaTitle,
+      icon: Icons.video_library_outlined,
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        final inline = pager != null &&
+            box.maxWidth >= Space.tablet && scaler.scale(14) <= 20;
+        final available = box.maxWidth - 2 * Space.shelfMargin - Space.lg;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ?resume,
+            if (inline)
+              Row(
+                children: [
+                  Expanded(child: heading),
+                  SizedBox(width: 220, child: pager),
+                ],
+              )
+            else
+              heading,
+            SizedBox(
+              height: height + caption,
+              child: ListView.separated(
+                key: ValueKey(_cursors.last),
+                primary: false,
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: Space.shelfMargin),
+                itemCount: page.items.length,
+                separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
+                itemBuilder: (context, index) {
+                  final row = page.items[index];
+                  final ratio = _ratio(row) ?? Space.coverRatio;
+                  return SizedBox(
+                    width: available.clamp(1.0, height / ratio).toDouble(),
+                    child: _tile(row, ShelfLayout.comfortable, ratio),
+                  );
+                },
+              ),
+            ),
+            if (!inline && pager != null) pager,
+          ],
+        );
+      },
     );
   }
 

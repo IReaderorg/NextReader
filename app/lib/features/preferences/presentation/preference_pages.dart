@@ -488,6 +488,7 @@ Future<void> showPerformancePreferences(
     settings.hapticsDisabled,
     settings.staticLoading,
     settings.reduceMotion,
+    settings.showMira,
   ),
   content: (context) => _performanceRows(context, settings),
 );
@@ -570,6 +571,14 @@ List<Widget> _performanceRows(
               context,
               () => settings.update(disableLoadingAnimations: v),
             ),
+    ),
+    SwitchListTile.adaptive(
+      secondary: const Icon(Icons.nights_stay_outlined),
+      title: Text(s.optionsShowMira),
+      subtitle: Text(s.optionsShowMiraHint),
+      value: settings.showMira,
+      onChanged: (value) =>
+          savePreference(context, () => settings.update(showMira: value)),
     ),
   ];
 }
@@ -913,7 +922,7 @@ Future<void> showPrivacyPreferences(
   context,
   settings,
   title: (s) => s.securityPrivacy,
-  observe: () => (settings.incognito, settings.trackReading),
+  observe: () => (settings.incognito, settings.trackReading, settings.showReadingJourney),
   content: (context) {
     final strings = context.l10n;
     return [
@@ -933,6 +942,16 @@ Future<void> showPrivacyPreferences(
             value: settings.trackReading,
             onChanged: (v) =>
                 savePreference(context, () => settings.update(trackReading: v)),
+          ),
+          SwitchListTile.adaptive(
+            title: Text(strings.journeyTitle),
+            subtitle: Text(strings.journeySummary),
+            value: settings.trackReading && settings.showReadingJourney,
+            onChanged: settings.trackReading
+                ? (v) => savePreference(
+                    context, () => settings.update(showReadingJourney: v),
+                  )
+                : null,
           ),
           if (context
                   .dependOnInheritedWidgetOfExactType<DownloadScope>()

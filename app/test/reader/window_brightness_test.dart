@@ -191,6 +191,37 @@ void main() {
   );
 
   testWidgets(
+    'Find temporarily restores legible controls over a dimmed chapter',
+    (tester) async {
+      final settings = ReadingPreferences(null);
+      addTearDown(settings.dispose);
+      await settings.saveReaderOptions(_saved(0));
+      final calls = _display();
+      await _read(tester, settings);
+      await tester.tapAt(tester.getCenter(find.byType(ChapterBody)));
+      await tester.pumpAndSettle();
+      expect(calls, [0]);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(find.byType(EditableText), findsOneWidget);
+      expect(calls, [0, null]);
+      await tester.tap(find.byType(CloseButton));
+      await tester.pumpAndSettle();
+      expect(find.byType(EditableText), findsNothing);
+      expect(calls, [0, null, 0]);
+      expect(settings.readerOptions.windowBrightness, 0);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      expect(calls, [0, null, 0, null]);
+    },
+    variant: android,
+    skip: kIsWeb,
+  );
+
+  testWidgets(
     'the darkest setting only dims the page until a center tap shows controls',
     (tester) async {
       SharedPreferences.setMockInitialValues({});

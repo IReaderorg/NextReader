@@ -660,28 +660,8 @@ pub fn legacy_match(
         return Ok(None);
     }
     let origin = url.origin().ascii_serialization();
-    let mut matched = None;
-    for (row, hints) in SourceInstaller::new(dir).list_extensions()? {
-        if row.nsfw
-            || !row.enabled
-            || !hints.is_some_and(|p| !p.extractor_only && p.ireader_ids.contains(&id))
-            || row
-                .approved_origins
-                .first()
-                .is_none_or(|o| o.trim_end_matches('/') != origin)
-        {
-            continue;
-        }
-        if matched.is_some() {
-            return Ok(None);
-        }
-        matched = Some(WasmSourceSelection {
-            source_id: row.id,
-            expected_sha256: row.sha256,
-            expected_origins: row.approved_origins,
-            expected_cover_origins: row.cover_origins,
-        });
-    }
+    let installed = SourceInstaller::new(dir).list_extensions()?;
+    let matched = identity::legacy_selection(id, &origin, installed);
     Ok(matched.map(|selection| WasmLegacyMatch {
         selection,
         book_url,
@@ -1392,6 +1372,7 @@ pub fn source_merge_cookies(
 ) -> Result<(), String> {
     let _guard = source_write_guard();
     let installer = SourceInstaller::new(dir);
+    browser::require_legacy_merge(&installer, source_id)?;
     let mut jar = installer.load_cookies(source_id);
     for c in cookies {
         jar.insert(StoredCookie {

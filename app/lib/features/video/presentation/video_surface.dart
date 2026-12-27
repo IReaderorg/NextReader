@@ -133,6 +133,15 @@ class VideoControls {
     _sleep.dispose();
   }
 
+  void dispose() {
+    disposeSleep();
+    // A style command may still be awaiting the native view.
+    ++_styleRevision;
+    _styling.dispose();
+    _trackChanges.dispose();
+    _shortSide.dispose();
+  }
+
   CaptionAppearance _appearance = defaultCaptions;
   CaptionAppearance get appearance => _appearance;
   final _styling = ValueNotifier<bool>(false);
@@ -182,12 +191,21 @@ class VideoControls {
     await send(jsonEncode({'action': action, 'value': value}));
   }
 
+  final _trackChanges = ValueNotifier<int>(0);
+  ValueListenable<int> get trackChanges => _trackChanges;
+
   int _readId = 0;
   int _remaining = 0;
   List<String> _chunks = [];
   Completer<List<String>>? _awaiting;
 
   void _readChunk(String message) {
+    if (message.startsWith('tracks:')) {
+      if (message == 'tracks:$_captionItem:$_playingSequence' && _pending == null) {
+        _trackChanges.value++;
+      }
+      return;
+    }
     if (message.startsWith('sleep:')) {
       if (message == 'sleep:$_sleepId:paused') _pauseResult(_sleepId, true);
       if (message == 'sleep:$_sleepId:failed') _pauseResult(_sleepId, false);
@@ -235,7 +253,12 @@ class VideoControls {
     final pending = Completer<List<String>>();
     _awaiting = pending;
     try {
-      await _command('embedded', {'id': ++_readId, 'slot': slot});
+      await _command('embedded', {
+        'id': ++_readId,
+        'slot': slot,
+        'item': _captionItem,
+        'sequence': _playingSequence,
+      });
       return await pending.future.timeout(
         Duration(seconds: slot < 0 ? 1 : 8),
         onTimeout: () => const [],
@@ -361,6 +384,7 @@ class VideoControls {
   Future<void> seekTo(int milliseconds) => _command('seek', milliseconds);
 
   int _trackId = 0, _incomingTrack = 0, _captionTrack = 0;
+  int _captionItem = 0, _displaySequence = 0;
   int _swapId = 0;
   Completer<bool>? _swap;
 
@@ -379,7 +403,7 @@ class VideoControls {
 
   Future<void> resetCaptions() {
     _detachCaptions();
-    return _command('reset');
+    return _command('reset', {'item': _captionItem, 'track': ++_trackId});
   }
 
   Future<void> clearTranslations() =>
@@ -397,6 +421,7 @@ class VideoControls {
     final track = _incomingTrack;
     if (track == 0 || !ready) throw StateError('video.detachedTrack');
     await _command('append', {
+      'item': _captionItem,
       'track': track,
       'first': first,
       'last': last,
@@ -473,6 +498,9 @@ class VideoControls {
     required bool bilingual,
     required int delay,
   }) => _command('display', {
+    'item': _captionItem,
+    'track': _captionTrack,
+    'sequence': ++_displaySequence,
     'visible': visible,
     'translated': translated,
     'bilingual': bilingual,
@@ -531,6 +559,8 @@ class VideoSurface extends StatefulWidget {
 class _VideoSurfaceState extends State<VideoSurface>
     with WidgetsBindingObserver {
   String? _document;
+  PlatformVideoSurface? _platform;
+  double? _nextSide;
   late final _documentAddress = widget.address;
   static final _ticket = RegExp(
     r'^http://127\.0\.0\.1:[1-9]\d{0,4}/[0-9a-f]{64}$',
@@ -687,7 +717,7 @@ class _VideoSurfaceState extends State<VideoSurface>
         widget.hasCaptions != oldWidget.hasCaptions ||
         widget.busy != oldWidget.busy ||
         widget.progressPending != oldWidget.progressPending ||
-        widget.onProgress != oldWidget.onProgress) {
+        (widget.onProgress == null) != (oldWidget.onProgress == null)) {
       _syncView(sections: sections);
     }
   }
@@ -748,10 +778,18 @@ class _VideoSurfaceState extends State<VideoSurface>
     builder: (context, constraints) {
       final side = constraints.biggest.shortestSide;
       final viewport = widget.controls._shortSide;
-      if (side.isFinite && side != viewport.value) {
+      if (_nextSide != null) {
+        _nextSide = side;
+      } else if (side.isFinite && side != viewport.value) {
+        _nextSide = side;
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && identical(viewport, widget.controls._shortSide)) {
-            viewport.value = side;
+          final latest = _nextSide;
+          _nextSide = null;
+          if (mounted &&
+              latest != null &&
+              latest.isFinite &&
+              identical(viewport, widget.controls._shortSide)) {
+            viewport.value = latest;
           }
         });
       }
@@ -759,13 +797,23 @@ class _VideoSurfaceState extends State<VideoSurface>
     },
   );
 
-  Widget _surface(BuildContext context) => PlatformVideoSurface(
+  Widget _surface(BuildContext context) {
+    // The document lives for this State. View changes already flow through
+    // _syncView, and callbacks read the current widget at delivery time.
+    final label = context.l10n.videoPlayer;
+    final platform = _platform;
+    if (platform != null && platform.label == label) return platform;
+    return _platform = _createSurface(label);
+  }
+
+  PlatformVideoSurface _createSurface(String label) => PlatformVideoSurface(
     document: _document!,
-    label: context.l10n.videoPlayer,
+    label: label,
     onReady: (send) {
       if (!mounted) return;
       widget.controls.cancelQuality();
       widget.controls._detachCaptions();
+      widget.controls._captionItem = 0;
       widget.controls._send = send;
       widget.controls._playingSequence = 0;
       widget.controls._flush = _flushProgress;
@@ -788,14 +836,14 @@ class _VideoSurfaceState extends State<VideoSurface>
       if (widget.address != null) widget.onItem();
     },
     onAction: (action) {
+      if (!mounted) return;
       if (action == 'nextEpisode' &&
           (widget.live ||
               widget.busy ||
               widget.nextEpisodeLabel?.trim().isNotEmpty != true)) {
         return;
       }
-      if (mounted &&
-          !_background &&
+      if (!_background &&
           _onStage &&
           _interactive &&
           videoPageFocused) {
@@ -803,19 +851,42 @@ class _VideoSurfaceState extends State<VideoSurface>
       }
     },
     onItem: () {
+      if (!mounted) return;
       widget.controls._detachCaptions();
+      // The document increments the same counter before notifying Flutter.
+      // A queued append for the previous local file is already obsolete.
+      widget.controls._captionItem++;
       widget.onItem();
     },
-    onSeek: widget.onSeek,
+    onSeek: (index) {
+      if (mounted) widget.onSeek(index);
+    },
     onProgress: _progress,
-    onText: widget.controls._readChunk,
+    onText: (message) {
+      if (!mounted) return;
+      final controls = widget.controls;
+      if (message.startsWith('failure:')) {
+        if (message == 'failure:${controls._playingSequence}' &&
+            controls._pending == null) {
+          widget.onFailedStream();
+        }
+        return;
+      }
+      controls._readChunk(message);
+    },
     onStatus: (code) {
+      if (!mounted) return;
       if (code == 0) {
-        widget.onFailedStream();
+        final controls = widget.controls;
+        if (controls._playingSequence == 0 && controls._pending == null) {
+          widget.onFailedStream();
+        }
       } else {
         widget.controls._acknowledge(code);
       }
     },
-    onUnavailable: widget.onUnavailable,
+    onUnavailable: () {
+      if (mounted) widget.onUnavailable();
+    },
   );
 }

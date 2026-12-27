@@ -37,6 +37,27 @@ internal inline fun retryPendingSlice(
     return false
 }
 
+// The tap has already been authenticated. A cold profile can still need a
+// foreground migration, so record the decision before even reading PENDING.
+// A failing read or PAUSE keeps the marker for this enrollment's next wake.
+internal inline fun DownloadPolicy.applyPause(
+    requested: Boolean,
+    remembered: () -> Long,
+    persist: (Long) -> Boolean,
+    pending: () -> Boolean,
+    pause: () -> Unit,
+): Boolean {
+    if (!enabled) return false
+    if (requested) {
+        // Still try the durable Rust pause if writing preferences fails.
+        runCatching { persist(epoch) }
+    } else if (remembered() != epoch) return false
+    val needed = pending()
+    if (needed) pause()
+    check(persist(0L))
+    return needed
+}
+
 // WorkManager falls back to CONNECTED where a Wi-Fi request cannot be
 // expressed. Both workers still enforce the selected interface themselves.
 internal fun transferConstraints(wifi: Boolean, charging: Boolean, battery: Boolean = false): Constraints {
@@ -91,10 +112,9 @@ internal object DownloadSchedule {
         return current
     }
 
-    private fun clearInterrupted(context: Context) {
-        if (!firstWake) return
+    private fun clearInterrupted(context: Context, preserveReservation: Boolean = false) {
+        if (!firstWake || !active.retireInterruptedPause(preserveReservation)) return
         firstWake = false
-        active.retireInterruptedPause()
         DownloadNotifications(context).clearInterrupted()
     }
 
@@ -121,14 +141,20 @@ internal object DownloadSchedule {
     // Keep an interrupted pause tied to the exact device approval. PAUSE is
     // idempotent and only affects the already enrolled rows. Finish it before
     // allowing a new selection to acquire the same owner.
-    private fun finishPause(context: Context, current: DownloadPolicy, requested: Boolean = false) {
+    private fun finishPause(
+        context: Context, current: DownloadPolicy, requested: Boolean = false, interrupted: Boolean = false,
+    ): Boolean {
         val prefs = preferences(context)
-        if (requested) {
-            // Even when the preference write fails, try the durable Rust pause.
-            runCatching { prefs.edit().putLong(PAUSE_EPOCH, current.epoch).commit() }
-        } else if (prefs.getLong(PAUSE_EPOCH, 0L) != current.epoch) return
-        control(context, current, NativeDownloads.PAUSE)
-        check(prefs.edit().remove(PAUSE_EPOCH).commit())
+        return current.applyPause(
+            requested = requested,
+            remembered = { prefs.getLong(PAUSE_EPOCH, 0L) },
+            persist = { epoch ->
+                if (epoch == 0L) prefs.edit().remove(PAUSE_EPOCH).commit()
+                else prefs.edit().putLong(PAUSE_EPOCH, epoch).commit()
+            },
+            pending = { !interrupted || control(context, current, NativeDownloads.PENDING) },
+            pause = { control(context, current, NativeDownloads.PAUSE) },
+        )
     }
 
     @Synchronized
@@ -178,7 +204,10 @@ internal object DownloadSchedule {
     @Synchronized
     fun recover(context: Context) {
         val current = policy(context) ?: return
-        clearInterrupted(context)
+        // Startup can already be queued when the receiver reserves a cold
+        // tap. Leave the posted action available for the receiver to verify.
+        // A scheduled worker cannot claim the slot until the tap is resolved.
+        clearInterrupted(context, preserveReservation = true)
         if (!current.enabled) return
         finishPause(context, current)
         if (control(context, current, NativeDownloads.PENDING)) enqueue(context, current)
@@ -191,18 +220,14 @@ internal object DownloadSchedule {
         if (interruptedEpoch != null) {
             val alerts = DownloadNotifications(context)
             if (!current.acceptsInterruptedPause(interruptedEpoch, firstWake) { alerts.hasPause(id) }) return
-            // PENDING only observes rows already enrolled under this approval.
-            // A completed queue needs no durable pause or WorkManager cancel.
-            if (!control(context, current, NativeDownloads.PENDING)) {
-                clearInterrupted(context)
-                return
-            }
             firstWake = false
         }
+        var cancelWork = true
         try {
-            finishPause(context, current, requested = true)
+            cancelWork = finishPause(context, current, requested = true, interrupted = interruptedEpoch != null)
         } finally {
-            cancel(context)
+            // A completed queue needs neither a durable pause nor cancellation.
+            if (cancelWork) cancel(context) else DownloadNotifications(context).clearInterrupted()
             if (interruptedEpoch != null) active.retireInterruptedPause()
         }
     }

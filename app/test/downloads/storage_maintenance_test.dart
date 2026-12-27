@@ -117,7 +117,7 @@ void main() {
   testWidgets(
     'StorageCleanupPage resets library layout without touching theme or reader settings and fires onDiagnostics',
     (tester) async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({'grid': false});
       addTearDown(() => SharedPreferences.setMockInitialValues({}));
       final store = await SharedPreferences.getInstance();
       final settings = ReadingPreferences(store);
@@ -129,6 +129,19 @@ void main() {
         layout: ShelfLayout.list,
         columns: 4,
         showLibraryFab: true,
+      );
+      await settings.saveLibraryModes(
+        LibraryModes(
+          enabled: true,
+          initial: LibraryMode.manga,
+          visible: const [LibraryMode.manga],
+          styles: const {
+            LibraryMode.manga: LibraryStyle(
+              layout: ShelfLayout.cover,
+              columns: 6,
+            ),
+          },
+        ),
       );
       final library = PreviewLibrary(empty: true);
       final service = SourceLibrary(
@@ -165,6 +178,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(settings.layout, ShelfLayout.list);
       expect(settings.showLibraryFab, isTrue);
+      expect(settings.libraryModes.initial, LibraryMode.manga);
+      expect(settings.libraryModes.style(LibraryMode.manga).columns, 6);
 
       await tester.tap(find.text('Reset library layout'));
       await tester.pumpAndSettle();
@@ -179,6 +194,18 @@ void main() {
       expect(settings.palette, Palette.nord);
       expect(settings.size, 24);
       expect(settings.trueBlackMode, isTrue);
+      expect(settings.libraryModes.enabled, isFalse);
+      await store.reload();
+      final reopened = ReadingPreferences(store, restoreFont: false);
+      addTearDown(reopened.dispose);
+      expect(reopened.libraryModes.initial, LibraryMode.universal);
+      expect(reopened.libraryModes.visible, containsAll(LibraryMode.values));
+      expect(reopened.libraryModes.style(LibraryMode.manga).layout, isNull);
+      expect(reopened.layout, ShelfLayout.compact);
+      expect(reopened.landscapeColumns, 5);
+      expect(reopened.palette, Palette.nord);
+      expect(reopened.size, 24);
+      expect(reopened.trueBlackMode, isTrue);
 
       await tester.scrollUntilVisible(find.text('Diagnostics'), 200);
       await tester.ensureVisible(find.text('Diagnostics'));

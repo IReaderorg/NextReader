@@ -106,6 +106,26 @@ void main() {
   final android = TargetPlatformVariant.only(TargetPlatform.android);
 
   testWidgets(
+    'quiet hours can be saved twice without starting a permission request',
+    (tester) async {
+      final store = _Store(_active.copyWith(quietHoursEnabled: false));
+      final device = _Device();
+      final s = await _mount(tester, store, device, language: 'es');
+      await _press(tester, s.optionsQuietHint);
+      expect(store.current.quietHoursEnabled, isTrue);
+      expect(find.text(s.optionsQuietStart), findsOneWidget);
+      expect(find.text(s.optionsQuietEnd), findsOneWidget);
+      expect(find.text(s.retry), findsNothing);
+      await _press(tester, s.optionsQuietHint);
+      expect(store.current.quietHoursEnabled, isFalse);
+      expect(find.text(s.optionsQuietStart), findsNothing);
+      expect(device.policies, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+    variant: android,
+  );
+
+  testWidgets(
     'legacy scheduling never starts without a new opt-in',
     (tester) async {
       final store = _Store(

@@ -69,7 +69,10 @@ class SourceRegistry {
   Stream<void> get changes => _changes.stream;
   List<InstalledSource> _all = const [];
   List<InstalledSource> _entries = const [];
+  Map<String, InstalledSource> _visibleById = const {};
   List<InstalledSource> get entries => _entries;
+  int _catalogCount = 0;
+  int get catalogCount => _catalogCount;
   bool _showAdult = false;
   bool get showAdult => _showAdult;
   bool _restricted = false;
@@ -101,6 +104,14 @@ class SourceRegistry {
   void _publish(List<InstalledSource> entries) {
     _all = List.unmodifiable(entries);
     _entries = List.unmodifiable(_all.where((e) => allows(e.source.adult)));
+    // Library tiles share this index. Preserve the first visible match even
+    // when a legacy store contains duplicate IDs.
+    _visibleById = {};
+    _catalogCount = 0;
+    for (final entry in _entries.reversed) {
+      _visibleById[entry.source.id] = entry;
+      if (!entry.source.extractorOnly) _catalogCount++;
+    }
   }
 
   SourceVisibilityStore? get _visibilityStore =>
@@ -126,6 +137,7 @@ class SourceRegistry {
   }
 
   Future<void>? _loading;
+  int _read = 0;
   bool _writing = false;
 
   Future<void> load() => _loading ??= _load();
@@ -142,10 +154,9 @@ class SourceRegistry {
         !identical(_entries, visible)) {
       return const {};
     }
-    final byId = {for (final entry in visible) entry.source.id: entry};
     final health = Map<InstalledSource, String?>.identity();
     for (final profile in profiles) {
-      final entry = byId[profile.source.id];
+      final entry = find(profile.source.id);
       if (entry != null &&
           _sameInstallation(profile, entry) &&
           profile.source.base == entry.source.base &&
@@ -158,24 +169,36 @@ class SourceRegistry {
 
   Future<void> reload() async {
     _loading = null;
-    await load();
-    _changes.add(null);
+    final pending = load();
+    await pending;
+    if (identical(pending, _loading)) _changes.add(null);
   }
 
   Future<void> _load() async {
+    final request = ++_read;
     try {
-      if (_visibilityStore case final prefs?) {
-        _showAdult = await prefs.loadShowAdult();
+      // A refresh started by an install or while saving visibility must not
+      // replay an older preference over a choice that completed in between.
+      final before = _showAdult;
+      final prefs = _writing ? null : _visibilityStore;
+      final visible = await prefs?.loadShowAdult();
+      if (request != _read) return load();
+      final rows = await repository.load();
+      // A newer installation or rollback can finish before an older read.
+      // Publish visibility and its matching rows together, never in stages.
+      if (request != _read) return load();
+      if (visible != null && !_writing && before == _showAdult) {
+        _showAdult = visible;
       }
-      _publish(await repository.load());
+      _publish(rows);
     } catch (_) {
+      if (request != _read) return load();
       _loading = null;
       rethrow;
     }
   }
 
-  InstalledSource? find(String id) =>
-      entries.where((e) => e.source.id == id).firstOrNull;
+  InstalledSource? find(String id) => _visibleById[id];
 
   bool _current(InstalledSource item) =>
       identical(find(item.source.id), item) && allows(item.source.adult);
@@ -390,50 +413,48 @@ class SourceRegistry {
     await _write(merged.values.toList());
   }
 
-  Future<void> enable(String id, bool enabled) async {
+  Future<void> enable(String id, bool enabled) =>
+      _changeInstallation(id, SourceOperation.enable, enabled: enabled);
+
+  Future<void> remove(String id) =>
+      _changeInstallation(id, SourceOperation.uninstall);
+
+  Future<void> _changeInstallation(
+    String id,
+    SourceOperation operation, {
+    bool? enabled,
+  }) async {
+    // Capture the reviewed row before yielding. A reload can replace a module
+    // under the same public ID or hide it behind the current privacy policy.
+    final reviewed = find(id);
+    final hadEntries = _all.isNotEmpty;
     await load();
+    final entry = find(id);
+    if (entry == null || (hadEntries && !identical(reviewed, entry))) {
+      throw SourceFailure(SourceIssue.staleModule, operation: operation);
+    }
+    if (_writing) throw SourceFailure(SourceIssue.busy, operation: operation);
     if (actions case final native?) {
-      if (_writing) {
-        throw const SourceFailure(SourceIssue.busy);
-      }
       _writing = true;
       try {
-        await native.setEnabled(id, enabled);
-        _publish(await repository.load());
-        _changes.add(null);
+        if (enabled == null) {
+          await native.uninstall(id);
+        } else {
+          await native.setEnabled(id, enabled);
+        }
+        await reload();
       } finally {
         _writing = false;
       }
       return;
     }
     await _write([
-      for (final e in _all)
-        if (e.source.id == id && allows(e.source.adult))
-          InstalledSource(e.source, e.repository, enabled)
-        else
-          e,
+      for (final row in _all)
+        if (!identical(row, entry))
+          row
+        else if (enabled != null)
+          InstalledSource(row.source, row.repository, enabled),
     ]);
-  }
-
-  Future<void> remove(String id) async {
-    await load();
-    if (actions case final native?) {
-      if (_writing) {
-        throw const SourceFailure(SourceIssue.busy);
-      }
-      _writing = true;
-      try {
-        await native.uninstall(id);
-        _publish(await repository.load());
-        _changes.add(null);
-      } finally {
-        _writing = false;
-      }
-      return;
-    }
-    await _write(
-      _all.where((e) => e.source.id != id || !allows(e.source.adult)).toList(),
-    );
   }
 
   Future<void> _write(List<InstalledSource> next) async {

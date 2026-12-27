@@ -1,5 +1,38 @@
 package dev.nextreader.app.speech
 
+/** A replacement Flutter engine may attach before the old one detaches.
+ * Retire its event stream first, then use its own channel for renderer release. */
+internal class SpeechChannels<C : Any, E : Any>(private val retire: () -> Unit) {
+    var channel: C? = null
+        private set
+    var events: E? = null
+        private set
+
+    fun owns(owner: C): Boolean = channel === owner
+
+    fun attach(owner: C) {
+        if (owns(owner)) return
+        channel?.let(::detach)
+        channel = owner
+    }
+
+    fun detach(owner: C) {
+        if (!owns(owner)) return
+        events = null
+        try {
+            retire()
+        } finally {
+            channel = null
+        }
+    }
+
+    fun listen(owner: C, stream: E?): Boolean {
+        if (!owns(owner)) return false
+        events = stream
+        return true
+    }
+}
+
 internal data class Chapter(
     val id: String,
     val title: String,

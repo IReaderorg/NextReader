@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart';
 import '../../../design/controls.dart' show notify, sheet;
+import '../../../design/mira.dart';
+import '../../../design/motion.dart' show LoadingBar, LoadingSpinner;
 import '../../translation/translation.dart'
     show catalogSession, CatalogTranslationStatus;
 import '../../../design/navigation.dart';
@@ -22,6 +24,7 @@ import '../../library/presentation/book_lookup.dart';
 import '../../library/presentation/book_tile.dart';
 import '../../library/presentation/book_viewport.dart';
 import '../../library/presentation/library_media.dart' show LibraryMediaView;
+import '../../library/presentation/library_modes.dart' show LibraryModeLabel;
 import '../../library/presentation/open_library_book.dart';
 import '../../library/presentation/shelf_pages.dart';
 import '../../preferences/presentation/library_display.dart';
@@ -36,6 +39,7 @@ import 'catalog_cover.dart';
 import 'saved_media.dart' show SavedMediaShelf;
 import 'shared.dart';
 import 'source_discovery.dart';
+import 'source_list_filters.dart' show sourceTypesLabel;
 import 'source_recovery.dart';
 import 'source_settings_page.dart';
 
@@ -540,7 +544,20 @@ class _BrowsePageState extends _CatalogState<_SourceBrowse> {
     }
     final entries = _feed.forSource(_resultSource);
     if (entries.isEmpty && _feed.loading) {
-      return const Center(child: CircularProgressIndicator());
+      return const Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Mira(pose: MiraPose.loading, size: 112),
+              ),
+            ),
+            LoadingSpinner(),
+          ],
+        ),
+      );
     }
     final Widget? footer;
     if (_feed.errors.isNotEmpty &&
@@ -581,7 +598,7 @@ class _BrowsePageState extends _CatalogState<_SourceBrowse> {
         icon: Icons.search_off_rounded,
       );
     } else if (_feed.loading) {
-      footer = const LinearProgressIndicator();
+      footer = const LoadingBar();
     } else if (_resultSource != null && _feed.more) {
       footer = TextButton(
         onPressed: () => _load(),

@@ -119,9 +119,19 @@ pub fn transactions(db: &str, limit: i32) -> Result<Vec<SpiritStoneTransaction>>
 }
 
 pub fn check_in(db: &str) -> Result<DailyCheckinResult> {
-    let client = Client::signed(db, Role::Auth)?;
-    let row = client.rpc(remote::CHECK_IN, json!({}))?;
+    submit_check_in(Client::signed(db, Role::Auth)?)
+}
+
+pub fn claim_check_in(db: &str, approval: &str) -> Result<DailyCheckinResult> {
+    submit_check_in(reviews::submission_client(db, "check_in", Some(approval))?)
+}
+
+fn submit_check_in(client: Client<'_>) -> Result<DailyCheckinResult> {
+    let result = client.rpc(remote::CHECK_IN, json!({}));
+    // A lost acknowledgement can follow a committed claim. Reload the
+    // account on either outcome instead of retaining a pre-claim balance.
     profile::invalidate(&client);
+    let row = result?;
     if !row.is_object() {
         return Err(INVALID.into());
     }

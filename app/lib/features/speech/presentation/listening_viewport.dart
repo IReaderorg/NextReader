@@ -214,9 +214,23 @@ class _ListeningContent extends InheritedModel<TextRange> {
 
   final ChapterBody body;
 
+  bool _contentChanged(ChapterBody old) =>
+      body.key != old.key ||
+      body.text != old.text ||
+      body.spans != old.spans ||
+      body.onTapOffset != old.onTapOffset ||
+      body.onAnnotate != old.onAnnotate ||
+      body.onTranslate != old.onTranslate;
+
   @override
-  bool updateShouldNotify(_ListeningContent oldWidget) =>
-      body != oldWidget.body;
+  bool updateShouldNotify(_ListeningContent oldWidget) {
+    final old = oldWidget.body;
+    return !identical(body, old) &&
+        (_contentChanged(old) ||
+            body.focus != old.focus ||
+            body.followFocus != old.followFocus ||
+            body.focusStyle != old.focusStyle);
+  }
 
   @override
   bool updateShouldNotifyDependent(
@@ -224,20 +238,25 @@ class _ListeningContent extends InheritedModel<TextRange> {
     Set<TextRange> dependencies,
   ) {
     final old = oldWidget.body;
-    if (body.text != old.text ||
-        body.spans != old.spans ||
-        body.onTapOffset != old.onTapOffset ||
-        body.onAnnotate != old.onAnnotate ||
-        body.onTranslate != old.onTranslate) {
-      return true;
-    }
+    if (_contentChanged(old)) return true;
     final before = old.focus;
     final after = body.focus;
     for (final range in dependencies) {
-      if (before != null &&
-              before.start < range.end &&
-              before.end > range.start ||
-          after != null && after.start < range.end && after.end > range.start) {
+      final wasMarked = before != null &&
+          before.start < range.end &&
+          before.end > range.start;
+      final marked =
+          after != null && after.start < range.end && after.end > range.start;
+      if (wasMarked != marked) return true;
+      if (before == null || after == null || !marked) continue;
+      // A focus crossing a window cut can change entirely on the other side.
+      // Keep this row's selectable text mounted when its clip is unchanged.
+      if (body.followFocus != old.followFocus ||
+          body.focusStyle != old.focusStyle ||
+          before.start.clamp(range.start, range.end) !=
+              after.start.clamp(range.start, range.end) ||
+          before.end.clamp(range.start, range.end) !=
+              after.end.clamp(range.start, range.end)) {
         return true;
       }
     }

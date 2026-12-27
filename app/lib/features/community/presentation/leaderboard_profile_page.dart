@@ -37,6 +37,55 @@ part 'donation_standing.dart';
 
 enum _ProfileAction { social, edit, refresh, password, signOut }
 
+const _changedReader = CommunityBackendException(
+  CommunityIssue.stale,
+  operation: 'profile',
+);
+
+bool _matchesReader(
+  CommunityReviewApproval review,
+  CloudProfile profile,
+  SyncConfig project,
+) =>
+    review.destination == project.authUrl &&
+    (review.account == profile.id || review.account == profile.email);
+
+// The same repository can outlive a project or account change. Check the
+// redacted local configuration before asking for a private identity again.
+Future<void> _requireProject(SyncConfigStore store, SyncConfig expected) async {
+  final SyncConfig config;
+  try {
+    config = await store.load();
+  } catch (_) {
+    throw const CommunityBackendException(
+      CommunityIssue.storage,
+      operation: 'profile',
+    );
+  }
+  if (config.revision != expected.revision ||
+      config.configured != expected.configured ||
+      config.requiresReview != expected.requiresReview ||
+      config.authUrl != expected.authUrl ||
+      config.readingUrl != expected.readingUrl) {
+    throw _changedReader;
+  }
+}
+
+Future<void> _requireReader({
+  required SyncConfigStore store,
+  required SyncConfig project,
+  required CommunityRepository repository,
+  required CloudProfile profile,
+  required bool Function() current,
+}) async {
+  await _requireProject(store, project);
+  if (!current()) throw _changedReader;
+  final owner = await repository.getCurrentProfile();
+  if (!current() || owner?.id != profile.id) throw _changedReader;
+  await _requireProject(store, project);
+  if (!current()) throw _changedReader;
+}
+
 // Keep the shared prompt open with its original draft when review is declined.
 class _ResumeProfileDraft implements Exception {
   const _ResumeProfileDraft();
@@ -191,10 +240,12 @@ class CloudProfilePage extends StatefulWidget {
   State<CloudProfilePage> createState() => _CloudProfilePageState();
 }
 
-class _CloudProfilePageState extends State<CloudProfilePage> {
+class _CloudProfilePageState extends State<CloudProfilePage>
+    with CommunitySubmissionPrompt<CloudProfilePage> {
   var _discussion = _ProfileDiscussion();
   Object? _privacyScope;
   int _loadRevision = 0;
+  int _accountConnection = 0;
   final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   final _usernameCtrl = TextEditingController();
@@ -202,21 +253,22 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
   CloudProfile? _profile;
   List<RemoteAchievementItem> _achievements = const [];
   SyncConfig _syncConfig = const SyncConfig();
+  SyncConfigStore? _store;
   bool _loading = true;
+  bool _readFailed = false;
   bool _busy = false;
   bool _createAccountMode = false;
   CommunityIssue? _error;
   CommunityIssue? _achievementsIssue;
 
   @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final store = AppServicesScope.maybeOf(context)?.syncConfig ?? syncConfigStore;
+    if (!identical(store, _store)) {
+      _store = store;
+      _replaceAccountOwner();
+    }
     final security = SecurityScope.maybeOf(context);
     final reading = ReadingScope.maybeOf(context);
     final scope = (
@@ -247,6 +299,12 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
   void didUpdateWidget(CloudProfilePage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (identical(widget.repository, oldWidget.repository)) return;
+    _replaceAccountOwner();
+  }
+
+  void _replaceAccountOwner() {
+    ++_accountConnection;
+    invalidateCommunityPrompt();
     _clearAccount();
     _busy = false;
     _syncConfig = const SyncConfig();
@@ -264,22 +322,27 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
   Future<void> _load({bool forceRefresh = false}) async {
     final revision = ++_loadRevision;
     final repository = widget.repository;
+    final store = _store!;
     bool current() =>
         mounted &&
         revision == _loadRevision &&
+        identical(store, _store) &&
         identical(repository, widget.repository);
     setState(() {
       _loading = true;
+      _readFailed = false;
       _error = null;
       _achievementsIssue = null;
     });
     try {
-      final services = context
-          .getInheritedWidgetOfExactType<AppServicesScope>()
-          ?.services;
-      final sync = await (services?.syncConfig ?? syncConfigStore).load();
+      final sync = await store.load();
       if (!current()) return;
-      if (_syncConfig.revision != sync.revision || !sync.configured) {
+      if (!sync.configured || _syncConfig.authUrl != sync.authUrl) {
+        // Never offer credentials typed for the previous project to the new
+        // one. An unrelated backup preference change keeps the draft intact.
+        _clearAccount();
+        _syncConfig = sync;
+      } else if (_syncConfig.revision != sync.revision) {
         _discussion = _ProfileDiscussion();
       }
       CloudProfile? profile;
@@ -296,11 +359,22 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
             if (!current()) return;
             final issue = communityIssue(error);
             if (issue == CommunityIssue.signedOut ||
+                issue == CommunityIssue.credentials ||
                 issue == CommunityIssue.stale) {
               rethrow;
             }
             _achievementsIssue = issue;
           }
+          if (!current()) return;
+          await _requireReader(
+            store: store,
+            project: sync,
+            repository: repository,
+            profile: profile,
+            current: current,
+          );
+        } else {
+          await _requireProject(store, sync);
         }
       }
       if (!current()) return;
@@ -318,6 +392,8 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
       if (!current()) return;
       setState(() {
         _error = err.issue;
+        _readFailed = err.issue != CommunityIssue.signedOut &&
+            err.issue != CommunityIssue.credentials;
         if (err.issue != CommunityIssue.timeout &&
             err.issue != CommunityIssue.busy &&
             err.issue != CommunityIssue.unavailable) {
@@ -331,16 +407,40 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
       if (!current()) return;
       setState(() {
         _error = CommunityIssue.storage;
+        _readFailed = true;
         _clearAccount();
         _loading = false;
       });
     }
   }
 
+  CommunityAuthTarget? get _authTarget {
+    final url = _syncConfig.authUrl;
+    if (!_syncConfig.configured || url == null || url.isEmpty) return null;
+    return (revision: _syncConfig.revision, url: url);
+  }
+
+  Future<void> _requireProfile(
+    CloudProfile profile,
+    bool Function() current,
+  ) => _requireReader(
+    store: _store!,
+    project: _syncConfig,
+    repository: widget.repository,
+    profile: profile,
+    current: current,
+  );
+
   Future<void> _submitAuth() async {
-    if (_busy) return;
+    final target = _authTarget;
+    if (_busy || _loading || target == null) return;
     final repository = widget.repository;
-    bool sameRepository() => identical(repository, widget.repository);
+    final connection = _accountConnection;
+    final store = _store!;
+    final project = _syncConfig;
+    bool sameRepository() =>
+        connection == _accountConnection &&
+        identical(repository, widget.repository);
     setState(() {
       _discussion = _ProfileDiscussion();
       _busy = true;
@@ -349,10 +449,13 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
     try {
       if (_createAccountMode) {
         final created = await repository.signUp(
+          target: target,
           email: _emailCtrl.text,
           password: _passwordCtrl.text,
           username: _usernameCtrl.text,
         );
+        if (!mounted || !sameRepository()) return;
+        await _requireProject(store, project);
         if (!mounted || !sameRepository()) return;
         _passwordCtrl.clear();
         if (created == null) {
@@ -367,9 +470,12 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
         }
       } else {
         final signed = await repository.signIn(
+          target: target,
           email: _emailCtrl.text,
           password: _passwordCtrl.text,
         );
+        if (!mounted || !sameRepository()) return;
+        await _requireProject(store, project);
         if (!mounted || !sameRepository()) return;
         _passwordCtrl.clear();
         setState(() => _profile = signed);
@@ -387,59 +493,110 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
   }
 
   Future<void> _sendReset() async {
-    if (_busy) return;
+    final target = _authTarget;
+    if (_busy || _loading || target == null) return;
+    final connection = _accountConnection;
+    final repository = widget.repository;
+    bool current() =>
+        mounted &&
+        connection == _accountConnection &&
+        identical(repository, widget.repository) &&
+        _authTarget == target;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      await widget.repository.sendPasswordReset(_emailCtrl.text);
-      if (mounted) {
+      await repository.sendPasswordReset(_emailCtrl.text, target: target);
+      if (!current()) return;
+      await _requireProject(_store!, _syncConfig);
+      if (mounted && current() && ModalRoute.isCurrentOf(context) == true) {
         notify(context, context.l10n.communityResetSent);
       }
     } on CommunityBackendException catch (err) {
-      if (mounted) setState(() => _error = err.issue);
+      if (current()) setState(() => _error = err.issue);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (current()) setState(() => _busy = false);
     }
   }
 
   Future<void> _checkIn() async {
-    if (_busy) return;
-    setState(() => _busy = true);
+    final profile = _profile;
+    if (_busy || _loading || profile == null) return;
+    final revision = _loadRevision;
+    final repository = widget.repository;
+    await claimCommunityReward(
+      repository: repository,
+      current: () =>
+          revision == _loadRevision &&
+          identical(repository, widget.repository) &&
+          identical(profile, _profile),
+      busy: (value) => _busy = value,
+      invalidate: (issue) {
+        _clearAccount();
+        _error = issue;
+      },
+      reload: () => _load(forceRefresh: true),
+    );
+  }
+
+  Future<ProfileSocial> _readActivity(
+    ProfileActivity activity,
+    CloudProfile profile,
+    bool Function() current,
+  ) async {
+    final store = _store!;
+    final project = _syncConfig;
+    await _requireProject(store, project);
+    if (!current()) throw _changedReader;
+    final ProfileSocial data;
     try {
-      await claimCommunityReward(
-        context,
-        widget.repository,
-        () => _load(forceRefresh: true),
-      );
-    } finally {
-      if (mounted) setState(() => _busy = false);
+      data = await activity.social(profile.id);
+    } catch (_) {
+      // Keep an offline page only while the local project is unchanged.
+      if (current()) await _requireProject(store, project);
+      rethrow;
     }
+    if (!current()) throw _changedReader;
+    await _requireProfile(profile, current);
+    return data;
   }
 
   Future<void> _evaluateAchievements() async {
     final profile = _profile;
-    if (_busy || profile == null) return;
+    if (_busy || _loading || profile == null) return;
+    final connection = _accountConnection;
     final repository = widget.repository;
+    final project = _syncConfig;
     final discussion = _discussion;
     // A concurrent social request can invalidate the account during review.
     bool current() =>
         mounted &&
+        connection == _accountConnection &&
         identical(repository, widget.repository) &&
         identical(profile, _profile) &&
         identical(discussion, _discussion);
     setState(() => _busy = true);
     try {
       final s = context.l10n;
-      final approved = await confirmReaderAction(
-        context,
-        s.communityEvaluateAchievements,
-        s.communityEvaluateHint,
+      final approval = await reviewCommunitySubmission(
+        repository: repository,
+        kind: 'achievements',
+        current: current,
+        matchesReview: (review) => _matchesReader(review, profile, project),
+        title: s.communityEvaluateAchievements,
+        hint: s.communityEvaluateHint,
         action: s.communityEvaluateAchievements,
       );
-      if (!approved || !current()) return;
-      final unlocked = await repository.evaluateAchievements();
+      if (approval == null || !current()) return;
+      await _requireProfile(profile, current);
+      if (!mounted ||
+          !current() ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+          ModalRoute.isCurrentOf(context) != true) {
+        return;
+      }
+      final unlocked = await repository.evaluateAchievements(approval: approval);
       if (!mounted || !current()) return;
       notify(
         context,
@@ -450,10 +607,18 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
       await _load(forceRefresh: true);
     } on CommunityBackendException catch (err) {
       if (mounted && current()) {
+        if (err.issue == CommunityIssue.stale ||
+            err.issue == CommunityIssue.signedOut) {
+          setState(() {
+            _clearAccount();
+            _error = err.issue;
+          });
+          return;
+        }
         notify(context, context.l10n.communityFailure(err.issue));
       }
     } finally {
-      if (mounted && identical(repository, widget.repository)) {
+      if (mounted && connection == _accountConnection) {
         setState(() => _busy = false);
       }
     }
@@ -552,6 +717,8 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
         }
         if (values[1] != values[2]) throw _PasswordError.confirmation;
         if (values[1] == values[0]) throw _PasswordError.different;
+        await _requireProfile(profile, active);
+        if (!active()) throw _changedReader;
         await account.changePassword(
           profileId: profile.id,
           currentPassword: values[0],
@@ -681,6 +848,8 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
             operation: 'update_profile',
           );
         }
+        await _requireProfile(profile, active);
+        if (!active()) throw _changedReader;
         updated = await repository.updateProfile(
           expectedProfileId: profile.id,
           avatarUrl: avatar,
@@ -703,10 +872,22 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
   Widget build(BuildContext context) {
     final profile = _profile;
     final discussion = _discussion;
+    final repository = widget.repository;
+    final connection = _accountConnection;
     final security = SecurityScope.maybeOf(context);
-    final private =
-        security?.sealed == true ||
-        ReadingScope.maybeOf(context)?.incognito == true;
+    final session = security?.coverSession;
+    final reading = ReadingScope.maybeOf(context);
+    bool currentDiscussion() =>
+        mounted &&
+        !_loading &&
+        security?.sealed != true &&
+        security?.coverSession == session &&
+        reading?.incognito != true &&
+        connection == _accountConnection &&
+        identical(repository, widget.repository) &&
+        identical(discussion, _discussion) &&
+        identical(profile, _profile);
+    final private = security?.sealed == true || reading?.incognito == true;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
@@ -805,12 +986,18 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 720),
-                  child: !_syncConfig.configured && _error != null
+                  child: _error != null &&
+                          (!_syncConfig.configured ||
+                              _readFailed ||
+                              _error == CommunityIssue.stale)
                       ? SingleChildScrollView(
-                          child: CommunityErrorPanel(
-                            title: l10n.profile,
-                            issue: _error!,
-                            retry: _load,
+                          child: Semantics(
+                            liveRegion: true,
+                            child: CommunityErrorPanel(
+                              title: l10n.profile,
+                              issue: _error!,
+                              retry: _load,
+                            ),
                           ),
                         )
                       : !_syncConfig.configured
@@ -972,6 +1159,8 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                 social: private ? null : discussion.data,
                                 profile: profile,
                                 repository: widget.repository,
+                                verify: (current) =>
+                                    _requireProfile(profile, current),
                                 edit: _busy
                                     ? null
                                     : () => _editProfile(profile),
@@ -1110,30 +1299,17 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                       _ProfileSocial(
                                         key: discussion.anchor,
                                         discussion: discussion,
-                                        activity: activity,
                                         profile: profile,
                                         enabled: !_busy,
-                                        current: () =>
-                                            mounted &&
-                                            !_loading &&
-                                            identical(
-                                              discussion,
-                                              _discussion,
-                                            ) &&
-                                            identical(profile, _profile) &&
-                                            identical(
-                                              activity,
-                                              widget.repository,
-                                            ),
+                                        current: currentDiscussion,
+                                        read: () => _readActivity(
+                                          activity,
+                                          profile,
+                                          currentDiscussion,
+                                        ),
                                         onChanged: () => setState(() {}),
                                         post: (text) async {
-                                          if (_busy ||
-                                              _loading ||
-                                              !identical(profile, _profile) ||
-                                              !identical(
-                                                discussion,
-                                                _discussion,
-                                              )) {
+                                          if (_busy || !currentDiscussion()) {
                                             throw const CommunityBackendException(
                                               CommunityIssue.busy,
                                               operation: 'post_profile_comment',
@@ -1141,6 +1317,19 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                           }
                                           setState(() => _busy = true);
                                           try {
+                                            await _requireProfile(
+                                              profile,
+                                              currentDiscussion,
+                                            );
+                                            if (!context.mounted ||
+                                                !currentDiscussion() ||
+                                                discussion.draft != text ||
+                                                ModalRoute.isCurrentOf(
+                                                      context,
+                                                    ) !=
+                                                    true) {
+                                              throw _changedReader;
+                                            }
                                             await activity.postComment(
                                               profile.id,
                                               text,
@@ -1148,10 +1337,7 @@ class _CloudProfilePageState extends State<CloudProfilePage> {
                                             );
                                           } finally {
                                             if (mounted &&
-                                                identical(
-                                                  widget.repository,
-                                                  activity,
-                                                )) {
+                                                connection == _accountConnection) {
                                               setState(() => _busy = false);
                                             }
                                           }
@@ -1495,6 +1681,10 @@ class _ReadingRankRow extends StatelessWidget {
 
 class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
     with WidgetsBindingObserver {
+  SyncConfigStore? _store;
+  SyncConfig? _project;
+  DialogRoute<bool>? _statsReview;
+  int _foregroundRevision = 0;
   LeaderboardEntry? _standing;
   DonationLeaderboardEntry? _personalDonation;
   int _standingRevision = 0;
@@ -1549,9 +1739,12 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
     if (!_visible) _standingRevision++;
     _sealed = security?.sealed == true;
     final hidden = _sealed || ReadingScope.maybeOf(context)?.incognito == true;
-    if (_private != hidden ||
+    final store = AppServicesScope.maybeOf(context)?.syncConfig ?? syncConfigStore;
+    if (!identical(store, _store) ||
+        _private != hidden ||
         !identical(security, _security) ||
         _session != security?.coverSession) {
+      _store = store;
       _security = security;
       _private = hidden;
       _invalidateRankings();
@@ -1562,7 +1755,24 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
     _schedule();
   }
 
+  void _dismissStatsReview() {
+    final review = _statsReview;
+    if (review == null) return;
+    _statsReview = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (review.isActive) review.navigator?.removeRoute(review);
+    });
+  }
+
   void _invalidateRankings() {
+    _dismissStatsReview();
+    _timer?.cancel();
+    _timer = null;
+    _syncing = false;
+    _refreshing = false;
+    _paused = false;
+    _error = null;
+    _project = null;
     _searching = false;
     _query.clear();
     _request++;
@@ -1603,13 +1813,18 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
-    if (!_foreground) _standingRevision++;
+    if (!_foreground) {
+      _standingRevision++;
+      _foregroundRevision++;
+      _dismissStatsReview();
+    }
     _resumeLoad();
     _schedule();
   }
 
   @override
   void dispose() {
+    _dismissStatsReview();
     _query.dispose();
     _timer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
@@ -1643,6 +1858,9 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
     CloudProfile profile,
     ProfileStanding repository,
   ) async {
+    final store = _store;
+    final project = _project;
+    if (store == null || project == null) return;
     final security = SecurityScope.maybeOf(context);
     final revision = _standingRevision;
     final kind = _kind;
@@ -1652,7 +1870,9 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
         _visible &&
         kind == _kind &&
         revision == _standingRevision &&
-        _profile?.id == profile.id &&
+        identical(_profile, profile) &&
+        identical(_project, project) &&
+        identical(_store, store) &&
         security?.sealed != true &&
         security?.coverSession == _session &&
         identical(repository, widget.repository);
@@ -1660,6 +1880,8 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
     try {
       if (kind == LeaderboardKind.donations) {
         final donor = await repository.ownDonation(profile.id);
+        if (!active()) return;
+        await _requireProject(store, project);
         if (active() &&
             donor != null &&
             donor.userId == profile.id &&
@@ -1669,11 +1891,17 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
         return;
       }
       final rank = await repository.ownRank(profile.id);
+      if (!active()) return;
+      await _requireProject(store, project);
       if (active() &&
           rank != null &&
           rank.userId == profile.id &&
           rank.rank > 0) {
         setState(() => _standing = rank);
+      }
+    } on CommunityBackendException catch (error) {
+      if (active() && error.issue == CommunityIssue.stale) {
+        _rankingFailure(error.issue);
       }
     } catch (_) {
       // The public row remains usable when private standing is unavailable.
@@ -1689,16 +1917,27 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
     if (automatic && (_private || _fetching != null)) return;
     _pendingLoad = false;
     _fetching = _kind;
+    _refreshing = automatic;
     final request = ++_request;
     final kind = _kind;
+    final repository = widget.repository;
+    final store = _store!;
     final visibility = _visibilityRevision;
     bool current() =>
         mounted &&
+        identical(store, _store) &&
+        identical(repository, widget.repository) &&
+        kind == _kind &&
         request == _request &&
         (!automatic || visibility == _visibilityRevision);
-    if (automatic) {
-      _refreshing = true;
-    } else {
+    bool visible() {
+      if (!current()) return false;
+      if (_foreground && _visible && !_sealed) return true;
+      if (!automatic) _pendingLoad = true;
+      return false;
+    }
+
+    if (!automatic) {
       _standingRevision++;
       _standing = null;
       _personalDonation = null;
@@ -1711,39 +1950,70 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
     }
     try {
       CloudProfile? profile = automatic ? _profile : null;
+      SyncConfig? project = automatic ? _project : null;
       if (!automatic && !_private) {
         try {
-          profile = await widget.repository.getCurrentProfile();
-        } on CommunityBackendException {
+          project = await store.load();
+          if (!visible()) return;
+          if (project.configured &&
+              !project.requiresReview &&
+              project.authUrl?.isNotEmpty == true) {
+            profile = await repository.getCurrentProfile();
+          }
+        } on CommunityBackendException catch (error) {
+          if (error.issue == CommunityIssue.stale) rethrow;
           // Public rankings remain available when secure storage is locked.
+        } on SyncConfigFailure {
+          project = null;
         }
+      } else if (project != null) {
+        // Never refresh credentials on a public leaderboard timer.
+        await _requireProject(store, project);
       }
-      if (!current()) return;
-      if (!_foreground || !_visible) {
-        _pendingLoad = !automatic;
-        return;
+      if (!visible()) return;
+      final readers = kind == LeaderboardKind.reading
+          ? await repository.fetchReadingLeaderboard(limit: 100)
+          : null;
+      final donors = kind == LeaderboardKind.donations
+          ? await repository.fetchDonationLeaderboard(limit: 100)
+          : null;
+      if (!visible()) return;
+      if (project != null && profile != null && !automatic) {
+        try {
+          await _requireReader(
+            store: store,
+            project: project,
+            repository: repository,
+            profile: profile,
+            current: current,
+          );
+        } on CommunityBackendException catch (error) {
+          if (error.issue == CommunityIssue.stale) rethrow;
+          if (!visible()) return;
+          // A vault can lock after the initial profile read. Retain the
+          // public list without its private standing or approval controls.
+          profile = null;
+          await _requireProject(store, project);
+        }
+      } else if (project != null) {
+        await _requireProject(store, project);
       }
-      if (kind == LeaderboardKind.reading) {
-        final entries = await widget.repository.fetchReadingLeaderboard(
-          limit: 100,
-        );
-        if (!current()) return;
-        setState(() {
-          _profile = profile;
-          _readingEntries = entries;
-          _loading = false;
-        });
-      } else {
-        final entries = await widget.repository.fetchDonationLeaderboard(
-          limit: 100,
-        );
-        if (!current()) return;
-        setState(() {
-          _profile = profile;
-          _donationEntries = entries;
-          _loading = false;
-        });
+      if (!visible()) return;
+      final owner = profile?.id;
+      if (owner != null &&
+          (readers?.any((row) => row.isCurrentUser && row.userId != owner) ==
+                  true ||
+              donors?.any((row) => row.isCurrentUser && row.userId != owner) ==
+                  true)) {
+        throw _changedReader;
       }
+      setState(() {
+        _project = project;
+        _profile = profile;
+        if (readers != null) _readingEntries = readers;
+        if (donors != null) _donationEntries = donors;
+        _loading = false;
+      });
       final signed = profile;
       if (!automatic && signed != null && !_private) {
         // The same verified public row already supplies the pinned standing.
@@ -1761,103 +2031,209 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
         }
       }
     } catch (error) {
-      if (!current()) return;
-      if (automatic) {
+      if (!visible()) return;
+      final issue = communityIssue(error);
+      if (automatic && issue != CommunityIssue.stale) {
         setState(() => _paused = true);
         return;
       }
-      setState(() {
-        _profile = null;
-        _error = communityIssue(error);
-        _loading = false;
-      });
+      _rankingFailure(issue);
     } finally {
-      if (request == _request) _fetching = null;
-      if (automatic) _refreshing = false;
+      if (request == _request) {
+        _fetching = null;
+        _refreshing = false;
+      }
       _schedule();
     }
   }
 
+  void _rankingFailure(CommunityIssue issue) {
+    setState(() {
+      if (issue == CommunityIssue.stale ||
+          issue == CommunityIssue.signedOut ||
+          issue == CommunityIssue.credentials) {
+        _invalidateRankings();
+        _pendingLoad = false;
+      } else {
+        _standingRevision++;
+        _project = null;
+        _profile = null;
+        _standing = null;
+        _personalDonation = null;
+      }
+      _error = issue;
+      _loading = false;
+    });
+    _schedule();
+  }
+
   Future<void> _syncMyStats() async {
     final profile = _profile;
+    final project = _project;
+    final store = _store;
+    final url = project?.authUrl;
+    if (_syncing ||
+        _loading ||
+        profile == null ||
+        store == null ||
+        project == null ||
+        url == null ||
+        url.isEmpty) {
+      return;
+    }
     final epoch = _positionEpoch;
+    final foreground = _foregroundRevision;
     final repository = widget.repository;
     bool current() =>
         mounted &&
         identical(repository, widget.repository) &&
+        identical(store, _store) &&
+        identical(project, _project) &&
+        foreground == _foregroundRevision &&
         _foreground &&
         !_private &&
         epoch == _positionEpoch &&
         _kind == LeaderboardKind.reading &&
-        profile != null &&
-        _profile?.id == profile.id &&
+        identical(profile, _profile) &&
         _security?.sealed != true &&
         _security?.coverSession == _session &&
         ReadingScope.maybeOf(context)?.incognito != true &&
         ModalRoute.isCurrentOf(context) == true;
-    if (_syncing || !current()) return;
+    if (!current()) return;
     final s = context.l10n;
     setState(() => _syncing = true);
     _schedule();
     try {
+      Future<CommunityReviewApproval> preview(String kind) async {
+        final review = await repository.reviewSubmission(kind);
+        if (!current()) throw _changedReader;
+        if (review == null ||
+            review.account.trim().isEmpty ||
+            review.destination.trim().isEmpty ||
+            review.approval.trim().isEmpty) {
+          throw const CommunityBackendException(
+            CommunityIssue.invalidResponse,
+            operation: 'review_submission',
+          );
+        }
+        if (!_matchesReader(review, profile, project)) throw _changedReader;
+        return review;
+      }
+
+      // Resolve both choices locally before asking. Never replace the
+      // selected review with a fresh one after the dialog closes.
+      final totals = await preview('reading_stats');
+      final speed = switch (repository) {
+        final ReadingSpeedSharing sharing => sharing,
+        _ => null,
+      };
+      final withSpeed = speed == null
+          ? null
+          : await preview('reading_stats_speed');
+      if (withSpeed != null && withSpeed.account != totals.account) {
+        throw _changedReader;
+      }
+      if (!mounted || !current()) return;
       var includeSpeed = false;
-      final approved =
-          await showDialog<bool>(
-            context: context,
-            builder: (dialog) => StatefulBuilder(
-              builder: (context, update) => AlertDialog(
-                title: Text(s.communitySyncStats),
-                scrollable: true,
-                content: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(s.communityShareStats),
-                    if (repository is ReadingSpeedSharing)
-                      CheckboxListTile(
-                        contentPadding: EdgeInsets.zero,
-                        controlAffinity: ListTileControlAffinity.leading,
-                        title: Text(s.communityShareSpeed),
-                        value: includeSpeed,
-                        onChanged: (value) =>
-                            update(() => includeSpeed = value == true),
-                      ),
-                  ],
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialog, false),
-                    child: Text(s.cancel),
+      final account = profile.effectiveName.trim().isNotEmpty
+          ? profile.effectiveName
+          : profile.username.trim().isEmpty
+          ? s.communityReader
+          : profile.username;
+      final review = DialogRoute<bool>(
+        context: context,
+        builder: (dialog) => StatefulBuilder(
+          builder: (context, update) => AlertDialog(
+            title: Text(s.communitySyncStats),
+            scrollable: true,
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(s.communityShareStats),
+                const SizedBox(height: Space.md),
+                Text(s.communitySignedIn('\u2068$account\u2069')),
+                if (totals.account != account)
+                  Text(totals.account, textDirection: TextDirection.ltr),
+                Text(s.cloudProjectUrl),
+                Text(totals.destination, textDirection: TextDirection.ltr),
+                if (withSpeed != null)
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    title: Text(s.communityShareSpeed),
+                    value: includeSpeed,
+                    onChanged: (value) =>
+                        update(() => includeSpeed = value == true),
                   ),
-                  FilledButton(
-                    onPressed: () => Navigator.pop(dialog, true),
-                    child: Text(s.communitySyncStats),
-                  ),
-                ],
-              ),
+              ],
             ),
-          ) ??
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: Text(s.cancel),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: Text(s.communitySyncStats),
+              ),
+            ],
+          ),
+        ),
+      );
+      _statsReview = review;
+      final approved =
+          await Navigator.of(context, rootNavigator: true).push(review) ??
           false;
+      if (identical(review, _statsReview)) _statsReview = null;
       if (!approved || !current()) return;
+      await _requireReader(
+        store: store,
+        project: project,
+        repository: repository,
+        profile: profile,
+        current: current,
+      );
+      if (!current()) return;
       final today = readingDay(DateTime.now());
-      if (repository case final ReadingSpeedSharing speed when includeSpeed) {
+      if (includeSpeed) {
+        if (speed == null || withSpeed == null) throw _changedReader;
         await speed.syncReadingStatsWithSpeed(
           today: today,
           approved: approved,
           speedApproved: includeSpeed,
+          approval: withSpeed.approval,
         );
       } else {
-        await repository.syncReadingStats(today: today, approved: approved);
+        await repository.syncReadingStats(
+          today: today,
+          approved: approved,
+          approval: totals.approval,
+        );
       }
 
+      if (!current()) return;
+      await _requireReader(
+        store: store,
+        project: project,
+        repository: repository,
+        profile: profile,
+        current: current,
+      );
       if (!mounted || !current()) return;
       notify(context, context.l10n.communityStatsSynced);
       await _load();
     } on CommunityBackendException catch (err) {
       if (mounted && current()) {
-        notify(context, context.l10n.communityFailure(err.issue));
+        if (err.issue == CommunityIssue.stale ||
+            err.issue == CommunityIssue.signedOut ||
+            err.issue == CommunityIssue.credentials) {
+          _rankingFailure(err.issue);
+        } else {
+          notify(context, context.l10n.communityFailure(err.issue));
+        }
       }
     } finally {
-      if (mounted) {
+      if (mounted && epoch == _positionEpoch) {
         setState(() => _syncing = false);
         _schedule();
       }

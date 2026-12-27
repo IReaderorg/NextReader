@@ -118,6 +118,9 @@ class _PersonalSyncScheduleState extends State<PersonalSyncSchedule>
   PersonalSyncStore? _store;
   PersonalSyncState? _status;
   ReadingPreferences? _settings;
+  PersonalSyncStore? _transferOwner;
+  SecurityController? _security;
+  int? _coverSession;
   StreamSubscription<PersonalSyncState>? _subscription;
   Timer? _timer;
   bool _foreground = true, _hidden = true, _opened = false, _inFlight = false;
@@ -139,12 +142,17 @@ class _PersonalSyncScheduleState extends State<PersonalSyncSchedule>
     super.didChangeDependencies();
     final store = AppServicesScope.maybeOf(context)?.personalSync;
     final settings = ReadingScope.maybeOf(context);
+    final security = SecurityScope.maybeOf(context);
     final hidden = personalSyncHidden(context);
     if (identical(_store, store) &&
         identical(_settings, settings) &&
+        identical(_security, security) &&
+        _coverSession == security?.coverSession &&
         _hidden == hidden) {
       return;
     }
+    _security = security;
+    _coverSession = security?.coverSession;
     _settings = settings;
     if (!identical(_store, store)) {
       _pause();
@@ -179,7 +187,11 @@ class _PersonalSyncScheduleState extends State<PersonalSyncSchedule>
   void _pause() {
     _timer?.cancel();
     _epoch++;
-    if (_inFlight) unawaited(_store?.cancel());
+    // A pending status read owns no transfer. A second pause, including
+    // the resume following a store replacement, must not cancel a new job.
+    final owner = _transferOwner;
+    _transferOwner = null;
+    if (owner != null) unawaited(owner.cancel());
   }
 
   void _resume() {
@@ -202,7 +214,12 @@ class _PersonalSyncScheduleState extends State<PersonalSyncSchedule>
     final store = _store;
     final token = _epoch;
     bool current() =>
-        _visible && _epoch == token && !personalSyncHidden(context);
+        _visible &&
+        _epoch == token &&
+        identical(store, _store) &&
+        identical(_security, SecurityScope.maybeOf(context)) &&
+        _security?.coverSession == _coverSession &&
+        !personalSyncHidden(context);
     if (!current() || store == null) return;
     if (_inFlight) {
       _timer = Timer(const Duration(seconds: 10), () => _tick(launch));
@@ -233,6 +250,7 @@ class _PersonalSyncScheduleState extends State<PersonalSyncSchedule>
       if (!atLaunch && !status.content.changes) return;
       if (!atLaunch && !status.pending && !status.content.reader) return;
       if (atLaunch) launchRetry = status;
+      _transferOwner = store;
       final after = await performPersonalSync(
         store,
         status,
@@ -241,6 +259,7 @@ class _PersonalSyncScheduleState extends State<PersonalSyncSchedule>
         current,
         latestRevision: () => _status?.revision ?? status.revision,
       );
+      _transferOwner = null;
       if (!current()) return;
       if (after.revision < (_status?.revision ?? -1)) return;
       _status = after;
@@ -270,6 +289,7 @@ class _PersonalSyncScheduleState extends State<PersonalSyncSchedule>
         _status = null;
       }
     } finally {
+      _transferOwner = null;
       _inFlight = false;
       if (current()) {
         _schedule(retry: retry, launch: retry ? launchRetry : null);

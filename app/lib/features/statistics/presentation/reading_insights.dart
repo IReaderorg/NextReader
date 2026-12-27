@@ -115,6 +115,7 @@ class _BadgesSection extends StatelessWidget {
     final theme = Theme.of(context);
     final strings = context.l10n;
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final expansion = activeMotion(context) ? null : AnimationStyle.noAnimation;
     const extras = {
       'page_turner',
       'hour_reader',
@@ -158,6 +159,7 @@ class _BadgesSection extends StatelessWidget {
           if (earned.length > 6)
             ExpansionTile(
               key: const PageStorageKey('reading-more-earned-badges'),
+              expansionAnimationStyle: expansion,
               tilePadding: EdgeInsets.zero,
               title: Text(strings.insightMoreUnlocked),
               children: [cards(earned.skip(6))],
@@ -165,6 +167,7 @@ class _BadgesSection extends StatelessWidget {
           if (pending.length > 3)
             ExpansionTile(
               key: const PageStorageKey('reading-locked-badges'),
+              expansionAnimationStyle: expansion,
               tilePadding: EdgeInsets.zero,
               title: Text(strings.insightLocked),
               children: [cards(pending.skip(3))],
@@ -172,6 +175,7 @@ class _BadgesSection extends StatelessWidget {
           if (bonus.isNotEmpty)
             ExpansionTile(
               key: const PageStorageKey('reading-extra-badges'),
+              expansionAnimationStyle: expansion,
               tilePadding: EdgeInsets.zero,
               title: Text(strings.statsExtra),
               subtitle: Text(
@@ -472,9 +476,14 @@ Future<void> _showReadingLevel(
 );
 
 class _ReadingBuddyCard extends StatelessWidget {
-  const _ReadingBuddyCard({required this.value, required this.profile});
+  const _ReadingBuddyCard({
+    required this.value,
+    required this.profile,
+    this.companion,
+  });
   final ReadingStatistics value;
   final ReadingInsights profile;
+  final Widget? companion;
 
   @override
   Widget build(BuildContext context) {
@@ -494,22 +503,23 @@ class _ReadingBuddyCard extends StatelessWidget {
         padding: const EdgeInsets.all(Space.md),
         child: Column(
           children: [
-            Row(
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: Space.sm,
               children: [
-                Flexible(
-                  child: profile.readingLevel == null
-                      ? Chip(
-                          avatar: const Icon(Icons.star_rounded),
-                          label: Text(strings.levelName(profile)),
-                        )
-                      : ActionChip(
-                          avatar: const Icon(Icons.star_rounded),
-                          tooltip: strings.readingLevelDetails,
-                          label: Text(strings.levelName(profile)),
-                          onPressed: () => _showReadingLevel(context, profile),
-                        ),
-                ),
-                const SizedBox(width: Space.sm),
+                if (profile.readingLevel == null)
+                  Chip(
+                    avatar: const Icon(Icons.star_rounded),
+                    label: Text(strings.levelName(profile)),
+                  )
+                else
+                  ActionChip(
+                    avatar: const Icon(Icons.star_rounded),
+                    tooltip: strings.readingLevelDetails,
+                    label: Text(strings.levelName(profile)),
+                    onPressed: () => _showReadingLevel(context, profile),
+                  ),
                 IconButton.filledTonal(
                   tooltip: strings.libraryCareCopyProfile,
                   icon: const Icon(Icons.copy_rounded),
@@ -521,18 +531,7 @@ class _ReadingBuddyCard extends StatelessWidget {
                 ),
               ],
             ),
-            ExcludeSemantics(
-              child: Text(
-                switch (profile.buddy) {
-                  ReadingPrompt.goalReached ||
-                  ReadingPrompt.goalStreak => '\u{1F929}',
-                  ReadingPrompt.start => '\u{1F430}',
-                  _ => '\u{1F4D6}',
-                },
-                textScaler: TextScaler.noScaling,
-                style: const TextStyle(fontSize: 64),
-              ),
-            ),
+            ?companion,
             const SizedBox(height: Space.md),
             Material(
               borderRadius: Space.control,

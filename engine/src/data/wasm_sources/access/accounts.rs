@@ -242,6 +242,7 @@ impl Flight {
             events: false,
             sockets: false,
             jar: None,
+            interactive: false,
             bearer: Zeroizing::new(String::new()),
             replacement: Zeroizing::new(String::new()),
             account: None,
@@ -254,6 +255,7 @@ impl Flight {
             return Err(STALE.into());
         }
         // Do not renew independent cookie, write or event grants.
+        grant.retire_browser_session();
         grant.bearer = Zeroizing::new(String::new());
         grant.replacement = Zeroizing::new(String::new());
         grant.account = Some(session);
@@ -421,8 +423,10 @@ pub fn forget(
     }
     let target = selected(dir, selection, origin, review)?;
     changed(&target.site);
-    if let Some(grant) = grants().get_mut(&target.site) {
-        grant.account = None;
+    if let Some(grant) = grants().get_mut(&target.site)
+        && grant.account.take().is_some()
+    {
+        grant.retire_browser_session();
     }
     Ok(())
 }

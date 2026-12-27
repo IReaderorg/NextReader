@@ -50,6 +50,24 @@ uses `review_download_eviction` with the displayed read revision, then
 `evict_reviewed_downloads` for exactly those copies. `queue_reviewed_updates`
 uses the original Updates rows, including their revisions and bookmarks.
 
+The app sends the displayed Auth URL and settings revision through
+`community_login_at` (including registration) and `community_reset_password_at`.
+For daily check-in it reviews `check_in` locally and sends the opaque approval to
+`community_claim_check_in`. Reading totals, totals with speed and achievements
+use separate reviews (`reading_stats`, `reading_stats_speed` and `achievements`).
+The app submits the matching approval through `community_sync_reviewed_reading_stats`
+or `community_evaluate_reviewed_achievements`. A different account, project or
+sharing choice needs a new review. Native and HTTP use the same Rust guard. Older
+methods remain available to existing clients. The new UI never falls back to
+them if a review expires or a host lacks the method. The CLI does not request
+interactive account credentials.
+
+Download queue rows can include `lastChapterBytesPerSecond` from the last
+successful fetch for that live job. This measures useful content, excluding
+retry pauses and scheduling delays. Omission means unavailable. Reading
+statistics can include `journey` with local aggregates. Old snapshots keep
+their original views when either optional field is absent.
+
 Community badge, proof, story and art forms use `community_review_submission`
 before confirmation. Bind the submitted draft to that account, destination
 and operation. The reusable approval checks local identity and leaves draft

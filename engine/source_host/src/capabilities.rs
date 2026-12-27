@@ -16,6 +16,7 @@ pub const SUPPORTED: &[(&str, u32)] = &[
     ("host.http", 2),
     ("host.http.write", 1),
     ("host.http.cookies", 1),
+    ("host.http.csrf", 1),
     ("host.http.bearer", 1),
     (crate::accounts::ID, crate::accounts::VERSION),
     (crate::dependencies::ID, crate::dependencies::VERSION),
@@ -77,6 +78,7 @@ pub fn prerequisites(id: &str, version: u32) -> &'static [(&'static str, u32)] {
             | "host.http.websocket",
             1,
         ) => &[("host.http", 2)],
+        ("host.http.csrf", 1) => &[("host.http", 2), ("host.http.cookies", 1)],
         (crate::accounts::ID, 1) => &[("host.http", 2), ("host.http.bearer", 1)],
         (
             crate::content::ILLUSTRATED_ID

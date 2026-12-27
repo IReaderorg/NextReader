@@ -283,9 +283,15 @@ class InfiniteReaderState extends State<InfiniteReader> {
       // the render tree for every cached chapter on each scroll tick.
       final last = _mounted[_stream.last];
       final prefetch = _stream.hasMore && !_stream.loading;
+      // The sliver cache can already contain the next chapter while the
+      // entire viewport is still inside this one. It cannot need a further
+      // append until the bottom of this chapter reaches the viewport.
+      final nearTail =
+          anchorBounds == null ||
+          anchorBounds.start + anchorBounds.height <= bottom + .5;
       final tail = identical(last, anchor)
           ? anchorBounds
-          : last != null && (prefetch || atEnd)
+          : last != null && (atEnd || prefetch && nearTail)
           ? _measure(last)
           : null;
       final early = widget.preload && _stream.first == _stream.last;
@@ -479,6 +485,8 @@ class _BlockState extends State<_Block> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_recall());
       });
+    } else {
+      _rememberSize();
     }
     owner.viewportChanged();
   }
@@ -489,7 +497,10 @@ class _BlockState extends State<_Block> {
     if (failed) setState(() => failed = false);
     try {
       final loaded = await widget.owner._stream.recall(widget.index);
-      if (mounted) setState(() => part = loaded);
+      if (mounted) {
+        setState(() => part = loaded);
+        _rememberSize();
+      }
     } on Object {
       if (mounted) setState(() => failed = true);
     } finally {
@@ -519,7 +530,8 @@ class _BlockState extends State<_Block> {
         ),
       );
     }
-    _rememberSize();
+    // The first real layout is scheduled on mount or recall. Rebuilding
+    // the surrounding controls does not change the measured height.
     return NotificationListener<SizeChangedLayoutNotification>(
       onNotification: (_) {
         _rememberSize();

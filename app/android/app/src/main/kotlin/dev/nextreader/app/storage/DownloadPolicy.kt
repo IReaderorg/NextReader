@@ -40,6 +40,16 @@ internal class DownloadRuns {
     @Synchronized
     fun accepts(id: Long) = id > 0L && active == id && !withdrawn && pausing == 0L
 
+    // Notification IPC must not hold the lock used by the Pause receiver.
+    // The worker owns the notification slot until its finally block releases it.
+    fun postNotification(id: Long, post: () -> Unit, retract: () -> Unit): Boolean {
+        if (!accepts(id)) return false
+        post()
+        if (accepts(id)) return true
+        if (synchronized(this) { active == id }) retract()
+        return false
+    }
+
     // Reserve the notification tap before queuing the database command.
     // Cleanup can finish in the meantime, but a successor cannot start.
     @Synchronized
@@ -59,10 +69,12 @@ internal class DownloadRuns {
     }
 
     @Synchronized
-    fun retireInterruptedPause() {
-        if (!cold) return
+    fun retireInterruptedPause(preserveReservation: Boolean = false): Boolean {
+        if (!cold) return true
+        if (preserveReservation && pausing != 0L) return false
         cold = false
         pausing = 0L
+        return true
     }
 
     @Synchronized
@@ -111,6 +123,18 @@ internal data class DownloadPolicy(
     val constraintTag get() = "nextreader.downloads.v1:$wifi:$charging:$battery"
 
     fun acceptsRequest(tags: Set<String>) = enabled && constraintTag in tags
+
+    inline fun allowsPower(chargingNow: () -> Boolean, batteryLow: () -> Boolean?): Boolean =
+        (!charging || chargingNow()) && (!battery || batteryLow() == false)
+
+    // Notification IPC can outlast the network or power state used to enter
+    // the checkpoint. Do not rely on delivery of a delayed system callback.
+    inline fun checkpoint(ready: () -> Boolean, postProgress: () -> Unit): Boolean {
+        if (!ready()) return false
+        if (!progress) return true
+        runCatching { postProgress() }
+        return ready()
+    }
 
     fun settings() = mapOf(
         "backgroundDownloadScheduling" to enabled,

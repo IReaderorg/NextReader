@@ -644,8 +644,9 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage>
   void didUpdateWidget(SpiritStonesWalletPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.repository, widget.repository)) {
-      _profile = null;
-      _titles = null;
+      if (claimingCommunityReward) _busy = false;
+      invalidateCommunityPrompt();
+      _clearWallet(null);
       _load();
     }
   }
@@ -657,6 +658,17 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage>
   CommunityIssue? _error;
   CommunityIssue? _transactionsIssue;
   CommunityIssue? _proofIssue;
+
+  void _clearWallet(CommunityIssue? issue) {
+    _error = issue;
+    _profile = null;
+    _titles = null;
+    _titleIssue = null;
+    _transactions = const [];
+    _purchasableBadges = const [];
+    _transactionsIssue = null;
+    _proofIssue = null;
+  }
 
   @override
   void initState() {
@@ -717,14 +729,7 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage>
     } catch (err) {
       if (!mounted || request != _request) return;
       setState(() {
-        _error = communityIssue(err);
-        _profile = null;
-        _titles = null;
-        _titleIssue = null;
-        _transactions = const [];
-        _purchasableBadges = const [];
-        _proofIssue = null;
-        _transactionsIssue = null;
+        _clearWallet(communityIssue(err));
         _loading = false;
       });
     }
@@ -823,13 +828,20 @@ class _SpiritStonesWalletPageState extends State<SpiritStonesWalletPage>
   }
 
   Future<void> _checkIn() async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    try {
-      await claimCommunityReward(context, widget.repository, _load);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    final profile = _profile;
+    if (_busy || _loading || profile == null) return;
+    final request = _request;
+    final repository = widget.repository;
+    await claimCommunityReward(
+      repository: repository,
+      current: () =>
+          request == _request &&
+          identical(repository, widget.repository) &&
+          identical(profile, _profile),
+      busy: (value) => _busy = value,
+      invalidate: _clearWallet,
+      reload: _load,
+    );
   }
 
   Future<void> _submitProofDialog() async {

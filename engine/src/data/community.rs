@@ -18,12 +18,16 @@ pub use titles::{equip_title, purchase_title, titles};
 mod tests;
 mod values;
 
-pub use account::{change_password, reset_password, sign_in, sign_out, sign_up, update_profile};
+pub use account::{
+    change_password, login_at, reset_password, reset_password_at, sign_in, sign_out, sign_up,
+    update_profile,
+};
 pub use admin::{
     admin_users, announce, assign_badge, pending_art, pending_proofs, review_art, review_proof,
 };
 pub use catalog::{
-    badges, check_in, developer_plugins, plugins, register_plugin, spend, submit_proof,
+    badges, check_in, claim_check_in, developer_plugins, plugins, register_plugin, spend,
+    submit_proof,
     transactions,
 };
 pub use content::{
@@ -36,11 +40,12 @@ pub use profile::{
 };
 pub use reading::{
     donation_leaderboard, own_donation, own_rank, profile_summary, reading_leaderboard,
-    sync_reading_stats, sync_reading_stats_with_speed,
+    sync_reading_stats, sync_reading_stats_with_speed, sync_reviewed_reading_stats,
 };
 pub use reviews::{
-    achievements, book_reviews, chapter_reviews, evaluate_achievements, my_glossary,
-    public_glossary, publish_book_review, publish_chapter_review, review_publication,
+    achievements, book_reviews, chapter_reviews, evaluate_achievements,
+    evaluate_reviewed_achievements, my_glossary, public_glossary, publish_book_review,
+    publish_chapter_review, review_publication,
     review_reading_glossary, review_submission, submit_book_review, submit_chapter_review,
     sync_glossary, sync_reading_glossary, upload_reviewed_glossary,
 };

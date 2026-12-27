@@ -1,6 +1,22 @@
 part of 'app_strings.dart';
 
 extension DownloadStrings on AppStrings {
+  String downloadLastRate(int bytesPerSecond) {
+    if (bytesPerSecond >= 1024 * 1024) {
+      return _text('download.lastMiB', 'Last chapter · {0} MiB/s', [
+        formatNumber((bytesPerSecond / (1024 * 1024)).round()),
+      ]);
+    }
+    if (bytesPerSecond >= 1024) {
+      return _text('download.lastKiB', 'Last chapter · {0} KiB/s', [
+        formatNumber((bytesPerSecond / 1024).round()),
+      ]);
+    }
+    return _text('download.lastBytes', 'Last chapter · {0} B/s', [
+      formatNumber(bytesPerSecond),
+    ]);
+  }
+
   String downloadQueuedChapters(int count) {
     // Keep existing translations in packs that still have the single template.
     if (!_values.containsKey('download.queuedChapters') &&

@@ -18,7 +18,8 @@ import io.flutter.plugin.common.MethodChannel
 @androidx.annotation.OptIn(UnstableApi::class)
 internal object SpeechHost {
     var service: SpeechService? = null
-    var pending: PendingPlayback? = null
+    val starts = PlaybackStarts()
+    val pending get() = starts.pending
     var preview: VoicePreview? = null
     var options = SpeechOptions()
     private var positions = ListeningPositions()
@@ -26,8 +27,13 @@ internal object SpeechHost {
     private var legacy: PlaybackSession.Bookmark? = null
     val hasPosition get() = positions.any || legacy != null
     var error: String? = null
-    var events: EventChannel.EventSink? = null
-    var synthesis: MethodChannel? = null
+    val channels = SpeechChannels<MethodChannel, EventChannel.EventSink> {
+        preview?.cancel()
+        if (pending?.chapter?.renderer != null) stop()
+        // Local narration belongs to Media3 and survives engine replacement.
+        service?.detachServer()
+    }
+    val synthesis get() = channels.channel
 
     fun setPlaying(value: Boolean) {
         pending?.let {
@@ -42,8 +48,7 @@ internal object SpeechHost {
     }
 
     fun stop() {
-        val renderer = pending?.chapter?.renderer
-        pending = null
+        val renderer = starts.cancel()?.chapter?.renderer
         error = null
         if (renderer != null) {
             // A media button can cancel a start before a ServerAudio object
@@ -97,10 +102,10 @@ internal object SpeechHost {
     }
 
     fun publish() {
-        if (events == null) return
+        val events = channels.events ?: return
         val state = pending?.snapshot() ?: service?.snapshot()
             ?: mapOf("phase" to if (error == null) "idle" else "failed")
-        events?.success(state + mapOf(
+        events.success(state + mapOf(
             "error" to error,
             "hasPosition" to hasPosition,
             "voice" to options.voice,
@@ -120,7 +125,6 @@ internal class SpeechPlugin : FlutterPlugin, ActivityAware, EventChannel.StreamH
     private lateinit var commands: MethodChannel
     private lateinit var changes: EventChannel
     private val prefs by lazy { context.getSharedPreferences("narration", Context.MODE_PRIVATE) }
-    private var sink: EventChannel.EventSink? = null
     private var lifecycle: Lifecycle? = null
     private val observer = LifecycleEventObserver { _, event ->
         if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_DESTROY) {
@@ -156,26 +160,24 @@ internal class SpeechPlugin : FlutterPlugin, ActivityAware, EventChannel.StreamH
         commands = MethodChannel(messenger, "dev.nextreader.app/speech")
         changes = EventChannel(messenger, "dev.nextreader.app/speech/state")
         commands.setMethodCallHandler(::handle)
-        SpeechHost.preview?.cancel()
-        SpeechHost.synthesis = commands
+        SpeechHost.channels.attach(commands)
         changes.setStreamHandler(this)
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         onDetachedFromActivity()
-        if (SpeechHost.synthesis === commands) {
-            if (SpeechHost.pending?.chapter?.renderer != null) SpeechHost.stop()
-            SpeechHost.service?.detachServer()
-            SpeechHost.synthesis = null
-        }
+        SpeechHost.channels.detach(commands)
         catalog?.close()
         catalog = null
-        onCancel(null)
         commands.setMethodCallHandler(null)
         changes.setStreamHandler(null)
     }
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+        if (!SpeechHost.channels.listen(commands, events)) {
+            events.endOfStream()
+            return
+        }
         if (SpeechHost.service == null) {
             SpeechHost.restore(prefs)
             SpeechHost.options = SpeechHost.options.copy(
@@ -186,23 +188,26 @@ internal class SpeechPlugin : FlutterPlugin, ActivityAware, EventChannel.StreamH
                 online = prefs.getBoolean("online", false),
             )
         }
-        sink = events
-        SpeechHost.events = events
         SpeechHost.publish()
     }
 
     override fun onCancel(arguments: Any?) {
-        if (sink === SpeechHost.events) SpeechHost.events = null
-        sink = null
+        SpeechHost.channels.listen(commands, null)
     }
 
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
+        if (!SpeechHost.channels.owns(commands)) {
+            // An unavailable position check must still protect saved progress.
+            if (call.method == "hasBookPosition") result.success(true)
+            else result.error("unavailable", null, null)
+            return
+        }
         try {
             val args = call.arguments as? Map<*, *> ?: emptyMap<String, Any>()
             val service = SpeechHost.service
             when (call.method) {
                 "hasBookPosition" -> return result.success(
-                    SpeechHost.synthesis !== commands || args.size != 1 ||
+                    args.size != 1 ||
                         SpeechHost.hasBookPosition((args["book"] as? String).orEmpty())
                 )
                 "hasPreviousPosition" -> return result.success(
@@ -212,24 +217,25 @@ internal class SpeechPlugin : FlutterPlugin, ActivityAware, EventChannel.StreamH
                 "voiceCatalog" -> return voiceCatalog().load(args["engine"] as? String ?: "", result)
                 "previewVoice" -> return VoicePreview.start(
                     context, args, result,
-                    SpeechHost.synthesis === commands && lifecycle?.currentState == Lifecycle.State.RESUMED,
+                    lifecycle?.currentState == Lifecycle.State.RESUMED,
                 )
                 "cancelVoicePreview" -> {
                     val id = VoicePreview.requestId(args)
                         ?: return result.error("invalid_argument", null, null)
-                    if (SpeechHost.synthesis === commands) SpeechHost.preview?.cancel(id)
+                    SpeechHost.preview?.cancel(id)
                 }
                 "installVoices" -> voiceCatalog().install(requireNotNull(args["engine"] as? String))
                 "start" -> {
                     val chapter = Chapter.from(args)
                     // Invoked by a foreground activity. Media3 promotes playback to a foreground service.
-                    val start = Intent(context, SpeechService::class.java).setAction(START_SPEECH)
-                    checkNotNull(context.startService(start))
+                    SpeechHost.starts.submit(chapter) { requestId ->
+                        val start = Intent(context, SpeechService::class.java)
+                            .setAction(START_SPEECH)
+                            .putExtra(START_REQUEST, requestId)
+                        checkNotNull(context.startService(start))
+                    }
                     SpeechHost.preview?.cancel()
-                    // This handler and onStartCommand share the main looper.
-                    // Only supersede the current request once Android accepts.
                     SpeechHost.error = null
-                    SpeechHost.pending = PendingPlayback(chapter)
                     service?.replacing()
                     // Back may arrive before Android delivers onStartCommand.
                     SpeechHost.publish()

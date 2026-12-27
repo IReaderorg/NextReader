@@ -182,12 +182,33 @@ class _ChapterDrawerState extends State<ChapterDrawer>
     }
   }
 
-  void _pauseWindow() {
-    if (_pages == null) return;
+  void _pauseSearch() {
     _request++;
     _filterDelay?.cancel();
+    _marksDelay?.cancel();
+    _marksDelay = null;
+    // Local scans also yield between frames. Keep finished local results
+    // and their anchor, but retire a window's reviewed rows on cover.
+    if (_pages == null) return;
     _pending ??= _completed;
     _forgetResults();
+  }
+
+  void _resumeSearch() {
+    if (!_open) return;
+    final pending = _pending;
+    if (pending != null && _filterDelay?.isActive != true) {
+      unawaited(_scan(pending));
+    } else if (pending == null && _pages != null) {
+      _pages!.schedule();
+      WidgetsBinding.instance.ensureVisualUpdate();
+    }
+    if (_pages == null &&
+        _filter == _DrawerFilter.bookmarked &&
+        widget.marks != null &&
+        _marksDelay == null) {
+      _marksDelay = Timer(ChapterSearch.delay, _refreshMarks);
+    }
   }
 
   @override
@@ -202,16 +223,12 @@ class _ChapterDrawerState extends State<ChapterDrawer>
     final changed = session != _session;
     if (!visible || changed) {
       _retireJump();
-      if (_visible) _pauseWindow();
+      if (_visible) _pauseSearch();
     }
     _session = session;
-    final pending = _pending;
-    if (_pages != null &&
-        visible &&
-        (!_visible || changed) &&
-        pending != null &&
-        _filterDelay?.isActive != true) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _scan(pending));
+    if (visible && (!_visible || changed) &&
+        (_pending != null || _pages != null || _filtered)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _resumeSearch());
     }
     _visible = visible;
   }
@@ -219,20 +236,15 @@ class _ChapterDrawerState extends State<ChapterDrawer>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
-      if (_pages != null || _jumping || _jumpTarget != null) {
+      if (_pages != null || _jumping || _jumpTarget != null ||
+          _pending != null || _marksDelay != null) {
         setState(() {
           _retireJump();
-          _pauseWindow();
+          _pauseSearch();
         });
       }
-    } else if (_pages != null && _open) {
-      final pending = _pending;
-      if (pending == null) {
-        _pages!.schedule();
-        WidgetsBinding.instance.ensureVisualUpdate();
-      } else if (_filterDelay?.isActive != true) {
-        unawaited(_scan(pending));
-      }
+    } else {
+      _resumeSearch();
     }
   }
 
@@ -287,12 +299,22 @@ class _ChapterDrawerState extends State<ChapterDrawer>
   Future<void> _refreshMarks() async {
     final request = _marksDelay;
     final order = _prepared;
-    if (order == null || _filter != _DrawerFilter.bookmarked) return;
+    if (!_open || _filter != _DrawerFilter.bookmarked) return;
+    if (order == null) {
+      final query = _completed;
+      if (_pending != null || query == null || query.pattern != null) return;
+      final number = query.number;
+      if (number != null && number > 0 && number <= _total &&
+          _included(number - 1) != (_matches?.isNotEmpty == true)) {
+        setState(() => _applyQuery());
+      }
+      return;
+    }
     var match = 0;
     for (var i = 0; i < widget.chapters.length; i++) {
       if (i > 0 && (i & 4095) == 0) {
         await WidgetsBinding.instance.endOfFrame;
-        if (!mounted ||
+        if (!_open ||
             request != _marksDelay ||
             !identical(order, _prepared)) {
           return;
@@ -344,21 +366,31 @@ class _ChapterDrawerState extends State<ChapterDrawer>
     final query =
         _completed?.refine(_search.text) ?? ChapterSearch(_search.text);
     final rows = widget.chapters;
+    // Only #N is an exact ordinal. A bare number also searches titles.
+    final exact = query.term.startsWith('#') && query.number != null;
     if (query.term.isEmpty && !_filtered) {
       _forgetResults();
       _positionAt(_jumpTarget ?? widget.current, focus: _jumpTarget != null);
-    } else if (_pages != null || (_prepared == null && _filtered)) {
+    } else if (_pages != null || (_prepared == null && _filtered && !exact)) {
       _pending = query;
       _filterDelay = Timer(
         query.term.isEmpty ? Duration.zero : ChapterSearch.delay,
         () => _scan(query),
       );
     } else if (identical(query, _completed) ||
-        (query.pattern == null && !_filtered) ||
+        exact ||
         !ChapterSearch.defer(_prepared?.length ?? rows.length, query.term)) {
       // Reverting a pending edit can reuse the last complete result directly.
-      final order = _prepared ??= const ChapterView().prepare(rows);
-      _matches = query.results(rows, order);
+      if (exact && _filtered) {
+        final target = query.number! - 1;
+        _prepared = null;
+        _matches = [
+          if (target >= 0 && target < rows.length && _included(target)) target,
+        ];
+      } else {
+        final order = _prepared ??= const ChapterView().prepare(rows);
+        _matches = query.results(rows, order);
+      }
       _completed = query;
       if (_locateAfterSearch) {
         _locateChapter();
@@ -372,6 +404,9 @@ class _ChapterDrawerState extends State<ChapterDrawer>
   }
 
   void _searchChanged(String _) {
+    if (!_loadFailed && (_pending ?? _completed)?.term == _search.text.trim()) {
+      return;
+    }
     final wasPending = _pending != null;
     final wasFailed = _loadFailed;
     _applyQuery();
@@ -478,13 +513,13 @@ class _ChapterDrawerState extends State<ChapterDrawer>
   }
 
   Future<void> _scan(ChapterSearch query) async {
-    if (!mounted || !identical(query, _pending)) return;
+    if (!_open || !identical(query, _pending)) return;
     final pages = _pages;
     if (pages != null) return _scanWindow(pages, query);
     final rows = widget.chapters;
     final request = _request;
     bool current() =>
-        mounted &&
+        _open &&
         request == _request &&
         identical(query, _pending) &&
         identical(rows, widget.chapters);
@@ -747,12 +782,9 @@ class _ChapterDrawerState extends State<ChapterDrawer>
           unawaited(_scan(query));
           return;
         }
-        final clearSearch = _pages == null
-            ? _search.text.isNotEmpty &&
-                  searchChapters(widget.chapters, [index], _search.text).isEmpty
-            : query.term.isNotEmpty &&
-                  query.number != index + 1 &&
-                  query.pattern?.hasMatch(row.title) != true;
+        final clearSearch = query.term.isNotEmpty &&
+            query.number != index + 1 &&
+            query.pattern?.hasMatch(row.title) != true;
         final clearFilter = !_matchesFilter(index);
         final clearOffline = _offlineOnly && !row.available;
         _clearedForJump = clearSearch || clearFilter || clearOffline;
@@ -779,7 +811,7 @@ class _ChapterDrawerState extends State<ChapterDrawer>
   }
 
   void _select(int index, GlobalKey view, ChapterInfo shown) {
-    if (!mounted || _pending != null || view != _target) return;
+    if (!_open || _pending != null || view != _target) return;
     final select = widget.onSelect;
     final loaded = widget.onSelectLoaded;
     final pages = _pages;
@@ -790,7 +822,6 @@ class _ChapterDrawerState extends State<ChapterDrawer>
     }
     if (!_included(index) || !_canOpen(index, shown)) return;
     final scaffold = Scaffold.of(context);
-    if (_selecting && !scaffold.isDrawerOpen) return;
     _selecting = true;
     scaffold.closeDrawer();
     if (pages == null) {
@@ -801,7 +832,7 @@ class _ChapterDrawerState extends State<ChapterDrawer>
   }
 
   void _reveal(GlobalKey view) {
-    if (!mounted || view != _target || !_scroll.hasClients) return;
+    if (!_open || view != _target || _scroll.positions.length != 1) return;
     final position = _scroll.position;
     if (position.pixels != 0 || !position.hasContentDimensions) return;
     final target = view.currentContext?.findRenderObject();

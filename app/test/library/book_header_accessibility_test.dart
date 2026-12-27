@@ -56,6 +56,47 @@ List<String> _clipboard({bool reject = false}) {
 }
 
 void main() {
+  testWidgets('saved book actions wrap and keep separate targets in Arabic', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 760);
+    addTearDown(tester.view.reset);
+    final actions = <String>[];
+    await tester.pumpWidget(
+      localizedFeature(
+        Scaffold(
+          body: SingleChildScrollView(
+            padding: Space.gutter,
+            child: BookHeader(
+              inLibrary: true,
+              title: 'ليل',
+              author: 'Ada',
+              chapters: 12,
+              read: 3,
+              onOrganize: () => actions.add('organize'),
+              onTrack: () => actions.add('track'),
+              cover: (width) => SizedBox(width: width, height: width * 1.5),
+            ),
+          ),
+        ),
+        language: 'ar',
+        scale: 2,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final s = tester.element(find.byType(BookHeader)).l10n;
+    final organize = find.byTooltip(s.categoryRuleOrganize);
+    final tracking = find.byTooltip(s.tracking);
+    expect(tester.getSize(organize).height, greaterThanOrEqualTo(Space.target));
+    expect(tester.getSize(tracking).height, greaterThanOrEqualTo(Space.target));
+    expect(tester.getRect(organize).overlaps(tester.getRect(tracking)), isFalse);
+    await tapVisible(tester, find.text(s.inLibrary));
+    await tapVisible(tester, find.text(s.notTracked));
+    expect(actions, ['organize', 'track']);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the title opens by keyboard and copies only on request', (
     tester,
   ) async {

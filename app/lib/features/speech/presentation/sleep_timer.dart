@@ -62,6 +62,8 @@ class _SleepTimerTileState extends State<SleepTimerTile>
     with WidgetsBindingObserver {
   Timer? _ticker;
   bool _visible = false;
+  int _session = 0;
+  bool _choosing = false;
 
   @override
   void initState() {
@@ -80,6 +82,7 @@ class _SleepTimerTileState extends State<SleepTimerTile>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) ++_session;
     _sync();
     if (state == AppLifecycleState.resumed && _visible && mounted) {
       setState(() {});
@@ -101,8 +104,8 @@ class _SleepTimerTileState extends State<SleepTimerTile>
       _ticker?.cancel();
       _ticker = null;
     } else {
-      _ticker ??= Timer.periodic(const Duration(seconds: 1), (_) {
-        if (mounted) setState(_sync);
+      _ticker ??= Timer.periodic(const Duration(seconds: 1), (timer) {
+        if (mounted && identical(_ticker, timer)) setState(_sync);
       });
     }
   }
@@ -111,6 +114,7 @@ class _SleepTimerTileState extends State<SleepTimerTile>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _ticker?.cancel();
+    _ticker = null;
     super.dispose();
   }
 
@@ -127,25 +131,39 @@ class _SleepTimerTileState extends State<SleepTimerTile>
   }
 
   Future<void> _choose() async {
-    // Keep the command bound to the chapter that opened the sheet.
+    final change = widget.onChanged;
+    final session = _session;
+    final route = ModalRoute.of(context);
+    bool current() =>
+        mounted &&
+        session == _session &&
+        route?.isCurrent != false &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (_choosing || change == null || !current()) return;
+    // Hold the original callback. The player may have advanced to a new
+    // chapter and supplied another callback while the sheet was open.
     final stop = widget.compact ? widget.chapterStop : null;
-    final choice = await sheet<Object>(
-      context,
-      SleepTimerTile._picker(
-        minutes: widget.minutes,
-        deadline: widget.deadline,
-        now: widget.now,
-        chapterStop: stop,
-      ),
-    );
-    if (!mounted) return;
-    if (choice is int) {
-      widget.onChanged?.call(choice);
-    } else if (choice is bool && stop != null) {
-      // Let the player regain its route before checking the captured session.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && stop.current()) stop.change?.call(choice);
-      });
+    _choosing = true;
+    try {
+      final choice = await sheet<Object>(
+        context,
+        SleepTimerTile._picker(
+          minutes: widget.minutes,
+          deadline: widget.deadline,
+          now: widget.now,
+          chapterStop: stop,
+        ),
+      );
+      if (!current() || widget.onChanged == null) return;
+      if (choice is int) {
+        change(choice);
+      } else if (choice is bool && stop != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (current() && stop.current()) stop.change?.call(choice);
+        });
+      }
+    } finally {
+      _choosing = false;
     }
   }
 
@@ -154,8 +172,14 @@ class _SleepTimerTileState extends State<SleepTimerTile>
     title: Text(context.l10n.listeningStopThisChapter),
     subtitle: Text(context.l10n.listeningStopThisChapterHint),
     value: stop.enabled,
-    onChanged: widget._isPicker
-        ? (value) => Navigator.pop(context, value)
+    onChanged: stop.change == null
+        ? null
+        : widget._isPicker
+        ? (value) {
+            if (ModalRoute.isCurrentOf(context) == true && stop.current()) {
+              Navigator.pop(context, value);
+            }
+          }
         : stop.change,
   );
 
@@ -283,6 +307,18 @@ class _DurationChoicesState extends State<_DurationChoices> {
     setState(() => _custom = int.tryParse(digits));
   }
 
+  void _finish(int value) {
+    if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
+    Navigator.pop(context, value);
+  }
+
+  void _submit() {
+    final minutes = _custom;
+    if (minutes != null && minutes >= _minimum && minutes <= _maximum) {
+      _finish(minutes);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final labels = context.l10n;
@@ -319,7 +355,7 @@ class _DurationChoicesState extends State<_DurationChoices> {
                   label: Text(
                     value == 0 ? labels.off : labels.communityMinutes(value),
                   ),
-                  onSelected: (_) => Navigator.pop(context, value),
+                  onSelected: (_) => _finish(value),
                 ),
             ],
           ),
@@ -339,13 +375,11 @@ class _DurationChoicesState extends State<_DurationChoices> {
                   : null,
             ),
             onChanged: _edit,
-            onSubmitted: (_) {
-              if (valid) Navigator.pop(context, _custom);
-            },
+            onSubmitted: (_) => _submit(),
           ),
           const SizedBox(height: Space.md),
           FilledButton(
-            onPressed: valid ? () => Navigator.pop(context, _custom) : null,
+            onPressed: valid ? _submit : null,
             child: Text(labels.confirm),
           ),
         ],

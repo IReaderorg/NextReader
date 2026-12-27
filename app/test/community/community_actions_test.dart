@@ -387,20 +387,111 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(AlertDialog),
-        matching: find.text(s.communityWalletAccount),
+        matching: find.text(_reviewedDetail(s, s.communityWalletAccount)),
       ),
       findsOneWidget,
     );
+    expect(fixture.submissionReviews, ['check_in']);
+    expect(find.textContaining('opaque-'), findsNothing);
     await pressCommunity(
       tester,
       find.descendant(of: find.byType(AlertDialog), matching: checkIn),
     );
     expect(fixture.dailyClaims, 1);
+    expect(fixture.submissionTokens, [('check_in', 'opaque-check_in-1')]);
     expect(
       find.text(s.communityClaimed(s.communityStones(1), 1)),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('replacing the wallet retires the old check-in review', (
+    tester,
+  ) async {
+    final first = CommunityFixture()..profile = reader;
+    final next = CommunityFixture()..profile = reader;
+    final owner = ValueNotifier(first);
+    addTearDown(owner.dispose);
+    final s = await mountCommunity(
+      tester,
+      first,
+      ValueListenableBuilder(
+        valueListenable: owner,
+        builder: (_, repository, _) => SpiritStonesWalletPage(
+          repository: repository,
+          onSignIn: showCloudProfilePage,
+        ),
+      ),
+    );
+    final checkIn = find.widgetWithText(FilledButton, s.communityCheckIn);
+    await tester.scrollUntilVisible(
+      checkIn,
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await pressCommunity(tester, checkIn);
+    expect(find.byType(AlertDialog), findsOneWidget);
+    owner.value = next;
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(first.dailyClaims, 0);
+    expect(next.dailyClaims, 0);
+    await tester.scrollUntilVisible(
+      checkIn,
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await pressCommunity(tester, checkIn);
+    expect(next.submissionReviews, ['check_in']);
+    await pressCommunity(
+      tester,
+      find.descendant(of: find.byType(AlertDialog), matching: checkIn),
+    );
+    expect(next.dailyClaims, 1);
+    expect(first.dailyClaims, 0);
+  });
+
+  testWidgets('retry after a lost response reads the wallet without claiming', (
+    tester,
+  ) async {
+    final pending = Completer<DailyCheckinResult>();
+    final fixture = CommunityFixture()
+      ..profile = reader
+      ..pendingClaim = pending;
+    final s = await mountCommunity(
+      tester,
+      fixture,
+      SpiritStonesWalletPage(
+        repository: fixture,
+        onSignIn: showCloudProfilePage,
+      ),
+    );
+    final checkIn = find.widgetWithText(FilledButton, s.communityCheckIn);
+    await tester.scrollUntilVisible(
+      checkIn,
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await pressCommunity(tester, checkIn);
+    await pressCommunity(
+      tester,
+      find.descendant(of: find.byType(AlertDialog), matching: checkIn),
+    );
+    pending.completeError(
+      const CommunityBackendException(
+        CommunityIssue.timeout,
+        operation: 'check_in',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(s.communityTimeout), findsOneWidget);
+    expect(find.text(s.communityYourBalance), findsNothing);
+    expect(checkIn, findsNothing);
+    await pressCommunity(tester, find.text(s.retry));
+    expect(find.text(s.communityYourBalance), findsOneWidget);
+    expect(fixture.dailyClaims, 1);
+    expect(fixture.submissionReviews, ['check_in']);
   });
 
   testWidgets(

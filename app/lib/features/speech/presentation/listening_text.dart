@@ -72,7 +72,7 @@ class _ListeningTextState extends State<ListeningText> {
   bool _choosingPage = false;
   int? _progressPointer;
   bool _browsedDuringSeek = false;
-  Offset? _down;
+  ({int pointer, Offset origin, VoidCallback toggle})? _down;
   bool _browsing = false;
   bool _stopped = false;
   TextRange? _returned;
@@ -133,11 +133,18 @@ class _ListeningTextState extends State<ListeningText> {
       oldWidget.pageJumps?.removeListener(_jumpToPage);
       widget.pageJumps?.addListener(_jumpToPage);
     }
+    if (widget.fullscreen != oldWidget.fullscreen ||
+        widget.position != oldWidget.position ||
+        widget.passages != oldWidget.passages) {
+      _down = null;
+    }
     if (changedText || widget.paged != oldWidget.paged) _pages.value = null;
     if (widget.seeking != oldWidget.seeking) _body = null;
     if (_progressPointer != null &&
         (!widget.canSeek ||
             widget.fullscreen ||
+            widget.passages != oldWidget.passages ||
+            widget.position != oldWidget.position ||
             changedText ||
             widget.paged != oldWidget.paged)) {
       _progressPointer = null;
@@ -212,6 +219,7 @@ class _ListeningTextState extends State<ListeningText> {
         mounted &&
         widget.paged &&
         !widget.fullscreen &&
+        widget.pageCurrent != null &&
         permitted?.call() == true &&
         identical(pager, _pager.currentState) &&
         identical(passages, widget.passages) &&
@@ -378,17 +386,27 @@ class _ListeningTextState extends State<ListeningText> {
                     onNotification: _onScroll,
                     child: Listener(
                       behavior: HitTestBehavior.translucent,
-                      onPointerDown: (e) => _down = e.position,
+                      onPointerDown: (event) {
+                        _down = _down == null
+                            ? (
+                                pointer: event.pointer,
+                                origin: event.position,
+                                toggle: widget.toggleControls,
+                              )
+                            : null;
+                      },
                       onPointerCancel: (_) => _down = null,
-                      onPointerUp: (e) {
+                      onPointerUp: (event) {
                         final down = _down;
                         _down = null;
                         if (!widget.fullscreen ||
                             down == null ||
-                            (down - e.position).distance > 10) {
+                            down.pointer != event.pointer ||
+                            (down.origin - event.position).distance > 10) {
                           return;
                         }
-                        widget.toggleControls();
+                        // Use the session guard that owned the initial touch.
+                        down.toggle();
                       },
                       child: SizedBox.expand(child: content),
                     ),
@@ -425,24 +443,28 @@ class _ListeningTextState extends State<ListeningText> {
     });
   }
 
+  void _beginScrub(int pointer) {
+    if (mounted && widget.canSeek && !widget.fullscreen &&
+        _progressPointer == null) {
+      _scrub(pointer);
+    }
+  }
+
+  bool _endScrub(int pointer) {
+    if (!mounted || _progressPointer != pointer) return false;
+    _scrub(null);
+    return true;
+  }
+
   Widget _progress(BuildContext context) {
-    final progress = Listener(
-      onPointerDown: (event) {
-        if (widget.canSeek && _progressPointer == null) _scrub(event.pointer);
-      },
-      onPointerUp: (event) {
-        if (_progressPointer == event.pointer) _scrub(null);
-      },
-      onPointerCancel: (event) {
-        if (_progressPointer == event.pointer) _scrub(null);
-      },
-      child: _ListeningProgress(
-        passages: widget.passages,
-        offset: widget.offset,
-        position: widget.position,
-        translated: widget.translated,
-        seek: widget.canSeek ? widget.onSeek : null,
-      ),
+    final progress = _ListeningProgress(
+      passages: widget.passages,
+      offset: widget.offset,
+      position: widget.position,
+      translated: widget.translated,
+      seek: widget.canSeek ? widget.onSeek : null,
+      beginScrub: _beginScrub,
+      endScrub: _endScrub,
     );
     if (!widget.paged) return progress;
     // Reserve the same height during measurement and after the count arrives.
@@ -511,6 +533,8 @@ class _ListeningProgress extends StatefulWidget {
     required this.position,
     required this.translated,
     required this.seek,
+    required this.beginScrub,
+    required this.endScrub,
   });
 
   final SpeechPassages passages;
@@ -518,6 +542,8 @@ class _ListeningProgress extends StatefulWidget {
   final ValueListenable<int>? position;
   final bool translated;
   final ValueChanged<int>? seek;
+  final ValueChanged<int> beginScrub;
+  final bool Function(int pointer) endScrub;
 
   @override
   State<_ListeningProgress> createState() => _ListeningProgressState();
@@ -527,6 +553,8 @@ class _ListeningProgressState extends State<_ListeningProgress> {
   double? _drag;
   ValueChanged<int>? _commit;
   final _thumb = ValueNotifier<double>(0);
+  int? _countedOffset;
+  late ({int current, int total}) _number;
 
   @override
   void initState() {
@@ -564,6 +592,7 @@ class _ListeningProgressState extends State<_ListeningProgress> {
       oldWidget.position?.removeListener(_updateThumb);
       widget.position?.addListener(_updateThumb);
     }
+    if (widget.passages != oldWidget.passages) _countedOffset = null;
     if (widget.passages != oldWidget.passages ||
         widget.position != oldWidget.position ||
         widget.translated != oldWidget.translated ||
@@ -592,9 +621,14 @@ class _ListeningProgressState extends State<_ListeningProgress> {
   Widget build(BuildContext context) {
     final labels = context.l10n;
     final position = widget.position;
-    final number = widget.passages.progress(
-      _drag == null ? widget.offset : _offset(_drag!),
-    );
+    final cursor = _drag == null
+        ? position?.value ?? widget.offset
+        : _offset(_drag!);
+    if (_countedOffset != cursor) {
+      _number = widget.passages.progress(cursor);
+      _countedOffset = cursor;
+    }
+    final number = _number;
     final slider = position != null && number.total > 1;
     final caption = Row(
       mainAxisSize: MainAxisSize.min,
@@ -623,49 +657,58 @@ class _ListeningProgressState extends State<_ListeningProgress> {
         child: caption,
       );
     }
+    // Only the enabled slider owns a scrub. Tapping a counter must not
+    // suspend following or recreate the current text window.
+    final track = Listener(
+      onPointerDown: widget.seek == null
+          ? null
+          : (event) => widget.beginScrub(event.pointer),
+      onPointerUp: (event) => widget.endScrub(event.pointer),
+      onPointerCancel: (event) {
+        if (!widget.endScrub(event.pointer)) return;
+        _commit = null;
+        if (_drag == null) return;
+        setState(() => _drag = null);
+        _updateThumb();
+      },
+      child: ValueListenableBuilder<double>(
+        valueListenable: _thumb,
+        builder: (context, fraction, _) => Slider(
+          key: const Key('listening-progress'),
+          value: _drag ?? fraction,
+          semanticFormatterCallback: (value) =>
+              labels.readerProgressPercent((value * 100).round()),
+          // A rebuild can replace the callback while the pointer
+          // is held. Keep the original chapter and session guards.
+          onChangeStart: widget.seek == null
+              ? null
+              : (_) => _commit = widget.seek,
+          onChanged: widget.seek == null
+              ? null
+              : (value) {
+                  if (_commit != null) setState(() => _drag = value);
+                },
+          onChangeEnd: widget.seek == null ? null : _release,
+        ),
+      ),
+    );
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 680),
       child: Padding(
         padding: const EdgeInsetsDirectional.only(end: Space.lg),
-        child: Row(
-          children: [
-            Expanded(
-              child: Listener(
-                onPointerCancel: (_) {
-                  _commit = null;
-                  if (_drag == null) return;
-                  setState(() => _drag = null);
-                  _updateThumb();
-                },
-                child: ValueListenableBuilder<double>(
-                  valueListenable: _thumb,
-                  builder: (context, fraction, _) => Slider(
-                    key: const Key('listening-progress'),
-                    value: _drag ?? fraction,
-                    semanticFormatterCallback: (value) =>
-                        labels.readerProgressPercent((value * 100).round()),
-                    // A rebuild can replace the callback while the pointer
-                    // is held. Keep the original chapter and session guards.
-                    onChangeStart: widget.seek == null
-                        ? null
-                        : (_) => _commit = widget.seek,
-                    onChanged: widget.seek == null
-                        ? null
-                        : (value) {
-                            if (_commit != null) setState(() => _drag = value);
-                          },
-                    onChangeEnd: widget.seek == null ? null : _release,
-                  ),
+        child: LayoutBuilder(
+          builder: (context, box) => Row(
+            children: [
+              Expanded(child: track),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: (MediaQuery.sizeOf(context).width * .35)
+                      .clamp(0.0, box.maxWidth / 2),
                 ),
+                child: caption,
               ),
-            ),
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: MediaQuery.sizeOf(context).width * .35,
-              ),
-              child: caption,
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

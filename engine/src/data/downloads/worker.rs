@@ -260,6 +260,16 @@ fn pace(db: &str, lease: &Lease, task: &Task) -> Result<(), String> {
     }
 }
 
+// This is useful chapter data, including decoded images, per active fetch
+// second. Do not present it as network bandwidth or include pacing/retries.
+fn payload_rate(bytes: u64, elapsed: Duration) -> Option<u32> {
+    if bytes == 0 || elapsed.is_zero() {
+        return None;
+    }
+    let per_second = (u128::from(bytes) * 1_000_000_000) / elapsed.as_nanos();
+    u32::try_from(per_second).ok().filter(|rate| *rate > 0)
+}
+
 fn process(db: &str, lease: &Lease, task: &Arc<Task>, fetch: &Fetch<'_>) -> Result<bool, String> {
     lease.begin(task)?;
     pace(db, lease, task)?;
@@ -277,6 +287,7 @@ fn process(db: &str, lease: &Lease, task: &Arc<Task>, fetch: &Fetch<'_>) -> Resu
         }
         let active = || !task.cancelled() && task.pending(db).unwrap_or(false);
         let trace = trace_scope::begin(db, Layer::Worker, "downloads");
+        let started = std::time::Instant::now();
         let result =
             trace_scope::during(trace.as_ref(), || fetch(task, &active)).and_then(|parts| {
                 if parts.images.is_empty() || !parts.text.is_empty() {
@@ -287,6 +298,11 @@ fn process(db: &str, lease: &Lease, task: &Arc<Task>, fetch: &Fetch<'_>) -> Resu
                 }
                 Ok(parts)
             });
+        let elapsed = started.elapsed();
+        let bytes = result.as_ref().ok().map(|parts| {
+            parts.text.len() as u64
+                + parts.images.iter().map(|image| image.png.len() as u64).sum::<u64>()
+        });
         if let Some(trace) = trace {
             let error = if task.cancelled() {
                 Some("interrupted")
@@ -304,14 +320,7 @@ fn process(db: &str, lease: &Lease, task: &Arc<Task>, fetch: &Fetch<'_>) -> Resu
                 error,
                 Metrics {
                     retry_count: Some((BACKOFF.len() - retries.len()) as u32),
-                    response_bytes: result.as_ref().ok().map(|parts| {
-                        parts.text.len() as u64
-                            + parts
-                                .images
-                                .iter()
-                                .map(|image| image.png.len() as u64)
-                                .sum::<u64>()
-                    }),
+                    response_bytes: bytes,
                     ..Metrics::default()
                 },
             );
@@ -325,9 +334,13 @@ fn process(db: &str, lease: &Lease, task: &Arc<Task>, fetch: &Fetch<'_>) -> Resu
             lease.wait(version, delay);
             continue;
         }
-        return trace_scope::measure(db, Layer::Database, "downloads", || {
+        let committed = trace_scope::measure(db, Layer::Database, "downloads", || {
             task.checkpoint(db, lease, result)
-        });
+        })?;
+        if committed {
+            lease.remember_rate(task, bytes.and_then(|n| payload_rate(n, elapsed)));
+        }
+        return Ok(committed);
     }
 }
 

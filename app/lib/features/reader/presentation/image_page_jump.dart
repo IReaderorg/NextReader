@@ -21,11 +21,9 @@ class ImagePageJump {
     final route = _PageJumpRoute(
       context: context,
       themes: InheritedTheme.capture(from: context, to: navigator.context),
-      onCovered: textChapter
-          ? (covered) {
-              if (identical(_route, covered)) dismiss();
-            }
-          : null,
+      onCovered: (covered) {
+        if (identical(_route, covered)) dismiss();
+      },
       builder: (_) => _ImagePageJump(
         current: current,
         total: total,
@@ -52,7 +50,7 @@ class ImagePageJump {
 }
 
 // Observe the route transition itself, even if the covering route is gone
-// before the dialog's next build. A repaginated chapter may have new bounds.
+// before the dialog's next build. A covered jump must not outlive its reader.
 class _PageJumpRoute extends DialogRoute<int> {
   _PageJumpRoute({
     required super.context,
@@ -61,12 +59,12 @@ class _PageJumpRoute extends DialogRoute<int> {
     required this.onCovered,
   });
 
-  final ValueChanged<DialogRoute<int>>? onCovered;
+  final ValueChanged<DialogRoute<int>> onCovered;
 
   @override
   void didChangeNext(Route<dynamic>? nextRoute) {
     super.didChangeNext(nextRoute);
-    if (nextRoute != null) onCovered?.call(this);
+    if (nextRoute != null) onCovered(this);
   }
 }
 
@@ -135,7 +133,7 @@ class _ImagePageJumpState extends State<_ImagePageJump> {
   }
 
   void _submit() {
-    if (ModalRoute.isCurrentOf(context) != true) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
     final page = _number();
     if (page != null) {
       Navigator.pop(context, page);
@@ -181,7 +179,9 @@ class _ImagePageJumpState extends State<_ImagePageJump> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: () {
+            if (ModalRoute.of(context)?.isCurrent == true) Navigator.pop(context);
+          },
           child: Text(s.cancel),
         ),
         FilledButton(onPressed: _submit, child: Text(s.imageReaderJump)),

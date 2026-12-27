@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/controls.dart' show sheet;
+import '../../../design/mira.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
 import '../../security/security_controller.dart';
@@ -80,6 +81,37 @@ class SourceListFilters {
       (health == null || health == (healthState ?? 'unknown'));
 }
 
+/// Only mounted when the filtered list has no rows. Mira can collapse fully.
+class SourceListEmpty extends StatelessWidget {
+  const SourceListEmpty(this.message, {super.key});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: Space.xl),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Mira(pose: MiraPose.confused, size: 92),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              message,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class SourceFilterButton extends StatelessWidget {
   const SourceFilterButton({
     super.key,
@@ -101,12 +133,26 @@ class SourceFilterButton extends StatelessWidget {
     final snapshot = registry.entries;
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
-    bool current() =>
-        context.mounted &&
-        identical(snapshot, registry.entries) &&
-        security?.sealed != true &&
-        security?.coverSession == session;
-    if (!current()) return;
+    final route = ModalRoute.of(context);
+    SourceFilterButton? current() {
+      if (!context.mounted ||
+          !identical(security, SecurityScope.maybeOf(context)) ||
+          security?.sealed == true ||
+          security?.coverSession != session ||
+          !identical(snapshot, registry.entries)) {
+        return null;
+      }
+      // A stateless element can stay mounted while the list is rebound.
+      final owner = context.widget;
+      if (owner is! SourceFilterButton ||
+          !identical(owner.registry, registry) ||
+          !identical(owner.value, value) ||
+          owner.onChanged == null) {
+        return null;
+      }
+      return owner;
+    }
+    if (current() == null || route?.isCurrent != true) return;
     var type = value.type;
     var language = value.language;
     var status = value.status;
@@ -134,7 +180,7 @@ class SourceFilterButton extends StatelessWidget {
         stream: registry.changes,
         builder: (dialog, _) {
           final s = dialog.l10n;
-          if (SecurityScope.maybeOf(dialog)?.sealed == true || !current()) {
+          if (SecurityScope.maybeOf(dialog)?.sealed == true || current() == null) {
             return ListTile(
               title: Text(s.sourceRecoveryUnavailable),
               trailing: IconButton(
@@ -144,6 +190,16 @@ class SourceFilterButton extends StatelessWidget {
               ),
             );
           }
+          // Reuse the menu while toggling chips. Localized names for all
+          // registered languages only need to be built once per sheet.
+          final languages = [
+            DropdownMenuItem(value: '', child: Text(s.all)),
+            for (final code in codes)
+              DropdownMenuItem(
+                value: code,
+                child: Text(_languageLabel(s, code)),
+              ),
+          ];
           return StatefulBuilder(
             builder: (context, setDraft) {
               final text = Theme.of(context).textTheme;
@@ -193,18 +249,9 @@ class SourceFilterButton extends StatelessWidget {
                     DropdownButtonFormField<String>(
                       initialValue: language ?? '',
                       isExpanded: true,
+                      itemHeight: null,
                       decoration: InputDecoration(labelText: s.language),
-                      items: [
-                        DropdownMenuItem(value: '', child: Text(s.all)),
-                        for (final code in codes)
-                          DropdownMenuItem(
-                            value: code,
-                            child: Text(
-                              _languageLabel(s, code),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                      ],
+                      items: languages,
                       onChanged: (next) => language = next == '' ? null : next,
                     ),
                     const SizedBox(height: Space.lg),
@@ -255,7 +302,9 @@ class SourceFilterButton extends StatelessWidget {
         },
       ),
     );
-    if (result != null && current()) onChanged?.call(result);
+    if (result != null && route?.isCurrent == true) {
+      current()?.onChanged?.call(result);
+    }
   }
 
   @override

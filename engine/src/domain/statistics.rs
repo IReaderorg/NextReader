@@ -2,6 +2,7 @@
 //! A day is a local civil date counted from 1970-01-01, independent of DST.
 
 mod insights;
+mod journey;
 
 pub(crate) const MIN_SESSION_MS: u32 = 5_000;
 pub(crate) const COMPLETION_THRESHOLD: f64 = 0.8;
@@ -89,6 +90,50 @@ pub struct ReadingStatistics {
     /// Optional on older wire snapshots. Recomputed after each summary, never stored.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub insights: Option<ReadingInsights>,
+    /// Only present on the full local dashboard. No independent reward ledger.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub journey: Option<ReadingJourney>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadingJourney {
+    pub weekly: ReadingChallenge,
+    pub monthly: ReadingChallenge,
+    pub best_day: Option<u32>,
+    pub best_day_seconds: u32,
+    pub longest_session_seconds: u32,
+    /// Current month first. Each range refers to the same snapshot's days.
+    pub months: Vec<ReadingMonth>,
+    pub accessories: Vec<ReadingAccessory>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadingChallenge {
+    pub days: u32,
+    pub target: u32,
+    pub achieved: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadingMonth {
+    pub first_index: u32,
+    pub day_count: u32,
+    pub active_days: u32,
+    pub seconds: u32,
+    pub listening_seconds: u32,
+    pub chapters: u32,
+    pub books: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadingAccessory {
+    pub key: String,
+    pub badge_id: String,
+    pub unlocked: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -368,6 +413,9 @@ pub(crate) fn from_snapshot(
     let (mut elapsed, mut listening, mut week, mut month, mut words) =
         (0u64, 0u64, 0u64, 0u64, 0u64);
     let mut milestones = snapshot.milestones;
+    let mut journey = with_insights
+        .then(|| journey::Progress::new(today, start, week_start, result.goals.daily_minutes))
+        .transpose()?;
     for row in snapshot.activity {
         let day = row.day;
         if day > today {
@@ -375,6 +423,9 @@ pub(crate) fn from_snapshot(
         }
         if result.last_day.is_some_and(|last| last >= day) {
             return Err("Invalid reading day order.".into());
+        }
+        if let Some(progress) = &mut journey {
+            progress.record(&row);
         }
         milestones.night_owl |= row.night_owl;
         milestones.early_bird |= row.early_bird;
@@ -424,8 +475,10 @@ pub(crate) fn from_snapshot(
     result.week_seconds = count(week / 1000)?;
     result.month_seconds = count(month / 1000)?;
     result.words_per_minute = count((words * 60_000).checked_div(elapsed).unwrap_or_default())?;
-    if with_insights {
-        result.insights = Some(insights::summarize(&result, &milestones));
+    if let Some(progress) = journey {
+        let insights = insights::summarize(&result, &milestones);
+        result.journey = Some(progress.finish(&insights)?);
+        result.insights = Some(insights);
     }
     Ok(result)
 }

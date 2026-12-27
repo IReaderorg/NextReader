@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/chapter_body.dart';
 import 'package:nextreader/features/tracking/data/authorization.dart';
 import 'package:nextreader/features/tracking/domain/tracking.dart';
 import 'package:nextreader/features/tracking/presentation/tracking_page.dart';
 import 'package:nextreader/l10n/app_strings.dart';
+import 'package:nextreader/settings.dart';
 
 import 'tracking_fixture.dart';
 
@@ -20,6 +22,45 @@ class _DelayedGrant extends TrackingFixture {
   }) {
     calls.add('authorize');
     return grant.future;
+  }
+}
+
+class _WithSync extends TrackingFixture implements ReviewedTrackerSync {
+  final TrackerPolicy policy = (
+    enabled: false,
+    wifi: true,
+    minutes: 60,
+    history: [(at: DateTime.utc(2025), automatic: false, success: true)],
+  );
+
+  @override
+  Future<TrackerPolicy> syncPolicy({
+    String action = 'load',
+    TrackerPolicy? policy,
+  }) async {
+    calls.add(action);
+    return this.policy;
+  }
+
+  @override
+  Future<TrackerPolicy> saveSyncPolicy({
+    required TrackerPolicy expected,
+    required TrackerPolicy policy,
+  }) async {
+    calls.add('save');
+    return policy;
+  }
+
+  @override
+  Future<TrackerPolicy> clearSyncHistory({required TrackerPolicy expected}) async {
+    calls.add('clear');
+    return policy;
+  }
+
+  @override
+  Future<List<TrackedBook>> linked(TrackerInfo account) async {
+    calls.add('linked');
+    return const [(id: 7, title: 'Tide', chapter: 2, chapterCount: 10)];
   }
 }
 
@@ -285,6 +326,162 @@ void main() {
       expect(find.textContaining('private path'), findsNothing);
       await tap(tester, 'Retry');
       expect(find.text('Connect an account'), findsNWidgets(5));
+    },
+  );
+
+  testWidgets(
+    'changing services retires the pending sync preference confirmation',
+    (tester) async {
+      final first = _WithSync();
+      service = first;
+      await tester.pumpWidget(page());
+      await tester.pumpAndSettle();
+      final s = tester.element(find.byType(TrackingPage)).l10n;
+      await tap(tester, s.trackingExtraSettings);
+      await tap(tester, s.trackingExtraAuto);
+      expect(find.byType(AlertDialog), findsOneWidget);
+      service = TrackingFixture();
+      await tester.pumpWidget(page());
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text(s.trackingExtraSettings), findsNothing);
+      expect(first.calls, ['load']);
+      expect(service.calls, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('a changed service closes the account book list and editor', (
+    tester,
+  ) async {
+    final first = _WithSync();
+    service = first;
+    linked();
+    await tester.pumpWidget(page());
+    await tester.pumpAndSettle();
+    final s = tester.element(find.byType(TrackingPage)).l10n;
+    await tap(tester, s.trackingExtraSettings);
+    await tester.scrollUntilVisible(
+      find.text('AniList'),
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tap(tester, 'AniList');
+    await tap(tester, 'Tide');
+    await tap(tester, 'Send update');
+    expect(find.text('Move progress back?'), findsOneWidget);
+    service = TrackingFixture();
+    await tester.pumpWidget(page());
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Tide'), findsNothing);
+    expect(find.text(s.trackingExtraSettings), findsNothing);
+    expect(first.calls, ['load', 'linked']);
+    expect(service.calls, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'a pending match cannot be applied after replacing the selected book',
+    (tester) async {
+      service.connected.add(Tracker.aniList);
+      await tester.pumpWidget(page(selected: book));
+      await tester.pumpAndSettle();
+      await tap(tester, 'AniList');
+      await tap(tester, 'Search');
+      await tap(tester, 'Tide');
+      expect(find.byType(AlertDialog), findsOneWidget);
+      const other = TrackingBook(id: 8, title: 'Hill', chapter: 3, chapterCount: 6);
+      await tester.pumpWidget(page(selected: other));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('Tide'), findsNothing);
+      expect(find.text('Hill'), findsOneWidget);
+      expect(service.calls, ['search']);
+      expect(service.lookups, [7, 8]);
+      expect(service.links, isEmpty);
+    },
+  );
+
+  testWidgets('a private interval retires a visible match review', (
+    tester,
+  ) async {
+    final preferences = ReadingPreferences(null);
+    addTearDown(preferences.dispose);
+    service.connected.add(Tracker.aniList);
+    await tester.pumpWidget(
+      ReadingScope(preferences: preferences, child: page(selected: book)),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, 'AniList');
+    await tap(tester, 'Search');
+    await tap(tester, 'Tide');
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await preferences.update(incognito: true);
+    await preferences.update(incognito: false);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Search'), findsNothing);
+    expect(service.calls, ['search']);
+    expect(service.links, isEmpty);
+  });
+
+  testWidgets('a different service cannot inherit disconnect approval', (
+    tester,
+  ) async {
+    final original = service..connected.add(Tracker.aniList);
+    await tester.pumpWidget(page());
+    await tester.pumpAndSettle();
+    await tap(tester, 'AniList');
+    await tap(tester, 'Disconnect');
+    expect(find.byType(AlertDialog), findsOneWidget);
+    service = TrackingFixture()..connected.add(Tracker.aniList);
+    await tester.pumpWidget(page());
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Disconnect'), findsNothing);
+    expect(original.calls, isEmpty);
+    expect(service.calls, isEmpty);
+    await tap(tester, 'AniList');
+    await tap(tester, 'Disconnect');
+    await tap(tester, 'Disconnect');
+    expect(service.calls, ['disconnect']);
+    expect(original.connected, contains(Tracker.aniList));
+  });
+
+  testWidgets(
+    'replacing the service cancels a grant before the browser can open',
+    (tester) async {
+      final delayed = _DelayedGrant();
+      service = delayed;
+      final opened = <Uri>[];
+      await tester.pumpWidget(
+        page(
+          open: (uri) async {
+            opened.add(uri);
+            return true;
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, 'MyAnimeList');
+      await tap(tester, 'Sign in with your browser');
+      await tester.enterText(field('tracker-client'), 'public');
+      final start = find.text('Open MyAnimeList');
+      await tester.ensureVisible(start);
+      await tester.pumpAndSettle();
+      await tester.tap(start);
+      await tester.pump();
+      service = TrackingFixture();
+      await tester.pumpWidget(page());
+      delayed.grant.complete(
+        TrackingAuthorization('https://list.example.org/authorize', 'opaque'),
+      );
+      await tester.pumpAndSettle();
+      expect(opened, isEmpty);
+      expect(delayed.calls, ['authorize', 'cancel']);
+      expect(service.calls, isEmpty);
+      expect(start, findsNothing);
     },
   );
 

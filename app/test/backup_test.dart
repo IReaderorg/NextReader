@@ -31,11 +31,13 @@ class ReviewLibrary extends PreviewLibrary {
 
   final Exception? issue;
   final BackupReport plan;
+  int picks = 0;
   int writes = 0;
   @override
   Future<BackupReport?> restore(
     Future<bool> Function(BackupReport) approve,
   ) async {
+    picks++;
     if (!await approve(plan)) return null;
     if (issue case final failure?) throw failure;
     writes++;
@@ -148,6 +150,16 @@ void main() {
       expect(find.text(s.cloudScheduleError), findsOneWidget);
       expect(find.text(s.backupRestoreFailed), findsNothing);
       expect(find.textContaining('private'), findsNothing);
+      expect(library.picks, 1);
+      await tester.tap(find.text(s.retry));
+      await tester.pumpAndSettle();
+      expect(library.picks, 2);
+      expect(find.text(s.backupPreview), findsOneWidget);
+      expect(find.text(s.restore), findsOneWidget);
+      expect(library.writes, 0);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(library.writes, 0);
     },
   );
 

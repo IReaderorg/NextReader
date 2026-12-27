@@ -8,6 +8,9 @@ use serde_json::{Value, json};
 use std::collections::{BTreeSet, VecDeque};
 use std::path::Path;
 
+#[cfg(test)]
+mod tests;
+
 const BAD: &str = "invalid offline cases. Use version 1, a source ID and 1–64 uniquely named cases";
 const RESPONSE: &str =
     "invalid offline response. Supply an exact public HTTPS URL and synthetic body";
@@ -111,6 +114,7 @@ fn header_map(value: Option<&Value>, response: bool) -> Result<Vec<(String, Stri
                     | "accept-ranges"
                     | "cache-control"
                     | "retry-after"
+                    | "x-wp-totalpages"
                     | "location"
             )
         } else {
@@ -132,6 +136,15 @@ fn header_map(value: Option<&Value>, response: bool) -> Result<Vec<(String, Stri
             || text.is_empty()
             || text.len() > 1024
             || !text.bytes().all(|v| (32..=126).contains(&v))
+        {
+            return Err(RESPONSE);
+        }
+        // ABI 1 page numbers are u32. Keep zero for an empty catalog and
+        // bound the wire representation too, including any leading zeroes.
+        if name == "x-wp-totalpages"
+            && (text.len() > 10
+                || !text.bytes().all(|byte| byte.is_ascii_digit())
+                || text.parse::<u32>().is_err())
         {
             return Err(RESPONSE);
         }
@@ -236,6 +249,8 @@ fn response(value: &Value) -> Result<Reply> {
                 "expectRequest",
                 "headers",
                 "setSession",
+                "setCsrf",
+                "csrfQuery",
             ],
         ) {
             return Err(RESPONSE);
@@ -248,6 +263,7 @@ fn response(value: &Value) -> Result<Reply> {
             matches!(
                 key.to_ascii_lowercase().as_str(),
                 "token"
+                    | "csrfmiddlewaretoken"
                     | "access_token"
                     | "refresh_token"
                     | "password"
@@ -315,7 +331,7 @@ fn response(value: &Value) -> Result<Reply> {
     {
         return Err(RESPONSE);
     }
-    let body = match (value.get("body"), value.get("bytes")) {
+    let mut body = match (value.get("body"), value.get("bytes")) {
         (Some(text), None) => text.as_str().ok_or(RESPONSE)?.as_bytes().to_vec(),
         (None, Some(binary)) => {
             let bytes = binary
@@ -345,6 +361,29 @@ fn response(value: &Value) -> Result<Reply> {
             "set-cookie".into(),
             "fixture=1; Path=/; Secure; HttpOnly".into(),
         ));
+    }
+    // Offline-only values generated here. Never put session data in the case file.
+    let flag = |name: &str| -> Result<bool> {
+        Ok(value.get(name).map(|v|v.as_bool().ok_or(RESPONSE)).transpose()?.unwrap_or(false))
+    };
+    let bootstrap = flag("setCsrf")?;
+    let query = flag("csrfQuery")?;
+    if (bootstrap || query) && method != "GET" {
+        return Err(RESPONSE);
+    }
+    const CSRF: &str = "offline_synthetic_form_v1";
+    if bootstrap {
+        if query || url.query().is_some() || !value["body"].is_string()
+            || mime.split(';').next().map(str::trim) != Some("text/html") || status != 200
+        {
+            return Err(RESPONSE);
+        }
+        headers.push(("set-cookie".into(), "csrftoken=offline-synthetic-session; Path=/; Secure; HttpOnly".into()));
+        let mut html = format!(r#"<script>window.CSRF_TOKEN = "{CSRF}";</script>"#).into_bytes();
+        html.append(&mut body);
+        body = html;
+    } else if query {
+        url.query_pairs_mut().append_pair("csrfmiddlewaretoken", CSRF);
     }
     Ok(Reply {
         method: method.to_owned(),

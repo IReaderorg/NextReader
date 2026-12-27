@@ -301,6 +301,7 @@ fn foreground_verification_reports_only_the_reason_and_progress() {
             completed: 1,
             state: DownloadState::Queued,
             failure: None,
+            last_chapter_bytes_per_second: None,
         }],
         revision: 1,
         wake_after_ms: Some(350),

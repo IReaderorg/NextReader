@@ -20,6 +20,10 @@ class _ActivityState extends State<_Activity> {
   });
 
   Future<void> _pickDay() async {
+    if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
+    final security = SecurityScope.maybeOf(context);
+    if (security?.sealed == true) return;
+    final session = security?.coverSession;
     final days = widget.days;
     final visible = (_selection ?? days.length - _offset - 1).clamp(
       0,
@@ -33,7 +37,15 @@ class _ActivityState extends State<_Activity> {
       initialDate: civilDate(days[visible].day),
       selectableDayPredicate: (day) => available.contains(readingDay(day)),
     );
-    if (!mounted || date == null) return;
+    if (!mounted ||
+        date == null ||
+        !identical(days, widget.days) ||
+        !identical(security, SecurityScope.maybeOf(context)) ||
+        security?.coverSession != session ||
+        security?.sealed == true ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     final day = readingDay(date);
     final index = widget.days.indexWhere((item) => item.day == day);
     if (index < 0) return;
@@ -71,6 +83,7 @@ class _ActivityState extends State<_Activity> {
           final start = (end - columns).clamp(0, end);
           final selection = (_selection ?? (end - 1)).clamp(start, end - 1);
           final selected = days[selection];
+          final security = SecurityScope.maybeOf(context);
           var peak = 1;
           for (var i = start; i < end; i++) {
             if (days[i].seconds > peak) peak = days[i].seconds;
@@ -122,7 +135,9 @@ class _ActivityState extends State<_Activity> {
                         ),
                         child: InkWell(
                           borderRadius: Space.control,
-                          onTap: () => setState(() => _selection = i),
+                          onTap: () {
+                            if (i != selection) setState(() => _selection = i);
+                          },
                           child: ExcludeSemantics(
                             child: Column(
                               children: [
@@ -190,7 +205,8 @@ class _ActivityState extends State<_Activity> {
                     widget.days,
                     selected.day,
                     details,
-                    SecurityScope.maybeOf(context)?.coverSession,
+                    security,
+                    security?.coverSession,
                   )),
                   day: selected.day,
                   repository: details,

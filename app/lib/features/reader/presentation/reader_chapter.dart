@@ -77,18 +77,29 @@ class ReaderChapter extends StatelessWidget {
               child: Wrap(
                 alignment: WrapAlignment.spaceBetween,
                 spacing: Space.sm,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   if (settings.showPageNumber)
-                    ReaderCounter(
-                      index: index,
-                      count: count,
-                      active: active,
-                      pages: pages,
-                      onJumpToPage: onJumpToPage,
-                      reserveSpace: pagedBarVisible,
-                      stabilizeWidth:
-                          paged &&
-                          (settings.showCurrentTime || elapsed != null),
+                    // Keep the inline jump target's footprint even when the
+                    // dock owns the action or page numbers are recalculating.
+                    ConstrainedBox(
+                      constraints: paged && active && onJumpToPage != null
+                          ? const BoxConstraints(
+                              minWidth: Space.target,
+                              minHeight: Space.target,
+                            )
+                          : const BoxConstraints(),
+                      child: ReaderCounter(
+                        index: index,
+                        count: count,
+                        active: active,
+                        pages: pages,
+                        onJumpToPage: onJumpToPage,
+                        reserveSpace: pagedBarVisible,
+                        stabilizeWidth:
+                            paged &&
+                            (settings.showCurrentTime || elapsed != null),
+                      ),
                     ),
                   if (elapsed != null)
                     active
@@ -192,33 +203,40 @@ class ReaderCounter extends StatelessWidget {
     final strings = context.l10n;
     final current = (page?.page ?? index) + 1;
     final total = page?.count ?? count;
-    final counter = Semantics(
-      container: true,
-      child: Text(
-        strings.chapterRatio(current, total),
-        key: active && !reserveSpace ? const Key('reader-position') : null,
-        // The toolbar and the inline counter sit on different surfaces.
-        style: Theme.of(context).textTheme.labelLarge
-            ?.copyWith(color: DefaultTextStyle.of(context).style.color),
-        semanticsLabel: page == null
-            ? strings.chapterPosition(current, total)
-            : strings.setupPosition(current, total),
-      ),
-    );
     final action = onJumpToPage;
-    final value =
-        active && !reserveSpace && page != null && total > 1 && action != null
-        ? ReaderTouchSurface.action(
-            child: Tooltip(
-              message: strings.imageReaderJump,
-              child: InkWell(
-                borderRadius: Space.control,
-                onTap: action,
-                child: counter,
+    final canJump =
+        active && !reserveSpace && page != null && total > 1 && action != null;
+    final counter = Text(
+      strings.chapterRatio(current, total),
+      key: active && !reserveSpace ? const Key('reader-position') : null,
+      // The toolbar and the inline counter sit on different surfaces.
+      style: Theme.of(context).textTheme.labelLarge
+          ?.copyWith(color: DefaultTextStyle.of(context).style.color),
+      semanticsLabel: page == null
+          ? strings.chapterPosition(current, total)
+          : strings.setupPosition(current, total),
+    );
+    final value = Semantics(
+      container: true,
+      button: canJump ? true : null,
+      child: canJump
+          ? ReaderTouchSurface.action(
+              child: Tooltip(
+                message: strings.imageReaderJump,
+                child: InkWell(
+                  borderRadius: Space.control,
+                  onTap: action,
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    widthFactor: 1,
+                    heightFactor: 1,
+                    child: counter,
+                  ),
+                ),
               ),
-            ),
-          )
-        : counter;
+            )
+          : counter,
+    );
     if (!stabilizeWidth) return value;
     return _CounterSlot(key: ValueKey(index), total: page?.count, child: value);
   }

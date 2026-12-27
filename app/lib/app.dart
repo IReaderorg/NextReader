@@ -1644,8 +1644,7 @@ class _SourcesHubState extends State<_SourcesHub> {
   final _search = TextEditingController();
   int _refreshTick = 0;
   bool _refreshing = false;
-  int? _availableCount;
-  bool? _countAdult;
+  ({int count, bool adult, Object pins})? _available;
 
   bool closeSearch() {
     if (!_searching) return false;
@@ -1850,9 +1849,12 @@ class _SourcesHubState extends State<_SourcesHub> {
     return StreamBuilder<void>(
       stream: _registry.changes,
       builder: (context, _) {
-        final installedCount = _registry.entries
-            .where((e) => !e.source.extractorOnly)
-            .length;
+        final available = _available;
+        final visibleCount = available != null &&
+                available.adult == _registry.allows(true) &&
+                identical(available.pins, sourceRepositories.pins)
+            ? available.count
+            : null;
         return Column(
           children: [
             HomeToolbar(
@@ -1936,13 +1938,11 @@ class _SourcesHubState extends State<_SourcesHub> {
                   padding: const EdgeInsets.all(4),
                   child: Row(
                     children: [
-                      segment(0, strings.sourceHubInstalled, installedCount),
+                      segment(0, strings.sourceHubInstalled, _registry.catalogCount),
                       segment(
                         1,
                         strings.sourceHubAvailable,
-                        _countAdult == _registry.showAdult
-                            ? _availableCount
-                            : null,
+                        visibleCount,
                       ),
                     ],
                   ),
@@ -1966,13 +1966,14 @@ class _SourcesHubState extends State<_SourcesHub> {
                       searchQuery: _search.text,
                       refreshSignal: _refreshTick,
                       onCountChanged: (n) {
-                        if (mounted &&
-                            (_availableCount != n ||
-                                _countAdult != _registry.showAdult)) {
-                          setState(() {
-                            _availableCount = n;
-                            _countAdult = _registry.showAdult;
-                          });
+                        if (!mounted || _tab != 1) return;
+                        final updated = (
+                          count: n,
+                          adult: _registry.allows(true),
+                          pins: sourceRepositories.pins,
+                        );
+                        if (_available != updated) {
+                          setState(() => _available = updated);
                         }
                       },
                     ),

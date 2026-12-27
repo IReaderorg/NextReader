@@ -20,6 +20,52 @@ pub(crate) use schedule::Schedule;
 pub const DEFAULT_MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 pub const DEFAULT_MAX_COVER_BYTES: usize = 4 * 1024 * 1024;
 pub const DEFAULT_MAX_REDIRECTS: usize = 5;
+
+/// Resolve one Location before URL normalization can discard ambiguous
+/// authority syntax. Callers still enforce their own per-hop grants and DNS
+/// policy. Plain HTTP is confined to the existing HTTP test transport.
+pub fn redirect_target(base: &Url, reference: &str) -> Result<Url, &'static str> {
+    if reference.is_empty()
+        || reference.len() > 4096
+        || reference.contains(['\\', '#'])
+        || reference
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err(extended::PERMISSION);
+    }
+    let first = reference.split(['/', '?']).next().unwrap_or_default();
+    let authority = if let Some((scheme, _)) = first.split_once(':') {
+        let test_http = base.scheme() == "http" && scheme.eq_ignore_ascii_case("http");
+        if !scheme.eq_ignore_ascii_case("https") && !test_http {
+            return Err(extended::PERMISSION);
+        }
+        Some(
+            reference[scheme.len()..]
+                .strip_prefix("://")
+                .ok_or(extended::PERMISSION)?,
+        )
+    } else {
+        reference.strip_prefix("//")
+    };
+    if let Some(authority) = authority {
+        let host = authority.split(['/', '?']).next().unwrap_or_default();
+        if host.is_empty() || host.contains('@') {
+            return Err(extended::PERMISSION);
+        }
+    }
+    let target = base.join(reference).map_err(|_| extended::INVALID)?;
+    if target.as_str().len() > 4096 || !target.username().is_empty() || target.password().is_some() {
+        return Err(extended::PERMISSION);
+    }
+    Ok(target)
+}
+
+fn redirect_response(base: &Url, raw: &RawHttpResponse) -> Result<Url, String> {
+    let location = extended::header(raw, "location")?.ok_or(extended::INVALID)?;
+    Ok(redirect_target(base, location)?)
+}
+
 pub const DEFAULT_USER_AGENT: &str = "Mozilla/5.0 (compatible; Omnira/1.0)";
 
 #[derive(Debug, Clone)]
@@ -591,17 +637,23 @@ impl<'a> HttpBroker<'a> {
             .validate_request_url(&req.url, false)
             .map_err(|_| extended::PERMISSION)?;
         let mut current_body = req.body.as_deref().map(|s| s.as_bytes().to_vec());
+        // Crossing an origin once ends the caller's header and cookie scope,
+        // even when a later redirect points back to the original host.
+        let mut original_scope = true;
+        let mut previous = Vec::new();
 
         for hop in 0..=self.max_redirects {
             let mut out_headers: Vec<(String, String)> = Vec::new();
             let mut seen_lower: Vec<String> = Vec::new();
-            for (k, v) in &req.headers {
-                let lower = k.to_ascii_lowercase();
-                if lower == "host" || lower == "content-length" || lower == "cookie" {
-                    continue;
+            if original_scope {
+                for (k, v) in &req.headers {
+                    let lower = k.to_ascii_lowercase();
+                    if matches!(lower.as_str(), "host" | "content-length" | "cookie") {
+                        continue;
+                    }
+                    seen_lower.push(lower);
+                    out_headers.push((k.clone(), v.clone()));
                 }
-                seen_lower.push(lower);
-                out_headers.push((k.clone(), v.clone()));
             }
             const DEFAULT_HEADERS: &[(&str, &str)] = &[
                 ("User-Agent", DEFAULT_USER_AGENT),
@@ -617,7 +669,7 @@ impl<'a> HttpBroker<'a> {
                     out_headers.push((name.into(), value.into()));
                 }
             }
-            if req.use_cookies
+            if original_scope && req.use_cookies
                 && let Some(cookie_hdr) = self.cookies.cookie_header(&current_url)
             {
                 out_headers.push(("Cookie".into(), cookie_hdr));
@@ -632,9 +684,9 @@ impl<'a> HttpBroker<'a> {
                 self.max_bytes,
             )?;
 
-            if req.use_cookies {
+            if original_scope && req.use_cookies {
                 for (name, val) in &raw.headers {
-                    if name == "set-cookie" {
+                    if name.eq_ignore_ascii_case("set-cookie") {
                         self.cookies.store_set_cookie(val, &current_url);
                     }
                 }
@@ -644,24 +696,25 @@ impl<'a> HttpBroker<'a> {
                 if hop == self.max_redirects {
                     return Err(format!("exceeded redirect limit ({})", self.max_redirects));
                 }
-                let location = raw
-                    .headers
-                    .iter()
-                    .find(|(k, _)| k == "location")
-                    .map(|(_, v)| v.as_str())
-                    .ok_or_else(|| "redirect response missing Location header".to_string())?;
-                let next = current_url
-                    .join(location)
-                    .map_err(|e| format!("invalid redirect target: {e}"))?;
-                // Validate EVERY hop against SSRF + approved origins.
-                current_url = self
-                    .policy
-                    .validate_request_url(next.as_str(), false)
-                    .map_err(|_| extended::PERMISSION)?;
+                let next = redirect_response(&current_url, &raw)?;
+                previous.push((current_url.clone(), current_method.clone()));
                 if matches!(raw.status, 301..=303) && current_method == "POST" {
                     current_method = "GET".into();
                     current_body = None;
                 }
+                if next.origin() != current_url.origin() {
+                    if current_body.is_some() || !matches!(current_method.as_str(), "GET" | "HEAD") {
+                        return Err(extended::PERMISSION.into());
+                    }
+                    original_scope = false;
+                }
+                if previous.iter().any(|(url, method)| *url == next && method == &current_method) {
+                    return Err(extended::LIMIT.into());
+                }
+                current_url = self
+                    .policy
+                    .validate_request_url(next.as_str(), false)
+                    .map_err(|_| extended::PERMISSION)?;
                 continue;
             }
 
@@ -674,7 +727,7 @@ impl<'a> HttpBroker<'a> {
 
             let mut map = BTreeMap::new();
             for (k, v) in raw.headers {
-                if k != "set-cookie" {
+                if !k.eq_ignore_ascii_case("set-cookie") {
                     map.insert(k, v);
                 }
             }
@@ -694,9 +747,11 @@ impl<'a> HttpBroker<'a> {
     /// and validates image magic bytes before returning.
     pub fn fetch_cover(&mut self, url: &str) -> Result<Vec<u8>, String> {
         let mut current = self.policy.validate_request_url(url, true)?;
+        let mut original_scope = true;
+        let mut previous = Vec::new();
         for hop in 0..=self.max_redirects {
             let mut headers = vec![("User-Agent".into(), DEFAULT_USER_AGENT.into())];
-            if let Some(cookie_hdr) = self.cookies.cookie_header(&current) {
+            if original_scope && let Some(cookie_hdr) = self.cookies.cookie_header(&current) {
                 headers.push(("Cookie".into(), cookie_hdr));
             }
             let raw = self.transport.send_once(
@@ -711,16 +766,16 @@ impl<'a> HttpBroker<'a> {
                 if hop == self.max_redirects {
                     return Err("cover redirect limit exceeded".into());
                 }
-                let loc = raw
-                    .headers
-                    .iter()
-                    .find(|(k, _)| k == "location")
-                    .map(|(_, v)| v.as_str())
-                    .ok_or_else(|| "cover redirect missing Location".to_string())?;
-                let next = current
-                    .join(loc)
-                    .map_err(|e| format!("invalid cover redirect: {e}"))?;
-                current = self.policy.validate_request_url(next.as_str(), true)?;
+                let next = redirect_response(&current, &raw)?;
+                original_scope &= next.origin() == current.origin();
+                previous.push(current);
+                if previous.contains(&next) {
+                    return Err(extended::LIMIT.into());
+                }
+                current = self
+                    .policy
+                    .validate_request_url(next.as_str(), true)
+                    .map_err(|_| extended::PERMISSION)?;
                 continue;
             }
             if raw.status < 200 || raw.status >= 300 {

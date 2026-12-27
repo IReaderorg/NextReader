@@ -104,6 +104,7 @@ impl CookieJar {
         let mut path = "/".to_string();
         let mut secure = false;
         let mut remove = false;
+        let mut expires = None;
         let mut expires_at_unix: Option<i64> = None;
 
         for attr in parts {
@@ -123,6 +124,10 @@ impl CookieJar {
                     }
                 } else if key.eq_ignore_ascii_case("path") && val.starts_with('/') {
                     path = val.to_string();
+                } else if key.eq_ignore_ascii_case("expires") {
+                    expires = time::OffsetDateTime::parse(
+                        val, &time::format_description::well_known::Rfc2822
+                    ).ok().map(|date| date.unix_timestamp());
                 } else if key.eq_ignore_ascii_case("max-age")
                     && let Ok(secs) = val.parse::<i64>()
                 {
@@ -135,6 +140,8 @@ impl CookieJar {
             }
         }
 
+        // Max-Age has precedence over Expires, regardless of attribute order.
+        let expires_at_unix = expires_at_unix.or(expires);
         if remove {
             self.cookies.retain(|c| {
                 !(c.name == name && c.domain.eq_ignore_ascii_case(&domain) && c.path == path)
@@ -168,7 +175,9 @@ impl CookieJar {
             if !host_matches_domain(&host, &cookie.domain) {
                 continue;
             }
-            if !req_path.starts_with(&cookie.path) {
+            if !req_path.strip_prefix(&cookie.path).is_some_and(|rest| {
+                rest.is_empty() || cookie.path.ends_with('/') || rest.starts_with('/')
+            }) {
                 continue;
             }
             pairs.push(format!("{}={}", cookie.name, cookie.value));
@@ -200,6 +209,20 @@ fn host_matches_domain(host: &str, domain: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn expires_is_honored_and_max_age_wins_in_both_orders() {
+        let page = Url::parse("https://fiction.test/read").expect("page");
+        let expired = "Expires=Wed, 09 Jun 2021 10:18:14 GMT";
+        let mut jar = CookieJar::new();
+        for attrs in [format!("Max-Age=60; {expired}"), format!("{expired}; Max-Age=60")] {
+            jar.store_set_cookie(&format!("key=example; Path=/read; {attrs}"), &page);
+            assert!(jar.cookie_header(&page.join("/read/2").expect("child")).is_some());
+            assert!(jar.cookie_header(&page.join("/reader").expect("sibling")).is_none());
+            jar.store_set_cookie(&format!("key=; Path=/read; {expired}"), &page);
+            assert!(jar.cookie_header(&page).is_none());
+        }
+    }
 
     #[test]
     fn stores_and_matches_cookies_by_domain_and_path() {

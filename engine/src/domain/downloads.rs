@@ -42,6 +42,10 @@ pub struct DownloadJob {
     pub completed: u32,
     pub state: DownloadState,
     pub failure: Option<DownloadFailure>,
+    /// Effective payload rate for the last committed chapter of this active
+    /// job. Never persisted. A paused or legacy snapshot omits it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_chapter_bytes_per_second: Option<u32>,
 }
 
 /// Only returned for an outstanding, approved-origin native WebView handoff.

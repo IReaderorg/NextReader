@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/app_services.dart';
@@ -11,23 +13,46 @@ import 'package:nextreader/l10n/app_strings.dart';
 import 'cloud_fixture.dart';
 import 'sync_config_fixture.dart';
 
+class _WaitingConfig extends Fake implements SyncConfigStore {
+  final result = Completer<SyncConfig>();
+
+  @override
+  Future<SyncConfig> load() => result.future;
+}
+
 class _Personal extends Fake implements PersonalSyncStore {
   final saves = <(int, String?)>[];
+  PersonalProvider provider = PersonalProvider.disabled;
+  String destination = '';
+  int cancellations = 0;
+  final activations = <(int, PersonalProvider)>[];
+
+  @override
+  Future<void> cancel() async {
+    cancellations++;
+  }
+
+  @override
+  Future<PersonalSyncState> activate(int revision, PersonalProvider next) {
+    activations.add((revision, next));
+    provider = next;
+    return load();
+  }
 
   @override
   Stream<PersonalSyncState> get changes => const Stream.empty();
 
   @override
-  Future<PersonalSyncState> load() async => const PersonalSyncState(
+  Future<PersonalSyncState> load() async => PersonalSyncState(
     revision: 7,
-    provider: PersonalProvider.disabled,
-    destination: '',
+    provider: provider,
+    destination: destination,
     supabaseUrl: 'https://personal.example',
     webDavUrl: '',
     hasDrive: false,
-    connected: false,
+    connected: provider != PersonalProvider.disabled,
     sharedSignIn: false,
-    content: SyncContent(
+    content: const SyncContent(
       books: false,
       chapters: false,
       content: false,
@@ -167,6 +192,80 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'a replacement project cannot inherit an open import or delayed load',
+    (tester) async {
+      final first = SyncConfigFixture.connected(url: 'https://first.example');
+      final waiting = _WaitingConfig();
+      final next = SyncConfigFixture.connected(url: 'https://next.example');
+      final owner = ValueNotifier<SyncConfigStore>(first);
+      addTearDown(owner.dispose);
+      final cloud = CloudFixture();
+      final s = await _mount(
+        tester,
+        ValueListenableBuilder(
+          valueListenable: owner,
+          builder: (_, store, _) =>
+              SyncAndBackupPage(store: store, cloudStore: cloud),
+        ),
+        scale: 1,
+      );
+      await _open(tester, s.cloudImportConfig, s.communityServerTitle);
+      final field = find.byKey(const ValueKey('supabase-import-input'));
+      await tester.enterText(field, 'synthetic import');
+      owner.value = waiting;
+      await tester.pump();
+      await tester.pump();
+      owner.value = next;
+      await tester.pumpAndSettle();
+      expect(field, findsNothing);
+      final url = find.byKey(const ValueKey('sync-project-url'));
+      await tester.enterText(url, 'https://draft.example');
+      waiting.result.complete(first.state);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(url).controller!.text,
+        'https://draft.example',
+      );
+      expect(first.calls, isEmpty);
+      expect(next.calls, isEmpty);
+      expect(first.imported, isNull);
+      expect(next.imported, isNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('stop approval is bound to the reviewed personal connection', (
+    tester,
+  ) async {
+    final personal = _Personal()
+      ..provider = PersonalProvider.supabase
+      ..destination = 'https://first.example';
+    final services = AppServices.create(
+      personalSync: personal,
+      syncConfig: SyncConfigFixture(),
+      cloudSync: CloudFixture(),
+    );
+    addTearDown(services.dispose);
+    final s = await _mount(
+      tester,
+      AppServicesScope(services: services, child: const SyncAndBackupPage()),
+      scale: 1,
+    );
+    final stop = find.widgetWithText(OutlinedButton, s.providersStop);
+    final approve = find.byKey(const ValueKey('cloud-confirm'));
+    await _tap(tester, stop);
+    personal.destination = 'https://next.example';
+    await _tap(tester, approve);
+    expect(personal.cancellations, 0);
+    expect(personal.activations, isEmpty);
+    expect(find.text(s.cloudStale), findsOneWidget);
+    await _tap(tester, stop);
+    await _tap(tester, approve);
+    expect(personal.cancellations, 1);
+    expect(personal.activations, [(7, PersonalProvider.disabled)]);
+  });
 
   testWidgets(
     'personal import keeps both cancellation points and the dirty guard',

@@ -102,6 +102,7 @@ part 'source_health_strings.dart';
 part 'book_update_strings.dart';
 part 'source_report_strings.dart';
 part 'reading_insights_strings.dart';
+part 'reading_journey_strings.dart';
 part 'readingHours_strings.dart';
 part 'diagnostics_strings.dart';
 part 'community_strings.dart';

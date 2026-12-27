@@ -203,6 +203,46 @@ class DownloadPolicyTest {
     }
 
     @Test
+    fun stoppingRetiresOnlyThePromptAndPreservesTheActualDownloadSaveResult() {
+        val replies = mutableListOf<Pair<Boolean, String?>>()
+        val callbacks = mutableListOf<(Boolean) -> Unit>()
+        var releases = 0
+        val prompts = NotificationPrompts({ deliver ->
+            callbacks.add(deliver)
+            val release: () -> Unit = { releases++ }
+            release
+        }) { error("stopping never authorizes alerts") }
+        fun begin(library: Boolean = false) = checkNotNull(prompts.begin(library) { value, error ->
+            replies.add(value to error)
+        })
+
+        val queued = begin()
+        prompts.stop()
+        assertTrue(replies.isEmpty())
+        queued.prompt()
+        assertEquals(listOf(true to null), replies)
+        assertTrue(callbacks.isEmpty())
+
+        val failed = begin()
+        prompts.stop()
+        failed.finish(false, "downloads.storage")
+        assertEquals(false to "downloads.storage", replies.last())
+
+        begin().prompt()
+        prompts.stop()
+        assertEquals(true to null, replies.last())
+        assertEquals(1, releases)
+        begin(library = true).prompt()
+        callbacks.first()(true)
+        assertEquals(3, replies.size)
+        prompts.stop()
+        callbacks.last()(true)
+        assertEquals(4, replies.size)
+        assertEquals(false to null, replies.last())
+        assertEquals(2, releases)
+    }
+
+    @Test
     fun disablingRetiresQueuedAndLaunchedPromptsButDenialKeepsTheSavedPolicy() {
         val replies = mutableListOf<Boolean>()
         val callbacks = mutableListOf<(Boolean) -> Unit>()
@@ -351,6 +391,87 @@ class DownloadPolicyTest {
     }
 
     @Test
+    fun coldPauseSurvivesAnUnreadableQueueAndRetriesOnlyForItsApproval() {
+        val policy = DownloadPolicy.from(request, null) { 18 }
+        var marker = 0L
+        var pauses = 0
+        fun recover(current: DownloadPolicy): Boolean = current.applyPause(
+            requested = false,
+            remembered = { marker },
+            persist = {
+                marker = it
+                true
+            },
+            pending = { true },
+            pause = { pauses++ },
+        )
+
+        assertThrows(IllegalStateException::class.java) {
+            policy.applyPause(
+                requested = true,
+                remembered = { marker },
+                persist = {
+                    marker = it
+                    true
+                },
+                pending = {
+                    assertEquals(policy.epoch, marker)
+                    error("downloads.migration")
+                },
+                pause = { pauses++ },
+            )
+        }
+        assertEquals(policy.epoch, marker)
+        assertFalse(recover(policy.copy(epoch = 19)))
+        assertEquals(0, pauses)
+        assertTrue(recover(policy))
+        assertEquals(0L, marker)
+        assertFalse(recover(policy))
+        assertEquals(1, pauses)
+    }
+
+    @Test
+    fun completedQueueRetiresColdPauseAndAStorageFailureStillTriesTheNativePause() {
+        val policy = DownloadPolicy.from(request, null) { 18 }
+        var marker = 0L
+        var pauses = 0
+        fun requestPause(pending: Boolean, save: Boolean) = policy.applyPause(
+            requested = true,
+            remembered = { marker },
+            persist = { value ->
+                if (!save && value != 0L) error("storage unavailable")
+                marker = value
+                true
+            },
+            pending = { pending },
+            pause = { pauses++ },
+        )
+        assertFalse(requestPause(pending = false, save = true))
+        assertEquals(0L, marker)
+        assertEquals(0, pauses)
+        assertTrue(requestPause(pending = true, save = false))
+        assertEquals(1, pauses)
+    }
+
+    @Test
+    fun passiveStartupRecoveryLeavesAnAlreadyReservedTapForAuthentication() {
+        val runs = DownloadRuns()
+        assertTrue(runs.reserveInterruptedPause(42))
+        // The commands executor is still finishing startup, but onReceive
+        // already reserved this action before its database command was queued.
+        assertFalse(runs.retireInterruptedPause(preserveReservation = true))
+        assertTrue(runs.pausing(42))
+        assertFalse(runs.claim(43))
+        assertFalse(runs.accepts(42))
+        // A rejected tap does not leave the slot occupied or grant a pause.
+        runs.finishPause(42)
+        assertTrue(runs.retireInterruptedPause(preserveReservation = true))
+        assertFalse(runs.reserveInterruptedPause(42))
+        assertTrue(runs.claim(43))
+        assertTrue(runs.accepts(43))
+    }
+
+    @Test
     fun aFreshDispatchRetiresOnlyColdReservations() {
         val runs = DownloadRuns()
         assertTrue(runs.reserveInterruptedPause(42))
@@ -412,6 +533,73 @@ class DownloadPolicyTest {
         assertTrue(runs.accepts(43))
         runs.release(43)
         assertFalse(runs.accepts(43))
+    }
+
+    @Test
+    fun lowBatteryGuardRequiresAnAvailableReadingOnSupportedDevices() {
+        val policy = DownloadPolicy.from(request, null) { 18 }
+        assertFalse(policy.allowsPower({ true }) { null })
+        assertFalse(policy.allowsPower({ true }) { true })
+        assertTrue(policy.allowsPower({ false }) { false })
+        assertFalse(policy.copy(charging = true).allowsPower({ false }) { false })
+        assertTrue(policy.copy(battery = false).allowsPower({ false }) {
+            error("battery guard disabled")
+        })
+    }
+
+    @Test
+    fun aPauseOrRevocationDuringPostingRetractsTheLateNotification() {
+        for (pause in listOf(false, true)) {
+            val runs = DownloadRuns()
+            assertTrue(runs.claim(42))
+            var visible = false
+            assertFalse(runs.postNotification(42, post = {
+                if (pause) assertTrue(runs.requestPause(42))
+                else assertEquals(42L, runs.withdraw())
+                // The OS finishes posting after cancellation has already run.
+                visible = true
+            }, retract = {
+                assertTrue(visible)
+                visible = false
+            }))
+            assertFalse(visible)
+            assertFalse(runs.claim(43))
+            if (pause) runs.finishPause(42)
+            runs.release(42)
+            assertTrue(runs.claim(43))
+            assertTrue(runs.postNotification(43, { visible = true }, { fail() }))
+            assertFalse(runs.postNotification(42, { fail() }, { fail() }))
+            assertTrue(visible)
+        }
+    }
+
+    @Test
+    fun lateCleanupLeavesTheReplacementNotificationAlone() {
+        val runs = DownloadRuns()
+        assertTrue(runs.claim(42))
+        assertFalse(runs.postNotification(42, post = {
+            runs.release(42)
+            assertTrue(runs.claim(43))
+        }, retract = { fail() }))
+        assertTrue(runs.accepts(43))
+    }
+
+    @Test
+    fun progressDeliveryCannotGrantAStaleCheckpoint() {
+        val policy = DownloadPolicy.from(request, null) { 18 }
+        var ready = true
+        var posts = 0
+        assertFalse(policy.checkpoint({ ready }) {
+            posts++
+            // The active network can change before Android delivers onLost.
+            ready = false
+        })
+        assertFalse(policy.checkpoint({ ready }) { posts++ })
+        assertEquals(1, posts)
+        ready = true
+        assertTrue(policy.checkpoint({ ready }) { error("notification unavailable") })
+        assertTrue(policy.copy(progress = false).checkpoint({ ready }) { posts++ })
+        assertEquals(1, posts)
     }
 
     @Test

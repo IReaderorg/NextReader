@@ -212,6 +212,59 @@ void main() {
     await mouse.removePointer();
   });
 
+  testWidgets('RTL reader keeps the active seek mode when shortcuts reflow', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(720, 800);
+    addTearDown(tester.view.reset);
+    final progress = ValueNotifier(.36);
+    addTearDown(progress.dispose);
+    final actions = <String>[];
+    await tester.pumpWidget(
+      localizedFeature(
+        Scaffold(
+          bottomNavigationBar: ReaderNavigationBar(
+            index: 2,
+            count: 10,
+            chapterTitle: 'Quiet harbor',
+            progress: progress,
+            seek: (_) => actions.add('seek'),
+            jumpToChapter: (_) => actions.add('jump'),
+            previous: () {},
+            next: () {},
+            chapters: () => actions.add('chapters'),
+            onListen: () => actions.add('listen'),
+            onSettings: () => actions.add('settings'),
+          ),
+        ),
+        language: 'ar',
+      ),
+    );
+    await tester.pumpAndSettle();
+    final s = tester.element(find.byType(ReaderNavigationBar)).l10n;
+    final chapters = find.byKey(const Key('reader-chapters'));
+    final slider = find.byKey(const Key('reader-progress'));
+    await tester.tap(find.byTooltip(s.readerSeekText));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(chapters).right,
+      lessThanOrEqualTo(tester.getRect(slider).left),
+    );
+    await tester.tap(chapters);
+    tester.view.physicalSize = const Size(320, 640);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(chapters).top,
+      greaterThanOrEqualTo(tester.getRect(slider).bottom),
+    );
+    expect(tester.widget<Slider>(slider).value, .36);
+    await tester.tap(find.widgetWithIcon(TextButton, Icons.headphones_rounded));
+    await tester.tap(find.widgetWithIcon(TextButton, Icons.tune_rounded));
+    expect(actions, ['chapters', 'listen', 'settings']);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('settings finder still reveals section and destination labels', (
     tester,
   ) async {

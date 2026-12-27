@@ -384,6 +384,7 @@ const _mediaScript = r'''
   let restoreTrack = null, trackTimer, recovering = false;
   let track = null, rows = [], incoming = null, visible = true, translated = false;
   let captionTrack = 0, incomingTrack = 0, lastCue = -1;
+  let captionItem = 0, lastTrack = 0, lastDisplay = 0;
   let translations = [], staged = null, rollbackText = null, lastSwap = 0;
   let bilingual = false, delay = 0, refreshAt = Infinity, windowStart = -Infinity;
   const activeCues = new Set();
@@ -488,7 +489,7 @@ const _mediaScript = r'''
     return nextEpisodeLabel && remote && playback && !playback.live && !files.length &&
       current && video.currentSrc === current && video.ended && !video.seeking &&
       !video.error && byId('notice').hidden && !resume && !pending && !restoreTrack &&
-      !busy && interactive && onStage && !document.hidden;
+      !accepted && !recovering && !busy && interactive && onStage && !document.hidden;
   }
   function updateEpisode() {
     updateSkip();
@@ -952,6 +953,10 @@ const _mediaScript = r'''
     return lo;
   }
   function publishCue(index) {
+    // A tentative decoder may seek through zero or roll back. Only a
+    // settled position should move the transcript or prioritize translation.
+    if (pending || accepted || restoreTrack || recovering || resume ||
+        video.seeking || video.error || !current || video.currentSrc !== current) return;
     if (index === lastCue || !rows[index]) return;
     lastCue = index;
     notify('seek', index);
@@ -1054,6 +1059,8 @@ const _mediaScript = r'''
       return;
     }
     const text = line(row);
+    // Reloading a resource can drop the native cues but retain its TextTrack.
+    if (row.cue && row.cue.track !== track) row.cue = null;
     if (!row.cue) {
       row.cue = new VTTCue(start, end, text);
       row.cue.id = String(row.index);
@@ -1104,7 +1111,9 @@ const _mediaScript = r'''
     track.oncuechange = event => {
       if (event.target !== track) return;
       const cue = track.activeCues && track.activeCues[0];
-      if (cue && cue.id !== '') publishCue(Number(cue.id));
+      if (cue && cue.id !== '' && rows[Number(cue.id)]?.cue === cue) {
+        publishCue(Number(cue.id));
+      }
     };
   }
 
@@ -1133,8 +1142,33 @@ const _mediaScript = r'''
   }
 
   let pendingTrack = 0;
+  let readingTrack = null;
+  function releaseEmbedded() {
+    const read = readingTrack;
+    readingTrack = null;
+    if (read && read.generation === generation && read.selected.mode === 'hidden') {
+      read.selected.mode = rows.length || !visible ? 'disabled' : read.previous;
+    }
+  }
+  function embeddedChanged(event) {
+    const native = event.track;
+    if (!native || native === track || !['subtitles','captions'].includes(native.kind)) return;
+    if (event.type === 'addtrack' && native !== readingTrack?.selected &&
+        (rows.length || !visible)) native.mode = 'disabled';
+    // Only signal the change. The foreground sheet requests bounded labels
+    // through the existing reader, without interrupting a cue transfer.
+    notify('text', 'tracks:' + captionItem + ':' + (playback?.sequence ?? 0));
+  }
+  video.textTracks?.addEventListener?.('addtrack', embeddedChanged);
+  video.textTracks?.addEventListener?.('removetrack', embeddedChanged);
   async function embeddedRequest(value) {
     const {id, slot} = value;
+    if (value.item !== captionItem || value.sequence !== (playback?.sequence ?? 0)) {
+      notify('text', id + ':invalid');
+      return;
+    }
+    if (!Number.isSafeInteger(id) || id <= pendingTrack) return;
+    releaseEmbedded();
     pendingTrack = id;
     const rev = generation;
     const list = textTracks();
@@ -1153,10 +1187,11 @@ const _mediaScript = r'''
     }
     const selected = list[slot];
     if (!selected) { publish('invalid'); return; }
-    const previous = selected.mode;
+    readingTrack = {selected, previous:selected.mode, generation};
     selected.mode = 'hidden';
     try {
       for (let i=0; i<10 && (!selected.cues || !selected.cues.length); i++) {
+        if (generation !== rev || pendingTrack !== id) return;
         await new Promise(resolve => setTimeout(resolve, 75));
       }
       const cues = selected.cues;
@@ -1181,7 +1216,7 @@ const _mediaScript = r'''
     } catch (_) {
       publish('invalid');
     } finally {
-      if (generation === rev && pendingTrack === id) selected.mode = previous;
+      if (pendingTrack === id) releaseEmbedded();
     }
   }
 
@@ -1196,7 +1231,7 @@ const _mediaScript = r'''
         // command is the decoder owner's ready signal on both transports.
         if (!viewReady) {
           viewReady = true;
-          if (playback && !byId('notice').hidden) notify('status', 0);
+          if (!byId('notice').hidden) reportFailure();
         }
         const guide = value.sections;
         if (guide && Number.isInteger(guide.sequence) && guide.sequence >= sectionSequence &&
@@ -1353,6 +1388,9 @@ const _mediaScript = r'''
           updateSelectors();
           timeline();
           rememberPlaying();
+          // A decoding error can land between the first frame and commit.
+          if (!byId('notice').hidden) reportFailure();
+          publishPosition();
         }
         break;
       case 'embedded':
@@ -1369,12 +1407,17 @@ const _mediaScript = r'''
         break;
       }
       case 'reset':
+        if (value.item !== captionItem || value.track <= lastTrack) return;
+        lastTrack = value.track;
         clearTrack();
         break;
       case 'append': {
         // Stage chunks off the active text track, then swap once. Choosing
         // long subtitles should not blank the previous scene between calls.
+        if (value.item !== captionItem) return;
         if (value.first) {
+          if (value.track <= lastTrack) return;
+          lastTrack = value.track;
           incoming = [];
           incomingTrack = value.track;
           staged = rollbackText = null;
@@ -1419,6 +1462,9 @@ const _mediaScript = r'''
         });
         break;
       case 'display': {
+        if (value.item !== captionItem || value.track !== captionTrack ||
+            value.sequence <= lastDisplay) return;
+        lastDisplay = value.sequence;
         const changed = translated !== value.translated ||
             bilingual !== value.bilingual || delay !== value.delay;
         translated = value.translated;
@@ -1555,8 +1601,17 @@ const _mediaScript = r'''
       updateSelectors();
       timeline();
       rememberPlaying();
+      publishPosition();
     }
     showRendition();
+  }
+
+  function reportFailure() {
+    if (!playback || !viewReady || pending || accepted) return;
+    // Zero is reserved for the initial stream. Quality acknowledgements
+    // already use both signs of the request number on the status channel.
+    if (playback.sequence === 0) notify('status', 0);
+    else notify('text', 'failure:' + playback.sequence);
   }
 
   function failure() {
@@ -1580,7 +1635,7 @@ const _mediaScript = r'''
       const firstFailure = byId('notice').hidden;
       alertUser(false);
       updateSelectors();
-      if (playback && firstFailure && viewReady) notify('status', 0);
+      if (firstFailure) reportFailure();
     }
   }
 
@@ -1604,6 +1659,7 @@ const _mediaScript = r'''
     clearRepeat();
     if (repeatTools) repeatTools.hidden = true;
     if (sleepDue()) shouldPlay = false;
+    releaseEmbedded();
     const rev = ++generation;
     cancelGesture();
     cancelSeekReport();
@@ -1756,19 +1812,41 @@ const _mediaScript = r'''
     video.audioTracks.addEventListener('removetrack', () => nativeTracks());
     video.audioTracks.addEventListener('change', syncAudio);
   }
-  video.addEventListener('loadedmetadata', () => {
-    if (!resume || video.currentSrc !== current || generation !== resume.generation) return;
+  function restoreMetadata() {
+    if (!resume || video.currentSrc !== current || generation !== resume.generation ||
+        video.readyState < 1 || video.error) return;
     nativeTracks(true);
     if (!adaptive) {
       if (!remote && files[index]?.position) {
         restoreFilePosition();
       } else if (playback?.seekable !== false && Number.isFinite(resume.position) && resume.position > 0) {
+        let target = resume.position;
         if (Number.isFinite(video.duration) && video.duration > 0) {
-          video.currentTime = Math.min(resume.position, Math.max(0, video.duration - .2));
-        } else if (playback?.live && video.seekable.length) {
+          target = Math.min(target, Math.max(0, video.duration - .2));
+        } else if (playback?.live) {
           const last = video.seekable.length - 1;
-          video.currentTime = Math.max(video.seekable.start(last),
-            Math.min(video.seekable.end(last), resume.position));
+          target = last < 0 ? null : Math.max(video.seekable.start(last),
+            Math.min(video.seekable.end(last), target));
+        }
+        // Progressive files can expose duration after loadedmetadata. Keep
+        // the requested time even when the duration cannot yet clamp it.
+        resume.retrySeek = false;
+        if (target !== null) {
+          try {
+            video.currentTime = target;
+            if (!playback?.live && target > .2 && !video.seeking && video.currentTime === 0) {
+              throw Error();
+            }
+          } catch (_) {
+            // A swap and its rollback already have a bounded decoder deadline.
+            // Never confirm a replacement at zero after a rejected seek.
+            if ((pending || recovering) && video.readyState < 3) {
+              resume.retrySeek = true;
+              return;
+            }
+            failure();
+            return;
+          }
         }
       }
       if (resume.play) play();
@@ -1783,7 +1861,13 @@ const _mediaScript = r'''
     }
     timeline();
     ready();
-  });
+  }
+  video.addEventListener('loadedmetadata', restoreMetadata);
+  for (const event of ['durationchange','loadeddata','canplay']) {
+    video.addEventListener(event, () => {
+      if (resume?.retrySeek) restoreMetadata();
+    });
+  }
   for (const event of ['canplay','loadeddata','seeked','playing']) video.addEventListener(event, ready);
   video.addEventListener('error', () => {
     if (current && video.error && video.currentSrc === current) failure();
@@ -1883,6 +1967,7 @@ const _mediaScript = r'''
       queueToggle.focus();
     }
     clearTrack();
+    ++captionItem;
     notify('item');
     objectURL = URL.createObjectURL(entry.file);
     // Keep play() in the original user gesture. The file's deferred seek
@@ -2135,6 +2220,9 @@ const _mediaScript = r'''
     if (!sleepDue() && document.hidden) command({action:'pause'});
   });
   window.addEventListener('pagehide', () => {
+    releaseEmbedded();
+    ++generation;
+    ++captionItem;
     forgetQueuePositions();
     cancelSeekFlush();
     if (canReport) progress();

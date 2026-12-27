@@ -13,6 +13,14 @@ pub(crate) struct Response {
     bytes: Vec<u8>,
 }
 
+impl Response {
+    pub(super) fn echoes(&self, secret: &str) -> bool {
+        self.body.contains(secret)
+            || self.headers.values().any(|value| value.contains(secret))
+            || self.final_url.contains(secret)
+    }
+}
+
 fn range(req: &Request, response: &RawHttpResponse) -> Result<(), String> {
     if response.status != 206 {
         if req.range.is_some() && response.status == 200 {

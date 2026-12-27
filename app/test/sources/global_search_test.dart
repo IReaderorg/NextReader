@@ -23,7 +23,12 @@ import '../shelf/shelf_workflow_test.dart' show protectedShelf;
 import '../support/category_rules_fixture.dart';
 import 'fixtures.dart';
 
-Source _source(String id, {bool searchable = true, bool adult = false}) =>
+Source _source(
+  String id, {
+  bool searchable = true,
+  bool adult = false,
+  List<String> types = const [],
+}) =>
     Source(
       id: id,
       name: id,
@@ -32,6 +37,7 @@ Source _source(String id, {bool searchable = true, bool adult = false}) =>
       version: 1,
       canSearch: searchable,
       adult: adult,
+      supportedTypes: types,
     );
 
 class _Catalog extends TestCatalog implements FilteredCatalog {
@@ -172,7 +178,7 @@ void main() {
       await registry.install([
         testSource,
         _source('second'),
-        _source('declined'),
+        _source('declined', types: const ['movie', 'series']),
         _source('disabled'),
         _source('listing', searchable: false),
         _source('restricted', adult: true),
@@ -183,6 +189,10 @@ void main() {
       final s = await _open(tester, registry, catalog);
       await _press(tester, find.text(s.globalSearchOnline));
       expect(find.text(s.globalSearchConsent), findsOneWidget);
+      expect(
+        find.textContaining(s.providerMovie),
+        findsOneWidget,
+      );
       expect(find.text('disabled'), findsNothing);
       expect(find.text('listing'), findsNothing);
       expect(find.text('restricted'), findsNothing);

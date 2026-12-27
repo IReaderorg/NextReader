@@ -102,7 +102,11 @@ mixin _NativeStatistics
       currentStreak: result.currentStreak,
       longestStreak: result.longestStreak,
       lastDay: result.lastDay,
-      insights: _readingInsights(result.insights),
+      insights: _readingInsights(
+        result.insights,
+        result.journey,
+        result.days.length,
+      ),
       goals: (
         dailyMinutes: result.goals.dailyMinutes,
         weeklyMinutes: result.goals.weeklyMinutes,
@@ -122,7 +126,11 @@ mixin _NativeStatistics
     );
   }
 
-  ReadingInsights? _readingInsights(wire.ReadingInsights? row) {
+  ReadingInsights? _readingInsights(
+    wire.ReadingInsights? row,
+    wire.ReadingJourney? journey,
+    int dayCount,
+  ) {
     if (row == null) return null;
     final progress = row.readingLevel;
     final genres = row.favoriteGenreCounts;
@@ -159,6 +167,19 @@ mixin _NativeStatistics
       for (final (index, badge) in row.badges.indexed)
         if (!awards.containsKey(index)) (badge, badge.xpReward),
     ];
+    final achievements = List<ReadingBadge>.unmodifiable(
+      badges.map((pair) {
+        final (badge, reward) = pair;
+        return (
+          id: badge.id,
+          unit: BadgeUnit.values.byName(badge.unit.name),
+          current: badge.current,
+          target: badge.target,
+          unlocked: badge.unlocked,
+          xpReward: reward,
+        );
+      }),
+    );
     return (
       level: row.level,
       rank: ReadingRank.values.byName(row.rank.name),
@@ -191,19 +212,61 @@ mixin _NativeStatistics
       averageDailySeconds: row.averageDailySeconds,
       averageSessionSeconds: row.averageSessionSeconds,
       unlockedBadges: row.unlockedBadges,
-      badges: List<ReadingBadge>.unmodifiable(
-        badges.map((pair) {
-          final (badge, reward) = pair;
-          return (
-            id: badge.id,
-            unit: BadgeUnit.values.byName(badge.unit.name),
-            current: badge.current,
-            target: badge.target,
-            unlocked: badge.unlocked,
-            xpReward: reward,
-          );
-        }),
-      ),
+      badges: achievements,
+      journey: _readingJourney(journey, achievements, dayCount),
+    );
+  }
+
+  ReadingJourney? _readingJourney(
+    wire.ReadingJourney? row,
+    List<ReadingBadge> badges,
+    int dayCount,
+  ) {
+    if (row == null) return null;
+    final byId = {for (final badge in badges) badge.id: badge};
+    final accessories = <String, ReadingBadge>{};
+    for (final item in row.accessories) {
+      final badge = byId[item.badgeId];
+      if (badge == null ||
+          badge.unlocked != item.unlocked ||
+          accessories.containsKey(item.key)) {
+        throw const FormatException('statistics.invalid');
+      }
+      accessories[item.key] = badge;
+    }
+    if (row.months.isEmpty || row.months.length > 6) {
+      throw const FormatException('statistics.invalid');
+    }
+    var end = dayCount;
+    final months = <ReadingMonth>[];
+    for (final month in row.months) {
+      if (month.firstIndex < 0 ||
+          month.dayCount < 1 ||
+          month.dayCount > 31 ||
+          month.firstIndex + month.dayCount != end) {
+        throw const FormatException('statistics.invalid');
+      }
+      end = month.firstIndex;
+      months.add((
+        firstIndex: month.firstIndex,
+        dayCount: month.dayCount,
+        activeDays: month.activeDays,
+        seconds: month.seconds,
+        listeningSeconds: month.listeningSeconds,
+        chapters: month.chapters,
+        books: month.books,
+      ));
+    }
+    ReadingChallenge challenge(wire.ReadingChallenge item) =>
+        (days: item.days, target: item.target, achieved: item.achieved);
+    return (
+      weekly: challenge(row.weekly),
+      monthly: challenge(row.monthly),
+      bestDay: row.bestDay,
+      bestDaySeconds: row.bestDaySeconds,
+      longestSessionSeconds: row.longestSessionSeconds,
+      months: List<ReadingMonth>.unmodifiable(months),
+      accessories: Map<String, ReadingBadge>.unmodifiable(accessories),
     );
   }
 }

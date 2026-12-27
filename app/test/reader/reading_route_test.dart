@@ -134,6 +134,41 @@ void main() {
   );
 
   testWidgets(
+    'continuous reading applies linked vertical margins to both edges',
+    (tester) async {
+      final settings = (await open(tester, paged: false)).settings;
+      Future<EdgeInsets> apply(ReaderOptions options) async {
+        await settings.saveReaderOptions(options);
+        await tester.pumpAndSettle();
+        return tester
+            .widget<SingleChildScrollView>(
+              find.byKey(const Key('reader-scroll')),
+            )
+            .padding!
+            .resolve(TextDirection.ltr);
+      }
+
+      final zero = await apply(
+        settings.readerOptions.copyWith(verticalMargin: 0),
+      );
+      final linked = await apply(
+        settings.readerOptions.copyWith(verticalMargin: 31),
+      );
+      expect(linked.top - zero.top, 31);
+      expect(linked.bottom - zero.bottom, 31);
+      final separate = await apply(
+        settings.readerOptions.copyWith(bottomMargin: 7),
+      );
+      expect(separate.top, linked.top);
+      expect(separate.bottom - zero.bottom, 7);
+      expect(
+        await apply(settings.readerOptions.copyWith(linkMargins: true)),
+        linked,
+      );
+    },
+  );
+
+  testWidgets(
     'auto scroll is opt-in, advances at the chosen rate and releases on interaction',
     (tester) async {
       final state = await open(tester, paged: false);
@@ -302,6 +337,23 @@ void main() {
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       await open(tester, volume: true, scale: 1.45);
       expect(enabled, [true]);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      final bar = find.byType(ChapterFindBar);
+      expect(bar, findsOneWidget);
+      expect(enabled.last, isFalse);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(enabled.last, isFalse);
+      await tester.tap(
+        find.descendant(of: bar, matching: find.byType(CloseButton)),
+      );
+      await tester.pumpAndSettle();
+      expect(bar, findsNothing);
+      expect(enabled.last, isTrue);
       await messenger.handlePlatformMessage(
         channel.name,
         channel.codec.encodeMethodCall(const MethodCall('volumeKey', 'down')),

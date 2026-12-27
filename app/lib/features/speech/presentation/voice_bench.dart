@@ -9,6 +9,7 @@ import '../../security/security_controller.dart';
 import '../domain/speech.dart';
 import '../domain/speech_server.dart';
 import '../domain/voices.dart' show VoiceAudition;
+import '../domain/playback.dart' show LocalSpeechQueue;
 import '../speech_services.dart';
 import 'server_picker.dart';
 import 'speech_messages.dart';
@@ -131,12 +132,7 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
             state.phase != SpeechPhase.idle &&
             state.phase != SpeechPhase.failed) {
           _cancelPending = false;
-          _preview = null;
-          unawaited(
-            speechRepository
-                .command(SpeechAction.stop)
-                .catchError((Object _) {}),
-          );
+          _stopPreview(state);
         }
         if (!mounted) return;
         final before = _state;
@@ -196,15 +192,48 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
   bool get _idle =>
       _state?.phase == SpeechPhase.idle || _state?.phase == SpeechPhase.failed;
 
-  void _revoke() {
-    _revision.value++;
-    if (_starting != null && _preview != null && !_ours) _cancelPending = true;
-    if (_ours && !_idle) {
-      _preview = null;
+  // The local device can publish a newer session before its queued stream
+  // callback reaches this bench, including during disposal.
+  SpeechState? _reported(SpeechState? fallback) {
+    final device = speechRepository;
+    return device is LocalSpeechQueue ? device.latestSpeech ?? fallback : fallback;
+  }
+
+  bool get _sameVoice {
+    final shown = _state;
+    final live = _reported(shown);
+    return shown != null &&
+        live != null &&
+        shown.chapterId == live.chapterId &&
+        shown.phase == live.phase &&
+        shown.engine == live.engine &&
+        shown.voice == live.voice &&
+        shown.online == live.online;
+  }
+
+  bool _playingPreview(SpeechState? event) {
+    final live = _reported(event);
+    return _preview != null &&
+        live != null &&
+        live.chapterId == _preview &&
+        live.phase != SpeechPhase.idle &&
+        live.phase != SpeechPhase.failed;
+  }
+
+  void _stopPreview(SpeechState? event) {
+    final stop = !_stopping && _playingPreview(event);
+    _preview = null;
+    if (stop) {
       unawaited(
         speechRepository.command(SpeechAction.stop).catchError((Object _) {}),
       );
     }
+  }
+
+  void _revoke() {
+    _revision.value++;
+    if (_starting != null && _preview != null && !_ours) _cancelPending = true;
+    if (_ours && !_idle) _stopPreview(_state);
   }
 
   @override
@@ -239,24 +268,39 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
   }
 
   Future<void> _run(Future<void> Function() task) async {
-    if (_busy) return;
+    if (!mounted || _busy || _stopping || !_idle) return;
+    final current = _guard();
+    if (!current() || ModalRoute.isCurrentOf(context) != true) return;
     setState(() => _busy = true);
     try {
       await task();
     } catch (_) {
-      if (mounted) notify(context, context.l10n.speechUnavailable);
+      if (current() && ModalRoute.isCurrentOf(context) == true) {
+        notify(context, context.l10n.speechUnavailable);
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _cancelSample() async {
-    if (!_ours || _idle || _stopping) return;
+    if (!mounted ||
+        !_ours ||
+        _idle ||
+        _stopping ||
+        !_playingPreview(_state) ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
+    final current = _guard();
+    if (!current()) return;
     setState(() => _stopping = true);
     try {
       await speechRepository.command(SpeechAction.stop);
     } on Exception {
-      if (mounted) notify(context, context.l10n.speechUnavailable);
+      if (current() && ModalRoute.isCurrentOf(context) == true) {
+        notify(context, context.l10n.speechUnavailable);
+      }
     } finally {
       if (mounted) setState(() => _stopping = false);
     }
@@ -273,6 +317,7 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
         mounted &&
         widget.enabled &&
         widget.current?.call() != false &&
+        _sameVoice &&
         revision == _revision.value &&
         _draft.revision == draftRevision &&
         identical(_target, server) &&
@@ -460,6 +505,7 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
   @override
   Widget build(BuildContext context) {
     final s = context.l10n;
+    final current = _guard();
     final state = _state;
     final voices = voiceRepository;
     final server = _target;
@@ -473,7 +519,9 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
         ? _cancelSample
         : _busy || blocked
         ? null
-        : () => _run(_previewVoice);
+        : () {
+            if (current()) unawaited(_run(_previewVoice));
+          };
     final voiceName = state == null || state.voice.isEmpty
         ? s.systemDefault
         : state.voices[state.voice] ?? state.voice;
@@ -488,7 +536,6 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
             _draft.comparing
         ? null
         : () {
-            final current = _guard();
             if (!current()) return;
             unawaited(
               showVoicePicker(
@@ -640,7 +687,7 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
                     ),
                   TextField(
                     controller: _sample,
-                    enabled: !_busy && _idle,
+                    enabled: widget.enabled && !_busy && !_stopping && _idle,
                     minLines: 2,
                     maxLines: 5,
                     maxLength: _sampleLimit,
@@ -661,10 +708,16 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
                   VoiceAdjustments(
                     state: state,
                     server: server,
-                    awaiting:
-                        _busy || blocked || playingSample || _draft.comparing,
+                    awaiting: !widget.enabled ||
+                        _busy ||
+                        _stopping ||
+                        blocked ||
+                        playingSample ||
+                        _draft.comparing,
                     repository: speechRepository,
-                    run: _run,
+                    run: (adjust) async {
+                      if (current() && !_draft.comparing) await _run(adjust);
+                    },
                   ),
                 ],
               ],

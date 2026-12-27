@@ -417,6 +417,36 @@ void main() {
   );
 
   testWidgets(
+    'a narrow list pane places its badge row below the artwork on a wide screen',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 280,
+                child: BookTile(
+                  title: 'Tide',
+                  author: 'Iris',
+                  layout: ShelfLayout.list,
+                  cover: const MissingBookCover(seed: 7),
+                  badges: const Text('12'),
+                  trailing: const SizedBox.square(dimension: Space.target),
+                  onTap: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final art = tester.getRect(find.byType(MissingBookCover));
+      final badge = tester.getRect(find.text('12'));
+      expect(badge.top, greaterThan(art.bottom));
+      expect(badge.left, art.left);
+    },
+  );
+
+  testWidgets(
     'list display toggles never mask the selected book and use real chapter counts',
     (tester) async {
       const book = Book(

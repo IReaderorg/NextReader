@@ -65,12 +65,20 @@ class _DownloadControlsState extends State<_DownloadControls> {
     setState(() => _saving = true);
     try {
       await store.save(next);
-      if (mounted) setState(() => _read = _probe());
     } catch (_) {
-      if (mounted) setState(() => _failed = true);
-    } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) {
+        setState(() {
+          _failed = true;
+          _saving = false;
+        });
+      }
+      return;
     }
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      _read = _probe();
+    });
   }
 
   Widget _quietTime(PlatformAutomationSettings choices, bool start, bool busy) {

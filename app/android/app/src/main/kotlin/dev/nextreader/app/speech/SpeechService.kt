@@ -18,6 +18,7 @@ import androidx.media3.session.MediaSessionService
 import dev.nextreader.app.MainActivity
 
 internal const val START_SPEECH = "dev.nextreader.app.speech.START"
+internal const val START_REQUEST = "dev.nextreader.app.speech.REQUEST"
 
 /** Speech and media controls outlive Flutter's activity and method channels. */
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -135,13 +136,13 @@ class SpeechService : MediaSessionService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action != START_SPEECH) return super.onStartCommand(intent, flags, startId)
-        val pending = SpeechHost.pending
+        if (!ownsSession) return START_NOT_STICKY
+        val pending = SpeechHost.starts.take(intent.getStringExtra(START_REQUEST))
         if (pending == null) {
-            // Stop can win the race with delivery of the start command.
-            if (playback == null) stopSelfResult(startId)
+            // A cancelled delivery cannot open or retire a newer request.
+            if (playback == null && SpeechHost.pending == null) stopSelfResult(startId)
             return START_NOT_STICKY
         }
-        SpeechHost.pending = null
         val chapter = pending.chapter
         if (!pending.playWhenReady) abandonFocus()
         savePosition()
@@ -149,7 +150,7 @@ class SpeechService : MediaSessionService() {
         val token = chapter.renderer
         if (token != null) {
             server = ServerAudio(
-                token, { SpeechHost.synthesis }, audio.attributes, { SpeechHost.options },
+                token, SpeechHost.synthesis, audio.attributes, { SpeechHost.options },
                 ::canStartAudio, ::onAudioPrepared, listener::onDone, ::onAudioFailure,
             )
             initialized = true

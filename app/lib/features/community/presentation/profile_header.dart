@@ -1,10 +1,13 @@
 part of 'leaderboard_profile_page.dart';
 
+typedef _VerifyReader = Future<void> Function(bool Function() current);
+
 class _ProfileHeader extends StatefulWidget {
   const _ProfileHeader({
     super.key,
     required this.profile,
     required this.repository,
+    required this.verify,
     required this.edit,
     required this.claim,
     required this.wallet,
@@ -13,6 +16,7 @@ class _ProfileHeader extends StatefulWidget {
 
   final CloudProfile profile;
   final CommunityRepository repository;
+  final _VerifyReader verify;
   final VoidCallback? edit;
   final VoidCallback? claim;
   final VoidCallback? wallet;
@@ -103,7 +107,8 @@ class _ProfileHeaderState extends State<_ProfileHeader>
       try {
         final rank = await repository.ownRank(id);
         if (active() && rank != null && rank.userId == id && rank.rank > 0) {
-          setState(() => _rank = rank);
+          await widget.verify(active);
+          if (active()) setState(() => _rank = rank);
         }
       } catch (_) {
         // Keep the leaderboard link even if this reader is unranked.
@@ -201,6 +206,7 @@ class _ProfileHeaderState extends State<_ProfileHeader>
             child: _ProfileImage(
               profile: profile,
               repository: widget.repository,
+              verify: widget.verify,
               foreground: Padding(
                 padding: const EdgeInsets.symmetric(
                   vertical: Space.lg,
@@ -214,6 +220,7 @@ class _ProfileHeaderState extends State<_ProfileHeader>
                       _ProfileImage(
                         profile: profile,
                         repository: widget.repository,
+                        verify: widget.verify,
                       ),
                       Text(s.communityLevelShort(s.formatNumber(level))),
                       const SizedBox(height: Space.sm),

@@ -9,14 +9,14 @@ class _GlobalLibraryResults extends StatefulWidget {
     required this.header,
     required this.rule,
     required this.settings,
-    required this.onSources,
+    required this.media,
   });
 
   final String query;
   final Widget header;
   final ShelfRule? rule;
   final ReadingPreferences settings;
-  final VoidCallback onSources;
+  final Widget? media;
 
   @override
   State<_GlobalLibraryResults> createState() => _GlobalLibraryResultsState();
@@ -134,7 +134,7 @@ class _GlobalLibraryResultsState extends State<_GlobalLibraryResults> {
       builder: (_, ready, _) => ready == null
           ? const SizedBox(
               height: 96,
-              child: Center(child: LinearProgressIndicator()),
+              child: Center(child: LoadingBar()),
             )
           : _book(ready[index % ShelfPages.size]),
     );
@@ -145,8 +145,6 @@ class _GlobalLibraryResultsState extends State<_GlobalLibraryResults> {
     final s = context.l10n;
     final pages = _pages;
     final count = pages?.snapshot.ids.length;
-    final Object library = _downloads.library;
-    final settings = widget.settings;
     return BookViewport(
       layout: ShelfLayout.list,
       columns: 0,
@@ -155,26 +153,12 @@ class _GlobalLibraryResultsState extends State<_GlobalLibraryResults> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           widget.header,
-          if (widget.rule == null &&
-              settings.libraryModes.enabled &&
-              library is LibraryMediaQueries &&
-              SavedMediaShelf.available(context))
-            LibraryMediaView(
-              queries: library,
-              registry: _downloads.registry,
-              settings: settings,
-              mode: LibraryMode.universal,
-              style: settings.libraryModes.style(LibraryMode.universal),
-              search: widget.query,
-              showResume: false,
-              onSources: widget.onSources,
-              openItem: SavedMediaShelf.openItem,
-            ),
+          ?widget.media,
           SectionHeader(s.books, count: count),
           if (_failed)
             SourceMessage(s.shelfLoadFailed, retry: _reload)
           else if (count == null)
-            const LinearProgressIndicator()
+            const LoadingBar()
           else if (count == 0)
             SourceMessage(s.noResultsFound, icon: Icons.search_off_rounded),
         ],

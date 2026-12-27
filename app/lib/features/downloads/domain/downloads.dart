@@ -42,6 +42,7 @@ final class DownloadJob {
     required this.completed,
     required this.state,
     this.failure,
+    this.lastChapterBytesPerSecond,
   });
   final int bookId;
   final String title;
@@ -49,6 +50,7 @@ final class DownloadJob {
   final int completed;
   final DownloadState state;
   final DownloadFailure? failure;
+  final int? lastChapterBytesPerSecond;
 }
 
 /// A one-book verification can only be requested by a deliberate resume.

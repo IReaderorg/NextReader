@@ -1,0 +1,110 @@
+{
+  "readingJourney.title": {
+    "en": "Reading journey",
+    "es": "Mi recorrido de lectura",
+    "fa": "مسیر مطالعه",
+    "ar": "رحلة القراءة"
+  },
+  "readingJourney.summary": {
+    "en": "Challenges, personal records and monthly summaries",
+    "es": "Retos, récords personales y resúmenes mensuales",
+    "fa": "چالش‌ها، رکوردهای شخصی و خلاصه‌های ماهانه",
+    "ar": "التحديات والأرقام الشخصية والملخصات الشهرية"
+  },
+  "readingJourney.challenges": {
+    "en": "Reading challenges",
+    "es": "Retos de lectura",
+    "fa": "چالش‌های مطالعه",
+    "ar": "تحديات القراءة"
+  },
+  "readingJourney.anyDay": {
+    "en": "Each day you read or listen counts. Weeks start on Monday.",
+    "es": "Cada día que lees o escuchas cuenta. La semana empieza el lunes.",
+    "fa": "هر روزی که بخوانید یا گوش دهید حساب می‌شود. هفته از دوشنبه شروع می‌شود.",
+    "ar": "يُحتسب كل يوم تقرأ فيه أو تستمع. يبدأ الأسبوع يوم الاثنين."
+  },
+  "readingJourney.goalDay": {
+    "en": "Days count when you reach your daily goal of {0}. Weeks start on Monday.",
+    "es": "Cuenta cada día que alcanzas tu meta diaria de {0}. La semana empieza el lunes.",
+    "fa": "هر روزی که به هدف روزانهٔ {0} برسید حساب می‌شود. هفته از دوشنبه شروع می‌شود.",
+    "ar": "يُحتسب كل يوم تحقق فيه هدفك اليومي البالغ {0}. يبدأ الأسبوع يوم الاثنين."
+  },
+  "readingJourney.records": {
+    "en": "Personal records",
+    "es": "Récords personales",
+    "fa": "رکوردهای شخصی",
+    "ar": "الأرقام الشخصية"
+  },
+  "readingJourney.bestDay": {
+    "en": "Best day · {0}",
+    "es": "Mejor día · {0}",
+    "fa": "بهترین روز · {0}",
+    "ar": "أفضل يوم · {0}"
+  },
+  "readingJourney.longestSession": {
+    "en": "Longest session",
+    "es": "Sesión más larga",
+    "fa": "طولانی‌ترین نوبت مطالعه",
+    "ar": "أطول جلسة"
+  },
+  "readingJourney.months": {
+    "en": "Monthly summaries",
+    "es": "Resúmenes mensuales",
+    "fa": "خلاصه‌های ماهانه",
+    "ar": "الملخصات الشهرية"
+  },
+  "readingJourney.calendar": {
+    "en": "Reading calendar",
+    "es": "Calendario de lectura",
+    "fa": "تقویم مطالعه",
+    "ar": "تقويم القراءة"
+  },
+  "readingJourney.heatHint": {
+    "en": "Longer bars show more time reading or listening. Select a date for its total.",
+    "es": "Las barras más largas indican más tiempo de lectura o escucha. Elige un día para ver el total.",
+    "fa": "نوار بلندتر یعنی زمان بیشتری صرف خواندن یا گوش دادن شده است. برای دیدن مجموع هر روز، آن را انتخاب کنید.",
+    "ar": "تشير الأشرطة الأطول إلى وقت أطول في القراءة أو الاستماع. اختر يومًا لعرض إجمالي الوقت."
+  },
+  "readingJourney.mira": {
+    "en": "Mira",
+    "es": "Mira",
+    "fa": "میرا",
+    "ar": "ميرا"
+  },
+  "readingJourney.wearing": {
+    "en": "Mira · {0}",
+    "es": "Mira · {0}",
+    "fa": "میرا · {0}",
+    "ar": "ميرا · {0}"
+  },
+  "readingJourney.accessories": {
+    "en": "Dress Mira",
+    "es": "Vestir a Mira",
+    "fa": "پوشش میرا",
+    "ar": "مظهر ميرا"
+  },
+  "readingJourney.none": {
+    "en": "No accessory",
+    "es": "Sin accesorio",
+    "fa": "بدون وسیله",
+    "ar": "بلا إكسسوارات"
+  },
+  "readingJourney.spectacles": {
+    "en": "Glasses",
+    "es": "Gafas",
+    "fa": "عینک",
+    "ar": "نظارة"
+  },
+  "readingJourney.scarf": {
+    "en": "Scarf",
+    "es": "Bufanda",
+    "fa": "شال‌گردن",
+    "ar": "وشاح"
+  },
+  "readingJourney.crown": {
+    "en": "Crown",
+    "es": "Corona",
+    "fa": "تاج",
+    "ar": "تاج"
+  }
+}

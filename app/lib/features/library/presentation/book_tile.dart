@@ -55,33 +55,27 @@ class BookTile extends StatelessWidget {
             ),
           );
     final coverWidth = ratio < 1 ? Space.target / ratio : 54.0;
-    const gap = 12.0;
-    const listPadding = EdgeInsetsDirectional.fromSTEB(16, 8, 4, 8);
-    final captionWidth = list && badges != null
-        ? MediaQuery.sizeOf(context).width -
-              listPadding.horizontal -
-              coverWidth -
-              gap -
-              Space.target
-        : 0.0;
-    // Keep room for the cover, title and shortcut as badge labels grow.
-    // A scaled list can run out of caption space before the grid switches
-    // to its large-text layout.
-    final separateBadges =
-        list &&
-        badges != null &&
-        (MediaQuery.textScalerOf(context).scale(14) > 20 ||
-            MediaQuery.sizeOf(context).width < 360 ||
-            captionWidth < MediaQuery.textScalerOf(context).scale(12) * 18);
+    const listPadding = EdgeInsetsDirectional.fromSTEB(
+      Space.lg,
+      Space.sm,
+      Space.xs,
+      Space.sm,
+    );
     late final caption = BookCaption(
       title: title,
       author: author,
       overlay: layout == ShelfLayout.compact,
     );
-    Widget listContent() {
+    Widget listContent(BuildContext context, BoxConstraints box) {
       final listAction = selected
           ? Icon(Icons.check_circle_rounded, color: colors.primary)
           : trailing;
+      // The shelf may only occupy one pane of a much wider window.
+      final scaler = MediaQuery.textScalerOf(context);
+      final captionWidth = box.maxWidth - coverWidth - Space.md -
+          (listAction == null ? 0 : Space.target);
+      final separateBadges = badges != null &&
+          (scaler.scale(14) > 20 || captionWidth < scaler.scale(12) * 18);
       final row = Row(
         crossAxisAlignment: separateBadges
             ? CrossAxisAlignment.start
@@ -97,7 +91,7 @@ class BookTile extends StatelessWidget {
                   : Stack(fit: StackFit.expand, children: [cover, bar]),
             ),
           ),
-          const SizedBox(width: gap),
+          const SizedBox(width: Space.md),
           Expanded(
             child: badges == null || separateBadges
                 ? caption
@@ -127,6 +121,90 @@ class BookTile extends StatelessWidget {
       );
     }
 
+    final comfortable = layout == ShelfLayout.comfortable;
+    Widget gridContent() {
+      final card = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AspectRatio(
+            aspectRatio: 1 / ratio,
+            child: ClipRRect(
+              borderRadius: Space.book,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  cover,
+                  if (layout == ShelfLayout.compact)
+                    Align(
+                      alignment: AlignmentDirectional.bottomStart,
+                      child: caption,
+                    ),
+                  if (badges != null)
+                    PositionedDirectional(
+                      start: 0,
+                      top: 0,
+                      end: trailing != null ? Space.target : 0,
+                      bottom: layout == ShelfLayout.comfortable
+                          ? 0
+                          : 56,
+                      child: Align(
+                        alignment: AlignmentDirectional.topStart,
+                        child: badges!,
+                      ),
+                    ),
+                  if (trailing != null)
+                    Align(
+                      alignment: AlignmentDirectional.topEnd,
+                      child: trailing!,
+                    ),
+                  ?bar,
+                  if (selected)
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors.primary.withValues(alpha: .18),
+                        borderRadius: Space.book,
+                        border: Border.all(
+                          width: 3,
+                          color: colors.primary,
+                        ),
+                      ),
+                      child: Center(
+                        child: CircleAvatar(
+                          backgroundColor: colors.primary,
+                          foregroundColor: colors.onPrimary,
+                          radius: 18,
+                          child: const Icon(Icons.check, size: 22),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          if (comfortable)
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                Space.sm,
+                Space.sm,
+                Space.sm,
+                0,
+              ),
+              child: caption,
+            ),
+        ],
+      );
+      if (!comfortable) return card;
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: selected
+              ? colors.secondaryContainer
+              : colors.surfaceContainerLow.withValues(alpha: .75),
+          borderRadius: Space.control,
+        ),
+        child: card,
+      );
+    }
+
     return Semantics(
       button: true,
       enabled: onTap == null ? false : null,
@@ -136,77 +214,16 @@ class BookTile extends StatelessWidget {
         focusNode: focusNode,
         onTap: onTap,
         onLongPress: onLongPress,
-        borderRadius: Space.book,
+        borderRadius: comfortable ? Space.control : Space.book,
         child: list
             ? ColoredBox(
                 color: selected ? colors.primaryContainer : Colors.transparent,
-                child: Padding(padding: listPadding, child: listContent()),
+                child: Padding(
+                  padding: listPadding,
+                  child: LayoutBuilder(builder: listContent),
+                ),
               )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  AspectRatio(
-                    aspectRatio: 1 / ratio,
-                    child: ClipRRect(
-                      borderRadius: Space.book,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          cover,
-                          if (layout == ShelfLayout.compact)
-                            Align(
-                              alignment: AlignmentDirectional.bottomStart,
-                              child: caption,
-                            ),
-                          if (badges != null)
-                            PositionedDirectional(
-                              start: 0,
-                              top: 0,
-                              end: trailing != null ? Space.target : 0,
-                              bottom: layout == ShelfLayout.comfortable
-                                  ? 0
-                                  : 56,
-                              child: Align(
-                                alignment: AlignmentDirectional.topStart,
-                                child: badges!,
-                              ),
-                            ),
-                          if (trailing != null)
-                            Align(
-                              alignment: AlignmentDirectional.topEnd,
-                              child: trailing!,
-                            ),
-                          ?bar,
-                          if (selected)
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: colors.primary.withValues(alpha: .18),
-                                borderRadius: Space.book,
-                                border: Border.all(
-                                  width: 3,
-                                  color: colors.primary,
-                                ),
-                              ),
-                              child: Center(
-                                child: CircleAvatar(
-                                  backgroundColor: colors.primary,
-                                  foregroundColor: colors.onPrimary,
-                                  radius: 18,
-                                  child: const Icon(Icons.check, size: 22),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (layout == ShelfLayout.comfortable)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 7, left: 2, right: 2),
-                      child: caption,
-                    ),
-                ],
-              ),
+            : gridContent(),
       ),
     );
   }
@@ -246,7 +263,9 @@ class BookCaption extends StatelessWidget {
           MetadataLabel(
             author,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: color.withValues(alpha: .84),
+              color: overlay
+                  ? Colors.white
+                  : theme.colorScheme.onSurfaceVariant,
             ),
           ),
       ],
@@ -261,15 +280,20 @@ class BookCaption extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                stops: [0, .45, 1],
+                stops: [0, .38, 1],
                 colors: [
                   Colors.transparent,
-                  Color(0xad000000),
+                  Color(0xbc000000),
                   Color(0xf0000000),
                 ],
               ),
             ),
-      padding: EdgeInsets.fromLTRB(4, simple ? 6 : 26, 4, 8),
+      padding: EdgeInsets.fromLTRB(
+        Space.sm,
+        simple ? 6 : 26,
+        Space.sm,
+        Space.sm,
+      ),
       child: content,
     );
   }

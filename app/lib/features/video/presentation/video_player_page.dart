@@ -191,11 +191,13 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
   late final _captions = SubtitleControls(_controls);
   late PlaybackLease? _lease = widget.lease;
   late PlaybackEdition? _edition = widget.edition;
-  PlaybackTimeline _timeline = const (
+  final _timelineState = ValueNotifier<PlaybackTimeline>(const (
     markers: [],
     transcript: [],
     previewIntervalMs: null,
-  );
+  ));
+  PlaybackTimeline get _timeline => _timelineState.value;
+  int _timelineRequest = 0;
   bool _timelineKnown = false;
   bool _selected = false;
   bool _switching = false;
@@ -211,6 +213,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
   Timer? _renewal;
   PlaybackEdition? _backup;
   PlaybackProgress? _progress;
+  Future<void>? _switchHistory;
   bool _incognito = true;
   bool _opening = false;
   bool _historyUnavailable = false;
@@ -242,7 +245,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     _captions.addListener(_captionState);
     _controls.sleep.addListener(_sleepChanged);
     _redirectChanges = widget.redirectAccess?.changes.listen((_) {
-      if (mounted && !_authorized) _redirect.cancel();
+      if (mounted && !_authorized) {
+        _redirect.cancel();
+        _cancelEdition();
+      }
     });
   }
 
@@ -348,6 +354,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     ++_historySession;
     _progress?.cancel();
     _progress = null;
+    _switchHistory = null;
     _resumeMs = 0;
     _opening = false;
     _historyUnavailable = false;
@@ -399,11 +406,14 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       lease.beforeClose = () async {
         // A chooser or pending lookup still has the old decoder. The
         // surface itself rejects samples during an actual decoder swap.
-        if (active() && _controls.ready) {
-          await _controls.flushProgress();
+        try {
+          if (active() && _controls.ready) {
+            await _controls.flushProgress();
+          }
+          await sessionProgress.drain();
+        } finally {
+          sessionProgress.cancel();
         }
-        await sessionProgress.drain();
-        sessionProgress.cancel();
       };
     }
     setState(() {
@@ -411,6 +421,21 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       _progress = sessionProgress;
       if (initial) _resumeMs = sessionProgress?.resumeMs ?? 0;
     });
+  }
+
+  // A quality switch leaves the decoder mounted while the new checkpoint
+  // opens. A second switch or a user exit can arrive before its first frame
+  // with onProgress attached. Share that one bounded open and frame.
+  Future<void> _attachHistory(PlaybackLease lease) async {
+    await _openProgress(lease);
+    if (!mounted || !identical(lease, _lease) || lease.closing) return;
+    if (_progress != null) {
+      await WidgetsBinding.instance.endOfFrame.timeout(
+        const Duration(milliseconds: 350),
+        onTimeout: () {},
+      );
+    }
+    if (identical(lease, _lease)) _switchHistory = null;
   }
 
   void _remember(int positionMs, int durationMs, bool ended) {
@@ -448,12 +473,14 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
     final private = _incognito;
+    final generation = _timeSession;
     _renewal?.cancel();
     setState(() => _leaving = true);
     // Keep the active decoder mounted through the final checkpoint. This
     // lease can differ from the original one after a quality change.
     unawaited(_controls.pause().catchError((Object _) {}));
     try {
+      if (_switchHistory != null) await _switchHistory;
       await lease.close();
     } catch (_) {
       if (!mounted) return;
@@ -476,6 +503,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
         !_sealed &&
         !_retired &&
         !_unavailable &&
+        generation == _timeSession &&
+        _authorized &&
         private == _incognito &&
         identical(security, SecurityScope.maybeOf(context)) &&
         session == security?.coverSession &&
@@ -516,7 +545,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     // Keep the decoder mounted through the bounded final checkpoint, even
     // on routes without a transition animation.
     try {
-      await _release();
+      await _release(userExit: true);
     } finally {
       if (mounted && ModalRoute.isCurrentOf(context) == true) {
         if (choose &&
@@ -538,7 +567,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     }
   }
 
-  Future<void> _release() async {
+  Future<void> _release({bool userExit = false}) async {
     _redirect.cancel();
     _renewal?.cancel();
     // Pause before a cancelled decoder swap can restore its play intent.
@@ -549,6 +578,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     _discardEdition();
     _captions.pauseTranslation();
     try {
+      // Revocation, lock and disposal must never wait for a history lookup.
+      if (userExit && _switchHistory != null) await _switchHistory;
       await _lease?.close();
     } catch (_) {
       // The launching page also awaits this same close and reports failure.
@@ -566,24 +597,33 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     }
     _cancelTimeEntry();
     _captions.reset(clear: false);
-    setState(() => _selected = true);
+    if (!_selected) setState(() => _selected = true);
     unawaited(_loadTimeline());
   }
 
   Future<void> _loadTimeline() async {
     final lease = _lease;
     if (lease == null) return;
+    final request = ++_timelineRequest;
     try {
       final result = await subtitleReader.timeline(lease.address);
       if (mounted &&
+          request == _timelineRequest &&
+          !_unavailable &&
+          !_leaving &&
           !_privacyBlocked &&
           !_retired &&
           !lease.closing &&
           identical(lease, _lease)) {
-        setState(() {
-          _timeline = result;
-          _timelineKnown = true;
-        });
+        // The caption sheet listens directly for a late transcript. Only
+        // changed marker spans need to update the player's inline controls.
+        final before = _timeline.markers;
+        _timelineKnown = true;
+        _timelineState.value = result;
+        if (!identical(before, result.markers) &&
+            (before.isNotEmpty || result.markers.isNotEmpty)) {
+          setState(() {});
+        }
       }
     } catch (_) {
       // Chapter markers are optional. Playback and picked tracks remain available.
@@ -741,45 +781,55 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     final session = security?.coverSession;
     final private = _incognito;
     final lease = _lease;
+    final embeddedNames = _controls.trackNames();
+    final reviewRedirect = _reviewAction();
     await _captionPanel(
-      SubtitlePanel(
-        controls: _captions,
-        lease: lease,
-        reviewRedirect: _reviewAction(),
-        seekable: _edition?.seekable,
-        canSelect: () =>
-            mounted &&
-            !_leaving &&
-            !_retired &&
-            !_unavailable &&
-            !_sealed &&
-            !_switching &&
-            identical(lease, _lease) &&
-            private == _incognito &&
-            security?.coverSession == session &&
-            security?.sealed != true,
-        canSaveAppearance: _incognito || security == null || reading == null
-            ? null
-            : (sheet) =>
-                  _active &&
-                  !_incognito &&
-                  !_switching &&
-                  identical(lease, _lease) &&
-                  lease?.closing != true &&
-                  !security.sealed &&
-                  security.coverSession == session &&
-                  identical(security, SecurityScope.maybeOf(sheet)) &&
-                  !reading.incognito &&
-                  identical(reading, ReadingScope.maybeOf(sheet)),
-        offline: _offline,
-        languages:
-            _edition?.subtitles ??
-            widget.offlineTracks ??
-            [?widget.offlineSubtitle],
-        embeddedNames: _controls.trackNames(),
-        showAlternatives:
-            _edition != null && !_edition!.live && !_edition!.replay,
-        transcript: _timeline.transcript,
+      ValueListenableBuilder<PlaybackTimeline>(
+        valueListenable: _timelineState,
+        builder: (context, timeline, _) {
+          if (!mounted || !identical(lease, _lease)) {
+            return const SizedBox.shrink();
+          }
+          return SubtitlePanel(
+            controls: _captions,
+            lease: lease,
+            reviewRedirect: reviewRedirect,
+            seekable: _edition?.seekable,
+            canSelect: () =>
+                mounted &&
+                !_leaving &&
+                !_retired &&
+                !_unavailable &&
+                !_sealed &&
+                !_switching &&
+                identical(lease, _lease) &&
+                private == _incognito &&
+                security?.coverSession == session &&
+                security?.sealed != true,
+            canSaveAppearance: _incognito || security == null || reading == null
+                ? null
+                : (sheet) =>
+                      _active &&
+                      !_incognito &&
+                      !_switching &&
+                      identical(lease, _lease) &&
+                      lease?.closing != true &&
+                      !security.sealed &&
+                      security.coverSession == session &&
+                      identical(security, SecurityScope.maybeOf(sheet)) &&
+                      !reading.incognito &&
+                      identical(reading, ReadingScope.maybeOf(sheet)),
+            offline: _offline,
+            languages:
+                _edition?.subtitles ??
+                widget.offlineTracks ??
+                [?widget.offlineSubtitle],
+            embeddedNames: embeddedNames,
+            showAlternatives:
+                _edition != null && !_edition!.live && !_edition!.replay,
+            transcript: timeline.transcript,
+          );
+        },
       ),
     );
     if (mounted && _renewPending) _resumeRenewal();
@@ -1192,6 +1242,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
 
   Future<void> _quality({bool backup = false}) async {
     if (!_foreground ||
+        !_authorized ||
         widget.switchEdition == null ||
         widget.previewEdition == null) {
       return;
@@ -1252,7 +1303,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     }
     final request = Object();
     bool reviewing() =>
-        identical(_changingEdition, request) && current() && _onScreen;
+        identical(_changingEdition, request) &&
+        current() &&
+        _authorized &&
+        _onScreen;
     setState(() {
       _changingEdition = request;
       _switching = true;
@@ -1453,6 +1507,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     bool fallback = false,
   }) async {
     if (!_foreground ||
+        !_authorized ||
         widget.switchEdition == null ||
         widget.previewEdition == null) {
       return;
@@ -1462,7 +1517,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     final previous = _lease;
     final valid = _editionSession();
     bool current() =>
-        identical(_changingEdition, request) && _onScreen && valid();
+        identical(_changingEdition, request) &&
+        _onScreen &&
+        valid() &&
+        _authorized;
     if (!valid()) return;
     setState(() {
       _changingEdition = request;
@@ -1520,6 +1578,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
           action: s.play,
         );
         if (!current() || !restart) return;
+      }
+      if (_switchHistory != null) {
+        await _switchHistory;
+        if (!current()) return;
       }
       if (expired()) throw const PlaybackFailure(PlaybackIssue.expired, null);
       final next = await widget.switchEdition!(selected);
@@ -1581,7 +1643,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
         _switching = false;
         _opening = _canRemember;
       });
-      if (_opening) unawaited(_openProgress(next));
+      if (_opening) _switchHistory = _attachHistory(next);
       if (selected.id != old?.id || selected.host != old?.host) {
         _renew = false;
         if (selected.id == _backup?.id ||
@@ -1593,7 +1655,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       }
       _scheduleRenewal();
       _captions.qualityChanged();
-      _timeline = const (markers: [], transcript: [], previewIntervalMs: null);
+      _timelineState.value = const (
+        markers: [],
+        transcript: [],
+        previewIntervalMs: null,
+      );
       _timelineKnown = false;
       unawaited(_loadTimeline());
       if (fallback) notify(context, s.videoFallbackStarted);
@@ -1791,9 +1857,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     unawaited(_redirectChanges?.cancel());
     _cancelTimeEntry();
     _renewal?.cancel();
-    _controls.disposeSleep();
+    _controls.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _captions.removeListener(_captionState);
+    _timelineState.dispose();
     _captions.dispose();
     unawaited(_release());
     super.dispose();
@@ -1811,7 +1878,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     // Keep a ticketed decoder attached for its final checkpoint, including
     // source playback after switching away from the launcher's first lease.
     final drain =
-        _lease != null && !unavailable && _selected && _progress != null;
+        _lease != null &&
+        !unavailable &&
+        _selected &&
+        (_progress != null || _switchHistory != null);
     final nextEpisode = _episodeLinks?.next;
     return PopScope(
       canPop: !wide && !drain,

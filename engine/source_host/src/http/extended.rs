@@ -15,6 +15,7 @@ use url::Url;
 mod events;
 mod messages;
 mod reply;
+mod session;
 pub(crate) use reply::Response;
 
 #[derive(serde::Serialize)]
@@ -39,6 +40,12 @@ const AUTH: &str = "source.authentication";
 /// exact reviewed origin and explicit grant in each callback. Never put
 /// these values into guest-readable settings, cache files or diagnostics.
 pub trait Access: Send + Sync {
+    /// Only the app can ask the reader to reauthenticate an expired session.
+    /// A replay, background task or plain HTTP transport never opens a browser.
+    fn session_prompt(&self, _id: &str, _digest: &str, _origin: &str) -> bool {
+        false
+    }
+
     /// Separate permission for one anonymous, foreground WebSocket window.
     fn allow_websocket(&self, _source_id: &str, _sha256: &str, _origin: &str) -> bool {
         false
@@ -85,9 +92,11 @@ pub trait Access: Send + Sync {
 pub(crate) struct Contract {
     pub enabled: bool,
     pub extractor_only: bool,
+    pub isolated_browser: bool,
     pagination: bool,
     writes: bool,
     cookies: bool,
+    csrf: bool,
     bearer: bool,
     sse: bool,
     websocket: bool,
@@ -114,8 +123,11 @@ impl Contract {
             enabled: supports("host.http", 2),
             pagination: supports("host.pagination", 1),
             extractor_only: features.extractor_only(),
+            isolated_browser: features.enabled.iter().chain(&features.skipped)
+                .any(|entry| entry.id == "host.http.csrf"),
             writes: supports("host.http.write", 1),
             cookies: supports("host.http.cookies", 1),
+            csrf: supports("host.http.csrf", 1),
             bearer: supports("host.http.bearer", 1),
             sse: supports("host.http.sse", 1),
             websocket: supports("host.http.websocket", 1),
@@ -151,6 +163,7 @@ impl Execution<'_> {
         let route: Route = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
         match route.op.as_str() {
             "request" => self.execute(bytes).map(Reply::Http),
+            "session_get" => self.session_get(bytes).map(Reply::Http),
             "events" => self.events(bytes).map(Reply::Events),
             "websocket" => self.messages(bytes).map(Reply::Messages),
             _ => Err(UNSUPPORTED.into()),
@@ -163,6 +176,7 @@ impl Execution<'_> {
         url: &Url,
         origin: &str,
         refresh: bool,
+        session: Option<&session::Session>,
     ) -> Result<Approved, String> {
         let mut headers = req.headers.clone();
         if !req.write() && !req.cookies && !req.bearer {
@@ -188,7 +202,16 @@ impl Execution<'_> {
         }
         let jar = if req.cookies {
             let jar = access.cookies(source, digest, origin).ok_or(PERMISSION)?;
-            if let Some(value) = jar.lock().map_err(|_| AUTH)?.cookie_header(url) {
+            let jar = match session {
+                Some(step) if access.foreground() => step.jar(&jar)?,
+                Some(_) => return Err(PERMISSION.into()),
+                None => jar,
+            };
+            let cookie = jar.lock().map_err(|_| AUTH)?.cookie_header(url);
+            if let Some(step) = session {
+                step.before_send(cookie.as_deref())?;
+            }
+            if let Some(value) = cookie {
                 if value.len() > 8192 || !value.bytes().all(|b| (32..=126).contains(&b)) {
                     return Err(AUTH.into());
                 }
@@ -217,7 +240,10 @@ impl Execution<'_> {
         if !self.contract.enabled {
             return Err(UNSUPPORTED.into());
         }
-        let req = Request::parse(bytes)?;
+        self.perform(Request::parse(bytes)?, None)
+    }
+
+    fn perform(&mut self, req: Request, mut session: Option<&mut session::Session>) -> Result<Response, String> {
         if (req.bearer && !self.contract.bearer)
             || (req.cookies && !self.contract.cookies)
             || (req.write() && !self.contract.writes)
@@ -236,7 +262,7 @@ impl Execution<'_> {
         let max_bytes = self.limits.max_response_bytes.min(cap);
         let foreground = self.access.is_some_and(|access| access.foreground());
         let mut url = self.destination(&req.url)?;
-        let mut redirects = 0;
+        let mut redirects = Vec::new();
         let mut retries = 0;
         let mut refreshed = false;
         let mut refresh = false;
@@ -253,7 +279,7 @@ impl Execution<'_> {
                 .validate_request_url(url.as_str(), false)
                 .map_err(|_| PERMISSION)?;
             remaining(deadline, self.cancelled)?;
-            let approved = self.approve(&req, &url, &origin, refresh)?;
+            let approved = self.approve(&req, &url, &origin, refresh, session.as_deref())?;
             refresh = false;
             let result = self.transport.send_controlled(&ControlledRequest {
                 url: &url,
@@ -265,7 +291,7 @@ impl Execution<'_> {
                 cancelled: self.cancelled,
             });
             remaining(deadline, self.cancelled)?;
-            let response = match result {
+            let mut response = match result {
                 Ok(response) => response,
                 Err(error)
                     if matches!(
@@ -292,6 +318,11 @@ impl Execution<'_> {
                 return Err(RATE_LIMITED.into());
             }
             drop(permit);
+            if matches!(response.status, 401 | 419)
+                && let Some(step) = session.as_deref()
+            {
+                return Err(self.expired_session(step, &origin));
+            }
             match response.status {
                 401 if req.bearer && !refreshed && !req.write() => {
                     refreshed = true;
@@ -308,31 +339,39 @@ impl Execution<'_> {
                 }
                 301 | 302 | 303 | 307 | 308 if req.cookies || req.bearer => return Err(AUTH.into()),
                 301 | 302 | 303 | 307 | 308 if req.redirects => {
-                    if redirects >= self.limits.max_redirects.min(super::DEFAULT_MAX_REDIRECTS) {
+                    if redirects.len() >= self.limits.max_redirects.min(super::DEFAULT_MAX_REDIRECTS) {
                         return Err(LIMIT.into());
                     }
-                    let location = header(&response, "location")?.ok_or(INVALID)?;
-                    if location.len() > 4096
-                        || location.contains(['\\', '#'])
-                        || location.contains(char::is_control)
-                        || location.contains(char::is_whitespace)
+                    let target = super::redirect_response(&url, &response)?;
+                    // Conditional validators belong to the original resource.
+                    // They can reveal private cache identifiers to a new server.
+                    if target.origin() != url.origin()
+                        && req.headers.iter().any(|(key, _)| key.starts_with("if-"))
                     {
                         return Err(PERMISSION.into());
                     }
-                    let target = url.join(location).map_err(|_| INVALID)?;
+                    redirects.push(url);
+                    if redirects.contains(&target) {
+                        return Err(LIMIT.into());
+                    }
                     url = self.destination(target.as_str())?;
-                    redirects += 1;
                     continue;
                 }
                 200..=599 => {}
                 _ => return Err(UNSUPPORTED.into()),
+            }
+            if let Some(session) = session.as_deref_mut() {
+                session.received(&mut response)?;
             }
             return reply::finish(&req, &approved, url, response, max_bytes);
         }
     }
 }
 
-fn header<'a>(response: &'a RawHttpResponse, name: &str) -> Result<Option<&'a str>, String> {
+pub(super) fn header<'a>(
+    response: &'a RawHttpResponse,
+    name: &str,
+) -> Result<Option<&'a str>, String> {
     let mut values = response
         .headers
         .iter()

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/app.dart';
@@ -80,6 +81,51 @@ Future<void> select(WidgetTester tester, String label) async {
 }
 
 void main() {
+  testWidgets('Settings shortcuts respect composition and dismiss one layer', (
+    tester,
+  ) async {
+    await openSettings(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.slash);
+    await tester.pumpAndSettle();
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.focusNode!.hasPrimaryFocus, isTrue);
+    expect(field.autofillHints, isNull);
+    final input = field.controller!;
+    tester.testTextInput.enterText('theme');
+    await tester.pumpAndSettle();
+
+    input.value = input.value.copyWith(
+      composing: const TextRange(start: 0, end: 5),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(field.focusNode!.hasPrimaryFocus, isTrue);
+    expect(input.value.composing, const TextRange(start: 0, end: 5));
+    input.clearComposing();
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(input.text, 'theme');
+    expect(input.selection, const TextSelection(baseOffset: 0, extentOffset: 5));
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsPage), findsOneWidget);
+    expect(find.byTooltip('Search settings'), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.slash);
+    await tester.pumpAndSettle();
+    final reopened = tester.widget<TextField>(find.byType(TextField));
+    expect(reopened.focusNode!.hasPrimaryFocus, isTrue);
+    expect(reopened.controller!.text, isEmpty);
+  });
+
   testWidgets(
     'manual downloads remain reachable without promising a Wi-Fi restriction',
     (tester) async {

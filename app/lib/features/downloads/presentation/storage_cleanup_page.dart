@@ -39,6 +39,8 @@ enum _Selection { read, all }
 
 enum _CleanupStep { previewing, confirming, applying }
 
+enum _ResetTarget { reader, themes, library }
+
 class StorageCleanupPage extends StatefulWidget {
   const StorageCleanupPage({super.key, this.service, this.onDiagnostics});
   final SourceLibrary? service;
@@ -55,7 +57,7 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
   late final StorageMaintenance? _maintenanceStore = maintenanceFor(
     _service.library,
   );
-  String? _removedThemes;
+  ({ReadingPreferences owner, String bundle})? _removedThemes;
   final _items = <StorageItem>[];
   StoragePage? _page;
   _CleanupStep? _step;
@@ -562,94 +564,114 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
     }
   }
 
-  Future<void> _resetReaderDefaults(ReadingPreferences settings) async {
-    final strings = context.l10n;
-    final confirmed =
-        await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: Text(strings.storageHubResetReaderTitle),
-            content: Text(strings.storageHubResetReaderDetail),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: Text(strings.cancel),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: Text(strings.reset),
-              ),
-            ],
-          ),
-        ) ??
-        false;
-    if (!confirmed || !mounted) return;
-    try {
-      await settings.resetReaderDefaults();
-      if (mounted) notify(context, context.l10n.storageHubReaderResetDone);
-    } catch (_) {
-      if (mounted) notify(context, context.l10n.readerOptionFailed);
-    }
-  }
+  Future<void> _resetDisplay(
+    ReadingPreferences settings,
+    _ResetTarget target,
+  ) async {
+    if (_locked) return;
+    final owner = SecurityScope.maybeOf(context);
+    final session = owner?.coverSession;
+    final route = ModalRoute.of(context);
+    bool active() =>
+        mounted &&
+        route?.isCurrent == true &&
+        identical(ReadingScope.maybeOf(context), settings) &&
+        identical(SecurityScope.maybeOf(context), owner) &&
+        owner?.sealed != true &&
+        owner?.coverSession == session;
+    if (!active()) return;
 
-  Future<void> _resetCustomThemes(ReadingPreferences settings) async {
     final strings = context.l10n;
-    final bundle = settings.exportAllThemesJson();
-    final confirmed =
-        await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: Text(strings.storageHubResetThemesTitle),
-            scrollable: true,
-            content: Text(
-              [
-                strings.storageHubResetThemesDetail,
-                strings.maintenanceUndoHint,
-              ].join('\n\n'),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: Text(strings.cancel),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: Text(strings.reset),
-              ),
-            ],
-          ),
-        ) ??
-        false;
-    if (!confirmed || !mounted) return;
+    final (title, detail) = switch (target) {
+      _ResetTarget.reader => (
+        strings.storageHubResetReaderTitle,
+        strings.storageHubResetReaderDetail,
+      ),
+      _ResetTarget.themes => (
+        strings.storageHubResetThemesTitle,
+        [
+          strings.storageHubResetThemesDetail,
+          strings.maintenanceUndoHint,
+        ].join('\n\n'),
+      ),
+      _ResetTarget.library => (
+        strings.storageHubResetLibraryTitle,
+        strings.storageHubResetLibraryDetail,
+      ),
+    };
+    var changed = false;
+    void invalidate() => changed = true;
+    setState(() => _step = _CleanupStep.confirming);
     try {
-      if (settings.exportAllThemesJson() != bundle) {
+      settings.addListener(invalidate);
+      final bool accepted;
+      try {
+        accepted = await confirmReaderAction(
+          context,
+          title,
+          detail,
+          action: strings.reset,
+        );
+      } finally {
+        settings.removeListener(invalidate);
+      }
+      if (!accepted || !mounted || !active()) return;
+      if (changed) {
         notify(context, context.l10n.storageHubChanged);
         return;
       }
-      setState(() {
-        _removedThemes = bundle;
-        _step = _CleanupStep.applying;
-      });
-      await settings.clearSavedThemes();
-      if (mounted) {
-        setState(() {});
-        notify(context, context.l10n.storageHubResetThemesDone);
+      setState(() => _step = _CleanupStep.applying);
+      switch (target) {
+        case _ResetTarget.reader:
+          await settings.resetReaderDefaults();
+        case _ResetTarget.library:
+          await settings.resetLibraryDisplayDefaults();
+        case _ResetTarget.themes:
+          final bundle = settings.exportAllThemesJson();
+          await settings.clearSavedThemes();
+          if (mounted && identical(ReadingScope.maybeOf(context), settings)) {
+            _removedThemes = (owner: settings, bundle: bundle);
+          }
       }
+      if (!mounted || !active()) return;
+      final current = context.l10n;
+      notify(context, switch (target) {
+        _ResetTarget.reader => current.storageHubReaderResetDone,
+        _ResetTarget.themes => current.storageHubResetThemesDone,
+        _ResetTarget.library => current.storageHubResetLibraryDone,
+      });
     } catch (_) {
-      if (mounted) notify(context, context.l10n.readerOptionFailed);
+      if (mounted && active()) notify(context, context.l10n.readerOptionFailed);
     } finally {
       if (mounted) setState(() => _step = null);
     }
   }
 
   Future<void> _undoThemes(ReadingPreferences settings) async {
-    final bundle = _removedThemes;
-    if (_locked || bundle == null || settings.savedThemes.isNotEmpty) return;
+    final removed = _removedThemes;
+    final owner = SecurityScope.maybeOf(context);
+    final session = owner?.coverSession;
+    if (_locked ||
+        removed == null ||
+        !identical(removed.owner, settings) ||
+        settings.savedThemes.isNotEmpty ||
+        owner?.sealed == true) {
+      return;
+    }
+    bool active() =>
+        mounted &&
+        ModalRoute.isCurrentOf(context) == true &&
+        identical(ReadingScope.maybeOf(context), settings) &&
+        identical(SecurityScope.maybeOf(context), owner) &&
+        owner?.sealed != true &&
+        owner?.coverSession == session;
+    if (!active()) return;
     setState(() => _step = _CleanupStep.applying);
     try {
-      final restored = await settings.importThemeJson(bundle);
+      final restored = await settings.importThemeJson(removed.bundle);
       if (!mounted) return;
-      if (restored) _removedThemes = null;
+      if (restored && _removedThemes == removed) _removedThemes = null;
+      if (!active()) return;
       notify(
         context,
         restored
@@ -657,39 +679,9 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
             : context.l10n.readerOptionFailed,
       );
     } catch (_) {
-      if (mounted) notify(context, context.l10n.readerOptionFailed);
+      if (mounted && active()) notify(context, context.l10n.readerOptionFailed);
     } finally {
       if (mounted) setState(() => _step = null);
-    }
-  }
-
-  Future<void> _resetLibraryLayout(ReadingPreferences settings) async {
-    final strings = context.l10n;
-    final confirmed =
-        await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: Text(strings.storageHubResetLibraryTitle),
-            content: Text(strings.storageHubResetLibraryDetail),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: Text(strings.cancel),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: Text(strings.reset),
-              ),
-            ],
-          ),
-        ) ??
-        false;
-    if (!confirmed || !mounted) return;
-    try {
-      await settings.resetLibraryDisplayDefaults();
-      if (mounted) notify(context, context.l10n.storageHubResetLibraryDone);
-    } catch (_) {
-      if (mounted) notify(context, context.l10n.readerOptionFailed);
     }
   }
 
@@ -943,7 +935,9 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
                 title: strings.storageHubResetReader,
                 showChevron: false,
                 subtitle: strings.storageHubResetReaderHint,
-                onTap: _locked ? null : () => _resetReaderDefaults(settings),
+                onTap: _locked
+                    ? null
+                    : () => _resetDisplay(settings, _ResetTarget.reader),
               ),
               if (settings.savedThemes.isNotEmpty)
                 ActionTile(
@@ -951,9 +945,12 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
                   title: strings.storageHubResetThemes,
                   showChevron: false,
                   subtitle: strings.storageHubResetThemesHint,
-                  onTap: _locked ? null : () => _resetCustomThemes(settings),
+                  onTap: _locked
+                      ? null
+                      : () => _resetDisplay(settings, _ResetTarget.themes),
                 ),
-              if (settings.savedThemes.isEmpty && _removedThemes != null)
+              if (settings.savedThemes.isEmpty &&
+                  identical(_removedThemes?.owner, settings))
                 ActionTile(
                   icon: Icons.undo_rounded,
                   title: strings.maintenanceUndoThemes,
@@ -966,7 +963,9 @@ class _StorageCleanupPageState extends State<StorageCleanupPage> {
                 title: strings.storageHubResetLibrary,
                 showChevron: false,
                 subtitle: strings.storageHubResetLibraryHint,
-                onTap: _locked ? null : () => _resetLibraryLayout(settings),
+                onTap: _locked
+                    ? null
+                    : () => _resetDisplay(settings, _ResetTarget.library),
               ),
             ],
           ),

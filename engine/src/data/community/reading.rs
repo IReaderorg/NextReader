@@ -137,7 +137,7 @@ fn own_position_is_one_plus_the_number_strictly_ahead() {
 }
 
 pub fn sync_reading_stats(db: &str, today: u32, approved: bool) -> Result<()> {
-    share_stats(db, today, approved, false)
+    share_stats(db, today, approved, false, None)
 }
 
 /// The legacy consent covers aggregate totals only. Never infer speed
@@ -151,15 +151,41 @@ pub fn sync_reading_stats_with_speed(
     if !speed_approved {
         return Err("community.consent".into());
     }
-    share_stats(db, today, approved, true)
+    share_stats(db, today, approved, true, None)
 }
 
-fn share_stats(db: &str, today: u32, approved: bool, include_speed: bool) -> Result<()> {
+pub fn sync_reviewed_reading_stats(
+    db: &str,
+    today: u32,
+    approved: bool,
+    speed_approved: bool,
+    approval: &str,
+) -> Result<()> {
+    share_stats(db, today, approved, speed_approved, Some(approval))
+}
+
+fn share_stats(
+    db: &str,
+    today: u32,
+    approved: bool,
+    include_speed: bool,
+    approval: Option<&str>,
+) -> Result<()> {
     if !approved {
         return Err("community.consent".into());
     }
     crate::domain::statistics::check_day(today).map_err(|_| REJECTED)?;
-    let client = Client::signed(db, Role::Auth)?;
+    // Only legacy entry points omit the review. An empty review is invalid.
+    let client = if approval.is_some() {
+        let kind = if include_speed {
+            "reading_stats_speed"
+        } else {
+            "reading_stats"
+        };
+        reviews::submission_client(db, kind, approval)?
+    } else {
+        Client::signed(db, Role::Auth)?
+    };
     let local = activity_totals(db, today)?;
     let mut stats = json!({
         "p_minutes":local.total_seconds/60,"p_chapters":local.chapters,
@@ -181,7 +207,10 @@ fn share_stats(db: &str, today: u32, approved: bool, include_speed: bool) -> Res
         Err(error) => return Err(error),
     }
     // Only an absent RPC signature permits a totals-only fallback.
-    client.endpoint(Role::Analytics, false)?;
+    let destination = client.endpoint(Role::Analytics, false)?;
+    if approval.is_some() && destination.url != client.endpoint(Role::Auth, false)?.url {
+        return Err(ORIGIN.into());
+    }
     let profile = profile::hydrate(&client)?;
     // The local display fallback may contain part of the private account
     // email. Match IReader's sync_reading_stats public username instead.

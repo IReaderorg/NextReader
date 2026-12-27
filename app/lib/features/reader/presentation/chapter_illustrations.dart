@@ -260,6 +260,7 @@ class _IllustrationState extends State<_Illustration>
   bool _trimmed = false;
   ResizeImage? _image;
   ({Size size, double density})? _decodedFor;
+  double? _frameAspect;
   BoxFit _fit = BoxFit.contain;
   bool _queued = false, _visible = false, _failed = false, _enabled = false;
   bool _reading = false;
@@ -420,6 +421,7 @@ class _IllustrationState extends State<_Illustration>
     if (image != null) unawaited(image.evict());
     _image = null;
     _decodedFor = null;
+    _frameAspect = null;
     _trimmed = false;
     _decoded = _reported = false;
   }
@@ -480,7 +482,10 @@ class _IllustrationState extends State<_Illustration>
         return;
       }
       if (visible && _decoded) _report(true);
-      if (visible && _visible && _image != null && widget.zoomable) {
+      if (visible &&
+          _visible &&
+          _image != null &&
+          (widget.zoomable || widget.section.requests.readOnline != null)) {
         _adaptDecode();
         return;
       }
@@ -522,19 +527,38 @@ class _IllustrationState extends State<_Illustration>
       return;
     }
     final density = MediaQuery.devicePixelRatioOf(context);
+    // A resize can reverse before the debounce expires. Never apply the
+    // abandoned target to a page that has already returned to its old size.
+    _settle?.cancel();
+    _settle = null;
     if (previous.density == density &&
         previous.size.width == size.width &&
-        (widget.strip || previous.size.height == size.height)) {
+        (widget.strip ||
+            !widget.zoomable ||
+            previous.size.height == size.height)) {
       return;
     }
-    _settle?.cancel();
     _settle = Timer(const Duration(milliseconds: 180), () {
       _settle = null;
       if (!_eligible || !identical(_image, image)) return;
-      _decodedFor = (size: size, density: density);
-      final next = _decode(image.imageProvider, size, density);
-      final before = image.width! * image.height!;
-      final after = next.width! * next.height!;
+      final viewport = context.size;
+      if (viewport == null || viewport.isEmpty) return;
+      final ratio = MediaQuery.devicePixelRatioOf(context);
+      _decodedFor = (size: viewport, density: ratio);
+      final next = _decode(image.imageProvider, viewport, ratio);
+      // A fit decode can be limited by a different edge after rotation.
+      // Equal-area boxes need not offer equal detail for an unmeasured page.
+      double pixels(ResizeImage target) {
+        final aspect = _frameAspect;
+        final width = target.width!.toDouble();
+        final height = target.height!.toDouble();
+        if (aspect == null) return width * height;
+        final fitted = math.min(width, height * aspect);
+        return fitted * fitted / aspect;
+      }
+
+      final before = pixels(image);
+      final after = pixels(next);
       final larger =
           after > before * 1.65 && !widget.section.requests._lowMemory;
       if (!larger && after * 2 > before) return;
@@ -685,6 +709,7 @@ class _IllustrationState extends State<_Illustration>
     if (frame == 0 && _eligible && child is RawImage) {
       final image = child.image;
       if (image != null && image.width > 0 && image.height > 0) {
+        _frameAspect ??= image.width / image.height;
         widget.onAspect?.call(widget.ordinal, image.height / image.width);
       }
     }

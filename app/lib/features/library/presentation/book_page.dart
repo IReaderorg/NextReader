@@ -70,7 +70,11 @@ typedef _BookData = ({
 });
 
 extension on _BookData {
-  _BookData withDisplay({List<int>? order, List<String>? groups}) => (
+  _BookData withDisplay({
+    List<int>? order,
+    List<String>? groups,
+    BookLinkReview? links,
+  }) => (
     rows: rows,
     catalog: catalog,
     prepared: order ?? prepared,
@@ -84,8 +88,8 @@ extension on _BookData {
     firstReadable: firstReadable,
     canDownload: canDownload,
     mapped: mapped,
-    link: link,
-    origin: origin,
+    link: links == null ? link : links.active,
+    origin: links == null ? origin : links.origin,
     categories: groups ?? categories,
   );
 }
@@ -154,12 +158,9 @@ class _BookPageState extends State<BookPage> {
     return null;
   }
 
-  late Future<bool> tracked;
+  late final ValueNotifier<Future<bool>> _tracked;
 
-  void _checkTracking() {
-    final status = isTracked(book.id);
-    setState(() => tracked = status);
-  }
+  void _checkTracking() => _tracked.value = isTracked(book.id);
 
   Future<_BookData> _load({
     Future<_BookData>? previous,
@@ -406,27 +407,38 @@ class _BookPageState extends State<BookPage> {
     final link = links.active;
     final origin = links.origin;
     if (!current()) throw ChapterFlagsIssue.stale;
-    // For a local book the fresh review can also keep the display order
-    // and counts. Linked books still need the current provider mapping.
-    if (prior != null &&
-        link == null &&
-        prior.link == null &&
-        origin == prior.origin &&
+    final mapped = link?.mapped ?? const <int>{};
+    // The engine can return the same stamped headings after a reader visit.
+    // Validate membership during the existing bounds pass. Equal immutable
+    // sets also keep the selected-row counts valid in ChapterActionBar.
+    var reuseDisplay = prior != null &&
         identical(rows, prior.rows) &&
         catalog != null &&
-        catalog == prior.catalog) {
-      return prior.withDisplay(groups: categories);
+        catalog == prior.catalog &&
+        mapped.length == prior.mapped.length;
+    final budget = Stopwatch()..start();
+    var checked = 0;
+    for (final index in mapped) {
+      if (index < 0 || index >= rows.length) throw ChapterFlagsIssue.stale;
+      if (reuseDisplay &&
+          mapped.length != rows.length &&
+          !prior!.mapped.contains(index)) {
+        reuseDisplay = false;
+      }
+      if ((++checked & 4095) == 0 && budget.elapsedMicroseconds >= 2000) {
+        await WidgetsBinding.instance.endOfFrame;
+        if (!current()) throw ChapterFlagsIssue.stale;
+        budget.reset();
+      }
     }
-    final mapped = link?.mapped ?? const <int>{};
-    if (mapped.any((i) => i < 0 || i >= rows.length)) {
-      throw ChapterFlagsIssue.stale;
+    if (reuseDisplay) {
+      return prior!.withDisplay(groups: categories, links: links);
     }
     var unchanged = prior != null && prior.rows.length == rows.length;
     var sameOrder = unchanged;
     var read = 0, available = 0, firstReadable = -1;
     var lastRead = 0, firstUnread = -1;
     var canDownload = false;
-    final budget = Stopwatch()..start();
     for (var i = 0; i < rows.length; i++) {
       if ((i & 4095) == 0 && budget.elapsedMicroseconds >= 2000) {
         await WidgetsBinding.instance.endOfFrame;
@@ -497,7 +509,7 @@ class _BookPageState extends State<BookPage> {
     _flagPrivate = widget.settings.incognito;
     widget.settings.addListener(_flagPrivacyChanged);
     _scroll.addListener(_sizeResumeButton);
-    tracked = isTracked(book.id);
+    _tracked = ValueNotifier(isTracked(book.id));
     trackingChanges.addListener(_checkTracking);
     _download.value = _currentDownload;
     _subscription = service.queue.changes.listen((_) {
@@ -521,9 +533,12 @@ class _BookPageState extends State<BookPage> {
           (next == null ||
               next.state != previous.state &&
                   next.state != DownloadState.queued)) {
-        // Returning from the reader or Downloads already reads a fresh
-        // catalog, including changes made while this route was covered.
-        if (_opening && ModalRoute.isCurrentOf(context) == false) return;
+        // Replacing data while a heading is being resolved cancels the tap.
+        // Fold this update into the return read, even on a failed open.
+        if (_opening || _resuming || _pendingReturn != null) {
+          _pendingReturn ??= true;
+          return;
+        }
         _refresh(chaptersOnly: true);
       }
     });
@@ -548,6 +563,7 @@ class _BookPageState extends State<BookPage> {
     _imported.dispose();
     _download.dispose();
     trackingChanges.removeListener(_checkTracking);
+    _tracked.dispose();
     unawaited(_subscription.cancel());
     super.dispose();
   }
@@ -666,6 +682,10 @@ class _BookPageState extends State<BookPage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (ModalRoute.isCurrentOf(context) != true) _flagVisit++;
+    final pending = _pendingReturn;
+    if (pending != null && !_opening && !_resuming && _canTransfer) {
+      _refresh(chaptersOnly: pending);
+    }
     final size = MediaQuery.sizeOf(context);
     final scaledText = MediaQuery.textScalerOf(context).scale(16);
     final geometry = (
@@ -692,8 +712,11 @@ class _BookPageState extends State<BookPage> {
   // actionable until both the summary and the filtered chapter list agree.
   bool _applying = false;
   bool _opening = false;
+  bool _resuming = false;
+  // null = no deferred read, true = chapter changes, false = full details.
+  bool? _pendingReturn;
   bool _loading = false;
-  bool get busy => _applying || _loading || _opening;
+  bool get busy => _applying || _loading || _opening || _resuming;
   int _refreshRequest = 0;
   (String, String)? _flagRevisions;
   int _flagVisit = 0, _flagPrivacy = 0;
@@ -711,6 +734,7 @@ class _BookPageState extends State<BookPage> {
     if (oldWidget.book.id != widget.book.id ||
         !identical(oldWidget.library, widget.library)) {
       _flagVisit++;
+      _pendingReturn = null;
       _importRead = null;
       _deferImported = false;
       _imported.value = null;
@@ -748,7 +772,7 @@ class _BookPageState extends State<BookPage> {
     final source = data;
     final privacy = _flagPrivacy;
     final visit = _flagVisit;
-    setState(() => _applying = true);
+    setState(() => _resuming = true);
     try {
       await openBookById(
         context,
@@ -777,7 +801,11 @@ class _BookPageState extends State<BookPage> {
         },
       );
     } finally {
-      if (mounted) setState(() => _applying = false);
+      if (mounted) {
+        setState(() => _resuming = false);
+        final pending = _pendingReturn;
+        if (pending != null && _canTransfer) _refresh(chaptersOnly: pending);
+      }
     }
   }
 
@@ -819,18 +847,30 @@ class _BookPageState extends State<BookPage> {
         // A reader can save chapters without moving the reading position.
         // The route future can also finish before a dependency change is
         // delivered. Refresh the rows we opened, even on a quick return.
-        if ((_flagVisit != visit || identical(source, data)) &&
+        if ((_flagVisit != visit ||
+                identical(source, data) ||
+                _pendingReturn != null) &&
             widget.book.id == id &&
-            identical(library, widget.library) &&
-            _canTransfer) {
-          _refresh(chaptersOnly: true);
+            identical(library, widget.library)) {
+          _refreshOnReturn(chaptersOnly: true);
         }
       }
     }
   }
 
+  void _refreshOnReturn({required bool chaptersOnly}) {
+    // A lock or another route can still cover Details when the push completes.
+    // Retain only the need to read, never the prior chapter data or action.
+    if (_canTransfer) {
+      _refresh(chaptersOnly: chaptersOnly);
+    } else {
+      _pendingReturn = chaptersOnly;
+    }
+  }
+
   void _refresh({bool chaptersOnly = false, Book? refreshedBook}) {
     if (!mounted) return;
+    _pendingReturn = null;
     _searchIntent++;
     _cancelSearch();
     setState(() {
@@ -996,7 +1036,7 @@ class _BookPageState extends State<BookPage> {
     final selected = chosen.toList(growable: false);
     final transfer = action == ChapterAction.download;
     final sameSession = _transferGuard();
-    if ((transfer || action == ChapterAction.remove) && !sameSession()) return;
+    if (!sameSession()) return;
     final request = _refreshRequest;
     bool sameSelection() => targets == null
         ? listEquals(selected, _selection.indices.toList(growable: false))
@@ -1023,15 +1063,15 @@ class _BookPageState extends State<BookPage> {
           bookId: book.id,
           chapterIndices: indices,
         );
-        if (!mounted || queued == 0) return;
-        _selection.indices.clear();
+        if (!mounted || queued == 0 || !sameSession()) return;
+        if (request == _refreshRequest && sameSelection()) _selection.clear();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(context.l10n.readingRuleQueued(queued)),
             action: SnackBarAction(
               label: context.l10n.translationViewQueue,
               onPressed: () {
-                if (mounted) {
+                if (mounted && sameSession() && !busy) {
                   unawaited(showSavedTranslations(context, bookId: book.id));
                 }
               },
@@ -1377,28 +1417,35 @@ class _BookPageState extends State<BookPage> {
     );
   }
 
-  bool get _canTransfer {
+  bool get _canTransfer =>
+      ModalRoute.of(context)?.isCurrent == true && _scopeAvailable;
+
+  bool get _scopeAvailable {
     final security = SecurityScope.maybeOf(context);
-    return ModalRoute.of(context)?.isCurrent == true &&
-        security?.sealed != true &&
+    return security?.sealed != true &&
         security?.busy != true &&
         identical(DownloadScope.of(context), service);
   }
 
-  bool Function() _transferGuard() {
+  bool Function() _transferGuard({bool covered = false}) {
     final id = book.id;
     final library = widget.library;
+    final privacy = _flagPrivacy;
     final owner = SecurityScope.maybeOf(context);
     final session = owner?.coverSession;
     final access = owner?.artRevision;
     return () =>
         mounted &&
         book.id == id &&
+        widget.book.id == id &&
+        privacy == _flagPrivacy &&
         identical(widget.library, library) &&
         identical(SecurityScope.maybeOf(context), owner) &&
         owner?.coverSession == session &&
         owner?.artRevision == access &&
-        _canTransfer;
+        (covered
+            ? ModalRoute.of(context)?.isActive == true && _scopeAvailable
+            : _canTransfer);
   }
 
   Future<void> _exportSelected(_BookData shown) async {
@@ -1495,20 +1542,33 @@ class _BookPageState extends State<BookPage> {
 
   Future<void> _resumeDownload(DownloadJob displayed) async {
     if (busy || _selection.active || !_canTransfer) return;
-    final latest = _currentDownload?.job;
-    if (latest == null ||
-        latest.state != displayed.state ||
-        latest.failure != displayed.failure ||
-        latest.failure == DownloadFailure.verification ||
-        latest.state == DownloadState.queued) {
+    final queue = service.queue;
+    if (queue.issue != null ||
+        !identical(_currentDownload?.job, displayed) ||
+        displayed.failure == DownloadFailure.verification ||
+        displayed.state == DownloadState.queued) {
       notify(context, context.l10n.downloadChanged);
       return;
     }
+    final session = _transferGuard();
+    final visit = _flagVisit;
+    final revision = queue.revision;
     setState(() => _applying = true);
     try {
-      await service.queue.resume(displayed.bookId);
+      final controls = await queue.reviewControls(
+        revision: revision,
+        bookIds: [displayed.bookId],
+      );
+      if (!mounted || !session() || visit != _flagVisit || _selection.active) {
+        return;
+      }
+      if (queue.issue != null || queue.revision != revision) {
+        notify(context, context.l10n.downloadChanged);
+        return;
+      }
+      await controls[displayed.bookId]!(DownloadAction.resume);
     } catch (error) {
-      if (mounted && _canTransfer) notify(context, context.l10n.problem(error));
+      if (mounted && session()) notify(context, context.l10n.problem(error));
     } finally {
       if (mounted) setState(() => _applying = false);
     }
@@ -2214,7 +2274,15 @@ class _BookPageState extends State<BookPage> {
   }
 
   Future<void> _action(String action) async {
-    if (busy) return;
+    if (busy || !_canTransfer) return;
+    final owner = _transferGuard();
+    final attachedToBook = _transferGuard(covered: true);
+    final original = data;
+    bool currentAction() => owner() && identical(original, data);
+    bool currentDialog(BuildContext dialog) =>
+        dialog.mounted &&
+        ModalRoute.isCurrentOf(dialog) == true &&
+        attachedToBook();
     setState(() => _applying = true);
     try {
       switch (action) {
@@ -2255,7 +2323,7 @@ class _BookPageState extends State<BookPage> {
             context,
             BookUpdateSheet(book: book, store: store),
           );
-          if (mounted && saved == true) {
+          if (mounted && owner() && saved == true) {
             notify(context, context.l10n.bookUpdateSaved);
           }
         case 'health':
@@ -2270,18 +2338,23 @@ class _BookPageState extends State<BookPage> {
             return;
           }
           int? openIndex;
+          final edition = _edition;
+          final bookId = book.id;
           await sheet<void>(
             context,
             ChapterHealthSheet(
               library: widget.library,
-              bookId: book.id,
+              bookId: bookId,
               bookTitle: book.title,
               onOpenChapter: (index) => openIndex = index,
               onRepair: current.mapped.isEmpty
                   ? null
                   : (repairs) async {
-                      await service.queue.repair(book.id, repairs);
-                      if (mounted) {
+                      if (!attachedToBook() || _edition != edition) {
+                        throw const DownloadException(DownloadIssue.stale);
+                      }
+                      await service.queue.repair(bookId, repairs);
+                      if (mounted && attachedToBook()) {
                         notify(
                           context,
                           context.l10n.healthQueued(repairs.length),
@@ -2309,12 +2382,13 @@ class _BookPageState extends State<BookPage> {
           );
           _refresh();
         case 'compare':
-          final current = await data;
-          if (!mounted) return;
+          final current = await original;
+          if (!mounted || !currentAction()) return;
+          final title = book.title;
           await Navigator.of(context).push<void>(
             MaterialPageRoute(
               builder: (_) => SourceComparisonPage(
-                bookTitle: book.title,
+                bookTitle: title,
                 currentChapters: current.rows.length,
                 currentSourceId: current.link?.sourceId,
                 onSave: service.save,
@@ -2419,10 +2493,9 @@ class _BookPageState extends State<BookPage> {
             _opening = false;
             if (mounted &&
                 widget.book.id == id &&
-                identical(widget.library, library) &&
-                _canTransfer) {
+                identical(widget.library, library)) {
               // Downloads can also open another detail page for this book.
-              _refresh();
+              _refreshOnReturn(chaptersOnly: false);
             }
           }
         case 'archive':
@@ -2472,20 +2545,26 @@ class _BookPageState extends State<BookPage> {
             setState(() => book = latest);
           }
         case 'export':
-          final current = await data;
+          final current = await original;
           final availableCount = current.availableCount;
-          if (!mounted) return;
+          if (!mounted || !currentAction()) return;
+          final reviewed = book;
           final options = await showEpubExportSheet(
             context,
-            book: book,
+            book: reviewed,
             availableChapters: availableCount,
           );
-          if (!mounted || options == null) return;
-          final saved = await widget.library.export(book, options: options);
-          if (mounted && saved) {
-            notify(context, context.l10n.bookExported(book.count));
+          if (!mounted || options == null || !owner()) return;
+          if (!identical(original, data) || !identical(reviewed, book)) {
+            notify(context, context.l10n.bookFlowEpubStale);
+            return;
+          }
+          final saved = await widget.library.export(reviewed, options: options);
+          if (mounted && owner() && saved) {
+            notify(context, context.l10n.bookExported(reviewed.count));
           }
         case 'share':
+          var sharing = false;
           // Only visible bibliographic data. No provider URLs, file paths,
           // reading activity or chapter text are included in this preview.
           final summary = [
@@ -2507,6 +2586,7 @@ class _BookPageState extends State<BookPage> {
                   ),
                   TextButton.icon(
                     onPressed: () {
+                      if (sharing || !currentDialog(dialog)) return;
                       Navigator.pop(dialog);
                       unawaited(copyText(context, summary));
                     },
@@ -2518,13 +2598,18 @@ class _BookPageState extends State<BookPage> {
                       icon: const Icon(Icons.share_outlined),
                       label: Text(strings.share),
                       onPressed: () async {
-                        final outcome = await shareText(summary);
-                        if (!dialog.mounted) return;
-                        if (outcome == TextShareResult.unavailable) {
-                          notify(dialog, strings.statsShareUnavailable);
-                        } else if (outcome == TextShareResult.handedOff &&
-                            ModalRoute.of(dialog)?.isCurrent == true) {
-                          Navigator.pop(dialog);
+                        if (sharing || !currentDialog(dialog)) return;
+                        sharing = true;
+                        try {
+                          final outcome = await shareText(summary);
+                          if (!dialog.mounted || !currentDialog(dialog)) return;
+                          if (outcome == TextShareResult.unavailable) {
+                            notify(dialog, strings.statsShareUnavailable);
+                          } else if (outcome == TextShareResult.handedOff) {
+                            Navigator.pop(dialog);
+                          }
+                        } finally {
+                          sharing = false;
                         }
                       },
                     ),
@@ -2533,8 +2618,8 @@ class _BookPageState extends State<BookPage> {
             },
           );
         case 'info':
-          final current = await data;
-          if (!mounted) return;
+          final current = await original;
+          if (!mounted || !currentAction()) return;
           final s = context.l10n;
           final link = current.link;
           final sourceLabel = link == null
@@ -2610,13 +2695,15 @@ class _BookPageState extends State<BookPage> {
               ),
               actions: [
                 TextButton(
-                  onPressed: () => copyText(
-                    context,
-                    [
-                      ...summaryLines,
-                      ...importedLines(_imported.value),
-                    ].join('\n'),
-                  ),
+                  onPressed: () {
+                    if (!currentDialog(context)) return;
+                    unawaited(
+                      copyText(context, [
+                        ...summaryLines,
+                        ...importedLines(_imported.value),
+                      ].join('\n')),
+                    );
+                  },
                   child: Text(s.copy),
                 ),
                 FilledButton(
@@ -2629,16 +2716,18 @@ class _BookPageState extends State<BookPage> {
         case 'new_window':
           final opened = await AppServicesScope.bookWindowsOf(context)
               .openBookWindow(bookId: book.id);
-          if (mounted && !opened) {
+          if (mounted && owner() && !opened) {
             notify(context, context.l10n.bookNewWindowError);
           }
         case 'remove':
           await _removeBook();
       }
     } on EpubExportIssue catch (issue) {
-      if (mounted) notify(context, epubExportMessage(context.l10n, issue));
+      if (mounted && owner()) {
+        notify(context, epubExportMessage(context.l10n, issue));
+      }
     } catch (_) {
-      if (mounted) notify(context, context.l10n.error);
+      if (mounted && owner()) notify(context, context.l10n.error);
     } finally {
       if (mounted) setState(() => _applying = false);
     }
@@ -2648,20 +2737,28 @@ class _BookPageState extends State<BookPage> {
     BuildContext context,
     _BookData? current, {
     required bool includeFavorite,
+    required bool includeChapters,
   }) async {
-    if (busy || _selection.active) return;
+    if (busy || _selection.active || !_canTransfer) return;
     final id = book.id;
     final request = _refreshRequest;
+    final session = _transferGuard();
     final strings = context.l10n;
     final canOpenWindow = AppServicesScope.bookWindowsOf(context).supported;
     final action = await sheet<String>(
       context,
       Builder(
         builder: (dialog) {
+          void choose(String value) {
+            if (ModalRoute.of(dialog)?.isCurrent == true) {
+              Navigator.pop(dialog, value);
+            }
+          }
+
           Widget item(String value, IconData icon, String title) => ListTile(
             leading: Icon(icon),
             title: Text(title),
-            onTap: () => Navigator.pop(dialog, value),
+            onTap: () => choose(value),
           );
           return SingleChildScrollView(
             padding: const EdgeInsets.only(bottom: Space.lg),
@@ -2676,11 +2773,22 @@ class _BookPageState extends State<BookPage> {
                     Space.lg,
                     Space.sm,
                   ),
-                  child: Text(
-                    strings.bookActions,
-                    style: Theme.of(dialog).textTheme.titleLarge,
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      strings.bookActions,
+                      style: Theme.of(dialog).textTheme.titleLarge,
+                    ),
                   ),
                 ),
+                if (includeChapters)
+                  item(
+                    'chapters',
+                    _searching
+                        ? Icons.search_rounded
+                        : Icons.format_list_numbered_rounded,
+                    _searching ? strings.searchChapters : strings.chapters,
+                  ),
                 if (includeFavorite)
                   item(
                     'favorite',
@@ -2691,8 +2799,28 @@ class _BookPageState extends State<BookPage> {
                         ? strings.bookUnfavorite
                         : strings.bookFavorite,
                   ),
-                item('search', Icons.search_rounded, strings.bookSearch),
-                item('notes', Icons.notes_rounded, strings.bookNotes),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+                  child: OverflowBar(
+                    spacing: Space.sm,
+                    overflowSpacing: Space.xs,
+                    overflowAlignment: OverflowBarAlignment.start,
+                    children: [
+                      for (final (action, icon, label) in [
+                        ('search', Icons.search_rounded, strings.bookSearch),
+                        ('notes', Icons.notes_rounded, strings.bookNotes),
+                      ])
+                        FilledButton.tonalIcon(
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(0, Space.target),
+                          ),
+                          icon: Icon(icon),
+                          label: Text(label),
+                          onPressed: () => choose(action),
+                        ),
+                    ],
+                  ),
+                ),
                 if (current != null && current.link != null)
                   SourceVideoAction(
                     link: current.link!,
@@ -2750,7 +2878,7 @@ class _BookPageState extends State<BookPage> {
                   title: Text(strings.bookRemove),
                   iconColor: Theme.of(dialog).colorScheme.error,
                   textColor: Theme.of(dialog).colorScheme.error,
-                  onTap: () => Navigator.pop(dialog, 'remove'),
+                  onTap: () => choose('remove'),
                 ),
               ],
             ),
@@ -2762,12 +2890,19 @@ class _BookPageState extends State<BookPage> {
         action == null ||
         busy ||
         _selection.active ||
-        id != book.id ||
-        ModalRoute.isCurrentOf(this.context) != true) {
+        !session()) {
+      return;
+    }
+    if (request != _refreshRequest) {
+      notify(this.context, this.context.l10n.bookFlowListChanged);
+      return;
+    }
+    if (action == 'chapters') {
+      _revealChapterTools();
       return;
     }
     if (action == 'website' || action == 'download') {
-      if (current == null || request != _refreshRequest) return;
+      if (current == null) return;
       if (action == 'website') {
         if (current.link case final link?) await _website(link);
       } else {
@@ -2863,6 +2998,8 @@ class _BookPageState extends State<BookPage> {
               final inset = constraints.maxWidth > maxWidth
                   ? (constraints.maxWidth - maxWidth) / 2
                   : 0.0;
+              final safeWidth =
+                  constraints.maxWidth - MediaQuery.paddingOf(context).horizontal;
               final floating =
                   !wide &&
                   widget.settings.novelInfoFab &&
@@ -2898,6 +3035,7 @@ class _BookPageState extends State<BookPage> {
                             context,
                             count: selected.length,
                             visibleCount: visible.length,
+                            availableWidth: safeWidth,
                             onRange: () {
                               if (canEdit(revision)) {
                                 unawaited(_choosePosition(current));
@@ -2926,7 +3064,14 @@ class _BookPageState extends State<BookPage> {
                               }
                             },
                           )
-                        : _appBar(context, current, wide, pinTools, inset),
+                        : _appBar(
+                            context,
+                            current,
+                            wide,
+                            pinTools,
+                            inset,
+                            safeWidth - 2 * inset,
+                          ),
                     floatingActionButton: floating && current != null
                         ? _resumeFab(context, current)
                         : null,
@@ -2980,14 +3125,19 @@ class _BookPageState extends State<BookPage> {
     bool wide,
     bool pinTools,
     double inset,
+    double available,
   ) {
     final s = context.l10n;
     final theme = Theme.of(context);
     final sync = _bookCheck != null || current?.link != null;
-    final available =
-        MediaQuery.sizeOf(context).width -
-        MediaQuery.paddingOf(context).horizontal -
-        2 * inset;
+    final chaptersInMenu =
+        !wide &&
+        !pinTools &&
+        available <
+            kToolbarHeight +
+                Space.target * (sync ? 3 : 2) +
+                2 * Space.sm +
+                Space.xs;
     final favoriteInMenu =
         available <
         kToolbarHeight +
@@ -3017,7 +3167,7 @@ class _BookPageState extends State<BookPage> {
               ),
       ),
       actions: [
-        if (!pinTools && current != null)
+        if (!pinTools && !chaptersInMenu && current != null)
           ValueListenableBuilder<bool>(
             valueListenable: _compactResume,
             builder: (context, compact, _) =>
@@ -3080,6 +3230,7 @@ class _BookPageState extends State<BookPage> {
                   context,
                   current,
                   includeFavorite: favoriteInMenu,
+                  includeChapters: chaptersInMenu,
                 ),
         ),
         SizedBox(width: inset + Space.xs),
@@ -3315,6 +3466,7 @@ class _BookPageState extends State<BookPage> {
     bool actionable() =>
         mounted &&
         !busy &&
+        _canTransfer &&
         !_filtering.value &&
         identical(query, _query.value) &&
         identical(source, data) &&
@@ -3498,41 +3650,44 @@ class _BookPageState extends State<BookPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              FutureBuilder<bool>(
-                future: tracked,
-                builder: (_, status) => BookHeader(
-                  key: _headerKey,
-                  title: book.title,
-                  onSearch: busy ? null : () => _action('titleSearch'),
-                  onAuthorSearch: busy || selecting ? null : _browseAuthor,
-                  publicationStatus: link?.publicationStatus,
-                  savedPublicationStatus: book.publicationStatus,
-                  tracked: status.data ?? false,
-                  onTrack: trackingSupported && !busy && !selecting
-                      ? () => showBookTracking(
-                          context,
-                          bookId: book.id,
-                          title: book.title,
-                          chapter: current.lastReadOrdinal,
-                          chapterCount: parts.length,
-                        )
-                      : null,
-                  onOrganize: busy || selecting ? null : _organizeBook,
-                  author: book.author,
-                  source: link == null
-                      ? null
-                      : service.registry.find(link.sourceId)?.source.name ??
-                            link.book.url.host,
-                  chapters: parts.length,
-                  read: current.readCount,
-                  inLibrary: true,
-                  offlineStatus: s.bookOfflineStatus(
-                    current.availableCount,
-                    parts.length,
+              ValueListenableBuilder<Future<bool>>(
+                valueListenable: _tracked,
+                builder: (_, tracked, _) => FutureBuilder<bool>(
+                  future: tracked,
+                  builder: (_, status) => BookHeader(
+                    key: _headerKey,
+                    title: book.title,
+                    onSearch: busy ? null : () => _action('titleSearch'),
+                    onAuthorSearch: busy || selecting ? null : _browseAuthor,
+                    publicationStatus: link?.publicationStatus,
+                    savedPublicationStatus: book.publicationStatus,
+                    tracked: status.data ?? false,
+                    onTrack: trackingSupported && !busy && !selecting
+                        ? () => showBookTracking(
+                            context,
+                            bookId: book.id,
+                            title: book.title,
+                            chapter: current.lastReadOrdinal,
+                            chapterCount: parts.length,
+                          )
+                        : null,
+                    onOrganize: busy || selecting ? null : _organizeBook,
+                    author: book.author,
+                    source: link == null
+                        ? null
+                        : service.registry.find(link.sourceId)?.source.name ??
+                              link.book.url.host,
+                    chapters: parts.length,
+                    read: current.readCount,
+                    inLibrary: true,
+                    offlineStatus: s.bookOfflineStatus(
+                      current.availableCount,
+                      parts.length,
+                    ),
+                    updatedLabel: _updatedLabel(),
+                    showBackdrop: _showBackdrop(context),
+                    cover: _cover,
                   ),
-                  updatedLabel: _updatedLabel(),
-                  showBackdrop: _showBackdrop(context),
-                  cover: _cover,
                 ),
               ),
               const SizedBox(height: Space.md),
@@ -3638,7 +3793,7 @@ class _BookPageState extends State<BookPage> {
           searchFocus: _searchFocus,
           active: !busy && !selecting,
           editingDuringRefresh:
-              _loading && !_applying && !_opening && !selecting,
+              _loading && !_applying && !_opening && !_resuming && !selecting,
           onSearch: _toggleSearch,
           onJump: () {
             if (identical(source, data)) unawaited(_choosePosition(current));

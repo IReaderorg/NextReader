@@ -28,8 +28,8 @@ class PlaybackBar extends StatelessWidget {
       previousChapter,
       nextChapter,
       previousParagraph,
-      nextParagraph;
-  final VoidCallback settings;
+      nextParagraph,
+      settings;
 
   @override
   Widget build(BuildContext context) {

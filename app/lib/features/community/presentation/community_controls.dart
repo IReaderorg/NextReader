@@ -35,6 +35,16 @@ String communityErrorText(AppStrings strings, Object error) =>
 mixin CommunitySubmissionPrompt<T extends StatefulWidget> on State<T> {
   bool _reviewing = false;
   ModalRoute<dynamic>? _prompt;
+  int _connection = 0;
+  bool _claiming = false;
+  bool get claimingCommunityReward => _claiming;
+
+  void invalidateCommunityPrompt() {
+    ++_connection;
+    _reviewing = false;
+    _claiming = false;
+    _dismissPrompt();
+  }
 
   void _dismissPrompt() {
     final prompt = _prompt;
@@ -47,7 +57,7 @@ mixin CommunitySubmissionPrompt<T extends StatefulWidget> on State<T> {
 
   @override
   void dispose() {
-    _dismissPrompt();
+    invalidateCommunityPrompt();
     super.dispose();
   }
 
@@ -55,6 +65,7 @@ mixin CommunitySubmissionPrompt<T extends StatefulWidget> on State<T> {
     required CommunityRepository repository,
     required String kind,
     required bool Function() current,
+    bool Function(CommunityReviewApproval)? matchesReview,
     required String title,
     required String hint,
     required String action,
@@ -62,6 +73,7 @@ mixin CommunitySubmissionPrompt<T extends StatefulWidget> on State<T> {
     Future<void> Function(List<String>, String)? submit,
   }) async {
     if (_reviewing || !mounted) return null;
+    final connection = _connection;
     final page = ModalRoute.of(context);
     final owner = SecurityScope.maybeOf(context);
     final session = owner?.coverSession;
@@ -73,6 +85,7 @@ mixin CommunitySubmissionPrompt<T extends StatefulWidget> on State<T> {
         reading?.incognito == true;
     bool active() =>
         mounted &&
+        connection == _connection &&
         !revoked &&
         page?.isActive == true &&
         current() &&
@@ -84,7 +97,7 @@ mixin CommunitySubmissionPrompt<T extends StatefulWidget> on State<T> {
     if (!visible()) return null;
     void revoke() {
       revoked = true;
-      _dismissPrompt();
+      if (connection == _connection) _dismissPrompt();
     }
 
     void watch() {
@@ -113,6 +126,10 @@ mixin CommunitySubmissionPrompt<T extends StatefulWidget> on State<T> {
           review.destination.trim().isEmpty ||
           review.approval.trim().isEmpty) {
         notify(context, s.communityInvalidResponse);
+        return null;
+      }
+      if (matchesReview != null && !matchesReview(review)) {
+        notify(context, s.communityStale);
         return null;
       }
       final detail = [
@@ -156,11 +173,75 @@ mixin CommunitySubmissionPrompt<T extends StatefulWidget> on State<T> {
       }
       return null;
     } finally {
-      _reviewing = false;
-      _prompt = null;
+      if (connection == _connection) {
+        _reviewing = false;
+        _prompt = null;
+      }
       owner?.removeListener(watch);
       reading?.removeListener(watch);
       lifecycle.dispose();
+    }
+  }
+
+  Future<void> claimCommunityReward({
+    required CommunityRepository repository,
+    required bool Function() current,
+    required ValueChanged<bool> busy,
+    required ValueChanged<CommunityIssue> invalidate,
+    required Future<void> Function() reload,
+  }) async {
+    if (!mounted || _claiming || _reviewing || !current()) return;
+    final connection = _connection;
+    final owner = SecurityScope.maybeOf(context);
+    final session = owner?.coverSession;
+    final reading = ReadingScope.maybeOf(context);
+    bool sameAccount() => mounted && connection == _connection && current();
+    bool visible() =>
+        sameAccount() &&
+        ModalRoute.isCurrentOf(context) == true &&
+        identical(owner, SecurityScope.maybeOf(context)) &&
+        identical(reading, ReadingScope.maybeOf(context)) &&
+        owner?.sealed != true &&
+        owner?.coverSession == session &&
+        reading?.incognito != true &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (!visible()) return;
+    final s = context.l10n;
+    _claiming = true;
+    setState(() => busy(true));
+    try {
+      final approval = await reviewCommunitySubmission(
+        repository: repository,
+        kind: 'check_in',
+        current: sameAccount,
+        title: s.communityDailyReward,
+        hint: s.communityWalletAccount,
+        action: s.communityCheckIn,
+      );
+      if (approval == null || !mounted || !visible()) return;
+      final DailyCheckinResult result;
+      try {
+        result = await repository.claimDailyCheckIn(approval: approval);
+      } catch (error) {
+        // A timeout can follow a committed check-in. Retire the old balance
+        // and offer an explicit read, never a replay of the write.
+        if (mounted && sameAccount()) {
+          setState(() => invalidate(communityIssue(error)));
+        }
+        return;
+      }
+      if (!mounted || !sameAccount()) return;
+      if (!visible()) {
+        setState(() => invalidate(CommunityIssue.stale));
+        return;
+      }
+      notify(context, context.l10n.dailyReward(result));
+      await reload();
+    } finally {
+      if (mounted && connection == _connection) {
+        _claiming = false;
+        setState(() => busy(false));
+      }
     }
   }
 }
@@ -225,31 +306,6 @@ extension CommunityFeedback on AppStrings {
   String dailyReward(DailyCheckinResult result) => result.alreadyClaimed
       ? communityCheckedIn(result.streakDay)
       : communityClaimed(communityStones(result.reward), result.streakDay);
-}
-
-Future<void> claimCommunityReward(
-  BuildContext context,
-  CommunityRepository repository,
-  Future<void> Function() reload,
-) async {
-  try {
-    final s = context.l10n;
-    final approved = await confirmReaderAction(
-      context,
-      s.communityDailyReward,
-      s.communityWalletAccount,
-      action: s.communityCheckIn,
-    );
-    if (!approved || !context.mounted) return;
-    final result = await repository.claimDailyCheckIn();
-    if (!context.mounted) return;
-    notify(context, context.l10n.dailyReward(result));
-    await reload();
-  } on CommunityBackendException catch (error) {
-    if (context.mounted) {
-      notify(context, context.l10n.communityFailure(error.issue));
-    }
-  }
 }
 
 /// Account and catalog pages share the same recovery paths.

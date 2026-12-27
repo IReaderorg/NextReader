@@ -50,6 +50,7 @@ class _OptionsState extends State<_Options> {
   late ChapterView view = widget.initial;
 
   Future<void> _defaults(ChapterViewAction action) async {
+    if (ModalRoute.of(context)?.isCurrent != true) return;
     final save = action == ChapterViewAction.saveDefault;
     final chosen = save ? view.copyWith(filters: const {}) : widget.defaults!;
     final s = context.l10n;
@@ -66,7 +67,7 @@ class _OptionsState extends State<_Options> {
       ),
       action: label,
     );
-    if (approved && mounted && ModalRoute.isCurrentOf(context) == true) {
+    if (approved && mounted && ModalRoute.of(context)?.isCurrent == true) {
       Navigator.pop(context, (action: action, view: chosen));
     }
   }
@@ -153,8 +154,10 @@ class _OptionsState extends State<_Options> {
         ],
       ],
       onReset: () => setState(() => view = const ChapterView()),
-      onApply: () =>
-          Navigator.pop(context, (action: ChapterViewAction.apply, view: view)),
+      onApply: () {
+        if (ModalRoute.of(context)?.isCurrent != true) return;
+        Navigator.pop(context, (action: ChapterViewAction.apply, view: view));
+      },
       applyLabel: strings.done,
     );
   }
@@ -240,12 +243,24 @@ class ChapterTools extends StatelessWidget {
                     ),
                   ),
                   if (visibleCount case final count?)
-                    Text(
-                      totalCount != null && count != totalCount
-                          ? strings.chapterRatio(count, totalCount!)
-                          : strings.bookTabCount(count),
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: colors.onSurfaceVariant,
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors.secondaryContainer,
+                        borderRadius: Space.pill,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: Space.md,
+                          vertical: Space.xs,
+                        ),
+                        child: Text(
+                          totalCount != null && count != totalCount
+                              ? strings.chapterRatio(count, totalCount!)
+                              : strings.bookTabCount(count),
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: colors.onSecondaryContainer,
+                          ),
+                        ),
                       ),
                     ),
                 ],
@@ -302,25 +317,36 @@ class ChapterTools extends StatelessWidget {
                     Icons.numbers_rounded,
                     visibleCount == 0 ? null : onJump,
                   ),
-                tool(
-                  search == null ? strings.searchChapters : strings.closeSearch,
-                  search == null
-                      ? Icons.search_rounded
-                      : Icons.search_off_rounded,
-                  onSearch,
-                  selected: search != null,
-                ),
-                tool(
-                  strings.filterAndSort,
-                  Icons.tune_rounded,
-                  onOptions ??
-                      () async {
-                        final change = await chapterOptions(context, view);
-                        if (context.mounted && change != null) {
-                          onView(change.view);
-                        }
-                      },
-                  selected: customView,
+                // Keep search and filters together when the other tools wrap.
+                Material(
+                  color: colors.surfaceContainerHigh,
+                  borderRadius: Space.pill,
+                  child: Wrap(
+                    children: [
+                      tool(
+                        search == null
+                            ? strings.searchChapters
+                            : strings.closeSearch,
+                        search == null
+                            ? Icons.search_rounded
+                            : Icons.search_off_rounded,
+                        onSearch,
+                        selected: search != null,
+                      ),
+                      tool(
+                        strings.filterAndSort,
+                        Icons.tune_rounded,
+                        onOptions ??
+                            () async {
+                              final change = await chapterOptions(context, view);
+                              if (context.mounted && change != null) {
+                                onView(change.view);
+                              }
+                            },
+                        selected: customView,
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),

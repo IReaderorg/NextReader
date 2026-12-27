@@ -29,13 +29,16 @@ class NativeWebViewChallengeBridge implements WebViewChallengeBridge {
         operation: SourceOperation.verify,
       );
     }
-    String userAgent;
-    try {
-      userAgent = await api.wasmSourceUserAgent();
-    } catch (_) {
-      userAgent = _fallbackUserAgent;
+    // An isolated sign-in uses the native browser's own user agent.
+    var userAgent = '';
+    if (!request.sessionOnly) {
+      try {
+        userAgent = await api.wasmSourceUserAgent();
+      } catch (_) {
+        userAgent = _fallbackUserAgent;
+      }
+      if (userAgent.trim().isEmpty) userAgent = _fallbackUserAgent;
     }
-    if (userAgent.trim().isEmpty) userAgent = _fallbackUserAgent;
     if (!navigator.mounted) {
       throw const SourceFailure(
         SourceIssue.verification,

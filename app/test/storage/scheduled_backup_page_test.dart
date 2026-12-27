@@ -28,21 +28,33 @@ void main() {
   const refresh = ValueKey('backup-schedule-refresh');
   final calls = <MethodCall>[];
   var policy = <String, Object>{'state': 'off'};
+  var failNextStatus = false;
 
   Future<AppStrings> mount(
     WidgetTester tester, {
     bool protected = false,
     bool stopSupported = true,
+    bool retentionSupported = false,
     String language = 'es',
     double scale = 1,
   }) async {
     // Scheduling requires a foreground route before it can request consent.
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    policy = {'state': 'off'};
+    policy = {
+      'state': 'off',
+      if (retentionSupported) 'retentionSupported': true,
+    };
+    failNextStatus = false;
     calls.clear();
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method == 'backupSchedule') return policy;
+      if (call.method == 'backupSchedule') {
+        if (failNextStatus) {
+          failNextStatus = false;
+          throw PlatformException(code: 'status', message: 'private details');
+        }
+        return policy;
+      }
       calls.add(call);
       if (call.method == 'approveBackups') {
         policy = {
@@ -142,6 +154,60 @@ void main() {
       expect(tester.widget<SwitchListTile>(tile).value, isFalse);
       expect(calls, hasLength(1));
       expect(tester.takeException(), isNull);
+    },
+    variant: android,
+    skip: kIsWeb,
+  );
+
+  testWidgets(
+    'a failed status read keeps reviewed options but requires new consent',
+    (tester) async {
+      final s = await mount(tester, retentionSupported: true);
+      final dialog = find.byType(AlertDialog);
+      Finder option(String label) =>
+          find.descendant(of: dialog, matching: find.text(label));
+      await _press(tester, find.byKey(schedule));
+      await _press(tester, option(s.formatNumber(48)));
+      await _press(tester, option(s.backupRetention));
+      await _press(tester, option(s.formatNumber(7)));
+      await _press(tester, option(s.cloudCovers));
+      await _press(tester, option(s.backupRollingConsent));
+      failNextStatus = true;
+      await _press(tester, find.byKey(accept));
+      expect(calls, isEmpty);
+      expect(find.text(s.cloudScheduleError), findsOneWidget);
+      expect(find.textContaining('private details'), findsNothing);
+      expect(tester.widget<SwitchListTile>(find.byKey(schedule)).value, isFalse);
+
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(calls, isEmpty);
+      await _press(tester, find.text(s.retry));
+      for (final selected in [48, 7]) {
+        final chip = find.ancestor(
+          of: option(s.formatNumber(selected)),
+          matching: find.byType(ChoiceChip),
+        );
+        expect(tester.widget<ChoiceChip>(chip).selected, isTrue);
+      }
+      final consent = find.widgetWithText(CheckboxListTile, s.backupRollingConsent);
+      expect(tester.widget<CheckboxListTile>(consent).value, isFalse);
+      expect(tester.widget<FilledButton>(find.byKey(accept)).onPressed, isNull);
+      expect(calls, isEmpty);
+      await _press(tester, consent);
+      await _press(tester, find.byKey(accept));
+      expect(calls.single.method, 'approveBackups');
+      expect(calls.single.arguments, {
+        'consent': true,
+        'destination': 'primaryDownloadsV1',
+        'hours': 48,
+        'maximum': 3,
+        'covers': true,
+        'rolling': true,
+        'trashConsent': true,
+        'days': 7,
+        'mib': 0,
+      });
     },
     variant: android,
     skip: kIsWeb,

@@ -4833,6 +4833,17 @@ pub fn community_sign_in(db: String, input: CommunityLogin) -> Result<CloudProfi
     community::sign_in(&db, input)
 }
 
+/// Bind the submitted form to the Auth project shown to the reader.
+pub fn community_login_at(
+    db: String,
+    input: CommunityLogin,
+    signup: bool,
+    revision: i64,
+    approved_url: String,
+) -> Result<Option<CloudProfile>, String> {
+    community::login_at(&db, input, signup, revision, &approved_url)
+}
+
 pub fn community_sign_up(
     db: String,
     input: CommunityLogin,
@@ -4857,6 +4868,15 @@ pub fn community_reset_password(db: String, email: String) -> Result<(), String>
     community::reset_password(&db, email)
 }
 
+pub fn community_reset_password_at(
+    db: String,
+    email: String,
+    revision: i64,
+    approved_url: String,
+) -> Result<(), String> {
+    community::reset_password_at(&db, email, revision, &approved_url)
+}
+
 pub fn community_update_profile(
     db: String,
     input: CommunityProfilePatch,
@@ -4878,6 +4898,16 @@ pub fn community_donation_leaderboard(
     offset: i32,
 ) -> Result<Vec<DonationLeaderboardEntry>, String> {
     community::donation_leaderboard(&db, limit, offset)
+}
+
+pub fn community_sync_reviewed_reading_stats(
+    db: String,
+    today: u32,
+    approved: bool,
+    speed_approved: bool,
+    approval: String,
+) -> Result<(), String> {
+    community::sync_reviewed_reading_stats(&db, today, approved, speed_approved, &approval)
 }
 
 pub fn community_sync_reading_stats_with_speed(
@@ -5063,6 +5093,14 @@ pub fn community_check_in(db: String) -> Result<DailyCheckinResult, String> {
     community::check_in(&db)
 }
 
+/// Use only the account and project reviewed for this daily check-in.
+pub fn community_claim_check_in(
+    db: String,
+    approval: String,
+) -> Result<DailyCheckinResult, String> {
+    community::claim_check_in(&db, &approval)
+}
+
 pub fn community_titles(db: String) -> Result<TitleShelf, String> {
     community::titles(&db)
 }
@@ -5211,6 +5249,13 @@ pub fn community_sync_glossary(db: String, input: CommunityGlossaryDraft) -> Res
 
 pub fn community_achievements(db: String) -> Result<Vec<RemoteAchievementItem>, String> {
     community::achievements(&db)
+}
+
+pub fn community_evaluate_reviewed_achievements(
+    db: String,
+    approval: String,
+) -> Result<Vec<RemoteAchievementItem>, String> {
+    community::evaluate_reviewed_achievements(&db, &approval)
 }
 
 pub fn community_evaluate_achievements(db: String) -> Result<Vec<RemoteAchievementItem>, String> {

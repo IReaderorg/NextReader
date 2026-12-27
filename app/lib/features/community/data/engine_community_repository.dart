@@ -330,31 +330,40 @@ final class EngineCommunityRepository
 
   @override
   Future<CloudProfile> signIn({
+    required CommunityAuthTarget target,
     required String email,
     required String password,
-  }) => _run(
-    'sign_in',
-    (db) async => _cloudProfile(
-      await api.communitySignIn(
-        db: db,
-        input: wire.CommunityLogin(
-          email: email,
-          password: password,
-          username: '',
-        ),
-      ),
-    ),
-    changesAccount: true,
-  );
+  }) async {
+    final profile = await _login(target, email, password, signup: false);
+    if (profile == null) {
+      throw const CommunityBackendException(
+        CommunityIssue.invalidResponse,
+        operation: 'sign_in',
+      );
+    }
+    return profile;
+  }
 
   @override
   Future<CloudProfile?> signUp({
+    required CommunityAuthTarget target,
     required String email,
     required String password,
     String username = '',
-  }) => _run('sign_up', (db) async {
-    final profile = await api.communitySignUp(
+  }) => _login(target, email, password, signup: true, username: username);
+
+  Future<CloudProfile?> _login(
+    CommunityAuthTarget target,
+    String email,
+    String password, {
+    required bool signup,
+    String username = '',
+  }) => _run(signup ? 'sign_up' : 'sign_in', (db) async {
+    final profile = await api.communityLoginAt(
       db: db,
+      revision: target.revision,
+      approvedUrl: target.url,
+      signup: signup,
       input: wire.CommunityLogin(
         email: email,
         password: password,
@@ -388,9 +397,17 @@ final class EngineCommunityRepository
   );
 
   @override
-  Future<void> sendPasswordReset(String email) => _run(
+  Future<void> sendPasswordReset(
+    String email, {
+    required CommunityAuthTarget target,
+  }) => _run(
     'reset_password',
-    (db) => api.communityResetPassword(db: db, email: email),
+    (db) => api.communityResetPasswordAt(
+      db: db,
+      email: email,
+      revision: target.revision,
+      approvedUrl: target.url,
+    ),
     access: _Access.public,
   );
 
@@ -454,28 +471,35 @@ final class EngineCommunityRepository
   );
 
   @override
-  Future<void> syncReadingStats({required int today, required bool approved}) =>
-      _run(
-        'sync_reading_stats',
-        (db) => api.communitySyncReadingStats(
-          db: db,
-          today: today,
-          approved: approved,
-        ),
-      );
+  Future<void> syncReadingStats({
+    required int today,
+    required bool approved,
+    String approval = '',
+  }) => _run(
+    'sync_reviewed_reading_stats',
+    (db) => api.communitySyncReviewedReadingStats(
+      db: db,
+      today: today,
+      approved: approved,
+      speedApproved: false,
+      approval: approval,
+    ),
+  );
 
   @override
   Future<void> syncReadingStatsWithSpeed({
     required int today,
     required bool approved,
     required bool speedApproved,
+    required String approval,
   }) => _run(
-    'sync_reading_stats_with_speed',
-    (db) => api.communitySyncReadingStatsWithSpeed(
+    'sync_reviewed_reading_stats',
+    (db) => api.communitySyncReviewedReadingStats(
       db: db,
       today: today,
-      approved: approved,
+      approved: approved && speedApproved,
       speedApproved: speedApproved,
+      approval: approval,
     ),
   );
 
@@ -736,9 +760,11 @@ final class EngineCommunityRepository
   );
 
   @override
-  Future<DailyCheckinResult> claimDailyCheckIn() => _run(
+  Future<DailyCheckinResult> claimDailyCheckIn({required String approval}) => _run(
     'check_in',
-    (db) async => _dailyCheckinResult(await api.communityCheckIn(db: db)),
+    (db) async => _dailyCheckinResult(
+      await api.communityClaimCheckIn(db: db, approval: approval),
+    ),
   );
 
   @override
@@ -1162,11 +1188,15 @@ final class EngineCommunityRepository
   );
 
   @override
-  Future<List<RemoteAchievementItem>> evaluateAchievements() => _run(
-    'evaluate_achievements',
+  Future<List<RemoteAchievementItem>> evaluateAchievements({
+    required String approval,
+  }) => _run(
+    'evaluate_reviewed_achievements',
     (db) async => List<RemoteAchievementItem>.unmodifiable(
-      (await api.communityEvaluateAchievements(db: db))
-          .map(_remoteAchievementItem),
+      (await api.communityEvaluateReviewedAchievements(
+        db: db,
+        approval: approval,
+      )).map(_remoteAchievementItem),
     ),
   );
 }

@@ -143,7 +143,16 @@ class _PlatformVideoSurfaceState extends State<PlatformVideoSurface> {
     _updateFrame();
   }
 
+  @override
+  void didUpdateWidget(PlatformVideoSurface oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.label != oldWidget.label) {
+      _frame?.setAttribute('title', widget.label);
+    }
+  }
+
   void _create(Object element) {
+    if (!mounted) return;
     final frame = _Frame._(element as JSObject);
     _frame = frame;
     frame

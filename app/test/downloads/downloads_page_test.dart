@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/chapter_body.dart' show ReadingScope;
+import 'package:nextreader/design/mira.dart';
 import 'package:nextreader/features/downloads/data/download_errors.dart';
 import 'package:nextreader/features/downloads/domain/downloads.dart';
 import 'package:nextreader/features/downloads/domain/source_library.dart';
@@ -12,6 +14,7 @@ import 'package:nextreader/features/library/presentation/book_cover.dart';
 import 'package:nextreader/features/sources/domain/registry.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
+import 'package:nextreader/settings.dart';
 
 import 'queue_probe.dart' show QueueProbe;
 import 'source_library_test.dart' show Store, TestCatalog;
@@ -21,8 +24,10 @@ void main() {
   late SourceLibrary service;
   late Book book;
 
+  late _QueueLibrary library;
+
   setUp(() async {
-    final library = PreviewLibrary(empty: true);
+    library = _QueueLibrary();
     book = await library.saveBook('Tide', 'Ada', [
       for (var i = 0; i < 3; i++) (title: 'Chapter $i', text: 'Test'),
     ]);
@@ -59,6 +64,114 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('RTL rows follow the last measured rate without rebuilding titles', (
+    tester,
+  ) async {
+    var revision = 0;
+    DownloadSnapshot snapshot(int? rate, {bool paused = false}) =>
+        DownloadSnapshot(
+          revision: ++revision,
+          jobs: [
+            DownloadJob(
+              bookId: book.id,
+              title: book.title,
+              total: 3,
+              completed: 1,
+              state: paused ? DownloadState.paused : DownloadState.queued,
+              lastChapterBytesPerSecond: rate,
+            ),
+          ],
+        );
+    store.response = snapshot(null);
+    await mount(tester, const Locale('ar'));
+    final s = tester.element(find.byType(DownloadsPage)).l10n;
+    final title = tester.widget<Text>(find.text(book.title));
+    final rate = find.text(s.downloadLastRate(8192));
+    expect(rate, findsNothing);
+    expect(find.text(s.downloadActiveProgress(1, 3)), findsOneWidget);
+    for (final value in [8192, 0, 8192, null]) {
+      store.response = snapshot(value);
+      await service.queue.load();
+      await tester.pumpAndSettle();
+      expect(rate, value == 8192 ? findsOneWidget : findsNothing);
+      expect(find.text(s.downloadLastRate(0)), findsNothing);
+      expect(tester.widget<Text>(find.text(book.title)), same(title));
+    }
+    store.response = snapshot(8192, paused: true);
+    await service.queue.load();
+    await tester.pumpAndSettle();
+    expect(find.text(s.downloadPausedProgress(1, 3)), findsOneWidget);
+    expect(rate, findsNothing);
+    expect(store.actions, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('resume retires a pending detail lookup without unlocking its replacement', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final settings = ReadingPreferences(null);
+    addTearDown(settings.dispose);
+    final opened = <int>[];
+    store.response = DownloadSnapshot(
+      revision: 1,
+      jobs: [
+        DownloadJob(
+          bookId: book.id,
+          title: book.title,
+          total: 3,
+          completed: 1,
+          state: DownloadState.paused,
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      ReadingScope(
+        preferences: settings,
+        child: DownloadScope(
+          downloads: service,
+          onOpenBook: (_, row) async {
+            opened.add(row.id);
+          },
+          child: MaterialApp(
+            localizationsDelegates: AppStrings.delegates,
+            supportedLocales: AppStrings.supportedLocales,
+            home: const DownloadsPage(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final s = tester.element(find.byType(DownloadsPage)).l10n;
+    final details = find.byTooltip(s.bookFlowOpenDetails(book.title));
+    final retired = Completer<void>();
+    library.delayNextRead = retired;
+    await tester.tap(details);
+    await tester.pump();
+    expect(library.delayNextRead, isNull);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    final current = Completer<void>();
+    library.delayNextRead = current;
+    await tester.tap(details);
+    await tester.pump();
+    expect(library.delayNextRead, isNull);
+
+    retired.complete();
+    await tester.pumpAndSettle();
+    expect(opened, isEmpty);
+    await tester.tap(details);
+    await tester.pumpAndSettle();
+    expect(opened, isEmpty);
+    current.complete();
+    await tester.pumpAndSettle();
+    expect(opened, [book.id]);
+    expect(store.actions, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('a late poll preserves Restart after Resume hits a busy worker', (
     tester,
@@ -107,16 +220,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(service.queue.issue, DownloadIssue.busy);
     expect(service.queue.jobs.single.completed, 1);
+    expect(find.text(s.downloadQueuedProgress(1, 3)), findsOneWidget);
+    expect(find.text(s.downloadActiveProgress(1, 3)), findsNothing);
     expect(store.starts, 1);
     final restart = find.text(s.bookFlowQueueRestart);
     expect(restart, findsOneWidget);
+    final release = Completer<void>();
     store.onWork = () async {
+      await release.future;
       store.response = const DownloadSnapshot(revision: 4);
       return store.response;
     };
     await tester.ensureVisible(restart);
     await tester.pumpAndSettle();
     await tester.tap(restart);
+    await tester.pump();
+    final button = find.ancestor(
+      of: restart,
+      matching: find.byWidgetPredicate((widget) => widget is FilledButton),
+    );
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+    expect(find.text(s.downloadQueuedProgress(1, 3)), findsOneWidget);
+    release.complete();
     await tester.pumpAndSettle();
     expect(store.starts, 2);
     expect(store.actions, [
@@ -255,11 +380,16 @@ void main() {
       await service.queue.load();
       await tester.pumpAndSettle();
       expect(find.text(s.noResultsFound), findsOneWidget);
+      expect(tester.widget<Mira>(find.byType(Mira)).pose, MiraPose.confused);
+      expect(find.text(s.downloadEmpty), findsNothing);
       await drag.up();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text(s.clearFilters));
       await tester.pumpAndSettle();
       await tester.tap(find.text(s.clearFilters));
       await tester.pumpAndSettle();
       expect(cover, findsOneWidget);
+      expect(find.byType(Mira), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -270,6 +400,9 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await mount(tester, const Locale('es'));
       expect(find.text('Sin descargas'), findsOneWidget);
+      expect(tester.widget<Mira>(find.byType(Mira)).pose, MiraPose.sleeping);
+      final labels = tester.element(find.byType(DownloadsPage)).l10n;
+      expect(find.text(labels.downloadStorageCleanup), findsOneWidget);
       final navigator = tester.state<NavigatorState>(find.byType(Navigator));
       final covering = navigator.push<void>(
         MaterialPageRoute(builder: (_) => const Scaffold(body: SizedBox())),
@@ -291,6 +424,7 @@ void main() {
       await tester.pumpAndSettle();
       await covering;
       expect(find.textContaining('En pausa'), findsWidgets);
+      expect(find.byType(Mira), findsNothing);
       expect(store.starts, 0);
       expect(store.polls, isEmpty);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
@@ -298,9 +432,45 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
       expect(find.text('Sin descargas'), findsOneWidget);
+      expect(tester.widget<Mira>(find.byType(Mira)).pose, MiraPose.sleeping);
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('recovery follows the current failure for the same book', (
+    tester,
+  ) async {
+    DownloadSnapshot failed(int revision, DownloadFailure failure) =>
+        DownloadSnapshot(
+          revision: revision,
+          jobs: [
+            DownloadJob(
+              bookId: book.id,
+              title: book.title,
+              total: 3,
+              completed: 1,
+              state: DownloadState.failed,
+              failure: failure,
+            ),
+          ],
+        );
+    store.response = failed(1, DownloadFailure.network);
+    store.onControl = (action, id) async {
+      store.response = failed(2, DownloadFailure.changed);
+      return store.response;
+    };
+    await mount(tester, const Locale('es'));
+    final s = tester.element(find.byType(DownloadsPage)).l10n;
+    expect(find.text(s.downloadNetwork), findsOneWidget);
+    await tester.tap(find.byTooltip(s.retry).hitTestable());
+    await tester.pumpAndSettle();
+    expect(store.actions, [(DownloadAction.resume, book.id)]);
+    expect(find.text(s.downloadNetwork), findsNothing);
+    expect(find.text(s.downloadChanged), findsOneWidget);
+    expect(find.byTooltip(s.retry), findsNothing);
+    expect(find.byTooltip(s.cancelDownload).hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'RTL verification remains failed after cancellation and never exposes a raw error',
@@ -349,4 +519,18 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+}
+
+class _QueueLibrary extends PreviewLibrary {
+  _QueueLibrary() : super(empty: true);
+
+  Completer<void>? delayNextRead;
+
+  @override
+  Future<List<Book>> shelfPage(List<int> ids) async {
+    final delay = delayNextRead;
+    delayNextRead = null;
+    if (delay != null) await delay.future;
+    return super.shelfPage(ids);
+  }
 }

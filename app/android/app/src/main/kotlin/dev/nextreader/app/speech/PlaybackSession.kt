@@ -1,8 +1,31 @@
 package dev.nextreader.app.speech
 
+import java.util.UUID
+
+/** The plugin and service share the main looper. Only the opaque request ID
+ * crosses Android's service boundary, even for a restart of the same chapter. */
+internal class PlaybackStarts {
+    var pending: PendingPlayback? = null
+        private set
+
+    fun submit(chapter: Chapter, launch: (String) -> Unit) {
+        val next = PendingPlayback(chapter)
+        launch(next.requestId) // A rejected start must leave the previous request intact.
+        pending = next
+    }
+
+    fun take(requestId: String?): PendingPlayback? {
+        if (requestId == null || pending?.requestId != requestId) return null
+        return cancel()
+    }
+
+    fun cancel(): PendingPlayback? = pending.also { pending = null }
+}
+
 /** A start command can be paused or have its successor staged before Android
  * delivers it to the service. Keeping them together discards both on Stop. */
 internal class PendingPlayback(val chapter: Chapter) {
+    val requestId = UUID.randomUUID().toString()
     var playWhenReady = true
     private var queued: Chapter? = null
 

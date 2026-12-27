@@ -195,20 +195,28 @@ pub fn page(
                            WHERE book_id=m.id AND slot='' ORDER BY revision DESC LIMIT 1)
          LEFT JOIN saved_media_activity a ON a.book_id=m.id
          LEFT JOIN media_positions v ON v.episode=a.episode";
-    let mut items = {
+    let mut items = Vec::with_capacity(limit as usize);
+    let mut has_more = false;
+    {
         let mut stmt = tx
             .prepare_cached(&format!(
                 "{select} WHERE {filter} AND m.id<?1 AND (?2='' OR instr(m.search_title,?2)>0)
              ORDER BY m.id DESC LIMIT ?3"
             ))
             .map_err(|_| STORAGE)?;
-        stmt.query_map(params![upper, search, limit + 1], read_row)
-            .map_err(|_| STORAGE)?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|_| STORAGE)?
-    };
-    let has_more = items.len() > limit as usize;
-    items.truncate(limit as usize);
+        let mut rows = stmt
+            .query(params![upper, search, limit + 1])
+            .map_err(|_| STORAGE)?;
+        while let Some(row) = rows.next().map_err(|_| STORAGE)? {
+            // Only the presence of the extra row matters. Don't copy its
+            // thumbnail and metadata into a Rust item just to discard them.
+            if items.len() == limit as usize {
+                has_more = true;
+                break;
+            }
+            items.push(read_row(row).map_err(|_| STORAGE)?);
+        }
+    }
     let resume = if before.is_none() && search.is_empty() {
         tx.query_row(
             &format!(

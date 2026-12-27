@@ -25,7 +25,9 @@ class _DayHoursState extends State<_DayHours> {
         ReadingScope.maybeOf(context)?.incognito == true) {
       return;
     }
-    if (_loading) {
+    // The parent replaces this state on day, snapshot or session changes.
+    // Reopening a successful read must not trigger another clock checkpoint.
+    if (_loading || _rows != null) {
       setState(() => _expanded = true);
       return;
     }

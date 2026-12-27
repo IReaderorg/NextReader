@@ -57,6 +57,13 @@ internal data class SavedBackup(
         require(row.id > 0 && publishedAt > 0 && size in 1L..134217728L && generation > 0)
         require(digest.length == 64 && digest.all { it in '0'..'9' || it in 'a'..'f' })
     }
+
+    // A provider read can block through worker cancellation or session loss.
+    // Check authority after inspecting the replacement, just before Trash.
+    fun canRetireFor(
+        newest: SavedBackup, unchanged: (SavedBackup) -> Boolean, proceed: () -> Boolean,
+    ) = row.id != newest.row.id && row.token != newest.row.token &&
+        unchanged(newest) && proceed()
 }
 
 internal data class BackupPlan(

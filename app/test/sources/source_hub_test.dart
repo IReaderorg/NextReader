@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/app.dart';
+import 'package:nextreader/design/mira.dart';
+import 'package:nextreader/design/motion.dart' show LoadingBar, LoadingSpinner;
 import 'package:nextreader/design/navigation.dart' show ReaderTab;
 import 'package:nextreader/features/downloads/data/preview_downloads.dart';
 import 'package:nextreader/features/downloads/domain/source_library.dart';
@@ -23,10 +25,12 @@ final class _Installed implements SourceRepository, SourceArtwork, Catalog {
   final previews = <WasmRepoEntry>[];
   int reads = 0, browses = 0;
   Completer<List<InstalledSource>>? pending;
+  Completer<List<RemoteBook>>? catalog;
 
   @override
   Future<List<RemoteBook>> browse(Source source, String query, int page) async {
     browses++;
+    if (catalog case final result?) return result.future;
     return const [];
   }
 
@@ -234,14 +238,23 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(apply);
     await tester.pumpAndSettle();
+    final catalog = store.catalog = Completer<List<RemoteBook>>();
     await tester.tap(find.text(testSource.name));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.widget<Mira>(find.byType(Mira)).pose, MiraPose.loading);
+    expect(find.byType(LoadingSpinner), findsOneWidget);
+    expect(find.bySemanticsLabel(s.loading), findsWidgets);
+    catalog.complete(const []);
     await tester.pumpAndSettle();
+    expect(find.byType(Mira), findsNothing);
     expect(store.browses, 1);
     store.entries = [_observed('healthy')];
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(store.reads, 3);
     expect(find.text(s.noMatchesFound), findsOneWidget);
+    expect(tester.widget<Mira>(find.byType(Mira)).pose, MiraPose.confused);
     await tester.tap(find.byTooltip(s.clearFilters));
     await tester.pumpAndSettle();
     expect(find.text(s.sourceHealthHealthy), findsWidgets);
@@ -637,8 +650,17 @@ void main() {
       await _page(tester, registry);
       expect(find.text('No se pudieron cargar las fuentes.'), findsOneWidget);
       expect(find.textContaining('private-path'), findsNothing);
+      expect(tester.widget<Mira>(find.byType(Mira)).pose, MiraPose.offline);
       store.failRead = false;
+      final retry = store.pending = Completer<List<InstalledSource>>();
       await tester.tap(find.text('Reintentar'));
+      await tester.pump();
+      expect(find.text('Reintentar'), findsNothing);
+      expect(find.byType(Mira), findsNothing);
+      expect(find.byType(LoadingBar), findsOneWidget);
+      expect(store.reads, 2);
+      store.pending = null;
+      retry.complete(store.entries);
       await tester.pumpAndSettle();
       expect(find.text('Inglés'), findsOneWidget);
       await _remove(tester);

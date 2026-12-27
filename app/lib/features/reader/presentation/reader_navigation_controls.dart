@@ -439,13 +439,25 @@ class _LayoutOptions extends StatelessWidget {
       icon: icon,
       value: current,
       max: 64,
-      onCommit: (n) => save(update(n.round())),
+      onCommit: (n) {
+        final next = update(n.round());
+        // Only the switch can unlink margins. A pending right or bottom
+        // drag may end after the switch has linked the edges again.
+        if (next.separateMargins == settings.readerOptions.separateMargins) {
+          save(next);
+        }
+      },
     );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ReaderAlignmentControl(options: options, onChanged: save),
+        ReaderAlignmentControl(
+          options: options,
+          onChanged: (next) => save(
+            settings.readerOptions.copyWith(alignment: next.alignment),
+          ),
+        ),
         const SizedBox(height: Space.lg),
         Wrap(
           alignment: WrapAlignment.spaceBetween,

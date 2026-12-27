@@ -8,6 +8,15 @@ Use the [execution order](#execution-order) for the next milestone on each track
 
 ### Execution order
 
+**Omnira 1.0 implementation order.** Preserve the earlier frozen candidate. Finish the work below, then complete [cleanup and performance improvements](#cleanup-and-performance). Final verification follows both steps.
+
+1. Prioritize chapter opening, exit, navigation, large lists and playback. In parallel, repair only existing [source drafts](../../../nextreader-sources/MIGRATIONS.md#provider-drafts) and [IReader registrations](../../../nextreader-sources/MIGRATIONS.md#ireader-novels-and-filters). Keep real drafts under their media and language, separate from released packages. Preserve identities, age restrictions, grants and ABI 1. No new ports or promotion. All verification stays paused until the user resumes it.
+2. Improve existing Material 3 controls in Library, Details, Reader, Sources, Search, Settings, Downloads and Reading Hub. Preserve navigation, localization, keyboard reachability, reduced motion and small-screen performance.
+3. Render Mira from a single editable rig. Ship lightweight optional artwork with no runtime 3D. Derive optional challenges, records, monthly summaries, calendar and accessories from existing local reading history. Honor private reading and disabled statistics.
+4. Resolve confirmed gaps in account and community actions, recovery, voice interruptions, background jobs, notifications, tracking and sync. Keep service and device evidence distinct. Exclude PDF reading, reading rules and image translation from this pass. Never contact production Supabase.
+
+#### Scope of the frozen candidate
+
 **Current priority, 27 December 2026.** Complete the work below alongside Omnira 1.0 stabilization. The new work is unverified. Four sessions including main integrate completed work promptly into the two local main trees. Preserve the earlier candidate, branches, drafts and worktrees. Finish all coding and integration before starting any checks. Then freeze both repositories, run every required gate, correct failures and repeat on the corrected inputs. Serialize heavy jobs. Keep Android unsigned and the Windows package local. No publication or push.
 
 1. **P0 — chapter persistence.** Save an opened or downloaded linked chapter once through the existing SQLite owner. Reopen locally without fetching or requesting the source again. Include reader entry points and transitions, refresh detail rows on return and omit the redundant Online label. Preserve permissions, privacy, reader position and local content until explicit removal or authorized cleanup. Exercise stale rows, failed and concurrent opens, offline restart and source replacement.
@@ -21,7 +30,7 @@ Use the [execution order](#execution-order) for the next milestone on each track
 4. **P2 — Library.** Use one Material 3 library with universal, novels, manga, movies, series/anime and audio modes. Reuse controls for artwork, progress, next chapter or episode and resume. Remember the default mode, visible tabs and types, grid size, aspect ratio, metadata, per-type layouts and source visibility. Preserve existing preferences and access to every book. Keep layout decisions in the Library and business logic in Rust.
 5. **P3 — after release.** Defer advanced personalization and recommendation systems. Keep optional provider trials independent of release acceptance. Require authorized real reading or playback before promoting a trial.
 
-Continue the existing loading, accessibility, localized Material 3, offline configuration and recovery fixes. Keep live IReader Supabase access disabled. Historical source and batch order follows these priorities. Novel migrations remain paused.
+Continue the existing loading, accessibility, localized Material 3, offline configuration and recovery fixes. Keep live IReader Supabase access disabled. Historical source and batch order follows these priorities. Repair existing novel drafts only. Real provider drafts belong under their media category and language with `draft = true`. Separate extractors keep independent identities. Reserve `local-trials/` for experiments and synthetic providers.
 
 ### Universal source implementation order
 
@@ -162,6 +171,32 @@ Run phases 22–29 in parallel with the core CLI and shared engine. Prepare phas
 | 11 | 32. Final acceptance | Review each platform against the complete release record. Require functional actions, no open critical data loss, security or crash blockers, recovery and offline reading, verified downloads and audio, physical performance, long-session stability, parity, accessibility, localization, upgrades and completed beta validation. Publish an internal go/no-go decision with remaining limitations for review. |
 
 Planning and local verification do not authorize any push, publication, tester contact, external data sharing, account charges, signing with private keys or irreversible external action. Request specific authorization when required and retain safe alternatives.
+
+## Cleanup and performance
+
+After integrating the current implementation, complete this work before freezing Omnira 1.0 for final verification. Add no features. Preserve working behavior, installed apps, data, database upgrades, source identities, permissions and ABI 1 contracts.
+
+1. Preserve the pre-cleanup revision of both repositories for comparison. Use existing performance evidence to prioritize changes. Defer new measurements until verification resumes.
+2. Remove dead code, unused dependencies, duplicate behavior and UI, redundant wrappers and conversions. Split large owners by responsibility. Standardize names, errors and privacy-safe logging. Keep business logic in Rust and presentation in Flutter. Reduce bridge calls, reuse shared Material 3 controls and simplify state management and dependency injection.
+3. Profile cold start and lazy initialization, Library pagination and bounded caches, cached chapter opens, text layout, rebuilds and navigation. Measure image downsampling near the manga viewport, player buffering and disposal, long TTS sessions and foreground responsiveness during downloads. Examine query plans, batching, repeated WASM work and duplicate requests.
+4. Address measured development bottlenecks in incremental builds, affected-test feedback, CI reuse, cache and disk use, source debugging and concise documentation. Use existing tools first. Reject added complexity without measurable benefit.
+5. After all coding and integration finish, freeze the optimized candidate and run every required regression, compatibility, upgrade and release check. Compare both revisions on the same workloads and devices, including older hardware. Record OS, build mode, dataset, run count, median, tail latency, frame misses, memory trend and battery conditions. Keep device identifiers private and unresolved gates open.
+
+### Proposed performance targets
+
+Refine these proposals after measuring the baseline. They carry no 1.0 acceptance requirement.
+
+| Workload | Proposed outcome |
+| --- | --- |
+| Cold launch | Under 1.5 seconds to the first usable screen |
+| Cached chapter open and navigation response | Under 100 ms for each |
+| Scrolling at 60 Hz | Smooth scrolling within approximately 16.7 ms per frame |
+| Library with 10,000 books | Responsive navigation and scrolling with bounded memory |
+| Extended reading, speech and playback | No sustained memory growth |
+| Offline use | Zero unnecessary network requests |
+| Android packaging | A smaller APK with all existing functionality |
+
+Later proposals are UI refinement and source ecosystem expansion for 1.2, followed by advanced optional features for 1.3.
 
 ## Verification cadence
 

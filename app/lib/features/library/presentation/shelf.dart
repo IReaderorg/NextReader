@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
 import '../../../design/controls.dart';
+import '../../../design/mira.dart';
 import '../../../design/motion.dart';
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
@@ -175,6 +176,8 @@ class LibraryShelf extends StatefulWidget {
 
 class LibraryShelfState extends State<LibraryShelf> {
   LibraryMode? _chosenMode;
+  late LibraryModes _savedModes;
+  bool _showingMediaOnly = false;
   bool _mediaAccess = false;
   int _mediaEpoch = 0;
 
@@ -203,6 +206,20 @@ class LibraryShelfState extends State<LibraryShelf> {
 
   bool get _mediaOnly => _mode?.mediaOnly == true;
 
+  // Settings may notify the home route before the editor closes. Keep the
+  // selected tab unless its default or visibility actually changed.
+  void _adoptModes() {
+    final next = widget.settings.libraryModes;
+    if (identical(_savedModes, next)) return;
+    if (!next.enabled ||
+        !_savedModes.enabled ||
+        _savedModes.initial != next.initial ||
+        !next.visible.contains(_chosenMode)) {
+      _chosenMode = null;
+    }
+    _savedModes = next;
+  }
+
   void _chooseMode(LibraryMode value) {
     if (busy ||
         selection.active ||
@@ -211,10 +228,9 @@ class LibraryShelfState extends State<LibraryShelf> {
         value == _mode) {
       return;
     }
-    final wasMedia = _mediaOnly;
     setState(() {
       _chosenMode = value;
-      if (wasMedia != _mediaOnly) _reload();
+      if (_showingMediaOnly != _mediaOnly) _reload();
     });
   }
 
@@ -235,13 +251,9 @@ class LibraryShelfState extends State<LibraryShelf> {
       return;
     }
     setState(() {
-      if (!result.enabled ||
-          !original.enabled ||
-          original.initial != result.initial ||
-          !result.visible.contains(_chosenMode)) {
-        _chosenMode = null;
-      }
-      _reload();
+      _adoptModes();
+      // Layout, artwork and badges do not change the ordered book IDs.
+      if (_showingMediaOnly != _mediaOnly) _reload();
     });
   }
 
@@ -309,16 +321,14 @@ class LibraryShelfState extends State<LibraryShelf> {
   void initState() {
     super.initState();
     _incognito = widget.settings.incognito;
+    _savedModes = widget.settings.libraryModes;
     _reload();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final mediaAccess = SavedMediaShelf.available(context);
-    final accessChanged =
-        mediaAccess != _mediaAccess && widget.settings.libraryModes.enabled;
-    _mediaAccess = mediaAccess;
+    _mediaAccess = SavedMediaShelf.available(context);
     final security = SecurityScope.maybeOf(context);
     final sealed = security?.sealed == true;
     final changed = _security != null && !identical(_security, security);
@@ -331,7 +341,7 @@ class LibraryShelfState extends State<LibraryShelf> {
       _runningSearch = _runningShelf = null;
       _resetSelection();
       _reload();
-    } else if (accessChanged ||
+    } else if (_showingMediaOnly != _mediaOnly ||
         (sessionChanged && _pages == null && !_failed && !sealed)) {
       _reload();
     }
@@ -368,6 +378,7 @@ class LibraryShelfState extends State<LibraryShelf> {
     _incognito = widget.settings.incognito;
     if (replaced || preferencesChanged) _runningSearch = _runningShelf = null;
     if (replaced || preferencesChanged) _chosenMode = null;
+    _adoptModes();
     if (replaced) {
       _tabs = const [];
       _categoriesEdited = false;
@@ -381,6 +392,7 @@ class LibraryShelfState extends State<LibraryShelf> {
     if (changed ||
         replaced ||
         preferencesChanged ||
+        _showingMediaOnly != _mediaOnly ||
         (privacyChanged && _pages == null && !_failed) ||
         widget.revision != oldWidget.revision) {
       _reload(
@@ -487,7 +499,9 @@ class LibraryShelfState extends State<LibraryShelf> {
     _pages = null;
     _failed = false;
     final request = ++_request;
-    if (_sealed || _mediaOnly) return;
+    _showingMediaOnly = _mediaOnly;
+    if (_showingMediaOnly && selection.active) _resetSelection();
+    if (_sealed || _showingMediaOnly) return;
     void run() {
       if (!_currentLoad(request)) return;
       if ((searching ? _runningSearch : _runningShelf) != null) {
@@ -1591,6 +1605,7 @@ class LibraryShelfState extends State<LibraryShelf> {
           settings: widget.settings,
           style: widget.settings.libraryModes.style(mode),
           search: _query,
+          debounceSearch: mode.mediaOnly,
           showResume: !searching && !selection.active,
           onSources: widget.onSources,
           openItem: SavedMediaShelf.openItem,
@@ -1689,7 +1704,11 @@ class LibraryShelfState extends State<LibraryShelf> {
       }
       final filtered = view.filters.isNotEmpty || searching;
       final empty = EmptyPanel(
-        icon: filtered ? Icons.search_off_rounded : null,
+        illustration: filtered
+            ? const Mira(pose: MiraPose.confused, size: 112)
+            : page == 0 && pages.snapshot.libraryCount == 0
+            ? const Mira(pose: MiraPose.waving, size: 112)
+            : null,
         title: filtered
             ? strings.noMatchesFound
             : page == 0

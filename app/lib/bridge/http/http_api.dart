@@ -7036,6 +7036,22 @@ Future<CloudProfile> communitySignIn({
   CloudProfile.fromJson,
 );
 
+Future<CloudProfile?> communityLoginAt({
+  required String db,
+  required CommunityLogin input,
+  required bool signup,
+  required int revision,
+  required String approvedUrl,
+}) async {
+  final value = await httpApiClient.call('community_login_at', {
+    'input': input.toJson(),
+    'signup': signup,
+    'revision': revision,
+    'approvedUrl': approvedUrl,
+  });
+  return value == null ? null : _one(value, CloudProfile.fromJson);
+}
+
 Future<CloudProfile?> communitySignUp({
   required String db,
   required CommunityLogin input,
@@ -7068,6 +7084,19 @@ Future<void> communityResetPassword({
   required String email,
 }) async {
   await httpApiClient.call('community_reset_password', {'email': email});
+}
+
+Future<void> communityResetPasswordAt({
+  required String db,
+  required String email,
+  required int revision,
+  required String approvedUrl,
+}) async {
+  await httpApiClient.call('community_reset_password_at', {
+    'email': email,
+    'revision': revision,
+    'approvedUrl': approvedUrl,
+  });
 }
 
 Future<CloudProfile> communityUpdateProfile({
@@ -7105,6 +7134,21 @@ Future<List<DonationLeaderboardEntry>> communityDonationLeaderboard({
   }),
   DonationLeaderboardEntry.fromJson,
 );
+
+Future<void> communitySyncReviewedReadingStats({
+  required String db,
+  required int today,
+  required bool approved,
+  required bool speedApproved,
+  required String approval,
+}) async {
+  await httpApiClient.call('community_sync_reviewed_reading_stats', {
+    'today': today,
+    'approved': approved,
+    'speedApproved': speedApproved,
+    'approval': approval,
+  });
+}
 
 Future<void> communitySyncReadingStatsWithSpeed({
   required String db,
@@ -7342,6 +7386,14 @@ Future<DailyCheckinResult> communityCheckIn({required String db}) async => _one(
   DailyCheckinResult.fromJson,
 );
 
+Future<DailyCheckinResult> communityClaimCheckIn({
+  required String db,
+  required String approval,
+}) async => _one(
+  await httpApiClient.call('community_claim_check_in', {'approval': approval}),
+  DailyCheckinResult.fromJson,
+);
+
 Future<TitleShelf> communityTitles({required String db}) async =>
     _one(await httpApiClient.call('community_titles'), TitleShelf.fromJson);
 
@@ -7573,6 +7625,16 @@ Future<List<RemoteAchievementItem>> communityAchievements({
   required String db,
 }) async => _many(
   await httpApiClient.call('community_achievements'),
+  RemoteAchievementItem.fromJson,
+);
+
+Future<List<RemoteAchievementItem>> communityEvaluateReviewedAchievements({
+  required String db,
+  required String approval,
+}) async => _many(
+  await httpApiClient.call('community_evaluate_reviewed_achievements', {
+    'approval': approval,
+  }),
   RemoteAchievementItem.fromJson,
 );
 

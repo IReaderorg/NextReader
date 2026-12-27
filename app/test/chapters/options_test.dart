@@ -7,6 +7,50 @@ import 'package:nextreader/features/library/presentation/chapter_actions/chapter
 import 'fixtures.dart';
 
 void main() {
+  testWidgets('search and filters stay adjacent when chapter tools wrap', (
+    tester,
+  ) async {
+    final focus = FocusNode();
+    addTearDown(focus.dispose);
+    final actions = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Directionality(
+            textDirection: TextDirection.rtl,
+            child: SizedBox(
+              width: 252,
+              child: ChapterTools(
+                view: const ChapterView(),
+                visibleCount: 2,
+                totalCount: 12,
+                active: true,
+                search: null,
+                searchFocus: focus,
+                onSearch: () => actions.add('search'),
+                onOptions: () => actions.add('filter'),
+                onQuery: (_) {},
+                onView: (_) {},
+                onDownload: () {},
+                onLocate: () {},
+                onFirstUnread: () {},
+                onJump: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final search = find.byIcon(Icons.search_rounded);
+    final filter = find.byIcon(Icons.tune_rounded);
+    expect(tester.getCenter(search).dy, tester.getCenter(filter).dy);
+    expect(tester.getCenter(search).dx, greaterThan(tester.getCenter(filter).dx));
+    await tester.tap(search);
+    await tester.tap(filter);
+    expect(actions, ['search', 'filter']);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('filter, sort and display fit a narrow phone with large text', (
     tester,
   ) async {

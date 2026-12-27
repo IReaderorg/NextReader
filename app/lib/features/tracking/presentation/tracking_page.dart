@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:material_ui/material_ui.dart';
@@ -27,6 +29,9 @@ final class TrackingBook {
   final String title;
   final int chapter;
   final int chapterCount;
+
+  TrackedBook get _snapshot =>
+      (id: id, title: title, chapter: chapter, chapterCount: chapterCount);
 }
 
 class TrackingPage extends StatefulWidget {
@@ -45,26 +50,71 @@ class TrackingPage extends StatefulWidget {
 
 class _TrackingPageState extends State<TrackingPage> {
   Future<List<TrackerInfo>>? _accounts;
-  final _editor = GlobalKey<_EditTrackingState>();
+  GlobalKey<_TrackerSheet<StatefulWidget>>? _panel;
+  _TrackerSyncRoutes? _syncRoutes;
 
   void _reload() => setState(() => _accounts = null);
+
+  void _expirePanel() {
+    _syncRoutes?.expire();
+    _syncRoutes = null;
+    final key = _panel;
+    if (key == null) return;
+    _panel = null;
+    final state = key.currentState;
+    if (state != null) {
+      state._expire();
+    } else {
+      // A sheet can have been pushed but not yet built.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        key.currentState?._expire();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _expirePanel();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(TrackingPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final before = oldWidget.book?._snapshot;
+    final next = widget.book?._snapshot;
     if (!identical(widget.service, oldWidget.service) ||
-        widget.book?.id != oldWidget.book?.id) {
-      _editor.currentState?._expire();
+        next?.id != before?.id ||
+        next?.title != before?.title) {
+      _expirePanel();
       _accounts = null;
+    } else if (next != null && next != before && _panel != null) {
+      final panel = _panel!.currentState;
+      if (panel is _EditTrackingState) {
+        panel._bookChanged(next);
+      } else if (panel == null) {
+        _expirePanel();
+      } else if (panel.involvesBook) {
+        panel._retireReview();
+      }
     }
   }
 
   Future<void> _open(TrackerInfo info) async {
+    if (_panel != null || ModalRoute.isCurrentOf(context) != true) return;
     final book = widget.book;
     final service = widget.service;
+    if (book != null &&
+        info.connected &&
+        !info.unreadable &&
+        _trackingPrivate(context)) {
+      notify(context, context.l10n.catalogTextPrivacy);
+      return;
+    }
+    final key = GlobalKey<_TrackerSheet<StatefulWidget>>();
     final Widget panel;
     if (info.unreadable) {
-      panel = _ManageAccount(info, service);
+      panel = _ManageAccount(info, service, key: key);
     } else if (!info.connected) {
       final browser = widget.createBrowser();
       // A grant can arrive during the sheet's reverse animation, before dispose.
@@ -72,21 +122,47 @@ class _TrackingPageState extends State<TrackingPage> {
         onPopInvokedWithResult: (didPop, _) {
           if (didPop) browser.cancel();
         },
-        child: _Connect(info, service, browser),
+        child: _Connect(info, service, browser, key: key),
       );
     } else if (book == null) {
-      panel = _ManageAccount(info, service);
+      panel = _ManageAccount(info, service, key: key);
     } else if (info.link == null) {
-      panel = _LinkTitle(info, service, book);
+      panel = _LinkTitle(info, service, book, key: key);
     } else {
-      if (_trackingPrivate(context)) {
-        notify(context, context.l10n.catalogTextPrivacy);
-        return;
-      }
-      panel = _EditTracking(info, service, book, key: _editor);
+      panel = _EditTracking(info, service, book, key: key);
     }
-    await sheet<bool>(context, panel, enableDrag: panel is! _EditTracking);
-    if (mounted) _reload();
+    _panel = key;
+    try {
+      await sheet<bool>(context, panel, enableDrag: panel is! _EditTracking);
+    } finally {
+      if (mounted && identical(_panel, key)) {
+        _panel = null;
+        _reload();
+      }
+    }
+  }
+
+  Future<void> _openSync() async {
+    final service = widget.service;
+    if (service is! TrackerSync ||
+        _syncRoutes != null ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
+    final routes = _TrackerSyncRoutes();
+    _syncRoutes = routes;
+    try {
+      await routes.open(
+        context,
+        _TrackingSyncPage(service, service as TrackerSync, routes),
+      );
+    } finally {
+      routes.expire();
+      if (mounted && identical(_syncRoutes, routes)) {
+        _syncRoutes = null;
+        _reload();
+      }
+    }
   }
 
   String _description(TrackerInfo info) {
@@ -171,17 +247,7 @@ class _TrackingPageState extends State<TrackingPage> {
                         icon: Icons.sync_rounded,
                         title: strings.trackingExtraSettings,
                         subtitle: strings.trackingExtraManual,
-                        onTap: () async {
-                          await Navigator.of(context).push<void>(
-                            MaterialPageRoute(
-                              builder: (_) => _TrackingSyncPage(
-                                widget.service,
-                                widget.service as TrackerSync,
-                              ),
-                            ),
-                          );
-                          if (mounted) _reload();
-                        },
+                        onTap: _openSync,
                       ),
                     SettingsGroup(
                       children: [

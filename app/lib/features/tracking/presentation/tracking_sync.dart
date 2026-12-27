@@ -1,9 +1,53 @@
 part of 'tracking_page.dart';
 
+/// These routes are pushed independently of TrackingPage. Keep their
+/// service fixed, and retire only this stack if the owner changes.
+class _TrackerSyncRoutes {
+  GlobalKey<_TrackedBooksPageState>? books;
+  final _routes = <ModalRoute<dynamic>>{};
+  bool expired = false;
+
+  void remember(ModalRoute<dynamic> route) {
+    if (expired) {
+      _remove(route);
+    } else if (_routes.add(route)) {
+      unawaited(
+        route.popped.then<void>((_) {
+          _routes.remove(route);
+        }),
+      );
+    }
+  }
+
+  Future<void> open(BuildContext context, Widget page) async {
+    if (expired) return;
+    final route = MaterialPageRoute<void>(builder: (_) => page);
+    remember(route);
+    await Navigator.of(context).push<void>(route);
+  }
+
+  void _remove(ModalRoute<dynamic> route) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (route.isActive) route.navigator?.removeRoute(route);
+    });
+  }
+
+  void expire() {
+    if (expired) return;
+    expired = true;
+    books?.currentState?._expire();
+    for (final route in _routes.toList().reversed) {
+      _remove(route);
+    }
+    _routes.clear();
+  }
+}
+
 class _TrackingSyncPage extends StatefulWidget {
-  const _TrackingSyncPage(this.service, this.sync);
+  const _TrackingSyncPage(this.service, this.sync, this.routes);
   final TrackingService service;
   final TrackerSync sync;
+  final _TrackerSyncRoutes routes;
 
   @override
   State<_TrackingSyncPage> createState() => _TrackingSyncPageState();
@@ -19,7 +63,85 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
   bool _failuresOnly = false;
   bool _historyChanged = false;
   bool _busy = false;
-  bool get _active => mounted && ModalRoute.isCurrentOf(context) == true;
+  int _session = 0;
+  Record? _owners;
+  Listenable? _privacy;
+  late VoidCallback _watchPrivacy;
+  ModalRoute<dynamic>? _approval;
+  bool get _current => mounted && !widget.routes.expired;
+  bool get _active =>
+      _current &&
+      ModalRoute.isCurrentOf(context) == true &&
+      SecurityScope.maybeOf(context)?.sealed != true;
+
+  void _retireApproval() {
+    _session++;
+    final route = _approval;
+    _approval = null;
+    if (route != null) widget.routes._remove(route);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final security = SecurityScope.maybeOf(context);
+    final reading = ReadingScope.maybeOf(context);
+    final owners = (security, reading);
+    if (_owners == owners) return;
+    if (_owners != null) {
+      _privacy?.removeListener(_watchPrivacy);
+      _retireApproval();
+    }
+    _owners = owners;
+    // A lock followed by unlock can happen within a single frame. Retire
+    // just the decision, retaining the user's policy draft and history.
+    Record privacy() => (
+      security?.coverSession,
+      security?.sealed,
+      security?.session.adultLocked,
+      reading?.incognito,
+    );
+    var before = privacy();
+    _watchPrivacy = () {
+      final next = privacy();
+      if (before == next) return;
+      before = next;
+      _retireApproval();
+    };
+    _privacy = Listenable.merge([security, reading])..addListener(_watchPrivacy);
+  }
+
+  @override
+  void dispose() {
+    _privacy?.removeListener(_watchPrivacy);
+    _retireApproval();
+    super.dispose();
+  }
+
+  Future<bool> _confirm(String title, String detail, String action) async {
+    if (!_active || _approval != null) return false;
+    final session = _session;
+    final routes = widget.routes;
+    try {
+      final approved = await confirmReaderAction(
+        context,
+        title,
+        detail,
+        action: action,
+        onRoute: (route) {
+          if (!mounted || session != _session || routes.expired) {
+            routes._remove(route);
+          } else {
+            _approval = route;
+            routes.remember(route);
+          }
+        },
+      );
+      return approved && session == _session && _active;
+    } finally {
+      if (session == _session) _approval = null;
+    }
+  }
 
   @override
   void initState() {
@@ -31,6 +153,10 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
   @override
   void didUpdateWidget(_TrackingSyncPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(widget.sync, oldWidget.sync) ||
+        !identical(widget.service, oldWidget.service)) {
+      _retireApproval();
+    }
     if (!identical(widget.sync, oldWidget.sync)) {
       _policy = null;
       _draft = null;
@@ -46,9 +172,9 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
   }
 
   Future<void> _loadAccounts() async {
-    if (_loadingAccounts) return;
+    if (_loadingAccounts || !_current) return;
     final service = widget.service;
-    bool current() => mounted && identical(widget.service, service);
+    bool current() => _current && identical(widget.service, service);
     setState(() {
       _accountIssue = null;
       _loadingAccounts = true;
@@ -77,9 +203,13 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
     TrackerPolicy? clear,
   }) async {
     final expected = save?.expected ?? clear;
-    if (_busy || expected != null && (!_active || _policy != expected)) return;
+    if (!_current ||
+        _busy ||
+        expected != null && (!_active || _policy != expected)) {
+      return;
+    }
     final sync = widget.sync;
-    bool current() => mounted && identical(widget.sync, sync);
+    bool current() => _current && identical(widget.sync, sync);
     setState(() {
       _busy = true;
       _issue = null;
@@ -160,11 +290,13 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
   }) async {
     if (_busy || !_active || _policy != shown) return;
     final sync = widget.sync;
+    final session = _session;
     final retry = _draft != null;
     if (retry) {
       // Only carry the rejected field over to the latest local settings.
       await _update();
       if (!mounted ||
+          session != _session ||
           !_active ||
           !identical(widget.sync, sync) ||
           _policy == null ||
@@ -195,12 +327,12 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
         ] else
           _settingsSummary(s, next),
       ];
-      if (!await confirmReaderAction(
-            context,
+      if (!await _confirm(
             s.trackingExtraAuto,
             review.join('\n\n'),
-            action: s.save,
+            s.save,
           ) ||
+          session != _session ||
           !_active ||
           !identical(widget.sync, sync) ||
           _policy != old) {
@@ -228,10 +360,15 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
     if (_busy || _loadingAccounts || !_active) return;
     final service = widget.service;
     final sync = widget.sync;
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) =>
-            _TrackedBooksPage(account: account, service: service, sync: sync),
+    final key = GlobalKey<_TrackedBooksPageState>();
+    widget.routes.books = key;
+    await widget.routes.open(
+      context,
+      _TrackedBooksPage(
+        key: key,
+        account: account,
+        service: service,
+        sync: sync,
       ),
     );
     if (!_active || !identical(widget.service, service)) return;
@@ -329,8 +466,8 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
                     final failed = events
                         .where((event) => !event.success)
                         .length;
-                    final confirmed = await confirmReaderAction(
-                      context,
+                    final session = _session;
+                    final confirmed = await _confirm(
                       s.trackingExtraClear,
                       [
                         s.trackingExtraClearHint,
@@ -347,9 +484,10 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
                           _time(events.first),
                         ),
                       ].join('\n\n'),
-                      action: s.remove,
+                      s.remove,
                     );
                     if (confirmed &&
+                        session == _session &&
                         _active &&
                         identical(widget.sync, sync) &&
                         _draft == null &&

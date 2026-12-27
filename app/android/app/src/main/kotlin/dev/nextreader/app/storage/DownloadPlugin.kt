@@ -29,8 +29,20 @@ internal class NotificationPrompts(
         if (library == null || library == request.library) request.finish(false)
     }
 
+    fun stop() {
+        pending?.stop()
+    }
+
     inner class Request(val library: Boolean, private var reply: ((Boolean, String?) -> Unit)?) {
         private var unregister: (() -> Unit)? = null
+        private var stopped = false
+
+        fun stop() {
+            stopped = true
+            // Retire a permission request, but don't roll back a saved download
+            // policy. If its command is still queued, wait for the real result.
+            if (library || unregister != null) finish(!library)
+        }
 
         fun finish(value: Boolean, error: String? = null) {
             if (pending !== this) return
@@ -56,6 +68,7 @@ internal class NotificationPrompts(
             if (pending !== this) return
             // The download policy was already saved. Only a library permission
             // request needs an affirmative OS result and an enabled channel.
+            if (stopped) return finish(!library)
             var immediate: Boolean? = null
             val release = try {
                 launch { granted ->
@@ -73,7 +86,7 @@ internal class NotificationPrompts(
                 return
             }
             unregister = release
-            immediate?.let { finish(!library || it) }
+            if (stopped) finish(!library) else immediate?.let { finish(!library || it) }
         }
     }
 }
@@ -161,11 +174,11 @@ internal class DownloadPlugin(
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
 
-    fun stop() = prompts.cancel()
+    fun stop() = prompts.stop()
 
     fun close() {
         channel.setMethodCallHandler(null)
         closed = true
-        stop()
+        prompts.cancel()
     }
 }

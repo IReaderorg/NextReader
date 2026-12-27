@@ -177,6 +177,7 @@ class _StoryCard extends StatelessWidget {
 class _QuoteStoryEditor extends StatelessWidget {
   const _QuoteStoryEditor({
     required this.pages,
+    required this.previewKey,
     required this.onSelected,
     required this.draft,
     required this.busy,
@@ -196,6 +197,7 @@ class _QuoteStoryEditor extends StatelessWidget {
   });
 
   final PageController pages;
+  final Key previewKey;
   final SavedQuote draft;
   final bool busy, failed, dirty, saved;
   final Widget? warning;
@@ -214,6 +216,9 @@ class _QuoteStoryEditor extends StatelessWidget {
     final toolbar = _toolbar(context, ink);
     final controls = _controls(context, ink, index);
     final pagesView = Stack(
+      // Keep the selected page when an error or a resize moves the carousel
+      // between the full-height column and the scrollable editor.
+      key: previewKey,
       fit: StackFit.expand,
       children: [
         PageView.builder(
@@ -227,8 +232,8 @@ class _QuoteStoryEditor extends StatelessWidget {
           itemBuilder: (context, i) =>
               _preview(context, _storyStyles[i].palette.$2),
         ),
-        if (index > 0) _arrow(context, -1),
-        if (index < _storyStyles.length - 1) _arrow(context, 1),
+        if (index > 0) _arrow(context, index, -1),
+        if (index < _storyStyles.length - 1) _arrow(context, index, 1),
       ],
     );
     return StatisticsDraftGuard<bool>(
@@ -246,13 +251,8 @@ class _QuoteStoryEditor extends StatelessWidget {
                   : (details) {
                       final speed = details.primaryVelocity ?? 0;
                       if (speed.abs() < 80) return;
-                      onMove(
-                        (speed < 0) !=
-                                (Directionality.of(context) ==
-                                    TextDirection.rtl)
-                            ? 1
-                            : -1,
-                      );
+                      final rtl = Directionality.of(context) == TextDirection.rtl;
+                      onMove(index + ((speed < 0) != rtl ? 1 : -1));
                     },
               child: LayoutBuilder(
                 builder: (context, box) {
@@ -391,7 +391,7 @@ class _QuoteStoryEditor extends StatelessWidget {
     );
   }
 
-  Widget _arrow(BuildContext context, int delta) {
+  Widget _arrow(BuildContext context, int index, int delta) {
     final labels = MaterialLocalizations.of(context);
     return Align(
       alignment: delta < 0
@@ -408,7 +408,7 @@ class _QuoteStoryEditor extends StatelessWidget {
             foregroundColor: Colors.white,
             minimumSize: const Size.square(Space.target),
           ),
-          onPressed: busy ? null : () => onMove(delta),
+          onPressed: busy ? null : () => onMove(index + delta),
           icon: Icon(
             delta < 0
                 ? Icons.chevron_left_rounded
@@ -590,7 +590,7 @@ class _QuoteStoryEditor extends StatelessWidget {
               key: const ValueKey('quote-style'),
               enabled: !busy,
               initialValue: index,
-              onSelected: (next) => onMove(next - index),
+              onSelected: onMove,
               itemBuilder: (_) => [
                 for (final (i, style) in _storyStyles.indexed)
                   PopupMenuItem(

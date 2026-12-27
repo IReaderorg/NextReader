@@ -1726,7 +1726,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
     }
     final pictures = widget.pictures;
     final count = _count;
-    final number = _location.value.page + 1;
+    final number = (_zoomed ? visiblePage() : _location.value.page) + 1;
     final result = await _jumpDialog.show(
       context,
       current: number,
@@ -2282,20 +2282,17 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
               ),
             ),
           PopupMenuButton<Object>(
-            // A menu opened on another spread must not focus a new pair.
-            key: canSave || widget.onLayoutChanged != null
-                ? ValueKey((
-                    controller,
-                    layout,
-                    widget.bookLayout,
-                    canSave,
-                    widget.hasSavedLayout,
-                    widget.savingLayout,
-                    _paired ? (first, last) : null,
-                  ))
-                : _paired
-                ? ValueKey((controller, first, last))
-                : null,
+            // Bind even an online single-page menu to its original controller.
+            // A pending menu result otherwise reaches the replacement widget.
+            key: ValueKey((
+              controller,
+              layout,
+              widget.bookLayout,
+              canSave,
+              widget.hasSavedLayout,
+              widget.savingLayout,
+              _paired ? (first, last) : null,
+            )),
             tooltip:
                 overflow ||
                     widget.onPageTool != null ||
@@ -2311,14 +2308,14 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
                 : Icon(icon, semanticLabel: modes[widget.mode]),
             onSelected: (choice) {
               if (!mounted ||
+                  !context.mounted ||
                   pictures != widget.pictures ||
-                  mode != widget.mode) {
-                return;
-              }
-              if ((canSave || widget.onLayoutChanged != null) &&
-                  (controller != _scroll ||
-                      layout != _currentLayout ||
-                      ModalRoute.isCurrentOf(context) != true)) {
+                  mode != widget.mode ||
+                  controller != _scroll ||
+                  layout != _currentLayout ||
+                  ModalRoute.of(context)?.isCurrent != true ||
+                  WidgetsBinding.instance.lifecycleState !=
+                      AppLifecycleState.resumed) {
                 return;
               }
               if (choice is _PageToolChoice) {
@@ -2328,7 +2325,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
               if (choice is! String) return;
               switch (choice) {
                 case 'image-display':
-                  if (controller == _scroll) widget.onImageDisplay?.call();
+                  widget.onImageDisplay?.call();
                 case 'save-layout':
                 case 'default-layout':
                   final reset = choice == 'default-layout';
@@ -2343,12 +2340,12 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
                 case 'pair-first':
                   _setSpread(true, false);
                 case 'wide-pages':
-                  if (controller == _scroll && _paired && _layout != null) {
+                  if (_paired && _layout != null) {
                     _setSpread(true, _cover, widePages: !_widePages);
                   }
                 case 'focus-first':
                 case 'focus-last':
-                  if (controller == _scroll && first != last) {
+                  if (first != last) {
                     _focusPanel(choice == 'focus-first' ? first : last);
                   }
                 case 'fit-page':
@@ -2635,7 +2632,10 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   Widget build(BuildContext context) => CallbackShortcuts(
     bindings: {
       if (_count > 1)
-        const SingleActivator(LogicalKeyboardKey.keyG): _jumpToPage,
+        const SingleActivator(
+          LogicalKeyboardKey.keyG,
+          includeRepeats: false,
+        ): _jumpToPage,
       for (final key in [
         LogicalKeyboardKey.equal,
         LogicalKeyboardKey.numpadAdd,

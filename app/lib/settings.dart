@@ -7,6 +7,7 @@ import 'package:nextreader/l10n/app_strings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'design/theme.dart';
+import 'platform/server_preferences.dart' show removePreferenceKeys;
 import 'platform/validated_wifi.dart';
 import 'features/library/domain/similar_titles.dart';
 import 'features/preferences/presentation/reader_controls.dart';
@@ -18,6 +19,8 @@ import 'features/reader/fonts.dart';
 import 'features/translation/domain/shared_translation.dart';
 
 part 'features/library/presentation/library_preferences.dart';
+
+enum MiraAccessory { none, spectacles, scarf, crown }
 
 enum AppTypeface { roboto, lora, reader }
 
@@ -213,6 +216,9 @@ class ReadingPreferences extends ChangeNotifier {
     onlyUpdateOnFinding = parent.onlyUpdateOnFinding;
     showLastUpdateTime = parent.showLastUpdateTime;
     showLibraryFab = parent.showLibraryFab;
+    showMira = parent.showMira;
+    showReadingJourney = parent.showReadingJourney;
+    miraAccessory = parent.miraAccessory;
     similarTitles = parent.similarTitles;
     sharedTranslation = parent.sharedTranslation;
   }
@@ -766,6 +772,13 @@ class ReadingPreferences extends ChangeNotifier {
       _store?.getBool('onlyUpdateOnFinding.v1') ?? false;
   late bool showLastUpdateTime =
       _store?.getBool('showLastUpdateTime.v1') ?? true;
+  late bool showReadingJourney = _store?.getBool('showReadingJourney.v1') ?? true;
+  late bool showMira = _store?.getBool('showMira.v1') ?? true;
+  static final _miraChoices = MiraAccessory.values.map((e) => e.name).toSet();
+  late String miraAccessory = switch (_store?.get('miraAccessory.v1')) {
+    final String choice when _miraChoices.contains(choice) => choice,
+    _ => 'none',
+  };
   late bool showLibraryFab = _store?.getBool('showLibraryFab.v1') ?? false;
 
   bool get reduceMotion => palette == Palette.ink || maxPerformanceMode;
@@ -804,6 +817,9 @@ class ReadingPreferences extends ChangeNotifier {
       orientation == Orientation.landscape ? landscapeColumns : columns;
 
   static const _libraryModesKey = 'libraryModes.v1';
+  Completer<void>? _resettingLibrary;
+  int _displayWrites = 0;
+  bool _savingModes = false;
   late LibraryModes _libraryModes = _readLibraryModes();
   LibraryModes get libraryModes => _libraryModes;
 
@@ -834,13 +850,21 @@ class ReadingPreferences extends ChangeNotifier {
   }
 
   Future<void> saveLibraryModes(LibraryModes value) async {
-    final store = _store;
-    if (store != null &&
-        !await store.setString(_libraryModesKey, jsonEncode(value._record()))) {
-      throw StateError('Could not save the library display.');
+    if (_savingModes || _resettingLibrary != null) {
+      throw StateError('The library display is being updated.');
     }
-    _libraryModes = value;
-    notifyListeners();
+    _savingModes = true;
+    try {
+      final store = _store;
+      if (store != null &&
+          !await store.setString(_libraryModesKey, jsonEncode(value._record()))) {
+        throw StateError('Could not save the library display.');
+      }
+      _libraryModes = value;
+      notifyListeners();
+    } finally {
+      _savingModes = false;
+    }
   }
 
   Future<void> update({
@@ -890,13 +914,32 @@ class ReadingPreferences extends ChangeNotifier {
     bool? onlyUpdateOnFinding,
     bool? showLastUpdateTime,
     bool? showLibraryFab,
+    bool? showMira,
+    bool? showReadingJourney,
+    String? miraAccessory,
     bool? grid,
     ShelfLayout? layout,
     int? columns,
     int? landscapeColumns,
   }) async {
+    final changesDisplay =
+        shelfView != null ||
+        grid != null ||
+        layout != null ||
+        columns != null ||
+        landscapeColumns != null ||
+        showLastUpdateTime != null ||
+        showLibraryFab != null;
+    if (changesDisplay) {
+      while (_resettingLibrary != null) {
+        await _resettingLibrary!.future;
+      }
+    }
     final store = _store;
     final writes = <Future<bool>>[];
+    if (miraAccessory != null && !_miraChoices.contains(miraAccessory)) {
+      throw const FormatException('Invalid Mira accessory');
+    }
     if (pluginThemeKey != null) {
       if (_pluginIdentity(pluginThemeKey) == null) {
         throw const FormatException('Invalid theme identity');
@@ -1203,6 +1246,22 @@ class ReadingPreferences extends ChangeNotifier {
         writes.add(store.setBool('showLastUpdateTime.v1', showLastUpdateTime));
       }
     }
+    if (showReadingJourney != null) {
+      this.showReadingJourney = showReadingJourney;
+      if (store != null) {
+        writes.add(store.setBool('showReadingJourney.v1', showReadingJourney));
+      }
+    }
+    if (showMira != null) {
+      this.showMira = showMira;
+      if (store != null) writes.add(store.setBool('showMira.v1', showMira));
+    }
+    if (miraAccessory != null) {
+      this.miraAccessory = miraAccessory;
+      if (store != null) {
+        writes.add(store.setString('miraAccessory.v1', miraAccessory));
+      }
+    }
     if (showLibraryFab != null) {
       this.showLibraryFab = showLibraryFab;
       if (store != null) {
@@ -1228,8 +1287,13 @@ class ReadingPreferences extends ChangeNotifier {
         if (store != null) writes.add(store.setInt('columns', this.columns));
       }
     }
-    notifyListeners();
-    await Future.wait(writes);
+    if (changesDisplay) _displayWrites++;
+    try {
+      notifyListeners();
+      await Future.wait(writes);
+    } finally {
+      if (changesDisplay) _displayWrites--;
+    }
   }
 
   Palette _presetPalette(ReaderPreset preset) {
@@ -1305,17 +1369,39 @@ class ReadingPreferences extends ChangeNotifier {
     await saveReaderOptions(const ReaderOptions(paragraphGap: 4));
   }
 
-  /// Restores library shelf layout, columns, filters, sort and FAB defaults
-  /// without changing books, categories, theme, or reader typography.
+  /// Per-media styles override the general layout. Clear both sets and the
+  /// older grid fallback together, without touching books or reader settings.
   Future<void> resetLibraryDisplayDefaults() async {
-    await update(
-      shelfView: '',
-      layout: ShelfLayout.compact,
-      columns: defaultPortraitColumns,
-      landscapeColumns: defaultLandscapeColumns,
-      showLastUpdateTime: true,
-      showLibraryFab: false,
-    );
+    if (_displayWrites != 0 || _savingModes || _resettingLibrary != null) {
+      throw StateError('The library display is being updated.');
+    }
+    final pending = _resettingLibrary = Completer<void>();
+    try {
+      final store = _store;
+      if (store != null) {
+        await removePreferenceKeys(store, const {
+          _libraryModesKey,
+          'shelfView.v1',
+          'layout',
+          'grid',
+          'columns',
+          'columnsLandscape.v1',
+          'showLastUpdateTime.v1',
+          'showLibraryFab.v1',
+        });
+      }
+      _libraryModes = LibraryModes();
+      shelfView = '';
+      layout = ShelfLayout.compact;
+      columns = defaultPortraitColumns;
+      landscapeColumns = defaultLandscapeColumns;
+      showLastUpdateTime = true;
+      showLibraryFab = false;
+      notifyListeners();
+    } finally {
+      _resettingLibrary = null;
+      pending.complete();
+    }
   }
 
   /// Exports app theme settings and custom reader colors as portable JSON.
@@ -1355,16 +1441,26 @@ class ReadingPreferences extends ChangeNotifier {
     }
   }
 
-  Future<void> _persistSavedThemes() async {
-    final store = _store;
-    if (store == null) return;
-    if (_savedThemes.isEmpty) {
-      await store.remove(_savedThemesKey);
-    } else {
-      await store.setString(
-        _savedThemesKey,
-        jsonEncode([for (final t in _savedThemes) t.toJson()]),
-      );
+  bool _savingThemes = false;
+
+  Future<void> _persistSavedThemes(List<SavedTheme> next) async {
+    if (_savingThemes) throw StateError('A theme change is in progress.');
+    _savingThemes = true;
+    try {
+      final store = _store;
+      if (store != null) {
+        final written = next.isEmpty
+            ? await store.remove(_savedThemesKey)
+            : await store.setString(
+                _savedThemesKey,
+                jsonEncode([for (final theme in next) theme.toJson()]),
+              );
+        if (!written) throw StateError('Could not store saved themes.');
+      }
+      _savedThemes = next;
+      notifyListeners();
+    } finally {
+      _savingThemes = false;
     }
   }
 
@@ -1383,17 +1479,17 @@ class ReadingPreferences extends ChangeNotifier {
       readerPaper: readerOptions.paper,
       readerInk: readerOptions.ink,
     );
-    final idx = _savedThemes.indexWhere(
+    final next = List<SavedTheme>.of(_savedThemes);
+    final idx = next.indexWhere(
       (t) => t.name.toLowerCase() == name.toLowerCase(),
     );
     if (idx >= 0) {
-      _savedThemes[idx] = entry;
+      next[idx] = entry;
     } else {
-      if (_savedThemes.length >= _maxSavedThemes) return false;
-      _savedThemes.add(entry);
+      if (next.length >= _maxSavedThemes) return false;
+      next.add(entry);
     }
-    notifyListeners();
-    await _persistSavedThemes();
+    await _persistSavedThemes(next);
     return true;
   }
 
@@ -1421,16 +1517,14 @@ class ReadingPreferences extends ChangeNotifier {
   }
 
   Future<void> deleteSavedTheme(String name) async {
-    _savedThemes.removeWhere((t) => t.name.toLowerCase() == name.toLowerCase());
-    notifyListeners();
-    await _persistSavedThemes();
+    final key = name.toLowerCase();
+    final next = _savedThemes.where((t) => t.name.toLowerCase() != key).toList();
+    if (next.length != _savedThemes.length) await _persistSavedThemes(next);
   }
 
   Future<void> clearSavedThemes() async {
     if (_savedThemes.isEmpty) return;
-    _savedThemes = [];
-    notifyListeners();
-    await _persistSavedThemes();
+    await _persistSavedThemes(const []);
   }
 
   /// Exports every saved custom theme as a portable JSON bundle.
@@ -1466,28 +1560,25 @@ class ReadingPreferences extends ChangeNotifier {
       if (decoded['v'] != 1) return false;
       final bundle = decoded['themes'];
       if (bundle != null) {
-        if (bundle is! List || bundle.isEmpty) return false;
-        final imported = <SavedTheme>[];
-        for (final item in bundle) {
-          final parsed = SavedTheme.tryParse(item);
-          if (parsed == null) return false;
-          imported.add(parsed);
+        if (bundle is! List || bundle.isEmpty || bundle.length > _maxSavedThemes) {
+          return false;
         }
         final merged = List<SavedTheme>.from(_savedThemes);
-        for (final entry in imported) {
+        for (final item in bundle) {
+          final entry = SavedTheme.tryParse(item);
+          if (entry == null) return false;
           final idx = merged.indexWhere(
             (t) => t.name.toLowerCase() == entry.name.toLowerCase(),
           );
           if (idx >= 0) {
             merged[idx] = entry;
-          } else if (merged.length < _maxSavedThemes) {
+          } else {
+            if (merged.length >= _maxSavedThemes) return false;
             merged.add(entry);
           }
         }
-        _savedThemes = merged;
-        notifyListeners();
-        await _persistSavedThemes();
-        return true;
+        // Let the caller distinguish storage failures from malformed input.
+        return _persistSavedThemes(merged).then((_) => true);
       }
       final paletteName = decoded['palette'];
       if (paletteName is! String) return false;

@@ -299,6 +299,12 @@
     "fa": "تأیید کامل نشد. صبر کنید تا صفحه بارگیری شود، سپس روی ادامه بزنید.",
     "ar": "تعذّر إكمال التحقق. انتظر تحميل الصفحة ثم اضغط على متابعة."
   },
+  "safeErrors.sourceSessionConsent": {
+    "en": "Sign in here, then select Continue to let Omnira use this session for this source only.",
+    "es": "Inicia sesión aquí y selecciona Continuar para que Omnira use esta sesión solo con esta fuente.",
+    "fa": "اینجا وارد شوید و «ادامه» را بزنید تا Omnira فقط برای همین منبع از این نشست استفاده کند.",
+    "ar": "سجّل الدخول هنا ثم اختر «متابعة» للسماح لتطبيق Omnira باستخدام هذه الجلسة لهذا المصدر فقط."
+  },
   "safeErrors.verifyInstructions": {
     "en": "Complete the check above. Omnira continues automatically when the site loads.",
     "es": "Completa la verificación de arriba. Omnira continuará cuando se cargue el sitio.",

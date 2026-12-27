@@ -13,9 +13,11 @@ enum ChapterOrder { source, number, fetched, uploaded, title, bookmarked, read }
 /// The normal view already has the desired order. Map positions directly
 /// instead of copying every chapter into an isolate to enumerate it.
 final class _SourceOrdinals extends ListBase<int> {
-  _SourceOrdinals(this._length, this.descending);
+  _SourceOrdinals(this._length, this.descending, {int firstIndex = 0})
+    : _first = firstIndex;
 
   final int _length;
+  final int _first;
   final bool descending;
 
   @override
@@ -24,19 +26,20 @@ final class _SourceOrdinals extends ListBase<int> {
   @override
   int operator [](int index) {
     RangeError.checkValidIndex(index, this);
-    return descending ? length - 1 - index : index;
+    return _first + (descending ? length - 1 - index : index);
   }
 
   @override
   int indexOf(Object? element, [int start = 0]) {
-    if (element is! int || element < 0 || element >= length) return -1;
-    final index = descending ? length - 1 - element : element;
+    if (element is! int || !contains(element)) return -1;
+    final offset = element - _first;
+    final index = descending ? length - 1 - offset : offset;
     return index < start ? -1 : index;
   }
 
   @override
   bool contains(Object? element) =>
-      element is int && element >= 0 && element < length;
+      element is int && element >= _first && element < _first + length;
 
   @override
   set length(int value) => throw UnsupportedError('Read-only chapter order');
@@ -535,7 +538,8 @@ List<int> chapterRange(int total, String from, String to, {bool next = false}) {
   if (amount == null || amount < 1) return const [];
   final count = next ? amount.clamp(1, total - first + 1) : amount - first + 1;
   if (count < 1 || count > total - first + 1) return const [];
-  return List.generate(count, (i) => first + i - 1, growable: false);
+  // The range dialog previews every edit, including whole-book ranges.
+  return _SourceOrdinals(count, false, firstIndex: first - 1);
 }
 
 /// Local-only chapters after a source migration have no mapping and cannot

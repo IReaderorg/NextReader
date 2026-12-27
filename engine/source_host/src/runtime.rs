@@ -1501,7 +1501,7 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
                             Err(error) => http_error(&mut caller, &error),
                         };
                     }
-                    ("request", Some(2)) | ("events" | "websocket", Some(1)) => {
+                    ("request", Some(2)) | ("events" | "websocket" | "session_get", Some(1)) => {
                         let reply = extended_request(caller.data_mut(), &req_bytes);
                         return encode_json_to_guest(&mut caller, &reply);
                     }
@@ -1580,6 +1580,11 @@ fn register_host_imports(linker: &mut Linker<CallState<'_>>) -> Result<(), Strin
                         let req: HostWebViewRequest = serde_json::from_slice(&req_bytes)
                             .map_err(|e| format!("invalid webview request: {e}"))?;
                         let state = caller.data_mut();
+                        // A reviewed session may never read cached pages or cookies
+                        // from the legacy browser, even if its contract was skipped.
+                        if state.http_contract()?.isolated_browser {
+                            return Err("source.permission".into());
+                        }
                         let webview = state.host.webview.as_deref().ok_or("source.permission")?;
                         state.ctx.http_cache.bind_cookies(&mut state.ctx.cookies)?;
                         if let Some(cached) = state.ctx.http_cache.get_url(&req.url) {

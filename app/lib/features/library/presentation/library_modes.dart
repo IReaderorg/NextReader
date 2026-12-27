@@ -32,7 +32,7 @@ extension LibraryModeLabel on LibraryMode {
       this != LibraryMode.universal && this != LibraryMode.novels;
 }
 
-class LibraryModeTabs extends StatelessWidget {
+class LibraryModeTabs extends StatefulWidget {
   const LibraryModeTabs({
     super.key,
     required this.modes,
@@ -45,32 +45,78 @@ class LibraryModeTabs extends StatelessWidget {
   final ValueChanged<LibraryMode>? onChoose;
 
   @override
+  State<LibraryModeTabs> createState() => _LibraryModeTabsState();
+}
+
+class _LibraryModeTabsState extends State<LibraryModeTabs>
+    with TickerProviderStateMixin {
+  TabController? _controller;
+  bool _animate = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync(activeMotion(context));
+  }
+
+  @override
+  void didUpdateWidget(LibraryModeTabs oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sync(_animate);
+  }
+
+  // Tapping a tab already starts the indicator animation. Keep its controller
+  // and scroll offset, and only reset the index for an external selection.
+  void _sync(bool animate) {
+    final controller = _controller;
+    final index = widget.modes.indexOf(widget.selected);
+    if (controller == null ||
+        controller.length != widget.modes.length ||
+        _animate != animate) {
+      _animate = animate;
+      controller?.dispose();
+      _controller = TabController(
+        length: widget.modes.length,
+        initialIndex: index,
+        animationDuration: animate ? null : Duration.zero,
+        vsync: this,
+      );
+    } else if (controller.index != index) {
+      controller.index = index;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final s = context.l10n;
+    final modes = widget.modes;
+    final onChoose = widget.onChoose;
     return ExcludeFocus(
       excluding: onChoose == null,
       child: IgnorePointer(
         ignoring: onChoose == null,
-        child: DefaultTabController(
-          key: ValueKey((selected, Object.hashAll(modes))),
-          length: modes.length,
-          initialIndex: modes.indexOf(selected),
-          child: ReaderTabs(
-            onTap: (i) => onChoose?.call(modes[i]),
-            tabs: [
-              for (final mode in modes)
-                Tab(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(mode.icon, size: 18),
-                      const SizedBox(width: Space.sm),
-                      Text(mode.title(s)),
-                    ],
-                  ),
+        child: ReaderTabs(
+          controller: _controller,
+          onTap: (i) => onChoose?.call(modes[i]),
+          tabs: [
+            for (final mode in modes)
+              Tab(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(mode.icon, size: 18),
+                    const SizedBox(width: Space.sm),
+                    Text(mode.title(s)),
+                  ],
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );

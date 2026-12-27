@@ -112,12 +112,15 @@ class _PlatformVideoSurfaceState extends State<PlatformVideoSurface> {
               : NavigationActionPolicy.CANCEL;
         },
         onWebViewCreated: (controller) {
+          if (!mounted) return;
           _controller = controller;
+          _connected = false;
+          bool current() => mounted && identical(_controller, controller);
           controller.addJavaScriptHandler(
             handlerName: 'nextReaderVideoAction',
             callback: (JavaScriptHandlerFunctionData event) {
               if (event.args case [String action]
-                  when mounted && action.length <= 16) {
+                  when current() && action.length <= 16) {
                 widget.onAction?.call(action);
               }
               return null;
@@ -127,7 +130,7 @@ class _PlatformVideoSurfaceState extends State<PlatformVideoSurface> {
             handlerName: 'nextReaderVideoText',
             callback: (JavaScriptHandlerFunctionData event) {
               final chunk = event.args.firstOrNull;
-              if (mounted && chunk is String) widget.onText(chunk);
+              if (current() && chunk is String) widget.onText(chunk);
               return null;
             },
           );
@@ -135,7 +138,7 @@ class _PlatformVideoSurfaceState extends State<PlatformVideoSurface> {
             handlerName: 'nextReaderVideoStatus',
             callback: (JavaScriptHandlerFunctionData event) {
               final sequence = event.args.firstOrNull;
-              if (mounted && sequence is int) widget.onStatus(sequence);
+              if (current() && sequence is int) widget.onStatus(sequence);
               return null;
             },
           );
@@ -143,7 +146,7 @@ class _PlatformVideoSurfaceState extends State<PlatformVideoSurface> {
             handlerName: 'nextReaderVideoProgress',
             callback: (JavaScriptHandlerFunctionData event) {
               if (event.args case [String message]
-                  when mounted && message.length <= 47) {
+                  when current() && message.length <= 47) {
                 widget.onProgress(message);
               }
               return null;
@@ -153,14 +156,14 @@ class _PlatformVideoSurfaceState extends State<PlatformVideoSurface> {
             handlerName: 'nextReaderVideoSeek',
             callback: (JavaScriptHandlerFunctionData event) {
               final index = event.args.firstOrNull;
-              if (mounted && index is int) widget.onSeek(index);
+              if (current() && index is int) widget.onSeek(index);
               return null;
             },
           );
           controller.addJavaScriptHandler(
             handlerName: 'nextReaderVideoItem',
             callback: (Object? _) {
-              if (mounted) widget.onItem();
+              if (current()) widget.onItem();
               return null;
             },
           );

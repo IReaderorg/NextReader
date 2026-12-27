@@ -25,6 +25,38 @@ fn unconfigured_hub_keeps_the_public_widget_but_never_manufactures_accounts() {
 }
 
 #[test]
+fn account_forms_never_follow_a_different_destination_or_configuration() {
+    let lib = project();
+    let db = &lib.db;
+    let config = sync_config::load(db, None).expect("config");
+    let (_, requests) = provider(AUTH, vec![], || {
+        for (revision, url) in [
+            (config.revision + 1, AUTH),
+            (config.revision, "https://different.example.test"),
+        ] {
+            for signup in [false, true] {
+                assert_eq!(
+                    login_at(db, login(), signup, revision, url).expect_err("changed project"),
+                    STALE,
+                );
+            }
+            assert_eq!(
+                reset_password_at(db, login().email, revision, url).expect_err("changed project"),
+                STALE,
+            );
+        }
+    });
+    assert!(requests.is_empty());
+    assert_eq!(read(db), None);
+    let mut replies = vec![grant()];
+    replies.extend(profile_rows(false));
+    let (result, _) = provider(AUTH, replies, || {
+        login_at(db, login(), false, config.revision, AUTH)
+    });
+    assert_eq!(result.expect("sign in").expect("profile").id, USER);
+}
+
+#[test]
 fn sign_in_profile_and_logout_keep_secrets_inside_the_service() {
     let lib = project();
     let mut replies = vec![grant()];

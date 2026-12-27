@@ -1,5 +1,13 @@
 # Feature migration checklist
 
+## Integrated working changes · unverified
+
+- Library, Details, Reader, source management, global search, Settings and Downloads reuse Material 3 controls. Preserve the narrow layout, large text, RTL, keyboard and E-Ink cases in the [screen inventory](docs/engineering/ireader-screen-coverage.md).
+- Layout-only edits retain the Library’s loaded pages. Book Details defers chapter refreshes while covered. Global search keeps confirmation controls accessible below the provider list. Recheck narrow selection menus, tab and cursor restoration, offline chapter availability and lock changes during a review. The app must never send a local query without explicit consent.
+- Mira is optional and local. Only pre-rendered WebP art ships in the app. Device motion limits and performance mode select a still. The launcher stays unchanged. The Reading Hub extends existing XP, levels, badges and streaks with goal days, bests, monthly summaries, an expandable calendar and accessories. Private sessions contribute no new statistics. The new panel requires tracking and a visible, unlocked session.
+- Reconfirm Community operations against the reviewed account and project. Retire stale sync and tracker prompts and keep backup selections tied to their review. Recheck speech engine ownership, download pause recovery and notification actions on Android. Synthetic checks cannot establish real service or hardware behavior.
+- Keep migration aliases scoped to the reviewed source. Consult [the shared reference](../nextreader-sources/MIGRATIONS.md#ireader-novels-and-filters) for unresolved providers. PDF reading, reading rules and image translation are outside this pass.
+
 ## Reader and media changes · unverified
 
 - The reader keeps Back available during loads, hides its toolbars and restores the prior visibility. Book details omit the redundant Online label and refresh offline availability after reading. Opening a stored chapter uses SQLite before the provider. Unsaved previews stay temporary.

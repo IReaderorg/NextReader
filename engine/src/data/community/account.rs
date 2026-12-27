@@ -8,11 +8,26 @@ use super::{
 use crate::domain::community::{CloudProfile, CommunityLogin, CommunityProfilePatch, validation};
 use zeroize::Zeroizing;
 
-fn login(db: &str, mut input: CommunityLogin, signup: bool) -> Result<Option<CloudProfile>> {
+fn auth_client<'db>(db: &'db str, reviewed: Option<(i64, &str)>) -> Result<Client<'db>> {
+    let client = Client::new(db)?;
+    if let Some((revision, url)) = reviewed
+        && (client.config.revision != revision || client.endpoint(Role::Auth, false)?.url != url)
+    {
+        return Err(STALE.into());
+    }
+    Ok(client)
+}
+
+fn login(
+    db: &str,
+    mut input: CommunityLogin,
+    signup: bool,
+    reviewed: Option<(i64, &str)>,
+) -> Result<Option<CloudProfile>> {
     let valid = validation::login(&input, signup);
     let password = Zeroizing::new(std::mem::take(&mut input.password));
     valid?;
-    let mut client = Client::new(db)?;
+    let mut client = auth_client(db, reviewed)?;
     let origin = client.endpoint(Role::Auth, false)?.url.clone();
     client.vault = Some(Vault::load(&client)?);
     let action = if signup {
@@ -58,10 +73,19 @@ fn login(db: &str, mut input: CommunityLogin, signup: bool) -> Result<Option<Clo
 }
 
 pub fn sign_in(db: &str, input: CommunityLogin) -> Result<CloudProfile> {
-    login(db, input, false)?.ok_or_else(|| CREDENTIALS.into())
+    login(db, input, false, None)?.ok_or_else(|| CREDENTIALS.into())
 }
 pub fn sign_up(db: &str, input: CommunityLogin) -> Result<Option<CloudProfile>> {
-    login(db, input, true)
+    login(db, input, true, None)
+}
+pub fn login_at(
+    db: &str,
+    input: CommunityLogin,
+    signup: bool,
+    revision: i64,
+    approved_url: &str,
+) -> Result<Option<CloudProfile>> {
+    login(db, input, signup, Some((revision, approved_url)))
 }
 pub fn sign_out(db: &str) -> Result<()> {
     let mut client = Client::new(db)?;
@@ -74,8 +98,14 @@ pub fn sign_out(db: &str) -> Result<()> {
     Ok(())
 }
 pub fn reset_password(db: &str, email: String) -> Result<()> {
+    recover(db, email, None)
+}
+pub fn reset_password_at(db: &str, email: String, revision: i64, approved_url: &str) -> Result<()> {
+    recover(db, email, Some((revision, approved_url)))
+}
+fn recover(db: &str, email: String, reviewed: Option<(i64, &str)>) -> Result<()> {
     let email = validation::email(&email)?;
-    let client = Client::new(db)?;
+    let client = auth_client(db, reviewed)?;
     client.auth(AuthAction::Recover, Some(json!({"email":email})), None)?;
     Ok(())
 }

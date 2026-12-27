@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/controls.dart';
+import '../../../design/mira.dart';
 import '../../../design/motion.dart';
 import '../../../design/navigation.dart' show CountBadge;
 import '../../../design/theme.dart';
@@ -267,6 +268,16 @@ class _DownloadsPageState extends State<DownloadsPage>
         }
       });
 
+  void _storage(_QueueWindow owner) {
+    if (!_current(owner) ||
+        owner._busy ||
+        owner.view.searching ||
+        owner.view.selection.active) {
+      return;
+    }
+    showStorageCleanup(context);
+  }
+
   List<Widget> _actions(_QueueWindow owner, _QueueActions actions) {
     final s = context.l10n;
     final selected = actions.selected > 0;
@@ -301,6 +312,9 @@ class _DownloadsPageState extends State<DownloadsPage>
           onPressed: actions.busy
               ? null
               : () {
+                  if (!_current(owner) || owner._busy || !owner.view.searching) {
+                    return;
+                  }
                   owner.search.clear();
                   owner.searchChanged('');
                 },
@@ -314,6 +328,7 @@ class _DownloadsPageState extends State<DownloadsPage>
               ? null
               : () {
                   if (_current(owner) &&
+                      !owner._busy &&
                       ReadingScope.maybeOf(context)?.incognito == false) {
                     showOfflineMedia(context);
                   }
@@ -323,7 +338,7 @@ class _DownloadsPageState extends State<DownloadsPage>
         IconButton(
           tooltip: s.downloadStorageCleanup,
           icon: const Icon(Icons.cleaning_services_outlined),
-          onPressed: actions.busy ? null : () => showStorageCleanup(context),
+          onPressed: actions.busy ? null : () => _storage(owner),
         ),
       if (actions.any &&
           (browsing && (!filtered || compact || owner.view.ids.isNotEmpty) ||
@@ -332,7 +347,7 @@ class _DownloadsPageState extends State<DownloadsPage>
           enabled: !actions.busy,
           tooltip: s.downloadActions,
           onSelected: (choice) {
-            if (!_current(owner)) return;
+            if (!_current(owner) || owner._busy) return;
             final (value, shown, snapshot) = choice;
             if (owner._session != snapshot.session ||
                 owner.view.version != shown.version ||
@@ -342,7 +357,7 @@ class _DownloadsPageState extends State<DownloadsPage>
             }
             switch (value) {
               case _QueueAction.storage:
-                showStorageCleanup(context);
+                _storage(owner);
               case _QueueAction.selectAll:
                 owner.select(null, all: true, shown: snapshot);
               case _QueueAction.pause:
@@ -533,24 +548,37 @@ class _DownloadsPageState extends State<DownloadsPage>
   Widget _body(_QueueWindow owner, _QueueBody body) {
     final s = context.l10n;
     final issue = body.problem == null ? null : s.problem(body.problem);
-    final restart = owner.canRestart;
+    final restart = body.restart != null;
     final retryLabel = restart ? s.bookFlowQueueRestart : s.refresh;
-    final retry = body.busy ? null : () => owner.retry(restart: restart);
+    Widget recovery() => FilledButton.tonalIcon(
+      // A replaced restart must not inherit a press on its predecessor.
+      key: ValueKey((body.restart, body.problem)),
+      onPressed: body.busy || body.loading
+          ? null
+          : () => owner.retry(restart: body.restart),
+      icon: body.loading
+          ? const SizedBox.square(
+              dimension: 18,
+              child: LoadingSpinner(strokeWidth: 2),
+            )
+          : Icon(restart ? Icons.restart_alt_rounded : Icons.refresh_rounded),
+      label: Text(retryLabel),
+    );
     if (body.count == 0) {
       if (issue != null) {
         return EmptyPanel(
           title: s.downloadLoadFailed,
           message: issue,
-          action: FilledButton(onPressed: retry, child: Text(retryLabel)),
+          action: recovery(),
         );
       }
       if (body.loading) return const Center(child: LoadingSpinner());
       return EmptyPanel(
         title: s.downloadEmpty,
         message: s.downloadEmptyHint,
-        icon: Icons.download_outlined,
+        illustration: const Mira(pose: MiraPose.sleeping, size: 112),
         action: OutlinedButton.icon(
-          onPressed: () => showStorageCleanup(context),
+          onPressed: body.busy ? null : () => _storage(owner),
           icon: const Icon(Icons.cleaning_services_outlined),
           label: Text(s.downloadStorageCleanup),
         ),
@@ -561,6 +589,7 @@ class _DownloadsPageState extends State<DownloadsPage>
         final large = MediaQuery.textScalerOf(context).scale(14) > 20;
         final view = owner.view;
         final pin =
+            issue == null &&
             view.ids.length > 1 &&
             view.current != null &&
             !view.filtered &&
@@ -583,16 +612,26 @@ class _DownloadsPageState extends State<DownloadsPage>
                 constraints: BoxConstraints(maxHeight: box.maxHeight * .35),
                 child: SingleChildScrollView(
                   primary: false,
+                  padding: const EdgeInsets.symmetric(horizontal: Space.md),
                   child: Semantics(
                     liveRegion: true,
-                    child: ListTile(
-                      title: Text(issue),
-                      subtitle: Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: TextButton.icon(
-                          label: Text(retryLabel),
-                          onPressed: retry,
-                          icon: const Icon(Icons.refresh_rounded),
+                    child: Material(
+                      color: Theme.of(context).colorScheme.errorContainer,
+                      borderRadius: Space.control,
+                      child: Padding(
+                        padding: const EdgeInsets.all(Space.md),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              issue,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.onErrorContainer,
+                              ),
+                            ),
+                            const SizedBox(height: Space.sm),
+                            recovery(),
+                          ],
                         ),
                       ),
                     ),
@@ -604,10 +643,19 @@ class _DownloadsPageState extends State<DownloadsPage>
                   ? Center(
                       child: SingleChildScrollView(
                         primary: false,
+                        padding: const EdgeInsets.symmetric(horizontal: Space.md),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(s.noResultsFound),
+                            if (issue == null && !body.loading)
+                              const Mira(pose: MiraPose.confused, size: 112),
+                            Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                s.noResultsFound,
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
                             TextButton(
                               onPressed: body.busy
                                   ? null
@@ -622,7 +670,12 @@ class _DownloadsPageState extends State<DownloadsPage>
                       onNotification: owner.scrolled,
                       child: ListView.builder(
                         controller: owner.scroll,
-                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
+                        padding: const EdgeInsets.fromLTRB(
+                          Space.md,
+                          Space.sm,
+                          Space.md,
+                          Space.xl,
+                        ),
                         itemCount: view.ids.length,
                         findChildIndexCallback: view.position,
                         addAutomaticKeepAlives: false,
@@ -801,6 +854,7 @@ class _DownloadRow extends StatelessWidget {
     required this.presented,
     required this.job,
     required this.progress,
+    required this.rate,
     required this.book,
     required this.artwork,
     required this.active,
@@ -810,6 +864,7 @@ class _DownloadRow extends StatelessWidget {
   final _QueuePresentation Function() presented;
   final DownloadJob job;
   final ValueNotifier<DownloadJob?> progress;
+  final ValueNotifier<int?> rate;
   final Book? book;
   final bool artwork;
   final bool active;
@@ -837,9 +892,14 @@ class _DownloadRow extends StatelessWidget {
             job.bookId,
             displayed: _displayed,
             shown: presented(),
+            wasSelected: selected,
           );
     final paused = job.state == DownloadState.paused || verify;
     final retry = !verify && job.state == DownloadState.failed;
+    final recovery = !player &&
+        !selecting &&
+        job.state == DownloadState.failed &&
+        job.failure != null;
     final compact =
         !player &&
         (MediaQuery.sizeOf(context).width < 380 ||
@@ -849,6 +909,7 @@ class _DownloadRow extends StatelessWidget {
         : selected
         ? colors.onSecondaryContainer
         : colors.onSurface;
+    final ink = player || selected ? foreground : colors.onSurfaceVariant;
     final width = player ? 32.0 : 44.0;
     final indicator = ExcludeSemantics(
       // The adjacent localized status already exposes the exact count.
@@ -858,7 +919,13 @@ class _DownloadRow extends StatelessWidget {
           value: job.total > 0
               ? (_displayed.completed / job.total).clamp(0.0, 1.0)
               : 0.0,
-          minHeight: 4,
+          minHeight: player ? Space.xs : 6.0,
+          borderRadius: Space.pill,
+          color: job.state == DownloadState.failed
+              ? colors.error
+              : active
+              ? colors.primary
+              : colors.secondary,
         ),
       ),
     );
@@ -949,11 +1016,9 @@ class _DownloadRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    MetadataLabel(
                       job.title,
-                      textDirection: context.labelDirection(job.title),
                       maxLines: player ? 1 : 2,
-                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleSmall?.copyWith(
                         color: foreground,
                       ),
@@ -965,18 +1030,28 @@ class _DownloadRow extends StatelessWidget {
                         strings.jobProgress(_displayed, active: active),
                         maxLines: player ? 2 : null,
                         overflow: player ? TextOverflow.ellipsis : null,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: player || selected
-                              ? foreground
-                              : colors.onSurfaceVariant,
-                        ),
+                        style: theme.textTheme.labelMedium?.copyWith(color: ink),
                       ),
                     ),
+                    if (job.state == DownloadState.queued)
+                      ValueListenableBuilder<int?>(
+                        valueListenable: rate,
+                        builder: (_, value, _) => value == null
+                            ? const SizedBox.shrink()
+                            : Text(
+                                strings.downloadLastRate(value),
+                                maxLines: player ? 1 : null,
+                                overflow: player ? TextOverflow.ellipsis : null,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: ink,
+                                ),
+                              ),
+                      ),
                   ],
                 ),
               ),
               if (!compact && details != null) details,
-              if (!compact) toggle,
+              if (!compact && !recovery) toggle,
               if (!player && !compact) cancel,
             ],
           ),
@@ -986,7 +1061,7 @@ class _DownloadRow extends StatelessWidget {
                 Expanded(child: indicator),
                 const SizedBox(width: Space.sm),
                 ?details,
-                toggle,
+                if (!recovery) toggle,
                 cancel,
               ],
             )
@@ -994,11 +1069,30 @@ class _DownloadRow extends StatelessWidget {
             const SizedBox(height: Space.sm),
             indicator,
           ],
-          if (!player && job.failure != null) ...[
+          if (job.failure case final failure? when !player) ...[
             const SizedBox(height: Space.sm),
-            Text(
-              strings.failure(job.failure!),
-              style: theme.textTheme.bodySmall?.copyWith(color: colors.error),
+            Material(
+              color: verify ? colors.tertiaryContainer : colors.errorContainer,
+              borderRadius: Space.control,
+              child: Padding(
+                padding: const EdgeInsets.all(Space.sm),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        strings.failure(failure),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: verify
+                              ? colors.onTertiaryContainer
+                              : colors.onErrorContainer,
+                        ),
+                      ),
+                    ),
+                    if (recovery && (verify || _eligible(job, _Transfer.retry)))
+                      toggle,
+                  ],
+                ),
+              ),
             ),
           ],
         ],

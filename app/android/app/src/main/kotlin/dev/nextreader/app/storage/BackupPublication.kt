@@ -121,9 +121,7 @@ internal class BackupPublication(context: Context) {
         generation(entry.row, entry.size) == entry.generation
 
     @RequiresApi(30)
-    fun trash(entry: SavedBackup, newest: SavedBackup) {
-        check(entry.row.id != newest.row.id && entry.row.token != newest.row.token)
-        check(generation(newest.row, newest.size) == newest.generation)
+    fun trash(entry: SavedBackup, newest: SavedBackup, proceed: () -> Boolean) {
         val where = "$match AND ${MediaColumns.IS_TRASHED}=? AND ${MediaColumns.SIZE}=? " +
             "AND ${MediaColumns.GENERATION_MODIFIED}=?"
         val values = arrayOf(
@@ -131,6 +129,7 @@ internal class BackupPublication(context: Context) {
             "0", "0", entry.size.toString(), entry.generation.toString(),
         )
         val trash = ContentValues().apply { put(MediaColumns.IS_TRASHED, 1) }
+        check(entry.canRetireFor(newest, ::unchanged, proceed))
         check(resolver.update(entry.row.uri(), trash, where, values) == 1)
     }
 

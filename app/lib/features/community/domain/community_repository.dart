@@ -151,25 +151,31 @@ abstract interface class ProfileActivity {
 }
 
 abstract interface class ReadingSpeedSharing {
+  /// Requires a reading_stats_speed review and both consent choices.
   Future<void> syncReadingStatsWithSpeed({
     required int today,
     required bool approved,
     required bool speedApproved,
+    required String approval,
   });
 }
 
 /// Operations available to community screens, reviews and glossaries.
+typedef CommunityAuthTarget = ({int revision, String url});
+
 abstract interface class CommunityRepository {
   Future<CommunityHubSnapshot> loadHubOverview();
 
   Future<CloudProfile?> getCurrentProfile({bool forceRefresh = false});
 
   Future<CloudProfile> signIn({
+    required CommunityAuthTarget target,
     required String email,
     required String password,
   });
 
   Future<CloudProfile?> signUp({
+    required CommunityAuthTarget target,
     required String email,
     required String password,
     String username = '',
@@ -177,7 +183,10 @@ abstract interface class CommunityRepository {
 
   Future<void> signOut();
 
-  Future<void> sendPasswordReset(String email);
+  Future<void> sendPasswordReset(
+    String email, {
+    required CommunityAuthTarget target,
+  });
 
   Future<CloudProfile> updateProfile({
     String? username,
@@ -199,7 +208,12 @@ abstract interface class CommunityRepository {
     int offset = 0,
   });
 
-  Future<void> syncReadingStats({required int today, required bool approved});
+  /// Existing callers may decline without a review. Sharing requires one.
+  Future<void> syncReadingStats({
+    required int today,
+    required bool approved,
+    String approval = '',
+  });
 
   Future<List<CommunityBookItem>> fetchCommunityBooks({
     String? query,
@@ -254,7 +268,7 @@ abstract interface class CommunityRepository {
     int limit = 50,
   });
 
-  Future<DailyCheckinResult> claimDailyCheckIn();
+  Future<DailyCheckinResult> claimDailyCheckIn({required String approval});
 
   Future<int> redeemBadge({
     required String approval,
@@ -348,7 +362,9 @@ abstract interface class CommunityRepository {
 
   Future<List<RemoteAchievementItem>> fetchAchievements();
 
-  Future<List<RemoteAchievementItem>> evaluateAchievements();
+  Future<List<RemoteAchievementItem>> evaluateAchievements({
+    required String approval,
+  });
 
   /// Discard any view requests started before a project change.
   void invalidateCache();

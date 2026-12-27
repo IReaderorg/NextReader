@@ -130,7 +130,7 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
   SourceRegistry? _registry;
   late Future<_IllustratedBook?> _selection;
   int _revision = 0;
-  bool _opening = false;
+  int? _opening;
 
   @override
   void initState() {
@@ -255,13 +255,24 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
       if (selection == null || !selection.authorized) {
         return const SizedBox.shrink();
       }
+      // Capture the generation that rendered this action. A registry change
+      // can replace the future before Flutter rebuilds the old tile.
+      final generation = _revision;
       Future<void> open() async {
+        if (!mounted ||
+            !context.mounted ||
+            generation != _revision ||
+            _opening == generation) {
+          return;
+        }
         final owner = widget.bookContext ?? context;
-        if (_opening || !owner.mounted) return;
-        final request = _selection;
+        if (!owner.mounted) return;
+        final route = ModalRoute.of(context);
+        final destination = ModalRoute.of(owner);
         final security = SecurityScope.maybeOf(context);
         final session = security?.coverSession;
-        final private = ReadingScope.maybeOf(owner)?.incognito;
+        final settings = ReadingScope.maybeOf(owner);
+        final private = settings?.incognito;
         final downloads = owner
             .getInheritedWidgetOfExactType<DownloadScope>()
             ?.downloads;
@@ -273,19 +284,23 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
             mounted &&
             context.mounted &&
             owner.mounted &&
-            identical(request, _selection) &&
-            ModalRoute.isCurrentOf(context) != false &&
+            generation == _revision &&
+            route?.isCurrent == true &&
+            destination?.isActive == true &&
+            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
             identical(security, SecurityScope.maybeOf(context)) &&
             security?.sealed != true &&
+            security?.busy != true &&
             security?.coverSession == session &&
-            ReadingScope.maybeOf(owner)?.incognito == private &&
+            identical(ReadingScope.maybeOf(owner), settings) &&
+            settings?.incognito == private &&
             identical(
               downloads,
               owner.getInheritedWidgetOfExactType<DownloadScope>()?.downloads,
             ) &&
             selection.authorized;
         if (!current()) return;
-        _opening = true;
+        _opening = generation;
         try {
           if (widget.revision case final revision?) {
             final CatalogLink? mapping;
@@ -309,14 +324,18 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
             }
           }
           if (widget.bookContext != null) Navigator.pop(context);
-          if (!owner.mounted || !selection.authorized) return;
+          if (!owner.mounted ||
+              destination?.isCurrent != true ||
+              !selection.authorized) {
+            return;
+          }
           await Navigator.of(owner).push<void>(
             MaterialPageRoute(
               builder: (_) => _IllustratedOnlineReader(selection),
             ),
           );
         } finally {
-          _opening = false;
+          if (_opening == generation) _opening = null;
         }
       }
 

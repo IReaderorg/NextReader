@@ -242,7 +242,9 @@ pub(super) fn response(
             .iter()
             .all(|(id, value)| name(id) && key(value))
         || !metadata(&work.metadata)
-        || work.parts.is_empty() && !advertised
+        || work.parts.is_empty()
+            && !advertised
+            && !(illustrated && super::illustrated_index_end(req, reply))
         || !advertised && nested_catalog(&work.metadata)
         || illustrated && !super::illustrated_kind(work)
         || playback

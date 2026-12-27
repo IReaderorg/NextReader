@@ -28,6 +28,8 @@ internal class BackupDocument(
 
 /** Only accept names created by the reader. Never take paths from a channel. */
 internal object BackupTransfer {
+    private class SourceGrew : IOException("Incomplete backup")
+
     private const val MAX_BYTES = 128L * 1024 * 1024
     private val archive = Regex("""NextReader-[0-9T-]{15,32}\.nrb""")
     private val staged = Regex("""\.nextreader-[a-f0-9]{32}\.tmp""")
@@ -135,18 +137,22 @@ internal object BackupTransfer {
     ) {
         require(size in 1L..MAX_BYTES && verified(0))
         var written = 0L
-        var delivered = false
+        var lastWriteStarted = false
         try {
             open().use { output ->
-                copyBytes(source, size, output, { true }) { written = it }
-                delivered = true
+                // Providers can accept the last buffer and still throw. An
+                // EOF read can also fail after the declared bytes arrived.
+                copyBytes(source, size, output, { true }, { lastWriteStarted = true }) {
+                    written = it
+                }
                 output.flush()
             }
             // Providers can defer updates until close or report unknown size.
             // Neither case grants permission to discard or retry this document.
             check(verified(size))
         } catch (failure: Exception) {
-            if (delivered) throw BackupWriteUnconfirmed(failure)
+            // Only a positive extra byte proves the bounded copy is partial.
+            if (lastWriteStarted && failure !is SourceGrew) throw BackupWriteUnconfirmed(failure)
             // A replacement or unverifiable partial document is not ours to delete.
             runCatching { if (verified(written)) discard() }
             throw failure
@@ -160,7 +166,7 @@ internal object BackupTransfer {
 
     private fun copyBytes(
         source: InputStream, size: Long, output: OutputStream,
-        proceed: () -> Boolean, progress: (Long) -> Unit,
+        proceed: () -> Boolean, beforeLastWrite: () -> Unit = {}, progress: (Long) -> Unit,
     ) {
         require(size in 1L..MAX_BYTES)
         val buffer = ByteArray(64 * 1024)
@@ -169,10 +175,11 @@ internal object BackupTransfer {
             if (!proceed()) throw IOException("Cancelled")
             val count = source.read(buffer, 0, minOf(remaining, buffer.size.toLong()).toInt())
             if (count <= 0) throw IOException("Incomplete backup")
+            if (count.toLong() == remaining) beforeLastWrite()
             output.write(buffer, 0, count)
             remaining -= count
             progress(size - remaining)
         }
-        if (source.read() != -1) throw IOException("Incomplete backup")
+        if (source.read() != -1) throw SourceGrew()
     }
 }

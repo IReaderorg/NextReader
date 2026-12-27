@@ -204,7 +204,7 @@ internal object BackupSchedule {
     fun trash(worker: BackupWorker, expected: BackupPlan, old: SavedBackup, newest: SavedBackup, media: BackupPublication) {
         checkCurrent(worker, expected)
         check(expected.rolling && newest.row == expected.pending && old in expected.copies)
-        media.trash(old, newest)
+        media.trash(old, newest, worker::proceed)
     }
 
     @Synchronized

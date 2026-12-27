@@ -116,6 +116,8 @@ enum _BackupProblem {
   save,
   unconfirmed,
   schedule,
+  restoreSchedule,
+  recoverSchedule,
   changed,
   limit,
   restore,
@@ -129,7 +131,9 @@ enum _BackupProblem {
     _BackupProblem.folder => s.backupFolderFailed,
     _BackupProblem.save => s.backupSaveFailed,
     _BackupProblem.unconfirmed => s.backupWriteUnconfirmed,
-    _BackupProblem.schedule => s.cloudScheduleError,
+    _BackupProblem.schedule ||
+    _BackupProblem.restoreSchedule ||
+    _BackupProblem.recoverSchedule => s.cloudScheduleError,
     _BackupProblem.changed => s.backupPreviewChanged,
     _BackupProblem.limit => s.backupPreviewLimit,
     _BackupProblem.restore => s.backupRestoreFailed,
@@ -159,9 +163,25 @@ class _BackupPageState extends State<_BackupView> {
   })?
   _receipt;
   SecurityController? _security;
-  Listenable? _reading;
+  ReadingPreferences? _reading;
+
+  // The pending session detaches after the picker returns. A lock or private
+  // interval can begin and end before the next inherited-scope rebuild.
+  void _watchResult(ReadingPreferences? reading) {
+    _reading = reading;
+    _reading?.addListener(_forgetPrivateResult);
+    _security?.addListener(_forgetPrivateResult);
+  }
+
+  void _forgetPrivateResult() {
+    if (_reading?.incognito == true || _security?.sealed == true) {
+      setState(_clearProblem);
+    }
+  }
 
   void _clearProblem() {
+    _reading?.removeListener(_forgetPrivateResult);
+    _security?.removeListener(_forgetPrivateResult);
     _problem = null;
     _receipt = null;
     _retrySections = null;
@@ -184,7 +204,7 @@ class _BackupPageState extends State<_BackupView> {
         illustrated: illustrated,
         sections: sections,
       );
-      _reading = reading;
+      _watchResult(reading);
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
@@ -196,15 +216,17 @@ class _BackupPageState extends State<_BackupView> {
   }) {
     // The operation's finally block rebuilds the page. Store neither a file
     // path nor a preview token. A retry must always collect fresh approval.
+    _clearProblem();
     _problem = (issue: problem, illustrated: illustrated);
     _retrySections = sections;
-    _reading = _pending?.reading;
+    if (sections != null) _watchResult(_pending?.reading);
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
   _BackupSession? _begin({
     bool reviewing = false,
     ReadingPreferences? reading,
+    bool editingChoices = false,
   }) {
     final route = ModalRoute.of(context);
     final owner = SecurityScope.maybeOf(context);
@@ -215,7 +237,7 @@ class _BackupPageState extends State<_BackupView> {
       ..reviewing = reviewing;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     setState(() {
-      _clearProblem();
+      if (!editingChoices) _clearProblem();
       _pending = session;
     });
     return session;
@@ -265,6 +287,7 @@ class _BackupPageState extends State<_BackupView> {
   @override
   void dispose() {
     _pending?.cancel();
+    _clearProblem();
     _scroll.dispose();
     super.dispose();
   }
@@ -496,7 +519,11 @@ class _BackupPageState extends State<_BackupView> {
       if (!mounted || !review.active) return;
       final problem = switch (error) {
         BackupWriteUnconfirmed() => _BackupProblem.unconfirmed,
-        BackupScheduleUnconfirmed() => _BackupProblem.schedule,
+        // Android blocked the merge before it began. Retry opens the same
+        // picker with a fresh decision, never the previous file or slots.
+        BackupScheduleUnconfirmed() => recovering
+            ? _BackupProblem.recoverSchedule
+            : _BackupProblem.restoreSchedule,
         RestoreIssue.illustratedUnsupported =>
           _BackupProblem.illustratedUnsupported,
         RestoreIssue.stale =>
@@ -598,7 +625,13 @@ class _BackupPageState extends State<_BackupView> {
     if (busy || !identical(widget.library, archive)) return;
     final reading = ReadingScope.maybeOf(context);
     final draft = initial ?? _retrySections ?? const <BackupSection>{};
-    final session = _begin(reviewing: true, reading: reading);
+    // Cancelling a second review must discard its edits without losing the
+    // last reviewed choices. No earlier approval or destination is reused.
+    final session = _begin(
+      reviewing: true,
+      reading: reading,
+      editingChoices: initial != null || _retrySections != null,
+    );
     if (session == null) return;
     bool active() =>
         mounted &&
@@ -621,6 +654,7 @@ class _BackupPageState extends State<_BackupView> {
       );
       if (selection == null || !active()) return;
       setState(() {
+        _clearProblem();
         session.reviewing = false;
         session.approved = true;
       });
@@ -632,7 +666,7 @@ class _BackupPageState extends State<_BackupView> {
         // A dismissed destination picker keeps only the choices. Reopening
         // Customize still requires fresh approval and a new destination.
         _retrySections = selection;
-        _reading = reading;
+        _watchResult(reading);
       }
     } catch (error) {
       if (!active()) return;
@@ -786,6 +820,7 @@ class _BackupPageState extends State<_BackupView> {
       (
         _BackupProblem.changed ||
             _BackupProblem.limit ||
+            _BackupProblem.restoreSchedule ||
             _BackupProblem.restore,
         _,
         _,
@@ -793,6 +828,7 @@ class _BackupPageState extends State<_BackupView> {
         _restore,
       (
         _BackupProblem.recover ||
+            _BackupProblem.recoverSchedule ||
             _BackupProblem.recoverLimit ||
             _BackupProblem.noMatch ||
             _BackupProblem.recoverChanged,

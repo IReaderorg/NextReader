@@ -6,6 +6,39 @@ import org.junit.Test
 
 class SpeechProtocolTest {
     @Test
+    fun replacingTheEngineRevokesTheOldStreamBeforeReleasingItsRenderer() {
+        // Identity matters even if two channel handles compare equal.
+        data class Channel(val name: String)
+        val original = Channel("speech")
+        val replacement = original.copy()
+        val released = mutableListOf<Channel>()
+        lateinit var channels: SpeechChannels<Channel, String>
+        channels = SpeechChannels {
+            assertEquals(null, channels.events)
+            released += requireNotNull(channels.channel)
+        }
+        channels.attach(original)
+        assertEquals(true, channels.listen(original, "first"))
+        channels.attach(replacement)
+        assertEquals(1, released.size)
+        assertEquals(true, released.single() === original)
+        assertEquals(false, channels.owns(original))
+        assertEquals(null, channels.events)
+        assertEquals(true, channels.listen(replacement, "current"))
+        assertEquals(false, channels.listen(original, "stale"))
+        assertEquals(false, channels.listen(original, null))
+        channels.detach(original)
+        assertEquals(true, channels.owns(replacement))
+        assertEquals("current", channels.events)
+        channels.detach(replacement)
+        channels.detach(replacement)
+        assertEquals(2, released.size)
+        assertEquals(true, released.last() === replacement)
+        assertEquals(null, channels.channel)
+        assertEquals(false, channels.listen(replacement, "late"))
+    }
+
+    @Test
     fun explicitEngineCannotUseTheDefaultOrAnotherClientWithTheSameVoice() {
         val requested = "test.engine"
         assertEquals(true, acceptsSpeechClient("", null, fellBack = false))

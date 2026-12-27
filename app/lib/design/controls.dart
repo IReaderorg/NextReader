@@ -65,11 +65,13 @@ class EmptyPanel extends StatelessWidget {
     required this.message,
     this.action,
     this.icon,
+    this.illustration,
   });
   final String title;
   final String message;
   final Widget? action;
   final IconData? icon;
+  final Widget? illustration;
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -81,7 +83,7 @@ class EmptyPanel extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              OpenBookIllustration(badge: icon),
+              illustration ?? OpenBookIllustration(badge: icon),
               const SizedBox(height: Space.page),
               Text(
                 title,

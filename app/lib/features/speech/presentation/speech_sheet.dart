@@ -290,6 +290,8 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         !identical(widget.repository, oldWidget.repository) ||
         !identical(widget.settings, oldWidget.settings) ||
         !identical(widget.activeServer, oldWidget.activeServer)) {
+      _session++;
+      _selection++;
       _forgetFind();
       _lastRate = null;
       _cancelledStart = true;
@@ -660,6 +662,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     final chapter = widget.chapter;
     final permitted = _permission();
     final revision = _cacheRevision.value;
+    var dispatched = false;
     bool allowed() {
       if (!permitted() ||
           !_present ||
@@ -680,7 +683,8 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       // The native acknowledgement may precede the command result. Keep
       // the normal auto-next binding only for this same local narration.
       return identical(live, initial) ||
-          (live != null &&
+          (dispatched &&
+              live != null &&
               !live.online &&
               live.playWhenReady &&
               live.chapterId == chapter.id);
@@ -703,7 +707,14 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         return;
       }
       if (_controls.passages.first == null) return;
-      unawaited(_run(() => _controls.toggle(permitted: allowed)));
+      unawaited(
+        _run(
+          () => _controls.toggle(
+            permitted: allowed,
+            onStartDispatch: () => dispatched = true,
+          ),
+        ),
+      );
     });
   }
 
@@ -1094,13 +1105,20 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     if (!unchanged()) return;
     // Disabling an old queue may yield to a pause or another player. After
     // Play, allow this chapter's own acknowledgement to bind auto-next.
+    var dispatched = false;
+    bool acknowledged() {
+      if (!dispatched || !current()) return false;
+      final live = _reportedSpeech;
+      return _latest?.chapterId == chapter.id &&
+          _latest?.playWhenReady == true &&
+          live?.chapterId == chapter.id &&
+          live?.playWhenReady == true;
+    }
+
     await _controls.toggle(
       server: target,
-      permitted: () =>
-          unchanged() ||
-          current() &&
-              _latest?.chapterId == chapter.id &&
-              _latest?.playWhenReady == true,
+      onStartDispatch: () => dispatched = true,
+      permitted: () => unchanged() || acknowledged(),
     );
   }
 
@@ -1217,9 +1235,11 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         }
       }
       if (_latest?.phase == SpeechPhase.failed) return;
-      if (!accepted ||
-          (_latest?.chapterId != chapter.id &&
-              !_controls.sequence.owns(chapter.id, _latest?.chapterId))) {
+      bool owns(String? id) =>
+          id == chapter.id || _controls.sequence.owns(chapter.id, id);
+      final shown = _latest?.chapterId;
+      final live = _reportedSpeech?.chapterId;
+      if (!accepted || !owns(shown) || (live != shown && !owns(live))) {
         throw PlaybackFailure.stale;
       }
       _fromReader = false;
@@ -1446,6 +1466,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     }
     if (selection != _selection ||
         _streamFailed ||
+        !_samePlaybackReport(_latest!) ||
         _latest!.playWhenReady ||
         !identical(_controls.selected, point.narration) ||
         (_controls.active
@@ -1540,6 +1561,9 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     final selected = _controls.selected;
     final chapterId = selected.id;
     final permitted = _permission();
+    final voiceManager = widget.voiceManager;
+    final device = widget.repository;
+    final voicePrivacy = _settings.incognito;
     final cacheRevision = _cacheRevision.value;
     final cacheServer = _server;
     final cacheOffset = _controls.offset;
@@ -1607,8 +1631,19 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       _ => labels.play,
     };
 
-    void toggleControls() => setState(() => _fullscreen = !_fullscreen);
+    final fullscreen = _fullscreen;
     final selection = _selection;
+    void toggleControls() {
+      if (!_present ||
+          !permitted() ||
+          selection != _selection ||
+          !identical(selected, _controls.selected) ||
+          fullscreen != _fullscreen) {
+        return;
+      }
+      setState(() => _fullscreen = !fullscreen);
+    }
+
     bool samePlayback() =>
         _present &&
         permitted() &&
@@ -1620,8 +1655,15 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
         _controls.action == action;
 
     void setTimer(int minutes) {
+      final live = _reportedSpeech;
       if (!permitted() ||
+          _busy ||
           _streamFailed ||
+          selection != _selection ||
+          !identical(selected, _controls.selected) ||
+          live == null ||
+          live.chapterId != state.chapterId ||
+          !sameSleepTimer(state, live) ||
           _latest?.chapterId != state.chapterId) {
         return;
       }
@@ -1758,6 +1800,13 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       if (awaiting || _controls.step(forward) == null) return null;
       return () {
         if (!samePlayback()) return;
+        // The device feed can already be at a chapter edge while its
+        // corresponding route event is still waiting for delivery.
+        final live = _reportedSpeech;
+        if (_controls.active &&
+            (live == null || !(forward ? live.canNext : live.canPrevious))) {
+          return;
+        }
         final adjacent = _controls.step(forward);
         if (adjacent == null) return;
         unawaited(_movePassage(adjacent));
@@ -1796,7 +1845,11 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
     final compact =
         availableWidth <
         56 + (3 + (book == null ? 0 : 2) + (canRead ? 1 : 0)) * 48 + titleWidth;
-    final find = _canFind ? _findSpoken : null;
+    final VoidCallback? find = !_canFind
+        ? null
+        : () {
+            if (samePlayback()) unawaited(_findSpoken());
+          };
     void readFromHere() {
       if (samePlayback()) unawaited(_run(_readFromHere));
     }
@@ -1805,8 +1858,10 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       Icons.translate_rounded,
       color: _controls.translated ? theme.colorScheme.primary : null,
     );
-    void translate() =>
-        unawaited(_run(() => _textVersion(translated: true, request: true)));
+    void translate() {
+      if (!samePlayback() || !identical(widget.book, book)) return;
+      unawaited(_run(() => _textVersion(translated: true, request: true)));
+    }
 
     final player = PopScope<Object?>(
       onPopInvokedWithResult: (popped, _) {
@@ -1856,6 +1911,9 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                 // action to a session that took over before the next frame.
                 run: (command) async {
                   if (permitted() &&
+                      !awaiting &&
+                      identical(selected, _controls.selected) &&
+                      identical(cacheServer, _server) &&
                       !_streamFailed &&
                       selection == _selection &&
                       _samePlaybackReport(state) &&
@@ -1871,8 +1929,8 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                         rate: targetRate,
                         apply: () {
                           final current = _latest;
-                          if (!permitted() ||
-                              !_present ||
+                          if (!samePlayback() ||
+                              _reportedSpeech?.rate != state.rate ||
                               _busy ||
                               _streamFailed ||
                               !identical(cacheServer, _server) ||
@@ -1915,11 +1973,20 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                         unawaited(_run(() => prefs.update(autoPlay: value)));
                       }
                     : null,
-                voiceManager: widget.voiceManager,
+                voiceManager: voiceManager,
+                // Installing a voice leaves the app temporarily. Keep the
+                // picker bound to its narration across an ordinary resume.
                 canChooseVoice: () =>
                     mounted &&
                     !_leaving &&
+                    !_busy &&
                     !_streamFailed &&
+                    _security?.sealed != true &&
+                    voicePrivacy == _settings.incognito &&
+                    selection == _selection &&
+                    identical(voiceManager, widget.voiceManager) &&
+                    identical(device, widget.repository) &&
+                    _reportedSpeech?.chapterId == state.chapterId &&
                     _server == null &&
                     identical(selected, _controls.selected),
                 server: _server,
@@ -1930,6 +1997,14 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                 setServer: widget.serversEnabled
                     ? (value) {
                         if (!permitted() ||
+                            !widget.serversEnabled ||
+                            awaiting ||
+                            _busy ||
+                            _streamFailed ||
+                            selection != _selection ||
+                            !_samePlaybackReport(state) ||
+                            (state.phase != SpeechPhase.idle &&
+                                state.phase != SpeechPhase.failed) ||
                             !identical(selected, _controls.selected) ||
                             _controls.active) {
                           return;
@@ -1956,22 +2031,40 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                         (book.saved == null &&
                             book.translationAt(_controls.offset) == null)
                     ? null
-                    : (v) => _run(() => _textVersion(translated: v)),
+                    : (value) {
+                        if (samePlayback()) {
+                          unawaited(_run(() => _textVersion(translated: value)));
+                        }
+                      },
                 manageRules: book == null
                     ? null
-                    : () => _run(
-                        () => _textVersion(translated: false, rules: true),
-                      ),
+                    : () {
+                        if (samePlayback()) {
+                          unawaited(
+                            _run(
+                              () => _textVersion(translated: false, rules: true),
+                            ),
+                          );
+                        }
+                      },
                 awaiting: awaiting,
                 continuous: _controls.automatic,
                 setContinuous: !_controls.canContinue
                     ? null
-                    : (value) => _run(
-                        () => _controls.setContinuous(
-                          value,
-                          permitted: _permission(),
-                        ),
-                      ),
+                    : (value) {
+                        if (!samePlayback()) return;
+                        unawaited(
+                          _run(
+                            () => _controls.setContinuous(
+                              value,
+                              permitted: () =>
+                                  permitted() &&
+                                  selection == _selection &&
+                                  identical(selected, _controls.selected),
+                            ),
+                          ),
+                        );
+                      },
                 nextStatus: continued && _controls.sequence.loadFailed
                     ? _controls.translated
                           ? labels.speechLocalAutoNextStopped
@@ -1986,9 +2079,13 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                   await prefs?.update(paged: value);
                   _paged = value;
                 }),
-                clearResume: _clearResume,
+                clearResume: () {
+                  if (samePlayback()) unawaited(_clearResume());
+                },
                 recoverPosition: _olderFor == _controls.selected.id
-                    ? _recoverPosition
+                    ? () {
+                        if (samePlayback()) unawaited(_recoverPosition());
+                      }
                     : null,
                 onSleepTimer: awaiting ? null : setTimer,
                 chapterStop: chapterStop,
@@ -2090,129 +2187,150 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                         ),
                       ],
               ),
-        body: Column(
-          children: [
-            // A changing viewport height would repaginate the chapter on
-            // both edges of every playback command.
-            SizedBox(
-              height: Space.xs,
-              child:
-                  _present &&
-                      (_busy ||
-                          (active && state.phase == SpeechPhase.preparing))
-                  ? const LinearProgressIndicator()
-                  : null,
-            ),
-            if (issue != null && failedJump != null)
-              Padding(
-                padding: const EdgeInsetsDirectional.only(
-                  start: Space.lg,
-                  end: Space.sm,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (failedJump.title case final name?)
-                              MetadataLabel(
-                                name,
-                                style: theme.textTheme.labelLarge,
+        body: LayoutBuilder(
+          builder: (context, box) => Column(
+            children: [
+              // A changing viewport height would repaginate the chapter on
+              // both edges of every playback command.
+              SizedBox(
+                height: Space.xs,
+                child:
+                    _present &&
+                        (_busy ||
+                            (active && state.phase == SpeechPhase.preparing))
+                    ? const LinearProgressIndicator()
+                    : null,
+              ),
+              if (issue != null || other)
+                // Short landscape windows and large text can leave no room
+                // for the transcript's controls below a recovery message.
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: (box.maxHeight - Space.xs - Space.target)
+                        .clamp(0.0, box.maxHeight / 2),
+                  ),
+                  child: SingleChildScrollView(
+                    primary: false,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (issue != null && failedJump != null)
+                          Padding(
+                            padding: const EdgeInsetsDirectional.only(
+                              start: Space.lg,
+                              end: Space.sm,
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Semantics(
+                                    liveRegion: true,
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        if (failedJump.title case final name?)
+                                          MetadataLabel(
+                                            name,
+                                            style: theme.textTheme.labelLarge,
+                                          ),
+                                        Text(
+                                          issue,
+                                          style: TextStyle(color: theme.colorScheme.error),
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                if (failedJump.retry case final retry?)
+                                  Flexible(
+                                    child: TextButton(
+                                      onPressed: awaiting ? null : retry,
+                                      child: Text(labels.retry),
+                                    ),
+                                  ),
+                                if (immersive && book != null)
+                                  IconButton(
+                                    tooltip: labels.content,
+                                    icon: const Icon(Icons.format_list_numbered_rounded),
+                                    onPressed: openChapters,
+                                  ),
+                              ],
+                            ),
+                          )
+                          else
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              issue ??
+                                  (_fromReader || state.title.trim().isEmpty
+                                      ? labels.listeningReplaceCurrent
+                                      : labels.speechReplacePlaying(state.title)),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: issue == null ? null : theme.colorScheme.error,
                               ),
-                            Text(
-                              issue,
-                              style: TextStyle(color: theme.colorScheme.error),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
-                          ],
-                        ),
-                      ),
+                          ),
+                        if (issue == null && rejoin != null)
+                          TextButton.icon(
+                            icon: const Icon(Icons.headphones_rounded),
+                            label: Text(labels.listeningFlowReturnToSpeech),
+                            onPressed: awaiting
+                                ? null
+                                : () {
+                                    if (samePlayback()) {
+                                      _selectChapter(rejoin, rejoinId: state.chapterId);
+                                    }
+                                  },
+                          ),
+                      ],
                     ),
-                    if (failedJump.retry case final retry?)
-                      TextButton(
-                        onPressed: awaiting ? null : retry,
-                        child: Text(labels.retry),
-                      ),
-                    if (immersive && book != null)
-                      IconButton(
-                        tooltip: labels.content,
-                        icon: const Icon(Icons.format_list_numbered_rounded),
-                        onPressed: openChapters,
-                      ),
-                  ],
-                ),
-              )
-            else if (issue != null || other)
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  issue ??
-                      (_fromReader || state.title.trim().isEmpty
-                          ? labels.listeningReplaceCurrent
-                          : labels.speechReplacePlaying(state.title)),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: issue == null ? null : theme.colorScheme.error,
                   ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                ),
+              Expanded(
+                child: ValueListenableBuilder(
+                  valueListenable: _marker,
+                  builder: (context, marker, _) => ListeningText(
+                    key: ValueKey(chapterId),
+                    passages: passages,
+                    offset: _position.value,
+                    position: _position,
+                    speechActive: !_fromReader && active && !_streamFailed,
+                    canSeek: !_fromReader && !awaiting && _present,
+                    seeking: _seeking,
+                    focus: marker?.focus,
+                    highlight: options.highlight,
+                    followSpeech: _fromReader || options.followSpeech,
+                    revealRequest: _revealRequest,
+                    findRange: _findRange,
+                    settings: _paper,
+                    style: options.style,
+                    paged: paged,
+                    pageCurrent: canReview ? pageCurrent : null,
+                    pageJumps: paged ? _pageJumps : null,
+                    translated: book?.isTranslated == true,
+                    onSeek: (offset) {
+                      if (awaiting || !samePlayback()) return;
+                      unawaited(_movePassage(() => _controls.seek(offset)));
+                    },
+                    onBoundary: (action) {
+                      if (!_fromReader &&
+                          _present &&
+                          identical(selected, _controls.selected)) {
+                        jump(action == ReadingAction.forward ? 1 : -1)?.call();
+                      }
+                    },
+                    fullscreen: immersive,
+                    toggleControls: toggleControls,
+                  ),
                 ),
               ),
-            if (issue == null && rejoin != null)
-              TextButton.icon(
-                icon: const Icon(Icons.headphones_rounded),
-                label: Text(labels.listeningFlowReturnToSpeech),
-                onPressed: awaiting
-                    ? null
-                    : () {
-                        if (samePlayback()) {
-                          _selectChapter(rejoin, rejoinId: state.chapterId);
-                        }
-                      },
-              ),
-            Expanded(
-              child: ValueListenableBuilder(
-                valueListenable: _marker,
-                builder: (context, marker, _) => ListeningText(
-                  key: ValueKey(chapterId),
-                  passages: passages,
-                  offset: _position.value,
-                  position: _position,
-                  speechActive: !_fromReader && active && !_streamFailed,
-                  canSeek: !_fromReader && !awaiting && _present,
-                  seeking: _seeking,
-                  focus: marker?.focus,
-                  highlight: options.highlight,
-                  followSpeech: _fromReader || options.followSpeech,
-                  revealRequest: _revealRequest,
-                  findRange: _findRange,
-                  settings: _paper,
-                  style: options.style,
-                  paged: paged,
-                  pageCurrent: canReview ? pageCurrent : null,
-                  pageJumps: paged ? _pageJumps : null,
-                  translated: book?.isTranslated == true,
-                  onSeek: (offset) {
-                    if (awaiting || !samePlayback()) return;
-                    unawaited(_movePassage(() => _controls.seek(offset)));
-                  },
-                  onBoundary: (action) {
-                    if (!_fromReader &&
-                        _present &&
-                        identical(selected, _controls.selected)) {
-                      jump(action == ReadingAction.forward ? 1 : -1)?.call();
-                    }
-                  },
-                  fullscreen: immersive,
-                  toggleControls: toggleControls,
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
         bottomNavigationBar: _fromReader
             ? SafeArea(
@@ -2244,7 +2362,16 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                 nextChapterTitle: destinationTitle(1),
                 previousParagraph: step(false),
                 nextParagraph: step(true),
-                settings: () => _scaffold.currentState?.openEndDrawer(),
+                settings: !_present || !permitted()
+                    ? null
+                    : () {
+                        if (_present &&
+                            permitted() &&
+                            selection == _selection &&
+                            identical(selected, _controls.selected)) {
+                          _scaffold.currentState?.openEndDrawer();
+                        }
+                      },
               ),
       ),
     );
@@ -2357,7 +2484,25 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
 
   Future<void> _clearResume() async {
     final permitted = _permission();
-    if (!permitted() || _settings.incognito) return;
+    final selection = _selection;
+    final request = _resumeRequest;
+    final state = _latest;
+    final chapter = _controls.selected;
+    bool current() =>
+        permitted() &&
+        !_busy &&
+        !_streamFailed &&
+        !_settings.incognito &&
+        selection == _selection &&
+        request == _resumeRequest &&
+        identical(chapter, _controls.selected) &&
+        state != null &&
+        _samePlaybackReport(state) &&
+        _reportedSpeech?.hasPosition == true &&
+        _latest?.hasPosition == true &&
+        ModalRoute.isCurrentOf(context) != false &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (!current()) return;
     final labels = context.l10n;
     final confirmed = await confirmReaderAction(
       context,
@@ -2365,7 +2510,7 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
       labels.speechClearDetail,
       action: labels.clear,
     );
-    if (confirmed && permitted() && _latest?.hasPosition == true) {
+    if (confirmed && current()) {
       await _run(() => widget.repository.command(SpeechAction.clearResume));
     }
   }

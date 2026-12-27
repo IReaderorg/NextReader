@@ -1,0 +1,270 @@
+package dev.nextreader.app
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.DialogInterface
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Rect
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock.elapsedRealtime
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.webkit.ClientCertRequest
+import android.webkit.HttpAuthHandler
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.webkit.CookieManagerCompat
+import androidx.webkit.ProfileStore
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayInputStream
+import java.util.UUID
+
+/** A user-requested native form, separate from the reader's ordinary WebViews. */
+internal class SourceSessionChannel(
+    private val activity: Activity,
+    messenger: BinaryMessenger,
+    private val resumed: () -> Boolean,
+) {
+    private val channel = MethodChannel(messenger, "dev.nextreader/source_session")
+    private var active: Handoff? = null
+
+    init {
+        channel.setMethodCallHandler { call, result ->
+            if (call.method != "open") return@setMethodCallHandler result.notImplemented()
+            if (active != null || !resumed() || !activity.hasWindowFocus()) {
+                return@setMethodCallHandler result.success(null)
+            }
+            val args = call.arguments as? Map<*, *>
+            fun label(key: String) = (args?.get(key) as? String)?.takeIf { it.isNotBlank() && it.length <= 256 }
+            val url = args?.get("url") as? String
+            val page = SourceSessionPage.open(url, elapsedRealtime())
+            val title = label("title")
+            val confirm = label("confirm")
+            val cancel = label("cancel")
+            if (page == null || url == null || title == null || confirm == null || cancel == null) {
+                return@setMethodCallHandler result.error("invalid", null, null)
+            }
+            val visit = Handoff(page, result)
+            active = visit
+            try {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N ||
+                    !WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) ||
+                    !WebViewFeature.isFeatureSupported(WebViewFeature.GET_COOKIE_INFO)
+                ) visit.finish(unsupported = true) else visit.show(url, title, confirm, cancel)
+            } catch (_: RuntimeException) {
+                visit.finish(unsupported = true)
+            } catch (_: LinkageError) {
+                visit.finish(unsupported = true)
+            }
+        }
+    }
+
+    fun cancel() {
+        active?.finish()
+    }
+
+    fun close() {
+        channel.setMethodCallHandler(null)
+        cancel()
+    }
+
+    private inner class Handoff(
+        val page: SourceSessionPage, val result: MethodChannel.Result,
+    ) : WebViewClient() {
+        private val main = Handler(Looper.getMainLooper())
+        private val name = "nextreader-session-" + UUID.randomUUID()
+        private var assigned = false
+        private var web: WebView? = null
+        private var dialog: AlertDialog? = null
+        private var step = 0L
+        private var afterDraw: (() -> Unit)? = null
+        private val button get() = dialog?.getButton(DialogInterface.BUTTON_POSITIVE)
+
+        fun show(url: String, title: String, confirm: String, cancel: String) {
+            val view = object : WebView(activity) {
+                override fun onDraw(canvas: Canvas) {
+                    super.onDraw(canvas)
+                    val drawn = afterDraw ?: return
+                    afterDraw = null
+                    post { drawn() }
+                }
+            }
+            web = view
+            // Set the profile before any WebView use. Loading it via
+            // ProfileStore.getOrCreateProfile would prevent deletion.
+            assigned = true
+            WebViewCompat.setProfile(view, name)
+            val profile = WebViewCompat.getProfile(view)
+            check(profile.name == name)
+            profile.cookieManager.setAcceptThirdPartyCookies(view, false)
+            view.isSaveEnabled = false
+            view.isSaveFromParentEnabled = false
+            if (Build.VERSION.SDK_INT >= 26) view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+            if (Build.VERSION.SDK_INT >= 29) view.importantForContentCapture = View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
+            view.settings.apply {
+                javaScriptEnabled = false
+                domStorageEnabled = false
+                allowContentAccess = false
+                allowFileAccess = false
+                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                cacheMode = WebSettings.LOAD_NO_CACHE
+                setGeolocationEnabled(false)
+                setSupportMultipleWindows(false)
+            }
+            view.webViewClient = this
+            view.setDownloadListener { _, _, _, _, _ -> abort() }
+            val origin = TextView(activity).apply {
+                text = page.origin
+                textDirection = View.TEXT_DIRECTION_LTR
+                textAlignment = View.TEXT_ALIGNMENT_CENTER
+            }
+            val body = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(origin, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            }
+            val prompt = AlertDialog.Builder(activity)
+                .setTitle(title)
+                .setView(body)
+                .setPositiveButton(confirm, null)
+                .setNegativeButton(cancel) { _, _ -> finish() }
+                .setOnCancelListener { finish() }
+                .create()
+            dialog = prompt
+            val window = checkNotNull(prompt.window)
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            prompt.setOnDismissListener { finish() }
+            prompt.show()
+            window.clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            checkNotNull(button).apply {
+                isEnabled = false
+                filterTouchesWhenObscured = true
+                setOnClickListener {
+                    val area = Rect()
+                    val layout = origin.layout
+                    val visible = isShown && resumed() && prompt.isShowing && view.hasWindowFocus() &&
+                        view.isShown && view.width > 0 && view.height > 0 &&
+                        layout != null && layout.height <= origin.height - origin.compoundPaddingTop - origin.compoundPaddingBottom &&
+                        origin.getGlobalVisibleRect(area) && area.height() == origin.height &&
+                        area.width() == origin.width && origin.text == page.origin
+                    try {
+                        val current = view.url
+                        val reply = page.confirm(current, visible, elapsedRealtime()) {
+                            val isolated = WebViewCompat.getProfile(view)
+                            check(isolated.name == name)
+                            CookieManagerCompat.getCookieInfo(isolated.cookieManager, checkNotNull(current))
+                        }
+                        finish(reply)
+                    } catch (_: RuntimeException) {
+                        finish(unsupported = true)
+                    } catch (_: LinkageError) {
+                        finish(unsupported = true)
+                    }
+                }
+            }
+            main.postDelayed({ finish() }, SourceSessionPage.TIMEOUT_MS)
+            view.loadUrl(url)
+        }
+
+        private fun abort() {
+            page.revoke()
+            main.post { finish() }
+        }
+
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            if (page.permits(request.url.toString(), elapsedRealtime())) return false
+            if (request.isForMainFrame) abort()
+            return true
+        }
+
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+            if ((request.method == "GET" || request.method == "POST") &&
+                page.permits(request.url.toString(), elapsedRealtime())) return null
+            if (request.isForMainFrame) abort()
+            return WebResourceResponse(
+                "text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(byteArrayOf()),
+            )
+        }
+
+        override fun onReceivedClientCertRequest(view: WebView, request: ClientCertRequest) {
+            request.ignore()
+            abort()
+        }
+
+        override fun onReceivedHttpAuthRequest(view: WebView, handler: HttpAuthHandler, host: String?, realm: String?) {
+            handler.cancel()
+            abort()
+        }
+
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            if (request.isForMainFrame) abort()
+        }
+
+        override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, error: WebResourceResponse) {
+            if (request.isForMainFrame) abort()
+        }
+
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            abort()
+            return true
+        }
+
+        override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+            button?.isEnabled = false
+            afterDraw = null
+            step = page.started(url, elapsedRealtime()) ?: return abort()
+        }
+
+        override fun onPageFinished(view: WebView, url: String?) {
+            if (!page.permits(url, elapsedRealtime())) return abort()
+            if (web !== view || url != view.url) return
+            try {
+                view.postVisualStateCallback(step, object : WebView.VisualStateCallback() {
+                    override fun onComplete(requestId: Long) {
+                        if (web !== view || requestId != step) return
+                        afterDraw = {
+                            if (web === view && url == view.url && page.painted(requestId, url, elapsedRealtime())) {
+                                button?.isEnabled = true
+                            }
+                        }
+                        view.invalidate()
+                    }
+                })
+            } catch (_: RuntimeException) {
+                abort()
+            }
+        }
+
+        fun finish(reply: Map<String, Any>? = null, unsupported: Boolean = false) {
+            if (active !== this) return
+            active = null
+            page.revoke()
+            main.removeCallbacksAndMessages(null)
+            afterDraw = null
+            val view = web
+            web = null
+            runCatching { dialog?.dismiss() }
+            dialog = null
+            runCatching { (view?.parent as? ViewGroup)?.removeView(view) }
+            runCatching { view?.destroy() }
+            val removed = !assigned || runCatching { ProfileStore.getInstance().deleteProfile(name) }.getOrDefault(false)
+            if (unsupported || !removed) result.error("unsupported", null, null)
+            else result.success(reply.takeIf { resumed() && !page.expired(elapsedRealtime()) })
+        }
+    }
+}

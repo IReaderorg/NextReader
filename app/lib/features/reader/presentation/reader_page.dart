@@ -602,6 +602,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         _findOrigin = (pixels: scroll.offset, viewport: _viewport);
       }
     });
+    _syncReaderWindow();
     if (selection != null) {
       search.change(
         shown.text.substring(selection.start, selection.end),
@@ -625,10 +626,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   void _clearFind() {
     _openingSavedFind = null;
+    if (_find == null) return;
     _find?.dispose();
     _find = null;
     _findOrigin = null;
     _match = null;
+    _syncReaderWindow();
   }
 
   void _closeFind() {
@@ -828,18 +831,29 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     _syncBreak();
     if (!active || _paged || _viewingImages) _auto.stop();
     if (!active || !_paged || _viewingImages) _pager.currentState?.pauseTurns();
+    _syncReaderWindow();
+  }
+
+  void _syncReaderWindow() {
+    final active = _displayActive;
+    // Find can open from a shortcut or selection with the toolbar hidden.
+    final controls = chrome || _find != null;
     final level = active
         ? widget.settings.readerOptions.windowBrightness
         : null;
-    // At very low levels a center tap must reveal readable controls again.
     final dim = level != null && level < ReaderOptions.minControlsBrightness;
     _display.update(
       active && widget.settings.keepScreenOn,
-      brightness: chrome && dim ? null : level,
+      brightness: controls && dim ? null : level,
       immersive:
-          active && !chrome && widget.settings.readerOptions.immersiveMode,
+          active && !controls && widget.settings.readerOptions.immersiveMode,
     );
-    unawaited(_keys.update(active && widget.settings.readerOptions.volumeKeys));
+    // Find disables page turns, so Android keeps its normal volume controls.
+    unawaited(
+      _keys.update(
+        active && _find == null && widget.settings.readerOptions.volumeKeys,
+      ),
+    );
   }
 
   void _settingsChanged() {
@@ -1562,7 +1576,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
   }
 
-  SourceIssue? error;
+  ({SourceIssue issue, bool localOnly, bool following, bool translated})?
+  _failedTurn;
   int generation = 0;
   bool chrome = true;
   Completer<void>? _leaving;
@@ -1591,10 +1606,21 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   Future<void> _leave() async {
-    if (closing || _security?.sealed == true) return;
+    if (!mounted || closing || _security?.sealed == true) return;
     final route = ModalRoute.of(context);
+    if (route == null) return;
     final session = _positionSession();
-    bool current() => session() && route?.isCurrent == true;
+    // A drawer can acquire a local history entry during the final save.
+    // Popping that entry would leave this reader mounted and permanently
+    // closing, with its pending chapter discarded.
+    bool current() =>
+        mounted &&
+        session() &&
+        route.isCurrent &&
+        !_drawerOpen &&
+        !route.willHandlePopInternally &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (!current()) return;
     final leaving = Completer<void>();
     _leaving = leaving;
     var leavingReader = false;
@@ -2333,7 +2359,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     } else {
       _headingRequest = null;
     }
-    final replacing = generation > 0 && chapter == null && error == null;
+    final replacing = generation > 0 && chapter == null && _failedTurn == null;
     if (replacing && target == index && focus == _focus) return;
     _pauseReading();
     if (chapter != null) {
@@ -2342,12 +2368,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       unawaited(_save());
     }
     final nextChapter = target == index + 1;
+    // Retry starts with the failed index already selected and its previous
+    // edition cleared. Keep the original turn's restrictions and intent.
+    final retry = target == index ? _failedTurn : null;
+    final requireLocal = retry?.localOnly ?? localOnly;
+    final follow = retry?.following ?? (following || nextChapter);
     final continuingTranslation =
-        (following || nextChapter) &&
-        focus == null &&
-        !showOriginal &&
-        translated != null &&
-        _translationPreview == null;
+        retry?.translated ??
+        (follow &&
+            focus == null &&
+            !showOriginal &&
+            translated != null &&
+            _translationPreview == null);
     final canReuse =
         nextChapter &&
         focus == null &&
@@ -2388,26 +2420,35 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
       _setTranslation(null);
       _focus = focus;
       showOriginal = focus != null;
-      error = null;
+      _failedTurn = null;
     });
     _syncActivity();
     bool current() => mounted && revision == generation;
+    // A final checkpoint can require a decision. Hold the current read (or
+    // its failure) until Back is committed or cancelled, without retrying it.
+    Future<void> waitForExit() async {
+      while (current() && closing) {
+        await _leaving!.future;
+      }
+    }
+
     final positionSession = _positionSession();
-    final private = widget.settings.incognito;
     try {
       // Repeated key presses and fast chapter taps may supersede a read
       // before its result arrives. Dispatch just the latest replacement.
       if (replacing) {
         await WidgetsBinding.instance.endOfFrame;
       }
+      if (closing) await waitForExit();
       if (!mounted || revision != generation) return;
-      if (!localOnly && !_currentHeading.available) {
-        bool active() =>
-            current() &&
-            !closing &&
-            positionSession() &&
-            private == widget.settings.incognito;
-        final latest = await widget.library.headingAt(widget.book.id, target);
+      if (!requireLocal && !_currentHeading.available) {
+        bool active() => current() && _acceptsInput && positionSession();
+        // A direct turn already read this exact row. Only a deferred
+        // replacement crossed another frame since its heading was approved.
+        final latest = nextHeading != null && !replacing
+            ? nextHeading
+            : await widget.library.headingAt(widget.book.id, target);
+        if (closing) await waitForExit();
         if (!current()) return;
         if (latest == null || latest.title != _currentHeading.title) {
           throw const SourceFailure(SourceIssue.changed);
@@ -2449,6 +2490,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           } catch (_) {
             // A stale prefetch or an older server must not block a regular open.
           }
+          if (closing) await waitForExit();
           if (!mounted || revision != generation) return;
         }
         final snapshot =
@@ -2467,6 +2509,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             active: current,
             onPosition: (position) => opened = position,
           );
+          if (closing) await waitForExit();
           if (!mounted || revision != generation) return;
         }
         section = (
@@ -2486,13 +2529,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
           translationUnavailable = true;
         }
       }
-      // Leaving can be cancelled. Hold the pending result until we know
-      // whether this route still owns the reader, without starting a new read.
-      if (_leaving case final pending?) await pending.future;
+      if (closing) await waitForExit();
       if (!mounted || revision != generation) return;
-      if (!positionSession() || private != widget.settings.incognito) {
-        cached = null;
-        translationUnavailable = true;
+      if (!positionSession()) {
+        throw const SourceFailure(SourceIssue.cancelled);
       }
       // A catalog can outlive a provider refresh in another window.
       if (section.original.title != _currentHeading.title) {
@@ -2563,7 +2603,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         _setTranslation(
           cached,
           unavailable: translationUnavailable || missing,
-          show: following || nextChapter
+          show: follow
               ? widget.settings.autoTranslateNext
               : widget.settings.showTranslatedContent,
         );
@@ -2582,10 +2622,21 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         unawaited(_save());
       }
     } catch (e) {
+      if (closing) await waitForExit();
       if (mounted && revision == generation) {
-        setState(
-          () => error = e is SourceFailure ? e.issue : SourceIssue.readChapter,
-        );
+        final sameSession = positionSession();
+        setState(() {
+          _failedTurn = (
+            issue: !sameSession
+                ? SourceIssue.cancelled
+                : e is SourceFailure
+                ? e.issue
+                : SourceIssue.readChapter,
+            localOnly: requireLocal,
+            following: follow,
+            translated: sameSession && continuingTranslation,
+          );
+        });
       }
     }
   }
@@ -2987,7 +3038,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   void _boundary(ReadingAction action) {
-    if (!_displayActive) return;
+    if (!_displayActive || _checkingTurn) return;
     if (action == ReadingAction.backward) {
       unawaited(_stepChapter(false));
     } else if (action == ReadingAction.forward) {
@@ -3251,6 +3302,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _visible = false;
+    unawaited(_keys.dispose());
     _clearFind();
     _readerFocus.dispose();
     _findField.dispose();
@@ -3263,7 +3316,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     _breakTimer?.cancel();
     lifecycle.dispose();
     widget.settings.removeListener(_settingsChanged);
-    unawaited(_keys.dispose());
     _position.dispose();
     _pages.dispose();
     _display.update(false);
@@ -3289,7 +3341,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         _imageViewer.currentState == null;
     final loading =
         _checkingTurn ||
-        (part == null && error == null) ||
+        (part == null && _failedTurn == null) ||
         waitingForLayout ||
         (part != null &&
             _paged &&
@@ -3421,7 +3473,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                           : context.l10n.chapterPosition(i + 1, _chapterCount),
                       jumpToChapter: part == null ? null : (i) => _open(i),
                       progress: _position,
-                      autoScroll: _paged ? null : _auto,
+                      autoScroll: _paged || part == null ? null : _auto,
                       seek: part == null ? null : _seek,
                       previous: index == 0 ? null : () => _stepChapter(false),
                       next: last ? null : () => _stepChapter(true),
@@ -3464,7 +3516,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                         child: _toolbarKeys(const ReaderLoadView()),
                       )
                     else if (part == null)
-                      Positioned.fill(child: _readFailure(error!))
+                      Positioned.fill(child: _readFailure(_failedTurn!.issue))
                     else if (_find == null)
                       Positioned(
                         top: 0,
@@ -3506,11 +3558,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   Widget _readFailure(SourceIssue issue) {
     final s = context.l10n;
+    final revision = generation;
     final panel = EmptyPanel(
       title: s.safeSourceReadTitle,
       message: issue.label(s),
       action: FilledButton(
-        onPressed: () => _open(index, focus: _focus),
+        onPressed: () {
+          if (!_acceptsInput || _checkingTurn || generation != revision) return;
+          unawaited(_open(index, focus: _focus));
+        },
         child: Text(s.retry),
       ),
     );
@@ -4170,8 +4226,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     final stream = _stream;
     final owner = widget.library;
     final bookId = widget.book.id;
+    // A filtered turn keeps the viewport mounted while its anchor is
+    // reviewed. A queued fling must not replace that anchor under the turn.
     bool streamActive() =>
-        _displayActive &&
+        _canScroll &&
         revision == generation &&
         _infinite &&
         identical(stream, _stream) &&
@@ -4266,6 +4324,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
         canTurn: () =>
             revision == generation &&
             _displayActive &&
+            !_checkingTurn &&
             _paged &&
             !_viewingImages,
         onBoundary: (action) {
@@ -4405,7 +4464,10 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
             settings.readerOptions.rightMargin?.toDouble() ??
             settings.sideMargin,
         top: settings.verticalMargin + 56,
-        bottom: 140 + (settings.readerOptions.bottomMargin ?? 0).toDouble(),
+        bottom:
+            140 +
+            (settings.readerOptions.bottomMargin?.toDouble() ??
+                settings.verticalMargin),
       );
       final end = ReaderChapterEnd(
         complete: last,

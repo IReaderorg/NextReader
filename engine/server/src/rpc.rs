@@ -2614,7 +2614,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 return Err("source.permission".into());
             }
             let _guard = lock(&state.source_lock);
-            encode(api::wasm_source_begin_webview(
+            encode(begin_legacy_webview(
                 dir(),
                 string(params, "sourceId")?,
                 string(params, "url")?,
@@ -2624,6 +2624,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
             if params.len() != 6 {
                 return Err("source.permission".into());
             }
+            let receipt = legacy_webview_receipt(string(params, "receipt")?)?;
             let _guard = lock(&state.source_lock);
             encode(api::wasm_source_cache_webview_checked(
                 dir(),
@@ -2632,7 +2633,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
                 string(params, "finalUrl")?,
                 string(params, "body")?,
                 typed::<Vec<WasmCookie>>(params, "cookies").map_err(|_| "source.invalid")?,
-                string(params, "receipt")?,
+                receipt,
             )?)
         }
         "wasm_source_cache_webview" => {
@@ -2812,13 +2813,16 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "community_own_rank"
         | "community_discord_online"
         | "community_sign_in"
+        | "community_login_at"
         | "community_sign_up"
         | "community_sign_out"
         | "community_change_password"
         | "community_reset_password"
+        | "community_reset_password_at"
         | "community_update_profile"
         | "community_reading_leaderboard"
         | "community_donation_leaderboard"
+        | "community_sync_reviewed_reading_stats"
         | "community_sync_reading_stats_with_speed"
         | "community_sync_reading_stats"
         | "community_books"
@@ -2841,6 +2845,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "community_badges"
         | "community_transactions"
         | "community_check_in"
+        | "community_claim_check_in"
         | "community_titles"
         | "community_equip_title"
         | "community_purchase_title"
@@ -2870,6 +2875,7 @@ pub fn dispatch(state: &ServerState, method: &str, params: &Value) -> Result<Val
         | "community_upload_reviewed_glossary"
         | "community_sync_reading_glossary"
         | "community_achievements"
+        | "community_evaluate_reviewed_achievements"
         | "community_evaluate_achievements" => community::dispatch(state, method, params),
         "tracking_accounts"
         | "tracking_origin"
@@ -3163,6 +3169,20 @@ fn run_with_challenge(state: &ServerState, method: &str, params: &Value) -> Resu
     dispatch(state, method, params)
 }
 
+/// The desktop worker shares a persistent profile, polls silently and
+/// captures HTML. It cannot collect isolated, explicitly approved cookies.
+/// This limit can only deny a ticket. The engine still authenticates it.
+fn legacy_webview_receipt(receipt: String) -> Result<String, String> {
+    if receipt.starts_with("session1.") {
+        return Err("source.unsupported".into());
+    }
+    Ok(receipt)
+}
+
+fn begin_legacy_webview(dir: String, source_id: String, url: String) -> Result<String, String> {
+    api::wasm_source_begin_webview(dir, source_id, url).and_then(legacy_webview_receipt)
+}
+
 /// No source or collection mutex may be held while the user is in the
 /// WebView. A cancelled job must not persist a late page or cookie.
 fn verify_challenge(
@@ -3180,11 +3200,8 @@ fn verify_challenge(
     let (selected, receipt) = {
         let _guard = lock(&state.source_lock);
         let selected = sources::active(&state.sources_dir(), source_id)?;
-        let receipt = api::wasm_source_begin_webview(
-            state.sources_dir(),
-            source_id.into(),
-            request.url.clone(),
-        )?;
+        let receipt =
+            begin_legacy_webview(state.sources_dir(), source_id.into(), request.url.clone())?;
         (selected, receipt)
     };
     let Some(solved) = solver.solve(&request).ok().flatten() else {
@@ -3344,6 +3361,48 @@ mod tests {
             self.calls.lock().expect("calls lock").push(request.clone());
             self.outcome.lock().expect("outcome lock").clone()
         }
+    }
+
+    #[test]
+    fn session_receipt_stops_verification_before_the_persistent_worker() {
+        let solver = FakeSolver::returning(Ok(Some(solved_page())));
+        let error = retry_with_challenge(
+            &solver,
+            || {
+                legacy_webview_receipt("session1.synthetic".into())?;
+                Err(marker_error("https://example.org/chapter"))
+            },
+            |_, _| panic!("a session must never enter the page cache"),
+        )
+        .expect_err("isolated consent unavailable");
+        assert_eq!(error, "source.unsupported");
+        assert!(solver.calls().is_empty());
+    }
+
+    #[test]
+    fn checked_delivery_rejects_sessions_before_reading_page_data() {
+        let dir = tempfile::tempdir().expect("private fixture");
+        let state = ServerState::new(crate::ServerConfig::new(dir.path())).expect("server");
+        let method = "wasm_source_cache_webview_checked";
+        let mut params = json!({
+            "sourceId": "example",
+            "url": "https://example.org/session1.chapter",
+            "finalUrl": "https://example.org/session1.chapter",
+            "body": "",
+            "cookies": false,
+            "receipt": "session1.synthetic"
+        });
+        assert_eq!(
+            dispatch(&state, method, &params).unwrap_err(),
+            "source.unsupported"
+        );
+        // The marker belongs to the receipt only. Legacy requests still
+        // validate the cookie list even when the URL contains that text.
+        params["receipt"] = json!("0123456789abcdef0123456789abcdef");
+        assert_eq!(
+            dispatch(&state, method, &params).unwrap_err(),
+            "source.invalid"
+        );
     }
 
     #[test]

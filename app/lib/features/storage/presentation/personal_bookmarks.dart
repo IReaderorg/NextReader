@@ -91,6 +91,10 @@ extension _PersonalBookmarks on _PersonalSyncPanelState {
         String? previewId;
         int? total;
         while (current()) {
+          if (!await _checkReview(syncStore, state, current, 'reviewBookmarks') ||
+              !current()) {
+            return null;
+          }
           final review = await store.reviewBookmarks(state, offset: offset);
           if (!mounted || !current()) return null;
           if (review == null) {
@@ -169,12 +173,11 @@ extension _PersonalBookmarks on _PersonalSyncPanelState {
             continue;
           }
           if (answer.keep.isEmpty && answer.remove.isEmpty) return null;
-          final live = await syncStore.load();
-          if (!current()) return null;
-          if (!_reviewed(live) ||
-              state.pending != live.pending ||
-              state.bookmarkConflicts != live.bookmarkConflicts ||
-              !listEquals(rows, review.choices)) {
+          if (!await _checkReview(syncStore, state, current, 'resolveBookmarks') ||
+              !current()) {
+            return null;
+          }
+          if (!listEquals(rows, review.choices)) {
             throw const PersonalFailure(
               PersonalIssue.changed,
               'resolveBookmarks',

@@ -172,6 +172,10 @@ extension SafeErrorStrings on AppStrings {
     'safeErrors.verifyCaptureFailed',
     'Could not finish verification. Wait for the page to load, then tap Continue.',
   );
+  String get sourceSessionConsent => _text(
+    'safeErrors.sourceSessionConsent',
+    'Sign in here, then select Continue to let Omnira use this session for this source only.',
+  );
   String get safeVerifyInstructions => _text(
     'safeErrors.verifyInstructions',
     'Complete the check above. Omnira continues automatically when the site loads.',

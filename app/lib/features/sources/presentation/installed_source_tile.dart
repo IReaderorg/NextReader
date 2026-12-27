@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/app_strings.dart';
 import 'source_badge.dart';
+import 'source_package_tile.dart';
 
 class InstalledSourceTile extends StatelessWidget {
   const InstalledSourceTile({
@@ -36,9 +37,7 @@ class InstalledSourceTile extends StatelessWidget {
     final s = context.l10n;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    return SourcePackageTile(
       leading: artwork ?? SourceBadge(name),
       title: Text(
         name,
@@ -48,81 +47,50 @@ class InstalledSourceTile extends StatelessWidget {
           fontWeight: FontWeight.w600,
         ),
       ),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: 3),
-        child: Wrap(
-          spacing: 6,
-          runSpacing: 4,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
+      subtitle: Wrap(
+        spacing: Space.sm,
+        runSpacing: Space.xs,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          ...sourcePackageLabels(context, language, version),
+          if (role case final label?)
+            Text(label, style: theme.textTheme.labelSmall),
+          if (types case final label?)
+            Text(label, style: theme.textTheme.labelSmall),
+          if (health case final label?)
+            Text(label, style: theme.textTheme.labelSmall),
+          if (!enabled)
             Text(
-              language.toUpperCase(),
-              semanticsLabel: s.sourceInstallLanguage(language),
+              s.disabled,
               style: theme.textTheme.labelSmall?.copyWith(
-                color: colors.primary,
-                fontWeight: FontWeight.w700,
+                color: colors.error,
               ),
             ),
-            Text(
-              s.sourceInstallVersion(version),
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
+          if (adult)
             DecoratedBox(
               decoration: BoxDecoration(
-                color: colors.primary.withValues(alpha: .16),
+                color: colors.errorContainer,
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 6,
+                  vertical: 1,
+                ),
                 child: Text(
-                  s.sourceInstallWasm,
+                  s.sourceHubAdult,
+                  semanticsLabel: s.adultContentWarning,
                   style: theme.textTheme.labelSmall?.copyWith(
-                    color: colors.primary,
-                    fontWeight: FontWeight.w700,
+                    color: colors.onErrorContainer,
                   ),
                 ),
               ),
             ),
-            if (role case final label?)
-              Text(label, style: theme.textTheme.labelSmall),
-            if (types case final label?)
-              Text(label, style: theme.textTheme.labelSmall),
-            if (health case final label?)
-              Text(label, style: theme.textTheme.labelSmall),
-            if (!enabled)
-              Text(
-                s.disabled,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: colors.error,
-                ),
-              ),
-            if (adult)
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.errorContainer,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 1,
-                  ),
-                  child: Text(
-                    s.sourceHubAdult,
-                    semanticsLabel: s.adultContentWarning,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: colors.onErrorContainer,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
+        ],
       ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
+      ),
+      action: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           if (discover && enabled)
             IconButton(

@@ -249,9 +249,10 @@ fn languages(db: &str) -> HashMap<String, String> {
     sources
         .into_iter()
         .filter_map(|s| {
-            let code = s.lang.get(..2)?;
-            code.bytes()
-                .all(|c| c.is_ascii_alphabetic())
+            // A multilingual catalog is not an edition language. In particular
+            // "multi" must not prefill a provider link or a shelf badge as MU.
+            let code = s.lang.split(['-', '_']).next()?;
+            ((2..=3).contains(&code.len()) && code.bytes().all(|c| c.is_ascii_alphabetic()))
                 .then(|| (s.id, code.to_ascii_uppercase()))
         })
         .collect()

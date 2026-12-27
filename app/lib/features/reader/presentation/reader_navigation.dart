@@ -941,9 +941,12 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
           ),
         );
 
+    final showSteps =
+        widget.count > 1 || widget.previous != null || widget.next != null;
     late final progressSlider = Row(
       children: [
-        step(labels.previousChapter, Icons.arrow_back_rounded, widget.previous),
+        if (showSteps)
+          step(labels.previousChapter, Icons.arrow_back_rounded, widget.previous),
         Expanded(
           child: SliderTheme(
             data: SliderTheme.of(context).copyWith(trackHeight: 6),
@@ -1014,7 +1017,8 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
             ),
           ),
         ),
-        step(labels.nextChapter, Icons.arrow_forward_rounded, widget.next),
+        if (showSteps)
+          step(labels.nextChapter, Icons.arrow_forward_rounded, widget.next),
       ],
     );
 
@@ -1128,12 +1132,12 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
 
     final short = MediaQuery.sizeOf(context).height < 460;
     final largeText = MediaQuery.textScalerOf(context).scale(12) > 16;
+    final count =
+        1 +
+        (widget.onListen == null ? 0 : 1) +
+        (autoScroll == null ? 0 : 1) +
+        (widget.onSettings == null ? 0 : 1);
     Widget actions(BuildContext context, BoxConstraints box) {
-      final count =
-          1 +
-          (widget.onListen == null ? 0 : 1) +
-          (autoScroll == null ? 0 : 1) +
-          (widget.onSettings == null ? 0 : 1);
       final slot = box.maxWidth / count;
       final captions = slot >= 70 && !largeText && !short;
       Widget action({
@@ -1260,11 +1264,24 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
         child: LayoutBuilder(
           builder: (context, box) {
             final shortcuts = LayoutBuilder(builder: actions);
-            if (short && box.maxWidth >= 540) {
+            // Leave a phone-width track for the heading, seek mode and arrows.
+            // The sheet itself can be narrower than the app window.
+            final slot =
+                Space.target + (short || largeText ? Space.xs : Space.section);
+            final width = slot * count;
+            if (box.maxWidth >= 540 && box.maxWidth - width - Space.sm >= 320) {
               return Row(
                 children: [
                   Expanded(child: progress),
-                  SizedBox(width: 212, child: shortcuts),
+                  const SizedBox(width: Space.sm),
+                  SizedBox(
+                    width: width,
+                    child: Material(
+                      color: colors.surfaceContainer,
+                      borderRadius: Space.card,
+                      child: shortcuts,
+                    ),
+                  ),
                 ],
               );
             }

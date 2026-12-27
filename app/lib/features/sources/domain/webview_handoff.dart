@@ -31,11 +31,21 @@ class WebViewChallengeRequest {
     required this.url,
     this.waitSelector,
     this.timeoutMs,
+    this.sessionOnly = false,
   });
 
   final String url;
   final String? waitSelector;
   final int? timeoutMs;
+
+  /// Set only by the trusted receipt returned after the host checks approval.
+  /// A guest cannot select a cookie handoff using its own challenge payload.
+  final bool sessionOnly;
+
+  WebViewChallengeRequest forReceipt(String receipt) {
+    if (!receipt.startsWith('session1.')) return this;
+    return WebViewChallengeRequest(url: url, sessionOnly: true);
+  }
 
   /// Extracts a pending native-WebView request from any host or source error
   /// text, including errors a WASM source wrapped with its own message.

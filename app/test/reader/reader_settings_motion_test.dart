@@ -294,6 +294,33 @@ void main() {
     expect(settings.readerOptions.margin, 31);
     expect(siblingStable, isTrue);
     expect(switchStable, isTrue);
+
+    tester.widget<SwitchListTile>(link).onChanged!(true);
+    await tester.pumpAndSettle();
+    expect(settings.readerOptions.rightMargin, 31);
+    expect(settings.readerOptions.bottomMargin, 43);
+    for (final axis in [
+      Icons.border_right_rounded,
+      Icons.border_bottom_rounded,
+    ]) {
+      margin(axis).onChanged!(55);
+    }
+    await tester.pump();
+    final right = margin(Icons.border_right_rounded);
+    final bottom = margin(Icons.border_bottom_rounded);
+    expect(right.value, 55);
+    expect(bottom.value, 55);
+
+    // Releases can arrive before the next frame removes the old sliders.
+    tester.widget<SwitchListTile>(link).onChanged!(false);
+    expect(settings.readerOptions.separateMargins, isFalse);
+    right.onChangeEnd!(55);
+    bottom.onChangeEnd!(55);
+    await tester.pumpAndSettle();
+    expect(settings.readerOptions.rightMargin, isNull);
+    expect(settings.readerOptions.bottomMargin, isNull);
+    expect(side().value, 31);
+    expect(vertical().value, 43);
   });
 
   testWidgets('filtering fonts keeps the reader pager in place', (

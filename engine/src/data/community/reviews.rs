@@ -144,7 +144,9 @@ enum Scope<'a> {
 fn preview<'db>(db: &'db str, scope: Scope<'_>) -> Result<(Client<'db>, CommunityReviewApproval)> {
     let role = match scope {
         Scope::Review(input) => destination(input.chapter_name.is_some()).0,
-        Scope::Submission("badge") => Role::Auth,
+        Scope::Submission(
+            "badge" | "check_in" | "reading_stats" | "reading_stats_speed" | "achievements",
+        ) => Role::Auth,
         Scope::Submission("proof") => Role::Badges,
         Scope::Submission("story") => Role::Analytics,
         Scope::Submission("art") => Role::Library,
@@ -431,9 +433,19 @@ pub fn achievements(db: &str) -> Result<Vec<RemoteAchievementItem>> {
 }
 
 pub fn evaluate_achievements(db: &str) -> Result<Vec<RemoteAchievementItem>> {
-    let client = Client::signed(db, Role::Auth)?;
+    evaluate(&Client::signed(db, Role::Auth)?)
+}
+
+pub fn evaluate_reviewed_achievements(
+    db: &str,
+    approval: &str,
+) -> Result<Vec<RemoteAchievementItem>> {
+    evaluate(&submission_client(db, "achievements", Some(approval))?)
+}
+
+fn evaluate(client: &Client<'_>) -> Result<Vec<RemoteAchievementItem>> {
     let rows = values::rows(client.rpc(remote::EVALUATE, json!({"p_user":client.user()?}))?)?;
-    profile::invalidate(&client);
+    profile::invalidate(client);
     Ok(rows
         .iter()
         .filter_map(achievement)

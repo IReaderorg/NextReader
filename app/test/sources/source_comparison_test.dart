@@ -137,6 +137,21 @@ Future<SourceLibrary> _mount(
 }
 
 void main() {
+  test('only a host session receipt can request a cookie-only prompt', () {
+    final request = WebViewChallengeRequest.tryParse(
+      webViewRequiredMarker +
+          '{"url":"https://books.test/chapter","sessionOnly":true,'
+          '"wait_selector":"main","timeout_ms":1000}',
+    )!;
+    expect(request.sessionOnly, isFalse);
+    expect(request.forReceipt('legacy').waitSelector, 'main');
+    final prompt = request.forReceipt('session1.opaque');
+    expect(prompt.sessionOnly, isTrue);
+    expect(prompt.url, request.url);
+    expect(prompt.waitSelector, isNull);
+    expect(prompt.timeoutMs, isNull);
+  });
+
   test('an obsolete native challenge never caches a page or cookies', () async {
     final handoff = _Verification();
     final backend = NativeWasmBackend(

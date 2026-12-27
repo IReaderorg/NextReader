@@ -183,6 +183,26 @@ class BackupPlanTest {
         assertEquals(2, full.saved)
     }
 
+    @Test fun interruptionDuringReplacementInspectionKeepsTheOlderCopy() {
+        val old = SavedBackup(PendingBackup(20L, UUID.randomUUID()), 10L, 3L, 1L, "a".repeat(64))
+        val newest = SavedBackup(PendingBackup(21L, UUID.randomUUID()), 11L, 4L, 2L, "b".repeat(64))
+        var allowed = true
+        assertFalse(old.canRetireFor(newest, { checked ->
+            assertEquals(newest, checked)
+            allowed = false
+            true
+        }) { allowed })
+        assertFalse(allowed)
+        assertFalse(old.canRetireFor(newest, { false }) { true })
+        for (same in listOf(
+            newest.copy(row = newest.row.copy(id = old.row.id)),
+            newest.copy(row = newest.row.copy(token = old.row.token)),
+        )) {
+            assertFalse(old.canRetireFor(same, { error("Same document") }) { true })
+        }
+        assertTrue(old.canRetireFor(newest, { it == newest }) { true })
+    }
+
     @Test fun interruptedCopiesStopBeforeTheNextChunkAndRejectWrongSizes() {
         val source = ByteArray(128 * 1024) { 42 }
         val received = java.io.ByteArrayOutputStream()

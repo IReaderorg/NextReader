@@ -559,9 +559,10 @@ impl MigrationRepository for MigrationStore {
         text: &str,
     ) -> Result<(), String> {
         self.write(|conn| {
-            // Preloading, an interactive open and the queue can finish in
-            // either order. Do not fire the body/asset triggers twice for the
-            // same download. A stale callback must still fail its link check.
+            // A download can commit text and images before the reader's fetch
+            // returns a different copy. Keep the first complete chapter and
+            // its assets. Explicit repair uses the queue's reviewed token.
+            // This check and the write share the same immediate transaction.
             let stored: bool = conn
                 .query_row(
                     "SELECT EXISTS(
@@ -569,8 +570,8 @@ impl MigrationRepository for MigrationStore {
                        JOIN linked_chapters l USING(book_id,ordinal)
                        JOIN books b ON b.id=c.book_id
                        WHERE c.book_id=?1 AND c.ordinal=?2 AND b.link_revision=?3
-                         AND l.chapter_url=?4 AND c.available=1 AND c.body=?5)",
-                    params![id, index, expected, url, text],
+                         AND l.chapter_url=?4 AND c.available=1)",
+                    params![id, index, expected, url],
                     |row| row.get(0),
                 )
                 .map_err(db_error)?;

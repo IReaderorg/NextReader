@@ -10,9 +10,32 @@ import 'package:nextreader/features/community/presentation/developer_admin_page.
 import 'package:nextreader/features/community/presentation/feature_store_page.dart';
 import 'package:nextreader/features/community/presentation/leaderboard_profile_page.dart';
 import 'package:nextreader/features/statistics/domain/statistics.dart';
+import 'package:nextreader/features/storage/domain/sync_config.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 
+import '../storage/sync_config_fixture.dart';
 import 'community_fixture.dart';
+
+class _DelayedAchievements extends CommunityFixture {
+  final pending = Completer<List<RemoteAchievementItem>>();
+  int reads = 0;
+  int evaluations = 0;
+
+  @override
+  Future<List<RemoteAchievementItem>> evaluateAchievements({
+    required String approval,
+  }) async {
+    submissionTokens.add(('achievements', approval));
+    evaluations++;
+    return const [];
+  }
+
+  @override
+  Future<List<RemoteAchievementItem>> fetchAchievements() {
+    reads++;
+    return pending.future;
+  }
+}
 
 void main() {
   testWidgets(
@@ -236,7 +259,233 @@ void main() {
       find.widgetWithText(FilledButton, s.communitySyncStats),
     );
     expect(fixture.approvalRequests, [(readingDay(DateTime.now()), true)]);
+    expect(fixture.submissionTokens, [('reading_stats', 'opaque-reading_stats-2')]);
     expect(find.text(s.communityStatsSynced), findsOneWidget);
+  });
+
+  testWidgets(
+    'same project refresh preserves a draft and a new destination clears it',
+    (tester) async {
+      const original = 'https://first.example.test';
+      const replacement = 'https://second.example.test';
+      final config = SyncConfigFixture.connected(url: original);
+      final fixture = CommunityFixture()
+        ..loginProblem = CommunityIssue.credentials;
+      final s = await mountCommunity(
+        tester,
+        fixture,
+        CloudProfilePage(repository: fixture),
+        config: config,
+      );
+      final email = communityField('auth-email');
+      final password = communityField('auth-password');
+      await tester.enterText(email, reader.email);
+      await tester.enterText(password, 'temporary');
+      config.state = const SyncConfig(
+        configured: true,
+        authUrl: original,
+        revision: 2,
+        includeCovers: false,
+      );
+      await pressCommunity(tester, find.byTooltip(s.refresh));
+      expect(tester.widget<TextField>(email).controller!.text, reader.email);
+      expect(tester.widget<TextField>(password).controller!.text, 'temporary');
+      await pressCommunity(tester, communityField('auth-submit'));
+      expect(fixture.authTargets, [(revision: 2, url: original)]);
+      config.state = const SyncConfig(
+        configured: true,
+        authUrl: replacement,
+        revision: 3,
+      );
+      await pressCommunity(tester, find.byTooltip(s.refresh));
+      expect(find.text(replacement), findsOneWidget);
+      expect(tester.widget<TextField>(email).controller!.text, isEmpty);
+      expect(tester.widget<TextField>(password).controller!.text, isEmpty);
+      expect(fixture.authTargets, hasLength(1));
+    },
+  );
+
+  testWidgets('a failed profile read retries without offering a new login', (
+    tester,
+  ) async {
+    final fixture = CommunityFixture()
+      ..profile = reader
+      ..rightsProblem = CommunityIssue.timeout;
+    final s = await mountCommunity(
+      tester,
+      fixture,
+      CloudProfilePage(repository: fixture),
+      locale: 'ar',
+    );
+    expect(find.text(s.communityTimeout), findsOneWidget);
+    expect(communityField('auth-submit'), findsNothing);
+    fixture.rightsProblem = null;
+    await pressCommunity(tester, find.text(s.retry));
+    expect(find.text(reader.effectiveName), findsOneWidget);
+    expect(fixture.signs, isEmpty);
+    expect(fixture.signOuts, 0);
+  });
+
+  for (final projectChanged in [false, true]) {
+    testWidgets(
+      'profile drops achievements after a changed ${projectChanged ? "project" : "account"}',
+      (tester) async {
+        final fixture = _DelayedAchievements();
+        final settings = SyncConfigFixture.connected();
+        final s = await mountCommunity(
+          tester,
+          fixture,
+          CloudProfilePage(repository: fixture),
+          config: settings,
+        );
+        fixture.profile = reader;
+        await tester.tap(find.byTooltip(s.refresh));
+        await tester.pump();
+        expect(fixture.reads, 1);
+        if (projectChanged) {
+          settings.state = SyncConfigFixture.connected(
+            url: 'https://replacement.example.test',
+          ).state;
+        } else {
+          fixture.profile = moderator;
+        }
+        fixture.pending.complete(const []);
+        await tester.pumpAndSettle();
+        expect(find.text(s.communityStale), findsOneWidget);
+        expect(find.text(reader.effectiveName), findsNothing);
+        expect(communityField('auth-submit'), findsNothing);
+        await pressCommunity(tester, find.text(s.retry));
+        expect(find.text(fixture.profile!.effectiveName), findsOneWidget);
+      },
+    );
+  }
+
+  testWidgets('a delayed reset cannot release a replacement form', (
+    tester,
+  ) async {
+    final pending = Completer<void>();
+    final first = CommunityFixture()..pendingReset = pending;
+    final owner = ValueNotifier(first);
+    addTearDown(owner.dispose);
+    final s = await mountCommunity(
+      tester,
+      first,
+      ValueListenableBuilder(
+        valueListenable: owner,
+        builder: (_, repository, _) => CloudProfilePage(repository: repository),
+      ),
+    );
+    final reset = find.widgetWithText(TextButton, s.communityResetPassword);
+    await tester.enterText(communityField('auth-email'), reader.email);
+    await tester.ensureVisible(reset);
+    await tester.tap(reset);
+    await tester.pump();
+    expect(first.authTargets, hasLength(1));
+    owner.value = CommunityFixture();
+    await tester.pumpAndSettle();
+    owner.value = first;
+    await tester.pumpAndSettle();
+    final next = Completer<void>();
+    first.pendingReset = next;
+    await tester.enterText(communityField('auth-email'), reader.email);
+    await tester.ensureVisible(reset);
+    await tester.tap(reset);
+    await tester.pump();
+    expect(first.authTargets, hasLength(2));
+    pending.complete();
+    await tester.pump();
+    expect(find.text(s.communityResetSent), findsNothing);
+    expect(tester.widget<TextButton>(reset).onPressed, isNull);
+    next.complete();
+    await tester.pumpAndSettle();
+    expect(find.text(s.communityResetSent), findsOneWidget);
+    expect(tester.widget<TextButton>(reset).onPressed, isNotNull);
+  });
+
+  testWidgets('evaluation sends only the review the reader accepted', (
+    tester,
+  ) async {
+    final fixture = _DelayedAchievements()..profile = reader;
+    fixture.pending.complete(const []);
+    final config = SyncConfigFixture.connected();
+    final s = await mountCommunity(
+      tester,
+      fixture,
+      CloudProfilePage(repository: fixture),
+      config: config,
+    );
+    final evaluate = find.text(s.communityEvaluateAchievements);
+    await pressCommunity(tester, evaluate);
+    final dialog = find.byType(AlertDialog);
+    for (final label in [reader.email, config.state.authUrl!]) {
+      expect(
+        find.descendant(of: dialog, matching: find.textContaining(label)),
+        findsOneWidget,
+      );
+    }
+    await pressCommunity(tester, find.text(s.cancel));
+    expect(fixture.evaluations, 0);
+    expect(fixture.submissionTokens, isEmpty);
+    await pressCommunity(tester, evaluate);
+    await pressCommunity(
+      tester,
+      find.descendant(of: dialog, matching: find.byType(FilledButton)),
+    );
+    expect(fixture.submissionReviews, ['achievements', 'achievements']);
+    expect(fixture.submissionTokens, [('achievements', 'opaque-achievements-2')]);
+    expect(fixture.evaluations, 1);
+    expect(find.text(s.communityNoUnlocks), findsOneWidget);
+  });
+
+  testWidgets('a different project cannot offer an achievement approval', (
+    tester,
+  ) async {
+    final review = Completer<CommunityReviewApproval?>();
+    final fixture = _DelayedAchievements()
+      ..profile = reader
+      ..pendingSubmission = review;
+    fixture.pending.complete(const []);
+    final s = await mountCommunity(
+      tester,
+      fixture,
+      CloudProfilePage(repository: fixture),
+    );
+    await pressCommunity(tester, find.text(s.communityEvaluateAchievements));
+    review.complete((
+      account: reader.email,
+      destination: 'https://changed.example.test',
+      approval: 'other-project',
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text(s.communityStale), findsOneWidget);
+    expect(fixture.evaluations, 0);
+    expect(fixture.submissionTokens, isEmpty);
+  });
+
+  testWidgets('evaluation approval cannot move to another account', (
+    tester,
+  ) async {
+    final fixture = _DelayedAchievements()..profile = reader;
+    fixture.pending.complete(const []);
+    final s = await mountCommunity(
+      tester,
+      fixture,
+      CloudProfilePage(repository: fixture),
+    );
+    await pressCommunity(tester, find.text(s.communityEvaluateAchievements));
+    fixture.profile = moderator;
+    await pressCommunity(
+      tester,
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(FilledButton),
+      ),
+    );
+    expect(fixture.evaluations, 0);
+    expect(find.text(s.communityStale), findsOneWidget);
+    expect(find.text(s.communityNoUnlocks), findsNothing);
+    expect(find.text(reader.effectiveName), findsNothing);
   });
 
   testWidgets(

@@ -262,15 +262,15 @@ final class SqlitePreferencesStore extends SharedPreferencesStorePlatform {
     if (db == null) return false;
     if (!await _ensureMigrated(db)) return false;
     final filter = parameters.filter;
+    final keys =
+        filter.allowList ??
+        (await api.kvGetAll(db: db)).map((entry) => entry.key);
     await api.kvClear(
       db: db,
       prefix: filter.prefix,
       allowList: [
-        for (final entry in await api.kvGetAll(db: db))
-          if (!isCloudCredential(entry.key) &&
-              (filter.allowList == null ||
-                  filter.allowList!.contains(entry.key)))
-            entry.key,
+        for (final key in keys)
+          if (key.startsWith(filter.prefix) && !isCloudCredential(key)) key,
       ],
     );
     return true;

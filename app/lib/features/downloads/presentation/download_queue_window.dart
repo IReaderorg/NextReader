@@ -17,6 +17,7 @@ typedef _QueueBody = ({
   bool busy,
   bool loading,
   DownloadIssue? problem,
+  _QueuePresentation? restart,
 });
 typedef _QueuePresentation = ({int revision, int session});
 typedef _QueueProgress = ({
@@ -47,7 +48,8 @@ final class _QueueWindow {
   final scroll = ScrollController(keepScrollOffset: false);
   final search = TextEditingController();
   Timer? _typing;
-  bool _disposed = false, _busy = false, _opening = false;
+  bool _disposed = false, _busy = false;
+  bool Function()? _opening;
   final actions = ValueNotifier<_QueueActions>((
     any: false,
     pause: 0,
@@ -66,6 +68,7 @@ final class _QueueWindow {
     busy: false,
     loading: true,
     problem: null,
+    restart: null,
   ));
 
   final _slots = <_QueueSlotState>{};
@@ -84,6 +87,7 @@ final class _QueueWindow {
   bool _scheduled = false, _staleRetried = false;
   final _reads = <int>{};
   DownloadIssue? _loadIssue, _coverIssue;
+  DownloadIssue? _publishedIssue;
 
   bool get watching => _changes != null;
   bool _valid(int generation) => watching && generation == _generation;
@@ -115,6 +119,7 @@ final class _QueueWindow {
     _loading = false;
     if (!visible) {
       stopBatch();
+      _opening = null;
       final subscription = _changes;
       _changes = null;
       _recent.clear();
@@ -123,6 +128,15 @@ final class _QueueWindow {
     }
     _changes = service.queue.changes.listen((_) {
       if (!watching || _loading) return;
+      // A command can publish its snapshot before the broadcast for that
+      // same snapshot arrives. Skip only an identical, already shown result.
+      final queue = service.queue;
+      if (_loadIssue == null &&
+          identical(queue.jobs, _jobs) &&
+          queue.revision == _revision &&
+          queue.issue == _publishedIssue) {
+        return;
+      }
       _loadIssue = null;
       _publish();
     });
@@ -147,16 +161,21 @@ final class _QueueWindow {
     progress.dispose();
   }
 
-  void retry({required bool restart}) {
+  void retry({required _QueuePresentation? restart}) {
     if (_busy || _loading || !watching || !current()) return;
-    if (restart && (!canRestart || view.changed(_jobs, service.queue.jobs))) {
+    if (restart != null &&
+        (!canRestart ||
+            restart != presented ||
+            restart.revision != service.queue.revision ||
+            view.changed(_jobs, service.queue.jobs))) {
       onIssue(const DownloadException(DownloadIssue.stale));
+      _refreshStale();
       return;
     }
     _generation++;
     _staleRetried = false;
     _coverIssue = null;
-    unawaited(_load(restart: restart));
+    unawaited(_load(restart: restart != null));
   }
 
   bool get canRestart =>
@@ -169,6 +188,7 @@ final class _QueueWindow {
     final generation = _generation;
     _loading = true;
     _loadIssue = null;
+    _publishBody();
     // Hiding the route retires its UI, not an already dispatched restart.
     // Don't let a returning read expose Retry before that command settles.
     final pending = _activeLoad;
@@ -214,10 +234,17 @@ final class _QueueWindow {
       view.rebuild(next, previous: _jobs);
       _selectedControls.removeWhere((id, _) => !view.selection.contains(id));
       _reviewedIds.retainAll(view.selection.indices);
+      if (changed) {
+        _recent.removeWhere((id, book) {
+          final index = view.index(id);
+          return index == null || next[index].title != book.title;
+        });
+      }
     }
     if (changed && _jobs.isNotEmpty) _anchorVisibleBook();
     _jobs = next;
     _revision = service.queue.revision;
+    _publishedIssue = service.queue.issue;
     // The empty state removes the list before a drag or fling can report
     // ScrollEnd, even when jobs outside the current filter remain.
     if (view.ids.isEmpty) _scrolling = false;
@@ -238,17 +265,29 @@ final class _QueueWindow {
       version: view.version,
       selected: view.selection.count,
     );
-    body.value = (
-      count: _jobs.length,
-      version: view.version,
-      busy: _busy,
-      loading: _jobs.isEmpty && _loading,
-      problem: service.queue.issue ?? _loadIssue ?? _coverIssue,
-    );
+    _publishBody();
     for (final slot in _slots) {
       slot.update();
     }
     _scheduleBooks();
+  }
+
+  void _publishBody() {
+    body.value = (
+      count: _jobs.length,
+      version: view.version,
+      busy: _busy,
+      loading: _loading,
+      // Keep the message and action in place while its retry is pending.
+      problem: _loading
+          ? body.value.problem
+          : service.queue.issue ?? _loadIssue ?? _coverIssue,
+      restart: _loading
+          ? body.value.restart
+          : canRestart
+          ? presented
+          : null,
+    );
   }
 
   void _refilter() {
@@ -308,15 +347,29 @@ final class _QueueWindow {
       _reviewedIds.length == view.selection.count &&
       _selectedControls.length == view.selection.count;
 
+  void _removeSelection(int id) {
+    view.selection.indices.remove(id);
+    _selectedControls.remove(id);
+    _reviewedIds.remove(id);
+  }
+
   void select(
     int? id, {
     bool all = false,
     _QueuePresentation? shown,
     DownloadJob? displayed,
+    bool? wasSelected,
   }) {
     if (_disposed || !current()) return;
     if (_busy) return;
     final snapshot = shown ?? presented;
+    if (id != null &&
+        (snapshot.session != _session ||
+            wasSelected != null && wasSelected != view.selection.contains(id) ||
+            displayed != null && !_matches(displayed))) {
+      onIssue(const DownloadException(DownloadIssue.stale));
+      return;
+    }
     if (_typing?.isActive == true) {
       _typing?.cancel();
       view.query = search.text.trim();
@@ -327,7 +380,7 @@ final class _QueueWindow {
       if (id == null) {
         view.selection.clear();
       } else {
-        view.selection.toggle(id);
+        _removeSelection(id);
       }
       _publish(rebuild: true);
       return;
@@ -365,7 +418,10 @@ final class _QueueWindow {
           bookIds: [for (final job in additions) job.bookId],
         );
         if (!permitted()) return;
-        if (version != view.version || additions.any((job) => !_matches(job))) {
+        if (version != view.version ||
+            (!service.queue.supportsReviewedControls &&
+                snapshot.revision != service.queue.revision) ||
+            additions.any((job) => !_matches(job))) {
           throw const DownloadException(DownloadIssue.stale);
         }
         _selectedControls.addAll(controls);
@@ -381,13 +437,27 @@ final class _QueueWindow {
     if (_disposed || _busy || !current()) return;
     dismissBatch();
     final selecting = view.selection.active;
+    final session = _session;
     final permitted = _permission();
     _busy = true;
     _publish();
     try {
+      // A menu can return before the route's subscription has resumed.
+      // Let its one fresh read finish before using a cached row or an
+      // older host's ID-only control. Never replay a rejected operation.
+      if (!watching || _loading) {
+        if (!watching) await WidgetsBinding.instance.endOfFrame;
+        if (!permitted() || !watching) return;
+        if (_loading) await _watchRead;
+        if (!permitted() || !watching) return;
+        if (_loading) await _activeLoad;
+        if (!permitted() || !watching) return;
+        if (_loading) throw const DownloadException(DownloadIssue.busy);
+        if (_loadIssue case final issue?) throw DownloadException(issue);
+      }
       await action();
     } catch (error) {
-      if (!_disposed && current()) {
+      if (!_disposed && session == _session && current()) {
         final issue = error is DownloadException ? error.issue : null;
         final queueIssue = service.queue.issue;
         // The inline live region already announces a failed verification.
@@ -439,7 +509,8 @@ final class _QueueWindow {
     Book? artworkBook,
     _QueuePresentation snapshot,
   ) async {
-    if (_opening ||
+    // A retired lookup cannot navigate or block a tap in the new view.
+    if (_opening?.call() == true ||
         _disposed ||
         !watching ||
         !context.mounted ||
@@ -476,28 +547,41 @@ final class _QueueWindow {
     if (!active()) return;
     if (!sameRow()) {
       onIssue(const DownloadException(DownloadIssue.stale));
+      _refreshStale();
       return;
     }
 
     // Cover summaries can predate an edition change or be absent by choice.
     // Resolve only the requested ID without issuing a queue command.
-    _opening = true;
+    // A scrolled-out row can unmount without changing the queue version.
+    // Its outstanding read no longer owns the navigation slot.
+    final opening = active;
+    _opening = opening;
     try {
       await openBookById(
         context,
         library: service.library,
         id: displayed.bookId,
-        current: active,
+        current: () => identical(_opening, opening) && active(),
         open: (book, stillCurrent) async {
           if (!context.mounted || !stillCurrent()) return;
-          if (!sameRow() ||
-              book.title != displayed.title ||
-              artworkBook != null &&
-                  (artworkBook.id != book.id ||
-                      artworkBook.title != book.title ||
-                      artworkBook.author != book.author ||
-                      artworkBook.sourceId != book.sourceId ||
-                      artworkBook.isLocal != book.isLocal)) {
+          if (!sameRow() || book.title != displayed.title) {
+            onIssue(const DownloadException(DownloadIssue.stale));
+            _refreshStale();
+            return;
+          }
+          if (artworkBook != null &&
+              (artworkBook.id != book.id ||
+                  artworkBook.title != book.title ||
+                  artworkBook.author != book.author ||
+                  artworkBook.sourceId != book.sourceId ||
+                  artworkBook.isLocal != book.isLocal)) {
+            // Show the current edition before allowing a new explicit tap.
+            // Otherwise every subsequent tap compares the same stale cover.
+            _cacheBook(book);
+            for (final slot in _slots) {
+              if (slot.job?.bookId == book.id) slot.update();
+            }
             onIssue(const DownloadException(DownloadIssue.stale));
             return;
           }
@@ -505,7 +589,7 @@ final class _QueueWindow {
         },
       );
     } finally {
-      _opening = false;
+      if (identical(_opening, opening)) _opening = null;
     }
   }
 
@@ -516,8 +600,13 @@ final class _QueueWindow {
   ) {
     final version = view.version;
     final permitted = _permission();
+    final verification =
+        action == DownloadAction.resume &&
+        displayed.failure == DownloadFailure.verification;
     void requireRow() {
       if (snapshot.session != _session ||
+          ((verification || !service.queue.supportsReviewedControls) &&
+              snapshot.revision != service.queue.revision) ||
           view.version != version ||
           view.selection.active ||
           search.text.trim() != view.query ||
@@ -533,9 +622,7 @@ final class _QueueWindow {
         revision: snapshot.revision,
         bookIds: [id],
         // Only this explicit one-book action may open verification.
-        verification:
-            action == DownloadAction.resume &&
-            displayed.failure == DownloadFailure.verification,
+        verification: verification,
       );
       if (!permitted()) return;
       requireRow();
@@ -616,9 +703,13 @@ final class _QueueWindow {
     if (targets.isEmpty || targets.length != expected) {
       throw const DownloadException(DownloadIssue.stale);
     }
-    late final Map<int, DownloadControl> reviewed;
+    // Selection may shrink as completed rows leave the live queue. Every
+    // operation must retain the controls that belonged to this exact batch.
+    final reviewed = selected
+        ? Map<int, DownloadControl>.of(_selectedControls)
+        : null;
     if (cancelling) {
-      final frozen = Map<int, DownloadControl>.of(_selectedControls);
+      final frozen = reviewed!;
       bool unchanged() =>
           canCancelSelection &&
           snapshot == presented &&
@@ -644,7 +735,6 @@ final class _QueueWindow {
         return;
       }
       if (!unchanged()) throw const DownloadException(DownloadIssue.stale);
-      reviewed = frozen;
     }
     final permitted = _permission();
     var done = 0;
@@ -665,14 +755,12 @@ final class _QueueWindow {
     publish();
     final Map<int, DownloadControl> controls;
     try {
-      controls = cancelling
-          ? reviewed
-          : selected
-          ? _selectedControls
-          : await service.queue.reviewControls(
-              revision: snapshot.revision,
-              bookIds: [for (final job in targets) job.bookId],
-            );
+      controls =
+          reviewed ??
+          await service.queue.reviewControls(
+            revision: snapshot.revision,
+            bookIds: [for (final job in targets) job.bookId],
+          );
     } catch (error) {
       publish(
         finished: true,
@@ -682,6 +770,9 @@ final class _QueueWindow {
       );
       return;
     }
+    // Job-bound reviews survive progress on other books. ID-only controls
+    // cannot establish identity across an intervening queue revision.
+    var expectedRevision = snapshot.revision;
     for (final displayed in targets) {
       if (_disposed) return;
       if (!permitted() || progress.value?.stopping == true) {
@@ -692,16 +783,22 @@ final class _QueueWindow {
       final job = _latest(id);
       final control = controls[id];
       if (control == null ||
+          (!service.queue.supportsReviewedControls &&
+              service.queue.revision != expectedRevision) ||
           job == null ||
           !_sameJob(displayed, job) ||
           !_eligible(job, action) ||
           view.position(ValueKey(id)) == null ||
           search.text.trim() != view.query ||
-          (selected && !view.selection.contains(id)) ||
+          (selected &&
+              (!view.selection.contains(id) ||
+                  !identical(control, _selectedControls[id]))) ||
           (cancelling &&
               (!service.queue.supportsReviewedControls ||
-                  !_reviewedIds.contains(id) ||
-                  !identical(control, _selectedControls[id])))) {
+                  !_reviewedIds.contains(id)))) {
+        if (selected && identical(control, _selectedControls[id])) {
+          _removeSelection(id);
+        }
         publish(finished: true, issue: DownloadIssue.stale);
         return;
       }
@@ -712,11 +809,16 @@ final class _QueueWindow {
           _Transfer.resume || _Transfer.retry => DownloadAction.resume,
         });
       } catch (error) {
+        if (_disposed) return;
         if (selected &&
+            identical(control, _selectedControls[id]) &&
             error is DownloadException &&
             error.issue == DownloadIssue.stale) {
-          view.selection.indices.remove(id);
-          _selectedControls.remove(id);
+          _removeSelection(id);
+        }
+        if (!permitted()) {
+          publish(finished: true);
+          return;
         }
         publish(
           finished: true,
@@ -727,8 +829,11 @@ final class _QueueWindow {
         return;
       }
       if (_disposed) return;
+      expectedRevision = service.queue.revision;
       done++;
-      if (selected) view.selection.indices.remove(id);
+      if (selected && identical(control, _selectedControls[id])) {
+        _removeSelection(id);
+      }
       if (done == targets.length || progress.value?.stopping == true) {
         publish(finished: true);
         return;
@@ -829,6 +934,12 @@ final class _QueueWindow {
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
+  void _cacheBook(Book book) {
+    _recent.remove(book.id);
+    if (_recent.length >= 48) _recent.remove(_recent.keys.first);
+    _recent[book.id] = book;
+  }
+
   Future<void> _readBooks(Set<int> ids, int generation) async {
     _reads.add(generation);
     bool needed() =>
@@ -842,12 +953,14 @@ final class _QueueWindow {
       for (var i = 0; i < requested.length; i++) {
         if (page[i].id != requested[i]) throw const StaleShelf();
       }
-      final mounted = {for (final slot in _slots) slot.job?.bookId};
+      final mounted = {
+        for (final slot in _slots)
+          if (slot.job case final job?) job.bookId: job.title,
+      };
       for (final book in page) {
-        if (!mounted.contains(book.id)) continue;
-        _recent.remove(book.id);
-        if (_recent.length >= 48) _recent.remove(_recent.keys.first);
-        _recent[book.id] = book;
+        if (!mounted.containsKey(book.id)) continue;
+        if (mounted[book.id] != book.title) throw const StaleShelf();
+        _cacheBook(book);
       }
       for (final slot in _slots) {
         if (slot.needsBook) slot.update();
@@ -887,6 +1000,7 @@ class _QueueSlot extends StatefulWidget {
 class _QueueSlotState extends State<_QueueSlot> {
   DownloadJob? job;
   final _progress = ValueNotifier<DownloadJob?>(null);
+  final _rate = ValueNotifier<int?>(null);
   Book? _book;
   _QueuePresentation? _pressed;
   bool _active = false, _busy = false, _selected = false, _selecting = false;
@@ -918,6 +1032,7 @@ class _QueueSlotState extends State<_QueueSlot> {
   void dispose() {
     widget.owner._slots.remove(this);
     _progress.dispose();
+    _rate.dispose();
     super.dispose();
   }
 
@@ -927,13 +1042,17 @@ class _QueueSlotState extends State<_QueueSlot> {
     final index = id == null ? null : owner.view.index(id);
     final next = index == null ? null : owner._jobs[index];
     final previous = job;
-    final active = next != null && id == owner.view.current;
+    final active = next != null &&
+        id == owner.view.current &&
+        owner.service.queue.issue == null;
     final selected = id != null && owner.view.selection.contains(id);
     final selecting = owner.view.selection.active;
     final book = next == null
         ? null
         : owner._recent[next.bookId] ??
-              (_revision == owner._generation && previous?.bookId == next.bookId
+              (_revision == owner._generation &&
+                      previous?.bookId == next.bookId &&
+                      previous?.title == next.title
                   ? _book
                   : null);
     _revision = owner._generation;
@@ -952,11 +1071,15 @@ class _QueueSlotState extends State<_QueueSlot> {
     _selected = selected;
     _selecting = selecting;
     _book = book;
-    // Only monotonic progress on the same queued job can bypass a row
-    // rebuild. State changes, restarts and replacements refresh all actions.
+    // The last chapter's rate may change without advancing the count.
+    // Leave the progress bar and its localized label alone on those polls.
     if (changed || previous?.completed != next?.completed) {
       _progress.value = next;
     }
+    final rate = next?.lastChapterBytesPerSecond;
+    _rate.value = next?.state == DownloadState.queued && rate != null && rate > 0
+        ? rate
+        : null;
     return changed;
   }
 
@@ -982,6 +1105,7 @@ class _QueueSlotState extends State<_QueueSlot> {
         presented: () => _pressed ?? owner.presented,
         job: item,
         progress: _progress,
+        rate: _rate,
         book: _book,
         artwork: owner.artwork,
         active: _active,

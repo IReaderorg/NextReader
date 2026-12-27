@@ -64,6 +64,7 @@ const ReadingStatistics earnedProfile = (
     averageDailySeconds: 1050,
     averageSessionSeconds: 466,
     unlockedBadges: 6,
+    journey: null,
     badges: <ReadingBadge>[
       (
         id: 'first_chapter',
@@ -141,7 +142,7 @@ const ReadingStatistics earnedProfile = (
   ),
 );
 
-const ReadingInsights _active = (
+ReadingInsights _active(ReadingJourney? journey) => (
   level: 2,
   rank: ReadingRank.pageSeeker,
   xp: 390,
@@ -160,6 +161,7 @@ const ReadingInsights _active = (
   averageDailySeconds: 1800,
   averageSessionSeconds: 900,
   unlockedBadges: 3,
+  journey: journey,
   badges: <ReadingBadge>[
     (
       id: 'first_chapter',
@@ -185,6 +187,8 @@ const ReadingInsights _active = (
       unlocked: true,
       xpReward: null,
     ),
+    if (journey != null)
+      ...journey.accessories.values.where((item) => item.id != 'first_chapter'),
   ],
 );
 
@@ -207,6 +211,7 @@ const ReadingInsights _empty = (
   averageDailySeconds: 0,
   averageSessionSeconds: 0,
   unlockedBadges: 0,
+  journey: null,
   badges: <ReadingBadge>[
     (
       id: 'first_chapter',
@@ -220,8 +225,10 @@ const ReadingInsights _empty = (
 );
 
 class StatisticsFixture implements StatisticsRepository {
-  StatisticsFixture({this.snapshot});
+  StatisticsFixture({this.snapshot, this.journey, this.fixedToday});
   final ReadingStatistics? snapshot;
+  final ReadingJourney? journey;
+  final int? fixedToday;
   bool legacy = false;
   var goals = (dailyMinutes: 0, weeklyMinutes: 0, monthlyMinutes: 0);
   int saves = 0;
@@ -254,11 +261,12 @@ class StatisticsFixture implements StatisticsRepository {
     loads++;
     if (failLoad) throw StateError('private');
     if (snapshot case final stats?) return stats;
+    final date = fixedToday ?? today;
     int n(int value) => empty ? 0 : value;
     ReadingDay day(int index) {
       final active = index >= 362;
       return (
-        day: today - 364 + index,
+        day: date - 364 + index,
         seconds: n(active ? 1800 : 0),
         listeningSeconds: n(active ? 300 : 0),
         chapters: n(active ? 2 : 0),
@@ -268,11 +276,11 @@ class StatisticsFixture implements StatisticsRepository {
     }
 
     return (
-      today: today,
+      today: date,
       totalSeconds: n(5400),
       listeningSeconds: n(900),
       todaySeconds: n(1800),
-      weekSeconds: n(3600),
+      weekSeconds: n(journey == null ? 3600 : 5400),
       monthSeconds: n(5400),
       chapters: n(6),
       books: n(1),
@@ -282,14 +290,14 @@ class StatisticsFixture implements StatisticsRepository {
       activeDays: n(3),
       currentStreak: n(3),
       longestStreak: n(3),
-      lastDay: empty ? null : today,
+      lastDay: empty ? null : date,
       goals: goals,
       days: List.generate(365, day),
       insights: legacy
           ? null
           : empty
           ? _empty
-          : _active,
+          : _active(journey),
     );
   }
 }

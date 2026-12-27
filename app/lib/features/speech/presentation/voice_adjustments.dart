@@ -31,10 +31,19 @@ class VoiceAdjustments extends StatelessWidget {
     final s = context.l10n;
     final pitch =
         server == null || Theme.of(context).platform == TargetPlatform.android;
+    final owner = (
+      repository,
+      server,
+      state.chapterId,
+      state.engine,
+      state.voice,
+      state.online,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _VoiceSlider(
+          key: ValueKey((owner, pitch: false)),
           label: s.readingSpeed,
           value: state.rate,
           onChanged: awaiting
@@ -56,6 +65,7 @@ class VoiceAdjustments extends StatelessWidget {
           ),
         if (pitch)
           _VoiceSlider(
+            key: ValueKey((owner, pitch: true)),
             label: s.pitch,
             value: state.pitch,
             onChanged: awaiting
@@ -81,6 +91,7 @@ class VoiceAdjustments extends StatelessWidget {
 
 class _VoiceSlider extends StatefulWidget {
   const _VoiceSlider({
+    super.key,
     required this.label,
     required this.value,
     required this.onChanged,
@@ -97,9 +108,19 @@ class _VoiceSliderState extends State<_VoiceSlider> {
   double? _drag;
   bool _saving = false;
 
-  Future<void> _commit(double value) async {
-    final save = widget.onChanged;
-    if (save == null || _saving) return;
+  Future<void> Function(double)? _dragChange;
+
+  Future<void> _commit(
+    double value,
+    Future<void> Function(double)? save,
+  ) async {
+    if (!mounted ||
+        save == null ||
+        widget.onChanged == null ||
+        _dragChange != null ||
+        _saving) {
+      return;
+    }
     setState(() {
       _saving = true;
       _drag = value;
@@ -119,13 +140,18 @@ class _VoiceSliderState extends State<_VoiceSlider> {
   @override
   void didUpdateWidget(_VoiceSlider oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!_saving && widget.onChanged == null) _drag = null;
+    if (!_saving &&
+        (widget.onChanged == null || widget.value != oldWidget.value)) {
+      _dragChange = null;
+      _drag = null;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final value = (_drag ?? widget.value).clamp(.5, 2.0).toDouble();
-    final enabled = widget.onChanged != null && !_saving;
+    final change = widget.onChanged;
+    final enabled = change != null && !_saving;
     final labels = context.l10n;
     Widget step(int direction) {
       final next = ((value * 10).round() + direction).clamp(5, 20) / 10;
@@ -138,7 +164,9 @@ class _VoiceSliderState extends State<_VoiceSlider> {
           minimumSize: const Size.square(Space.target),
         ),
         icon: Icon(direction < 0 ? Icons.remove : Icons.add),
-        onPressed: enabled && next != value ? () => _commit(next) : null,
+        onPressed: enabled && _dragChange == null && next != value
+            ? () => _commit(next, change)
+            : null,
       );
     }
 
@@ -188,16 +216,40 @@ class _VoiceSliderState extends State<_VoiceSlider> {
               Expanded(
                 child: Semantics(
                   label: widget.label,
-                  child: Slider(
-                    min: .5,
-                    max: 2,
-                    divisions: 15,
-                    value: value,
-                    semanticFormatterCallback: labels.speechTimes,
-                    onChanged: enabled
-                        ? (v) => setState(() => _drag = v)
-                        : null,
-                    onChangeEnd: enabled ? _commit : null,
+                  child: Listener(
+                    onPointerCancel: (_) {
+                      if (_dragChange == null) return;
+                      setState(() {
+                        _dragChange = null;
+                        _drag = null;
+                      });
+                    },
+                    child: Slider(
+                      min: .5,
+                      max: 2,
+                      divisions: 15,
+                      value: value,
+                      semanticFormatterCallback: labels.speechTimes,
+                      // A device update can replace the drawer's callback
+                      // mid-drag. Keep the session guard from the first tap.
+                      onChangeStart: enabled
+                          ? (_) => setState(() => _dragChange = change)
+                          : null,
+                      onChanged: enabled
+                          ? (v) {
+                              if (_dragChange != null && _drag != v) {
+                                setState(() => _drag = v);
+                              }
+                            }
+                          : null,
+                      onChangeEnd: enabled
+                          ? (v) async {
+                              final save = _dragChange;
+                              _dragChange = null;
+                              await _commit(v, save);
+                            }
+                          : null,
+                    ),
                   ),
                 ),
               ),

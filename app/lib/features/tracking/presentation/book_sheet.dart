@@ -1,7 +1,7 @@
 part of 'tracking_page.dart';
 
 class _LinkTitle extends StatefulWidget {
-  const _LinkTitle(this.info, this.service, this.book);
+  const _LinkTitle(this.info, this.service, this.book, {super.key});
   final TrackerInfo info;
   final TrackingService service;
   final TrackingBook book;
@@ -10,6 +10,9 @@ class _LinkTitle extends StatefulWidget {
 }
 
 class _LinkTitleState extends _TrackerSheet<_LinkTitle> {
+  @override
+  bool get involvesBook => true;
+
   late final _query = TextEditingController(text: widget.book.title);
   List<TrackerTitle>? _results;
 
@@ -23,13 +26,21 @@ class _LinkTitleState extends _TrackerSheet<_LinkTitle> {
     _results = null;
     final query = _query.text;
     final results = await widget.service.search(widget.info, query);
-    if (mounted && _query.text == query) setState(() => _results = results);
+    if (mounted && active && _query.text == query) {
+      setState(() => _results = results);
+    }
   });
 
   Future<void> _link(TrackerTitle result) async {
+    final results = _results;
+    if (blocked ||
+        issue == TrackIssue.conflict ||
+        results == null ||
+        !results.contains(result)) {
+      return;
+    }
     final strings = context.l10n;
-    final approved = await confirmReaderAction(
-      context,
+    final approved = await _confirm(
       strings.trackerLinkPrompt,
       [
         widget.book.title,
@@ -37,9 +48,9 @@ class _LinkTitleState extends _TrackerSheet<_LinkTitle> {
         strings.trackerLinkHint(result.title, widget.info.destination(strings)),
         result.details(strings),
       ].join('\n\n'),
-      action: strings.trackerLink,
+      strings.trackerLink,
     );
-    if (approved) {
+    if (approved && identical(results, _results)) {
       await runAndClose(
         () => widget.service.change(
           widget.info,
@@ -65,7 +76,10 @@ class _LinkTitleState extends _TrackerSheet<_LinkTitle> {
         decoration: InputDecoration(labelText: strings.bookTitle),
         textInputAction: TextInputAction.search,
         onChanged: (_) {
-          if (_results != null) setState(() => _results = null);
+          if (_results != null) {
+            _retireReview();
+            setState(() => _results = null);
+          }
         },
         onSubmitted: (_) => _search(),
       ),
@@ -112,22 +126,18 @@ class _EditTracking extends StatefulWidget {
 
 class _EditTrackingState extends _TrackerSheet<_EditTracking> {
   @override
+  bool get involvesBook => true;
+
+  @override
   bool get reloadOnConflict => false;
 
   late TrackerInfo _account = widget.info;
+  late TrackedBook _book = widget.book._snapshot;
   TrackingLink get _link => _account.link!;
   bool _needsReview = false;
   bool _reloadPending = false;
-  bool _invalidated = false;
   bool _compare = false;
   bool _revisionChanged = false;
-  bool _confirming = false;
-  ModalRoute<dynamic>? _approval;
-  ModalRoute<bool>? _editor;
-  Object? _owner;
-  Listenable? _privacy;
-  late VoidCallback _watchPrivacy;
-  int _matchGeneration = 0;
   final _summary = GlobalKey();
   @override
   GlobalKey get conflictSummary => _summary;
@@ -136,21 +146,43 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
     if (_invalidated || next.revision == _account.revision) return;
     // The account list has no per-book link. Wait for an explicit local
     // reload of this book before allowing another action on the match.
+    _requireReload();
+  }
+
+  void _bookChanged(TrackedBook next) {
+    if (_invalidated || next == _book) return;
+    if (next.id != _book.id || next.title != _book.title) {
+      _expire();
+      return;
+    }
+    final follow = !_dirty && _chapter.text == _book.chapter.toString();
+    _book = next;
+    _requireReload(followLocal: follow);
+  }
+
+  void _requireReload({bool followLocal = false}) {
+    _retireReview();
     _revisionChanged = _reloadPending = _needsReview = true;
-    _matchGeneration++;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !_invalidated) setState(() {});
+      if (!mounted || _invalidated) return;
+      setState(() {
+        if (followLocal && !_dirty) {
+          _chapter.text = _book.chapter.toString();
+          _status = _initialStatus;
+          _baseline = _draft;
+        }
+      });
     });
   }
 
   late final _chapter = TextEditingController(
-    text: widget.book.chapter.toString(),
+    text: _book.chapter.toString(),
   );
   ReadingStatus? _supported(ReadingStatus status) =>
       status == ReadingStatus.repeating && !_account.rereading ? null : status;
   ReadingStatus? get _initialStatus => _supported(
     _link.last?.status ??
-        (widget.book.chapter == 0
+        (_book.chapter == 0
             ? ReadingStatus.planned
             : ReadingStatus.reading),
   );
@@ -166,83 +198,18 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
     _baseline = _draft;
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _editor = ModalRoute.of<bool>(context);
-    final security = SecurityScope.maybeOf(context);
-    final reading = ReadingScope.maybeOf(context);
-    final owner = (security, reading);
-    if (_owner == null) {
-      _owner = owner;
-      // Capture even a brief lock or private interval between frames.
-      _watchPrivacy = () {
-        if (security?.session.locked == true ||
-            security?.session.adultLocked == true ||
-            reading?.incognito == true) {
-          _expire();
-        }
-      };
-      _privacy = Listenable.merge([security, reading])
-        ..addListener(_watchPrivacy);
-      _watchPrivacy();
-    } else if (_owner != owner) {
-      _expire();
-    }
-  }
-
-  void _expire() {
-    if (_invalidated) return;
-    _invalidated = true;
-    final routes = [_approval, _editor];
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      for (final route in routes) {
-        if (route != null && route.isActive) {
-          route.navigator?.removeRoute(route);
-        }
-      }
-    });
-  }
-
-  @override
-  bool get active =>
-      !_invalidated && super.active && !_trackingPrivate(context);
-
   Future<bool> _ask(String title, String detail, String action) async {
     if (!mounted || blocked || !active || _confirming) return false;
     final draft = _draft;
     final account = _account;
-    final changed = _revisionChanged;
-    final session = SecurityScope.maybeOf(context)?.coverSession;
-    _confirming = true;
-    try {
-      final result = await confirmReaderAction(
-        context,
-        title,
-        detail,
-        action: action,
-        onRoute: (route) {
-          if (!mounted || _invalidated) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (route.isActive) route.navigator?.removeRoute(route);
-            });
-          } else {
-            _approval = route;
-          }
-        },
-      );
-      return result &&
-          mounted &&
-          active &&
-          !blocked &&
-          SecurityScope.maybeOf(context)?.coverSession == session &&
-          changed == _revisionChanged &&
-          identical(account, _account) &&
-          draft == _draft;
-    } finally {
-      _approval = null;
-      _confirming = false;
-    }
+    final review = _review;
+    return await _confirm(title, detail, action) &&
+        mounted &&
+        active &&
+        !blocked &&
+        review == _review &&
+        identical(account, _account) &&
+        draft == _draft;
   }
 
   Future<bool> _discard() {
@@ -250,7 +217,7 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
     return _ask(
       s.providerDiscard,
       [
-        widget.book.title,
+        _book.title,
         _link.title.title,
         s.libraryCareTrackerDiscardHint,
       ].join('\n'),
@@ -263,9 +230,6 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
     if (!expired && _dirty && !await _discard()) return;
     if (mounted && active && !busy) Navigator.pop(context);
   }
-
-  @override
-  bool get expired => _invalidated || super.expired;
 
   bool _sameLink(TrackerInfo info) =>
       info.connected &&
@@ -281,21 +245,23 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
     super.didUpdateWidget(oldWidget);
     if (!identical(widget.service, oldWidget.service) ||
         widget.book.id != oldWidget.book.id ||
+        widget.book.title != oldWidget.book.title ||
         widget.info.unreadable ||
         !_sameLink(widget.info)) {
       _expire();
-    } else if (widget.info.revision != oldWidget.info.revision &&
+      return;
+    }
+    if (widget.info.revision != oldWidget.info.revision &&
         widget.info.revision != _account.revision) {
       _acceptMatch(widget.info);
+    }
+    if (widget.book._snapshot != oldWidget.book._snapshot) {
+      _bookChanged(widget.book._snapshot);
     }
   }
 
   @override
   void dispose() {
-    // A confirmation is a separate route and may still be on screen.
-    _editor = null;
-    _expire();
-    _privacy?.removeListener(_watchPrivacy);
     _chapter.dispose();
     super.dispose();
   }
@@ -309,16 +275,46 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
     if (_needsReview && (action == TrackingAction.send || enabled == true)) {
       return;
     }
-    await runAndClose(() async {
+    final review = _review;
+    final account = _account;
+    final service = widget.service;
+    final draft = _draft;
+    bool current() =>
+        mounted && active && review == _review && identical(account, _account);
+    await run(() async {
       try {
-        await widget.service.change(
-          _account,
+        // A manual proposal can differ from local progress. Compare the
+        // book the user saw, never the proposed chapter, before sharing it.
+        if ((action == TrackingAction.send || enabled == true) &&
+            service is TrackerProgressSync) {
+          final rows = await (service as TrackerProgressSync).reviewProgress(
+            account,
+            [_book.id],
+          );
+          if (!mounted || !current() || draft != _draft) return;
+          if (rows.length != 1 ||
+              rows.single.title.id != _link.title.id ||
+              rows.single.book.id != _book.id ||
+              rows.single.book.title != _book.title) {
+            notify(context, context.l10n.trackerStale);
+            _expire();
+            return;
+          }
+          if (rows.single.book != _book) {
+            _bookChanged(rows.single.book);
+            return;
+          }
+        }
+        await service.change(
+          account,
           action,
-          bookId: widget.book.id,
+          bookId: _book.id,
           enabled: enabled,
           reading: reading,
         );
+        if (mounted && current()) Navigator.pop(context, true);
       } on TrackingFailure catch (failure) {
+        if (!current()) return;
         await _handleFailure(failure);
         rethrow;
       }
@@ -326,13 +322,14 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
   }
 
   String _match(AppStrings strings) => [
-    widget.book.title,
+    _book.title,
     _account.identity(strings),
     _link.title.title,
     _link.title.details(strings),
   ].join('\n');
 
   void _acceptMatch(TrackerInfo fresh) {
+    _retireReview();
     final keep = _dirty || _needsReview;
     _account = fresh;
     _compare = keep;
@@ -365,7 +362,7 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
         await widget.service.change(
           _account,
           TrackingAction.refresh,
-          bookId: widget.book.id,
+          bookId: _book.id,
         );
       } on TrackingFailure catch (failure) {
         await _handleFailure(failure);
@@ -381,10 +378,10 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
   Future<void> _readMatch() async {
     if (!active) return;
     final account = _account;
-    final generation = _matchGeneration;
+    final review = _review;
     final List<TrackerInfo> accounts;
     try {
-      accounts = await widget.service.accounts(bookId: widget.book.id);
+      accounts = await widget.service.accounts(bookId: _book.id);
     } on TrackingFailure {
       rethrow;
     } catch (error) {
@@ -394,7 +391,7 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
         expired ||
         !active ||
         !identical(account, _account) ||
-        generation != _matchGeneration) {
+        review != _review) {
       return;
     }
     final fresh = accounts
@@ -542,7 +539,7 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
     final content = panel(_link.title.title, [
       Text(_link.title.details(strings)),
       Text(_account.identity(strings)),
-      Text(widget.book.title, style: Theme.of(context).textTheme.titleMedium),
+      Text(_book.title, style: Theme.of(context).textTheme.titleMedium),
       ValueListenableBuilder<TextEditingValue>(
         key: _summary,
         valueListenable: _chapter,
@@ -553,8 +550,8 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
               if (issue == TrackIssue.conflict || _revisionChanged)
                 strings.trackerConflict,
               strings.trackerLocalProgress(
-                widget.book.chapter,
-                widget.book.chapterCount,
+                _book.chapter,
+                _book.chapterCount,
               ),
               if (saved != null)
                 strings.trackerAccount(
@@ -583,7 +580,7 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
           icon: const Icon(Icons.restore_rounded),
           label: Text(strings.libraryCareTrackerRestore),
         ),
-      if (saved != null && saved.chapter != widget.book.chapter)
+      if (saved != null && saved.chapter != _book.chapter)
         Wrap(
           spacing: Space.sm,
           runSpacing: Space.xs,
@@ -591,7 +588,7 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
             OutlinedButton(
               onPressed: blocked
                   ? null
-                  : () => _chapter.text = widget.book.chapter.toString(),
+                  : () => _chapter.text = _book.chapter.toString(),
               child: Text(strings.libraryCareUseLocalChapter),
             ),
             OutlinedButton(

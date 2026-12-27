@@ -223,6 +223,33 @@ void main() {
   );
 
   testWidgets(
+    'a stale revision on the same project keeps the unsaved editor draft',
+    (tester) async {
+      const endpoint = 'https://initial.example';
+      final store = SyncConfigFixture.connected(url: endpoint);
+      final labels = await _mount(tester, store);
+      const draft = 'https://pending.example';
+      await tester.enterText(_url, draft);
+      store.state = const SyncConfig(
+        revision: 2,
+        singleUrl: endpoint,
+        authUrl: endpoint,
+        readingUrl: endpoint,
+        libraryUrl: endpoint,
+        hasSingleKey: true,
+        configured: true,
+        includeCovers: false,
+      );
+      store.failure = const SyncConfigFailure(SyncConfigIssue.stale, 'project');
+      await _press(tester, find.text(labels.cloudSaveProject));
+      await _press(tester, _approve);
+      expect(store.calls, [('project', 1)]);
+      expect(tester.widget<TextField>(_url).controller!.text, draft);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'a stale Spanish edit neither retries nor overwrites unsaved input without approval',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(340, 760));

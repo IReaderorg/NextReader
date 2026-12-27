@@ -58,19 +58,28 @@ Future<void> showVoicePicker(
   VoicePickerFilters? filters,
   TextEditingController? sample,
   Listenable? invalidated,
-}) => Navigator.of(context).push<void>(
-  MaterialPageRoute(
-    builder: (_) => _VoicePicker(
-      repository: repository,
-      engine: engine,
-      voice: voice,
-      active: active,
-      filters: filters,
-      sample: sample,
-      invalidated: invalidated,
+}) async {
+  if (!context.mounted ||
+      ModalRoute.isCurrentOf(context) == false ||
+      WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+      SecurityScope.maybeOf(context)?.sealed == true ||
+      active?.call() == false) {
+    return;
+  }
+  await Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => _VoicePicker(
+        repository: repository,
+        engine: engine,
+        voice: voice,
+        active: active,
+        filters: filters,
+        sample: sample,
+        invalidated: invalidated,
+      ),
     ),
-  ),
-);
+  );
+}
 
 class _VoicePicker extends StatefulWidget {
   const _VoicePicker({
@@ -111,6 +120,8 @@ class _VoicePickerState extends State<_VoicePicker> {
   bool _choosing = false;
   bool _confirming = false;
   bool _installing = false;
+  int? _installerRevision;
+  int _interaction = 0;
   VoidCallback? _cancelAudition;
   late final AppLifecycleListener _lifecycle;
   late String _engine = widget.engine;
@@ -120,6 +131,17 @@ class _VoicePickerState extends State<_VoicePicker> {
   int? _filterRevision;
   bool _initialized = false;
   bool _sealed = false;
+
+  bool get _blocked =>
+      !_validSession ||
+      _choosing ||
+      _confirming ||
+      _installing ||
+      _cancelAudition != null;
+
+  void _setAudition(VoidCallback? cancel) {
+    if (mounted) setState(() => _cancelAudition = cancel);
+  }
 
   bool get _validSession =>
       !_sealed &&
@@ -131,12 +153,17 @@ class _VoicePickerState extends State<_VoicePicker> {
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(
-      onInactive: () => _cancelAudition?.call(),
+      onInactive: () {
+        ++_interaction;
+        _cancelAudition?.call();
+      },
       onResume: () {
-        if (_installing) {
-          _installing = false;
-          _refresh();
-        }
+        if (!mounted) return;
+        final refresh = _installerRevision == _revision;
+        _installerRevision = null;
+        if (refresh) _refresh();
+        // Rebind actions even if a background visit left the catalog intact.
+        setState(() {});
       },
     );
   }
@@ -218,10 +245,12 @@ class _VoicePickerState extends State<_VoicePicker> {
 
   Future<void> _returnToCurrent() async {
     final engine = _initialEngine;
+    final interaction = _interaction;
     if (engine == null ||
         _loading ||
         _choosing ||
         _confirming ||
+        _installing ||
         _cancelAudition != null ||
         !_active()) {
       return;
@@ -231,6 +260,7 @@ class _VoicePickerState extends State<_VoicePicker> {
       final request = _revision + 1;
       await _load(engine);
       if (!mounted ||
+          interaction != _interaction ||
           request != _revision ||
           _failed ||
           _engine != engine ||
@@ -247,6 +277,7 @@ class _VoicePickerState extends State<_VoicePicker> {
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted ||
         !_validSession ||
+        interaction != _interaction ||
         _revision != revision ||
         widget.active?.call() == false ||
         ModalRoute.isCurrentOf(context) != true) {
@@ -257,6 +288,7 @@ class _VoicePickerState extends State<_VoicePicker> {
   }
 
   void _query(String value) {
+    final filtering = _filter?.isActive == true;
     _filter?.cancel();
     if (value.isEmpty || (_catalog?.voices.length ?? 0) <= 80) {
       setState(_filterVoices);
@@ -265,6 +297,8 @@ class _VoicePickerState extends State<_VoicePicker> {
     _filter = Timer(const Duration(milliseconds: 120), () {
       if (mounted) setState(_filterVoices);
     });
+    // Invalidate old results once per burst, not once per keystroke.
+    if (!filtering) setState(() {});
   }
 
   void _refresh() {
@@ -333,7 +367,10 @@ class _VoicePickerState extends State<_VoicePicker> {
   }
 
   bool _active() {
-    if (!mounted || !_validSession || ModalRoute.isCurrentOf(context) != true) {
+    if (!mounted ||
+        !_validSession ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+        ModalRoute.isCurrentOf(context) != true) {
       return false;
     }
     if (SecurityScope.maybeOf(context)?.sealed == true) return false;
@@ -344,6 +381,10 @@ class _VoicePickerState extends State<_VoicePicker> {
 
   Future<void> _install() async {
     if (_cancelAudition != null ||
+        _installing ||
+        _confirming ||
+        _catalog?.canInstall != true ||
+        _catalog?.engine != _engine ||
         _loading ||
         _choosing ||
         _failed ||
@@ -352,13 +393,18 @@ class _VoicePickerState extends State<_VoicePicker> {
     }
     final revision = _revision;
     widget.filters?._catalog = null;
-    _installing = true;
+    // Launch completion and returning from the system installer are
+    // distinct events. Suppress overlapping calls, even before focus moves.
+    _installerRevision = revision;
+    setState(() => _installing = true);
     try {
       await widget.repository.installVoices(_engine);
     } on Exception {
-      _installing = false;
-      if (!mounted || revision != _revision || !_active()) return;
-      notify(context, context.l10n.voiceInstallFailed);
+      if (!mounted || revision != _revision) return;
+      _installerRevision = null;
+      if (_active()) notify(context, context.l10n.voiceInstallFailed);
+    } finally {
+      if (mounted) setState(() => _installing = false);
     }
   }
 
@@ -367,11 +413,13 @@ class _VoicePickerState extends State<_VoicePicker> {
     if (_cancelAudition != null ||
         _choosing ||
         _confirming ||
+        _installing ||
         _loading ||
         _failed ||
         _filter?.isActive == true ||
         !voice.installed ||
         catalog == null ||
+        catalog.engine != _engine ||
         !_voices.contains(voice) ||
         !_active()) {
       return;
@@ -381,9 +429,12 @@ class _VoicePickerState extends State<_VoicePicker> {
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
     final revision = _revision;
+    final interaction = _interaction;
     bool current() =>
         mounted &&
         _validSession &&
+        interaction == _interaction &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
         route?.isCurrent == true &&
         security?.sealed != true &&
         security?.coverSession == session &&
@@ -392,7 +443,7 @@ class _VoicePickerState extends State<_VoicePicker> {
     if (voice.online || bench) {
       final labels = context.l10n;
       final name = catalog.engines[engine] ?? engine;
-      _confirming = true;
+      setState(() => _confirming = true);
       try {
         final agreed = await confirmReaderAction(
           context,
@@ -417,7 +468,7 @@ class _VoicePickerState extends State<_VoicePicker> {
           return;
         }
       } finally {
-        _confirming = false;
+        if (mounted) setState(() => _confirming = false);
       }
     }
     setState(() => _choosing = true);
@@ -448,6 +499,17 @@ class _VoicePickerState extends State<_VoicePicker> {
     final colors = Theme.of(context).colorScheme;
     final voices = _voices;
     final audition = _auditionPort;
+    final interaction = _interaction;
+    final revision = _revision;
+    final blocked = _blocked;
+    final canPick = !blocked && _filter?.isActive != true;
+    bool currentCatalog() =>
+        mounted &&
+        interaction == _interaction &&
+        revision == _revision &&
+        identical(catalog, _catalog) &&
+        !_blocked &&
+        _active();
     final filtered =
         _offline || _language != null || _search.text.trim().isNotEmpty;
     final otherEngine =
@@ -458,7 +520,7 @@ class _VoicePickerState extends State<_VoicePicker> {
       key: selected ? _currentRow : ObjectKey(voice),
       selected: selected,
       selectedTileColor: colors.secondaryContainer,
-      enabled: voice.installed && !_choosing,
+      enabled: voice.installed && canPick,
       leading: Icon(
         selected && audition != null
             ? Icons.check_circle_outline
@@ -478,12 +540,20 @@ class _VoicePickerState extends State<_VoicePicker> {
           ? IconButton(
               tooltip: labels.listeningPreviewNamedVoice(voice.label),
               icon: const Icon(Icons.play_arrow_rounded),
-              onPressed: _choosing ? null : () => _audition(audition, voice),
+              onPressed: !canPick
+                  ? null
+                  : () {
+                      if (currentCatalog()) unawaited(_audition(audition, voice));
+                    },
             )
           : selected
           ? const Icon(Icons.check)
           : null,
-      onTap: () => _choose(voice),
+      onTap: !canPick || !voice.installed
+          ? null
+          : () {
+              if (currentCatalog()) unawaited(_choose(voice));
+            },
     );
     return Scaffold(
       appBar: AppBar(
@@ -498,12 +568,12 @@ class _VoicePickerState extends State<_VoicePicker> {
                   ? labels.currentEngine
                   : labels.offlineCurrentSelection,
               icon: const Icon(Icons.my_location_rounded),
-              onPressed: _loading || _choosing ? null : _returnToCurrent,
+              onPressed: _loading || blocked ? null : _returnToCurrent,
             ),
           IconButton(
             tooltip: labels.refresh,
             icon: const Icon(Icons.refresh),
-            onPressed: _loading || _choosing ? null : _refresh,
+            onPressed: _loading || blocked ? null : _refresh,
           ),
         ],
       ),
@@ -514,7 +584,7 @@ class _VoicePickerState extends State<_VoicePicker> {
             child: CustomScrollView(
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               slivers: [
-                if (_loading || _choosing)
+                if (_loading || _choosing || _installing)
                   const SliverToBoxAdapter(child: LinearProgressIndicator()),
                 if (catalog != null)
                   SliverToBoxAdapter(
@@ -538,11 +608,19 @@ class _VoicePickerState extends State<_VoicePicker> {
                                   ? _engine
                                   : null,
                               options: catalog.engines,
-                              onChanged: _choosing ? null : _load,
+                              onChanged: blocked
+                                  ? null
+                                  : (value) {
+                                      if (currentCatalog() &&
+                                          catalog.engines.containsKey(value)) {
+                                        unawaited(_load(value));
+                                      }
+                                    },
                             ),
                           const SizedBox(height: Space.sm),
                           TextField(
                             controller: _search,
+                            readOnly: blocked,
                             textInputAction: TextInputAction.search,
                             onChanged: _query,
                             onSubmitted: (_) => setState(_filterVoices),
@@ -554,10 +632,12 @@ class _VoicePickerState extends State<_VoicePicker> {
                                   : IconButton(
                                       tooltip: labels.clear,
                                       icon: const Icon(Icons.close),
-                                      onPressed: () {
-                                        _search.clear();
-                                        _query('');
-                                      },
+                                      onPressed: blocked
+                                          ? null
+                                          : () {
+                                              _search.clear();
+                                              _query('');
+                                            },
                                     ),
                             ),
                           ),
@@ -566,10 +646,15 @@ class _VoicePickerState extends State<_VoicePicker> {
                             label: labels.language,
                             value: _language ?? '',
                             options: {'': labels.all, ..._languages},
-                            onChanged: (v) => setState(() {
-                              _language = v.isEmpty ? null : v;
-                              _filterVoices();
-                            }),
+                            onChanged: blocked
+                                ? null
+                                : (value) {
+                                    if (!currentCatalog()) return;
+                                    setState(() {
+                                      _language = value.isEmpty ? null : value;
+                                      _filterVoices();
+                                    });
+                                  },
                           ),
                           Wrap(
                             alignment: WrapAlignment.spaceBetween,
@@ -578,21 +663,30 @@ class _VoicePickerState extends State<_VoicePicker> {
                               FilterChip(
                                 label: Text(labels.offline),
                                 selected: _offline,
-                                onSelected: (value) => setState(() {
-                                  _offline = value;
-                                  _filterVoices();
-                                }),
+                                onSelected: blocked
+                                    ? null
+                                    : (value) {
+                                        if (!currentCatalog()) return;
+                                        setState(() {
+                                          _offline = value;
+                                          _filterVoices();
+                                        });
+                                      },
                               ),
                               if (filtered)
                                 TextButton(
-                                  onPressed: _choosing ? null : _clearFilters,
+                                  onPressed: blocked ? null : _clearFilters,
                                   child: Text(labels.clearFilters),
                                 ),
                               if (catalog.canInstall)
                                 TextButton.icon(
-                                  onPressed: _loading || _choosing || _failed
+                                  onPressed: _loading || blocked || _failed
                                       ? null
-                                      : _install,
+                                      : () {
+                                          if (currentCatalog()) {
+                                            unawaited(_install());
+                                          }
+                                        },
                                   icon: const Icon(Icons.download_outlined),
                                   label: Text(labels.download),
                                 ),
@@ -607,7 +701,7 @@ class _VoicePickerState extends State<_VoicePicker> {
                     hasScrollBody: false,
                     child: Center(
                       child: TextButton.icon(
-                        onPressed: _refresh,
+                        onPressed: blocked ? null : _refresh,
                         label: Text(labels.retry),
                         icon: const Icon(Icons.refresh),
                       ),

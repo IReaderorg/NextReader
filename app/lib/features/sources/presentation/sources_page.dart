@@ -1,7 +1,11 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/chapter_body.dart' show ReadingScope;
 import 'package:nextreader/design/controls.dart' hide notify;
+import 'package:nextreader/design/mira.dart';
+import 'package:nextreader/design/motion.dart' show LoadingBar;
+import 'package:nextreader/design/navigation.dart' show SectionHeader;
 import 'package:nextreader/design/theme.dart';
 
 import '../../../l10n/app_strings.dart';
@@ -45,7 +49,7 @@ class SourcesPage extends StatefulWidget {
 }
 
 class _SourcesPageState extends State<SourcesPage> {
-  late final SourcePinsStore _pinsStore = widget.pinsStore ?? sourcePins;
+  SourcePinsStore get _pinsStore => widget.pinsStore ?? sourcePins;
   SourceRegistry get _registry => widget.registry ?? sourceRegistry;
   Set<String> _pinned = <String>{};
   SourceListFilters _filters = const SourceListFilters();
@@ -58,12 +62,14 @@ class _SourcesPageState extends State<SourcesPage> {
   @override
   void didUpdateWidget(covariant SourcesPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.registry != oldWidget.registry) {
+    if (!identical(widget.registry, oldWidget.registry) ||
+        !identical(widget.pinsStore, oldWidget.pinsStore)) {
       _profileLoad = null;
       _health = const {};
-    }
-    if (widget.registry != oldWidget.registry ||
-        widget.refreshSignal != oldWidget.refreshSignal) {
+      _lastUsed = null;
+      _pinned = <String>{};
+      _loading = _init();
+    } else if (widget.refreshSignal != oldWidget.refreshSignal) {
       _loading = _init();
     }
   }
@@ -88,8 +94,10 @@ class _SourcesPageState extends State<SourcesPage> {
       await syncInstalledRepositories();
     }
     if (!mounted || request != _request) return;
-    final pinned = await _pinsStore.loadPinned();
-    final lastUsed = await _pinsStore.loadLastUsed();
+    final store = _pinsStore;
+    final pinned = await store.loadPinned();
+    if (!mounted || request != _request) return;
+    final lastUsed = await store.loadLastUsed();
     if (!mounted || request != _request) return;
     _pinned = pinned;
     _lastUsed = lastUsed;
@@ -131,9 +139,12 @@ class _SourcesPageState extends State<SourcesPage> {
       return;
     }
     _writingPins = true;
+    final store = _pinsStore;
     try {
-      final next = await _pinsStore.togglePin(item.source.id);
-      if (mounted) setState(() => _pinned = next);
+      final next = await store.togglePin(item.source.id);
+      if (mounted && identical(store, _pinsStore)) {
+        setState(() => _pinned = next);
+      }
     } catch (_) {
       if (mounted) notify(context, context.l10n.sourceHubChangeFailed);
     } finally {
@@ -141,32 +152,49 @@ class _SourcesPageState extends State<SourcesPage> {
     }
   }
 
+  bool Function() _activeSession() {
+    final registry = _registry;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    return () =>
+        mounted &&
+        identical(registry, _registry) &&
+        identical(security, SecurityScope.maybeOf(context)) &&
+        security?.sealed != true &&
+        security?.coverSession == session &&
+        ModalRoute.of(context)?.isCurrent == true;
+  }
+
   Future<void> _install(Uri repository) async {
+    final active = _activeSession();
+    final registry = _registry;
+    final save = widget.onSave;
     final ok = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => AddSourcePage(
-          registry: _registry,
+          registry: registry,
+          ownerActive: () => mounted && identical(registry, _registry),
           repository: repository,
-          onSave: widget.onSave,
+          onSave: save,
         ),
       ),
     );
-    if (mounted && ok == true) {
+    if (mounted && ok == true && active()) {
       notify(context, context.l10n.sourceReportInstalled);
     }
   }
 
-  Future<void> _open(Source source) async {
-    final item = _registry.find(source.id);
-    if (item == null ||
-        !item.enabled ||
-        source.extractorOnly ||
-        !identical(item.source, source)) {
+  Future<void> _open(InstalledSource item) async {
+    if (!_current(item)) return;
+    final source = item.source;
+    if (!item.enabled || source.extractorOnly) {
       notify(context, context.l10n.sourceRecoveryUnavailable);
       return;
     }
-    setState(() => _lastUsed = source.id);
-    unawaited(_pinsStore.recordLastUsed(source.id));
+    if (ReadingScope.maybeOf(context)?.incognito != true) {
+      setState(() => _lastUsed = source.id);
+      unawaited(_pinsStore.recordLastUsed(source.id));
+    }
     await _visit(
       item,
       (_) => BrowsePage(sources: [source], onSave: widget.onSave),
@@ -174,26 +202,32 @@ class _SourcesPageState extends State<SourcesPage> {
   }
 
   Future<void> _visit(InstalledSource item, WidgetBuilder builder) async {
-    final security = SecurityScope.maybeOf(context);
-    if (security?.sealed == true) return;
-    final session = security?.coverSession;
+    final active = _activeSession();
+    if (!active()) return;
     final request = ++_request;
     await Navigator.of(context).push<void>(MaterialPageRoute(builder: builder));
-    if (mounted &&
+    if (active() &&
         request == _request &&
-        identical(security, SecurityScope.maybeOf(context)) &&
-        security?.coverSession == session &&
-        identical(_registry.find(item.source.id), item) &&
-        ModalRoute.of(context)?.isCurrent == true) {
+        identical(_registry.find(item.source.id), item)) {
       await _refreshHealth(request);
     }
   }
 
-  Future<void> _apply(Future<void> change, {bool removing = false}) async {
+  Future<void> _apply(
+    InstalledSource item,
+    Future<void> Function(SourceRegistry) change, {
+    bool removing = false,
+  }) async {
+    if (!_current(item)) return;
+    final registry = _registry;
+    final active = _activeSession();
     try {
-      await change;
+      // Wait for any pending reload before dispatching an ID-only change.
+      await registry.load();
+      if (!active() || !_current(item)) return;
+      await change(registry);
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || !active()) return;
       final s = context.l10n;
       notify(
         context,
@@ -207,24 +241,33 @@ class _SourcesPageState extends State<SourcesPage> {
   }
 
   bool _current(InstalledSource item) {
+    if (!mounted ||
+        SecurityScope.maybeOf(context)?.sealed == true ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return false;
+    }
     if (identical(_registry.find(item.source.id), item)) return true;
     notify(context, context.l10n.sourceRecoveryUnavailable);
     return false;
   }
 
   Future<void> _manage(InstalledSource item) async {
+    if (!_current(item)) return;
     final source = item.source;
+    final registry = _registry;
+    final active = _activeSession();
+    bool current() => active() && _current(item);
     final action = await sheet<String>(
       context,
       sourceAccess(
-        _registry,
+        registry,
         source.adult,
         (dialog) => SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
-                leading: SourceBadge.current(_registry, source),
+                leading: SourceBadge.current(registry, source),
                 title: Text(source.name),
                 subtitle: Text(
                   [
@@ -300,15 +343,15 @@ class _SourcesPageState extends State<SourcesPage> {
         ),
       ),
     );
-    if (!mounted || action == null || !_current(item)) return;
+    if (!mounted || action == null || !current()) return;
     if (action == 'toggle') {
-      return _apply(_registry.enable(source.id, !item.enabled));
+      return _apply(item, (store) => store.enable(source.id, !item.enabled));
     }
-    if (action == 'browse') return _open(source);
+    if (action == 'browse') return _open(item);
     if (action == 'settings') {
       return _visit(
         item,
-        (_) => SourceSettingsPage(source: source, registry: _registry),
+        (_) => SourceSettingsPage(source: source, registry: registry),
       );
     }
     if (action == 'report') {
@@ -325,8 +368,8 @@ class _SourcesPageState extends State<SourcesPage> {
         s.sourceHubRemoveTitle(source.name),
         s.sourceHubRemoveDetail,
       );
-      if (!mounted || !accepted || !_current(item)) return;
-      await _apply(_registry.remove(source.id), removing: true);
+      if (!mounted || !accepted || !current()) return;
+      await _apply(item, (store) => store.remove(source.id), removing: true);
     }
   }
 
@@ -335,10 +378,14 @@ class _SourcesPageState extends State<SourcesPage> {
     child: FutureBuilder<void>(
       future: _loading,
       builder: (context, snapshot) {
+        // FutureBuilder retains the last error while a retry is pending.
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const LoadingBar();
+        }
         if (snapshot.hasError) {
           final s = context.l10n;
           return EmptyPanel(
-            icon: Icons.cloud_off_outlined,
+            illustration: const Mira(pose: MiraPose.offline, size: 112),
             title: s.sources,
             message: s.sourceHubLoadFailed,
             action: TextButton(
@@ -348,9 +395,6 @@ class _SourcesPageState extends State<SourcesPage> {
               child: Text(s.tryAgain),
             ),
           );
-        }
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const LinearProgressIndicator();
         }
         return StreamBuilder<void>(
           stream: _registry.changes,
@@ -394,6 +438,7 @@ class _SourcesPageState extends State<SourcesPage> {
       healthStates: allEntries.map(_healthState),
       onChanged: (value) => setState(() => _filters = value),
     );
+    final registry = _registry;
     final add = Wrap(
       spacing: Space.sm,
       runSpacing: Space.sm,
@@ -402,7 +447,8 @@ class _SourcesPageState extends State<SourcesPage> {
         if (!discover && allEntries.isNotEmpty) filters,
         ...sourceSetupActions(
           context,
-          registry: _registry,
+          registry: registry,
+          ownerActive: () => mounted && identical(registry, _registry),
           onSave: widget.onSave,
         ),
         if (_registry.showAdult) const AdultAccessButton(),
@@ -457,10 +503,9 @@ class _SourcesPageState extends State<SourcesPage> {
         discover: browse,
         isPinned: _pinned.contains(source.id),
         togglePin: () => _togglePin(item),
-        setEnabled: (value) {
-          if (_current(item)) _apply(_registry.enable(source.id, value));
-        },
-        onTap: () => browse ? _open(source) : _manage(item),
+        setEnabled: (value) =>
+            _apply(item, (store) => store.enable(source.id, value)),
+        onTap: () => browse ? _open(item) : _manage(item),
         onLongPress: () => _manage(item),
       );
     }
@@ -470,18 +515,10 @@ class _SourcesPageState extends State<SourcesPage> {
           itemCount: rows.length + 1,
           itemBuilder: (_, i) {
             if (i > 0) return sourceRow(rows[i - 1]);
-            return Semantics(
-              header: true,
-              child: Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(0, 10, 0, 6),
-                child: Text(
-                  label,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: colors.primary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
+            return SectionHeader(
+              label,
+              count: rows.length,
+              color: colors.primary,
             );
           },
         );
@@ -513,18 +550,10 @@ class _SourcesPageState extends State<SourcesPage> {
                   !allEntries.any((item) => item.enabled))
                 Text(s.sourceHubPausedHint, style: theme.textTheme.bodyMedium),
               if (entries.isEmpty && (query.isNotEmpty || _filters.active))
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: Space.xl),
-                  child: Center(
-                    child: Text(
-                      _filters.active
-                          ? s.noMatchesFound
-                          : s.sourceHubNoMatch(widget.searchQuery.trim()),
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
+                SourceListEmpty(
+                  _filters.active
+                      ? s.noMatchesFound
+                      : s.sourceHubNoMatch(widget.searchQuery.trim()),
                 ),
             ],
           ),

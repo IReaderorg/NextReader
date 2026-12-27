@@ -31,12 +31,12 @@ internal class DownloadWorker(context: Context, params: WorkerParameters) : Work
         override fun onReceive(context: Context, intent: Intent) = interrupt()
     }
 
-    private fun chargingAllowed() = !policy.charging || battery?.isCharging == true
-
-    private fun batteryAllowed(): Boolean {
-        if (!policy.battery || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return true
-        val status = applicationContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        return status?.getBooleanExtra(BatteryManager.EXTRA_BATTERY_LOW, false) != true
+    private fun powerAllowed() = policy.allowsPower({ battery?.isCharging == true }) {
+        // Before P, WorkManager and the low-battery receiver own this check.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) false else {
+            val status = applicationContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            status?.getBooleanExtra(BatteryManager.EXTRA_BATTERY_LOW, true)
+        }
     }
 
     private fun accepts(caps: NetworkCapabilities?) = caps != null && policy.accepts(
@@ -73,22 +73,24 @@ internal class DownloadWorker(context: Context, params: WorkerParameters) : Work
 
     override fun onStopped() = interrupt()
 
-    /** Called on the worker thread before each Rust checkpoint attempt. */
-    @Keep
-    fun proceed(): Boolean = runCatching {
+    private fun ready(): Boolean {
         val manager = network ?: return false
         if (isStopped || stopped.get() || !DownloadSchedule.active.accepts(run) ||
             DownloadSchedule.policy(applicationContext) != policy ||
-            !chargingAllowed() || !batteryAllowed() ||
+            !powerAllowed() ||
             manager.activeNetwork != selected ||
             !accepts(manager.getNetworkCapabilities(selected)) ||
             (policy.wifi && manager.getLinkProperties(selected)?.interfaceName != device)
         ) return false
+        return !isStopped && !stopped.get() && DownloadSchedule.active.accepts(run)
+    }
+
+    /** Called on the worker thread before each Rust checkpoint attempt. */
+    @Keep
+    fun proceed(): Boolean = runCatching {
         // Reconcile progress at the existing bounded native checkpoints.
         // Quiet hours and OS permission can change during a single slice.
-        if (policy.progress) runCatching { alerts.progress(policy, run) }
-        // A pause or constraint callback can arrive during notification IPC.
-        !isStopped && !stopped.get() && DownloadSchedule.active.accepts(run)
+        policy.checkpoint(::ready) { alerts.progress(policy, run) }
     }.getOrDefault(false)
 
     override fun doWork(): Result {
@@ -119,7 +121,7 @@ internal class DownloadWorker(context: Context, params: WorkerParameters) : Work
                     if (policy.battery) addAction(Intent.ACTION_BATTERY_LOW)
                 }, ContextCompat.RECEIVER_NOT_EXPORTED)
                 watchingPower = true
-                if (!chargingAllowed() || !batteryAllowed()) return defer()
+                if (!powerAllowed()) return defer()
             }
             manager.registerDefaultNetworkCallback(watch)
             registered = true

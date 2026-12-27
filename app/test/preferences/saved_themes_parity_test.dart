@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -51,6 +53,22 @@ void main() {
       isFalse,
     );
     expect(reopened.savedThemes.length, 2);
+
+    // A valid bundle can overflow only after merging with existing names.
+    final beforeImport = reopened.exportAllThemesJson();
+    final tooMany = jsonEncode({
+      'v': 1,
+      'themes': [
+        for (var i = 0; i < 23; i++)
+          {...reopened.savedThemes.first.toJson(), 'name': 'Preset $i'},
+      ],
+    });
+    expect(await reopened.importThemeJson(tooMany), isFalse);
+    expect(reopened.exportAllThemesJson(), beforeImport);
+    await store.reload();
+    final persisted = ReadingPreferences(store, restoreFont: false);
+    addTearDown(persisted.dispose);
+    expect(persisted.exportAllThemesJson(), beforeImport);
 
     await reopened.deleteSavedTheme('Warm Dusk');
     expect(reopened.savedThemes.length, 1);

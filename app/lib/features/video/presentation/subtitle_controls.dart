@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/chapter_body.dart' show ReadingScope;
@@ -45,6 +46,7 @@ final class _CaptionTranslation {
   int completed = 0;
   int units = 0;
   bool limited = false;
+  bool delivering = false;
 
   void add(int batch, List<String> lines, int length) {
     batches[batch] = List.unmodifiable(lines);
@@ -88,6 +90,7 @@ class SubtitleControls extends ChangeNotifier {
   bool get transcriptSelected => _sourceIndex == -2;
   int? _sourceIndex;
   int _editionRevision = 0;
+  int _privacyRevision = 0;
   String? _alternativeName;
   // An absent provider index alone does not establish that the user picked
   // this track. Only a file pick or our own saved copy can ever be persisted.
@@ -216,6 +219,7 @@ class SubtitleControls extends ChangeNotifier {
   }
 
   void privacyChanged() {
+    ++_privacyRevision;
     _lastPicked = null;
     _pending = _previous = null;
     pauseTranslation();
@@ -358,11 +362,13 @@ class SubtitleControls extends ChangeNotifier {
     }
     final request = ++_loadId;
     final edition = _editionRevision;
+    final privacy = _privacyRevision;
     bool owns() => !_disposed && request == _loadId;
     // Once the last chunk is sent the decoder may already have swapped.
     // Closing a picker then must not leave the old Dart track attached.
     bool current() =>
         owns() &&
+        privacy == _privacyRevision &&
         allowed?.call() != false &&
         (_sending || selecting?.call() != false);
     _working = true;
@@ -375,6 +381,7 @@ class SubtitleControls extends ChangeNotifier {
     try {
       final List<SubtitleCue>? rows;
       var picked = false;
+      var previousDelay = _delay;
       if (original != null) {
         rows = original.cues;
         picked = true;
@@ -399,6 +406,9 @@ class SubtitleControls extends ChangeNotifier {
         if (!current()) return;
         final stop = (start + 96).clamp(0, rows.length);
         if (stop == rows.length) {
+          // A late command for the old track cannot confirm an optimistic
+          // delay after this last chunk has replaced the decoder's cues.
+          previousDelay = _pendingDelay?.before ?? _delay;
           _sending = true;
           ++_revision;
           _stop();
@@ -421,8 +431,9 @@ class SubtitleControls extends ChangeNotifier {
       if (picked) {
         _lastPicked = null;
       } else if (_picked) {
-        _lastPicked = (cues: _cues, delay: _delay);
+        _lastPicked = (cues: _cues, delay: previousDelay);
       }
+      _pendingDelay = null;
       _cues = rows;
       // The final append can finish after a replacement decoder is ready.
       // Keep its installed cues, but never claim the new edition's slot.
@@ -584,14 +595,17 @@ class SubtitleControls extends ChangeNotifier {
     if (_disposed ||
         _working ||
         _reviewing ||
+        _translation?.delivering == true ||
         _applyingTranslation ||
         !_view.ready) {
       return;
     }
     final revision = _revision;
+    final review = _reviewId;
     final before = _translation;
     bool current() =>
         _current(revision) &&
+        review == _reviewId &&
         (session == null || identical(_session, session) && session.active);
     _applyingTranslation = true;
     notifyListeners();
@@ -608,7 +622,7 @@ class SubtitleControls extends ChangeNotifier {
       );
       if (!_current(revision)) return;
       if (!committed) {
-        if (session == null || identical(_session, session)) {
+        if (current()) {
           _problem = _Problem.replacement;
         }
         return;
@@ -624,8 +638,7 @@ class SubtitleControls extends ChangeNotifier {
       translationBatch.value = null;
       _problem = null;
     } catch (_) {
-      if (_current(revision) &&
-          (session == null || identical(_session, session))) {
+      if (current()) {
         _problem = _Problem.replacement;
       }
     } finally {
@@ -647,6 +660,7 @@ class SubtitleControls extends ChangeNotifier {
         _working ||
         _applyingTranslation ||
         _reviewing ||
+        _translation?.delivering == true ||
         _cues.isEmpty ||
         _session != null ||
         resume != null && !identical(resume, _unfinished)) {
@@ -770,6 +784,9 @@ class SubtitleControls extends ChangeNotifier {
           return;
         }
         if (!replacement) {
+          // A pause closes the provider session immediately. Until the
+          // decoder replies, this paid batch still belongs to its draft.
+          draft.delivering = true;
           try {
             await _view.translated(start, translated);
           } catch (_) {
@@ -784,8 +801,13 @@ class SubtitleControls extends ChangeNotifier {
                 ..add(batch, translated, units);
               _problem = _Problem.replacement;
             }
+            draft.delivering = false;
+            if (!_disposed && _session == null && identical(draft, _translation)) {
+              notifyListeners();
+            }
             return;
           }
+          draft.delivering = false;
         }
         // The decoder may already have accepted this batch when the user
         // paused. Publish that exact handoff, but never a late provider reply.
@@ -831,8 +853,9 @@ class SubtitleControls extends ChangeNotifier {
           if (_completed == 0) _showTranslation = false;
           _problem ??= _Problem.translation;
         }
-        // A replacement already committed its mode, or kept the old one.
-        if (replacement) {
+        // Successful batches update the active cues in place. Re-sending
+        // the same display also invalidates an open timing adjustment.
+        if (replacement || _completed > 0 && _problem != _Problem.remote) {
           notifyListeners();
         } else {
           _update();
@@ -1027,7 +1050,9 @@ class SubtitlePanel extends StatefulWidget {
                     select: () => state._setDisplay(false),
                   ),
                   if (loaded &&
-                      (selected == null || selected == -1) &&
+                      (selected == null ||
+                          selected == -1 ||
+                          selected <= -3 && -3 - selected >= embedded.length) &&
                       personal?.ownsTrack != true)
                     track(
                       icon: Icons.description_outlined,
@@ -1171,12 +1196,13 @@ class SubtitlePanel extends StatefulWidget {
     );
   }
 
-  Widget _translation(BuildContext context, bool busy) {
+  Widget _translation(BuildContext context, bool blocked) {
     final s = context.l10n;
     final state = controls;
     final loaded = state._cues.isNotEmpty;
     final session = state._session;
     final running = session != null;
+    final busy = blocked || !running && state._translation?.delivering == true;
     final unfinished = state._unfinished;
     final staged = state._pending;
     final previous = state._previous;

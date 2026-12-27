@@ -23,6 +23,8 @@ Carry automated architecture checks, data recovery tests and privacy-safe diagno
 | 9 | Harden source compatibility | Run a shared compatibility suite before updates. Verify declared permissions, trust and signing policy, bounded execution, per-source rate limits, health checks and rollback. Broken sources must leave reading and library management available. |
 | 10 | Extend the engine on demand | Reuse the headless API for a CLI, self-hosted or E-Ink clients, and optional integrations when there is a concrete workflow. Offer local or explicitly approved remote providers for translation, speech, dictionaries, summaries, glossary assistance and search. Keep credentials in the vault. |
 
+Complete [cleanup and performance improvements](engineering/productivity-roadmap.md#cleanup-and-performance) after the current implementation and before final Omnira 1.0 verification.
+
 ## Reviewing a migration
 
 - Name the operation, its data owner, the affected clients and how a mixed-version upgrade behaves.

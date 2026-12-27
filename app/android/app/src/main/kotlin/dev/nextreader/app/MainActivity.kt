@@ -123,6 +123,7 @@ open class MainActivity : FlutterFragmentActivity() {
     private var folders: BackupFolders? = null
     private var downloads: DownloadPlugin? = null
     private var photos: ReaderPhotoChannel? = null
+    private var sourceSession: SourceSessionChannel? = null
     private var detachPickers: (() -> Unit)? = null
     private lateinit var readerLinks: ReaderDeepLinks
     private val readerKeys = ReaderKeys { display?.invokeMethod("volumeKey", it) }
@@ -201,6 +202,10 @@ open class MainActivity : FlutterFragmentActivity() {
             BookSnapshotFactory(flutterEngine.dartExecutor.binaryMessenger),
         )
         flutterEngine.plugins.add(SpeechPlugin())
+        sourceSession?.close()
+        sourceSession = SourceSessionChannel(this, flutterEngine.dartExecutor.binaryMessenger) {
+            readerResumed && !isFinishing && !isDestroyed
+        }
         translation?.setMethodCallHandler(null)
         translation = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -324,6 +329,7 @@ open class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onNewIntent(intent: Intent) {
+        sourceSession?.cancel()
         super.onNewIntent(intent)
         setIntent(intent)
         val channel = deepLinks?.takeIf { readerLinks.listening }
@@ -389,6 +395,7 @@ open class MainActivity : FlutterFragmentActivity() {
 
     override fun onPause() {
         readerResumed = false
+        sourceSession?.cancel()
         readerImmersive(false)
         readerBrightness.update(null)
         photos?.pause()
@@ -414,6 +421,8 @@ open class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        sourceSession?.close()
+        sourceSession = null
         translation?.setMethodCallHandler(null)
         translation = null
         tracking?.setMethodCallHandler(null)

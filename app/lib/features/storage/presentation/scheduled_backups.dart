@@ -106,7 +106,15 @@ class _ScheduledBackupsState extends State<_ScheduledBackups>
           _draft = null;
           return;
         }
-        final latest = await platformBackupSchedule.status();
+        final DeviceBackupStatus? latest;
+        try {
+          latest = await platformBackupSchedule.status();
+        } catch (_) {
+          // This read can fail before the enrollment request. Retain only
+          // this session's options. The next dialog starts without consent.
+          if (current()) _draft = plan;
+          rethrow;
+        }
         if (!mounted) return;
         if (!current() || latest != status) {
           _draft = null;

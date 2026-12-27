@@ -19,11 +19,13 @@ class _IllustratedLookupReview extends StatelessWidget {
     required this.selection,
     required this.issue,
     required this.approve,
+    required this.cancel,
   });
 
   final _IllustratedBook selection;
   final SourceIssue? issue;
   final VoidCallback approve;
+  final VoidCallback cancel;
 
   @override
   Widget build(BuildContext context) {
@@ -78,7 +80,7 @@ class _IllustratedLookupReview extends StatelessWidget {
               ),
             ),
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: cancel,
               child: Text(s.cancel),
             ),
           ],

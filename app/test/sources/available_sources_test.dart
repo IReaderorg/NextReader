@@ -328,6 +328,30 @@ void main() {
     expect(backend.requests, isEmpty);
   });
 
+  testWidgets('a narrow repository pane keeps Update below its package', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(384, 920);
+    addTearDown(tester.view.reset);
+    final (backend, _, entries) = await _mountUpdates(tester);
+    final s = tester.element(find.byType(AvailableSourcesView)).l10n;
+    final name = find.text(entries.first.name);
+    final update = find.widgetWithText(FilledButton, s.update).first;
+    await tester.ensureVisible(update);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(update).top, greaterThanOrEqualTo(tester.getRect(name).bottom));
+    await tester.tap(update);
+    await tester.pumpAndSettle();
+    expect(find.text(s.sourceRecoveryApprove), findsOneWidget);
+    expect(backend.requests, isEmpty);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(backend.requests, isEmpty);
+    expect(backend.fetches, hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'Browse uses the enabled post-install object after an explicit tap',
     (tester) async {

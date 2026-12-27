@@ -6,11 +6,13 @@ class _ProfileImage extends StatefulWidget {
   const _ProfileImage({
     required this.profile,
     required this.repository,
+    required this.verify,
     this.foreground,
   });
 
   final CloudProfile profile;
   final CommunityRepository repository;
+  final _VerifyReader verify;
   final Widget? foreground;
 
   bool get cover => foreground != null;
@@ -22,6 +24,7 @@ class _ProfileImage extends StatefulWidget {
 
 class _ProfileImageState extends State<_ProfileImage> {
   Uint8List? _image;
+  ModalRoute<dynamic>? _review;
   bool _incognito = false;
   bool _loading = false;
   int _revision = 0;
@@ -59,6 +62,13 @@ class _ProfileImageState extends State<_ProfileImage> {
   void _forget() {
     _revision++;
     _loading = false;
+    final review = _review;
+    _review = null;
+    if (review != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (review.isActive) review.navigator?.removeRoute(review);
+      });
+    }
     final bytes = _image;
     _image = null;
     if (bytes != null) unawaited(_provider(bytes).evict());
@@ -100,11 +110,17 @@ class _ProfileImageState extends State<_ProfileImage> {
         label,
         s.profileAvatarNotice(host),
         action: label,
+        onRoute: (route) => _review = route,
       );
+      if (revision == _revision) _review = null;
       if (!approved || !active()) return;
       setState(() => _loading = true);
+      await widget.verify(active);
+      if (!active()) return;
       final load = widget.cover ? activity.cover : activity.avatar;
       final bytes = await load(widget.profile.id, widget.url, approved: true);
+      if (!active()) return;
+      await widget.verify(active);
       if (active()) _image = bytes;
     } catch (error) {
       if (mounted && active()) {
@@ -655,7 +671,7 @@ class _ProfileSocial extends StatefulWidget {
     super.key,
     required this.profile,
     required this.discussion,
-    required this.activity,
+    required this.read,
     required this.enabled,
     required this.current,
     required this.onChanged,
@@ -664,7 +680,7 @@ class _ProfileSocial extends StatefulWidget {
   });
   final CloudProfile profile;
   final _ProfileDiscussion discussion;
-  final ProfileActivity activity;
+  final Future<ProfileSocial> Function() read;
   final bool enabled;
   final bool Function() current;
   final VoidCallback onChanged;
@@ -724,14 +740,18 @@ class _ProfileSocialState extends State<_ProfileSocial> {
   }
 
   Future<void> _load() async {
+    // User controls already respect widget.enabled. After a completed post
+    // the parent may still be waiting for the next frame to re-enable them.
     if (_busy || !_active) return;
+    final profile = widget.profile;
+    bool current() => _active && identical(profile, widget.profile);
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final data = await widget.activity.social(widget.profile.id);
-      if (!_active) return;
+      final data = await widget.read();
+      if (!current()) return;
       final length = _matches(data.comments ?? const []).length;
       setState(() {
         _view.data = data;
@@ -741,7 +761,7 @@ class _ProfileSocialState extends State<_ProfileSocial> {
       });
       widget.onChanged();
     } catch (error) {
-      if (!_active) return;
+      if (!current()) return;
       final issue = communityIssue(error);
       if (_invalid(issue)) return;
       if (issue != CommunityIssue.unavailable &&
@@ -894,6 +914,19 @@ class _ProfileSocialState extends State<_ProfileSocial> {
     final data = _view.data;
     final comments = _matches(data?.comments ?? const []);
     final enabled = widget.enabled && !_busy;
+    Widget retry(String title, CommunityIssue issue) => Semantics(
+      liveRegion: true,
+      child: ListTile(
+        leading: const Icon(Icons.cloud_off_outlined),
+        title: Text(title),
+        subtitle: Text(s.communityFailure(issue)),
+        trailing: IconButton(
+          tooltip: s.retry,
+          onPressed: enabled ? _load : null,
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ),
+    );
     String count(int value) => value >= 1000
         ? s.profileCountLimit(s.formatNumber(value))
         : s.formatNumber(value);
@@ -902,18 +935,19 @@ class _ProfileSocialState extends State<_ProfileSocial> {
       children: [
         SettingsGroup(
           children: [
-            ActionTile(
-              icon: Icons.forum_outlined,
-              title: s.profileMediaSocial,
-              subtitle: _error == null
-                  ? _busy
-                        ? s.loading
-                        : data == null
-                        ? s.profileMediaSocialRequest
-                        : s.refresh
-                  : s.communityFailure(_error!),
-              onTap: enabled ? _load : null,
-            ),
+            if (_error case final issue?)
+              retry(s.profileMediaSocial, issue)
+            else
+              ActionTile(
+                icon: Icons.forum_outlined,
+                title: s.profileMediaSocial,
+                subtitle: _busy
+                    ? s.loading
+                    : data == null
+                    ? s.profileMediaSocialRequest
+                    : s.refresh,
+                onTap: enabled ? _load : null,
+              ),
             if (data != null) ...[
               if (data.followers != null || data.following != null)
                 Padding(
@@ -929,7 +963,9 @@ class _ProfileSocialState extends State<_ProfileSocial> {
                   ),
                 ),
               if (data.recentActivity case final items?)
-                _RecentActivity(items: items),
+                _RecentActivity(items: items)
+              else if (_error == null)
+                retry(s.profileMediaRecent, CommunityIssue.unavailable),
               if (data.comments case final loaded?) ...[
                 SectionHeader(
                   s.profileMediaComments,

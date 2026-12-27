@@ -1,4 +1,22 @@
 {
+  "download.lastBytes": {
+    "en": "Last chapter · {0} B/s",
+    "es": "Último capítulo · {0} B/s",
+    "fa": "آخرین فصل · {0} بایت در ثانیه",
+    "ar": "آخر فصل · {0} بايت/ث"
+  },
+  "download.lastKiB": {
+    "en": "Last chapter · {0} KiB/s",
+    "es": "Último capítulo · {0} KiB/s",
+    "fa": "آخرین فصل · {0} کیبی‌بایت در ثانیه",
+    "ar": "آخر فصل · {0} كيبي بايت/ث"
+  },
+  "download.lastMiB": {
+    "en": "Last chapter · {0} MiB/s",
+    "es": "Último capítulo · {0} MiB/s",
+    "fa": "آخرین فصل · {0} مبی‌بایت در ثانیه",
+    "ar": "آخر فصل · {0} ميبي بايت/ث"
+  },
   "download.queuedChapters": {
     "en": {
       "one": "{0} chapter queued for download",

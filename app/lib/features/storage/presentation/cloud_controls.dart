@@ -39,7 +39,7 @@ class _CloudPanel extends StatefulWidget {
     required this.localRestores,
     required this.store,
     required this.config,
-    required this.hasLibrary,
+    required this.library,
     required this.onChanged,
   });
   final CloudSyncStore store;
@@ -48,7 +48,8 @@ class _CloudPanel extends StatefulWidget {
   final Future<void> Function(Future<void> Function()) runExclusive;
   final int localRestores;
   final SyncConfig config;
-  final bool hasLibrary;
+  final LibraryRepository? library;
+  bool get hasLibrary => library != null;
   final VoidCallback? onChanged;
 
   @override
@@ -123,6 +124,7 @@ class _CloudPanelState extends State<_CloudPanel> {
   void didUpdateWidget(_CloudPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(widget.store, oldWidget.store) ||
+        !identical(widget.library, oldWidget.library) ||
         widget.config.revision != oldWidget.config.revision ||
         widget.config.configured != oldWidget.config.configured ||
         widget.config.requiresReview != oldWidget.config.requiresReview ||
@@ -173,12 +175,17 @@ class _CloudPanelState extends State<_CloudPanel> {
           issue == CloudIssue.expired ||
           issue == CloudIssue.denied ||
           issue == CloudIssue.authorization) {
+        // Expired credentials can still produce the same persisted revision.
+        // Retire file reviews even if the next snapshot looks unchanged.
+        _queueScope++;
         _invalidateChoices();
       }
       // A stale revision or denied authorization can leave a different
       // account active. Read fresh flags without replaying the user's action.
       if (_snapshot != null &&
           (issue == CloudIssue.stale ||
+              issue == CloudIssue.account ||
+              issue == CloudIssue.config ||
               _snapshot!.drive.pending ||
               issue == CloudIssue.expired ||
               issue == CloudIssue.authorization ||
@@ -187,6 +194,7 @@ class _CloudPanelState extends State<_CloudPanel> {
           final fresh = await widget.store.load();
           if (!mounted) return;
           if (_snapshot?.revision != fresh.revision) _invalidateChoices();
+          _recoveryRevision = null;
           _snapshot = fresh;
         } catch (_) {
           if (!mounted) return;
@@ -222,8 +230,23 @@ class _CloudPanelState extends State<_CloudPanel> {
     }
   }
 
+  ValueChanged<ModalRoute<dynamic>> _trackReview() {
+    final scope = _queueScope;
+    final snapshot = _snapshot;
+    return (route) {
+      if (!mounted || scope != _queueScope || !identical(snapshot, _snapshot)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (route.isActive) route.navigator?.removeRoute(route);
+        });
+      } else if (route.isCurrent) {
+        _reviewRoute = route;
+      }
+    };
+  }
+
   // A dialog can outlive a restore, a provider change or a vault lock.
   bool Function() _reviewSession() {
+    final scope = _queueScope;
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
     final snapshot = _snapshot;
@@ -232,12 +255,13 @@ class _CloudPanelState extends State<_CloudPanel> {
     final store = widget.store;
     return () =>
         mounted &&
+        scope == _queueScope &&
         !_busy &&
         ModalRoute.isCurrentOf(context) == true &&
         SecurityScope.maybeOf(context) == security &&
         security?.sealed != true &&
         security?.coverSession == session &&
-        widget.store == store &&
+        identical(widget.store, store) &&
         widget.localRestores == restores &&
         widget.config == config &&
         identical(_snapshot, snapshot);
@@ -248,12 +272,16 @@ class _CloudPanelState extends State<_CloudPanel> {
     final scope = _queueScope;
     final s = context.l10n;
     final current = _reviewSession();
-    if (await _confirm(
-          context,
-          s.cloudReset,
-          s.cloudResetConsent,
-          s.cloudReset,
-        ) &&
+    if (!current() || _recoveryRevision != revision) return;
+    final approved = await _confirm(
+      context,
+      s.cloudReset,
+      s.cloudResetConsent,
+      s.cloudReset,
+      onRoute: _trackReview(),
+    );
+    _reviewRoute = null;
+    if (approved &&
         current() &&
         scope == _queueScope &&
         !_queuePrivate &&
@@ -361,7 +389,7 @@ class _CloudPanelState extends State<_CloudPanel> {
       action,
       option: library ? s.cloudManifest : null,
       onOption: (value) => manifest = value,
-      onRoute: (route) => _reviewRoute = route,
+      onRoute: _trackReview(),
     );
     _reviewRoute = null;
     if (!consent || !valid()) return;
@@ -391,7 +419,7 @@ class _CloudPanelState extends State<_CloudPanel> {
           s.libraryCareReplaceQueue,
         ].join('\n\n'),
         s.cloudEnqueue,
-        onRoute: (route) => _reviewRoute = route,
+        onRoute: _trackReview(),
       );
       _reviewRoute = null;
       if (!approved || !valid()) return;
@@ -566,7 +594,7 @@ class _CloudPanelState extends State<_CloudPanel> {
       ].join('\n\n'),
       action,
       subject: _conflictTitle(s, conflict),
-      onRoute: (route) => _reviewRoute = route,
+      onRoute: _trackReview(),
     );
     _reviewRoute = null;
     if (!approved ||
@@ -594,6 +622,9 @@ class _CloudPanelState extends State<_CloudPanel> {
   Widget _conflict(CloudSyncState state, CloudConflict conflict) {
     final s = context.l10n;
     final selected = _choices[conflict];
+    final current = _queueSessionFor(state);
+    bool editable() =>
+        current() && !_busy && !_queueStale && _choices[conflict] == selected;
     return Column(
       key: ValueKey(conflict.id),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -609,11 +640,7 @@ class _CloudPanelState extends State<_CloudPanel> {
         RadioGroup<CloudChoice>(
           groupValue: selected,
           onChanged: (choice) {
-            if (choice == null ||
-                _busy ||
-                _queueStale ||
-                !_canChoose(conflict, choice) ||
-                !_queueSessionFor(state)()) {
+            if (choice == null || !editable() || !_canChoose(conflict, choice)) {
               return;
             }
             setState(() => _choices[conflict] = choice);
@@ -645,13 +672,17 @@ class _CloudPanelState extends State<_CloudPanel> {
             FilledButton(
               onPressed: _busy
                   ? null
-                  : () => _resolve(state, conflict, selected),
+                  : () {
+                      if (editable()) unawaited(_resolve(state, conflict, selected));
+                    },
               child: Text(s.libraryCareReviewDecision),
             ),
             TextButton(
               onPressed: _busy
                   ? null
-                  : () => setState(() => _choices.remove(conflict)),
+                  : () {
+                      if (editable()) setState(() => _choices.remove(conflict));
+                    },
               child: Text(s.cancel),
             ),
           ]),
@@ -771,10 +802,13 @@ class _CloudPanelState extends State<_CloudPanel> {
   }
 
   Future<void> _editDevice(CloudSyncState state, [CloudDevice? device]) async {
+    if (_busy || !identical(state, _snapshot)) return;
     final s = context.l10n;
     final valid = _reviewSession();
+    if (!valid()) return;
     final values = await showInputPrompt(
       context,
+      onRoute: _trackReview(),
       title: device == null ? s.cloudAddDevice : s.cloudRename,
       action: device == null ? s.add : s.save,
       fields: [
@@ -787,6 +821,7 @@ class _CloudPanelState extends State<_CloudPanel> {
           PromptField('device-platform-input', s.cloudPlatform),
       ],
     );
+    _reviewRoute = null;
     if (values == null || !valid()) return;
     await _run(
       () => device == null
@@ -839,13 +874,16 @@ class _CloudPanelState extends State<_CloudPanel> {
                       ? null
                       : () async {
                           final valid = _reviewSession();
-                          if (await _confirm(
-                                context,
-                                s.revoke,
-                                s.cloudRevoke(name),
-                                s.revoke,
-                              ) &&
-                              valid()) {
+                          if (!valid() || !identical(state, _snapshot)) return;
+                          final approved = await _confirm(
+                            context,
+                            s.revoke,
+                            s.cloudRevoke(name),
+                            s.revoke,
+                            onRoute: _trackReview(),
+                          );
+                          _reviewRoute = null;
+                          if (approved && valid()) {
                             await _run(
                               () => widget.store.revokeDevice(
                                 state.revision,
@@ -884,6 +922,7 @@ class _CloudPanelState extends State<_CloudPanel> {
             : const SizedBox.shrink(),
         _DriveControls(
           state: state,
+          reviewScope: _queueScope,
           store: widget.store,
           busy: _busy,
           submit: _run,

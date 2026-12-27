@@ -9,38 +9,11 @@ use url::Url;
 const MAX_DECISIONS: usize = nextreader_source_host::http::DEFAULT_MAX_REDIRECTS;
 const REVIEW_TIME: Duration = Duration::from_secs(90);
 
-// Reject ambiguous authority syntax before URL normalization can discard it.
-// Relative references (including ../ and query-only links) remain valid.
+// Share Location parsing with HTTP and cover requests. Media additionally
+// requires a public HTTPS destination and an asset-scoped decision below.
 pub(super) fn destination(base: &Url, reference: &str) -> Result<Url, String> {
-    if reference.is_empty()
-        || reference.len() > 4096
-        || reference.contains(['\\', '#'])
-        || reference
-            .chars()
-            .any(|c| c.is_control() || c.is_whitespace())
-    {
-        return Err(DENIED.into());
-    }
-    let first = reference.split(['/', '?']).next().unwrap_or_default();
-    let authority = if let Some((scheme, _)) = first.split_once(':') {
-        if !scheme.eq_ignore_ascii_case("https") {
-            return Err(DENIED.into());
-        }
-        Some(
-            reference[scheme.len()..]
-                .strip_prefix("://")
-                .ok_or(DENIED)?,
-        )
-    } else {
-        reference.strip_prefix("//")
-    };
-    if let Some(authority) = authority {
-        let host = authority.split(['/', '?']).next().unwrap_or_default();
-        if host.is_empty() || host.contains('@') {
-            return Err(DENIED.into());
-        }
-    }
-    let target = base.join(reference).map_err(|_| DENIED)?;
+    let target = nextreader_source_host::http::redirect_target(base, reference)
+        .map_err(|_| DENIED)?;
     validate_public_https_url(target.as_str()).map_err(|_| DENIED.into())
 }
 

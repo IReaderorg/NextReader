@@ -3,6 +3,7 @@ part of 'sync_backup_page.dart';
 class _DriveControls extends StatefulWidget {
   const _DriveControls({
     required this.state,
+    required this.reviewScope,
     required this.store,
     required this.busy,
     required this.submit,
@@ -10,6 +11,7 @@ class _DriveControls extends StatefulWidget {
     required this.onChanged,
   });
   final CloudSyncState state;
+  final int reviewScope;
   final CloudSyncStore store;
   final bool busy;
   final _SubmitCloud submit;
@@ -44,7 +46,12 @@ class _DriveControlsState extends State<_DriveControls> {
   int get _revision => widget.state.revision;
   CloudDrive get _drive => widget.state.drive;
 
-  void _forgetCopies() {
+  void _forgetCopies([CloudSyncStore? previousStore]) {
+    final id = _transfer;
+    if (id != null && !_cancelling) {
+      final store = previousStore ?? widget.store;
+      unawaited(store.cancel(id).catchError((Object _) {}));
+    }
     _scope++;
     _files = null;
     _selected = null;
@@ -76,6 +83,7 @@ class _DriveControlsState extends State<_DriveControls> {
         !identical(reading, _reading) ||
         _session != owner?.coverSession ||
         _private != hidden) {
+      _authorization = null;
       _forgetCopies();
     }
     _owner = owner;
@@ -100,12 +108,16 @@ class _DriveControlsState extends State<_DriveControls> {
                 _drive.pending))) {
       _client.text = _drive.clientId;
     }
-    if (!_drive.pending || changedAccount) _authorization = null;
-    if (!_drive.hasAccessToken ||
+    if (!_drive.pending || changedAccount || (changedClient && before.pending)) {
+      _authorization = null;
+    }
+    if (widget.reviewScope != oldWidget.reviewScope ||
+        before.hasAccessToken != _drive.hasAccessToken ||
+        before.pending != _drive.pending ||
         changedAccount ||
         changedClient ||
         oldWidget.state.revision != _revision) {
-      _forgetCopies();
+      _forgetCopies(oldWidget.store);
     }
   }
 
@@ -113,6 +125,8 @@ class _DriveControlsState extends State<_DriveControls> {
       mounted &&
       scope == _scope &&
       !_private &&
+      _drive.hasAccessToken &&
+      !_drive.pending &&
       identical(widget.store, store) &&
       _revision == revision &&
       identical(_owner, SecurityScope.maybeOf(context)) &&
@@ -127,22 +141,48 @@ class _DriveControlsState extends State<_DriveControls> {
       latest.revision == _revision &&
       latest.drive.accountLabel == _drive.accountLabel &&
       latest.drive.clientId == _drive.clientId &&
-      latest.drive.hasAccessToken;
+      latest.drive.hasAccessToken &&
+      !latest.drive.pending;
 
   @override
   void dispose() {
-    final id = _transfer;
-    if (id != null && !_cancelling) {
-      unawaited(widget.store.cancel(id).catchError((Object _) {}));
-    }
     _forgetCopies();
     _client.dispose();
     super.dispose();
   }
 
+  // Account dialogs cover this route. Keep the original store and lock
+  // session through dismissal, before handing any reply to the store.
+  bool Function() _accountSession() {
+    final scope = _scope;
+    final state = widget.state;
+    final store = widget.store;
+    final owner = _owner;
+    final session = _session;
+    final adultLocked = owner?.session.adultLocked;
+    final reading = ReadingScope.maybeOf(context);
+    final private = reading?.incognito;
+    return () =>
+        mounted &&
+        scope == _scope &&
+        identical(state, widget.state) &&
+        identical(store, widget.store) &&
+        identical(owner, SecurityScope.maybeOf(context)) &&
+        owner?.coverSession == session &&
+        owner?.sealed != true &&
+        owner?.session.adultLocked == adultLocked &&
+        identical(reading, ReadingScope.maybeOf(context)) &&
+        reading?.incognito == private &&
+        ModalRoute.isCurrentOf(context) == true;
+  }
+
   Future<void> _start() async {
+    if (!mounted || widget.busy || _reviewing) return;
+    final current = _accountSession();
+    if (!current()) return;
     final reply = context.l10n.cloudReply;
     await widget.submit(() async {
+      if (!current()) return null;
       final store = widget.store;
       final config = _client.text.trim() == _drive.clientId
           ? widget.state
@@ -151,22 +191,63 @@ class _DriveControlsState extends State<_DriveControls> {
               _client.text,
               _drive.accountLabel,
             );
-      if (!mounted) return config;
+      if (!current()) return config;
       final auth = await store.beginAuthorization(config.revision, reply);
-      if (!mounted) return auth.state;
+      if (!current()) return auth.state;
       _authorization = auth.url;
-      if (!await store.openAuthorization(auth.url) && mounted) {
+      if (!await store.openAuthorization(auth.url) && current()) {
         notify(context, context.l10n.cloudBrowserFailed);
       }
       return auth.state;
     });
   }
 
-  Future<void> _finish() async {
-    final s = context.l10n;
+  Future<void> _accountPrompt({
+    required String title,
+    required String action,
+    required List<PromptField> fields,
+    required Future<CloudSyncState> Function(
+      CloudSyncStore store,
+      int revision,
+      List<String> values,
+    ) submit,
+    String? hint,
+  }) async {
+    if (!mounted || widget.busy || _reviewing) return;
+    final current = _accountSession();
+    if (!current()) return;
+    final scope = _scope;
+    final store = widget.store;
     final revision = _revision;
-    final values = await showInputPrompt(
-      context,
+    List<String>? entered;
+    setState(() => _reviewing = true);
+    try {
+      final values = await showInputPrompt(
+        context,
+        title: title,
+        hint: hint,
+        action: action,
+        fields: fields,
+        onRoute: (route) => _watch(route, scope, account: true),
+      );
+      entered = values;
+      if (values == null || !current() || widget.busy) return;
+      await widget.submit(() async {
+        if (!current()) return null;
+        final next = await submit(store, revision, values);
+        if (current()) _forgetCopies();
+        return next;
+      });
+    } finally {
+      entered?.clear();
+      _reviewDialog = null;
+      if (mounted) setState(() => _reviewing = false);
+    }
+  }
+
+  Future<void> _finish() {
+    final s = context.l10n;
+    return _accountPrompt(
       title: s.cloudFinish,
       hint: s.cloudFinishHint,
       action: s.continueAction,
@@ -174,24 +255,14 @@ class _DriveControlsState extends State<_DriveControls> {
         PromptField('oauth-callback-input', s.cloudCallback, secret: true),
         PromptField('google-client-secret-input', s.cloudSecret, secret: true),
       ],
+      submit: (store, revision, values) =>
+          store.exchange(revision, values.first, clientSecret: values.last),
     );
-    if (values == null || !mounted) return;
-    await widget.submit(() async {
-      final state = await widget.store.exchange(
-        revision,
-        values.first,
-        clientSecret: values.last,
-      );
-      if (mounted) _forgetCopies();
-      return state;
-    });
   }
 
-  Future<void> _saveToken() async {
+  Future<void> _saveToken() {
     final s = context.l10n;
-    final revision = _revision;
-    final values = await showInputPrompt(
-      context,
+    return _accountPrompt(
       title: s.cloudUseToken,
       hint: s.cloudTokenHint,
       action: s.connect,
@@ -207,47 +278,46 @@ class _DriveControlsState extends State<_DriveControls> {
           secret: true,
         ),
       ],
+      submit: (store, revision, values) =>
+          store.saveToken(revision, values.first, refreshToken: values.last),
     );
-    if (values == null || !mounted) return;
-    await widget.submit(() async {
-      final state = await widget.store.saveToken(
-        revision,
-        values.first,
-        refreshToken: values.last,
-      );
-      if (mounted) _forgetCopies();
-      return state;
-    });
   }
 
-  Future<void> _refresh() async {
+  Future<void> _refresh() {
     final s = context.l10n;
-    final revision = _revision;
-    final values = await showInputPrompt(
-      context,
+    return _accountPrompt(
       title: s.cloudRefreshToken,
       action: s.refresh,
       fields: [
         PromptField('google-client-secret-input', s.cloudSecret, secret: true),
       ],
-    );
-    if (values == null || !mounted) return;
-    await widget.submit(
-      () => widget.store.refresh(revision, clientSecret: values.first),
+      submit: (store, revision, values) =>
+          store.refresh(revision, clientSecret: values.first),
     );
   }
 
   Future<void> _disconnect() async {
+    if (!mounted || widget.busy || _reviewing) return;
+    final current = _accountSession();
+    if (!current()) return;
     final s = context.l10n;
+    final scope = _scope;
+    final store = widget.store;
     final revision = _revision;
-    if (await _confirm(
-          context,
-          s.disconnect,
-          s.cloudForgetDrive,
-          s.disconnect,
-        ) &&
-        mounted) {
-      await widget.submit(() => widget.store.disconnect(revision));
+    setState(() => _reviewing = true);
+    try {
+      final approved = await _confirm(
+        context,
+        s.disconnect,
+        s.cloudForgetDrive,
+        s.disconnect,
+        onRoute: (route) => _watch(route, scope, account: true),
+      );
+      if (!approved || !current() || widget.busy) return;
+      await widget.submit(() => store.disconnect(revision));
+    } finally {
+      _reviewDialog = null;
+      if (mounted) setState(() => _reviewing = false);
     }
   }
 
@@ -298,6 +368,19 @@ class _DriveControlsState extends State<_DriveControls> {
     _listIssue = CloudIssue.stale;
   });
 
+  // The provider can switch accounts in another window without rebuilding
+  // this page. Do not expose the new account's filenames under an old label.
+  Future<CloudSyncState?> _changedDrive(
+    CloudSyncStore store,
+    bool Function() current,
+  ) async {
+    final latest = await store.load();
+    if (!current() || _sameDrive(latest)) return null;
+    setState(_forgetCopies);
+    notify(context, context.l10n.cloudStale);
+    return latest;
+  }
+
   Future<void> _list() => widget.submit(() async {
     final revision = _revision;
     final store = widget.store;
@@ -305,8 +388,12 @@ class _DriveControlsState extends State<_DriveControls> {
     bool current() => _current(store, revision, scope);
     if (!current() || _reviewing) return null;
     try {
+      final before = await _changedDrive(store, current);
+      if (before != null || !current()) return before;
       final files = await _copies(store, current);
       if (files != null && current()) {
+        final after = await _changedDrive(store, current);
+        if (after != null || !current()) return after;
         final previous = _selected;
         setState(() {
           _listed(files);
@@ -396,13 +483,8 @@ class _DriveControlsState extends State<_DriveControls> {
       await widget.submit(() async {
         // A filename alone cannot identify a copy. Recheck both the account
         // snapshot and the selected record before acting on a remote listing.
-        final latest = await store.load();
-        if (!mounted || !current()) return null;
-        if (!_sameDrive(latest)) {
-          setState(_forgetCopies);
-          notify(context, context.l10n.cloudStale);
-          return latest;
-        }
+        final before = await _changedDrive(store, current);
+        if (before != null || !current()) return before;
         try {
           final refreshed = await _copies(
             store,
@@ -410,6 +492,8 @@ class _DriveControlsState extends State<_DriveControls> {
             legacy: choice == null,
           );
           if (!mounted || refreshed == null || !current()) return null;
+          final after = await _changedDrive(store, current);
+          if (after != null || !current()) return after;
           if (!refreshed.contains(copy) ||
               delete && listed.length > 1 && refreshed.length == 1) {
             setState(() => _listed(refreshed));
@@ -447,8 +531,15 @@ class _DriveControlsState extends State<_DriveControls> {
     }
   }
 
-  void _watch(ModalRoute<dynamic> route, int scope) {
-    if (!mounted || scope != _scope || _private) {
+  void _watch(
+    ModalRoute<dynamic> route,
+    int scope, {
+    bool account = false,
+  }) {
+    if (!mounted ||
+        scope != _scope ||
+        _owner?.sealed == true ||
+        (_private && !account)) {
       scheduleMicrotask(() {
         if (route.isActive) route.navigator?.removeRoute(route);
       });
@@ -499,9 +590,8 @@ class _DriveControlsState extends State<_DriveControls> {
     }
   }
 
-  Future<void> _cancel() async {
-    final id = _transfer;
-    if (id == null || _cancelling) return;
+  Future<void> _cancel(String id) async {
+    if (!mounted || _transfer != id || _cancelling) return;
     setState(() => _cancelling = true);
     try {
       await widget.store.cancel(id);
@@ -539,13 +629,9 @@ class _DriveControlsState extends State<_DriveControls> {
     if (!approved || !_current(store, revision, scope) || widget.busy) return;
     await widget.submit(() async {
       // Another window may have changed the Drive account during approval.
-      final latest = await store.load();
-      if (!mounted || !_current(store, revision, scope)) return null;
-      if (!_sameDrive(latest)) {
-        setState(_forgetCopies);
-        notify(context, context.l10n.cloudStale);
-        return latest;
-      }
+      bool current() => _current(store, revision, scope) && widget.hasLibrary;
+      final changed = await _changedDrive(store, current);
+      if (changed != null || !current()) return changed;
       return _runTransfer((id) async {
         final file = await store.upload(id, revision: revision);
         if (!mounted || !_current(store, revision, scope)) return null;
@@ -577,6 +663,12 @@ class _DriveControlsState extends State<_DriveControls> {
         return false;
       }
       _endTransfer();
+      final downloaded = await store.load();
+      if (!current() || !widget.hasLibrary) return false;
+      if (!_sameDrive(downloaded)) {
+        changedAccount = downloaded;
+        return false;
+      }
       final approved = await showBackupPreview(
         context,
         report,
@@ -585,6 +677,14 @@ class _DriveControlsState extends State<_DriveControls> {
       );
       _reviewDialog = null;
       if (!current() || !widget.hasLibrary) return false;
+      // Comparison reports on a declined restore also belong to this
+      // account. Recheck before retaining one or approving the apply.
+      final latest = await store.load();
+      if (!current() || !widget.hasLibrary) return false;
+      if (!_sameDrive(latest)) {
+        changedAccount = latest;
+        return false;
+      }
       if (!approved) {
         // Keep only the two most recent reports for local comparison. The
         // store discards the preview token and every restore needs new review.
@@ -593,12 +693,6 @@ class _DriveControlsState extends State<_DriveControls> {
           _previews[copy] = report;
           if (_previews.length > 2) _previews.remove(_previews.keys.first);
         });
-        return false;
-      }
-      final latest = await store.load();
-      if (!current() || !widget.hasLibrary) return false;
-      if (!_sameDrive(latest)) {
-        changedAccount = latest;
         return false;
       }
       return true;
@@ -631,6 +725,7 @@ class _DriveControlsState extends State<_DriveControls> {
 
   Widget _transferStatus() {
     final s = context.l10n;
+    final id = _transfer;
     final bytes = _progress?.bytes ?? 0;
     final total = _progress?.total;
     return Column(
@@ -638,12 +733,12 @@ class _DriveControlsState extends State<_DriveControls> {
       children: [
         const SizedBox(height: Space.sm),
         LinearProgressIndicator(
-          value: total == null || total == 0
+          value: total == null || total <= 0
               ? null
               : (bytes / total).clamp(0.0, 1.0),
         ),
         Text(
-          total == null
+          total == null || total <= 0
               ? s.cloudTransfer(bytes)
               : s.cloudTransferOf(bytes, total),
         ),
@@ -651,7 +746,7 @@ class _DriveControlsState extends State<_DriveControls> {
           alignment: AlignmentDirectional.centerStart,
           child: TextButton(
             key: const ValueKey('drive-transfer-cancel'),
-            onPressed: _cancelling ? null : _cancel,
+            onPressed: _cancelling || id == null ? null : () => _cancel(id),
             child: Text(s.cancel),
           ),
         ),
@@ -771,6 +866,7 @@ class _DriveControlsState extends State<_DriveControls> {
     final busy = widget.busy || _reviewing;
     final files = _files;
     final selected = _selected;
+    final accountCurrent = _accountSession();
     return _Section(s.cloudDriveTitle, [
       Text(
         _drive.connected
@@ -823,7 +919,13 @@ class _DriveControlsState extends State<_DriveControls> {
         ] else ...[
           if (_authorization case final url?)
             OutlinedButton.icon(
-              onPressed: busy ? null : () => copyText(context, url.toString()),
+              onPressed: busy
+                  ? null
+                  : () {
+                      if (accountCurrent() && url == _authorization) {
+                        unawaited(copyText(context, url.toString()));
+                      }
+                    },
               icon: const Icon(Icons.copy_rounded),
               label: Text(s.cloudCopyUrl),
             ),
@@ -834,9 +936,15 @@ class _DriveControlsState extends State<_DriveControls> {
           TextButton(
             onPressed: busy
                 ? null
-                : () => widget.submit(
-                    () => widget.store.cancelAuthorization(_revision),
-                  ),
+                : () {
+                    if (accountCurrent() && _drive.pending) {
+                      unawaited(
+                        widget.submit(
+                          () => widget.store.cancelAuthorization(_revision),
+                        ),
+                      );
+                    }
+                  },
             child: Text(s.cancel),
           ),
         ],

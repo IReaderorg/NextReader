@@ -1001,7 +1001,7 @@ fn community_submission_reviews_are_local_and_bound_to_the_account_and_operation
         .expect("seed local account");
     };
     sign_in("first");
-    let [badge, proof, story, art] = ["badge", "proof", "story", "art"].map(|kind| {
+    let [badge, proof, story, art, check_in] = ["badge", "proof", "story", "art", "check_in"].map(|kind| {
         let result = rpc_ok(addr, review, json!({"kind":kind,"db":"ignored"}));
         let approval = result["approval"].as_str().expect("opaque approval");
         assert!(nextreader_engine::domain::valid_position_revision(approval));
@@ -1012,8 +1012,37 @@ fn community_submission_reviews_are_local_and_bound_to_the_account_and_operation
         approval.to_owned()
     });
     assert_eq!(
-        std::collections::HashSet::from([&badge, &proof, &story, &art]).len(),
-        4
+        std::collections::HashSet::from([&badge, &proof, &story, &art, &check_in]).len(),
+        5
+    );
+    let reviewed_stats = "community_sync_reviewed_reading_stats";
+    let evaluate = "community_evaluate_reviewed_achievements";
+    let [totals, speed, achievements] = ["reading_stats", "reading_stats_speed", "achievements"]
+        .map(|kind| {
+            let result = rpc_ok(addr, review, json!({"kind":kind}));
+            result["approval"].as_str().expect("owner review").to_owned()
+        });
+    let stats = |approval: &str, include_speed: bool| {
+        json!({"today":20000,"approved":true,"speedApproved":include_speed,"approval":approval})
+    };
+    assert_eq!(rpc_err(addr, evaluate, json!({})), "community.rejected");
+    assert_eq!(
+        rpc_err(addr, reviewed_stats, json!({"today":20000,"approved":true,"speedApproved":false})),
+        "community.rejected"
+    );
+    assert_eq!(
+        rpc_err(addr, reviewed_stats, stats(&totals, true)),
+        "community.stale"
+    );
+    assert_eq!(
+        rpc_err(addr, evaluate, json!({"approval":speed})),
+        "community.stale"
+    );
+    let claim = "community_claim_check_in";
+    assert_eq!(rpc_err(addr, claim, json!({})), "community.rejected");
+    assert_eq!(
+        rpc_err(addr, claim, json!({"approval":badge})),
+        "community.stale"
     );
     let spend = json!({"itemType":"BADGE","itemId":"star","cost":3});
     let mut wrong = spend.clone();
@@ -1023,6 +1052,20 @@ fn community_submission_reviews_are_local_and_bound_to_the_account_and_operation
         "community.stale"
     );
     sign_in("second");
+    for (token, include_speed) in [(&totals, false), (&speed, true)] {
+        assert_eq!(
+            rpc_err(addr, reviewed_stats, stats(token, include_speed)),
+            "community.stale"
+        );
+    }
+    assert_eq!(
+        rpc_err(addr, evaluate, json!({"approval":achievements})),
+        "community.stale"
+    );
+    assert_eq!(
+        rpc_err(addr, claim, json!({"approval":check_in})),
+        "community.stale"
+    );
     for (method, mut input, token) in [
         ("community_spend", spend, badge),
         (
@@ -1051,6 +1094,49 @@ fn community_submission_reviews_are_local_and_bound_to_the_account_and_operation
         input["approval"] = Value::String(token);
         assert_eq!(
             rpc_err(addr, method, json!({"input":input})),
+            "community.stale"
+        );
+    }
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn community_auth_requires_the_reviewed_project_and_revision_on_http() {
+    let server = TestServer::start();
+    let addr = server.addr();
+    let origin = format!("http://{addr}");
+    let old = rpc_ok(addr, "sync_config_load", json!({}));
+    rpc_ok(addr, "sync_config_project", json!({
+        "url":origin, "anonKey":"fixture-public", "revision":old["revision"]
+    }));
+    let current = rpc_ok(addr, "sync_config_load", json!({}));
+    let login = "community_login_at";
+    let reset = "community_reset_password_at";
+    let input = json!({"email":"reader@example.test","password":"synthetic-pass","username":"Reader"});
+    assert_eq!(
+        rpc_err(addr, login, json!({"input":input,"signup":true})),
+        "community.rejected"
+    );
+    assert_eq!(
+        rpc_err(addr, reset, json!({"email":input["email"]})),
+        "community.rejected"
+    );
+    for (revision, approved) in [
+        (&old["revision"], origin.as_str()),
+        (&current["revision"], "https://other.example.test"),
+    ] {
+        for signup in [false, true] {
+            assert_eq!(
+                rpc_err(addr, login, json!({
+                    "input":input, "signup":signup, "revision":revision, "approvedUrl":approved
+                })),
+                "community.stale"
+            );
+        }
+        assert_eq!(
+            rpc_err(addr, reset, json!({
+                "email":input["email"], "revision":revision, "approvedUrl":approved
+            })),
             "community.stale"
         );
     }

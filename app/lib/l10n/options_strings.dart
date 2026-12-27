@@ -348,6 +348,11 @@ extension OptionsStrings on AppStrings {
     'options.disableLoadingAnimationsHint',
     'Use static progress indicators instead of animated spinners.',
   );
+  String get optionsShowMira => _text('options.showMira', 'Show Mira');
+  String get optionsShowMiraHint => _text(
+    'options.showMiraHint',
+    'Show the little owl in illustrations and celebrations.',
+  );
   String get optionsNovelInfo => _text('options.novelInfo', 'Novel details');
   String get optionsHideBackdrop =>
       _text('options.hideBackdrop', 'Hide backdrop');

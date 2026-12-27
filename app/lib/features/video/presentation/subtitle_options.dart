@@ -6,6 +6,8 @@ class _SubtitlePanelState extends State<SubtitlePanel>
     with WidgetsBindingObserver {
   final _scroll = ScrollController();
   List<String>? _embedded;
+  int _namesRequest = 0;
+  bool _refreshNames = false;
   List<SubtitleCue>? _previous;
   bool _choosing = false;
   SubtitleOptions? _choices;
@@ -29,14 +31,31 @@ class _SubtitlePanelState extends State<SubtitlePanel>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.controls.addListener(_selectionChanged);
+    widget.controls._view.trackChanges.addListener(_tracksChanged);
     _previous = widget.controls.cues;
     _readEmbeddedNames();
     final state = WidgetsBinding.instance.lifecycleState;
     _foreground = state == null || state == AppLifecycleState.resumed;
   }
 
-  void _readEmbeddedNames() {
-    final request = widget.embeddedNames;
+  void _tracksChanged() {
+    if (!mounted || _retired || widget.embeddedNames == null) return;
+    _refreshNames = true;
+    if (!_foreground ||
+        widget.controls._working ||
+        widget.lease?.closing == true ||
+        widget.canSelect?.call() == false) {
+      return;
+    }
+    _refreshNames = false;
+    _readEmbeddedNames(refresh: true);
+  }
+
+  void _readEmbeddedNames({bool refresh = false}) {
+    final read = ++_namesRequest;
+    final request = refresh
+        ? widget.controls._view.trackNames()
+        : widget.embeddedNames;
     if (request == null) return;
     final controls = widget.controls;
     final lease = widget.lease;
@@ -45,13 +64,16 @@ class _SubtitlePanelState extends State<SubtitlePanel>
         (names) {
           if (mounted &&
               !_retired &&
-              identical(request, widget.embeddedNames) &&
+              read == _namesRequest &&
+              widget.canSelect?.call() != false &&
               identical(controls, widget.controls) &&
               identical(lease, widget.lease) &&
               lease?.closing != true &&
               _security?.sealed != true &&
               _session == _security?.coverSession) {
-            setState(() => _embedded = names);
+            if (!listEquals(_embedded ?? widget.embedded, names)) {
+              setState(() => _embedded = names);
+            }
           }
         },
         onError: (Object _) {
@@ -66,6 +88,7 @@ class _SubtitlePanelState extends State<SubtitlePanel>
     final finished = _choosing && !controls._working;
     _choosing = controls._working;
     if (!finished) return;
+    if (_refreshNames) _tracksChanged();
     final changed = !identical(_previous, controls.cues);
     _previous = controls.cues;
     if (!changed && controls._problem == null) return;
@@ -99,12 +122,15 @@ class _SubtitlePanelState extends State<SubtitlePanel>
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.controls, widget.controls)) {
       oldWidget.controls.removeListener(_selectionChanged);
+      oldWidget.controls._view.trackChanges.removeListener(_tracksChanged);
+      widget.controls._view.trackChanges.addListener(_tracksChanged);
       widget.controls.addListener(_selectionChanged);
       _previous = widget.controls.cues;
     }
     if (!identical(widget.embeddedNames, oldWidget.embeddedNames) ||
         !identical(widget.controls, oldWidget.controls) ||
         !identical(widget.lease, oldWidget.lease)) {
+      _refreshNames = false;
       _embedded = null;
       _readEmbeddedNames();
     }
@@ -124,6 +150,7 @@ class _SubtitlePanelState extends State<SubtitlePanel>
     setState(() {
       _foreground = resumed;
       if (resumed) {
+        if (_refreshNames) _tracksChanged();
         _discover();
       } else {
         _clear();
@@ -157,6 +184,7 @@ class _SubtitlePanelState extends State<SubtitlePanel>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.controls.removeListener(_selectionChanged);
+    widget.controls._view.trackChanges.removeListener(_tracksChanged);
     _scroll.dispose();
     _clear();
     super.dispose();

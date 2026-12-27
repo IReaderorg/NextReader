@@ -365,6 +365,7 @@ final class NativeWasmBackend
     Future<T> Function() run, {
     bool Function()? cancelled,
   }) async {
+    var usedSession = false;
     for (var attempt = 0; ; attempt++) {
       if (cancelled?.call() == true) {
         throw const SourceFailure(SourceIssue.cancelled);
@@ -374,16 +375,22 @@ final class NativeWasmBackend
       } catch (error, stack) {
         final request = WebViewChallengeRequest.tryParse(error);
         if (request == null) _fail(operation, error, stack);
+        if (usedSession) {
+          throw const SourceFailure(
+            SourceIssue.authentication,
+            operation: SourceOperation.verify,
+          );
+        }
         if (attempt >= 3) _fail(SourceOperation.verify, error, stack);
         if (cancelled?.call() == true) {
           throw const SourceFailure(SourceIssue.cancelled);
         }
-        await _solveAndCache(sourceId, request, cancelled: cancelled);
+        usedSession = await _solveAndCache(sourceId, request, cancelled: cancelled);
       }
     }
   }
 
-  Future<void> _solveAndCache(
+  Future<bool> _solveAndCache(
     String sourceId,
     WebViewChallengeRequest request, {
     bool Function()? cancelled,
@@ -393,39 +400,50 @@ final class NativeWasmBackend
       // Let the unsupported bridge report its localized failure immediately.
       if (challengeBridge is UnsupportedWebViewChallengeBridge) {
         await challengeBridge.solveChallenge(request);
-        return;
+        return false;
       }
-      final prepare = _prepareVerification ?? _beginVerification;
-      final submit = await prepare(sourceId, request.url);
-      if (cancelled?.call() == true) return;
-      final solution = await challengeBridge.solveChallenge(request);
+      final prepare = _prepareVerification;
+      final (prompt, submit) = prepare == null
+          ? await _beginVerification(sourceId, request)
+          : (request, await prepare(sourceId, request.url));
+      if (cancelled?.call() == true) return false;
+      final solution = await challengeBridge.solveChallenge(prompt);
       // A replacement search or installation can make this handoff obsolete
       // while the native verification screen is open.
-      if (cancelled?.call() == true) return;
+      if (cancelled?.call() == true) return false;
       if (solution == null) {
         throw const SourceFailure(
           SourceIssue.cancelled,
           operation: SourceOperation.verify,
         );
       }
+      if (prompt.sessionOnly &&
+          (solution.html.isNotEmpty || solution.cookies.isEmpty)) {
+        throw const SourceFailure(
+          SourceIssue.verification,
+          operation: SourceOperation.verify,
+        );
+      }
       await submit(solution);
       if (solution.cookies.isNotEmpty) onSessionChanged?.call(sourceId);
+      return prompt.sessionOnly;
     } catch (error, stack) {
       _fail(SourceOperation.verify, error, stack);
     }
   }
 
-  Future<SubmitVerification> _beginVerification(
+  Future<(WebViewChallengeRequest, SubmitVerification)> _beginVerification(
     String sourceId,
-    String url,
+    WebViewChallengeRequest request,
   ) async {
+    final url = request.url;
     final dir = await _dir();
     final receipt = await api.wasmSourceBeginWebview(
       dir: dir,
       sourceId: sourceId,
       url: url,
     );
-    return (WebViewChallengeSolution solution) =>
+    Future<void> submit(WebViewChallengeSolution solution) =>
         api.wasmSourceCacheWebviewChecked(
           dir: dir,
           sourceId: sourceId,
@@ -444,6 +462,7 @@ final class NativeWasmBackend
           ],
           receipt: receipt,
         );
+    return (request.forReceipt(receipt), submit);
   }
 
   @override

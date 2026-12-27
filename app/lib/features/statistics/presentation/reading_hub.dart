@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/mira.dart';
 
 import '../../../design/chapter_body.dart';
 import '../../../design/controls.dart';
@@ -9,6 +10,7 @@ import '../../../design/navigation.dart' show CountBadge, HomeToolbar;
 import '../../../design/open_book.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../preferences/presentation/reader_controls.dart' show savePreference;
 import '../domain/quotes.dart';
 import '../../security/security_controller.dart';
 import '../domain/reading_clock.dart';
@@ -20,6 +22,8 @@ import 'quotes_page.dart';
 part 'activity.dart';
 part 'day_hours.dart';
 part 'goals.dart';
+part 'journey.dart';
+part 'journey_calendar.dart';
 part 'reading_insights.dart';
 part 'summary.dart';
 
@@ -54,7 +58,16 @@ class _ReadingHubState extends State<ReadingHub> {
   bool get _resetting => _resetRequest != null;
   Object? _privacy;
   int _session = 0;
+  bool _hidden = false;
+  bool _sealed = true;
   ModalRoute<dynamic>? _confirmation;
+
+  bool get _canOpen =>
+      mounted &&
+      !_hidden &&
+      !_resetting &&
+      SecurityScope.maybeOf(context)?.sealed != true &&
+      ModalRoute.isCurrentOf(context) == true;
 
   DetailedReadingStats? get _details => switch (widget.repository) {
     final DetailedReadingStats repository => repository,
@@ -84,24 +97,50 @@ class _ReadingHubState extends State<ReadingHub> {
       security?.sealed,
       preferences,
       preferences?.incognito,
+      preferences?.trackReading,
+      security?.session.adultLocked,
     );
     if (_privacy != scope) {
       _privacy = scope;
       _invalidateReview();
+    }
+    final sealed = security?.sealed == true;
+    if (_sealed == sealed) return;
+    _sealed = sealed;
+    if (sealed) {
+      // Neither a snapshot nor a late count may cross a locked session.
+      ++_revision;
+      ++_quoteRevision;
+      _value = null;
+      _quoteCount = null;
+      _failed = false;
+      _quoteFailed = false;
+    } else if (!_resetting) {
+      unawaited(_load());
     }
   }
 
   @override
   void initState() {
     super.initState();
+    final state = WidgetsBinding.instance.lifecycleState;
+    _hidden =
+        state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
     _lifecycle = AppLifecycleListener(
+      onHide: () {
+        if (!mounted || _hidden) return;
+        _invalidateReview();
+        setState(() => _hidden = true);
+      },
       onResume: () {
-        if (mounted && !_resetting && ModalRoute.isCurrentOf(context) == true) {
+        if (!mounted) return;
+        if (_hidden) setState(() => _hidden = false);
+        if (!_resetting &&
+            (_value == null || ModalRoute.isCurrentOf(context) == true)) {
           unawaited(_load());
         }
       },
     );
-    unawaited(_load());
   }
 
   @override
@@ -130,6 +169,7 @@ class _ReadingHubState extends State<ReadingHub> {
   }
 
   Future<void> _loadQuoteCount() async {
+    if (_hidden || _sealed) return;
     final revision = ++_quoteRevision;
     final quotes = widget.quotes;
     if (quotes == null) return;
@@ -149,6 +189,7 @@ class _ReadingHubState extends State<ReadingHub> {
   }
 
   Future<void> _load() async {
+    if (_hidden || _sealed) return;
     final revision = ++_revision;
     unawaited(_loadQuoteCount());
     try {
@@ -168,18 +209,31 @@ class _ReadingHubState extends State<ReadingHub> {
 
   Future<void> _quotes() async {
     final repository = widget.quotes;
-    if (repository == null || _resetting) return;
+    if (repository == null || !_canOpen) return;
     await showQuotesPage(context, repository: repository);
-    if (mounted && identical(widget.quotes, repository)) await _load();
+    if (_canOpen && identical(widget.quotes, repository)) await _load();
+  }
+
+  Future<void> _newQuote() async {
+    final repository = widget.quotes;
+    if (repository == null || !_canOpen) return;
+    final saved = await showQuoteEditor(context, repository: repository);
+    if (saved && _canOpen && identical(widget.quotes, repository)) {
+      await _load();
+    }
   }
 
   Future<void> _goals(GoalPeriod? focus) async {
     final data = _value;
-    if (data == null || _resetting) return;
+    if (data == null || !_canOpen) return;
     final repository = widget.repository;
     final security = SecurityScope.maybeOf(context);
+    final page = ModalRoute.of(context);
     bool current() =>
         mounted &&
+        !_hidden &&
+        !_resetting &&
+        page?.isActive == true &&
         identical(widget.repository, repository) &&
         identical(SecurityScope.maybeOf(context), security) &&
         security?.sealed != true;
@@ -202,16 +256,15 @@ class _ReadingHubState extends State<ReadingHub> {
       ),
       enableDrag: false,
     );
-    if (mounted &&
+    if (_canOpen &&
         identical(widget.repository, repository) &&
-        !_resetting &&
         (changed == true || changedElsewhere)) {
       await _load();
     }
   }
 
   Future<void> _reset() async {
-    if (_resetting || _failed || _value == null) return;
+    if (!_canOpen || _failed || _value == null) return;
     final repository = widget.repository;
     final details = _details;
     final generation = _session;
@@ -285,8 +338,27 @@ class _ReadingHubState extends State<ReadingHub> {
       if (mounted && identical(_resetRequest, request)) {
         if (generation == _session) _confirmation = null;
         setState(() => _resetRequest = null);
+        // Unlock may have occurred while the review or reset was settling.
+        if (_value == null && !_failed) await _load();
       }
     }
+  }
+
+  Widget _buddy(ReadingStatistics value, ReadingInsights profile) {
+    final journey = profile.journey;
+    if (_hidden ||
+        _failed ||
+        _resetting ||
+        journey == null ||
+        !_journeyAllowed(context)) {
+      return _ReadingBuddyCard(value: value, profile: profile);
+    }
+    return _ReadingJourney(
+      key: ValueKey((_session, value.today)),
+      value: value,
+      profile: profile,
+      journey: journey,
+    );
   }
 
   Widget _content() {
@@ -332,7 +404,7 @@ class _ReadingHubState extends State<ReadingHub> {
                 const SizedBox(height: Space.lg),
               ],
               if (data.insights case final profile?) ...[
-                _ReadingBuddyCard(value: data, profile: profile),
+                _buddy(data, profile),
                 const SizedBox(height: Space.lg),
               ],
               _Summary(value: data),
@@ -450,15 +522,7 @@ class _ReadingHubState extends State<ReadingHub> {
                       Align(
                         alignment: AlignmentDirectional.centerStart,
                         child: FilledButton.tonalIcon(
-                          onPressed: () async {
-                            if (await showQuoteEditor(
-                                  context,
-                                  repository: widget.quotes!,
-                                ) &&
-                                mounted) {
-                              await _load();
-                            }
-                          },
+                          onPressed: _newQuote,
                           icon: const Icon(Icons.add_rounded),
                           label: Text(context.l10n.quoteNew),
                         ),
@@ -475,7 +539,9 @@ class _ReadingHubState extends State<ReadingHub> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => _sealed
+      ? const SizedBox.shrink()
+      : Scaffold(
     body: SafeArea(
       child: Column(
         children: [

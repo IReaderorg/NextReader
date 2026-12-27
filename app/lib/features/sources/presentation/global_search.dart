@@ -26,6 +26,7 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
   bool _changed = false;
   String _query = '';
   ShelfRule? _rule;
+  LibraryMode? _media;
   Source? _selected;
   Timer? _delay;
   List<InstalledSource>? _installations;
@@ -119,6 +120,7 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
     _input.clear();
     _query = '';
     _rule = null;
+    _media = null;
     _changed = false;
     _stop();
   }
@@ -284,7 +286,10 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
   Widget _footer(Source source, BrowseFeed feed) {
     final s = context.l10n;
     if (_pending(feed)) {
-      return LinearProgressIndicator(semanticsLabel: source.name);
+      return Semantics(
+        label: source.name,
+        child: const LoadingBar(),
+      );
     }
     if (feed.errors.isNotEmpty) {
       return SourceRecovery(
@@ -305,8 +310,9 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
     );
   }
 
-  Widget _onlineResults(Widget controls) {
+  Widget _onlineResults(AppStrings s) {
     final sources = _feeds.keys.where(_allowed).toList();
+    final controls = _controls(s, const [], null, sources: sources);
     final selected = _selected ?? sources.singleOrNull;
     if (selected != null && _allowed(selected)) {
       final feed = _feeds[selected]!;
@@ -353,15 +359,36 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
     );
   }
 
-  Widget _controls(AppStrings s) {
+  Widget _controls(
+    AppStrings s,
+    List<LibraryMode> modes,
+    LibraryMode? active, {
+    List<Source> sources = const [],
+  }) {
     final pending = _feeds.values.any(_pending);
+    Widget choice(
+      String label, {
+      required bool selected,
+      required VoidCallback choose,
+      IconData? icon,
+    }) => Padding(
+      padding: const EdgeInsetsDirectional.only(end: Space.sm),
+      child: ChoiceChip(
+        avatar: icon == null ? null : Icon(icon, size: 18),
+        label: Text(label),
+        selected: selected,
+        onSelected: (_) {
+          if (!selected) setState(choose);
+        },
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // Keep duplicate reviews blocked while the sheet is open, but stop
         // showing loading progress once the user is choosing sources.
         if (_reviewing && ModalRoute.isCurrentOf(context) == true)
-          const LinearProgressIndicator(),
+          const LoadingBar(),
         if (_changed)
           Padding(padding: Space.gutter, child: Text(s.globalSearchChanged)),
         if (!_private)
@@ -402,45 +429,127 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
               ],
             ),
           ),
-        if (pending) LinearProgressIndicator(semanticsLabel: s.sources),
-        if (!_online || _feeds.length > 1)
+        if (pending)
+          Semantics(label: s.sources, child: const LoadingBar()),
+        if (_online && sources.length > 1)
+          SizedBox(
+            height: 32 + MediaQuery.textScalerOf(context).scale(20),
+            child: ListView.builder(
+              key: const PageStorageKey(('global-filters', true)),
+              scrollDirection: Axis.horizontal,
+              padding: Space.gutter,
+              itemCount: sources.length + 1,
+              itemBuilder: (context, index) {
+                final source = index == 0 ? null : sources[index - 1];
+                return Center(
+                  child: choice(
+                    source?.name ?? s.readerAllSources,
+                    selected: _selected == source,
+                    choose: () {
+                      if (source == null || _allowed(source)) _selected = source;
+                    },
+                  ),
+                );
+              },
+            ),
+          )
+        else if (!_online)
           SingleChildScrollView(
+            key: const PageStorageKey(('global-filters', false)),
             scrollDirection: Axis.horizontal,
             padding: Space.gutter,
             child: Row(
               children: [
-                if (_online)
-                  for (final source in <Source?>[
-                    null,
-                    ..._feeds.keys.where(_allowed),
-                  ])
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(end: Space.sm),
-                      child: ChoiceChip(
-                        label: Text(source?.name ?? s.readerAllSources),
-                        selected: _selected == source,
-                        onSelected: (_) => setState(() => _selected = source),
-                      ),
-                    )
-                else
-                  for (final item in <ShelfRule?, String>{
-                    null: s.all,
-                    ShelfRule.favorites: s.favorite,
-                    ShelfRule.downloaded: s.downloaded,
-                    ShelfRule.archived: s.organizeArchived,
-                  }.entries)
-                    Padding(
-                      padding: const EdgeInsetsDirectional.only(end: Space.sm),
-                      child: ChoiceChip(
-                        label: Text(item.value),
-                        selected: _rule == item.key,
-                        onSelected: (_) => setState(() => _rule = item.key),
-                      ),
-                    ),
+                choice(
+                  s.all,
+                  selected: active == null && _rule == null,
+                  choose: () {
+                    _rule = null;
+                    _media = null;
+                  },
+                ),
+                for (final mode in modes)
+                  choice(
+                    mode.title(s),
+                    icon: mode.icon,
+                    selected: active == mode,
+                    choose: () {
+                      _rule = null;
+                      _media = mode;
+                    },
+                  ),
+                for (final item in <ShelfRule, String>{
+                  ShelfRule.favorites: s.favorite,
+                  ShelfRule.downloaded: s.downloaded,
+                  ShelfRule.archived: s.organizeArchived,
+                }.entries)
+                  choice(
+                    item.value,
+                    selected: _rule == item.key,
+                    choose: () {
+                      _media = null;
+                      _rule = item.key;
+                    },
+                  ),
               ],
             ),
           ),
       ],
+    );
+  }
+
+  Widget _results(AppStrings s, ReadingPreferences settings) {
+    if (_online) return _onlineResults(s);
+    final Object library = _downloads.library;
+    final views = settings.libraryModes;
+    final queries = views.enabled &&
+            library is LibraryMediaQueries &&
+            SavedMediaShelf.available(context)
+        ? library
+        : null;
+    final modes = [
+      if (queries != null)
+        for (final mode in LibraryMode.values)
+          if (mode.mediaOnly && views.visible.contains(mode)) mode,
+    ];
+    final active = modes.contains(_media) ? _media : null;
+    final controls = _controls(s, modes, active);
+    final mode = active ?? LibraryMode.universal;
+    final media = queries == null || _rule != null
+        ? null
+        : LibraryMediaView(
+            queries: queries,
+            registry: _downloads.registry,
+            settings: settings,
+            mode: mode,
+            style: views.style(mode),
+            search: _query,
+            showResume: false,
+            onSources: () => unawaited(_choose()),
+            openItem: SavedMediaShelf.openItem,
+          );
+    // A dedicated mode owns its vertical viewport and cursor. Only All
+    // embeds a horizontal rail in the paged book results.
+    if (active != null && media != null) {
+      return LayoutBuilder(
+        builder: (context, box) => Column(
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: box.maxHeight / 2),
+              child: SingleChildScrollView(primary: false, child: controls),
+            ),
+            Expanded(child: media),
+          ],
+        ),
+      );
+    }
+    return _GlobalLibraryResults(
+      key: ValueKey((_edit, _rule)),
+      query: _query,
+      rule: _rule,
+      settings: settings,
+      header: controls,
+      media: media,
     );
   }
 
@@ -454,7 +563,6 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
         body: Center(child: SourceMessage(s.shelfUnavailable)),
       );
     }
-    final controls = _controls(s);
     return Scaffold(
       body: SourceBody(
         child: Column(
@@ -476,16 +584,7 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
                         icon: Icons.search_rounded,
                       ),
                     )
-                  : _online
-                  ? _onlineResults(controls)
-                  : _GlobalLibraryResults(
-                      key: ValueKey((_edit, _rule)),
-                      query: _query,
-                      rule: _rule,
-                      settings: settings,
-                      header: controls,
-                      onSources: () => unawaited(_choose()),
-                    ),
+                  : _results(s, settings),
             ),
           ],
         ),
@@ -542,10 +641,42 @@ class _SearchConsentState extends State<_SearchConsent> {
             ),
           );
         }
-        return ListView.builder(
+        final actions = Padding(
+          padding: Space.gutter,
+          child: OverflowBar(
+            alignment: MainAxisAlignment.end,
+            spacing: Space.sm,
+            children: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(s.cancel),
+              ),
+              FilledButton(
+                onPressed: _selected.isEmpty
+                    ? null
+                    : () {
+                        if (current() &&
+                            ModalRoute.isCurrentOf(context) == true) {
+                          Navigator.pop(
+                            context,
+                            sources.where(_selected.contains).toList(),
+                          );
+                        }
+                      },
+                child: Text(
+                  s.readerSourceCount(
+                    s.globalSearchOnline,
+                    _selected.length,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+        final choices = ListView.builder(
           shrinkWrap: true,
           padding: const EdgeInsets.symmetric(vertical: Space.md),
-          itemCount: sources.length + 2,
+          itemCount: sources.length + 1,
           itemBuilder: (context, index) {
             if (index == 0) {
               return Padding(
@@ -579,45 +710,18 @@ class _SearchConsentState extends State<_SearchConsent> {
                 ),
               );
             }
-            if (index > sources.length) {
-              return Padding(
-                padding: Space.gutter,
-                child: OverflowBar(
-                  alignment: MainAxisAlignment.end,
-                  spacing: Space.sm,
-                  children: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: Text(s.cancel),
-                    ),
-                    FilledButton(
-                      onPressed: _selected.isEmpty
-                          ? null
-                          : () {
-                              if (current() &&
-                                  ModalRoute.isCurrentOf(context) == true) {
-                                Navigator.pop(
-                                  context,
-                                  sources.where(_selected.contains).toList(),
-                                );
-                              }
-                            },
-                      child: Text(
-                        s.readerSourceCount(
-                          s.globalSearchOnline,
-                          _selected.length,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }
             final source = sources[index - 1];
+            final types = sourceTypesLabel(s, source.supportedTypes);
             return CheckboxListTile.adaptive(
               value: _selected.contains(source),
               title: Text(source.name),
-              subtitle: Text(sourceSubtitle(source)),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(sourceSubtitle(source)),
+                  if (types != null) Text(types),
+                ],
+              ),
               onChanged: (checked) => setState(() {
                 if (checked == true) {
                   _selected.add(source);
@@ -627,6 +731,24 @@ class _SearchConsentState extends State<_SearchConsent> {
               }),
             );
           },
+        );
+        // Keep consent reachable without scrolling through every provider.
+        // Allow the buttons themselves to scroll on short or zoomed screens.
+        return LayoutBuilder(
+          builder: (context, box) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(child: choices),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: box.maxHeight * .45),
+                child: SingleChildScrollView(
+                  primary: false,
+                  padding: const EdgeInsets.symmetric(vertical: Space.sm),
+                  child: actions,
+                ),
+              ),
+            ],
+          ),
         );
       },
     );

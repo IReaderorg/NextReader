@@ -395,6 +395,7 @@ class _VideoChoicesState extends State<_VideoChoices>
   StreamSubscription<List<PlaybackEdition>>? _pending;
   String? _resolving;
   int _revision = 0;
+  int _launchSession = 0;
   Timer? _schedule;
   bool _scheduleChanged = false;
 
@@ -501,7 +502,7 @@ class _VideoChoicesState extends State<_VideoChoices>
 
   void _cancelResolution() {
     _revision++;
-    unawaited(_pending?.cancel());
+    unawaited(_pending?.cancel().catchError((Object _) {}));
     _pending = null;
     _resolving = null;
     if (!_loadingCatalog) return;
@@ -539,7 +540,9 @@ class _VideoChoicesState extends State<_VideoChoices>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (mounted && _loadingCatalog && state != AppLifecycleState.resumed) {
+    if (!mounted || state == AppLifecycleState.resumed) return;
+    ++_launchSession;
+    if (_loadingCatalog || _resolving != null) {
       setState(_cancelResolution);
     }
   }
@@ -869,10 +872,13 @@ class _VideoChoicesState extends State<_VideoChoices>
     final session = _scope();
     final installation = selection.registry.find(selection.source.id);
     final request = _revision;
+    final launch = _launchSession;
+    var opened = false;
     bool sameSession() =>
         mounted && request == _revision && session == _scope();
     bool currentSession() =>
         sameSession() &&
+        (opened || launch == _launchSession) &&
         _canOpen &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     if (choice.deferred) {
@@ -991,6 +997,9 @@ class _VideoChoicesState extends State<_VideoChoices>
           },
         ),
       );
+      // A background interruption invalidates only an unfinished launch.
+      // An already opened player keeps its own lease and resume policy.
+      opened = true;
       final key = await Navigator.of(context).push<String>(player);
       if (key != null &&
           links != null &&

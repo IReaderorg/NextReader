@@ -1,12 +1,18 @@
 //! In-memory source account grants. Neither the registry, guest settings,
 //! backup, catalog requests nor diagnostics contain any account credentials.
 pub mod accounts;
+pub(super) mod browser;
+#[cfg(test)]
+mod session_tests;
 
 use super::{
     SourceContext, SourceInstaller, WasmRequestAccess, WasmRequestApproval, WasmSourceHost,
     WasmSourceSelection, host, source_guard,
 };
-use nextreader_source_host::{cookies::CookieJar, http::Access, policy::NetworkPolicy};
+use nextreader_source_host::{
+    capabilities::Negotiation, cookies::CookieJar, http::Access, policy::NetworkPolicy,
+    repository::InstalledWasmSource,
+};
 use std::{
     collections::HashMap,
     sync::{Arc, LazyLock, Mutex},
@@ -32,9 +38,18 @@ struct Grant {
     events: bool,
     sockets: bool,
     jar: Option<Arc<Mutex<CookieJar>>>,
+    interactive: bool,
     bearer: Zeroizing<String>,
     replacement: Zeroizing<String>,
     account: Option<accounts::Session>,
+}
+
+impl Grant {
+    fn retire_browser_session(&mut self) {
+        if self.interactive {
+            self.jar = Some(Arc::new(Mutex::new(CookieJar::new())));
+        }
+    }
 }
 
 static GRANTS: LazyLock<Mutex<HashMap<Website, Grant>>> =
@@ -98,6 +113,21 @@ fn valid_bearer(token: &str) -> bool {
                 .all(|c| c.is_ascii_alphanumeric() || b"-._~+/".contains(&c)))
 }
 
+fn contract(
+    installer: &SourceInstaller,
+    row: &InstalledWasmSource,
+) -> Result<(Vec<u8>, Negotiation), String> {
+    let wasm = installer.read_wasm(&row.id)?;
+    let (review, features) = host().for_source(&row.id)?.inspect_contract(
+        &wasm,
+        &SourceContext::new(NetworkPolicy::strict(Vec::new())),
+    )?;
+    if review.manifest.id != row.id || review.manifest.nsfw != row.nsfw {
+        return Err(STALE.into());
+    }
+    Ok((wasm, features))
+}
+
 /// The caller must take a fresh snapshot after approval. Even a reinstallation
 /// with the same id but altered origins cannot inherit this permission.
 pub fn review(
@@ -117,14 +147,7 @@ pub fn review(
                 && row.cover_origins == selection.expected_cover_origins
         })
         .ok_or(STALE)?;
-    let wasm = installer.read_wasm(&row.id)?;
-    let (review, features) = host().for_source(&selection.source_id)?.inspect_contract(
-        &wasm,
-        &SourceContext::new(NetworkPolicy::strict(Vec::new())),
-    )?;
-    if review.manifest.id != row.id || review.manifest.nsfw != row.nsfw {
-        return Err(STALE.into());
-    }
+    let (wasm, features) = contract(&installer, &row)?;
     let supports = |id: &str, version: u32| {
         features
             .enabled
@@ -199,9 +222,13 @@ pub fn review(
             if grants.len() >= 64 && !grants.contains_key(&target) {
                 return Err("source.limit".into());
             }
+            // Renewing an interactive grant retires the previous jar, even
+            // for the same profile, digest, origin and approval options.
+            let interactive = input.cookies && browser::supported(&features);
             let jar = input.cookies.then(|| {
                 grants
                     .get(&target)
+                    .filter(|entry| !interactive && !entry.interactive)
                     .and_then(|grant| grant.jar.clone())
                     .unwrap_or_else(|| Arc::new(Mutex::new(CookieJar::new())))
             });
@@ -221,6 +248,7 @@ pub fn review(
                     events: input.events,
                     sockets: input.sockets,
                     jar,
+                    interactive,
                     bearer,
                     replacement,
                 },
@@ -283,6 +311,11 @@ pub(super) fn begin_pages(
 struct Profile(String);
 
 impl Access for Profile {
+    fn session_prompt(&self, id: &str, sha: &str, origin: &str) -> bool {
+        grants().get(&website(&self.0, id, sha, origin))
+            .is_some_and(|entry| entry.interactive && entry.jar.is_some())
+    }
+
     fn foreground(&self) -> bool {
         true
     }
@@ -326,6 +359,7 @@ impl Access for Profile {
                 return None;
             }
             entry.bearer = std::mem::take(&mut entry.replacement);
+            entry.retire_browser_session();
         }
         (!entry.bearer.is_empty()).then(|| entry.bearer.to_string())
     }

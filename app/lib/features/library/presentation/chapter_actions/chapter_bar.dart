@@ -23,7 +23,7 @@ enum ChapterAction {
   dates,
 }
 
-enum _SelectionAction { invert, between }
+enum _SelectionAction { all, range, invert, between }
 
 AppBar chapterSelectionBar(
   BuildContext context, {
@@ -31,6 +31,7 @@ AppBar chapterSelectionBar(
   required bool busy,
   bool loading = false,
   int? visibleCount,
+  double? availableWidth,
   VoidCallback? onRange,
   required VoidCallback close,
   required VoidCallback selectAll,
@@ -39,9 +40,15 @@ AppBar chapterSelectionBar(
 }) {
   final strings = context.l10n;
   final canSelect = !busy && !loading;
-  final compact =
-      MediaQuery.sizeOf(context).width < 400 ||
-      MediaQuery.textScalerOf(context).scale(16) > 20;
+  final width = availableWidth ?? MediaQuery.sizeOf(context).width;
+  final scaler = MediaQuery.textScalerOf(context);
+  final compact = width < 400 || scaler.scale(16) > 20;
+  // Keep the selected count readable alongside the close and overflow
+  // targets. Move actions into the same menu only when they no longer fit.
+  final room = width - kToolbarHeight - 2 * Space.xs - scaler.scale(56);
+  final constrained = availableWidth != null && compact;
+  final rangeInMenu = constrained && onRange != null && room < 3 * Space.target;
+  final allInMenu = constrained && room < 2 * Space.target;
   final scope = visibleCount == null
       ? MaterialLocalizations.of(context).selectedRowCountTitle(count)
       : strings.bookFlowSelectionScope(count, visibleCount);
@@ -70,12 +77,13 @@ AppBar chapterSelectionBar(
       ),
     ),
     actions: [
-      IconButton(
-        tooltip: strings.selectAll,
-        icon: const Icon(Icons.select_all_rounded),
-        onPressed: canSelect ? selectAll : null,
-      ),
-      if (onRange != null)
+      if (!allInMenu)
+        IconButton(
+          tooltip: strings.selectAll,
+          icon: const Icon(Icons.select_all_rounded),
+          onPressed: canSelect ? selectAll : null,
+        ),
+      if (onRange != null && !rangeInMenu)
         IconButton(
           tooltip: strings.bookFlowSelectRange,
           icon: const Icon(Icons.linear_scale_rounded),
@@ -85,13 +93,28 @@ AppBar chapterSelectionBar(
         PopupMenuButton<_SelectionAction>(
           enabled: canSelect,
           onSelected: (action) {
-            if (action == _SelectionAction.invert) {
-              invert();
-            } else {
-              between();
+            switch (action) {
+              case _SelectionAction.all:
+                selectAll();
+              case _SelectionAction.range:
+                onRange?.call();
+              case _SelectionAction.invert:
+                invert();
+              case _SelectionAction.between:
+                between();
             }
           },
           itemBuilder: (_) => [
+            if (allInMenu)
+              PopupMenuItem(
+                value: _SelectionAction.all,
+                child: Text(strings.selectAll),
+              ),
+            if (rangeInMenu)
+              PopupMenuItem(
+                value: _SelectionAction.range,
+                child: Text(strings.bookFlowSelectRange),
+              ),
             PopupMenuItem(
               value: _SelectionAction.invert,
               child: Text(strings.invertSelection),
@@ -480,7 +503,11 @@ Future<void> showChapterDates(
               ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () {
+              if (ModalRoute.of(context)?.isCurrent == true) {
+                Navigator.pop(context);
+              }
+            },
             child: Text(s.close),
           ),
         ],
@@ -749,7 +776,11 @@ class ChapterRow extends StatelessWidget {
       onSelect: select,
       builder: (row) => CallbackShortcuts(
         bindings: {
-          const SingleActivator(LogicalKeyboardKey.enter, shift: true): ?extend,
+          const SingleActivator(
+            LogicalKeyboardKey.enter,
+            shift: true,
+            includeRepeats: false,
+          ): ?extend,
         },
         child: revealed
             ? Semantics(liveRegion: true, child: tile(row))

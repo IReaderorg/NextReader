@@ -206,6 +206,30 @@ pub fn illustrated_index(work: &Work) -> bool {
         && !online(&work.metadata, PLAYBACK)
 }
 
+/// A reviewed continuation can exhaust the catalog on a window containing
+/// only restricted releases. It cannot stand in for a first page or a chapter.
+pub fn illustrated_index_end(request: &Request, response: &Response) -> bool {
+    let work = &response.work;
+    request.cursor.is_some()
+        && request.part_key.is_none()
+        && request.asset_key.is_none()
+        && response.next_cursor.is_none()
+        && work.key == request.work_key
+        && illustrated_kind(work)
+        && work.parts.is_empty()
+        && work.collections.is_empty()
+        && work.aliases.is_empty()
+        && work.titles.is_empty()
+        && work.external_ids.is_empty()
+        && work.share_url.is_none()
+        && work.metadata.len() == 1
+        && work.metadata.get(ILLUSTRATED).is_some_and(|entry| {
+            entry.version == VERSION
+                && entry.values.len() == 1
+                && entry.values.get("catalog").is_some_and(|v| v == "end")
+        })
+}
+
 /// A work may request one catalog review. Its marker never approves a stream.
 pub fn playback_index(work: &Work) -> bool {
     work.parts.is_empty()

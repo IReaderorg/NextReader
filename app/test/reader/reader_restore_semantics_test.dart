@@ -165,6 +165,29 @@ void main() {
         same(pages),
       );
       expect(pages.page, 2);
+      final label = tester
+          .widget<Text>(find.byKey(const Key('reader-position')))
+          .semanticsLabel!;
+      final action = find.semantics.byLabel(label).evaluate().single;
+      expect(action, isSemantics(isButton: true, hasTapAction: true));
+      expect(action.rect.width, greaterThanOrEqualTo(kMinInteractiveDimension));
+      expect(action.rect.height, greaterThanOrEqualTo(kMinInteractiveDimension));
+
+      // Tap below the digits, within the counter's target. The surrounding
+      // tap zone must neither turn the page nor restore the dock.
+      final button = find.ancestor(
+        of: find.byKey(const Key('reader-position')),
+        matching: find.byType(InkWell),
+      ).first;
+      await tester.tapAt(tester.getBottomRight(button) - const Offset(4, 4));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('reader-text-jump-input')), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('reader-text-jump-input')), findsNothing);
+      expect(find.byType(ReaderNavigationBar), findsNothing);
+      expect(tester.getRect(chapter), viewport);
+      expect(pages.page, 2);
       await _restoreControls(tester);
       expectCounter(docked: true);
       expect(tester.getRect(chapter), viewport);

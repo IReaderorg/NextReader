@@ -84,7 +84,7 @@ Future<List<int>?> chapterDownloads(
                 onTap: count == 0
                     ? null
                     : () {
-                        if (ModalRoute.isCurrentOf(dialog) == true) {
+                        if (ModalRoute.of(dialog)?.isCurrent == true) {
                           Navigator.pop(dialog, choice);
                         }
                       },
@@ -260,6 +260,8 @@ class _RangeState extends State<_Range> {
     final eligible = widget.eligible;
     _count = eligible == null
         ? _range.length
+        : eligible.length < _range.length
+        ? eligible.where(_range.contains).length
         : _range.where(eligible.contains).length;
   }
 
@@ -282,7 +284,7 @@ class _RangeState extends State<_Range> {
           !identical(range, _range) ||
           _start.text != _from ||
           _end.text != _to ||
-          ModalRoute.isCurrentOf(context) != true) {
+          ModalRoute.of(context)?.isCurrent != true) {
         return;
       }
       Navigator.pop(context, _selected(range, eligible));
@@ -349,7 +351,9 @@ class _RangeState extends State<_Range> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: () {
+            if (ModalRoute.of(context)?.isCurrent == true) Navigator.pop(context);
+          },
           child: Text(strings.cancel),
         ),
         FilledButton(

@@ -665,6 +665,18 @@
     "fa": "به‌جای نشانگرهای متحرک، از نشانگرهای ثابت استفاده کنید.",
     "ar": "استخدم مؤشرات تقدّم ثابتة بدلًا من المؤشرات المتحركة."
   },
+  "options.showMira": {
+    "en": "Show Mira",
+    "es": "Mostrar a Mira",
+    "fa": "نمایش میرا",
+    "ar": "إظهار ميرا"
+  },
+  "options.showMiraHint": {
+    "en": "Show the little owl in illustrations and celebrations.",
+    "es": "Muestra al pequeño búho en las ilustraciones y celebraciones.",
+    "fa": "جغد کوچک در تصویرها و جشن‌ها نمایش داده می‌شود.",
+    "ar": "أظهر البومة الصغيرة في الرسوم والاحتفالات."
+  },
   "options.novelInfo": {
     "en": "Novel details",
     "es": "Detalles del libro",

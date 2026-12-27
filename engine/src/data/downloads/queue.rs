@@ -47,6 +47,7 @@ pub(super) fn snapshot(
         .map_err(db_error)?;
     let mut jobs = Vec::new();
     let mut verifying = Vec::new();
+    let sample = super::registry::last_rate(db);
     let mut wake_after_ms = None;
     while let Some(row) = rows.next().map_err(db_error)? {
         if jobs.len() == MAX_JOBS {
@@ -85,7 +86,21 @@ pub(super) fn snapshot(
             Some("storage") => Some(DownloadFailure::Storage),
             Some(_) => return Err(STORAGE.into()),
         };
+        // Control requests rotate the generation. A sample for a cancelled
+        // job must not appear on a new selection for the same book.
+        let last_chapter_bytes_per_second = match &sample {
+            Some(rate)
+                if state == DownloadState::Queued
+                    && completed > 0
+                    && book_id == rate.book_id
+                    && row.get::<_, String>(6).map_err(db_error)? == rate.generation =>
+            {
+                Some(rate.bytes_per_second)
+            }
+            _ => None,
+        };
         jobs.push(DownloadJob {
+            last_chapter_bytes_per_second,
             book_id,
             title,
             total: completed + pending,

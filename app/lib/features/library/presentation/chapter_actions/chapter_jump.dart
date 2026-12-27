@@ -61,7 +61,7 @@ Future<({int from, int to})?> chooseChapterPosition(
           final last = range ? end.slot : first;
           if (first >= 0 &&
               last >= 0 &&
-              ModalRoute.isCurrentOf(context) == true) {
+              ModalRoute.of(context)?.isCurrent == true) {
             Navigator.pop(context, (from: first, to: last));
           }
         }
@@ -133,7 +133,11 @@ Future<({int from, int to})?> chooseChapterPosition(
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () {
+                if (ModalRoute.of(context)?.isCurrent == true) {
+                  Navigator.pop(context);
+                }
+              },
               child: Text(s.cancel),
             ),
             FilledButton(onPressed: valid ? submit : null, child: Text(title)),

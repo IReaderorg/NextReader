@@ -34,9 +34,14 @@ class LibraryResume extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final s = context.l10n;
-    final large =
-        MediaQuery.textScalerOf(context).scale(14) > 20 ||
-        MediaQuery.sizeOf(context).width < 360;
+    final scaled = MediaQuery.textScalerOf(context).scale(14);
+    final next = onNextChapter == null
+        ? null
+        : FilledButton.tonalIcon(
+            onPressed: onNextChapter,
+            icon: const Icon(Icons.skip_next_rounded),
+            label: Text(s.nextChapter),
+          );
     final information = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -46,21 +51,34 @@ class LibraryResume extends StatelessWidget {
           style: theme.textTheme.labelLarge?.copyWith(color: colors.primary),
         ),
         const SizedBox(height: Space.xs),
-        MetadataLabel(title, maxLines: 2, style: theme.textTheme.titleMedium),
+        MetadataLabel(
+          title,
+          maxLines: 2,
+          style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+        ),
         if (details != null && details!.isNotEmpty)
           MetadataLabel(
             details!,
             maxLines: 2,
-            style: theme.textTheme.bodySmall,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
           ),
-        if (nextTitle != null && nextLabel != null)
-          Text(nextLabel!, style: theme.textTheme.labelMedium),
-        if (nextTitle != null)
+        if (nextTitle != null) ...[
+          const SizedBox(height: Space.sm),
+          if (nextLabel != null)
+            Text(
+              nextLabel!,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: colors.primary,
+              ),
+            ),
           MetadataLabel(
             nextLabel == null ? s.libraryModesNext(nextTitle!) : nextTitle!,
             maxLines: 2,
             style: theme.textTheme.bodyMedium,
           ),
+        ],
       ],
     );
     return Padding(
@@ -72,10 +90,14 @@ class LibraryResume extends StatelessWidget {
         color: colors.surfaceContainer,
         borderRadius: Space.card,
         clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Semantics(
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final compact = box.maxWidth < 340 || scaled > 20;
+            final inline = next != null && !compact && box.maxWidth >= Space.tablet;
+            final width = ratio < 1
+                ? (compact ? 88.0 : 128.0)
+                : (compact ? 56.0 : 76.0);
+            final open = Semantics(
               button: true,
               child: InkWell(
                 onTap: onOpen,
@@ -84,42 +106,70 @@ class LibraryResume extends StatelessWidget {
                   child: Row(
                     children: [
                       SizedBox(
-                        width: large ? 48 : 72,
-                        height: (large ? 48.0 : 72.0) * ratio,
-                        child: ClipRRect(borderRadius: Space.book, child: art),
+                        width: width,
+                        height: width * ratio,
+                        child: ClipRRect(
+                          borderRadius: Space.control,
+                          child: art,
+                        ),
                       ),
                       const SizedBox(width: Space.md),
                       Expanded(child: information),
-                      if (!large) ...[
+                      if (!compact && !inline) ...[
                         const SizedBox(width: Space.sm),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          color: colors.primary,
-                        ),
+                        Icon(Icons.chevron_right_rounded, color: colors.primary),
                       ],
                     ],
                   ),
                 ),
               ),
-            ),
-            if (onNextChapter != null)
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.only(end: Space.sm),
-                  child: TextButton.icon(
-                    onPressed: onNextChapter,
-                    icon: const Icon(Icons.skip_next_rounded),
-                    label: Text(s.nextChapter),
+            );
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (inline)
+                  Row(
+                    children: [
+                      Expanded(child: open),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: box.maxWidth * .4),
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.only(end: Space.md),
+                          child: next,
+                        ),
+                      ),
+                    ],
+                  )
+                else ...[
+                  open,
+                  if (next != null)
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.only(
+                          end: Space.md,
+                          bottom: Space.sm,
+                        ),
+                        child: next,
+                      ),
+                    ),
+                ],
+                if (progress != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      Space.lg, 0, Space.lg, Space.md,
+                    ),
+                    child: LinearProgressIndicator(
+                      value: progress!.clamp(0.0, 1.0),
+                      semanticsLabel: s.progress,
+                      minHeight: 6,
+                      borderRadius: Space.pill,
+                      backgroundColor: colors.surfaceContainerHighest,
+                    ),
                   ),
-                ),
-              ),
-            if (progress != null)
-              LinearProgressIndicator(
-                value: progress!.clamp(0.0, 1.0),
-                semanticsLabel: s.progress,
-              ),
-          ],
+              ],
+            );
+          },
         ),
       ),
     );

@@ -327,7 +327,12 @@ void main() {
       final name = find.text(testSource.name);
       final context = tester.element(name);
       expect(Directionality.of(context), TextDirection.rtl);
-      expect(find.byTooltip(context.l10n.sourceHubPin), findsOneWidget);
+      final pin = find.byTooltip(context.l10n.sourceHubPin);
+      final menu = find.byTooltip(context.l10n.sourceManagerActions(testSource.name));
+      expect(pin.hitTestable(), findsOneWidget);
+      expect(menu.hitTestable(), findsOneWidget);
+      expect(tester.getRect(pin).top, greaterThanOrEqualTo(tester.getRect(name).bottom));
+      expect(tester.getRect(pin).overlaps(tester.getRect(menu)), isFalse);
       expect(find.byType(Image), findsOneWidget);
       expect(
         tester.getCenter(find.byType(SourceBadge)).dx,

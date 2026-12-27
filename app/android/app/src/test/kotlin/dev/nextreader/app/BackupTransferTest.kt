@@ -180,6 +180,41 @@ class BackupTransferTest {
         }
     }
 
+    @Test fun uncertainLastWriteOrEndCheckPreservesTheDocumentWithoutReplay() {
+        val bytes = ByteArray(65537) { it.toByte() }
+        for (failWrite in listOf(true, false)) {
+            val failure = IOException("interrupted")
+            val input = object : java.io.ByteArrayInputStream(bytes) {
+                override fun read(): Int {
+                    if (!failWrite && available() == 0) throw failure
+                    return super.read()
+                }
+            }
+            var opens = 0
+            var closed = false
+            val output = object : ByteArrayOutputStream() {
+                override fun write(buffer: ByteArray, offset: Int, length: Int) {
+                    super.write(buffer, offset, length)
+                    if (failWrite && size() == bytes.size) throw failure
+                }
+                override fun close() { closed = true }
+            }
+            // The provider may still report the last confirmed chunk.
+            val reported = if (failWrite) 65536L else bytes.size.toLong()
+            val notice = assertThrows(IOException::class.java) {
+                BackupTransfer.copy(
+                    input, bytes.size.toLong(), { size -> size == 0L || size == reported },
+                    { opens++; output }, { fail("Possible complete delivery") },
+                )
+            }
+            assertEquals("backup.unconfirmed", notice.message)
+            assertSame(failure, notice.cause)
+            assertEquals(1, opens)
+            assertTrue(closed)
+            assertArrayEquals(bytes, output.toByteArray())
+        }
+    }
+
     @Test fun anUncertainFlushCloseOrQueryNeverDeletesOrRetriesTheDeliveredBytes() {
         for (phase in listOf("flush", "close", "query")) {
             val failure = IOException("provider")

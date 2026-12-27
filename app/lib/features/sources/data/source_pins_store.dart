@@ -1,5 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../domain/source.dart';
+
 /// Persists pinned source IDs and the last-opened source ID so the Sources
 /// hub's "Last Used" and "Pinned" sections survive app and server restarts.
 final class SourcePinsStore {
@@ -9,31 +11,54 @@ final class SourcePinsStore {
   static const _lastUsedKey = 'sourceLastUsed.v1';
 
   final SharedPreferences? _preferences;
+  bool _savingPins = false;
+  bool _reloadPins = false;
 
   Future<SharedPreferences> _store() async =>
       _preferences ?? await SharedPreferences.getInstance();
 
   Future<Set<String>> loadPinned() async {
     try {
-      final prefs = await _store();
-      return (prefs.getStringList(_pinsKey) ?? const <String>[]).toSet();
+      return await _readPins(await _store());
     } catch (_) {
       return <String>{};
     }
   }
 
-  Future<Set<String>> togglePin(String sourceId) async {
-    final current = await loadPinned();
-    if (!current.remove(sourceId)) {
-      current.add(sourceId);
+  Future<Set<String>> _readPins(SharedPreferences prefs) async {
+    // SharedPreferences can cache a value even if its platform write fails.
+    if (_reloadPins) {
+      await prefs.reload();
+      _reloadPins = false;
     }
+    return (prefs.getStringList(_pinsKey) ?? const <String>[]).toSet();
+  }
+
+  Future<Set<String>> togglePin(String sourceId) async {
+    if (_savingPins) throw const SourceFailure(SourceIssue.busy);
+    _savingPins = true;
     try {
       final prefs = await _store();
-      await prefs.setStringList(_pinsKey, current.toList()..sort());
-    } catch (_) {
-      // Keep the updated set in memory even if preference write fails.
+      // Never use the display fallback as the base of a read-modify-write.
+      final current = await _readPins(prefs);
+      if (!current.remove(sourceId)) current.add(sourceId);
+      if (!await prefs.setStringList(_pinsKey, current.toList()..sort())) {
+        throw StateError('source.pins.save');
+      }
+      return current;
+    } catch (error, stack) {
+      _reloadPins = true;
+      Error.throwWithStackTrace(
+        SourceFailure(
+          SourceIssue.settingsSave,
+          operation: SourceOperation.writeSettings,
+          cause: error,
+        ),
+        stack,
+      );
+    } finally {
+      _savingPins = false;
     }
-    return current;
   }
 
   Future<String?> loadLastUsed() async {

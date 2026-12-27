@@ -57,6 +57,23 @@ final class _Archive implements BackupRepository, LegacyTextRecovery {
   ) => _run(approve, (books: 2, chapters: 12));
 }
 
+final class _CustomArchive extends _Archive implements CustomBackupRepository {
+  _CustomArchive(this.deliver);
+
+  final bool deliver;
+  final attempts = <Set<BackupSection>>[];
+
+  @override
+  Future<bool> backupCustom(
+    Set<BackupSection> sections,
+    bool Function() stillApproved,
+  ) async {
+    if (!stillApproved()) return false;
+    attempts.add({...sections});
+    return deliver;
+  }
+}
+
 final class _Flow {
   _Flow(this.tester, this.legacy);
   final WidgetTester tester;
@@ -217,6 +234,91 @@ void main() {
     expect(find.byType(LinearProgressIndicator), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('a lock between frames retires the last export receipt', (
+    tester,
+  ) async {
+    final f = _Flow(tester, false);
+    await f.start(exporting: true);
+    f.archive.reading.complete();
+    await f.frames();
+    expect(find.text(f.strings.backupSaved), findsOneWidget);
+    f.security.lockNow();
+    expect(f.security.sealed, isTrue);
+    expect(await f.security.run(() => f.security.session.unlock('7241')), isTrue);
+    await f.frames();
+    expect(find.text(f.strings.backupSaved), findsNothing);
+    expect(f.archive.writes, 1);
+  });
+
+  for (final delivered in [true, false]) {
+    final result = delivered ? 'saved receipt' : 'dismissed picker';
+    testWidgets(
+      '$result keeps reviewed choices on cancel but forgets them in private',
+      (tester) async {
+        final reading = ReadingPreferences(null);
+        addTearDown(reading.dispose);
+        final archive = _CustomArchive(delivered);
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('es'),
+            supportedLocales: AppStrings.supportedLocales,
+            localizationsDelegates: AppStrings.delegates,
+            home: ReadingScope(
+              preferences: reading,
+              child: BackupPage(library: archive, onChanged: () {}),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final s = tester.element(find.byType(BackupPage)).l10n;
+        final option = find.byKey(const ValueKey(BackupSection.annotations));
+        final reuse = find.text(s.bookFlowReuseSections);
+        Future<void> tap(Finder action) async {
+          await tester.ensureVisible(action);
+          await tester.pumpAndSettle();
+          await tester.tap(action);
+          await tester.pumpAndSettle();
+        }
+
+        Future<void> open({required bool selected}) async {
+          await tap(selected && delivered ? reuse : find.text(s.backupCustomize));
+          await tester.scrollUntilVisible(
+            option,
+            160,
+            scrollable: find.descendant(
+              of: find.byType(AlertDialog),
+              matching: find.byType(Scrollable),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.widget<CheckboxListTile>(option).value, selected);
+        }
+
+        await open(selected: false);
+        await tap(option);
+        await tap(find.text(s.backupSaveAs));
+        expect(archive.attempts, [
+          {BackupSection.annotations},
+        ]);
+        expect(reuse, delivered ? findsOneWidget : findsNothing);
+        await open(selected: true);
+        await tap(option);
+        await tap(find.text(s.cancel));
+        // Only the first review was accepted. Back out a second time.
+        await open(selected: true);
+        await tap(find.text(s.cancel));
+        expect(reuse, delivered ? findsOneWidget : findsNothing);
+        await reading.update(incognito: true);
+        await reading.update(incognito: false);
+        await tester.pumpAndSettle();
+        expect(reuse, findsNothing);
+        await open(selected: false);
+        await tap(find.text(s.cancel));
+        expect(archive.attempts, hasLength(1));
+      },
+    );
+  }
 
   for (final legacy in [false, true]) {
     final action = legacy ? 'legacy text' : 'restore';

@@ -2,6 +2,7 @@ part of 'tracking_page.dart';
 
 class _TrackedBooksPage extends StatefulWidget {
   const _TrackedBooksPage({
+    super.key,
     required this.account,
     required this.service,
     required this.sync,
@@ -16,7 +17,7 @@ class _TrackedBooksPage extends StatefulWidget {
 }
 
 class _TrackedBooksPageState extends State<_TrackedBooksPage> {
-  final _editor = GlobalKey<_EditTrackingState>();
+  GlobalKey<_EditTrackingState>? _editor;
   final _search = TextEditingController();
   final _scroll = ScrollController(keepScrollOffset: false);
   late TrackerInfo _account;
@@ -77,23 +78,47 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
     _clearSelection();
     _report = null;
     if (changed || !next.connected || next.unreadable) {
-      _editor.currentState?._expire();
+      _retireEditor();
       _search.clear();
       _books = _visible = const [];
       if (_scroll.hasClients) _scroll.jumpTo(0);
     } else if (old.revision != next.revision) {
-      _editor.currentState?._accountChanged(next);
+      final editor = _editor?.currentState;
+      if (editor == null) {
+        _retireEditor();
+      } else {
+        editor._accountChanged(next);
+      }
     }
     _account = next;
     _busy = false;
     _load(initial: true);
   }
 
+  void _retireEditor() {
+    final key = _editor;
+    if (key == null) return;
+    _editor = null;
+    final editor = key.currentState;
+    if (editor != null) {
+      editor._expire();
+    } else {
+      // The route may have been pushed without building the sheet yet.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        key.currentState?._expire();
+      });
+    }
+  }
+
+  void _expire() {
+    ++_generation;
+    _clearSelection();
+    _retireEditor();
+  }
+
   @override
   void dispose() {
-    _dismissApproval();
-    // The modal editor can outlive the page that supplied its account.
-    _editor.currentState?._expire();
+    _expire();
     _search.dispose();
     _scroll.dispose();
     super.dispose();
@@ -373,6 +398,15 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
       }
       final books = await widget.sync.linked(account);
       if (!_current(generation)) return;
+      final editor = _editor?.currentState;
+      if (editor != null) {
+        final next = books.where((b) => b.id == editor._book.id).firstOrNull;
+        if (next == null) {
+          _retireEditor();
+        } else {
+          editor._bookChanged(next);
+        }
+      }
       setState(() {
         _account = account;
         _books = books;
@@ -398,16 +432,32 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
     final owner = _owner;
     FocusScope.of(context).unfocus();
     final generation = ++_generation;
+    final key = GlobalKey<_EditTrackingState>();
+    _editor = key;
+    final security = SecurityScope.maybeOf(context);
+    final reading = ReadingScope.maybeOf(context);
+    void interrupt() {
+      if (identical(_editor, key) &&
+          (security?.sealed == true ||
+              security?.session.adultLocked == true ||
+              reading?.incognito == true)) {
+        _retireEditor();
+      }
+    }
+
+    // A brief private interval during the local lookup also revokes the tap.
+    final privacy = Listenable.merge([security, reading])
+      ..addListener(interrupt);
     setState(() => _busy = true);
     try {
       // Read the stored match only for the chosen book. A revision change
       // requires a new selection against the updated list.
       final account = await _readAccount(bookId: book.id);
       if (!mounted || !_current(generation)) return;
-      if (ModalRoute.isCurrentOf(context) != true ||
+      if (!identical(_editor, key) ||
+          ModalRoute.isCurrentOf(context) != true ||
           _trackingPrivate(context) ||
           _owner != owner) {
-        setState(() => _busy = false);
         return;
       }
       await sheet<bool>(
@@ -421,17 +471,22 @@ class _TrackedBooksPageState extends State<_TrackedBooksPage> {
             chapter: book.chapter,
             chapterCount: book.chapterCount,
           ),
-          key: _editor,
+          key: key,
         ),
         enableDrag: false,
       );
-      if (!_current(generation)) return;
+      if (!mounted || !identical(_editor, key)) return;
+      _editor = null;
       // Refresh inside the editor may have advanced the account revision
       // even when the user closed the sheet without sending an update.
       _busy = false;
       await _load();
     } catch (error) {
-      _failed(generation, error);
+      if (identical(_editor, key)) _failed(generation, error);
+    } finally {
+      privacy.removeListener(interrupt);
+      if (identical(_editor, key)) _editor = null;
+      if (_current(generation) && _busy) setState(() => _busy = false);
     }
   }
 

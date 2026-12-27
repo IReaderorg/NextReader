@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:nextreader/design/controls.dart';
+import 'package:nextreader/design/motion.dart' show LoadingBar;
 
 import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/theme.dart';
@@ -11,11 +12,6 @@ import '../domain/source.dart';
 import 'repositories/release_review.dart';
 import 'shared.dart' show SourceIssueLabel, sourceRoleLabel;
 import 'source_list_filters.dart' show sourceTypesLabel;
-
-// Leave room for the package title and origin at large text sizes.
-bool stackSourceAction(BuildContext context) =>
-    MediaQuery.sizeOf(context).width < 360 ||
-    MediaQuery.textScalerOf(context).scale(14) > 18;
 
 class SourceInstallProgress extends StatelessWidget {
   const SourceInstallProgress(this.label, {super.key});
@@ -32,9 +28,13 @@ class SourceInstallProgress extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(label, style: Theme.of(context).textTheme.labelLarge),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.labelLarge,
+          ),
           const SizedBox(height: Space.xs),
-          const LinearProgressIndicator(),
+          const LoadingBar(),
         ],
       ),
     ),

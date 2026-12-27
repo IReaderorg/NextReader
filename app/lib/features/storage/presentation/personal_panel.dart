@@ -42,19 +42,38 @@ String _error(AppStrings s, Object error) => switch (error) {
   _ => s.cloudStorage,
 };
 
-Future<bool> disableAutomaticPersonalSync(BuildContext context) async {
+Future<bool> disableAutomaticPersonalSync(
+  BuildContext context, {
+  required bool Function() current,
+  required Future<bool> Function() confirm,
+}) async {
   final store = AppServicesScope.maybeOf(context)?.personalSync;
-  if (store == null) return true;
+  bool sameOwner() =>
+      context.mounted &&
+      current() &&
+      identical(AppServicesScope.maybeOf(context)?.personalSync, store);
   try {
-    await store.cancel();
-    final state = await store.load();
-    if (state.provider != PersonalProvider.disabled) {
-      await store.activate(state.revision, PersonalProvider.disabled);
+    final reviewed = await store?.load();
+    if (!sameOwner() || !await confirm() || !sameOwner()) return false;
+    if (store == null || reviewed == null) return true;
+    final next = await store.load();
+    if (!sameOwner()) return false;
+    if (next.revision != reviewed.revision ||
+        !samePersonalSyncScope(reviewed, next)) {
+      throw const PersonalFailure(PersonalIssue.changed, 'disable');
     }
-    if (context.mounted) notify(context, context.l10n.personalStopped);
+    await store.cancel();
+    if (!sameOwner()) return false;
+    if (reviewed.provider != PersonalProvider.disabled) {
+      await store.activate(reviewed.revision, PersonalProvider.disabled);
+    }
+    if (!context.mounted || !sameOwner()) return false;
+    notify(context, context.l10n.personalStopped);
     return true;
   } catch (error) {
-    if (context.mounted) notify(context, _error(context.l10n, error));
+    if (context.mounted && sameOwner()) {
+      notify(context, _error(context.l10n, error));
+    }
     return false;
   }
 }
@@ -75,8 +94,10 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
   StreamSubscription<PersonalSyncState>? _events;
   bool _busy = false, _transfer = false, _hidden = false, _foreground = true;
   Record? _privacyScope;
+  int? _coverSession;
   int _epoch = 0;
   int _loadId = 0;
+  int _transferId = 0;
   ModalRoute<dynamic>? _reviewDialog;
   GlobalKey<_PersonalSetupState> _setupKey = GlobalKey<_PersonalSetupState>();
   PersonalFailure? _warning;
@@ -104,8 +125,11 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     final security = SecurityScope.maybeOf(context);
     final scope = (security, ReadingScope.maybeOf(context));
     final changedOwner = _privacyScope != null && _privacyScope != scope;
+    final changedSession =
+        _privacyScope != null && _coverSession != security?.coverSession;
     _privacyScope = scope;
-    if (changedOwner || (hidden && !_hidden)) {
+    _coverSession = security?.coverSession;
+    if (changedOwner || changedSession || (hidden && !_hidden)) {
       if (changedOwner) _setupKey = GlobalKey<_PersonalSetupState>();
       _selectionDraft = null;
       _cancel();
@@ -189,6 +213,26 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
         samePersonalSyncScope(state, current);
   }
 
+  // Connection edits outside this panel need not have reached the stream
+  // when a confirmation closes. Check the local snapshot before each fetch
+  // and again before consuming the exact preview the user approved.
+  Future<bool> _checkReview(
+    PersonalSyncStore store,
+    PersonalSyncState reviewed,
+    bool Function() current,
+    String operation,
+  ) async {
+    if (!current() || !identical(store, _store)) return false;
+    final live = await store.load();
+    if (!current() || !identical(store, _store)) return false;
+    if (!_reviewed(live) ||
+        live.pending != reviewed.pending ||
+        live.bookmarkConflicts != reviewed.bookmarkConflicts) {
+      throw PersonalFailure(PersonalIssue.changed, operation);
+    }
+    return true;
+  }
+
   void _accept(PersonalSyncState next) {
     if (!mounted || next.revision < (_state?.revision ?? -1)) return;
     _loadId++;
@@ -257,6 +301,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     setState(() {
       _busy = true;
       _failure = null;
+      if (transfer) _transferId++;
       _transfer = transfer;
     });
     try {
@@ -305,6 +350,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
       final manual = transfer && !_recovering && !_bookmarkTransfer;
       if (error is PersonalFailure &&
           (error.issue == PersonalIssue.changed ||
+              error.issue == PersonalIssue.account ||
               _bookmarkTransfer && error.issue == PersonalIssue.conflict)) {
         await _load();
       }
@@ -478,6 +524,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
         !personalSyncHidden(context) &&
         _reviewed(state) &&
         state.pending == _state?.pending &&
+        state.bookmarkConflicts == _state?.bookmarkConflicts &&
         _state?.connected == true &&
         _state?.content.books == true;
     bool current() => valid() && page?.isCurrent == true;
@@ -532,6 +579,10 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     await _act((syncStore) async {
       _recovering = true;
       _retryRecovery = false;
+      if (!await _checkReview(syncStore, state, current, 'recover') ||
+          !current()) {
+        return null;
+      }
       final selectedStore = store is SelectedRecoveryStore ? store : null;
       final options = await selectedStore?.recoveryOptions(state);
       if (!mounted || !current()) return null;
@@ -588,13 +639,11 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
         _reviewDialog = null;
       }
       if (!mounted || !current()) return null;
-      // Re-read the local connection after review, including changes made
-      // outside this panel. The engine validates the token at apply time.
-      final live = await syncStore.load();
-      if (!mounted || !current()) return null;
-      if (!_reviewed(live) ||
-          live.pending != state.pending ||
-          options != null && !listEquals(choices, options.choices)) {
+      if (!await _checkReview(syncStore, state, current, 'recover') ||
+          !current()) {
+        return null;
+      }
+      if (options != null && !listEquals(choices, options.choices)) {
         throw const PersonalFailure(PersonalIssue.changed, 'recover');
       }
       final result = options == null
@@ -619,34 +668,48 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
   }
 
   Future<void> _sync(PersonalSyncState state) async {
+    final settings = ReadingScope.maybeOf(context);
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    final epoch = _epoch;
+    bool current() =>
+        mounted &&
+        epoch == _epoch &&
+        !_hidden &&
+        _foreground &&
+        _selectionDraft == null &&
+        _setupKey.currentState?._dirty != true &&
+        !personalSyncHidden(context) &&
+        ModalRoute.isCurrentOf(context) == true &&
+        identical(settings, ReadingScope.maybeOf(context)) &&
+        identical(security, SecurityScope.maybeOf(context)) &&
+        session == security?.coverSession &&
+        _state != null &&
+        samePersonalSyncScope(state, _state!);
+    bool reviewed() =>
+        current() &&
+        _reviewed(state) &&
+        state.pending == _state?.pending &&
+        state.bookmarkConflicts == _state?.bookmarkConflicts;
     if (_selectionDraft != null ||
         !await _consent(state, state.content, false) ||
-        !mounted ||
+        !reviewed() ||
         !_enabled) {
       return;
     }
-    final settings = ReadingScope.maybeOf(context);
-    final epoch = _epoch;
-    await _act(
-      (store) => performPersonalSync(
+    await _act((store) async {
+      if (!await _checkReview(store, state, reviewed, 'sync') || !reviewed()) {
+        return null;
+      }
+      return performPersonalSync(
         store,
         state,
         SyncTrigger.manual,
         settings,
-        () =>
-            mounted &&
-            epoch == _epoch &&
-            !_hidden &&
-            _foreground &&
-            !personalSyncHidden(context) &&
-            ModalRoute.isCurrentOf(context) == true &&
-            identical(settings, ReadingScope.maybeOf(context)) &&
-            _state != null &&
-            samePersonalSyncScope(state, _state!),
+        current,
         latestRevision: () => _state?.revision ?? state.revision,
-      ),
-      transfer: true,
-    );
+      );
+    }, transfer: true);
   }
 
   Future<void> _select(
@@ -729,6 +792,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     final last = state.lastSynced;
     final formats = MaterialLocalizations.of(context);
     final connected = _connected(state);
+    final transferId = _transferId;
     final disabled = state.provider == PersonalProvider.disabled;
     return Card(
       margin: EdgeInsets.zero,
@@ -836,7 +900,11 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
                 alignment: AlignmentDirectional.centerEnd,
                 child: FilledButton.icon(
                   onPressed: _transfer
-                      ? () => setState(_cancel)
+                      ? () {
+                          if (mounted && _transfer && transferId == _transferId) {
+                            setState(_cancel);
+                          }
+                        }
                       : _enabled && _selectionDraft == null
                       ? () => _sync(state)
                       : null,
@@ -992,20 +1060,30 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
               children: [
                 FilledButton.tonal(
                   onPressed: _enabled
-                      ? () => _select(
-                          state,
-                          draft.content,
-                          increases: draft.increases,
-                        )
+                      ? () {
+                          if (!_enabled || _selectionDraft != draft) return;
+                          unawaited(
+                            _select(
+                              state,
+                              draft.content,
+                              increases: draft.increases,
+                            ),
+                          );
+                        }
                       : null,
                   child: Text(s.retry),
                 ),
                 TextButton(
                   onPressed: _enabled
-                      ? () => setState(() {
-                          _selectionDraft = null;
-                          _failure = null;
-                        })
+                      ? () {
+                          if (!mounted || !_enabled || _selectionDraft != draft) {
+                            return;
+                          }
+                          setState(() {
+                            _selectionDraft = null;
+                            _failure = null;
+                          });
+                        }
                       : null,
                   child: Text(s.libraryCareTrackingDiscard),
                 ),

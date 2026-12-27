@@ -26,6 +26,7 @@ pub(super) fn clear_lookups(dir: &str) {
 }
 pub(crate) use adaptive::Session as AdaptiveSession;
 pub use stream::VideoStream;
+pub(super) use stream::caption_format;
 
 const DENIED: &str = "video.permission";
 const INVALID: &str = "video.invalid";
@@ -33,6 +34,14 @@ const STALE: &str = "video.stale";
 const EXPIRED: &str = "video.expired";
 const UNSUPPORTED: &str = "video.unsupported";
 const LIMIT: &str = "video.limit";
+
+// The original ABI 1 Subtitle carries only a language and URL. Keep the
+// additional metadata from a resolved track local to the playback ticket.
+#[derive(Clone, Copy, Default)]
+struct CaptionAccess {
+    expires_at: Option<u64>,
+    format: Option<&'static str>,
+}
 
 /// One selected direct file and its same-origin tracks. No serialization or Debug.
 pub struct VideoAsset {
@@ -44,7 +53,7 @@ pub struct VideoAsset {
     quality: VideoQuality,
     timeline: VideoTimeline,
     progress: String,
-    subtitle_expiry: Vec<Option<u64>>,
+    captions: Vec<CaptionAccess>,
     caption_scope: Option<CaptionScope>,
     storyboard: Option<storyboard::Storyboard>,
 }
@@ -117,8 +126,8 @@ impl VideoAsset {
     }
 
     fn caption_current(&self, index: usize) -> bool {
-        self.subtitle_expiry.get(index).is_some_and(|expiry| {
-            expiry.is_none_or(|until| {
+        self.captions.get(index).is_some_and(|caption| {
+            caption.expires_at.is_none_or(|until| {
                 SystemTime::now()
                     .duration_since(UNIX_EPOCH)
                     .is_ok_and(|now| now.as_secs() < until)
@@ -238,15 +247,15 @@ impl VideoAsset {
         if !active() {
             return Err(STALE.into());
         }
-        let raw = match subtitle {
+        let (raw, format) = match subtitle {
             Some(index) => {
                 let caption = self.choice.subtitles.get(index).ok_or(INVALID)?;
                 if !self.caption_current(index) {
                     return Err(EXPIRED.into());
                 }
-                &caption.url
+                (&caption.url, self.captions.get(index).and_then(|c| c.format))
             }
-            None => &self.choice.url,
+            None => (&self.choice.url, self.quality.format.as_deref()),
         };
         let url = validate_public_https_url(raw).map_err(|_| DENIED)?;
         self.policy()
@@ -257,7 +266,7 @@ impl VideoAsset {
             url,
             range,
             subtitle.is_some(),
-            self.quality.format.as_deref(),
+            format,
             self.quality.audio_only,
             self.quality.live && !self.quality.seekable && subtitle.is_none(),
             &|target| {
@@ -460,7 +469,7 @@ fn resolve(
                             quality,
                             timeline,
                             storyboard,
-                            subtitle_expiry,
+                            captions,
                         } = track;
                         let content::Episode {
                             progress,
@@ -488,7 +497,7 @@ fn resolve(
                             extractor,
                             progress,
                             caption_scope,
-                            subtitle_expiry,
+                            captions,
                         }
                     }),
                 ));
@@ -569,7 +578,7 @@ fn resolve(
                     storyboard: None,
                     extractor: None,
                     caption_scope: None,
-                    subtitle_expiry: vec![None; choice.subtitles.len()],
+                    captions: vec![CaptionAccess::default(); choice.subtitles.len()],
                     choice,
                 })
             }
@@ -601,8 +610,7 @@ fn project(
             // Never make an implicit request to another host for captions.
             choice.subtitles.retain(|track| {
                 validate_public_https_url(&track.url).is_ok_and(|sub| {
-                    sub.origin() == url.origin()
-                        && matches!(extension(&sub).as_str(), "vtt" | "srt" | "ass" | "ssa")
+                    sub.origin() == url.origin() && caption_format(&sub, None).is_some()
                 })
             });
             let binding = (

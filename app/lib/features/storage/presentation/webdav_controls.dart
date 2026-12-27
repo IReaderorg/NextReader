@@ -34,6 +34,8 @@ class _WebDavControlsState extends State<WebDavControls> {
   bool _busy = false;
   String? _destination;
   bool _upload = false;
+  bool _applying = false;
+  int _review = 0;
   WebDavIssue? _failure;
   bool _checked = false;
   bool _uncertain = false;
@@ -43,11 +45,14 @@ class _WebDavControlsState extends State<WebDavControls> {
   int? _session;
   bool _restricted = false;
 
-  void _invalidate() {
+  void _invalidate({bool replaced = false}) {
+    _review++;
     _expire?.call();
     _destination = null;
     _failure = null;
-    _uncertain = false;
+    // A lock discards the address and approval, but does not establish
+    // whether an interrupted upload reached the server.
+    if (replaced) _uncertain = false;
     _checked = false;
   }
 
@@ -57,11 +62,12 @@ class _WebDavControlsState extends State<WebDavControls> {
     final security = SecurityScope.maybeOf(context);
     final reading = ReadingScope.maybeOf(context);
     final restricted = security?.sealed == true || reading?.incognito == true;
-    if (!identical(_owner, security) ||
-        !identical(_reading, reading) ||
+    final replaced =
+        !identical(_owner, security) || !identical(_reading, reading);
+    if (replaced ||
         _session != security?.coverSession ||
         _restricted != restricted) {
-      _invalidate();
+      _invalidate(replaced: replaced);
     }
     _owner = security;
     _reading = reading;
@@ -72,7 +78,7 @@ class _WebDavControlsState extends State<WebDavControls> {
   @override
   void didUpdateWidget(WebDavControls oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(widget.store, oldWidget.store)) _invalidate();
+    if (!identical(widget.store, oldWidget.store)) _invalidate(replaced: true);
   }
 
   @override
@@ -172,6 +178,7 @@ class _WebDavControlsState extends State<WebDavControls> {
       late String url;
       final input = await showInputPrompt(
         context,
+        onRoute: track,
         title: action,
         hint: [s.davTitle, s.davHelp].join('\n\n'),
         fields: [
@@ -185,9 +192,11 @@ class _WebDavControlsState extends State<WebDavControls> {
         submit: (values) async {
           if (!valid()) throw WebDavIssue.expired;
           url = await store.destination(values.single.trim(), upload: upload);
+          if (!valid()) throw WebDavIssue.expired;
         },
         errorText: _issue,
       );
+      activeDialog = null;
       if (input == null) return;
       input.clear();
       if (!mounted || !current()) return;
@@ -207,6 +216,7 @@ class _WebDavControlsState extends State<WebDavControls> {
       }
       setState(() {
         _upload = upload;
+        _applying = false;
         _destination = url;
         _failure = null;
         if (upload) {
@@ -230,7 +240,9 @@ class _WebDavControlsState extends State<WebDavControls> {
               onRoute: track,
             );
             activeDialog = null;
-            return approved && current() && _destination == url;
+            if (!approved || !current() || _destination != url) return false;
+            setState(() => _applying = true);
+            return true;
           },
           restored: () {
             if (mounted && current()) {
@@ -268,9 +280,16 @@ class _WebDavControlsState extends State<WebDavControls> {
         },
       );
     } on WebDavIssue catch (issue) {
-      if (!mounted || !current()) return;
+      if (!mounted ||
+          !identical(store, widget.store) ||
+          !identical(security, _owner) ||
+          !identical(reading, _reading)) {
+        return;
+      }
+      if (!(upload && issue == WebDavIssue.uncertain) && !current()) return;
       setState(() {
         if (issue == WebDavIssue.uncertain) {
+          _review++;
           _uncertain = true;
           _checked = false;
         } else {
@@ -284,6 +303,7 @@ class _WebDavControlsState extends State<WebDavControls> {
       if (mounted) {
         setState(() {
           _busy = false;
+          _applying = false;
           _destination = null;
         });
       }
@@ -307,6 +327,8 @@ class _WebDavControlsState extends State<WebDavControls> {
     }
     final busy = _busy || widget.backupBusy;
     final canUpload = !busy && (!_uncertain || _checked);
+    final review = _review;
+    final progress = _upload ? s.davUpload : _applying ? s.restore : s.davPreview;
     return ExpansionTile(
       tilePadding: EdgeInsets.zero,
       title: Text(s.davTitle),
@@ -322,7 +344,17 @@ class _WebDavControlsState extends State<WebDavControls> {
             value: _checked,
             onChanged: busy
                 ? null
-                : (v) => setState(() => _checked = v == true),
+                : (v) {
+                    if (!mounted ||
+                        review != _review ||
+                        !_uncertain ||
+                        _restricted ||
+                        _busy ||
+                        widget.backupBusy) {
+                      return;
+                    }
+                    setState(() => _checked = v == true);
+                  },
           ),
         ],
         if (_failure case final failure?) ...[
@@ -331,10 +363,8 @@ class _WebDavControlsState extends State<WebDavControls> {
         ],
         if (_destination case final url?) ...[
           const SizedBox(height: Space.md),
-          Text(_upload ? s.davUpload : s.davPreview),
-          LinearProgressIndicator(
-            semanticsLabel: _upload ? s.davUpload : s.davPreview,
-          ),
+          Text(progress),
+          LinearProgressIndicator(semanticsLabel: progress),
           const SizedBox(height: Space.sm),
           Text(url, textDirection: TextDirection.ltr),
         ],
@@ -426,7 +456,9 @@ class _DavApprovalState extends State<_DavApproval> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: () {
+            if (ModalRoute.isCurrentOf(context) == true) Navigator.pop(context);
+          },
           child: Text(s.cancel),
         ),
         FilledButton(

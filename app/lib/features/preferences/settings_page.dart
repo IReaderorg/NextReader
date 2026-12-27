@@ -1,9 +1,11 @@
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb, listEquals;
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 
 import '../../design/controls.dart';
+import '../../design/mira.dart';
 import '../../design/navigation.dart';
 import '../../design/theme.dart';
 import '../../l10n/app_strings.dart';
@@ -26,6 +28,7 @@ import '../statistics/reading_activity.dart';
 import '../storage/presentation/sync_backup_page.dart';
 import '../tracking/tracking.dart';
 import '../translation/translation.dart';
+import 'presentation/library_display.dart' show libraryOrders;
 import 'presentation/library_schedule_controls.dart';
 import 'presentation/preference_pages.dart';
 import 'presentation/reader_controls.dart' show paletteLabel;
@@ -135,6 +138,7 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   final TextEditingController _searchController = TextEditingController();
+  final _pageFocus = FocusNode();
   final _field = FocusNode();
   final _hits = ValueNotifier<List<_SettingHit>>(const []);
   final _results = ScrollController(keepScrollOffset: false);
@@ -191,19 +195,46 @@ class _SettingsPageState extends State<SettingsPage> {
   void dispose() {
     _searchController.dispose();
     _field.dispose();
+    _pageFocus.dispose();
     _hits.dispose();
     _results.dispose();
     super.dispose();
   }
 
   void _openSearch() {
-    if (!_searching) setState(() => _searching = true);
+    if (_searching) {
+      if (!_searchController.value.composing.isCollapsed) return;
+      _field.requestFocus();
+      _searchController.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _searchController.text.length,
+      );
+      return;
+    }
+    setState(() => _searching = true);
     _field.requestFocus();
+  }
+
+  static const _escape = SingleActivator(LogicalKeyboardKey.escape);
+
+  KeyEventResult _searchKey(FocusNode _, KeyEvent event) {
+    if (!_escape.accepts(event, HardwareKeyboard.instance)) {
+      return KeyEventResult.ignored;
+    }
+    if (_field.hasPrimaryFocus &&
+        !_searchController.value.composing.isCollapsed) {
+      return KeyEventResult.skipRemainingHandlers;
+    }
+    // Holding Escape after closing search must not also pop Settings.
+    if (event is! KeyDownEvent) return KeyEventResult.handled;
+    if (!_searching) return KeyEventResult.ignored;
+    _closeSearch();
+    return KeyEventResult.handled;
   }
 
   void _closeSearch() {
     if (!_searching) return;
-    _field.unfocus();
+    _pageFocus.requestFocus();
     _searchController.clear();
     _search('');
     setState(() => _searching = false);
@@ -230,7 +261,7 @@ class _SettingsPageState extends State<SettingsPage> {
   void _open(_SettingEntry entry) {
     if (_covered || ModalRoute.of(context)?.isCurrent == false) return;
     _returnOffset = _searching && _results.hasClients ? _results.offset : null;
-    if (_field.hasFocus) _field.unfocus();
+    if (_field.hasFocus) _pageFocus.requestFocus();
     entry.onTap();
   }
 
@@ -349,6 +380,8 @@ class _SettingsPageState extends State<SettingsPage> {
               strings.optionsThumbnailQuality,
               strings.optionsDisableHaptics,
               strings.optionsDisableLoadingAnimations,
+              strings.optionsShowMira,
+              strings.optionsShowMiraHint,
             ],
             onTap: () => showPerformancePreferences(context, widget.settings),
           ),
@@ -479,6 +512,7 @@ class _SettingsPageState extends State<SettingsPage> {
             keywords: 'grid columns list collections smart rules tabs badges',
             options: [
               strings.sortBy,
+              ...libraryOrders(strings).values,
               strings.scheduleDirection,
               strings.ascending,
               strings.descending,
@@ -502,6 +536,12 @@ class _SettingsPageState extends State<SettingsPage> {
               strings.similarLimit,
               strings.similarMode,
               strings.badges,
+              strings.readChapters,
+              strings.unreadChapters,
+              strings.downloadedChapters,
+              strings.goToLastChapter,
+              strings.bookLocal,
+              strings.language,
               if (LibraryScheduleControls.supported) ...[
                 strings.scheduleLibrary,
                 strings.scheduleInterval,
@@ -713,6 +753,8 @@ class _SettingsPageState extends State<SettingsPage> {
             options: [
               strings.incognitoMode,
               strings.readingStatistics,
+              strings.journeyTitle,
+              strings.journeySummary,
               strings.appLock,
               strings.enableAppLock,
               strings.usePin,
@@ -796,13 +838,24 @@ class _SettingsPageState extends State<SettingsPage> {
     return hits;
   }
 
-  Widget _body(List<_SettingHit> hits) {
+  Widget _destination(_SettingHit row) => ActionTile(
+    key: ValueKey(row.entry.title),
+    icon: row.entry.icon,
+    title: row.entry.title,
+    subtitle: row.detail,
+    onTap: () => _open(row.entry),
+  );
+
+  Widget _body(List<_SettingHit> hits, {required bool paired}) {
     final s = context.l10n;
     if (hits.isEmpty) {
       return Semantics(
         liveRegion: true,
         child: EmptyPanel(
           icon: Icons.search_off_rounded,
+          illustration: widget.settings.showMira
+              ? const Mira(pose: MiraPose.confused, size: 112)
+              : null,
           title: s.noMatchingSettings,
           message: s.settingsNoMatchHint,
           action: FilledButton.tonal(
@@ -854,14 +907,19 @@ class _SettingsPageState extends State<SettingsPage> {
             SectionHeader(section.title, icon: section.icon),
             SettingsGroup(
               children: [
-                for (final row in rows)
-                  ActionTile(
-                    key: ValueKey(row.entry.title),
-                    icon: row.entry.icon,
-                    title: row.entry.title,
-                    subtitle: row.detail,
-                    onTap: () => _open(row.entry),
-                  ),
+                // Keep one scroll position and the catalog's traversal order.
+                // Each pair grows with its taller label, including in RTL.
+                for (int i = 0; i < rows.length; i += paired ? 2 : 1)
+                  if (paired && i + 1 < rows.length)
+                    Row(
+                      children: [
+                        Expanded(child: _destination(rows[i])),
+                        const SizedBox(width: Space.sm),
+                        Expanded(child: _destination(rows[i + 1])),
+                      ],
+                    )
+                  else
+                    _destination(rows[i]),
               ],
             ),
           ],
@@ -877,15 +935,23 @@ class _SettingsPageState extends State<SettingsPage> {
       appBar: _toolbar(strings),
       body: SafeArea(
         top: false,
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: ValueListenableBuilder<List<_SettingHit>>(
-              valueListenable: _hits,
-              builder: (_, hits, _) => _body(hits),
-            ),
-          ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+            final paired = constraints.maxWidth >= Space.rail + 2 * Space.section &&
+                scale <= 1.35 &&
+                constraints.maxWidth >= Space.rail * scale;
+            return Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: paired ? Space.maxWidth : 720),
+                child: ValueListenableBuilder<List<_SettingHit>>(
+                  valueListenable: _hits,
+                  builder: (_, hits, _) => _body(hits, paired: paired),
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -896,14 +962,29 @@ class _SettingsPageState extends State<SettingsPage> {
       },
       child: CallbackShortcuts(
         bindings: {
-          const SingleActivator(LogicalKeyboardKey.keyF, control: true):
-              _openSearch,
-          const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
-              _openSearch,
-          if (_searching)
-            const SingleActivator(LogicalKeyboardKey.escape): _closeSearch,
+          const SingleActivator(
+            LogicalKeyboardKey.keyF,
+            control: true,
+            includeRepeats: false,
+          ): _openSearch,
+          const SingleActivator(
+            LogicalKeyboardKey.keyF,
+            meta: true,
+            includeRepeats: false,
+          ): _openSearch,
+          if (!_searching)
+            const SingleActivator(
+              LogicalKeyboardKey.slash,
+              includeRepeats: false,
+            ): _openSearch,
         },
-        child: Focus(autofocus: true, skipTraversal: true, child: page),
+        child: Focus(
+          focusNode: _pageFocus,
+          autofocus: true,
+          skipTraversal: true,
+          onKeyEvent: _searchKey,
+          child: page,
+        ),
       ),
     );
   }
@@ -924,6 +1005,8 @@ class _SettingsPageState extends State<SettingsPage> {
         ? TextField(
             controller: _searchController,
             focusNode: _field,
+            autofillHints: null,
+            enableIMEPersonalizedLearning: false,
             enableSuggestions: false,
             autocorrect: false,
             textInputAction: TextInputAction.search,
@@ -952,10 +1035,13 @@ class _SettingsPageState extends State<SettingsPage> {
         : Text(strings.settings, maxLines: 1, overflow: TextOverflow.ellipsis),
     actions: [
       if (!_searching)
-        IconButton(
+        Padding(
+          padding: const EdgeInsetsDirectional.only(end: Space.sm),
+          child: IconButton.filledTonal(
           tooltip: strings.searchSettings,
           icon: const Icon(Icons.search_rounded),
           onPressed: _openSearch,
+          ),
         ),
     ],
   );

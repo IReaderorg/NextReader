@@ -1,7 +1,7 @@
 part of 'tracking_page.dart';
 
 class _Connect extends StatefulWidget {
-  const _Connect(this.info, this.service, this.browser);
+  const _Connect(this.info, this.service, this.browser, {super.key});
   final TrackerInfo info;
   final TrackingService service;
   final TrackerBrowser browser;
@@ -21,8 +21,13 @@ class _ConnectState extends _TrackerSheet<_Connect> {
   bool _waiting = false;
 
   @override
-  void dispose() {
+  void _expire() {
     widget.browser.cancel();
+    super._expire();
+  }
+
+  @override
+  void dispose() {
     for (final controller in [
       _token,
       _client,
@@ -78,11 +83,10 @@ class _ConnectState extends _TrackerSheet<_Connect> {
       origin = await widget.service.origin(_server.text);
       if (!mounted || !active) return;
       final strings = context.l10n;
-      final approved = await confirmReaderAction(
-        context,
+      final approved = await _confirm(
         strings.trackerTrustTitle,
         strings.trackerTrustBody(origin),
-        action: strings.trackerTrustConnect,
+        strings.trackerTrustConnect,
       );
       if (!approved || !mounted || !active) return;
     }
@@ -306,7 +310,7 @@ class _RefreshTokenFieldsState extends State<_RefreshTokenFields> {
 }
 
 class _ManageAccount extends StatefulWidget {
-  const _ManageAccount(this.info, this.service);
+  const _ManageAccount(this.info, this.service, {super.key});
   final TrackerInfo info;
   final TrackingService service;
   @override
@@ -317,8 +321,7 @@ class _ManageAccountState extends _TrackerSheet<_ManageAccount> {
   Future<void> _disconnect() async {
     final strings = context.l10n;
     final info = widget.info;
-    final approved = await confirmReaderAction(
-      context,
+    final approved = await _confirm(
       strings.trackerDisconnect(info.tracker.display(strings)),
       info.unreadable
           ? strings.trackerDisconnectUnknown
@@ -327,7 +330,7 @@ class _ManageAccountState extends _TrackerSheet<_ManageAccount> {
               strings.trackerLinked(info.count),
               strings.trackerDisconnectDetail,
             ].join('\n\n'),
-      action: strings.disconnect,
+      strings.disconnect,
     );
     if (approved) {
       await runAndClose(

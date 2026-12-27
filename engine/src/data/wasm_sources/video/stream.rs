@@ -194,6 +194,26 @@ pub(super) fn format(url: &Url, hint: Option<&str>, audio: bool) -> Option<&'sta
     })
 }
 
+/// A resolver may return an opaque delivery URL. Only a recognized suffix
+/// or an explicit timed-text format may select a decoder. Never infer a
+/// format from query parameters or from the parent movie.
+pub(in crate::data::wasm_sources) fn caption_format(
+    url: &Url,
+    hint: Option<&str>,
+) -> Option<&'static str> {
+    let normalize = |value: &str| match value {
+        "vtt" | "webvtt" | "text/vtt" => Some("vtt"),
+        "srt" | "application/x-subrip" | "application/srt" | "text/srt" => Some("srt"),
+        "ass" | "text/x-ass" => Some("ass"),
+        "ssa" | "text/x-ssa" => Some("ssa"),
+        _ => None,
+    };
+    normalize(&extension(url)).or_else(|| {
+        let hint = hint?.split(';').next()?.trim().to_ascii_lowercase();
+        normalize(&hint)
+    })
+}
+
 pub(super) fn open(
     url: Url,
     range: Option<&str>,
@@ -203,9 +223,8 @@ pub(super) fn open(
     live: bool,
     redirect: &Redirect<'_>,
 ) -> Result<VideoStream, String> {
-    let suffix = extension(&url);
     let kind = if subtitle {
-        suffix.as_str()
+        caption_format(&url, hint).ok_or(UNSUPPORTED)?
     } else {
         format(&url, hint, audio).ok_or(UNSUPPORTED)?
     };
@@ -227,7 +246,7 @@ pub(super) fn open(
         return broadcast(url, mime, range, redirect);
     }
     let accept = if subtitle {
-        "text/vtt, application/x-subrip, text/x-ssa, text/x-ass, text/plain, application/octet-stream"
+        "text/vtt, application/x-subrip, application/srt, text/srt, text/x-ssa, text/x-ass, text/plain, application/octet-stream"
     } else {
         mime
     };
@@ -243,6 +262,7 @@ pub(super) fn open(
     let supplied = content_type(headers)?;
     if headers.contains_key(TRANSFER_ENCODING)
         || !(supplied == mime
+            || (subtitle && kind == "srt" && matches!(supplied.as_str(), "text/srt" | "application/srt"))
             || (subtitle
                 && matches!(
                     supplied.as_str(),

@@ -36,7 +36,8 @@ class CommunityHubPage extends StatefulWidget {
   State<CommunityHubPage> createState() => _CommunityHubPageState();
 }
 
-class _CommunityHubPageState extends State<CommunityHubPage> {
+class _CommunityHubPageState extends State<CommunityHubPage>
+    with CommunitySubmissionPrompt<CommunityHubPage> {
   CommunityHubSnapshot? _snapshot;
   CommunityIssue? _loadIssue;
   bool _loading = true;
@@ -54,6 +55,7 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
   void didUpdateWidget(CommunityHubPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(widget.repository, oldWidget.repository)) {
+      invalidateCommunityPrompt();
       _snapshot = null;
       _busy = false;
       _away = false;
@@ -133,22 +135,23 @@ class _CommunityHubPageState extends State<CommunityHubPage> {
   }
 
   Future<void> _checkIn() async {
-    if (_busy ||
-        _activeProfile == null ||
-        ModalRoute.isCurrentOf(context) != true) {
-      return;
-    }
+    final profile = _activeProfile;
+    if (_busy || profile == null) return;
     final repository = widget.repository;
-    setState(() => _busy = true);
-    try {
-      await claimCommunityReward(context, repository, () async {
-        if (mounted && identical(repository, widget.repository)) await _load();
-      });
-    } finally {
-      if (mounted && identical(repository, widget.repository)) {
-        setState(() => _busy = false);
-      }
-    }
+    final request = _request;
+    await claimCommunityReward(
+      repository: repository,
+      current: () =>
+          request == _request &&
+          identical(repository, widget.repository) &&
+          identical(profile, _activeProfile),
+      busy: (value) => _busy = value,
+      invalidate: (issue) {
+        _snapshot = null;
+        _loadIssue = issue;
+      },
+      reload: _load,
+    );
   }
 
   @override

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Directory, FileSystemException, Platform;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -7,6 +8,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import '../../../platform/webview_environment_io.dart';
 import '../../domain/webview_handoff.dart';
 import 'challenge_webview_types.dart';
+import 'challenge_session.dart';
 
 export 'challenge_webview_types.dart';
 
@@ -16,6 +18,7 @@ class _InAppChallengeWebView implements ChallengeWebView {
     required this.userAgent,
     required this.onPageChanged,
     this.environment,
+    this.session,
   });
 
   final String url;
@@ -23,31 +26,53 @@ class _InAppChallengeWebView implements ChallengeWebView {
   final VoidCallback onPageChanged;
   final WebViewEnvironment? environment;
   InAppWebViewController? _controller;
+  final ({Uri approved, Directory folder})? session;
   bool _disposed = false;
+
+  bool _allowed(WebUri? target) =>
+      !_disposed &&
+      sessionLocation(target?.rawValue, approved: session!.approved) != null;
 
   @override
   Widget build(BuildContext context) {
+    final isolated = session != null;
     return InAppWebView(
       webViewEnvironment: environment,
       initialUrlRequest: URLRequest(url: WebUri(url)),
       initialSettings: InAppWebViewSettings(
-        userAgent: userAgent,
+        userAgent: isolated ? null : userAgent,
         javaScriptEnabled: true,
+        javaScriptBridgeEnabled: !isolated,
+        incognito: isolated,
+        generalAutofillEnabled: !isolated,
+        passwordAutosaveEnabled: false,
         mediaPlaybackRequiresUserGesture: true,
         supportZoom: true,
         isInspectable: false,
         allowsBackForwardNavigationGestures: true,
-        useShouldOverrideUrlLoading: false,
+        useShouldOverrideUrlLoading: isolated,
         transparentBackground: false,
       ),
+      shouldOverrideUrlLoading: isolated
+          ? (_, action) async => _allowed(action.request.url)
+                ? NavigationActionPolicy.ALLOW
+                : NavigationActionPolicy.CANCEL
+          : null,
+      onPermissionRequest: isolated
+          ? (_, request) async => PermissionResponse(
+              resources: request.resources,
+              action: PermissionResponseAction.DENY,
+            )
+          : null,
       onWebViewCreated: (controller) {
-        _controller = controller;
+        if (!_disposed) _controller = controller;
       },
-      onLoadStart: (controller, pageUrl) => _notify(),
-      onLoadStop: (controller, pageUrl) => _notify(),
-      onProgressChanged: (controller, progress) => _notify(),
-      onTitleChanged: (controller, title) => _notify(),
-      onUpdateVisitedHistory: (controller, pageUrl, isReload) => _notify(),
+      onLoadStart: _navigation,
+      onLoadStop: _navigation,
+      onProgressChanged: isolated ? null : (controller, progress) => _notify(),
+      onTitleChanged: isolated ? null : (controller, title) => _notify(),
+      onUpdateVisitedHistory: (controller, pageUrl, isReload) =>
+          _navigation(controller, pageUrl),
       onReceivedError: (controller, request, error) => _notify(),
     );
   }
@@ -56,8 +81,16 @@ class _InAppChallengeWebView implements ChallengeWebView {
     if (!_disposed) onPageChanged();
   }
 
+  void _navigation(InAppWebViewController controller, WebUri? target) {
+    if (_disposed) return;
+    if (session != null && !_allowed(target)) {
+      unawaited(controller.stopLoading().catchError((Object _) {}));
+    }
+    _notify();
+  }
+
   Future<InAppWebViewController> _ready() async {
-    for (var i = 0; i < 80; i++) {
+    for (var i = 0; i < 80 && !_disposed; i++) {
       final controller = _controller;
       if (controller != null) return controller;
       await Future<void>.delayed(const Duration(milliseconds: 100));
@@ -75,11 +108,13 @@ class _InAppChallengeWebView implements ChallengeWebView {
   Future<String> currentUrl() async {
     final controller = await _ready();
     final current = await controller.getUrl();
+    if (session != null && !_allowed(current)) throw const FormatException();
     return current?.toString() ?? url;
   }
 
   @override
   Future<ChallengePageStatus> status({String? waitSelector}) async {
+    if (session != null) throw UnsupportedError('source.unsupported');
     final controller = await _ready();
     final selector = jsonEncode(waitSelector);
     final script =
@@ -131,6 +166,7 @@ class _InAppChallengeWebView implements ChallengeWebView {
 
   @override
   Future<String> documentHtml() async {
+    if (session != null) throw UnsupportedError('source.unsupported');
     final controller = await _ready();
     // JSON APIs and plain-text endpoints render inside the browser's viewer;
     // their DOM is a generated <pre> wrapper, so submit the raw rendered text.
@@ -161,12 +197,18 @@ class _InAppChallengeWebView implements ChallengeWebView {
   @override
   Future<List<HarvestedCookie>> cookies() async {
     final controller = await _ready();
-    final current = (await controller.getUrl())?.toString() ?? url;
+    final current = await currentUrl();
+    if (_disposed || (session != null && environment == null)) {
+      throw const FormatException();
+    }
     final manager = environment != null
         ? CookieManager.instance(webViewEnvironment: environment)
         : CookieManager.instance();
-    final list = await manager.getCookies(url: WebUri(current));
-    final fallbackDomain = Uri.parse(current).host;
+    final list = await manager.getCookies(
+      url: WebUri(current),
+      webViewController: session == null ? null : controller,
+    );
+    final fallbackDomain = session == null ? Uri.parse(current).host : '';
     return [
       for (final cookie in list)
         if (cookie.name.isNotEmpty &&
@@ -186,7 +228,33 @@ class _InAppChallengeWebView implements ChallengeWebView {
 
   @override
   void dispose() {
+    if (_disposed) return;
     _disposed = true;
+    _controller = null;
+    if (session case final scope?) {
+      unawaited(_discardSession(scope.folder, environment));
+    }
+  }
+}
+
+Future<void> _discardSession(
+  Directory folder,
+  WebViewEnvironment? environment,
+) async {
+  try {
+    await environment?.dispose();
+  } catch (_) {
+    // Still remove only the directory this operation created.
+  }
+  // WebView2 can keep its profile locked briefly after the view closes.
+  for (var attempt = 0; attempt < 6; attempt++) {
+    try {
+      await folder.delete(recursive: true);
+      return;
+    } on FileSystemException {
+      if (attempt == 5) return;
+      await Future<void>.delayed(Duration(milliseconds: 100 << attempt));
+    }
   }
 }
 
@@ -238,4 +306,41 @@ Future<ChallengeWebView> openChallengeWebView({
     onPageChanged: onPageChanged,
     environment: environment,
   );
+}
+
+Future<ChallengeWebView> openSessionWebView({
+  required String url,
+  required String userAgent,
+  required VoidCallback onPageChanged,
+}) async {
+  final approved = sessionLocation(url);
+  if (!Platform.isWindows ||
+      approved == null ||
+      Platform.environment.containsKey('WEBVIEW2_USER_DATA_FOLDER') ||
+      PlatformInAppWebViewController.debugLoggingSettings.enabled) {
+    throw UnsupportedError('source.webviewUnavailable');
+  }
+  final folder = await Directory.systemTemp.createTemp('omnira-session-');
+  WebViewEnvironment? environment;
+  try {
+    environment = await WebViewEnvironment.create(
+      settings: WebViewEnvironmentSettings(userDataFolder: folder.path),
+    );
+    // Older runtimes silently ignore the InPrivate controller option.
+    if (!await environment.isInterfaceSupported(
+      WebViewInterface.ICoreWebView2Environment10,
+    )) {
+      throw UnsupportedError('source.webviewUnavailable');
+    }
+    return _InAppChallengeWebView(
+      url: url,
+      userAgent: userAgent,
+      onPageChanged: onPageChanged,
+      environment: environment,
+      session: (approved: approved, folder: folder),
+    );
+  } catch (_) {
+    await _discardSession(folder, environment);
+    throw UnsupportedError('source.webviewUnavailable');
+  }
 }

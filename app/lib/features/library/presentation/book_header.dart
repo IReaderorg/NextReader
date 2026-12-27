@@ -6,6 +6,7 @@ import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/controls.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
+import '../../security/security_controller.dart';
 
 /// Shared title, artwork and status interactions for saved and online books.
 class BookHeader extends StatelessWidget {
@@ -52,6 +53,26 @@ class BookHeader extends StatelessWidget {
   final Widget Function(double width) cover;
 
   Future<void> _showTitle(BuildContext context) async {
+    final route = ModalRoute.of(context);
+    if (route == null || !route.isCurrent) return;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    final access = security?.artRevision;
+    bool current() =>
+        context.mounted &&
+        route.isActive &&
+        identical(SecurityScope.maybeOf(context), security) &&
+        security?.coverSession == session &&
+        security?.artRevision == access &&
+        security?.sealed != true &&
+        security?.busy != true;
+    if (!current()) return;
+    void close(BuildContext dialog, [bool? result]) {
+      if (ModalRoute.of(dialog)?.isCurrent == true) {
+        Navigator.pop(dialog, result);
+      }
+    }
+
     final search = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -79,55 +100,68 @@ class BookHeader extends StatelessWidget {
             ],
             const SizedBox(height: Space.md),
             TextButton(
-              onPressed: () => copyText(context, title),
+              onPressed: () {
+                if (current() && ModalRoute.of(context)?.isCurrent == true) {
+                  copyText(context, title);
+                }
+              },
               child: Text(context.l10n.bookCopyTitle),
             ),
             if (onSearch != null)
               TextButton(
-                onPressed: () => Navigator.pop(context, true),
+                onPressed: () => close(context, true),
                 child: Text(context.l10n.sourceHubSearchAll),
               ),
           ],
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => close(context),
             child: Text(context.l10n.close),
           ),
         ],
       ),
     );
-    if (context.mounted && search == true) onSearch?.call();
+    if (search == true && current() && route.isCurrent) onSearch?.call();
   }
 
-  void _preview(BuildContext context) => showDialog<void>(
-    context: context,
-    builder: (context) {
-      final size = MediaQuery.sizeOf(context);
-      final width = (size.height * .50).clamp(0.0, size.width * .78);
-      return Dialog(
-        backgroundColor: Colors.transparent,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            GestureDetector(
-              excludeFromSemantics: true,
-              onTap: () => Navigator.pop(context),
-              child: InteractiveViewer(child: Center(child: cover(width))),
-            ),
-            Align(
-              alignment: AlignmentDirectional.topEnd,
-              child: IconButton.filledTonal(
-                tooltip: context.l10n.close,
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.close),
+  void _preview(BuildContext context) {
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    showDialog<void>(
+      context: context,
+      builder: (dialog) {
+        final size = MediaQuery.sizeOf(dialog);
+        final width = (size.height * .50).clamp(0.0, size.width * .78);
+        void close() {
+          if (ModalRoute.of(dialog)?.isCurrent == true) Navigator.pop(dialog);
+        }
+
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              GestureDetector(
+                excludeFromSemantics: true,
+                onTap: close,
+                child: InteractiveViewer(
+                  child: Center(child: context.mounted ? cover(width) : null),
+                ),
               ),
-            ),
-          ],
-        ),
-      );
-    },
-  );
+              Align(
+                alignment: AlignmentDirectional.topEnd,
+                child: IconButton.filledTonal(
+                  tooltip: dialog.l10n.close,
+                  onPressed: close,
+                  icon: const Icon(Icons.close),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 
   Widget _artwork(BuildContext context, double width) => Semantics(
     label: context.l10n.bookCover,
@@ -384,12 +418,18 @@ class BookHeader extends StatelessWidget {
         ),
         const SizedBox(height: Space.xs),
         if (!loading)
-          Wrap(
+          OverflowBar(
             alignment: WrapAlignment.spaceBetween,
+            spacing: Space.sm,
+            overflowSpacing: Space.xs,
+            overflowAlignment: OverflowBarAlignment.start,
             children: [
               Tooltip(
                 message: strings.categoryRuleOrganize,
-                child: TextButton.icon(
+                child: FilledButton.tonalIcon(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, Space.target),
+                  ),
                   onPressed: onOrganize,
                   icon: const Icon(Icons.library_add_check_outlined, size: 19),
                   label: Text(strings.inLibrary),
@@ -398,7 +438,10 @@ class BookHeader extends StatelessWidget {
               if (onTrack != null || tracked)
                 Tooltip(
                   message: strings.tracking,
-                  child: TextButton.icon(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, Space.target),
+                    ),
                     onPressed: onTrack,
                     icon: Icon(
                       tracked

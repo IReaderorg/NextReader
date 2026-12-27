@@ -207,8 +207,17 @@ impl Approval<'_> {
         let mut keys = HashSet::new();
         let mut budget = MAX_REFERENCES;
         let mut title = None;
+        let mut language = None;
         loop {
             let response = lookup.page(&source, &query)?;
+            if !parts.is_empty() && content::illustrated_index_end(&query, &response) {
+                if title.as_ref() != Some(&response.work.title)
+                    || language != response.work.language
+                {
+                    return Err(STALE.into());
+                }
+                break;
+            }
             let work = response.work;
             if !public_label(&work.title) || work.parts.is_empty() {
                 return Err(INVALID.into());
@@ -220,6 +229,7 @@ impl Approval<'_> {
                 return Err(STALE.into());
             }
             title = Some(work.title);
+            language = work.language;
             for mut part in work.parts {
                 if !matches!(
                     part.kind.as_str(),

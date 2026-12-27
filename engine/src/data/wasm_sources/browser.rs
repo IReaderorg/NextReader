@@ -1,14 +1,17 @@
 //! Browser verification crosses a user interaction. Keep only a random
-//! receipt, an opaque revision and an issue time while the WebView is open.
+//! receipt, opaque revisions, issue time and a weak session link while open.
+use super::access::browser::{Ticket, session_digest};
 use super::{WasmCookie, cover_preview, source_guard, source_write_guard};
 use nextreader_source_host::{cookies::StoredCookie, repository::SourceInstaller};
 use nextreader_source_sdk::protocol::HostHttpResponse;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
+use zeroize::Zeroize;
 
 #[cfg(test)]
 mod receipt_tests;
+mod session;
 
 // Desktop waits up to 300 seconds plus ten seconds for delivery. Native
 // defaults to 180 seconds. A late submission always needs a new handoff.
@@ -18,6 +21,7 @@ const CONFLICT: &str = "source.conflict";
 
 struct Pending {
     revision: String,
+    session: Option<Ticket>,
     issued: Instant,
 }
 
@@ -35,11 +39,19 @@ impl Pending {
 struct Receipts(VecDeque<(String, Pending)>);
 
 impl Receipts {
-    fn issue(&mut self, revision: String, now: Instant) -> Result<String, String> {
+    fn issue(
+        &mut self,
+        revision: String,
+        session: Option<Ticket>,
+        now: Instant,
+    ) -> Result<String, String> {
         self.0.retain(|(_, pending)| pending.valid(now));
         let mut bytes = [0; 16];
         getrandom::fill(&mut bytes).map_err(|_| "catalog.verification")?;
-        let key = format!("{:032x}", u128::from_be_bytes(bytes));
+        // A host-issued prefix selects the isolated, manual consent screen.
+        // Keep all 128 random bits. Registry membership alone grants delivery.
+        let kind = if session.is_some() { "session1." } else { "" };
+        let key = format!("{kind}{:032x}", u128::from_be_bytes(bytes));
         if self.0.iter().any(|(token, _)| token == &key) {
             return Err(CONFLICT.into());
         }
@@ -52,6 +64,7 @@ impl Receipts {
             key.clone(),
             Pending {
                 revision,
+                session,
                 issued: now,
             },
         ));
@@ -77,21 +90,39 @@ fn registry() -> Result<MutexGuard<'static, Receipts>, String> {
     RECEIPTS.lock().map_err(|_| CONFLICT.to_owned())
 }
 
-pub fn source_begin_webview(dir: &str, source_id: &str, url: &str) -> Result<String, String> {
-    let _guard = source_guard();
-    let revision = SourceInstaller::new(dir).webview_revision(source_id, url)?;
-    registry()?.issue(revision, Instant::now())
+/// The unbound compatibility operation is only for legacy browser state.
+pub(super) fn require_legacy_merge(
+    installer: &SourceInstaller,
+    source_id: &str,
+) -> Result<(), String> {
+    if session_digest(installer, source_id)?.is_some() {
+        return Err("source.permission".into());
+    }
+    Ok(())
 }
 
-/// Stores a page rendered/verified in a native WebView so a retried WASM source
-/// operation can consume it through its `webview_fetch` host import, and merges the
-/// cookies harvested from that WebView session into the source's cookie jar.
+pub fn source_begin_webview(dir: &str, source_id: &str, url: &str) -> Result<String, String> {
+    let _guard = source_guard();
+    let installer = SourceInstaller::new(dir);
+    let (revision, ticket) = match session_digest(&installer, source_id)? {
+        Some(digest) => {
+            let revision = installer.session_webview_revision(source_id, url, &digest)?;
+            let ticket = Ticket::begin(dir, source_id, digest, &session::origin(url)?)?;
+            (revision, Some(ticket))
+        }
+        None => (installer.webview_revision(source_id, url)?, None),
+    };
+    registry()?.issue(revision, ticket, Instant::now())
+}
+
+/// A reviewed session receives only checked cookies in RAM. A legacy
+/// verification may instead satisfy the source's webview_fetch import.
 pub fn source_cache_webview_checked(
     dir: &str,
     source_id: &str,
     url: &str,
     final_url: &str,
-    body: String,
+    mut body: String,
     cookies: Vec<WasmCookie>,
     receipt: &str,
 ) -> Result<(), String> {
@@ -99,6 +130,23 @@ pub fn source_cache_webview_checked(
     let pending = registry()?.take(receipt, Instant::now())?;
     let _guard = source_write_guard();
     let installer = SourceInstaller::new(dir);
+    if let Some(ticket) = &pending.session {
+        let bytes = body.len();
+        body.zeroize();
+        let current = installer
+            .session_webview_revision(source_id, url, ticket.digest())
+            .map_err(|_| CONFLICT)?;
+        if !pending.matches(&current, Instant::now()) {
+            return Err(CONFLICT.into());
+        }
+        if bytes > nextreader_source_host::cache::MAX_CACHED_ENTRY_BYTES {
+            return Err("catalog.limit".into());
+        }
+        let (origin, replacement) = session::capture(url, final_url, cookies)?;
+        return ticket.deliver(dir, source_id, &origin, replacement, || {
+            pending.valid(Instant::now())
+        });
+    }
     let verify = || {
         let current = installer
             .webview_revision(source_id, url)
@@ -110,6 +158,7 @@ pub fn source_cache_webview_checked(
         }
     };
     verify()?;
+    require_legacy_merge(&installer, source_id).map_err(|_| CONFLICT)?;
     let stored: Vec<StoredCookie> = cookies
         .into_iter()
         .filter(|c| !c.name.is_empty() && !c.domain.is_empty())

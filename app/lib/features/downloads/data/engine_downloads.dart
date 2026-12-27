@@ -76,6 +76,7 @@ final class EngineDownloads
             title: job.title,
             total: job.total,
             completed: job.completed,
+            lastChapterBytesPerSecond: job.lastChapterBytesPerSecond,
             state: DownloadState.values.byName(job.state.name),
             failure: job.failure == null
                 ? null

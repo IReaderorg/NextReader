@@ -196,13 +196,26 @@ class _GoalEditorState extends State<_GoalEditor> {
   }
 
   Future<void> _save() async {
-    if (_saving || !_dirty || ModalRoute.isCurrentOf(context) != true) return;
+    if (!mounted ||
+        _saving ||
+        _saved ||
+        !_dirty ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
+    final reading = ReadingScope.maybeOf(context);
+    final incognito = reading?.incognito;
+    final tracking = reading?.trackReading;
     bool current({bool reportFailure = true}) {
       if (mounted &&
           widget.current() &&
+          identical(SecurityScope.maybeOf(context), security) &&
           security?.coverSession == session &&
+          identical(ReadingScope.maybeOf(context), reading) &&
+          reading?.incognito == incognito &&
+          reading?.trackReading == tracking &&
           ModalRoute.isCurrentOf(context) == true) {
         return true;
       }
@@ -240,7 +253,7 @@ class _GoalEditorState extends State<_GoalEditor> {
       if (!current()) return;
       setState(() => _reviewChanges(updated, conflict: true));
     } on GoalPeriod catch (period) {
-      if (mounted) {
+      if (current()) {
         setState(() {
           _saving = false;
           _invalid = period;

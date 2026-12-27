@@ -27,6 +27,19 @@ struct Worker {
     drains_foreground: bool,
     version: u64,
     task: Option<Arc<Task>>,
+    last_rate: Option<ChapterRate>,
+}
+
+#[derive(Clone)]
+pub(super) struct ChapterRate {
+    pub book_id: u32,
+    pub generation: String,
+    pub bytes_per_second: u32,
+}
+
+pub(super) fn last_rate(db: &str) -> Option<ChapterRate> {
+    let key = path(db);
+    registry().workers.get(&key)?.last_rate.clone()
 }
 
 struct Pending {
@@ -131,6 +144,7 @@ impl Lease {
                 drains_foreground,
                 version: 0,
                 task: None,
+                last_rate: None,
             },
         );
         Ok(Some(Self {
@@ -162,6 +176,21 @@ impl Lease {
         let active = state.workers.get_mut(&self.key).ok_or(STORAGE)?;
         active.task = Some(Arc::clone(task));
         Ok(())
+    }
+
+    // Retain a single sample per live worker. Keep source URLs,
+    // chapter contents and the attempt token out of the rate sample.
+    pub fn remember_rate(&self, task: &Task, bytes_per_second: Option<u32>) {
+        let mut state = registry();
+        if let Some(worker) = state.workers.get_mut(&self.key)
+            && worker.id == self.id
+        {
+            worker.last_rate = bytes_per_second.map(|bytes_per_second| ChapterRate {
+                book_id: task.book_id,
+                generation: task.generation.clone(),
+                bytes_per_second,
+            });
+        }
     }
 
     pub fn wait(&self, version: u64, delay: Duration) {

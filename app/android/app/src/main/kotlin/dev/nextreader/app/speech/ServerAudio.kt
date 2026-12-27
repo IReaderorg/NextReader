@@ -12,7 +12,8 @@ import io.flutter.plugin.common.MethodChannel
  */
 internal class ServerAudio(
     private val token: String,
-    private val channel: () -> MethodChannel?,
+    // The renderer token, cancellation and release belong to this engine.
+    private val channel: MethodChannel?,
     private val attributes: AudioAttributes,
     private val options: () -> SpeechOptions,
     private val canStart: (String) -> Boolean,
@@ -28,7 +29,7 @@ internal class ServerAudio(
 
     fun play(id: String, part: SpeechQueue.Utterance) {
         cancel()
-        val bridge = channel() ?: return failed(part.id)
+        val bridge = channel ?: return failed(part.id)
         current = part.id
         fetching = true
         val args = mapOf(
@@ -121,7 +122,7 @@ internal class ServerAudio(
         val id = current
         current = null
         if (fetching && id != null) {
-            runCatching { channel()?.invokeMethod("cancelSynthesis", mapOf("renderer" to token, "request" to id)) }
+            runCatching { channel?.invokeMethod("cancelSynthesis", mapOf("renderer" to token, "request" to id)) }
         }
         fetching = false
         started = false
@@ -136,6 +137,6 @@ internal class ServerAudio(
 
     fun release() {
         cancel()
-        runCatching { channel()?.invokeMethod("releaseSynthesis", mapOf("renderer" to token)) }
+        runCatching { channel?.invokeMethod("releaseSynthesis", mapOf("renderer" to token)) }
     }
 }

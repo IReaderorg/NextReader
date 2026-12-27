@@ -2366,6 +2366,7 @@ void main() {
     );
     final queue = await api.downloadsLoad(db: db);
     expect(queue.jobs.single.failure, wire.DownloadFailure.verification);
+    expect(queue.jobs.single.lastChapterBytesPerSecond, isNull);
     expect(queue.jobs.single.state, wire.DownloadState.failed);
     await api.downloadsAdd(db: db, bookId: 3, chapters: [7, 2]);
     final repair = await api.downloadsRepair(
@@ -2382,7 +2383,14 @@ void main() {
     );
     await api.downloadsWork(db: db, dir: 'private');
     expect(await api.downloadsPoll(db: db, revision: 44), isNull);
-    expect((await api.downloadsPoll(db: db, revision: 43))?.revision, 44);
+    final previous = response['jobs'];
+    response['jobs'] = [
+      {...jobs.single, 'state': 'queued', 'failure': null, 'lastChapterBytesPerSecond': 4096},
+    ];
+    final polled = await api.downloadsPoll(db: db, revision: 43);
+    expect(polled?.revision, 44);
+    expect(polled?.jobs.single.lastChapterBytesPerSecond, 4096);
+    response['jobs'] = previous;
     await api.downloadsVerify(db: db, expected: queue.challenge!);
   });
 
@@ -3415,6 +3423,81 @@ void main() {
     expect(entry.xp, 0);
     expect(entry.xpToNextLevel, 0);
     expect(entry.tier, isEmpty);
+  });
+
+  test('community actions send the reviewed destination once and never retry an old method', () async {
+    const db = 'ignored local path';
+    const target = 'https://account.example.test';
+    const login = wire.CommunityLogin(
+      email: 'reader@example.test', password: 'synthetic-pass', username: 'Reader',
+    );
+    final calls = <_Call>[];
+    api.configureHttpApi(_client((call) {
+      expect(call.params.containsKey('db'), isFalse);
+      return const _Failure('community.stale');
+    }, log: calls));
+    final stale = throwsA(predicate((e) => e.toString() == 'community.stale'));
+    for (final signup in [false, true]) {
+      await expectLater(
+        api.communityLoginAt(
+          db: db, input: login, signup: signup, revision: 9, approvedUrl: target,
+        ),
+        stale,
+      );
+      expect(calls.last.params, {
+        'input': login.toJson(), 'signup': signup, 'revision': 9, 'approvedUrl': target,
+      });
+    }
+    await expectLater(
+      api.communityResetPasswordAt(
+        db: db, email: login.email, revision: 9, approvedUrl: target,
+      ),
+      stale,
+    );
+    expect(calls.last.params, {
+      'email': login.email, 'revision': 9, 'approvedUrl': target,
+    });
+    await expectLater(
+      api.communityClaimCheckIn(db: db, approval: 'example-review'),
+      stale,
+    );
+    expect(calls.last.params, {'approval': 'example-review'});
+    for (final speed in [false, true]) {
+      final approval = speed ? 'totals-and-speed' : 'totals-only';
+      await expectLater(
+        api.communitySyncReviewedReadingStats(
+          db: db,
+          today: 20000,
+          approved: true,
+          speedApproved: speed,
+          approval: approval,
+        ),
+        stale,
+      );
+      expect(calls.last.params, {
+        'today': 20000,
+        'approved': true,
+        'speedApproved': speed,
+        'approval': approval,
+      });
+    }
+    await expectLater(
+      api.communityEvaluateReviewedAchievements(
+        db: db,
+        approval: 'achievements-only',
+      ),
+      stale,
+    );
+    expect(calls.last.params, {'approval': 'achievements-only'});
+    expect(calls.map((call) => call.method), [
+      'community_login_at',
+      'community_login_at',
+      'community_reset_password_at',
+      'community_claim_check_in',
+      'community_sync_reviewed_reading_stats',
+      'community_sync_reviewed_reading_stats',
+      'community_evaluate_reviewed_achievements',
+    ]);
   });
 
   test('web community sends scoped commands and receives profiles without credentials', () async {

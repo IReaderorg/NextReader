@@ -44,7 +44,7 @@ Future<void> showSyncAndBackupConfig(
   ),
 );
 
-class SyncAndBackupPage extends StatefulWidget {
+class SyncAndBackupPage extends StatelessWidget {
   const SyncAndBackupPage({
     super.key,
     this.store,
@@ -63,15 +63,35 @@ class SyncAndBackupPage extends StatefulWidget {
   final bool focusWifi;
 
   @override
-  State<SyncAndBackupPage> createState() => _SyncAndBackupPageState();
+  Widget build(BuildContext context) {
+    final owner = store ?? AppServicesScope.maybeOf(context)?.syncConfig ??
+        syncConfigStore;
+    // Configuration revisions are local to their store. Replacing it must
+    // retire pending reads, editor drafts and reviews, even at equal revisions.
+    return _SyncSession(key: ObjectKey(owner), page: this, store: owner);
+  }
 }
 
-class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
-  PeerStore? get _peers => widget.peers ?? peerStore;
-  late SyncConfigStore _store;
+class _SyncSession extends StatefulWidget {
+  const _SyncSession({
+    required super.key,
+    required this.page,
+    required this.store,
+  });
+
+  final SyncAndBackupPage page;
+  final SyncConfigStore store;
+
+  @override
+  State<_SyncSession> createState() => _SyncAndBackupPageState();
+}
+
+class _SyncAndBackupPageState extends State<_SyncSession>
+    with ProjectPromptOwner<_SyncSession> {
+  PeerStore? get _peers => widget.page.peers ?? peerStore;
+  SyncConfigStore get _store => widget.store;
   int _editorRevision = 0;
   final _port = TextEditingController();
-  bool _initialized = false;
   bool _failed = false;
   bool _saving = false;
   int _localRestores = 0;
@@ -87,33 +107,26 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
     if (_saving || _disabling) return;
     final s = context.l10n;
     var stopPeer = false;
+    final session = _projectSession(config);
+    final peers = _peers;
+    bool current() => session() && !_saving && identical(peers, _peers);
+    if (!current()) return;
     setState(() => _disabling = true);
     try {
-      final approved = await _confirm(
+      final stopped = await disableAutomaticPersonalSync(
         context,
-        s.providersStop,
-        s.providersStopHint,
-        s.disable,
-        option: config.wifiSyncEnabled ? s.providersStopWifi : null,
-        onOption: (value) => stopPeer = value,
+        current: current,
+        confirm: () => _confirm(
+          context,
+          s.providersStop,
+          s.providersStopHint,
+          s.disable,
+          option: config.wifiSyncEnabled ? s.providersStopWifi : null,
+          onOption: (value) => stopPeer = value,
+          onRoute: rememberProjectPrompt,
+        ),
       );
-      if (!mounted ||
-          !approved ||
-          _config != config ||
-          _saving ||
-          ModalRoute.isCurrentOf(context) != true ||
-          SecurityScope.maybeOf(context)?.sealed == true) {
-        return;
-      }
-      final stopped = await disableAutomaticPersonalSync(context);
-      if (mounted &&
-          stopped &&
-          stopPeer &&
-          config.wifiSyncEnabled &&
-          _config == config &&
-          !_saving &&
-          ModalRoute.isCurrentOf(context) == true &&
-          SecurityScope.maybeOf(context)?.sealed != true) {
+      if (mounted && stopped && stopPeer && config.wifiSyncEnabled && current()) {
         await _save(
           () => _store.update(config.revision, wifiSyncEnabled: false),
         );
@@ -126,12 +139,8 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
   SyncConfig? _config;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_initialized) return;
-    _initialized = true;
-    final services = AppServicesScope.maybeOf(context);
-    _store = widget.store ?? services?.syncConfig ?? syncConfigStore;
+  void initState() {
+    super.initState();
     _load();
   }
 
@@ -146,7 +155,6 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
     try {
       final config = await _store.load();
       if (!mounted) return;
-      _editorRevision++;
       if (_config == null || _port.text == _config!.wifiSyncPort.toString()) {
         _port.text = config.wifiSyncPort.toString();
       }
@@ -162,7 +170,7 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
         ? error.issue
         : SyncConfigIssue.storage;
     if (issue == SyncConfigIssue.stale) {
-      if (await _confirm(context, s.cloudTitle, s.syncConfigStale, s.refresh) &&
+      if (await _review(context, s.cloudTitle, s.syncConfigStale, s.refresh) &&
           mounted) {
         await _load();
       }
@@ -206,6 +214,19 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
     }
   }
 
+  Future<bool> _review(
+    BuildContext context,
+    String title,
+    String detail,
+    String action,
+  ) => _confirm(
+    context,
+    title,
+    detail,
+    action,
+    onRoute: rememberProjectPrompt,
+  );
+
   bool Function() _projectSession(SyncConfig config) {
     final security = SecurityScope.maybeOf(context);
     final session = security?.coverSession;
@@ -223,6 +244,7 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
     final current = _projectSession(config);
     final value = await ProjectImport.community.prompt(
       context,
+      onRoute: rememberProjectPrompt,
       replacesProjects:
           config.configured || config.hasOverrides || config.requiresReview,
     );
@@ -236,7 +258,7 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
   Future<void> _export(SyncConfig config) async {
     final s = context.l10n;
     final current = _projectSession(config);
-    if (!await _confirm(
+    if (!await _review(
           context,
           s.cloudExportConfig,
           s.syncConfigCopy,
@@ -260,7 +282,7 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
   Future<void> _clear(SyncConfig config) async {
     final s = context.l10n;
     final current = _projectSession(config);
-    if (!await _confirm(
+    if (!await _review(
           context,
           s.supabaseConfiguration,
           s.cloudClearProject,
@@ -399,7 +421,7 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
         },
         onSaved: (next) => setState(() => _config = next),
         reload: _load,
-        confirm: _confirm,
+        confirm: _review,
       ),
       const SizedBox(height: Space.md),
       ProjectActions([
@@ -425,7 +447,11 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
   // Acquire synchronously so even taps before the next rebuild cannot start
   // another provider action while a transfer or review is pending.
   Future<void> _runBackupAction(Future<void> Function() action) async {
-    if (!mounted || _backupBusy || ModalRoute.isCurrentOf(context) != true) {
+    if (!mounted ||
+        _backupBusy ||
+        _saving ||
+        _disabling ||
+        ModalRoute.isCurrentOf(context) != true) {
       return;
     }
     setState(() => _backupBusy = true);
@@ -439,7 +465,7 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
   void _restored() {
     if (!mounted) return;
     setState(() => _localRestores++);
-    widget.onChanged?.call();
+    widget.page.onChanged?.call();
   }
 
   Widget _backup() {
@@ -449,7 +475,7 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
           when platformBackupSchedule.supportedPlatform)
         _ScheduledBackups(
           owner,
-          _failed || _saving || widget.library == null ? null : _config,
+          _failed || _saving || widget.page.library == null ? null : _config,
         )
       else
         Text(s.cloudManualBackup),
@@ -466,11 +492,11 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                 ),
         ),
       const SizedBox(height: Space.sm),
-      if (widget.library case final library?)
+      if (widget.page.library case final library?)
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: OutlinedButton.icon(
-            onPressed: _saving || _backupBusy
+            onPressed: _saving || _disabling || _backupBusy
                 ? null
                 : () => _runBackupAction(() async {
                     await Navigator.push<void>(
@@ -494,13 +520,12 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
   Widget build(BuildContext context) {
     final s = context.l10n;
     final config = _config;
-    final cloud =
-        widget.cloudStore ??
-        AppServicesScope.maybeOf(context)?.cloudSync ??
-        cloudSyncStore;
+    final page = widget.page;
+    final services = AppServicesScope.maybeOf(context);
+    final cloud = page.cloudStore ?? services?.cloudSync ?? cloudSyncStore;
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.focusWifi ? s.cloudWifi : s.cloudTitle),
+        title: Text(page.focusWifi ? s.cloudWifi : s.cloudTitle),
       ),
       body: SafeArea(
         child: Center(
@@ -516,12 +541,12 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                         if (_failed)
                           _Retry(s.cloudStorage, _load)
                         else if (config != null) ...[
-                          if (!widget.focusWifi) ...[
+                          if (!page.focusWifi) ...[
                             _ProviderCards(
                               drive: _drive,
                               queue: _queue,
                               personal: _personal,
-                              webDav: widget.library == null ? null : _webDav,
+                              webDav: page.library == null ? null : _webDav,
                               wifi: _wifi,
                               wifiEnabled: config.wifiSyncEnabled,
                               disable: _saving || _disabling
@@ -531,8 +556,9 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                             KeyedSubtree(
                               key: _personal,
                               child: PersonalSyncPanel(
+                                key: ObjectKey(services?.personalSync),
                                 config: config,
-                                onChanged: widget.onChanged,
+                                onChanged: page.onChanged,
                               ),
                             ),
                           ],
@@ -543,11 +569,11 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                                 key: ValueKey(config.wifiSyncPort),
                                 store: store,
                                 port: config.wifiSyncPort,
-                                onChanged: widget.onChanged,
+                                onChanged: page.onChanged,
                               )
                             else
                               _Section(s.peerTitle, [Text(s.peerNative)]),
-                          if (!widget.focusWifi) ...[
+                          if (!page.focusWifi) ...[
                             KeyedSubtree(
                               key: const ValueKey('community-project'),
                               child: _project(config),
@@ -563,23 +589,24 @@ class _SyncAndBackupPageState extends State<SyncAndBackupPage> {
                                 localRestores: _localRestores,
                                 store: cloud,
                                 config: config,
-                                hasLibrary: widget.library != null,
-                                onChanged: widget.onChanged,
+                                library: page.library,
+                                onChanged: page.onChanged,
                               ),
                             ),
                           ],
                         ],
-                        if (!widget.focusWifi) ...[
+                        if (!page.focusWifi) ...[
                           KeyedSubtree(
                             key: const ValueKey('local-backup-settings'),
                             child: _backup(),
                           ),
-                          if (widget.library != null)
+                          if (page.library != null)
                             KeyedSubtree(
                               key: _webDav,
                               child: WebDavControls(
+                                key: ObjectKey(page.library),
                                 store: webDavStore,
-                                backupBusy: _backupBusy,
+                                backupBusy: _backupBusy || _saving || _disabling,
                                 runExclusive: _runBackupAction,
                                 onChanged: _restored,
                               ),
@@ -662,11 +689,20 @@ Future<bool> _confirm(
   ValueChanged<bool>? onOption,
   ValueChanged<ModalRoute<dynamic>>? onRoute,
 }) async {
+  if (!context.mounted || ModalRoute.isCurrentOf(context) == false) return false;
+  var answered = false;
   var selected = false;
   return await showDialog<bool>(
         context: context,
         builder: (ctx) {
-          onRoute?.call(ModalRoute.of(ctx)!);
+          final route = ModalRoute.of(ctx)!;
+          onRoute?.call(route);
+          void finish(bool approved) {
+            if (answered || !route.isCurrent) return;
+            answered = true;
+            Navigator.pop(ctx, approved);
+          }
+
           return AlertDialog(
             title: Text(title),
             scrollable: true,
@@ -685,6 +721,7 @@ Future<bool> _confirm(
                       value: selected,
                       contentPadding: EdgeInsets.zero,
                       onChanged: (value) {
+                        if (answered || !route.isCurrent) return;
                         rebuild(() => selected = value ?? false);
                         onOption?.call(selected);
                       },
@@ -694,12 +731,12 @@ Future<bool> _confirm(
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
+                onPressed: () => finish(false),
                 child: Text(ctx.l10n.cancel),
               ),
               FilledButton(
                 key: const ValueKey('cloud-confirm'),
-                onPressed: () => Navigator.pop(ctx, true),
+                onPressed: () => finish(true),
                 child: Text(action),
               ),
             ],

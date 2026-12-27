@@ -2,9 +2,9 @@
 //! Selection is by stable keys. Only the selected deferred track is resolved.
 use super::super::resolution::Extraction;
 use super::{
-    Grant, INVALID, LIMIT, STALE, UNSUPPORTED,
+    CaptionAccess, Grant, INVALID, LIMIT, STALE, UNSUPPORTED,
     broadcast::{self, Guide},
-    extension, host,
+    caption_format, host,
 };
 use crate::domain::video::{
     VideoCue, VideoEpisode, VideoMarker, VideoQuality, VideoQualityPage, VideoTimeline,
@@ -23,7 +23,7 @@ pub(super) struct Selected {
     pub quality: VideoQuality,
     pub timeline: VideoTimeline,
     pub storyboard: Option<super::storyboard::Storyboard>,
-    pub subtitle_expiry: Vec<Option<u64>>,
+    pub(super) captions: Vec<CaptionAccess>,
 }
 const MAX_EPISODES: usize = 512;
 const MAX_CHOICES: usize = 1024;
@@ -61,7 +61,7 @@ fn timeline(segment: &Segment) -> Result<VideoTimeline, String> {
 
 struct Caption {
     track: Subtitle,
-    expires_at: Option<u64>,
+    access: CaptionAccess,
     downloadable: bool,
 }
 
@@ -75,11 +75,10 @@ fn subtitles(segment: &Segment, origin: &Url, owner: Option<&Segment>) -> Vec<Ca
             }
             let value = track.url.as_ref()?;
             let url = validate_public_https_url(value).ok()?;
-            if url.origin() != origin.origin()
-                || !matches!(extension(&url).as_str(), "vtt" | "srt" | "ass" | "ssa")
-            {
+            if url.origin() != origin.origin() {
                 return None;
             }
+            let format = caption_format(&url, track.format.as_deref())?;
             let original = owner.and_then(|source| {
                 source.tracks.iter().find(|it| {
                     it.kind == "subtitle" && it.key == track.key && it.language == track.language
@@ -105,7 +104,10 @@ fn subtitles(segment: &Segment, origin: &Url, owner: Option<&Segment>) -> Vec<Ca
                         .unwrap_or_else(|| track.label.clone()),
                     url: value.clone(),
                 },
-                expires_at,
+                access: CaptionAccess {
+                    expires_at,
+                    format: Some(format),
+                },
                 // A resolver cannot silently upgrade a streaming-only permission.
                 downloadable: track.download
                     && (owner.is_none() || original.is_some_and(|it| it.download)),
@@ -174,7 +176,7 @@ fn playable(
     let url = direct(track)?.ok_or(UNSUPPORTED)?;
     let captions = subtitles(segment, &url, owner);
     let quality = describe(id, &captions, track, Some(&url), guide)?;
-    let subtitle_expiry = captions.iter().map(|c| c.expires_at).collect();
+    let access = captions.iter().map(|c| c.access).collect();
     let mut choice = VideoChoice {
         quality: track.label.clone(),
         url: url.as_str().to_owned(),
@@ -186,7 +188,7 @@ fn playable(
         choice,
         quality,
         timeline: timeline(segment)?,
-        subtitle_expiry,
+        captions: access,
         storyboard: super::storyboard::select(segment, track),
     })
 }

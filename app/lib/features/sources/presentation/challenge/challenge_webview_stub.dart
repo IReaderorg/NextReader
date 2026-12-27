@@ -11,3 +11,5 @@ Future<ChallengeWebView> openChallengeWebView({
   required String userAgent,
   required VoidCallback onPageChanged,
 }) async => throw UnsupportedError('source.webviewUnavailable');
+
+const openSessionWebView = openChallengeWebView;

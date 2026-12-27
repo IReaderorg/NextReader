@@ -22,7 +22,8 @@ class _PersonalSetup extends StatefulWidget {
   State<_PersonalSetup> createState() => _PersonalSetupState();
 }
 
-class _PersonalSetupState extends State<_PersonalSetup> {
+class _PersonalSetupState extends State<_PersonalSetup>
+    with ProjectPromptOwner<_PersonalSetup> {
   late final _url = TextEditingController(text: widget.state.supabaseUrl);
   final _key = TextEditingController();
   bool _mask = true;
@@ -51,7 +52,11 @@ class _PersonalSetupState extends State<_PersonalSetup> {
   @override
   void didUpdateWidget(_PersonalSetup oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.session != oldWidget.session) _mask = true;
+    if (widget.session != oldWidget.session ||
+        widget.state.revision != oldWidget.state.revision) {
+      dismissProjectPrompt();
+      _mask = true;
+    }
   }
 
   @override
@@ -63,7 +68,13 @@ class _PersonalSetupState extends State<_PersonalSetup> {
 
   Future<bool> _confirm(String title, String detail, String action) async {
     final start = widget;
-    return await confirmReaderAction(context, title, detail, action: action) &&
+    return await confirmReaderAction(
+          context,
+          title,
+          detail,
+          action: action,
+          onRoute: rememberProjectPrompt,
+        ) &&
         mounted &&
         _current(start) &&
         ModalRoute.isCurrentOf(context) == true &&
@@ -100,7 +111,10 @@ class _PersonalSetupState extends State<_PersonalSetup> {
     final key = _key.text;
     String? config;
     if (importing) {
-      final result = await ProjectImport.personal.prompt(context);
+      final result = await ProjectImport.personal.prompt(
+        context,
+        onRoute: rememberProjectPrompt,
+      );
       if (!_current(start) || result == null || !widget.enabled) return;
       config = result;
     } else if (url.isEmpty ||
@@ -161,46 +175,45 @@ class _PersonalSetupState extends State<_PersonalSetup> {
       }
       await showDialog<void>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          scrollable: true,
-          title: Text(s.cloudExportConfig),
-          content: SelectableText(
-            state.supabaseUrl,
-            textDirection: TextDirection.ltr,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(s.cancel),
+        builder: (ctx) {
+          rememberProjectPrompt(ModalRoute.of(ctx)!);
+          bool current() => _current(start) && ModalRoute.isCurrentOf(ctx) == true;
+          return AlertDialog(
+            scrollable: true,
+            title: Text(s.cloudExportConfig),
+            content: SelectableText(
+              state.supabaseUrl,
+              textDirection: TextDirection.ltr,
             ),
-            TextButton(
-              onPressed: () {
-                if (!_current(start) || ModalRoute.isCurrentOf(ctx) != true) {
-                  return;
-                }
-                Navigator.pop(ctx);
-                unawaited(copyText(context, output));
-              },
-              child: Text(s.copy),
-            ),
-            if (canShareText)
-              FilledButton(
-                onPressed: () async {
-                  if (!_current(start) || ModalRoute.isCurrentOf(ctx) != true) {
-                    return;
-                  }
-                  final result = await shareText(output);
-                  if (ctx.mounted && ModalRoute.isCurrentOf(ctx) == true) {
-                    Navigator.pop(ctx);
-                  }
-                  if (mounted && result == TextShareResult.unavailable) {
-                    notify(context, s.statsShareUnavailable);
-                  }
-                },
-                child: Text(s.share),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(s.cancel),
               ),
-          ],
-        ),
+              TextButton(
+                onPressed: () {
+                  if (!current()) return;
+                  Navigator.pop(ctx);
+                  unawaited(copyText(context, output));
+                },
+                child: Text(s.copy),
+              ),
+              if (canShareText)
+                FilledButton(
+                  onPressed: () async {
+                    if (!current()) return;
+                    final result = await shareText(output);
+                    if (!mounted || !ctx.mounted || !current()) return;
+                    Navigator.pop(ctx);
+                    if (result == TextShareResult.unavailable) {
+                      notify(context, s.statsShareUnavailable);
+                    }
+                  },
+                  child: Text(s.share),
+                ),
+            ],
+          );
+        },
       );
       return null;
     });
@@ -212,6 +225,7 @@ class _PersonalSetupState extends State<_PersonalSetup> {
     final s = context.l10n;
     final result = await showInputPrompt(
       context,
+      onRoute: rememberProjectPrompt,
       title: s.signIn,
       hint: state.supabaseUrl,
       fields: [
@@ -273,6 +287,7 @@ class _PersonalSetupState extends State<_PersonalSetup> {
     final state = widget.state;
     final folder = await showInputPrompt(
       context,
+      onRoute: rememberProjectPrompt,
       title: s.providersDav,
       hint: s.personalDav,
       action: s.continueAction,
@@ -290,6 +305,7 @@ class _PersonalSetupState extends State<_PersonalSetup> {
       if (!mounted || !_current(start)) return null;
       final input = await showInputPrompt(
         context,
+        onRoute: rememberProjectPrompt,
         title: s.providersDav,
         hint: [destination, s.personalDav, s.personalChange].join('\n\n'),
         action: s.save,

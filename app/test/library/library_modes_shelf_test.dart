@@ -18,6 +18,7 @@ import 'package:nextreader/features/security/security_controller.dart';
 import 'package:nextreader/features/sources/domain/registry.dart';
 import 'package:nextreader/features/sources/domain/saved_media.dart';
 import 'package:nextreader/features/sources/domain/source.dart';
+import 'package:nextreader/features/sources/presentation/browse_page.dart';
 import 'package:nextreader/l10n/app_strings.dart';
 import 'package:nextreader/preview.dart';
 import 'package:nextreader/settings.dart';
@@ -211,6 +212,54 @@ void main() {
     addTearDown(() => SharedPreferences.setMockInitialValues({}));
   });
 
+  testWidgets('local search scopes saved media before paging in visible modes', (
+    tester,
+  ) async {
+    final settings = _preferences();
+    await settings.saveLibraryModes(
+      LibraryModes(
+        enabled: true,
+        initial: LibraryMode.novels,
+        visible: const [LibraryMode.novels, LibraryMode.series],
+      ),
+    );
+    final library = _Shelf();
+    await _mount(tester, library, settings, language: 'ar', scale: 1.5);
+    final context = tester.element(find.byType(LibraryShelf));
+    final s = context.l10n;
+    unawaited(
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => BrowsePage.global(
+            onSave: (_, _, _, {existing}) async => fail('Unexpected save'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Orchid');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+    expect(library.queries.last, ('universal', 'Orchid', null, 8));
+    expect(_tile('River'), findsOneWidget);
+    expect(find.text(s.libraryModesMovies), findsNothing);
+    await tapVisible(tester, find.widgetWithText(ChoiceChip, s.libraryModesSeries));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+    expect(library.queries.last, ('series', 'Orchid', null, 24));
+    expect(_tile('River'), findsNothing);
+    expect(_tile('Orchid'), findsOneWidget);
+    await tapVisible(tester, find.widgetWithText(ChoiceChip, s.all));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+    expect(library.queries.last, ('universal', 'Orchid', null, 8));
+    expect(_tile('River'), findsOneWidget);
+    expect(settings.libraryModes.initial, LibraryMode.novels);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'only Apply enables custom tabs and a tab tap leaves the default intact',
     (tester) async {
@@ -328,6 +377,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(MediaQuery.orientationOf(shelf()), Orientation.landscape);
       expect(columns(), 4);
+      final current = tester.getRect(find.text(s.continueReading));
+      final next = tester.getRect(find.text(s.nextChapter));
+      expect(next.left, greaterThan(current.right));
+      await tapVisible(tester, find.text(s.nextChapter));
+      expect(library.opened, [(7, 1), (7, 4), (7, 4)]);
 
       await tapVisible(tester, _tab(s.libraryModesSeries));
       final series = tester.widget<BookTile>(_tile('Garden'));
@@ -344,6 +398,86 @@ void main() {
       expect(find.text(s.nextChapter), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'large Arabic media rail keeps wide art and independent paging',
+    (tester) async {
+      final settings = _preferences();
+      await settings.saveLibraryModes(
+        LibraryModes(
+          enabled: true,
+          visible: const [LibraryMode.universal],
+          styles: const {
+            LibraryMode.universal: LibraryStyle(resume: false),
+          },
+        ),
+      );
+      final library = _Shelf();
+      await _mount(
+        tester,
+        library,
+        settings,
+        language: 'ar',
+        scale: 1.6,
+        size: const Size(320, 1000),
+      );
+      final s = tester.element(find.byType(LibraryShelf)).l10n;
+      final frame = find.descendant(
+        of: _tile('Garden'),
+        matching: find.byType(AspectRatio),
+      ).first;
+      final size = tester.getSize(frame);
+      expect(size.aspectRatio, closeTo(16 / 9, .001));
+      expect(size.width, lessThan(300));
+      expect(library.queries, [('universal', '', null, 8)]);
+      await tapVisible(tester, find.byTooltip(s.nextPage));
+      expect(library.queries.last, ('universal', '', 63, 8));
+      expect(_tile('Orchid'), findsOneWidget);
+      expect(_tile('River'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('two taps before the next frame move the series cursor once', (
+    tester,
+  ) async {
+    final settings = _preferences();
+    await settings.saveLibraryModes(
+      LibraryModes(
+        enabled: true,
+        initial: LibraryMode.series,
+        visible: const [LibraryMode.series],
+        styles: const {
+          LibraryMode.series: LibraryStyle(layout: ShelfLayout.list),
+        },
+      ),
+    );
+    final library = _Shelf();
+    await _mount(tester, library, settings);
+    final s = tester.element(find.byType(LibraryShelf)).l10n;
+
+    Future<void> tapTwice(String tooltip) async {
+      final target = find.byTooltip(tooltip);
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    await tapTwice(s.nextPage);
+    expect(find.text(s.savedMediaPage(2)), findsOneWidget);
+    expect(_tile('Orchid'), findsOneWidget);
+    await tapTwice(s.imageReaderPrevious);
+    expect(find.text(s.savedMediaPage(1)), findsOneWidget);
+    expect(_tile('Garden'), findsOneWidget);
+    expect(library.queries, [
+      ('series', '', null, 24),
+      ('series', '', 63, 24),
+      ('series', '', null, 24),
+    ]);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'series pages use the last local ID and search restarts at the first cursor',

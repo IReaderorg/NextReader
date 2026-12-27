@@ -85,7 +85,10 @@ class CommunityFixture extends Fake implements CommunityRepository {
   Completer<List<LeaderboardEntry>>? pendingRanking;
   Completer<List<CommunityBookItem>>? pendingBooks;
   Completer<DailyCheckinResult>? pendingClaim;
+  Completer<void>? pendingReset;
+  final authTargets = <CommunityAuthTarget>[];
   Completer<CommunityReviewApproval?>? pendingSubmission;
+  SyncConfigFixture reviewSettings = SyncConfigFixture.connected();
   Object? rankingProblem;
   CommunityIssue? loginProblem;
   CommunityIssue? storyProblem;
@@ -159,14 +162,25 @@ class CommunityFixture extends Fake implements CommunityRepository {
 
   @override
   Future<CloudProfile> signIn({
+    required CommunityAuthTarget target,
     required String email,
     required String password,
   }) async {
+    authTargets.add(target);
     signs.add((email, password));
     if (loginProblem case final issue?) {
       throw CommunityBackendException(issue, operation: 'sign_in');
     }
     return profile = reader;
+  }
+
+  @override
+  Future<void> sendPasswordReset(
+    String email, {
+    required CommunityAuthTarget target,
+  }) async {
+    authTargets.add(target);
+    if (pendingReset case final pending?) await pending.future;
   }
 
   @override
@@ -188,6 +202,18 @@ class CommunityFixture extends Fake implements CommunityRepository {
   Future<CommunityReviewApproval?> reviewSubmission(String kind) async {
     submissionReviews.add(kind);
     if (pendingSubmission != null) return pendingSubmission!.future;
+    if (kind == 'reading_stats' ||
+        kind == 'reading_stats_speed' ||
+        kind == 'achievements') {
+      final owner = profile;
+      final destination = reviewSettings.state.authUrl;
+      if (owner == null || destination == null) return null;
+      return (
+        account: owner.email.isEmpty ? owner.id : owner.email,
+        destination: destination,
+        approval: 'opaque-$kind-${submissionReviews.length}',
+      );
+    }
     return (
       account: reader.email,
       destination: 'https://project.example.org',
@@ -223,7 +249,8 @@ class CommunityFixture extends Fake implements CommunityRepository {
   }) async => const [];
 
   @override
-  Future<DailyCheckinResult> claimDailyCheckIn() async {
+  Future<DailyCheckinResult> claimDailyCheckIn({required String approval}) async {
+    submissionTokens.add(('check_in', approval));
     dailyClaims++;
     if (pendingClaim != null) return pendingClaim!.future;
     return const DailyCheckinResult(
@@ -287,7 +314,9 @@ class CommunityFixture extends Fake implements CommunityRepository {
   Future<void> syncReadingStats({
     required int today,
     required bool approved,
+    String approval = '',
   }) async {
+    submissionTokens.add(('reading_stats', approval));
     approvalRequests.add((today, approved));
   }
 
@@ -358,9 +387,11 @@ Future<AppStrings> mountCommunity(
   String locale = 'es',
   double scale = 1,
   bool dark = false,
+  SyncConfigFixture? config,
 }) async {
   tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-  final settings = SyncConfigFixture.connected();
+  final settings = config ?? SyncConfigFixture.connected();
+  fixture.reviewSettings = settings;
   await tester.pumpWidget(
     AppServicesScope(
       services: AppServices.create(syncConfig: settings, community: fixture),

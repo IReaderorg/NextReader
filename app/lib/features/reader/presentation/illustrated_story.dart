@@ -102,7 +102,7 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
   }
 
   void step(bool forward, {bool scroll = false}) {
-    if (!_pages.hasClients || !widget.isActive()) return;
+    if (!_pages.hasClients || _drag.value != null || !widget.isActive()) return;
     const duration = Duration(milliseconds: 220);
     // A repeat should advance from the requested leaf, not restart the same
     // animation. Wait for a settled page before crossing a chapter boundary.
@@ -264,7 +264,7 @@ class _IllustratedStoryState extends State<_IllustratedStory> {
             onChanged: (v) => _drag.value = v,
             onChangeEnd: (v) {
               _drag.value = null;
-              seek(number(v) - 1);
+              if (widget.isActive()) seek(number(v) - 1);
             },
           ),
         ),

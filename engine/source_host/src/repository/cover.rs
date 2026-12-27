@@ -37,16 +37,36 @@ impl SourceInstaller {
         image: &str,
         verify_binary: bool,
     ) -> Result<(String, SourceContext), String> {
-        self.request_session(source_id, expected_sha256, image, verify_binary)
+        self.request_session(source_id, expected_sha256, image, verify_binary, true)
             .map_err(|_| UNAVAILABLE.into())
     }
 
     /// The browser can receive only a website origin. A cover-only grant
     /// does not authorize loading a page or merging its cookies.
     pub fn webview_revision(&self, source_id: &str, url: &str) -> Result<String, String> {
+        self.browser_revision(source_id, url, None)
+    }
+
+    /// Interactive HTTP v2 sessions have a separate in-memory cookie owner.
+    /// A legacy cookie file must neither seed nor veto this receipt.
+    pub fn session_webview_revision(
+        &self,
+        source_id: &str,
+        url: &str,
+        expected_sha256: &str,
+    ) -> Result<String, String> {
+        self.browser_revision(source_id, url, Some(expected_sha256))
+    }
+
+    fn browser_revision(
+        &self,
+        source_id: &str,
+        url: &str,
+        session_digest: Option<&str>,
+    ) -> Result<String, String> {
         const DENIED: &str = "source.permission";
         let (revision, context) = self
-            .request_session(source_id, None, url, true)
+            .request_session(source_id, session_digest, url, true, session_digest.is_none())
             .map_err(|_| DENIED)?;
         context
             .policy
@@ -66,6 +86,7 @@ impl SourceInstaller {
         expected_sha256: Option<&str>,
         url: &str,
         verify_binary: bool,
+        legacy_cookies: bool,
     ) -> Result<(String, SourceContext), String> {
         if !is_valid_source_id(source_id) {
             return Err(UNAVAILABLE.into());
@@ -90,11 +111,15 @@ impl SourceInstaller {
         if verify_binary && sha256_hex(&read_module(&path)?) != source.sha256 {
             return Err(UNAVAILABLE.into());
         }
-        let mut cookies: CookieJar = state(&self.cookie_path(source_id))?
-            .map(|bytes| serde_json::from_slice(&bytes))
-            .transpose()
-            .map_err(|_| UNAVAILABLE)?
-            .unwrap_or_default();
+        let mut cookies: CookieJar = if legacy_cookies {
+            state(&self.cookie_path(source_id))?
+                .map(|bytes| serde_json::from_slice(&bytes))
+                .transpose()
+                .map_err(|_| UNAVAILABLE)?
+                .unwrap_or_default()
+        } else {
+            CookieJar::new()
+        };
         cookies.prune_expired();
         let settings = state(&self.settings_path(source_id))?.map(|bytes| sha256_hex(&bytes));
         let identity = serde_json::to_vec(&(

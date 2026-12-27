@@ -37,6 +37,11 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
   String? _reopenChapter;
   bool get _needsReview =>
       widget.selection.index.token != null && _resolved == null;
+  bool get _loading =>
+      !_expired &&
+      _pictures == null &&
+      (_cancelLookup != null ||
+          (!_needsReview && _issue == null && _plan == null));
   List<IllustratedChapter> get _catalog =>
       (_resolved ?? widget.selection.index).chapters;
   late List<ChapterInfo> _chapters = _chapterRows();
@@ -129,6 +134,15 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     _tickerEnabled = TickerMode.valuesOf(context).enabled;
     final security = SecurityScope.maybeOf(context);
     final settings = ReadingScope.maybeOf(context);
+    final registry = context
+        .dependOnInheritedWidgetOfExactType<DownloadScope>()
+        ?.downloads
+        .registry;
+    if (registry != null && !identical(registry, _owner.registry)) {
+      _expire();
+      _syncDisplay();
+      return;
+    }
     if (!_ready) {
       _ready = true;
       _security = security?..addListener(_guard);
@@ -237,7 +251,9 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
   }
 
   void _interrupt() {
-    if (!mounted || _expired || _cancelLookup == null) return;
+    // Progress and pre-indexed chapter plans have no native cancel handle.
+    // Invalidate their delivery too, without retiring an approved viewer.
+    if (!mounted || !_loading) return;
     _revision++;
     _cancelRequest();
     setState(() {
@@ -301,25 +317,36 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
   }
 
   Future<void> _start() async {
+    final revision = ++_revision;
+    if (_issue != null) setState(() => _issue = null);
+    if (!_canLookup(revision)) {
+      _interrupt();
+      return;
+    }
     final selection = widget.selection;
     final Object store = selection.backend;
     if (_progress == null &&
         _private == false &&
         _security != null &&
         store is IllustratedProgressStore) {
+      IllustratedProgress? progress;
+      var failed = false;
       try {
-        final progress = await store.illustratedProgress(
+        progress = await store.illustratedProgress(
           selection.source,
           selection.book.url,
           bookId: selection.bookId,
         );
-        if (!_authorized) return;
-        _progress = progress;
       } catch (_) {
-        _loadFailed = true;
+        failed = true;
       }
+      if (!_canLookup(revision)) {
+        if (revision == _revision) _interrupt();
+        return;
+      }
+      _progress = progress;
+      _loadFailed = failed;
     }
-    if (!_authorized) return;
     if (_progress case final progress?) {
       _marks = [
         for (final chapter in _catalog) progress.bookmark(chapter.key) != null,
@@ -360,18 +387,23 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     return (page + offset / 1000000) / pages.length;
   }
 
-  IllustratedPosition _location(IllustratedPlan plan) {
+  IllustratedPosition _location(IllustratedPlan plan, {int? exposed}) {
     final count = plan.pages.length;
     final strip = _mode == 'webtoon';
     final logical = _position.clamp(0.0, 1.0) * count;
-    final page = strip
+    final anchor = strip
         ? (logical + 1e-9).floor().clamp(0, count - 1)
         : (_position * (count - 1)).round().clamp(0, count - 1);
+    // A transformed spread or strip can hide its scroll anchor. An offset
+    // belongs only to the original page, never to a different exposed leaf.
+    final page = exposed != null && exposed >= 0 && exposed < count
+        ? exposed
+        : anchor;
     return (
       chapterKey: plan.chapter.key,
       pageKey: plan.pages[page].key,
       page: page,
-      offset: strip
+      offset: strip && page == anchor
           ? ((logical - page) * 1000000).round().clamp(
               0,
               _position >= 1 ? 1000000 : 999999,
@@ -421,8 +453,13 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
         security == null) {
       return;
     }
-    final position = _location(plan);
     final explicit = change != IllustratedChange.resume;
+    final position = _location(
+      plan,
+      exposed: explicit && !_readingStory
+          ? _viewer.currentState?.visiblePage()
+          : null,
+    );
     if (!_loaded.contains(position.page)) {
       if (explicit) notify(context, context.l10n.readerBookmarkFailed);
       return;
@@ -436,6 +473,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
       plan.pages[position.page].id,
       change,
       allowed: () =>
+          !_expired &&
           !settings.incognito &&
           !security.sealed &&
           security.coverSession == session &&
@@ -545,9 +583,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
         _cancelLookup = request.cancel;
         plan = await request.result;
       }
-      if (revision != _revision ||
-          !_authorized ||
-          catalog != null && !_canLookup(revision)) {
+      if (!_canLookup(revision)) {
         selection.close(plan);
         if (revision == _revision) _interrupt();
         return;
@@ -782,7 +818,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
   }
 
   void _storyPage(IllustratedPlan plan, int page) {
-    if (!_authorized ||
+    if (!_canLookup(_revision) ||
         !_readingStory ||
         plan != _plan ||
         _location(plan).page == page) {
@@ -828,20 +864,24 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
   }
 
   void _showChapters() {
-    if (_authorized && !_lookingUp && _chapters.isNotEmpty) {
+    if (_canLookup(_revision) && !_lookingUp && _chapters.isNotEmpty) {
       _scaffold.currentState?.openDrawer();
     }
   }
 
   void _selectChapter(int index) {
-    if (!_authorized || _lookingUp || index < 0 || index >= _chapters.length) {
+    if (!_canLookup(_revision) ||
+        _lookingUp ||
+        index < 0 ||
+        index >= _chapters.length) {
       return;
     }
     final saved = _bookmark(index);
     final plan = _plan;
-    if (index != _chapter || plan == null && _cancelLookup == null) {
+    if (index != _chapter || plan == null && !_loading) {
       unawaited(_open(index, saved: saved));
     } else if (saved != null && plan != null) {
+      final previous = _position;
       _positionMoved = false;
       final position = _restore(plan, saved);
       if (_positionMoved) {
@@ -851,6 +891,9 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
       _updateBookmark(plan);
       if (_readingStory) {
         _story.currentState?.seek(_location(plan).page);
+        // The page callback sees the restored position and is a no-op.
+        // Keep the checkpoint pending until the target image is ready.
+        if (!_positionMoved && position != previous) _schedule();
         setState(() {});
       } else {
         _viewer.currentState?.restore(position);
@@ -863,11 +906,8 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     final s = context.l10n;
     final pictures = _pictures;
     final plan = _plan;
-    final loading =
-        !_expired &&
-        pictures == null &&
-        (_cancelLookup != null ||
-            (!_needsReview && _issue == null && plan == null));
+    final loading = _loading;
+    final revision = _revision;
     final copy = plan?.download;
     final title = _expired || _lookingUp || _chapter >= _chapters.length
         ? s.imageReaderOnline
@@ -946,7 +986,9 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
               chapters: _chapters,
               current: _chapter,
               marks: _marks,
-              onSelect: _selectChapter,
+              onSelect: (index) {
+                if (revision == _revision) _selectChapter(index);
+              },
             ),
       body: pictures != null
           ? _viewerBody(pictures)
@@ -972,7 +1014,9 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
                           label: _needsReview
                               ? s.imageReaderLoadingChapters
                               : s.imageReaderLoadingPages,
-                          onCancel: _interrupt,
+                          onCancel: () {
+                            if (revision == _revision) _interrupt();
+                          },
                         ),
                 ),
               ),
@@ -993,6 +1037,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
         selection: widget.selection,
         issue: issue,
         approve: reviewed(_approveLookup),
+        cancel: reviewed(() => Navigator.pop(context)),
       );
     }
     if (_expired || issue != null) {
@@ -1004,7 +1049,11 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
           children: [
             TextButton(
               onPressed: _expired
-                  ? () => Navigator.pop(context)
+                  ? () {
+                      if (_route?.isCurrent == true) Navigator.pop(context);
+                    }
+                  : _lookingUp
+                  ? reviewed(_start)
                   : reviewed(
                       () => _open(
                         _chapter,
@@ -1073,7 +1122,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
               child: Text(s.approve),
             ),
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: reviewed(() => Navigator.pop(context)),
               child: Text(s.cancel),
             ),
           ],
@@ -1087,10 +1136,23 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     final plan = _plan!;
     final settings = _settings;
     final story = _readingStory;
-    void forward() => _move(ReadingAction.forward);
-    void back() => _move(ReadingAction.backward);
+    bool current() =>
+        _active &&
+        pictures == _pictures &&
+        story == _readingStory &&
+        mode == _mode;
+    void move(ReadingAction action) {
+      if (current()) _move(action);
+    }
+
+    void boundary(ReadingAction action) {
+      if (current()) _boundary(action);
+    }
+
+    void forward() => move(ReadingAction.forward);
+    void back() => move(ReadingAction.backward);
     void turn(bool next) {
-      if (!_active) return;
+      if (!current()) return;
       if (story) {
         _story.currentState?.step(next);
       } else {
@@ -1099,7 +1161,7 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     }
 
     void end(bool last) {
-      if (!_active) return;
+      if (!current()) return;
       if (story) {
         _story.currentState?.seek(last ? plan.pages.length - 1 : 0);
       } else {
@@ -1110,8 +1172,11 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
     return CallbackShortcuts(
       bindings: {
         if (story && plan.pages.length > 1)
-          const SingleActivator(LogicalKeyboardKey.keyG): () {
-            if (_active) _story.currentState?.jumpToPage();
+          const SingleActivator(
+            LogicalKeyboardKey.keyG,
+            includeRepeats: false,
+          ): () {
+            if (current()) _story.currentState?.jumpToPage();
           },
         const SingleActivator(LogicalKeyboardKey.pageUp): back,
         const SingleActivator(LogicalKeyboardKey.pageDown): forward,
@@ -1143,10 +1208,10 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
                   lastChapter: _chapter == _chapters.length - 1,
                   onPage: (page) => _storyPage(plan, page),
                   onGallery: _toggleStory,
-                  onAction: _move,
-                  onBoundary: _boundary,
+                  onAction: move,
+                  onBoundary: boundary,
                   onChapters: _showChapters,
-                  isActive: () => _active && _readingStory && plan == _plan,
+                  isActive: current,
                 ),
               )
             : LayoutBuilder(
@@ -1181,7 +1246,8 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
                   returnToText: false,
                   followSource: _override == null,
                   onProgress: (progress) {
-                    if (_readingStory ||
+                    if (_route?.isActive != true ||
+                        _readingStory ||
                         pictures != _pictures ||
                         mode != _mode) {
                       return;
@@ -1191,11 +1257,12 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
                     _updateBookmark(plan);
                     _schedule();
                   },
-                  onAction: _move,
-                  onBoundary: _boundary,
-                  onMode: (value) => setState(() {
-                    _override = value == 'source' ? null : value;
-                  }),
+                  onAction: move,
+                  onBoundary: boundary,
+                  onMode: (value) {
+                    if (!current()) return;
+                    setState(() => _override = value == 'source' ? null : value);
+                  },
                   onChapters: _showChapters,
                 ),
               ),

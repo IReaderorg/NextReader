@@ -22,6 +22,7 @@ import 'source_badge.dart';
 import 'source_install_controls.dart';
 import 'source_install_navigation.dart';
 import 'source_list_filters.dart' show sourceTypesLabel;
+import 'source_package_tile.dart';
 
 /// Saving the address is local. Contact still requires Review repository.
 List<Widget> sourceSetupActions(
@@ -31,6 +32,7 @@ List<Widget> sourceSetupActions(
   RepositoryDirectory? directory,
   WasmSourceBackend? backend,
   VoidCallback? onRepositoryAdded,
+  bool Function()? ownerActive,
   bool enabled = true,
 }) {
   final s = context.l10n;
@@ -40,7 +42,9 @@ List<Widget> sourceSetupActions(
     final route = ModalRoute.of(context);
     bool current() =>
         context.mounted &&
+        ownerActive?.call() != false &&
         route?.isCurrent == true &&
+        identical(security, SecurityScope.maybeOf(context)) &&
         security?.sealed != true &&
         security?.coverSession == session;
     if (!current()) return;
@@ -70,8 +74,10 @@ List<Widget> sourceSetupActions(
       MaterialPageRoute(
         builder: (_) => AddSourcePage(
           repository: repository,
+          directory: directory,
           registry: registry,
           backend: backend,
+          ownerActive: ownerActive,
           chooseLocal: local,
           onSave: onSave,
         ),
@@ -103,20 +109,25 @@ class AddSourcePage extends StatefulWidget {
   const AddSourcePage({
     super.key,
     this.repository,
+    this.directory,
     this.initialIndex,
     this.backend,
     this.registry,
     this.pickFile,
     this.chooseLocal = false,
+    this.ownerActive,
     this.onSave,
   });
 
   final Uri? repository;
+  final RepositoryDirectory? directory;
   final WasmRepoIndex? initialIndex;
   final WasmSourceBackend? backend;
   final SourceRegistry? registry;
   final Future<Uint8List?> Function()? pickFile;
   final bool chooseLocal;
+  // The originating tab can be rebound while this route is on top.
+  final bool Function()? ownerActive;
   final SaveSelection? onSave;
 
   @override
@@ -126,8 +137,9 @@ class AddSourcePage extends StatefulWidget {
 class _AddSourcePageState extends State<AddSourcePage> {
   final _url = TextEditingController();
   final _originsInput = TextEditingController();
-  late final SourceRegistry _registry = widget.registry ?? sourceRegistry;
-  late final WasmSourceBackend _backend =
+  RepositoryDirectory get _directory => widget.directory ?? sourceRepositories;
+  SourceRegistry get _registry => widget.registry ?? sourceRegistry;
+  WasmSourceBackend get _backend =>
       widget.backend ??
       switch (_registry.repository) {
         final WasmSourceBackend backend => backend,
@@ -136,8 +148,11 @@ class _AddSourcePageState extends State<AddSourcePage> {
 
   WasmRepoIndex? _index;
   Uri? _origin;
+  RepositoryPin? _pin;
   LocalWasmPreview? _local;
   InstalledSource? _localPrevious;
+  bool Function()? _localSession;
+  int _generation = 0;
   bool _busy = false;
   Source? _installed;
   Uri? _installedFrom;
@@ -151,19 +166,79 @@ class _AddSourcePageState extends State<AddSourcePage> {
     if (widget.repository != null) {
       _url.text = widget.repository.toString();
       _origin = widget.repository;
+      _pin = _savedPin(_origin);
     }
     if (widget.initialIndex != null) {
       _index = widget.initialIndex;
     }
     if (widget.chooseLocal) {
+      final generation = _generation;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted &&
+            generation == _generation &&
             ModalRoute.of(context)?.isCurrent == true &&
             SecurityScope.maybeOf(context)?.sealed != true) {
           _pickLocalWasm();
         }
       });
     }
+  }
+
+  @override
+  void didUpdateWidget(covariant AddSourcePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(oldWidget.registry, widget.registry) &&
+        identical(oldWidget.backend, widget.backend) &&
+        identical(oldWidget.directory, widget.directory) &&
+        identical(oldWidget.initialIndex, widget.initialIndex) &&
+        oldWidget.repository == widget.repository) {
+      return;
+    }
+    _generation++;
+    _url.text = widget.repository?.toString() ?? '';
+    _origin = widget.repository;
+    _pin = _savedPin(_origin);
+    _index = widget.initialIndex;
+    _clearLocal();
+    _busy = false;
+    _installed = null;
+    _installedFrom = null;
+    _retry = null;
+    _progress = null;
+    _error = null;
+  }
+
+  void _clearLocal() {
+    _local = null;
+    _localPrevious = null;
+    _localSession = null;
+    _originsInput.clear();
+  }
+
+  bool Function() _reviewSession() {
+    final generation = _generation;
+    final security = SecurityScope.maybeOf(context);
+    final session = security?.coverSession;
+    return () =>
+        _bound &&
+        generation == _generation &&
+        identical(security, SecurityScope.maybeOf(context)) &&
+        security?.sealed != true &&
+        security?.coverSession == session;
+  }
+
+  bool get _visible =>
+      mounted &&
+      ModalRoute.of(context)?.isCurrent == true &&
+      SecurityScope.maybeOf(context)?.sealed != true;
+
+  bool get _bound => mounted && widget.ownerActive?.call() != false;
+
+  bool _canStart() {
+    if (!_visible) return false;
+    if (_bound) return true;
+    notify(context, context.l10n.sourceRecoveryUnavailable);
+    return false;
   }
 
   @override
@@ -175,9 +250,16 @@ class _AddSourcePageState extends State<AddSourcePage> {
 
   Uri _address() => RepositoryPin.indexUrl(_url.text.trim());
 
+  RepositoryPin? _savedPin(Uri? url) =>
+      _directory.pins.where((pin) => pin.url == url).firstOrNull;
+
+  bool _currentPin(Uri? url, RepositoryPin? pin) =>
+      identical(_savedPin(url), pin) && pin?.enabled != false;
+
   Future<void> _policy([WasmRepoEntry? entry]) async {
     final Object store = _backend;
-    if (_busy || store is! RepositoryPolicyStore) return;
+    if (_busy || !_canStart() || store is! RepositoryPolicyStore) return;
+    final generation = _generation;
     FocusScope.of(context).unfocus();
     Uri url;
     try {
@@ -196,12 +278,12 @@ class _AddSourcePageState extends State<AddSourcePage> {
     final changed = await editReleasePolicy(
       context,
       store: store,
-      directory: sourceRepositories,
+      directory: _directory,
       registry: _registry,
       url: url,
       entry: entry,
     );
-    if (!mounted) return;
+    if (!mounted || generation != _generation) return;
     setState(() {
       _busy = false;
       if (changed) _index = null;
@@ -209,38 +291,43 @@ class _AddSourcePageState extends State<AddSourcePage> {
   }
 
   Future<void> _loadRepository() async {
-    if (_busy || _installed != null) return;
+    if (_busy || _installed != null || !_canStart()) return;
     FocusScope.of(context).unfocus();
-    final security = SecurityScope.maybeOf(context);
-    final session = security?.coverSession;
-    bool active() =>
-        mounted &&
-        security?.sealed != true &&
-        security?.coverSession == session &&
-        ModalRoute.of(context)?.isCurrent == true;
-    if (!active()) return;
+    final generation = _generation;
+    final session = _reviewSession();
+    bool active() => session() && _visible;
     setState(() {
       _busy = true;
       _error = null;
       _retry = null;
       _progress = (s) => s.sourceManagerRefreshing;
       _index = null;
-      _local = null;
+      _clearLocal();
     });
     try {
       final uri = _address();
       await _registry.load();
       if (!active()) return;
+      await _directory.load();
+      if (!active()) return;
+      final pin = _savedPin(uri);
+      if (pin?.enabled == false) {
+        throw const SourceFailure(SourceIssue.repoUnavailable);
+      }
       final idx = await _backend.fetchRepositoryIndex(uri);
       if (!active()) return;
+      if (!_currentPin(uri, pin)) {
+        throw const SourceFailure(SourceIssue.repoChanged);
+      }
       setState(() {
         _origin = uri;
+        _pin = pin;
         _index = idx;
       });
     } on FormatException {
-      if (mounted) setState(() => _error = (s) => s.sourceInstallAddress);
+      if (active()) setState(() => _error = (s) => s.sourceInstallAddress);
     } catch (error) {
-      if (mounted) {
+      if (active()) {
         final issue = SourceFailure.reason(error);
         setState(() {
           _error = switch (issue) {
@@ -252,41 +339,52 @@ class _AddSourcePageState extends State<AddSourcePage> {
         });
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && generation == _generation) {
+        setState(() => _busy = false);
+      }
     }
   }
 
   Future<void> _pickLocalWasm() async {
-    if (_busy || _installed != null) return;
+    if (_busy || _installed != null || !_canStart()) return;
     FocusScope.of(context).unfocus();
+    final generation = _generation;
+    final registry = _registry;
+    final security = SecurityScope.maybeOf(context);
+    bool active() =>
+        _bound &&
+        generation == _generation &&
+        identical(security, SecurityScope.maybeOf(context)) &&
+        _visible;
     setState(() {
       _busy = true;
       _error = null;
       _retry = null;
       _progress = (s) => s.sourceManagerInspecting;
       _index = null;
-      _local = null;
+      _clearLocal();
     });
     try {
       final bytes = await (widget.pickFile ?? pickWasmFile)();
-      if (bytes == null ||
-          !mounted ||
-          SecurityScope.maybeOf(context)?.sealed == true) {
-        return;
-      }
-      await _registry.load();
-      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      if (bytes == null || !mounted || !active()) return;
+      // The native picker may background the app. Bind only the returned
+      // selection to the session that will inspect and approve its bytes.
+      final session = _reviewSession();
+      await registry.load();
+      if (!mounted || !session() || !_visible) return;
+      final snapshot = registry.entries;
       final Object installer = _backend;
       final options = installer is VariantInstaller
           ? await installer.inspectVariants(bytes)
           : [await _backend.inspectLocalWasm(bytes)];
-      if (!mounted ||
-          SecurityScope.maybeOf(context)?.sealed == true ||
-          ModalRoute.of(context)?.isCurrent != true) {
+      if (!mounted || !active()) return;
+      bool current() => session() && identical(snapshot, registry.entries);
+      if (!current()) {
+        _staleLocal();
         return;
       }
       final visible = options
-          .where((it) => _registry.allows(it.adult))
+          .where((it) => registry.allows(it.adult))
           .toList();
       if (visible.isEmpty) {
         setState(() {
@@ -299,34 +397,60 @@ class _AddSourcePageState extends State<AddSourcePage> {
           ? visible.single
           : await showDialog<LocalWasmPreview>(
               context: context,
-              builder: (context) => SimpleDialog(
-                title: Text(context.l10n.sourceInstallVariant),
-                children: [
-                  for (final item in visible)
-                    ListTile(
-                      title: Text(item.name),
-                      subtitle: Text(
-                        [
-                          item.id,
-                          ?sourceTypesLabel(context.l10n, item.supportedTypes),
-                        ].join('\n'),
-                      ),
-                      trailing: Text(item.language),
-                      onTap: () => Navigator.pop(context, item),
+              builder: (dialog) => StreamBuilder<void>(
+                stream: registry.changes,
+                builder: (dialog, _) {
+                  final s = dialog.l10n;
+                  final allowed =
+                      SecurityScope.maybeOf(dialog)?.sealed != true && current();
+                  return SimpleDialog(
+                    title: Text(
+                      allowed
+                          ? s.sourceInstallVariant
+                          : s.sourceRecoveryUnavailable,
                     ),
-                ],
+                    children: [
+                      if (allowed)
+                        for (final item in visible)
+                          ListTile(
+                            title: Text(item.name),
+                            subtitle: Text(
+                              [
+                                item.id,
+                                item.language,
+                                ?sourceTypesLabel(s, item.supportedTypes),
+                              ].join('\n'),
+                            ),
+                            onTap: () => Navigator.pop(
+                              dialog,
+                              current() && registry.allows(item.adult)
+                                  ? item
+                                  : null,
+                            ),
+                          ),
+                      SimpleDialogOption(
+                        onPressed: () => Navigator.pop(dialog),
+                        child: Text(s.cancel),
+                      ),
+                    ],
+                  );
+                },
               ),
             );
-      if (!mounted || preview == null || !_registry.allows(preview.adult)) {
+      if (!mounted || !active() || preview == null) return;
+      if (!current() || !registry.allows(preview.adult)) {
+        _staleLocal();
         return;
       }
       _originsInput.text = preview.baseUrls.join('\n');
       setState(() {
         _local = preview;
-        _localPrevious = _registry.find(preview.id);
+        _localPrevious = registry.find(preview.id);
+        // A hidden adult package can have no installed row to invalidate.
+        _localSession = preview.adult ? current : session;
       });
     } catch (error) {
-      if (mounted) {
+      if (active()) {
         final issue = SourceFailure.reason(error);
         setState(() {
           _local = null;
@@ -338,17 +462,47 @@ class _AddSourcePageState extends State<AddSourcePage> {
         });
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && generation == _generation) {
+        setState(() => _busy = false);
+      }
     }
+  }
+
+  void _staleLocal() {
+    setState(() {
+      _busy = false;
+      _clearLocal();
+      _error = SourceInstallIssue.changed.label;
+      _retry = _pickLocalWasm;
+    });
   }
 
   Future<void> _installEntry(
     WasmRepoEntry entry, {
+    required InstalledSource? expected,
     required bool canInstall,
   }) async {
     if (_busy ||
         _installed != null ||
+        !_canStart() ||
         !_registry.allows(entry.requiresAdultAccess)) {
+      return;
+    }
+    final index = _index;
+    final origin = _origin;
+    final pin = _pin;
+    final session = _reviewSession();
+    final snapshot = _registry.entries;
+    bool current() =>
+        session() &&
+        identical(index, _index) &&
+        origin == _origin &&
+        _currentPin(origin, pin) &&
+        (entry.dependencyPlan.isEmpty ||
+            identical(snapshot, _registry.entries)) &&
+        identical(expected, _registry.find(entry.id));
+    if (index == null || !index.sources.contains(entry) || !current()) {
+      _staleRepository();
       return;
     }
     if (entry.abi != supportedWasmAbi && entry.release == null) {
@@ -363,54 +517,62 @@ class _AddSourcePageState extends State<AddSourcePage> {
       setState(() => _error = SourceInstallIssue.dependencyConflict.label);
       return;
     }
-    final index = _index;
-    final before = _registry.find(entry.id);
-    final security = SecurityScope.maybeOf(context);
-    final session = security?.coverSession;
     final approved = await confirmSourceInstall(
       context,
       entry,
       backend: _backend,
       registry: _registry,
       canInstall: canInstall,
-      settings: _backend is RepositoryPolicyStore ? () => _policy(entry) : null,
+      settings: _backend is RepositoryPolicyStore
+          ? () async {
+              if (current()) await _policy(entry);
+            }
+          : null,
     );
     if (!approved || !mounted || !canInstall || !entry.installable) return;
-    if (index != _index ||
-        !identical(before, _registry.find(entry.id)) ||
-        !identical(security, SecurityScope.maybeOf(context)) ||
-        security?.sealed == true ||
-        security?.coverSession != session ||
-        ModalRoute.of(context)?.isCurrent != true) {
-      setState(() => _error = SourceInstallIssue.changed.label);
+    if (!session() || !_visible) return;
+    if (!current()) {
+      _staleRepository();
       return;
     }
     await _install(
       id: entry.id,
       adult: entry.requiresAdultAccess,
+      current: current,
       apply: () async {
         final installed = await _backend.installFromRepo(
           entry,
           approvedOrigins: entry.origins,
           coverOrigins: entry.coverOrigins,
-          repository: _origin,
+          repository: origin,
         );
-        if (_origin case final repository?) {
-          await rememberSourceRepository(repository, name: _index?.name);
+        // A saved pin may have been explicitly forgotten during installation.
+        // Never re-add that pin or write an injected directory to global state.
+        if (origin != null &&
+            pin == null &&
+            session() &&
+            identical(_directory, sourceRepositories)) {
+          await rememberSourceRepository(origin, name: index.name);
         }
         return installed;
       },
     );
   }
 
+  void _staleRepository() {
+    setState(() {
+      _busy = false;
+      _index = null;
+      _error = SourceInstallIssue.changed.label;
+      _retry = _url.text.isEmpty ? null : _loadRepository;
+    });
+  }
+
   Future<void> _installLocal(LocalWasmPreview preview) async {
-    if (!identical(preview, _local) || _busy) return;
-    if (!identical(_localPrevious, _registry.find(preview.id))) {
-      setState(() {
-        _local = null;
-        _error = SourceInstallIssue.changed.label;
-        _retry = _pickLocalWasm;
-      });
+    if (!identical(preview, _local) || _busy || !_canStart()) return;
+    if (_localSession?.call() != true ||
+        !identical(_localPrevious, _registry.find(preview.id))) {
+      _staleLocal();
       return;
     }
     final origins = _originsInput.text
@@ -426,6 +588,10 @@ class _AddSourcePageState extends State<AddSourcePage> {
       id: preview.id,
       adult: preview.adult,
       localFile: true,
+      current: () =>
+          identical(preview, _local) &&
+          _localSession?.call() == true &&
+          identical(_localPrevious, _registry.find(preview.id)),
       apply: () async {
         final Object installer = _backend;
         if (installer is VariantInstaller) {
@@ -447,6 +613,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
   Future<void> _install({
     required String id,
     required bool adult,
+    required bool Function() current,
     required Future<Source> Function() apply,
     bool localFile = false,
   }) async {
@@ -460,7 +627,11 @@ class _AddSourcePageState extends State<AddSourcePage> {
       setState(() => _error = SourceInstallIssue.locked.label);
       return;
     }
-    final updating = _registry.find(id) != null;
+    final registry = _registry;
+    final generation = _generation;
+    final session = _reviewSession();
+    final origin = localFile ? null : _origin;
+    final updating = registry.find(id) != null;
     setState(() {
       _busy = true;
       _error = null;
@@ -468,29 +639,57 @@ class _AddSourcePageState extends State<AddSourcePage> {
       _progress = (s) =>
           updating ? s.sourceManagerUpdating : s.sourceManagerInstalling;
     });
+    final Source receipt;
     try {
-      _installed = await apply();
-      _installedFrom = localFile ? null : _origin;
+      await registry.load();
+      if (!mounted || generation != _generation) return;
+      if (!current() || !_visible || !registry.allows(adult)) {
+        if (localFile) {
+          _staleLocal();
+        } else {
+          _staleRepository();
+        }
+        return;
+      }
+      receipt = await apply();
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       final issue = SourceInstallIssue.from(error, localFile: localFile);
       setState(() {
         _busy = false;
         _error = issue.label;
+        if (issue == SourceInstallIssue.changed ||
+            issue == SourceInstallIssue.mismatch ||
+            issue == SourceInstallIssue.releaseExpired ||
+            issue == SourceInstallIssue.package) {
+          _index = null;
+          if (localFile) {
+            _clearLocal();
+            _retry = _pickLocalWasm;
+          }
+        }
         if (!localFile && _origin != null && _url.text.isNotEmpty) {
           _retry = _loadRepository;
         }
       });
       return;
     }
-    await _reloadInstalled();
+    if (mounted && generation == _generation) {
+      _installed = receipt;
+      _installedFrom = origin;
+      _index = null;
+      _clearLocal();
+    }
+    await _reloadInstalled(registry, generation, session);
   }
 
   // The write has committed. The initial reload must finish even if dismissed.
-  Future<void> _reloadInstalled() async {
-    final receipt = _installed;
-    if (receipt == null) return;
-    if (mounted) {
+  Future<void> _reloadInstalled(
+    SourceRegistry registry,
+    int generation,
+    bool Function() session,
+  ) async {
+    if (mounted && generation == _generation) {
       setState(() {
         _busy = true;
         _error = null;
@@ -498,9 +697,9 @@ class _AddSourcePageState extends State<AddSourcePage> {
       });
     }
     try {
-      await _registry.reload();
+      await registry.reload();
     } catch (_) {
-      if (mounted) {
+      if (mounted && generation == _generation) {
         setState(() {
           _busy = false;
           _error = SourceInstallIssue.reload.label;
@@ -508,17 +707,18 @@ class _AddSourcePageState extends State<AddSourcePage> {
       }
       return;
     }
-    if (!mounted) return;
+    if (!mounted || generation != _generation) return;
     setState(() => _busy = false);
-    if (ModalRoute.of(context)?.isCurrent != true) return;
+    final receipt = _installed;
+    if (receipt == null || !session() || !_visible) return;
     await offerInstalledBrowse(
       context,
-      registry: _registry,
+      registry: registry,
       receipt: receipt,
       repository: _installedFrom,
       onSave: widget.onSave,
     );
-    if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+    if (mounted && session() && _visible) {
       Navigator.of(context).pop(true);
     }
   }
@@ -546,10 +746,13 @@ class _AddSourcePageState extends State<AddSourcePage> {
         listEquals(existing.source.coverOrigins, entry.coverOrigins);
     final reviewOnly =
         release != null && (!entry.installable || conflict || same);
-    final stacked = stackSourceAction(context);
     final VoidCallback? review = _busy || (!reviewOnly && (same || conflict))
         ? null
-        : () => _installEntry(entry, canInstall: !reviewOnly);
+        : () => _installEntry(
+            entry,
+            expected: existing,
+            canInstall: !reviewOnly,
+          );
     final Widget? action;
     if (reviewOnly) {
       action = IconButton(
@@ -571,28 +774,27 @@ class _AddSourcePageState extends State<AddSourcePage> {
         ),
       );
     }
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: SourceBadge.repository(_registry, _backend, _origin, entry),
+    return SourcePackageTile(
+      leading: SourceBadge.repository(
+        _registry,
+        _backend,
+        _origin,
+        entry,
+        active: () => _bound && _currentPin(_origin, _pin),
+      ),
       title: Text(entry.name),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            [
-              summary(entry.origins.join(', '), entry.language, entry.version),
-              ?sourceTypesLabel(s, entry.supportedTypes),
-              if (release != null) releaseSummary(s, release),
-              if (conflict) s.safeSourceOriginReplacement,
-              if (same) s.installed,
-              if (same && !existing.enabled) s.disabled,
-            ].join('\n'),
-          ),
-          if (stacked && action != null) action,
-        ],
+      subtitle: Text(
+        [
+          summary(entry.origins.join(', '), entry.language, entry.version),
+          ?sourceTypesLabel(s, entry.supportedTypes),
+          if (release != null) releaseSummary(s, release),
+          if (conflict) s.safeSourceOriginReplacement,
+          if (same) s.installed,
+          if (same && !existing.enabled) s.disabled,
+        ].join('\n'),
       ),
       onTap: review,
-      trailing: stacked ? null : action,
+      action: action,
     );
   }
 
@@ -601,6 +803,16 @@ class _AddSourcePageState extends State<AddSourcePage> {
     final s = context.l10n;
     final error = _error?.call(s);
     final title = AppBar(title: Text(s.sourceInstallTitle));
+    if (!_bound) {
+      return Scaffold(
+        appBar: title,
+        body: SourceBody(
+          child: SingleChildScrollView(
+            child: SourceMessage(s.sourceRecoveryUnavailable),
+          ),
+        ),
+      );
+    }
     if (_installed != null) {
       return Scaffold(
         appBar: title,
@@ -609,7 +821,18 @@ class _AddSourcePageState extends State<AddSourcePage> {
             child: _busy
                 ? SourceInstallProgress(s.sourceManagerReloading)
                 : error != null
-                ? SourceMessage(error, retry: _reloadInstalled)
+                ? SourceMessage(
+                    error,
+                    retry: () {
+                      if (!_busy && _canStart()) {
+                        _reloadInstalled(
+                          _registry,
+                          _generation,
+                          _reviewSession(),
+                        );
+                      }
+                    },
+                  )
                 : SourceMessage(
                     s.sourceReportInstalled,
                     icon: Icons.check_circle_outline,
@@ -642,7 +865,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
                   : SourceInstallError(
                       error!,
                       retry: _retry,
-                      action: _retry == _loadRepository && _index != null
+                      action: _retry == _loadRepository && _origin != null
                           ? s.sourceInstallReview
                           : null,
                     ),
@@ -678,10 +901,15 @@ class _AddSourcePageState extends State<AddSourcePage> {
                   ),
                   onSubmitted: (_) => _loadRepository(),
                   onChanged: (_) {
-                    if (_origin != null || _index != null || _error != null) {
+                    if (_origin != null ||
+                        _index != null ||
+                        _local != null ||
+                        _error != null) {
                       setState(() {
                         _index = null;
                         _origin = null;
+                        _pin = null;
+                        _clearLocal();
                         _error = null;
                         _retry = null;
                       });
@@ -716,6 +944,13 @@ class _AddSourcePageState extends State<AddSourcePage> {
                     when !_registry.allows(preview.adult)) ...[
                   const SizedBox(height: Space.md),
                   Text(s.sourceInstallLocked),
+                ] else if (_local case final preview?
+                    when _localSession?.call() != true ||
+                        !identical(_localPrevious, _registry.find(preview.id))) ...[
+                  SourceMessage(
+                    s.sourceRecoveryUnavailable,
+                    retry: _busy ? null : _pickLocalWasm,
+                  ),
                 ] else if (_local case final preview?) ...[
                   const SizedBox(height: Space.lg),
                   Card(
@@ -751,6 +986,8 @@ class _AddSourcePageState extends State<AddSourcePage> {
                           TextField(
                             controller: _originsInput,
                             enabled: !_busy,
+                            autocorrect: false,
+                            enableSuggestions: false,
                             textDirection: TextDirection.ltr,
                             minLines: 1,
                             maxLines: 4,
