@@ -27,8 +27,7 @@ pub use admin::{
 };
 pub use catalog::{
     badges, check_in, claim_check_in, developer_plugins, plugins, register_plugin, spend,
-    submit_proof,
-    transactions,
+    submit_proof, transactions,
 };
 pub use content::{
     art, art_detail, art_for_book, artwork, books, chapter_content, chapters, publish_book,
@@ -45,9 +44,9 @@ pub use reading::{
 pub use reviews::{
     achievements, book_reviews, chapter_reviews, evaluate_achievements,
     evaluate_reviewed_achievements, my_glossary, public_glossary, publish_book_review,
-    publish_chapter_review, review_publication,
-    review_reading_glossary, review_submission, submit_book_review, submit_chapter_review,
-    sync_glossary, sync_reading_glossary, upload_reviewed_glossary,
+    publish_chapter_review, review_publication, review_reading_glossary, review_submission,
+    submit_book_review, submit_chapter_review, sync_glossary, sync_reading_glossary,
+    upload_reviewed_glossary,
 };
 
 use crate::domain::sync_config::SyncProject as Role;

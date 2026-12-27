@@ -12,10 +12,14 @@ fn synthetic_csrf_fields_are_never_accepted_from_the_fixture() {
     let page = "https://catalog.example.test/books/7";
     let synthetic = json!({"url":page,"body":"<h1>Example</h1>","setCsrf":true});
     let reply = response(&synthetic).expect("offline bootstrap");
-    assert!(reply.headers.iter().any(|(key, _)|key=="set-cookie"));
+    assert!(reply.headers.iter().any(|(key, _)| key == "set-cookie"));
     assert!(String::from_utf8_lossy(&reply.body).contains("window.CSRF_TOKEN"));
     let next = response(&json!({"url":URL,"body":"[]","csrfQuery":true})).expect("synthetic query");
-    assert!(next.url.query_pairs().any(|(name,_)|name=="csrfmiddlewaretoken"));
+    assert!(
+        next.url
+            .query_pairs()
+            .any(|(name, _)| name == "csrfmiddlewaretoken")
+    );
     for invalid in [
         json!({"url":format!("{URL}&csrfmiddlewaretoken=private"),"body":"unsafe"}),
         json!({"url":URL,"body":"unsafe","setCsrf":"private"}),
@@ -65,8 +69,19 @@ fn wordpress_page_count_reaches_only_an_approved_legacy_replay() {
 #[test]
 fn wordpress_pagination_is_decimal_bounded_and_response_only() {
     for invalid in [
-        "", "+2", "-1", " 2", "2 ", "2.0", "2e1", "2,3", "٢", "2\r\n", "token=fixture",
-        "4294967296", "00000000001",
+        "",
+        "+2",
+        "-1",
+        " 2",
+        "2 ",
+        "2.0",
+        "2e1",
+        "2,3",
+        "٢",
+        "2\r\n",
+        "token=fixture",
+        "4294967296",
+        "00000000001",
     ] {
         let data = fixture(json!({"x-wp-totalpages":invalid}));
         assert_eq!(response(&data).err(), Some(RESPONSE));

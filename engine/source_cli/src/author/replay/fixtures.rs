@@ -364,7 +364,11 @@ fn response(value: &Value) -> Result<Reply> {
     }
     // Offline-only values generated here. Never put session data in the case file.
     let flag = |name: &str| -> Result<bool> {
-        Ok(value.get(name).map(|v|v.as_bool().ok_or(RESPONSE)).transpose()?.unwrap_or(false))
+        Ok(value
+            .get(name)
+            .map(|v| v.as_bool().ok_or(RESPONSE))
+            .transpose()?
+            .unwrap_or(false))
     };
     let bootstrap = flag("setCsrf")?;
     let query = flag("csrfQuery")?;
@@ -373,17 +377,24 @@ fn response(value: &Value) -> Result<Reply> {
     }
     const CSRF: &str = "offline_synthetic_form_v1";
     if bootstrap {
-        if query || url.query().is_some() || !value["body"].is_string()
-            || mime.split(';').next().map(str::trim) != Some("text/html") || status != 200
+        if query
+            || url.query().is_some()
+            || !value["body"].is_string()
+            || mime.split(';').next().map(str::trim) != Some("text/html")
+            || status != 200
         {
             return Err(RESPONSE);
         }
-        headers.push(("set-cookie".into(), "csrftoken=offline-synthetic-session; Path=/; Secure; HttpOnly".into()));
+        headers.push((
+            "set-cookie".into(),
+            "csrftoken=offline-synthetic-session; Path=/; Secure; HttpOnly".into(),
+        ));
         let mut html = format!(r#"<script>window.CSRF_TOKEN = "{CSRF}";</script>"#).into_bytes();
         html.append(&mut body);
         body = html;
     } else if query {
-        url.query_pairs_mut().append_pair("csrfmiddlewaretoken", CSRF);
+        url.query_pairs_mut()
+            .append_pair("csrfmiddlewaretoken", CSRF);
     }
     Ok(Reply {
         method: method.to_owned(),

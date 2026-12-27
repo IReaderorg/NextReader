@@ -23,7 +23,10 @@ fn replacing_the_edition_invalidates_both_approvals_before_provider_access() {
     change_request.reading = item.advance();
     Connection::open(&db)
         .expect("edition change")
-        .execute("UPDATE books SET link_revision=link_revision+1 WHERE id=?1", [BOOK])
+        .execute(
+            "UPDATE books SET link_revision=link_revision+1 WHERE id=?1",
+            [BOOK],
+        )
         .expect("same title and progress, different source");
     let (_, calls) = provider(MAL, vec![], || {
         assert_eq!(change(&db, change_request), Err("tracking.stale".into()));

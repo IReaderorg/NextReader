@@ -12,7 +12,9 @@ const DENIED: &str = "source.permission";
 const LIMIT: &str = "catalog.limit";
 
 fn destination(raw: &str) -> Result<Url, String> {
-    if raw.len() > 4096 || raw.contains('\\') || raw.contains(char::is_whitespace)
+    if raw.len() > 4096
+        || raw.contains('\\')
+        || raw.contains(char::is_whitespace)
         || raw.contains(char::is_control)
     {
         return Err(DENIED.into());
@@ -29,19 +31,22 @@ fn valid(cookie: &WasmCookie, host: &str, path: &str) -> bool {
     let scope = &cookie.path;
     domain.eq_ignore_ascii_case(host)
         && (1..=256).contains(&cookie.name.len())
-        && cookie.name.bytes().all(|b| b.is_ascii_alphanumeric()
-            || b"!#$%&'*+-.^_|\x60~".contains(&b))
+        && cookie
+            .name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_|\x60~".contains(&b))
         && (1..=4096).contains(&cookie.value.len())
-        && cookie.value.bytes().all(|b| {
-            b.is_ascii_graphic() && !matches!(b, b';' | b',' | b'"' | b'\\')
-        })
+        && cookie
+            .value
+            .bytes()
+            .all(|b| b.is_ascii_graphic() && !matches!(b, b';' | b',' | b'"' | b'\\'))
         && scope.len() <= 1024
         && scope.starts_with('/')
         && !scope.contains([';', '\\', '?', '#'])
         && !scope.contains(char::is_control)
-        && path.strip_prefix(scope.as_str()).is_some_and(|rest| {
-            rest.is_empty() || scope.ends_with('/') || rest.starts_with('/')
-        })
+        && path
+            .strip_prefix(scope.as_str())
+            .is_some_and(|rest| rest.is_empty() || scope.ends_with('/') || rest.starts_with('/'))
         && (!cookie.name.starts_with("__Secure-") || cookie.secure)
         && (!cookie.name.starts_with("__Host-")
             || cookie.secure && scope == "/" && !cookie.domain.starts_with('.'))

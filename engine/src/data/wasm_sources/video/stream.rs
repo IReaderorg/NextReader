@@ -262,7 +262,9 @@ pub(super) fn open(
     let supplied = content_type(headers)?;
     if headers.contains_key(TRANSFER_ENCODING)
         || !(supplied == mime
-            || (subtitle && kind == "srt" && matches!(supplied.as_str(), "text/srt" | "application/srt"))
+            || (subtitle
+                && kind == "srt"
+                && matches!(supplied.as_str(), "text/srt" | "application/srt"))
             || (subtitle
                 && matches!(
                     supplied.as_str(),

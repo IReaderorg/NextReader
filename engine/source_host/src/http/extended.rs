@@ -123,7 +123,10 @@ impl Contract {
             enabled: supports("host.http", 2),
             pagination: supports("host.pagination", 1),
             extractor_only: features.extractor_only(),
-            isolated_browser: features.enabled.iter().chain(&features.skipped)
+            isolated_browser: features
+                .enabled
+                .iter()
+                .chain(&features.skipped)
                 .any(|entry| entry.id == "host.http.csrf"),
             writes: supports("host.http.write", 1),
             cookies: supports("host.http.cookies", 1),
@@ -243,7 +246,11 @@ impl Execution<'_> {
         self.perform(Request::parse(bytes)?, None)
     }
 
-    fn perform(&mut self, req: Request, mut session: Option<&mut session::Session>) -> Result<Response, String> {
+    fn perform(
+        &mut self,
+        req: Request,
+        mut session: Option<&mut session::Session>,
+    ) -> Result<Response, String> {
         if (req.bearer && !self.contract.bearer)
             || (req.cookies && !self.contract.cookies)
             || (req.write() && !self.contract.writes)
@@ -339,7 +346,9 @@ impl Execution<'_> {
                 }
                 301 | 302 | 303 | 307 | 308 if req.cookies || req.bearer => return Err(AUTH.into()),
                 301 | 302 | 303 | 307 | 308 if req.redirects => {
-                    if redirects.len() >= self.limits.max_redirects.min(super::DEFAULT_MAX_REDIRECTS) {
+                    if redirects.len()
+                        >= self.limits.max_redirects.min(super::DEFAULT_MAX_REDIRECTS)
+                    {
                         return Err(LIMIT.into());
                     }
                     let target = super::redirect_response(&url, &response)?;

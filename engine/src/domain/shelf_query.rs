@@ -174,7 +174,11 @@ impl SortKey {
             return Self::text(labels, &value.to_lowercase());
         }
         let start = labels.len();
-        labels.extend(value.bytes().map(|byte| u16::from(byte.to_ascii_lowercase())));
+        labels.extend(
+            value
+                .bytes()
+                .map(|byte| u16::from(byte.to_ascii_lowercase())),
+        );
         Self::Text(start..labels.len())
     }
 

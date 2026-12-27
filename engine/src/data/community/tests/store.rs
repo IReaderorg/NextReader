@@ -372,22 +372,32 @@ fn reading_reviews_bind_the_action_speed_and_account_before_refresh() {
             sync_reviewed_reading_stats(db, 20000, true, include_speed, approval)
         };
         assert_eq!(
-            sync_reviewed_reading_stats(db, 20000, false, true, &speed).err().as_deref(),
+            sync_reviewed_reading_stats(db, 20000, false, true, &speed)
+                .err()
+                .as_deref(),
             Some("community.consent")
         );
         assert_eq!(sync(false, "").err().as_deref(), Some(REJECTED));
-        assert_eq!(evaluate_reviewed_achievements(db, "").err().as_deref(), Some(REJECTED));
+        assert_eq!(
+            evaluate_reviewed_achievements(db, "").err().as_deref(),
+            Some(REJECTED)
+        );
         assert_eq!(sync(true, &totals).err().as_deref(), Some(STALE));
         assert_eq!(sync(false, &speed).err().as_deref(), Some(STALE));
         assert_eq!(sync(false, &achievements).err().as_deref(), Some(STALE));
-        assert_eq!(evaluate_reviewed_achievements(db, &totals).err().as_deref(), Some(STALE));
+        assert_eq!(
+            evaluate_reviewed_achievements(db, &totals).err().as_deref(),
+            Some(STALE)
+        );
 
         // The account label can be unchanged when a different user signs in.
         save(db, Some(&session(AUTH, 1).replace(USER, "reader-8")));
         assert_eq!(sync(false, &totals).err().as_deref(), Some(STALE));
         assert_eq!(sync(true, &speed).err().as_deref(), Some(STALE));
         assert_eq!(
-            evaluate_reviewed_achievements(db, &achievements).err().as_deref(),
+            evaluate_reviewed_achievements(db, &achievements)
+                .err()
+                .as_deref(),
             Some(STALE)
         );
     });
@@ -411,16 +421,27 @@ fn reading_reviews_stop_if_the_session_or_project_changes_during_refresh() {
                 vec![grant()],
                 move || {
                     if change_project {
-                        sync_config::project(&path, revision, OTHER.into(), Some("changed-key".into()))
-                            .expect("replace project");
+                        sync_config::project(
+                            &path,
+                            revision,
+                            OTHER.into(),
+                            Some("changed-key".into()),
+                        )
+                        .expect("replace project");
                     } else {
                         save(&path, Some(&other));
                     }
                 },
                 || match kind {
-                    "achievements" => evaluate_reviewed_achievements(db, &review.approval).map(drop),
+                    "achievements" => {
+                        evaluate_reviewed_achievements(db, &review.approval).map(drop)
+                    }
                     _ => sync_reviewed_reading_stats(
-                        db, 20000, true, kind == "reading_stats_speed", &review.approval,
+                        db,
+                        20000,
+                        true,
+                        kind == "reading_stats_speed",
+                        &review.approval,
                     ),
                 },
             );

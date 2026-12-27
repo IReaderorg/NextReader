@@ -26,8 +26,8 @@ pub fn linked(
         .map_err(|e| e.public())?
         .ok_or_else(|| Stale.public())?;
     let mut library = SqliteLibrary::open(db).map_err(|_| Storage.public())?;
-    let mut items =
-        local_books(library.connection(), account.linked_ids(), false).map_err(TrackIssue::public)?;
+    let mut items = local_books(library.connection(), account.linked_ids(), false)
+        .map_err(TrackIssue::public)?;
     items.sort_by(|a, b| a.title.cmp(&b.title).then(a.book_id.cmp(&b.book_id)));
     Ok(items)
 }

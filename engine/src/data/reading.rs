@@ -102,7 +102,8 @@ pub(crate) fn preload(db: &str, id: u32, index: u32) -> Result<Option<ChapterPre
             };
             Some((raw, snapshot, identity))
         })
-    })? else {
+    })?
+    else {
         return Ok(None);
     };
     let reading = prepare_chapter(raw, snapshot, id, None)?;
@@ -138,7 +139,8 @@ pub(crate) fn resume_preload(
             // can require the original again after the transaction ends.
             let original = matches!(entry.saved, Ok(Some(_))).then(|| text.to_owned());
             Some((entry, original))
-        })? else {
+        })?
+        else {
             return Ok(None);
         };
         tx.commit().map_err(db_error)?;
@@ -153,12 +155,7 @@ struct PendingEntry {
 }
 
 impl PendingEntry {
-    fn read(
-        conn: &Connection,
-        id: u32,
-        index: u32,
-        migrated: Option<Result<(), String>>,
-    ) -> Self {
+    fn read(conn: &Connection, id: u32, index: u32, migrated: Option<Result<(), String>>) -> Self {
         // Keep the text readable even if we cannot authorize a later write.
         let position = position::current(conn, id).ok();
         let saved = match migrated {
@@ -275,7 +272,12 @@ fn candidate<T>(
         serde_json::to_writer(&mut buffer, rule).map_err(|_| STORAGE)?;
         field(&mut digest, &buffer);
     }
-    Ok(accept(title, text, snapshot, hex_digest(&digest.finalize())))
+    Ok(accept(
+        title,
+        text,
+        snapshot,
+        hex_digest(&digest.finalize()),
+    ))
 }
 
 fn prepare_chapter(

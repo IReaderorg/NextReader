@@ -253,7 +253,10 @@ impl VideoAsset {
                 if !self.caption_current(index) {
                     return Err(EXPIRED.into());
                 }
-                (&caption.url, self.captions.get(index).and_then(|c| c.format))
+                (
+                    &caption.url,
+                    self.captions.get(index).and_then(|c| c.format),
+                )
             }
             None => (&self.choice.url, self.quality.format.as_deref()),
         };

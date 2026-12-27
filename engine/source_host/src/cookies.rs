@@ -126,8 +126,11 @@ impl CookieJar {
                     path = val.to_string();
                 } else if key.eq_ignore_ascii_case("expires") {
                     expires = time::OffsetDateTime::parse(
-                        val, &time::format_description::well_known::Rfc2822
-                    ).ok().map(|date| date.unix_timestamp());
+                        val,
+                        &time::format_description::well_known::Rfc2822,
+                    )
+                    .ok()
+                    .map(|date| date.unix_timestamp());
                 } else if key.eq_ignore_ascii_case("max-age")
                     && let Ok(secs) = val.parse::<i64>()
                 {
@@ -215,10 +218,19 @@ mod tests {
         let page = Url::parse("https://fiction.test/read").expect("page");
         let expired = "Expires=Wed, 09 Jun 2021 10:18:14 GMT";
         let mut jar = CookieJar::new();
-        for attrs in [format!("Max-Age=60; {expired}"), format!("{expired}; Max-Age=60")] {
+        for attrs in [
+            format!("Max-Age=60; {expired}"),
+            format!("{expired}; Max-Age=60"),
+        ] {
             jar.store_set_cookie(&format!("key=example; Path=/read; {attrs}"), &page);
-            assert!(jar.cookie_header(&page.join("/read/2").expect("child")).is_some());
-            assert!(jar.cookie_header(&page.join("/reader").expect("sibling")).is_none());
+            assert!(
+                jar.cookie_header(&page.join("/read/2").expect("child"))
+                    .is_some()
+            );
+            assert!(
+                jar.cookie_header(&page.join("/reader").expect("sibling"))
+                    .is_none()
+            );
             jar.store_set_cookie(&format!("key=; Path=/read; {expired}"), &page);
             assert!(jar.cookie_header(&page).is_none());
         }

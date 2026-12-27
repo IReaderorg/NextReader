@@ -9,7 +9,10 @@ pub(super) fn supported(features: &Negotiation) -> bool {
     [(CSRF, 1), ("host.http", 2), ("host.http.cookies", 1)]
         .iter()
         .all(|(id, version)| {
-            features.enabled.iter().any(|entry| entry.id == *id && entry.version == *version)
+            features
+                .enabled
+                .iter()
+                .any(|entry| entry.id == *id && entry.version == *version)
         })
 }
 
@@ -28,7 +31,12 @@ pub(crate) fn session_digest(
     if supported(&features) {
         return Ok(Some(row.sha256));
     }
-    if features.enabled.iter().chain(&features.skipped).any(|entry| entry.id == CSRF) {
+    if features
+        .enabled
+        .iter()
+        .chain(&features.skipped)
+        .any(|entry| entry.id == CSRF)
+    {
         return Err(DENIED.into());
     }
     Ok(None)
@@ -51,12 +59,7 @@ fn stamp(jar: &CookieJar) -> Result<String, String> {
 }
 
 impl Ticket {
-    pub(crate) fn begin(
-        dir: &str,
-        id: &str,
-        digest: String,
-        origin: &str,
-    ) -> Result<Self, String> {
+    pub(crate) fn begin(dir: &str, id: &str, digest: String, origin: &str) -> Result<Self, String> {
         let key = website(dir, id, &digest, origin);
         let jar = grants()
             .get(&key)
@@ -68,12 +71,18 @@ impl Ticket {
             let current = jar.lock().map_err(|_| STALE)?;
             stamp(&current)?
         };
-        if !grants().get(&key).and_then(|entry| entry.jar.as_ref())
+        if !grants()
+            .get(&key)
+            .and_then(|entry| entry.jar.as_ref())
             .is_some_and(|live| Arc::ptr_eq(live, &jar))
         {
             return Err(STALE.into());
         }
-        Ok(Self { digest, jar: Arc::downgrade(&jar), stamp })
+        Ok(Self {
+            digest,
+            jar: Arc::downgrade(&jar),
+            stamp,
+        })
     }
 
     pub(crate) fn digest(&self) -> &str {
@@ -95,7 +104,8 @@ impl Ticket {
         }
         let key = website(dir, id, &self.digest, origin);
         let mut grants = grants();
-        let live = grants.get_mut(&key)
+        let live = grants
+            .get_mut(&key)
             .filter(|entry| entry.interactive)
             .and_then(|entry| entry.jar.as_mut())
             .ok_or(STALE)?;

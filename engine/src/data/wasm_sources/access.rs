@@ -312,7 +312,8 @@ struct Profile(String);
 
 impl Access for Profile {
     fn session_prompt(&self, id: &str, sha: &str, origin: &str) -> bool {
-        grants().get(&website(&self.0, id, sha, origin))
+        grants()
+            .get(&website(&self.0, id, sha, origin))
             .is_some_and(|entry| entry.interactive && entry.jar.is_some())
     }
 

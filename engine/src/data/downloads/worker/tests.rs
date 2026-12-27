@@ -106,7 +106,11 @@ fn rates_are_local_to_one_live_job_and_do_not_survive_a_pause() {
         .expect("worker");
     let task = Arc::new(next(&lib.db).expect("query").expect("pending"));
     let snapshot = || downloads::load(&lib.db).expect("read queue").jobs;
-    assert!(snapshot().iter().all(|job| job.last_chapter_bytes_per_second.is_none()));
+    assert!(
+        snapshot()
+            .iter()
+            .all(|job| job.last_chapter_bytes_per_second.is_none())
+    );
     assert!(process(&lib.db, &lease, &task, &|_, _| Ok("chapter body".into())).expect("commit"));
     // Inject a known measurement instead of depending on the test clock.
     lease.remember_rate(&task, Some(4096));
@@ -115,9 +119,17 @@ fn rates_are_local_to_one_live_job_and_do_not_survive_a_pause() {
     assert_eq!(rows[0].last_chapter_bytes_per_second, Some(4096));
     assert_eq!(rows[1].last_chapter_bytes_per_second, None);
     downloads::control(&lib.db, Action::Pause, Some(id)).expect("pause");
-    assert!(snapshot().iter().all(|job| job.last_chapter_bytes_per_second.is_none()));
+    assert!(
+        snapshot()
+            .iter()
+            .all(|job| job.last_chapter_bytes_per_second.is_none())
+    );
     downloads::control(&lib.db, Action::Resume, Some(id)).expect("resume");
-    assert!(snapshot().iter().all(|job| job.last_chapter_bytes_per_second.is_none()));
+    assert!(
+        snapshot()
+            .iter()
+            .all(|job| job.last_chapter_bytes_per_second.is_none())
+    );
     drop(lease);
     assert!(registry::last_rate(&lib.db).is_none());
 }

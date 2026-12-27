@@ -27,7 +27,10 @@ fn native_startup_distinguishes_pending_import_from_reset_and_hides_vault_rows()
     }
     import_legacy(&db, LegacySource::Native, old).expect("native import");
     evict_path(&db);
-    assert_eq!(kv::native_initial(&db).expect("reopen"), Some(vec![display]));
+    assert_eq!(
+        kv::native_initial(&db).expect("reopen"),
+        Some(vec![display])
+    );
     kv::clear(&db, "flutter.".into(), None).expect("intentional reset");
     assert_eq!(kv::native_initial(&db).expect("empty"), Some(Vec::new()));
     evict_path(&db);

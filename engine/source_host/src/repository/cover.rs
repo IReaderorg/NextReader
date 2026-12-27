@@ -66,7 +66,13 @@ impl SourceInstaller {
     ) -> Result<String, String> {
         const DENIED: &str = "source.permission";
         let (revision, context) = self
-            .request_session(source_id, session_digest, url, true, session_digest.is_none())
+            .request_session(
+                source_id,
+                session_digest,
+                url,
+                true,
+                session_digest.is_none(),
+            )
             .map_err(|_| DENIED)?;
         context
             .policy

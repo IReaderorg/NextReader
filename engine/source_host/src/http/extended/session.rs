@@ -87,7 +87,8 @@ impl Session {
             let cookie = cookie.ok_or(AUTH)?;
             if matches!(self.protection, Csrf::Cookie)
                 && !cookie.split("; ").any(|part| {
-                    part.strip_prefix("csrftoken=").is_some_and(|value| !value.is_empty())
+                    part.strip_prefix("csrftoken=")
+                        .is_some_and(|value| !value.is_empty())
                 })
             {
                 return Err(AUTH.into());
@@ -106,7 +107,12 @@ impl Session {
         }
         if self.bootstrap {
             if !header(response, "content-type")?.is_some_and(|value| {
-                value.split(';').next().unwrap_or("").trim().eq_ignore_ascii_case("text/html")
+                value
+                    .split(';')
+                    .next()
+                    .unwrap_or("")
+                    .trim()
+                    .eq_ignore_ascii_case("text/html")
             }) {
                 return Err(INVALID.into());
             }
@@ -131,9 +137,8 @@ impl Session {
 // cookie lookup. Multiple candidates are ambiguous and require a fresh page.
 fn page_csrf(body: &[u8]) -> Result<String, String> {
     static FIELD: LazyLock<regex::bytes::Regex> = LazyLock::new(|| {
-        regex::bytes::Regex::new(
-            r#"\bwindow\.CSRF_TOKEN\s*=\s*["']([A-Za-z0-9_-]{16,128})["']"#,
-        ).expect("fixed CSRF field")
+        regex::bytes::Regex::new(r#"\bwindow\.CSRF_TOKEN\s*=\s*["']([A-Za-z0-9_-]{16,128})["']"#)
+            .expect("fixed CSRF field")
     });
     let mut tokens = FIELD.captures_iter(body);
     let first = tokens.next().ok_or(AUTH)?;
@@ -170,26 +175,36 @@ fn read(url: Url, page: Option<&Url>) -> Request {
 
 impl Execution<'_> {
     pub(super) fn expired_session(&self, session: &Session, origin: &str) -> String {
-        let (Some(access),Some(digest)) = (self.access,self.contract.digest.as_deref()) else {
+        let (Some(access), Some(digest)) = (self.access, self.contract.digest.as_deref()) else {
             return PERMISSION.into();
         };
         if self.transport.offline_replay()
             || !access.session_prompt(&self.contract.source, digest, origin)
-            || self.reviewed_jar(origin).and_then(|jar| session.checked(&jar).map(drop)).is_err()
+            || self
+                .reviewed_jar(origin)
+                .and_then(|jar| session.checked(&jar).map(drop))
+                .is_err()
         {
             return AUTH.into();
         }
         // Never send the AJAX URL, response, token or a guest-selected
         // completion script to the browser. A fresh ticket is still required.
         crate::webview::webview_required_error(&crate::protocol::HostWebViewRequest {
-            url:session.page.clone(), wait_selector:None, timeout_ms:None,
+            url: session.page.clone(),
+            wait_selector: None,
+            timeout_ms: None,
         })
     }
 
     fn reviewed_jar(&self, origin: &str) -> Result<Jar, String> {
-        let access = self.access.filter(|access| access.foreground()).ok_or(PERMISSION)?;
+        let access = self
+            .access
+            .filter(|access| access.foreground())
+            .ok_or(PERMISSION)?;
         let digest = self.contract.digest.as_deref().ok_or(PERMISSION)?;
-        access.cookies(&self.contract.source, digest, origin).ok_or_else(|| PERMISSION.into())
+        access
+            .cookies(&self.contract.source, digest, origin)
+            .ok_or_else(|| PERMISSION.into())
     }
 
     pub(super) fn session_get(&mut self, bytes: &[u8]) -> Result<Response, String> {
@@ -209,7 +224,9 @@ impl Execution<'_> {
         if page.scheme() != "https"
             || page.origin() != target.origin()
             || page.query().is_some()
-            || target.query_pairs().any(|(name, _)| name.eq_ignore_ascii_case("csrfmiddlewaretoken"))
+            || target
+                .query_pairs()
+                .any(|(name, _)| name.eq_ignore_ascii_case("csrfmiddlewaretoken"))
         {
             return Err(PERMISSION.into());
         }
@@ -218,10 +235,16 @@ impl Execution<'_> {
         self.perform(read(page.clone(), None), Some(&mut session))?;
         session.bootstrap = false;
         if let Some(token) = &session.token {
-            target.query_pairs_mut().append_pair("csrfmiddlewaretoken", token);
+            target
+                .query_pairs_mut()
+                .append_pair("csrfmiddlewaretoken", token);
         }
         let result = self.perform(read(target, Some(&page)), Some(&mut session))?;
-        if session.token.as_deref().is_some_and(|token| result.echoes(token)) {
+        if session
+            .token
+            .as_deref()
+            .is_some_and(|token| result.echoes(token))
+        {
             return Err(AUTH.into());
         }
         session.commit(&self.reviewed_jar(&origin)?)?;

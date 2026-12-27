@@ -177,8 +177,14 @@ mod legacy_selection_tests {
         for id in [78, 1002] {
             let selection = legacy_selection(id, two, choices()).expect("one origin");
             assert_eq!(selection.source_id, "second");
-            assert_eq!(selection.expected_origins, [two, "https://shared.example.test"]);
-            assert_eq!(selection.expected_cover_origins, ["https://art.example.test"]);
+            assert_eq!(
+                selection.expected_origins,
+                [two, "https://shared.example.test"]
+            );
+            assert_eq!(
+                selection.expected_cover_origins,
+                ["https://art.example.test"]
+            );
             for origin in ["https://shared.example.test", "https://art.example.test"] {
                 assert!(legacy_selection(id, origin, choices()).is_none());
             }

@@ -12,8 +12,8 @@ const REVIEW_TIME: Duration = Duration::from_secs(90);
 // Share Location parsing with HTTP and cover requests. Media additionally
 // requires a public HTTPS destination and an asset-scoped decision below.
 pub(super) fn destination(base: &Url, reference: &str) -> Result<Url, String> {
-    let target = nextreader_source_host::http::redirect_target(base, reference)
-        .map_err(|_| DENIED)?;
+    let target =
+        nextreader_source_host::http::redirect_target(base, reference).map_err(|_| DENIED)?;
     validate_public_https_url(target.as_str()).map_err(|_| DENIED.into())
 }
 

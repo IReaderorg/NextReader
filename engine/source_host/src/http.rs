@@ -55,7 +55,8 @@ pub fn redirect_target(base: &Url, reference: &str) -> Result<Url, &'static str>
         }
     }
     let target = base.join(reference).map_err(|_| extended::INVALID)?;
-    if target.as_str().len() > 4096 || !target.username().is_empty() || target.password().is_some() {
+    if target.as_str().len() > 4096 || !target.username().is_empty() || target.password().is_some()
+    {
         return Err(extended::PERMISSION);
     }
     Ok(target)
@@ -669,7 +670,8 @@ impl<'a> HttpBroker<'a> {
                     out_headers.push((name.into(), value.into()));
                 }
             }
-            if original_scope && req.use_cookies
+            if original_scope
+                && req.use_cookies
                 && let Some(cookie_hdr) = self.cookies.cookie_header(&current_url)
             {
                 out_headers.push(("Cookie".into(), cookie_hdr));
@@ -703,12 +705,16 @@ impl<'a> HttpBroker<'a> {
                     current_body = None;
                 }
                 if next.origin() != current_url.origin() {
-                    if current_body.is_some() || !matches!(current_method.as_str(), "GET" | "HEAD") {
+                    if current_body.is_some() || !matches!(current_method.as_str(), "GET" | "HEAD")
+                    {
                         return Err(extended::PERMISSION.into());
                     }
                     original_scope = false;
                 }
-                if previous.iter().any(|(url, method)| *url == next && method == &current_method) {
+                if previous
+                    .iter()
+                    .any(|(url, method)| *url == next && method == &current_method)
+                {
                     return Err(extended::LIMIT.into());
                 }
                 current_url = self

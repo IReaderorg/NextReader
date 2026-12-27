@@ -318,7 +318,11 @@ fn process(db: &str, lease: &Lease, task: &Arc<Task>, fetch: &Fetch<'_>) -> Resu
         let elapsed = started.elapsed();
         let bytes = result.as_ref().ok().map(|parts| {
             parts.text.len() as u64
-                + parts.images.iter().map(|image| image.png.len() as u64).sum::<u64>()
+                + parts
+                    .images
+                    .iter()
+                    .map(|image| image.png.len() as u64)
+                    .sum::<u64>()
         });
         if let Some(trace) = trace {
             let error = if task.cancelled() {
