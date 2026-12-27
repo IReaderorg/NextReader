@@ -1205,6 +1205,7 @@ class ReadingPreferences extends ChangeNotifier {
       size == preset.fontSize &&
       (leading - preset.lineHeight).abs() < .000001 &&
       sideMargin == preset.margin &&
+      (readerOptions.rightMargin ?? sideMargin) == preset.margin &&
       (preset.paragraphGap == null ||
           paragraphSpace == preset.paragraphGap &&
               readerOptions.paragraphIndent == preset.indent &&
@@ -1228,6 +1229,7 @@ class ReadingPreferences extends ChangeNotifier {
     await saveReaderOptions(
       readerOptions.copyWith(
         margin: preset.margin,
+        rightMargin: readerOptions.rightMargin == null ? null : preset.margin,
         paragraphGap: preset.paragraphGap,
         paragraphIndent: preset.indent,
         weight: preset.weight,

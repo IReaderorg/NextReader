@@ -114,7 +114,10 @@ void main() {
   testWidgets('a preset check follows the displayed type, margins and ink', (
     tester,
   ) async {
-    final settings = ReadingPreferences(null, tablet: true);
+    SharedPreferences.setMockInitialValues({});
+    final store = await SharedPreferences.getInstance();
+    final settings = ReadingPreferences(store, tablet: true);
+    addTearDown(settings.dispose);
     await tester.binding.setSurfaceSize(const Size(1240, 780));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -162,6 +165,46 @@ void main() {
     await tester.pumpAndSettle();
     expect(settings.palette, Palette.system);
     expect(tick('standard'), findsOneWidget);
+    expect(settings.readerOptions.rightMargin, isNull);
+
+    final margin = settings.sideMargin.round();
+    await settings.saveReaderOptions(
+      settings.readerOptions.copyWith(
+        rightMargin: margin,
+        verticalMargin: 17,
+        bottomMargin: 23,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tick('standard'), findsOneWidget);
+    await settings.saveReaderOptions(
+      settings.readerOptions.copyWith(rightMargin: margin + 1),
+    );
+    await tester.pumpAndSettle();
+    expect(tick('standard'), findsNothing);
+
+    final reopened = ReadingPreferences(store, tablet: true);
+    addTearDown(reopened.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(body: PreferencesSheet(settings: reopened)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(reopened.readerOptions.rightMargin, margin + 1);
+    expect(tick('standard'), findsNothing);
+    await tester.tap(card('standard'));
+    await tester.pumpAndSettle();
+    expect(tick('standard'), findsOneWidget);
+    final saved = ReadingPreferences(store, tablet: true);
+    addTearDown(saved.dispose);
+    expect(saved.readerOptions.margin, margin);
+    expect(saved.readerOptions.rightMargin, margin);
+    expect(saved.readerOptions.verticalMargin, 17);
+    expect(saved.readerOptions.bottomMargin, 23);
     expect(tester.takeException(), isNull);
   });
 
