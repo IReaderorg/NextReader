@@ -95,6 +95,7 @@ class _SyncAndBackupPageState extends State<_SyncSession>
   bool _failed = false;
   bool _saving = false;
   int _localRestores = 0;
+  int _libraryRevision = 0;
   bool _backupBusy = false;
   final _drive = GlobalKey();
   final _queue = GlobalKey();
@@ -462,9 +463,16 @@ class _SyncAndBackupPageState extends State<_SyncSession>
     }
   }
 
-  void _restored() {
-    if (!mounted) return;
-    setState(() => _localRestores++);
+  void _libraryChanged(
+    LibraryRepository? library, {
+    bool refreshCloud = true,
+  }) {
+    if (!mounted || !identical(widget.page.library, library)) return;
+    setState(() {
+      _libraryRevision++;
+      // Cloud commands already return their own updated snapshot.
+      if (refreshCloud) _localRestores++;
+    });
     widget.page.onChanged?.call();
   }
 
@@ -499,11 +507,14 @@ class _SyncAndBackupPageState extends State<_SyncSession>
             onPressed: _saving || _disabling || _backupBusy
                 ? null
                 : () => _runBackupAction(() async {
+                    if (!identical(library, widget.page.library)) return;
                     await Navigator.push<void>(
                       context,
                       MaterialPageRoute(
-                        builder: (_) =>
-                            BackupPage(library: library, onChanged: _restored),
+                        builder: (_) => BackupPage(
+                          library: library,
+                          onChanged: () => _libraryChanged(library),
+                        ),
                       ),
                     );
                   }),
@@ -558,7 +569,7 @@ class _SyncAndBackupPageState extends State<_SyncSession>
                               child: PersonalSyncPanel(
                                 key: ObjectKey(services?.personalSync),
                                 config: config,
-                                onChanged: page.onChanged,
+                                onChanged: () => _libraryChanged(page.library),
                               ),
                             ),
                           ],
@@ -569,7 +580,11 @@ class _SyncAndBackupPageState extends State<_SyncSession>
                                 key: ValueKey(config.wifiSyncPort),
                                 store: store,
                                 port: config.wifiSyncPort,
-                                onChanged: page.onChanged,
+                                reviewScope: (
+                                  ObjectKey(page.library),
+                                  _libraryRevision,
+                                ),
+                                onChanged: () => _libraryChanged(page.library),
                               )
                             else
                               _Section(s.peerTitle, [Text(s.peerNative)]),
@@ -590,7 +605,10 @@ class _SyncAndBackupPageState extends State<_SyncSession>
                                 store: cloud,
                                 config: config,
                                 library: page.library,
-                                onChanged: page.onChanged,
+                                onChanged: () => _libraryChanged(
+                                  page.library,
+                                  refreshCloud: false,
+                                ),
                               ),
                             ),
                           ],
@@ -608,7 +626,7 @@ class _SyncAndBackupPageState extends State<_SyncSession>
                                 store: webDavStore,
                                 backupBusy: _backupBusy || _saving || _disabling,
                                 runExclusive: _runBackupAction,
-                                onChanged: _restored,
+                                onChanged: () => _libraryChanged(page.library),
                               ),
                             ),
                         ],
@@ -689,7 +707,7 @@ Future<bool> _confirm(
   ValueChanged<bool>? onOption,
   ValueChanged<ModalRoute<dynamic>>? onRoute,
 }) async {
-  if (!context.mounted || ModalRoute.isCurrentOf(context) == false) return false;
+  if (!context.mounted || ModalRoute.of(context)?.isCurrent == false) return false;
   var answered = false;
   var selected = false;
   return await showDialog<bool>(

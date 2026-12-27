@@ -5,10 +5,12 @@ class _PeerControls extends StatefulWidget {
     super.key,
     required this.store,
     required this.port,
+    required this.reviewScope,
     this.onChanged,
   });
   final PeerStore store;
   final int port;
+  final Object reviewScope;
   final VoidCallback? onChanged;
 
   @override
@@ -69,6 +71,15 @@ class _PeerControlsState extends State<_PeerControls>
       _saved = const [];
       _address.clear();
       if (!_hidden) _loadSaved();
+    } else if (widget.reviewScope != oldWidget.reviewScope &&
+        (_preview != null ||
+            _receiving ||
+            _offer != null ||
+            _prompt != null ||
+            (_sending && _busy))) {
+      // The positions on the local side of this comparison were replaced.
+      // Discard the old handle without applying any selected entries.
+      _end();
     }
   }
 

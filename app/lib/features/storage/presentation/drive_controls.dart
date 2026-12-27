@@ -543,7 +543,7 @@ class _DriveControlsState extends State<_DriveControls> {
       scheduleMicrotask(() {
         if (route.isActive) route.navigator?.removeRoute(route);
       });
-    } else {
+    } else if (route.isCurrent) {
       _reviewDialog = route;
     }
   }

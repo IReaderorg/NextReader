@@ -437,7 +437,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
         !_reviewed(state) ||
         !_connected(state) ||
         personalSyncHidden(context) ||
-        ModalRoute.isCurrentOf(context) != true) {
+        ModalRoute.of(context)?.isCurrent != true) {
       return false;
     }
     if (_setupKey.currentState?._dirty == true) {
@@ -481,7 +481,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
       action: automatic ? s.save : s.syncNow,
       onRoute: (route) {
         if (valid()) {
-          _reviewDialog = route;
+          if (route.isCurrent) _reviewDialog = route;
         } else {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (route.isActive) route.navigator?.removeRoute(route);
@@ -530,7 +530,7 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
     bool current() => valid() && page?.isCurrent == true;
     void reviewRoute(ModalRoute<dynamic> route) {
       if (valid()) {
-        _reviewDialog = route;
+        if (route.isCurrent) _reviewDialog = route;
       } else {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (route.isActive) route.navigator?.removeRoute(route);

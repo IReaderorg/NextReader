@@ -163,6 +163,8 @@ class _WebDavControlsState extends State<WebDavControls> {
     }
 
     void track(ModalRoute<dynamic> route) {
+      // A closing prompt may rebuild while the next review is appearing.
+      if (!invalidated && !route.isCurrent) return;
       activeDialog = route;
       if (invalidated) invalidate();
     }
