@@ -2248,6 +2248,7 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
           child: text,
         );
       }
+
       return Row(
         children: [
           IconButton(
@@ -2642,10 +2643,8 @@ class ImageChapterViewerState extends State<ImageChapterViewer>
   Widget build(BuildContext context) => CallbackShortcuts(
     bindings: {
       if (_count > 1)
-        const SingleActivator(
-          LogicalKeyboardKey.keyG,
-          includeRepeats: false,
-        ): _jumpToPage,
+        const SingleActivator(LogicalKeyboardKey.keyG, includeRepeats: false):
+            _jumpToPage,
       for (final key in [
         LogicalKeyboardKey.equal,
         LogicalKeyboardKey.numpadAdd,

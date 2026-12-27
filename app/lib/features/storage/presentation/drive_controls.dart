@@ -108,7 +108,9 @@ class _DriveControlsState extends State<_DriveControls> {
                 _drive.pending))) {
       _client.text = _drive.clientId;
     }
-    if (!_drive.pending || changedAccount || (changedClient && before.pending)) {
+    if (!_drive.pending ||
+        changedAccount ||
+        (changedClient && before.pending)) {
       _authorization = null;
     }
     if (widget.reviewScope != oldWidget.reviewScope ||
@@ -210,7 +212,8 @@ class _DriveControlsState extends State<_DriveControls> {
       CloudSyncStore store,
       int revision,
       List<String> values,
-    ) submit,
+    )
+    submit,
     String? hint,
   }) async {
     if (!mounted || widget.busy || _reviewing) return;
@@ -531,11 +534,7 @@ class _DriveControlsState extends State<_DriveControls> {
     }
   }
 
-  void _watch(
-    ModalRoute<dynamic> route,
-    int scope, {
-    bool account = false,
-  }) {
+  void _watch(ModalRoute<dynamic> route, int scope, {bool account = false}) {
     if (!mounted ||
         scope != _scope ||
         _owner?.sealed == true ||

@@ -108,7 +108,10 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
     expect(input.text, 'theme');
-    expect(input.selection, const TextSelection(baseOffset: 0, extentOffset: 5));
+    expect(
+      input.selection,
+      const TextSelection(baseOffset: 0, extentOffset: 5),
+    );
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();

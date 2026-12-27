@@ -2033,7 +2033,9 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                     ? null
                     : (value) {
                         if (samePlayback()) {
-                          unawaited(_run(() => _textVersion(translated: value)));
+                          unawaited(
+                            _run(() => _textVersion(translated: value)),
+                          );
                         }
                       },
                 manageRules: book == null
@@ -2042,7 +2044,8 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                         if (samePlayback()) {
                           unawaited(
                             _run(
-                              () => _textVersion(translated: false, rules: true),
+                              () =>
+                                  _textVersion(translated: false, rules: true),
                             ),
                           );
                         }
@@ -2206,8 +2209,10 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                 // for the transcript's controls below a recovery message.
                 ConstrainedBox(
                   constraints: BoxConstraints(
-                    maxHeight: (box.maxHeight - Space.xs - Space.target)
-                        .clamp(0.0, box.maxHeight / 2),
+                    maxHeight: (box.maxHeight - Space.xs - Space.target).clamp(
+                      0.0,
+                      box.maxHeight / 2,
+                    ),
                   ),
                   child: SingleChildScrollView(
                     primary: false,
@@ -2226,7 +2231,8 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                                   child: Semantics(
                                     liveRegion: true,
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
                                         if (failedJump.title case final name?)
                                           MetadataLabel(
@@ -2235,7 +2241,9 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                                           ),
                                         Text(
                                           issue,
-                                          style: TextStyle(color: theme.colorScheme.error),
+                                          style: TextStyle(
+                                            color: theme.colorScheme.error,
+                                          ),
                                           maxLines: 2,
                                           overflow: TextOverflow.ellipsis,
                                         ),
@@ -2253,23 +2261,29 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                                 if (immersive && book != null)
                                   IconButton(
                                     tooltip: labels.content,
-                                    icon: const Icon(Icons.format_list_numbered_rounded),
+                                    icon: const Icon(
+                                      Icons.format_list_numbered_rounded,
+                                    ),
                                     onPressed: openChapters,
                                   ),
                               ],
                             ),
                           )
-                          else
+                        else
                           Semantics(
                             liveRegion: true,
                             child: Text(
                               issue ??
                                   (_fromReader || state.title.trim().isEmpty
                                       ? labels.listeningReplaceCurrent
-                                      : labels.speechReplacePlaying(state.title)),
+                                      : labels.speechReplacePlaying(
+                                          state.title,
+                                        )),
                               textAlign: TextAlign.center,
                               style: TextStyle(
-                                color: issue == null ? null : theme.colorScheme.error,
+                                color: issue == null
+                                    ? null
+                                    : theme.colorScheme.error,
                               ),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
@@ -2283,7 +2297,10 @@ class _SpeechSheetState extends State<SpeechSheet> with WidgetsBindingObserver {
                                 ? null
                                 : () {
                                     if (samePlayback()) {
-                                      _selectChapter(rejoin, rejoinId: state.chapterId);
+                                      _selectChapter(
+                                        rejoin,
+                                        rejoinId: state.chapterId,
+                                      );
                                     }
                                   },
                           ),

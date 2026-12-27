@@ -383,9 +383,7 @@ class _AddSourcePageState extends State<AddSourcePage> {
         _staleLocal();
         return;
       }
-      final visible = options
-          .where((it) => registry.allows(it.adult))
-          .toList();
+      final visible = options.where((it) => registry.allows(it.adult)).toList();
       if (visible.isEmpty) {
         setState(() {
           _local = null;
@@ -402,7 +400,8 @@ class _AddSourcePageState extends State<AddSourcePage> {
                 builder: (dialog, _) {
                   final s = dialog.l10n;
                   final allowed =
-                      SecurityScope.maybeOf(dialog)?.sealed != true && current();
+                      SecurityScope.maybeOf(dialog)?.sealed != true &&
+                      current();
                   return SimpleDialog(
                     title: Text(
                       allowed
@@ -748,11 +747,8 @@ class _AddSourcePageState extends State<AddSourcePage> {
         release != null && (!entry.installable || conflict || same);
     final VoidCallback? review = _busy || (!reviewOnly && (same || conflict))
         ? null
-        : () => _installEntry(
-            entry,
-            expected: existing,
-            canInstall: !reviewOnly,
-          );
+        : () =>
+              _installEntry(entry, expected: existing, canInstall: !reviewOnly);
     final Widget? action;
     if (reviewOnly) {
       action = IconButton(
@@ -946,7 +942,10 @@ class _AddSourcePageState extends State<AddSourcePage> {
                   Text(s.sourceInstallLocked),
                 ] else if (_local case final preview?
                     when _localSession?.call() != true ||
-                        !identical(_localPrevious, _registry.find(preview.id))) ...[
+                        !identical(
+                          _localPrevious,
+                          _registry.find(preview.id),
+                        )) ...[
                   SourceMessage(
                     s.sourceRecoveryUnavailable,
                     retry: _busy ? null : _pickLocalWasm,

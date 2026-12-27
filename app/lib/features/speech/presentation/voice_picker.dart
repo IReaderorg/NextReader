@@ -543,7 +543,8 @@ class _VoicePickerState extends State<_VoicePicker> {
               onPressed: !canPick
                   ? null
                   : () {
-                      if (currentCatalog()) unawaited(_audition(audition, voice));
+                      if (currentCatalog())
+                        unawaited(_audition(audition, voice));
                     },
             )
           : selected

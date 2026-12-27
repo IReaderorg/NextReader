@@ -364,8 +364,10 @@ class _LibraryMediaViewState extends State<LibraryMediaView> {
     );
     return LayoutBuilder(
       builder: (context, box) {
-        final inline = pager != null &&
-            box.maxWidth >= Space.tablet && scaler.scale(14) <= 20;
+        final inline =
+            pager != null &&
+            box.maxWidth >= Space.tablet &&
+            scaler.scale(14) <= 20;
         final available = box.maxWidth - 2 * Space.shelfMargin - Space.lg;
         return Column(
           mainAxisSize: MainAxisSize.min,
@@ -387,7 +389,9 @@ class _LibraryMediaViewState extends State<LibraryMediaView> {
                 key: ValueKey(_cursors.last),
                 primary: false,
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: Space.shelfMargin),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Space.shelfMargin,
+                ),
                 itemCount: page.items.length,
                 separatorBuilder: (_, _) => const SizedBox(width: Space.sm),
                 itemBuilder: (context, index) {

@@ -94,7 +94,9 @@ class SubtitleControls extends ChangeNotifier {
     final index = _sourceIndex;
     // Native track slots can be reused without a quality change. Preserve
     // installed cues as a separate choice until a current slot is selected.
-    if (index != null && index <= -3 && _installedTracks != _view.trackChanges.value) {
+    if (index != null &&
+        index <= -3 &&
+        _installedTracks != _view.trackChanges.value) {
       return -1;
     }
     return index;
@@ -409,7 +411,9 @@ class SubtitleControls extends ChangeNotifier {
       } else if (index <= -3) {
         final chunks = await _view.embedded(-3 - index);
         if (!current()) return;
-        rows = chunks.isEmpty ? const [] : await subtitleReader.embedded(chunks);
+        rows = chunks.isEmpty
+            ? const []
+            : await subtitleReader.embedded(chunks);
       } else {
         rows = await subtitleReader.source(lease!.address, index);
       }
@@ -817,7 +821,9 @@ class SubtitleControls extends ChangeNotifier {
               _problem = _Problem.replacement;
             }
             draft.delivering = false;
-            if (!_disposed && _session == null && identical(draft, _translation)) {
+            if (!_disposed &&
+                _session == null &&
+                identical(draft, _translation)) {
               notifyListeners();
             }
             return;

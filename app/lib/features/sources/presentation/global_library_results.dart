@@ -132,10 +132,7 @@ class _GlobalLibraryResultsState extends State<_GlobalLibraryResults> {
       key: ValueKey(pages.snapshot.ids[index]),
       valueListenable: pages.pendingPage(index),
       builder: (_, ready, _) => ready == null
-          ? const SizedBox(
-              height: 96,
-              child: Center(child: LoadingBar()),
-            )
+          ? const SizedBox(height: 96, child: Center(child: LoadingBar()))
           : _book(ready[index % ShelfPages.size]),
     );
   }

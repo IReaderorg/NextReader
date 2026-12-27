@@ -28,17 +28,16 @@ Source _source(
   bool searchable = true,
   bool adult = false,
   List<String> types = const [],
-}) =>
-    Source(
-      id: id,
-      name: id,
-      base: testSource.base,
-      language: 'es',
-      version: 1,
-      canSearch: searchable,
-      adult: adult,
-      supportedTypes: types,
-    );
+}) => Source(
+  id: id,
+  name: id,
+  base: testSource.base,
+  language: 'es',
+  version: 1,
+  canSearch: searchable,
+  adult: adult,
+  supportedTypes: types,
+);
 
 class _Catalog extends TestCatalog implements FilteredCatalog {
   final requests = <(String, String, int)>[];
@@ -189,10 +188,7 @@ void main() {
       final s = await _open(tester, registry, catalog);
       await _press(tester, find.text(s.globalSearchOnline));
       expect(find.text(s.globalSearchConsent), findsOneWidget);
-      expect(
-        find.textContaining(s.providerMovie),
-        findsOneWidget,
-      );
+      expect(find.textContaining(s.providerMovie), findsOneWidget);
       expect(find.text('disabled'), findsNothing);
       expect(find.text('listing'), findsNothing);
       expect(find.text('restricted'), findsNothing);

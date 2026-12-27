@@ -64,7 +64,9 @@ class SyncAndBackupPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final owner = store ?? AppServicesScope.maybeOf(context)?.syncConfig ??
+    final owner =
+        store ??
+        AppServicesScope.maybeOf(context)?.syncConfig ??
         syncConfigStore;
     // Configuration revisions are local to their store. Replacing it must
     // retire pending reads, editor drafts and reviews, even at equal revisions.
@@ -127,7 +129,11 @@ class _SyncAndBackupPageState extends State<_SyncSession>
           onRoute: rememberProjectPrompt,
         ),
       );
-      if (mounted && stopped && stopPeer && config.wifiSyncEnabled && current()) {
+      if (mounted &&
+          stopped &&
+          stopPeer &&
+          config.wifiSyncEnabled &&
+          current()) {
         await _save(
           () => _store.update(config.revision, wifiSyncEnabled: false),
         );
@@ -220,13 +226,7 @@ class _SyncAndBackupPageState extends State<_SyncSession>
     String title,
     String detail,
     String action,
-  ) => _confirm(
-    context,
-    title,
-    detail,
-    action,
-    onRoute: rememberProjectPrompt,
-  );
+  ) => _confirm(context, title, detail, action, onRoute: rememberProjectPrompt);
 
   bool Function() _projectSession(SyncConfig config) {
     final security = SecurityScope.maybeOf(context);
@@ -463,10 +463,7 @@ class _SyncAndBackupPageState extends State<_SyncSession>
     }
   }
 
-  void _libraryChanged(
-    LibraryRepository? library, {
-    bool refreshCloud = true,
-  }) {
+  void _libraryChanged(LibraryRepository? library, {bool refreshCloud = true}) {
     if (!mounted || !identical(widget.page.library, library)) return;
     setState(() {
       _libraryRevision++;
@@ -535,9 +532,7 @@ class _SyncAndBackupPageState extends State<_SyncSession>
     final services = AppServicesScope.maybeOf(context);
     final cloud = page.cloudStore ?? services?.cloudSync ?? cloudSyncStore;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(page.focusWifi ? s.cloudWifi : s.cloudTitle),
-      ),
+      appBar: AppBar(title: Text(page.focusWifi ? s.cloudWifi : s.cloudTitle)),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -624,7 +619,8 @@ class _SyncAndBackupPageState extends State<_SyncSession>
                               child: WebDavControls(
                                 key: ObjectKey(page.library),
                                 store: webDavStore,
-                                backupBusy: _backupBusy || _saving || _disabling,
+                                backupBusy:
+                                    _backupBusy || _saving || _disabling,
                                 runExclusive: _runBackupAction,
                                 onChanged: () => _libraryChanged(page.library),
                               ),
@@ -707,7 +703,8 @@ Future<bool> _confirm(
   ValueChanged<bool>? onOption,
   ValueChanged<ModalRoute<dynamic>>? onRoute,
 }) async {
-  if (!context.mounted || ModalRoute.of(context)?.isCurrent == false) return false;
+  if (!context.mounted || ModalRoute.of(context)?.isCurrent == false)
+    return false;
   var answered = false;
   var selected = false;
   return await showDialog<bool>(

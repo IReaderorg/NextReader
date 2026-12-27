@@ -177,7 +177,8 @@ class _PersonalSetupState extends State<_PersonalSetup>
         context: context,
         builder: (ctx) {
           rememberProjectPrompt(ModalRoute.of(ctx)!);
-          bool current() => _current(start) && ModalRoute.isCurrentOf(ctx) == true;
+          bool current() =>
+              _current(start) && ModalRoute.isCurrentOf(ctx) == true;
           return AlertDialog(
             scrollable: true,
             title: Text(s.cloudExportConfig),

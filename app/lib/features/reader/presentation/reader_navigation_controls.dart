@@ -454,9 +454,8 @@ class _LayoutOptions extends StatelessWidget {
       children: [
         ReaderAlignmentControl(
           options: options,
-          onChanged: (next) => save(
-            settings.readerOptions.copyWith(alignment: next.alignment),
-          ),
+          onChanged: (next) =>
+              save(settings.readerOptions.copyWith(alignment: next.alignment)),
         ),
         const SizedBox(height: Space.lg),
         Wrap(

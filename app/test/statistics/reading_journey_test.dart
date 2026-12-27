@@ -104,8 +104,10 @@ void main() {
     await tapVisible(tester, accessories);
     expect(wear('crown'), findsNothing);
     expect(wear('scarf'), findsNothing);
-    expect(find.byKey(const ValueKey(('journey-locked', 'crown'))),
-        findsOneWidget);
+    expect(
+      find.byKey(const ValueKey(('journey-locked', 'crown'))),
+      findsOneWidget,
+    );
     await tapVisible(tester, wear('none'));
     expect(settings.miraAccessory, 'none');
     await tapVisible(tester, wear('spectacles'));

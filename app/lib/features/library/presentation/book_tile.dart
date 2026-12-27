@@ -72,9 +72,13 @@ class BookTile extends StatelessWidget {
           : trailing;
       // The shelf may only occupy one pane of a much wider window.
       final scaler = MediaQuery.textScalerOf(context);
-      final captionWidth = box.maxWidth - coverWidth - Space.md -
+      final captionWidth =
+          box.maxWidth -
+          coverWidth -
+          Space.md -
           (listAction == null ? 0 : Space.target);
-      final separateBadges = badges != null &&
+      final separateBadges =
+          badges != null &&
           (scaler.scale(14) > 20 || captionWidth < scaler.scale(12) * 18);
       final row = Row(
         crossAxisAlignment: separateBadges
@@ -144,9 +148,7 @@ class BookTile extends StatelessWidget {
                       start: 0,
                       top: 0,
                       end: trailing != null ? Space.target : 0,
-                      bottom: layout == ShelfLayout.comfortable
-                          ? 0
-                          : 56,
+                      bottom: layout == ShelfLayout.comfortable ? 0 : 56,
                       child: Align(
                         alignment: AlignmentDirectional.topStart,
                         child: badges!,
@@ -163,10 +165,7 @@ class BookTile extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: colors.primary.withValues(alpha: .18),
                         borderRadius: Space.book,
-                        border: Border.all(
-                          width: 3,
-                          color: colors.primary,
-                        ),
+                        border: Border.all(width: 3, color: colors.primary),
                       ),
                       child: Center(
                         child: CircleAvatar(

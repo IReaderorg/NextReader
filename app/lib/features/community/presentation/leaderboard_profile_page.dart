@@ -264,7 +264,8 @@ class _CloudProfilePageState extends State<CloudProfilePage>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final store = AppServicesScope.maybeOf(context)?.syncConfig ?? syncConfigStore;
+    final store =
+        AppServicesScope.maybeOf(context)?.syncConfig ?? syncConfigStore;
     if (!identical(store, _store)) {
       _store = store;
       _replaceAccountOwner();
@@ -392,7 +393,8 @@ class _CloudProfilePageState extends State<CloudProfilePage>
       if (!current()) return;
       setState(() {
         _error = err.issue;
-        _readFailed = err.issue != CommunityIssue.signedOut &&
+        _readFailed =
+            err.issue != CommunityIssue.signedOut &&
             err.issue != CommunityIssue.credentials;
         if (err.issue != CommunityIssue.timeout &&
             err.issue != CommunityIssue.busy &&
@@ -420,16 +422,14 @@ class _CloudProfilePageState extends State<CloudProfilePage>
     return (revision: _syncConfig.revision, url: url);
   }
 
-  Future<void> _requireProfile(
-    CloudProfile profile,
-    bool Function() current,
-  ) => _requireReader(
-    store: _store!,
-    project: _syncConfig,
-    repository: widget.repository,
-    profile: profile,
-    current: current,
-  );
+  Future<void> _requireProfile(CloudProfile profile, bool Function() current) =>
+      _requireReader(
+        store: _store!,
+        project: _syncConfig,
+        repository: widget.repository,
+        profile: profile,
+        current: current,
+      );
 
   Future<void> _submitAuth() async {
     final target = _authTarget;
@@ -596,7 +596,9 @@ class _CloudProfilePageState extends State<CloudProfilePage>
           ModalRoute.isCurrentOf(context) != true) {
         return;
       }
-      final unlocked = await repository.evaluateAchievements(approval: approval);
+      final unlocked = await repository.evaluateAchievements(
+        approval: approval,
+      );
       if (!mounted || !current()) return;
       notify(
         context,
@@ -986,7 +988,8 @@ class _CloudProfilePageState extends State<CloudProfilePage>
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 720),
-                  child: _error != null &&
+                  child:
+                      _error != null &&
                           (!_syncConfig.configured ||
                               _readFailed ||
                               _error == CommunityIssue.stale)
@@ -1337,7 +1340,8 @@ class _CloudProfilePageState extends State<CloudProfilePage>
                                             );
                                           } finally {
                                             if (mounted &&
-                                                connection == _accountConnection) {
+                                                connection ==
+                                                    _accountConnection) {
                                               setState(() => _busy = false);
                                             }
                                           }
@@ -1739,7 +1743,8 @@ class _CommunityLeaderboardPageState extends State<CommunityLeaderboardPage>
     if (!_visible) _standingRevision++;
     _sealed = security?.sealed == true;
     final hidden = _sealed || ReadingScope.maybeOf(context)?.incognito == true;
-    final store = AppServicesScope.maybeOf(context)?.syncConfig ?? syncConfigStore;
+    final store =
+        AppServicesScope.maybeOf(context)?.syncConfig ?? syncConfigStore;
     if (!identical(store, _store) ||
         _private != hidden ||
         !identical(security, _security) ||

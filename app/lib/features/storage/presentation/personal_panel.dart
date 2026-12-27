@@ -901,7 +901,9 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
                 child: FilledButton.icon(
                   onPressed: _transfer
                       ? () {
-                          if (mounted && _transfer && transferId == _transferId) {
+                          if (mounted &&
+                              _transfer &&
+                              transferId == _transferId) {
                             setState(_cancel);
                           }
                         }
@@ -1076,7 +1078,9 @@ class _PersonalSyncPanelState extends State<PersonalSyncPanel>
                 TextButton(
                   onPressed: _enabled
                       ? () {
-                          if (!mounted || !_enabled || _selectionDraft != draft) {
+                          if (!mounted ||
+                              !_enabled ||
+                              _selectionDraft != draft) {
                             return;
                           }
                           setState(() {

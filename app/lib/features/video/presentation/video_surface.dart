@@ -201,7 +201,8 @@ class VideoControls {
 
   void _readChunk(String message) {
     if (message.startsWith('tracks:')) {
-      if (message == 'tracks:$_captionItem:$_playingSequence' && _pending == null) {
+      if (message == 'tracks:$_captionItem:$_playingSequence' &&
+          _pending == null) {
         _trackChanges.value++;
       }
       return;
@@ -843,10 +844,7 @@ class _VideoSurfaceState extends State<VideoSurface>
               widget.nextEpisodeLabel?.trim().isNotEmpty != true)) {
         return;
       }
-      if (!_background &&
-          _onStage &&
-          _interactive &&
-          videoPageFocused) {
+      if (!_background && _onStage && _interactive && videoPageFocused) {
         widget.onAction?.call(action);
       }
     },

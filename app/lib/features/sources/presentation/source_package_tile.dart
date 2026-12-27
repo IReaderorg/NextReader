@@ -22,8 +22,10 @@ class SourcePackageTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final stacked = action != null &&
-          (box.maxWidth < 360 || MediaQuery.textScalerOf(context).scale(14) > 18);
+      final stacked =
+          action != null &&
+          (box.maxWidth < 360 ||
+              MediaQuery.textScalerOf(context).scale(14) > 18);
       return Padding(
         padding: const EdgeInsets.only(bottom: Space.xs),
         child: ListTile(
@@ -70,7 +72,10 @@ List<Widget> sourcePackageLabels(
     Text(
       language.toUpperCase(),
       semanticsLabel: s.sourceInstallLanguage(language),
-      style: style?.copyWith(color: colors.primary, fontWeight: FontWeight.w700),
+      style: style?.copyWith(
+        color: colors.primary,
+        fontWeight: FontWeight.w700,
+      ),
     ),
     Text(
       s.sourceInstallVersion(version),

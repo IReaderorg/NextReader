@@ -249,7 +249,9 @@ class CommunityFixture extends Fake implements CommunityRepository {
   }) async => const [];
 
   @override
-  Future<DailyCheckinResult> claimDailyCheckIn({required String approval}) async {
+  Future<DailyCheckinResult> claimDailyCheckIn({
+    required String approval,
+  }) async {
     submissionTokens.add(('check_in', approval));
     dailyClaims++;
     if (pendingClaim != null) return pendingClaim!.future;

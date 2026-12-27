@@ -232,64 +232,66 @@ void main() {
     expect(communityField('profile-comment'), findsNothing);
   });
 
-  testWidgets('partial history and an offline retry keep comments and position', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(320, 740));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final fixture = _HistoryFixture()..missing = true;
-    final s = await mountCommunity(
-      tester,
-      fixture,
-      CloudProfilePage(repository: fixture),
-      locale: 'ar',
-      scale: 1.4,
-    );
-    await pressCommunity(tester, find.text(s.profileMediaSocial));
-    expect(find.text(s.profileMediaRecent), findsOneWidget);
-    expect(find.text(s.profileActivityEmpty), findsNothing);
-    expect(find.text(s.profileNoComments), findsOneWidget);
-    fixture.missing = false;
-    await pressCommunity(tester, find.byTooltip(s.retry));
-    final labels = MaterialLocalizations.of(
-      tester.element(find.byType(CloudProfilePage)),
-    );
-    await pressCommunity(tester, find.byTooltip(labels.nextPageTooltip));
-    expect(find.text('Reading story 12'), findsOneWidget);
-    fixture.offline = true;
-    await pressCommunity(tester, find.text(s.profileMediaSocial));
-    expect(find.text(s.communityTimeout), findsOneWidget);
-    expect(find.text('Reading story 12'), findsOneWidget);
-    fixture.offline = false;
-    await pressCommunity(tester, find.byTooltip(s.retry));
-    expect(find.text(s.communityTimeout), findsNothing);
-    expect(find.text('Reading story 12'), findsOneWidget);
-    expect(fixture.loads, 4);
-    expect(fixture.posts, 0);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'partial history and an offline retry keep comments and position',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 740));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final fixture = _HistoryFixture()..missing = true;
+      final s = await mountCommunity(
+        tester,
+        fixture,
+        CloudProfilePage(repository: fixture),
+        locale: 'ar',
+        scale: 1.4,
+      );
+      await pressCommunity(tester, find.text(s.profileMediaSocial));
+      expect(find.text(s.profileMediaRecent), findsOneWidget);
+      expect(find.text(s.profileActivityEmpty), findsNothing);
+      expect(find.text(s.profileNoComments), findsOneWidget);
+      fixture.missing = false;
+      await pressCommunity(tester, find.byTooltip(s.retry));
+      final labels = MaterialLocalizations.of(
+        tester.element(find.byType(CloudProfilePage)),
+      );
+      await pressCommunity(tester, find.byTooltip(labels.nextPageTooltip));
+      expect(find.text('Reading story 12'), findsOneWidget);
+      fixture.offline = true;
+      await pressCommunity(tester, find.text(s.profileMediaSocial));
+      expect(find.text(s.communityTimeout), findsOneWidget);
+      expect(find.text('Reading story 12'), findsOneWidget);
+      fixture.offline = false;
+      await pressCommunity(tester, find.byTooltip(s.retry));
+      expect(find.text(s.communityTimeout), findsNothing);
+      expect(find.text('Reading story 12'), findsOneWidget);
+      expect(fixture.loads, 4);
+      expect(fixture.posts, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
-  testWidgets('a changed project retires pending activity even with the same ID', (
-    tester,
-  ) async {
-    final fixture = _PendingSocial();
-    final settings = SyncConfigFixture.connected();
-    final s = await mountCommunity(
-      tester,
-      fixture,
-      CloudProfilePage(repository: fixture),
-      config: settings,
-    );
-    await pressCommunity(tester, find.text(s.profileMediaSocial));
-    settings.state = SyncConfigFixture.connected(
-      url: 'https://replacement.example.test',
-    ).state;
-    fixture.response.complete(await _MediaFixture().social(_account.id));
-    await tester.pumpAndSettle();
-    expect(find.text(s.communityStale), findsOneWidget);
-    expect(find.text('Reading story 1'), findsNothing);
-    expect(find.text(s.profileMediaSocial), findsNothing);
-  });
+  testWidgets(
+    'a changed project retires pending activity even with the same ID',
+    (tester) async {
+      final fixture = _PendingSocial();
+      final settings = SyncConfigFixture.connected();
+      final s = await mountCommunity(
+        tester,
+        fixture,
+        CloudProfilePage(repository: fixture),
+        config: settings,
+      );
+      await pressCommunity(tester, find.text(s.profileMediaSocial));
+      settings.state = SyncConfigFixture.connected(
+        url: 'https://replacement.example.test',
+      ).state;
+      fixture.response.complete(await _MediaFixture().social(_account.id));
+      await tester.pumpAndSettle();
+      expect(find.text(s.communityStale), findsOneWidget);
+      expect(find.text('Reading story 1'), findsNothing);
+      expect(find.text(s.profileMediaSocial), findsNothing);
+    },
+  );
 
   testWidgets('a comment approval expires if the reader changes', (
     tester,
@@ -330,7 +332,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(fixture.evaluations, 1);
-    expect(fixture.submissionTokens, [('achievements', 'opaque-achievements-1')]);
+    expect(fixture.submissionTokens, [
+      ('achievements', 'opaque-achievements-1'),
+    ]);
     expect(find.text(s.communityStale), findsOneWidget);
     expect(find.text(s.communityNoUnlocks), findsNothing);
     expect(find.text(s.communityEvaluateAchievements), findsNothing);
@@ -366,10 +370,9 @@ void main() {
         fixture.awards.complete(const []);
         await tester.pumpAndSettle();
         expect(fixture.evaluations, submitted ? 1 : 0);
-        expect(
-          fixture.submissionTokens,
-          [if (submitted) ('achievements', 'opaque-achievements-1')],
-        );
+        expect(fixture.submissionTokens, [
+          if (submitted) ('achievements', 'opaque-achievements-1'),
+        ]);
         expect(find.text(s.communityNoUnlocks), findsNothing);
         expect(find.text(s.profileMediaSocial), findsNothing);
       },

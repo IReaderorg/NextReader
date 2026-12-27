@@ -82,10 +82,16 @@ void main() {
         CommunityLeaderboardPage(repository: fixture),
       );
       await pressCommunity(tester, find.byTooltip(s.communitySyncStats));
-      expect(fixture.submissionReviews, ['reading_stats', 'reading_stats_speed']);
+      expect(fixture.submissionReviews, [
+        'reading_stats',
+        'reading_stats_speed',
+      ]);
       expect(find.textContaining(reader.email), findsOneWidget);
       expect(fixture.submissionTokens, isEmpty);
-      final speed = find.widgetWithText(CheckboxListTile, s.communityShareSpeed);
+      final speed = find.widgetWithText(
+        CheckboxListTile,
+        s.communityShareSpeed,
+      );
       expect(tester.widget<CheckboxListTile>(speed).value, isFalse);
       if (includeSpeed) await pressCommunity(tester, speed);
       await pressCommunity(
@@ -155,7 +161,10 @@ void main() {
         expect(fixture.approvalRequests, isEmpty);
         await pressCommunity(tester, share);
         expect(find.text(config.state.authUrl!), findsOneWidget);
-        expect(find.textContaining(fixture.profile!.effectiveName), findsOneWidget);
+        expect(
+          find.textContaining(fixture.profile!.effectiveName),
+          findsOneWidget,
+        );
         await pressCommunity(tester, find.text(s.cancel));
         expect(fixture.approvalRequests, isEmpty);
       },
@@ -213,7 +222,9 @@ void main() {
     expect(find.text(s.communityStatsSynced), findsNothing);
     await pressCommunity(tester, find.text(s.retry));
     expect(fixture.submissionReviews, ['reading_stats']);
-    expect(fixture.submissionTokens, [('reading_stats', 'opaque-reading_stats-1')]);
+    expect(fixture.submissionTokens, [
+      ('reading_stats', 'opaque-reading_stats-1'),
+    ]);
     expect(fixture.approvalRequests, hasLength(1));
     expect(find.byTooltip(s.communitySyncStats), findsOneWidget);
   });
@@ -233,7 +244,9 @@ void main() {
       find.widgetWithText(FilledButton, s.communitySyncStats),
     );
     expect(fixture.approvalRequests, hasLength(1));
-    expect(fixture.submissionTokens, [('reading_stats', 'opaque-reading_stats-1')]);
+    expect(fixture.submissionTokens, [
+      ('reading_stats', 'opaque-reading_stats-1'),
+    ]);
     fixture.profile = moderator;
     fixture.response.complete();
     await tester.pumpAndSettle();

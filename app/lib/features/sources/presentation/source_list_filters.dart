@@ -152,6 +152,7 @@ class SourceFilterButton extends StatelessWidget {
       }
       return owner;
     }
+
     if (current() == null || route?.isCurrent != true) return;
     var type = value.type;
     var language = value.language;
@@ -180,7 +181,8 @@ class SourceFilterButton extends StatelessWidget {
         stream: registry.changes,
         builder: (dialog, _) {
           final s = dialog.l10n;
-          if (SecurityScope.maybeOf(dialog)?.sealed == true || current() == null) {
+          if (SecurityScope.maybeOf(dialog)?.sealed == true ||
+              current() == null) {
             return ListTile(
               title: Text(s.sourceRecoveryUnavailable),
               trailing: IconButton(

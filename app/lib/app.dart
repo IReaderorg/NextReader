@@ -540,10 +540,8 @@ class _HomeState extends State<_Home> {
 
   // The shelf observes its own display preferences. A layout change does
   // not need to rebuild navigation, the root Back policy or the rest of Home.
-  Record get _shellPreferences => (
-    widget.settings.confirmExit,
-    widget.settings.incognito,
-  );
+  Record get _shellPreferences =>
+      (widget.settings.confirmExit, widget.settings.incognito);
 
   Record? _lastPreferences;
 
@@ -1840,7 +1838,8 @@ class _SourcesHubState extends State<_SourcesHub> {
       stream: _registry.changes,
       builder: (context, _) {
         final available = _available;
-        final visibleCount = available != null &&
+        final visibleCount =
+            available != null &&
                 available.adult == _registry.allows(true) &&
                 identical(available.pins, sourceRepositories.pins)
             ? available.count
@@ -1928,12 +1927,12 @@ class _SourcesHubState extends State<_SourcesHub> {
                   padding: const EdgeInsets.all(4),
                   child: Row(
                     children: [
-                      segment(0, strings.sourceHubInstalled, _registry.catalogCount),
                       segment(
-                        1,
-                        strings.sourceHubAvailable,
-                        visibleCount,
+                        0,
+                        strings.sourceHubInstalled,
+                        _registry.catalogCount,
                       ),
+                      segment(1, strings.sourceHubAvailable, visibleCount),
                     ],
                   ),
                 ),

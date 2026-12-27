@@ -44,7 +44,10 @@ void main() {
     final search = find.byIcon(Icons.search_rounded);
     final filter = find.byIcon(Icons.tune_rounded);
     expect(tester.getCenter(search).dy, tester.getCenter(filter).dy);
-    expect(tester.getCenter(search).dx, greaterThan(tester.getCenter(filter).dx));
+    expect(
+      tester.getCenter(search).dx,
+      greaterThan(tester.getCenter(filter).dx),
+    );
     await tester.tap(search);
     await tester.tap(filter);
     expect(actions, ['search', 'filter']);

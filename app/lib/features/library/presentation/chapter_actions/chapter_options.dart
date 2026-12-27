@@ -338,7 +338,10 @@ class ChapterTools extends StatelessWidget {
                         Icons.tune_rounded,
                         onOptions ??
                             () async {
-                              final change = await chapterOptions(context, view);
+                              final change = await chapterOptions(
+                                context,
+                                view,
+                              );
                               if (context.mounted && change != null) {
                                 onView(change.view);
                               }

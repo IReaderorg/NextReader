@@ -79,10 +79,7 @@ class _IllustratedLookupReview extends StatelessWidget {
                     : s.imageReaderLookupRetry,
               ),
             ),
-            TextButton(
-              onPressed: cancel,
-              child: Text(s.cancel),
-            ),
+            TextButton(onPressed: cancel, child: Text(s.cancel)),
           ],
         ),
       ),

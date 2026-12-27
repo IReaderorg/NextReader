@@ -1261,7 +1261,9 @@ class _IllustratedOnlineReaderState extends State<_IllustratedOnlineReader>
                   onBoundary: boundary,
                   onMode: (value) {
                     if (!current()) return;
-                    setState(() => _override = value == 'source' ? null : value);
+                    setState(
+                      () => _override = value == 'source' ? null : value,
+                    );
                   },
                   onChapters: _showChapters,
                 ),

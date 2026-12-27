@@ -1042,7 +1042,8 @@ class _QueueSlotState extends State<_QueueSlot> {
     final index = id == null ? null : owner.view.index(id);
     final next = index == null ? null : owner._jobs[index];
     final previous = job;
-    final active = next != null &&
+    final active =
+        next != null &&
         id == owner.view.current &&
         owner.service.queue.issue == null;
     final selected = id != null && owner.view.selection.contains(id);
@@ -1077,7 +1078,8 @@ class _QueueSlotState extends State<_QueueSlot> {
       _progress.value = next;
     }
     final rate = next?.lastChapterBytesPerSecond;
-    _rate.value = next?.state == DownloadState.queued && rate != null && rate > 0
+    _rate.value =
+        next?.state == DownloadState.queued && rate != null && rate > 0
         ? rate
         : null;
     return changed;

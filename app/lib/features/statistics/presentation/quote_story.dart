@@ -251,7 +251,8 @@ class _QuoteStoryEditor extends StatelessWidget {
                   : (details) {
                       final speed = details.primaryVelocity ?? 0;
                       if (speed.abs() < 80) return;
-                      final rtl = Directionality.of(context) == TextDirection.rtl;
+                      final rtl =
+                          Directionality.of(context) == TextDirection.rtl;
                       onMove(index + ((speed < 0) != rtl ? 1 : -1));
                     },
               child: LayoutBuilder(

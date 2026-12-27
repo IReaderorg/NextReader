@@ -411,7 +411,8 @@ class _BookPageState extends State<BookPage> {
     // The engine can return the same stamped headings after a reader visit.
     // Validate membership during the existing bounds pass. Equal immutable
     // sets also keep the selected-row counts valid in ChapterActionBar.
-    var reuseDisplay = prior != null &&
+    var reuseDisplay =
+        prior != null &&
         identical(rows, prior.rows) &&
         catalog != null &&
         catalog == prior.catalog &&
@@ -2698,10 +2699,13 @@ class _BookPageState extends State<BookPage> {
                   onPressed: () {
                     if (!currentDialog(context)) return;
                     unawaited(
-                      copyText(context, [
-                        ...summaryLines,
-                        ...importedLines(_imported.value),
-                      ].join('\n')),
+                      copyText(
+                        context,
+                        [
+                          ...summaryLines,
+                          ...importedLines(_imported.value),
+                        ].join('\n'),
+                      ),
                     );
                   },
                   child: Text(s.copy),
@@ -2886,11 +2890,7 @@ class _BookPageState extends State<BookPage> {
         },
       ),
     );
-    if (!mounted ||
-        action == null ||
-        busy ||
-        _selection.active ||
-        !session()) {
+    if (!mounted || action == null || busy || _selection.active || !session()) {
       return;
     }
     if (request != _refreshRequest) {
@@ -2999,7 +2999,8 @@ class _BookPageState extends State<BookPage> {
                   ? (constraints.maxWidth - maxWidth) / 2
                   : 0.0;
               final safeWidth =
-                  constraints.maxWidth - MediaQuery.paddingOf(context).horizontal;
+                  constraints.maxWidth -
+                  MediaQuery.paddingOf(context).horizontal;
               final floating =
                   !wide &&
                   widget.settings.novelInfoFab &&

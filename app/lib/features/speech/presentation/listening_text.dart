@@ -444,7 +444,9 @@ class _ListeningTextState extends State<ListeningText> {
   }
 
   void _beginScrub(int pointer) {
-    if (mounted && widget.canSeek && !widget.fullscreen &&
+    if (mounted &&
+        widget.canSeek &&
+        !widget.fullscreen &&
         _progressPointer == null) {
       _scrub(pointer);
     }
@@ -702,8 +704,10 @@ class _ListeningProgressState extends State<_ListeningProgress> {
               Expanded(child: track),
               ConstrainedBox(
                 constraints: BoxConstraints(
-                  maxWidth: (MediaQuery.sizeOf(context).width * .35)
-                      .clamp(0.0, box.maxWidth / 2),
+                  maxWidth: (MediaQuery.sizeOf(context).width * .35).clamp(
+                    0.0,
+                    box.maxWidth / 2,
+                  ),
                 ),
                 child: caption,
               ),

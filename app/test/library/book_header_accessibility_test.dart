@@ -90,7 +90,10 @@ void main() {
     final tracking = find.byTooltip(s.tracking);
     expect(tester.getSize(organize).height, greaterThanOrEqualTo(Space.target));
     expect(tester.getSize(tracking).height, greaterThanOrEqualTo(Space.target));
-    expect(tester.getRect(organize).overlaps(tester.getRect(tracking)), isFalse);
+    expect(
+      tester.getRect(organize).overlaps(tester.getRect(tracking)),
+      isFalse,
+    );
     await tapVisible(tester, find.text(s.inLibrary));
     await tapVisible(tester, find.text(s.notTracked));
     expect(actions, ['organize', 'track']);

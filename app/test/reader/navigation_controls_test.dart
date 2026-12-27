@@ -22,7 +22,10 @@ void main() {
                 listenable: settings,
                 builder: (context, _) => Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: ReaderNavigationControls.sections(context, settings),
+                  children: ReaderNavigationControls.sections(
+                    context,
+                    settings,
+                  ),
                 ),
               ),
             ),

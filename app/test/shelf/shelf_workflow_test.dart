@@ -152,29 +152,30 @@ Future<SecurityController> protectedShelf() async {
 }
 
 void main() {
-  testWidgets('an empty Library welcomes, while an empty search can be closed', (
-    tester,
-  ) async {
-    tester.view
-      ..physicalSize = const Size(320, 530)
-      ..devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await mount(tester, BulkLibrary(empty: true));
-    final s = tester.element(find.byType(LibraryShelf)).l10n;
-    MiraPose pose() => tester.widget<Mira>(find.byType(Mira)).pose;
-    expect(pose(), MiraPose.waving);
-    expect(find.text(s.shelfEmpty), findsOneWidget);
-    expect(find.text(s.shelfBrowseSources), findsOneWidget);
-    expect(find.text(s.importFile), findsOneWidget);
+  testWidgets(
+    'an empty Library welcomes, while an empty search can be closed',
+    (tester) async {
+      tester.view
+        ..physicalSize = const Size(320, 530)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await mount(tester, BulkLibrary(empty: true));
+      final s = tester.element(find.byType(LibraryShelf)).l10n;
+      MiraPose pose() => tester.widget<Mira>(find.byType(Mira)).pose;
+      expect(pose(), MiraPose.waving);
+      expect(find.text(s.shelfEmpty), findsOneWidget);
+      expect(find.text(s.shelfBrowseSources), findsOneWidget);
+      expect(find.text(s.importFile), findsOneWidget);
 
-    await press(tester, find.byTooltip(s.shelfSearch));
-    expect(pose(), MiraPose.confused);
-    expect(find.text(s.noMatchesFound), findsOneWidget);
-    await press(tester, find.text(s.shelfCloseSearch));
-    expect(pose(), MiraPose.waving);
-    expect(find.byType(TextField), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
+      await press(tester, find.byTooltip(s.shelfSearch));
+      expect(pose(), MiraPose.confused);
+      expect(find.text(s.noMatchesFound), findsOneWidget);
+      await press(tester, find.text(s.shelfCloseSearch));
+      expect(pose(), MiraPose.waving);
+      expect(find.byType(TextField), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'a late read result refreshes the shelf without offering an old undo',

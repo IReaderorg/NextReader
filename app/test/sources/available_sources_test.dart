@@ -340,7 +340,10 @@ void main() {
     final update = find.widgetWithText(FilledButton, s.update).first;
     await tester.ensureVisible(update);
     await tester.pumpAndSettle();
-    expect(tester.getRect(update).top, greaterThanOrEqualTo(tester.getRect(name).bottom));
+    expect(
+      tester.getRect(update).top,
+      greaterThanOrEqualTo(tester.getRect(name).bottom),
+    );
     await tester.tap(update);
     await tester.pumpAndSettle();
     expect(find.text(s.sourceRecoveryApprove), findsOneWidget);

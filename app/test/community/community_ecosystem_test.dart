@@ -259,7 +259,9 @@ void main() {
       find.widgetWithText(FilledButton, s.communitySyncStats),
     );
     expect(fixture.approvalRequests, [(readingDay(DateTime.now()), true)]);
-    expect(fixture.submissionTokens, [('reading_stats', 'opaque-reading_stats-2')]);
+    expect(fixture.submissionTokens, [
+      ('reading_stats', 'opaque-reading_stats-2'),
+    ]);
     expect(find.text(s.communityStatsSynced), findsOneWidget);
   });
 
@@ -432,7 +434,9 @@ void main() {
       find.descendant(of: dialog, matching: find.byType(FilledButton)),
     );
     expect(fixture.submissionReviews, ['achievements', 'achievements']);
-    expect(fixture.submissionTokens, [('achievements', 'opaque-achievements-2')]);
+    expect(fixture.submissionTokens, [
+      ('achievements', 'opaque-achievements-2'),
+    ]);
     expect(fixture.evaluations, 1);
     expect(find.text(s.communityNoUnlocks), findsOneWidget);
   });

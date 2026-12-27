@@ -108,7 +108,8 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
       before = next;
       _retireApproval();
     };
-    _privacy = Listenable.merge([security, reading])..addListener(_watchPrivacy);
+    _privacy = Listenable.merge([security, reading])
+      ..addListener(_watchPrivacy);
   }
 
   @override
@@ -327,11 +328,7 @@ class _TrackingSyncPageState extends State<_TrackingSyncPage> {
         ] else
           _settingsSummary(s, next),
       ];
-      if (!await _confirm(
-            s.trackingExtraAuto,
-            review.join('\n\n'),
-            s.save,
-          ) ||
+      if (!await _confirm(s.trackingExtraAuto, review.join('\n\n'), s.save) ||
           session != _session ||
           !_active ||
           !identical(widget.sync, sync) ||

@@ -938,13 +938,16 @@ class _SettingsPageState extends State<SettingsPage> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-            final paired = constraints.maxWidth >= Space.rail + 2 * Space.section &&
+            final paired =
+                constraints.maxWidth >= Space.rail + 2 * Space.section &&
                 scale <= 1.35 &&
                 constraints.maxWidth >= Space.rail * scale;
             return Align(
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: paired ? Space.maxWidth : 720),
+                constraints: BoxConstraints(
+                  maxWidth: paired ? Space.maxWidth : 720,
+                ),
                 child: ValueListenableBuilder<List<_SettingHit>>(
                   valueListenable: _hits,
                   builder: (_, hits, _) => _body(hits, paired: paired),
@@ -1038,9 +1041,9 @@ class _SettingsPageState extends State<SettingsPage> {
         Padding(
           padding: const EdgeInsetsDirectional.only(end: Space.sm),
           child: IconButton.filledTonal(
-          tooltip: strings.searchSettings,
-          icon: const Icon(Icons.search_rounded),
-          onPressed: _openSearch,
+            tooltip: strings.searchSettings,
+            icon: const Icon(Icons.search_rounded),
+            onPressed: _openSearch,
           ),
         ),
     ],

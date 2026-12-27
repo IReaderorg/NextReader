@@ -242,7 +242,8 @@ class _ListeningContent extends InheritedModel<TextRange> {
     final before = old.focus;
     final after = body.focus;
     for (final range in dependencies) {
-      final wasMarked = before != null &&
+      final wasMarked =
+          before != null &&
           before.start < range.end &&
           before.end > range.start;
       final marked =

@@ -96,21 +96,24 @@ Future<WebViewChallengeSolution?> openAndroidSession(
   return sessionResult(
     approved,
     url,
-    rows.map((row) => switch (row) {
+    rows.map(
+      (row) => switch (row) {
         {
           'name': final String name,
           'value': final String value,
           'domain': final String domain,
           'path': final String path,
           'secure': final bool secure,
-        } => HarvestedCookie(
-          name: name,
-          value: value,
-          domain: domain,
-          path: path,
-          secure: secure,
-        ),
+        } =>
+          HarvestedCookie(
+            name: name,
+            value: value,
+            domain: domain,
+            path: path,
+            secure: secure,
+          ),
         _ => throw const FormatException(),
-      }),
+      },
+    ),
   );
 }

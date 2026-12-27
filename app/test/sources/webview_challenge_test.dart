@@ -103,22 +103,19 @@ Future<(_FakeChallengeWebView, Future<WebViewChallengeSolution?>)> _signIn(
           sessionOnly: true,
         ),
         userAgent: '',
-        openWebView: ({
-          required url,
-          required userAgent,
-          required onPageChanged,
-        }) async {
-          return web = _FakeChallengeWebView(
-            url: url,
-            onPageChanged: onPageChanged,
-            currentStatus: ChallengePageStatus(
-              url: url,
-              title: '',
-              ready: true,
-              reason: 'ready',
-            ),
-          );
-        },
+        openWebView:
+            ({required url, required userAgent, required onPageChanged}) async {
+              return web = _FakeChallengeWebView(
+                url: url,
+                onPageChanged: onPageChanged,
+                currentStatus: ChallengePageStatus(
+                  url: url,
+                  title: '',
+                  ready: true,
+                  reason: 'ready',
+                ),
+              );
+            },
       ),
     ),
   );
@@ -179,97 +176,99 @@ void main() {
   });
 
   for (final leave in [false, true]) {
-    testWidgets('late cookies after ${leave ? 'Back' : 'navigation'} are discarded', (
-      tester,
-    ) async {
-      final (web, result) = await _signIn(tester);
-      final s = tester.element(find.byType(WebViewChallengePage)).l10n;
-      final pending = Completer<List<HarvestedCookie>>();
-      web.pendingCookies = pending;
-      await tester.tap(find.text(s.continueAction));
-      await tester.pump();
-      expect(web.cookieReads, 1);
-      if (leave) {
-        await tester.binding.handlePopRoute();
-      } else {
-        web.onPageChanged();
-      }
-      pending.complete(web.harvested);
-      await tester.pumpAndSettle();
-      if (!leave) {
-        expect(find.byType(WebViewChallengePage), findsOneWidget);
-        await tester.binding.handlePopRoute();
+    testWidgets(
+      'late cookies after ${leave ? 'Back' : 'navigation'} are discarded',
+      (tester) async {
+        final (web, result) = await _signIn(tester);
+        final s = tester.element(find.byType(WebViewChallengePage)).l10n;
+        final pending = Completer<List<HarvestedCookie>>();
+        web.pendingCookies = pending;
+        await tester.tap(find.text(s.continueAction));
+        await tester.pump();
+        expect(web.cookieReads, 1);
+        if (leave) {
+          await tester.binding.handlePopRoute();
+        } else {
+          web.onPageChanged();
+        }
+        pending.complete(web.harvested);
         await tester.pumpAndSettle();
-      }
-      expect(await result, isNull);
-      expect(find.text('Previous screen'), findsOneWidget);
-      expect(web.captures, 0);
-      expect(tester.takeException(), isNull);
-    });
+        if (!leave) {
+          expect(find.byType(WebViewChallengePage), findsOneWidget);
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+        }
+        expect(await result, isNull);
+        expect(find.text('Previous screen'), findsOneWidget);
+        expect(web.captures, 0);
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 
-  testWidgets('isolated Android channel accepts only the approved cookie result', (
-    tester,
-  ) async {
-    final messenger = tester.binding.defaultBinaryMessenger;
-    const channel = MethodChannel('dev.nextreader/source_session');
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    final approved = Uri.parse('$_origin/sign-in');
-    final reply = <String, Object>{
-      'finalUrl': '$_origin/home',
-      'cookies': [
+  testWidgets(
+    'isolated Android channel accepts only the approved cookie result',
+    (tester) async {
+      final messenger = tester.binding.defaultBinaryMessenger;
+      const channel = MethodChannel('dev.nextreader/source_session');
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final approved = Uri.parse('$_origin/sign-in');
+      final reply = <String, Object>{
+        'finalUrl': '$_origin/home',
+        'cookies': [
+          {
+            'name': 'session',
+            'value': 'synthetic',
+            'domain': '.example.org',
+            'path': '/',
+            'secure': true,
+          },
+        ],
+      };
+      Future<WebViewChallengeSolution?> open() => openAndroidSession(
+        approved,
+        title: 'Review',
+        confirm: 'Continue',
+        cancel: 'Cancel',
+      );
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'open');
+        expect(call.arguments, {
+          'url': approved.toString(),
+          'title': 'Review',
+          'confirm': 'Continue',
+          'cancel': 'Cancel',
+        });
+        return reply;
+      });
+      final accepted = (await open())!;
+      expect(accepted.html, isEmpty);
+      expect(accepted.cookies.single.domain, 'example.org');
+      reply['finalUrl'] = 'https://other.test/';
+      await expectLater(open(), throwsFormatException);
+      reply['finalUrl'] = '$_origin/home';
+      final cookies = reply['cookies'];
+      reply['cookies'] = [
         {
           'name': 'session',
           'value': 'synthetic',
-          'domain': '.example.org',
+          'domain': 'other.test',
           'path': '/',
           'secure': true,
         },
-      ],
-    };
-    Future<WebViewChallengeSolution?> open() => openAndroidSession(
-      approved,
-      title: 'Review',
-      confirm: 'Continue',
-      cancel: 'Cancel',
-    );
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      expect(call.method, 'open');
-      expect(call.arguments, {
-        'url': approved.toString(),
-        'title': 'Review',
-        'confirm': 'Continue',
-        'cancel': 'Cancel',
+      ];
+      await expectLater(open(), throwsFormatException);
+      reply['cookies'] = cookies!;
+      reply['html'] = 'unexpected';
+      await expectLater(open(), throwsFormatException);
+      messenger.setMockMethodCallHandler(channel, (_) async => null);
+      expect(await open(), isNull);
+      messenger.setMockMethodCallHandler(channel, (_) async {
+        throw PlatformException(code: 'unsupported');
       });
-      return reply;
-    });
-    final accepted = (await open())!;
-    expect(accepted.html, isEmpty);
-    expect(accepted.cookies.single.domain, 'example.org');
-    reply['finalUrl'] = 'https://other.test/';
-    await expectLater(open(), throwsFormatException);
-    reply['finalUrl'] = '$_origin/home';
-    final cookies = reply['cookies'];
-    reply['cookies'] = [
-      {
-        'name': 'session',
-        'value': 'synthetic',
-        'domain': 'other.test',
-        'path': '/',
-        'secure': true,
-      },
-    ];
-    await expectLater(open(), throwsFormatException);
-    reply['cookies'] = cookies!;
-    reply['html'] = 'unexpected';
-    await expectLater(open(), throwsFormatException);
-    messenger.setMockMethodCallHandler(channel, (_) async => null);
-    expect(await open(), isNull);
-    messenger.setMockMethodCallHandler(channel, (_) async {
-      throw PlatformException(code: 'unsupported');
-    });
-    await expectLater(open(), throwsUnsupportedError);
-  });
+      await expectLater(open(), throwsUnsupportedError);
+    },
+  );
 
   for (final cancel in [true, false]) {
     testWidgets(

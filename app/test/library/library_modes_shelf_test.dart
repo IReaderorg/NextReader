@@ -212,53 +212,57 @@ void main() {
     addTearDown(() => SharedPreferences.setMockInitialValues({}));
   });
 
-  testWidgets('local search scopes saved media before paging in visible modes', (
-    tester,
-  ) async {
-    final settings = _preferences();
-    await settings.saveLibraryModes(
-      LibraryModes(
-        enabled: true,
-        initial: LibraryMode.novels,
-        visible: const [LibraryMode.novels, LibraryMode.series],
-      ),
-    );
-    final library = _Shelf();
-    await _mount(tester, library, settings, language: 'ar', scale: 1.5);
-    final context = tester.element(find.byType(LibraryShelf));
-    final s = context.l10n;
-    unawaited(
-      Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) => BrowsePage.global(
-            onSave: (_, _, _, {existing}) async => fail('Unexpected save'),
+  testWidgets(
+    'local search scopes saved media before paging in visible modes',
+    (tester) async {
+      final settings = _preferences();
+      await settings.saveLibraryModes(
+        LibraryModes(
+          enabled: true,
+          initial: LibraryMode.novels,
+          visible: const [LibraryMode.novels, LibraryMode.series],
+        ),
+      );
+      final library = _Shelf();
+      await _mount(tester, library, settings, language: 'ar', scale: 1.5);
+      final context = tester.element(find.byType(LibraryShelf));
+      final s = context.l10n;
+      unawaited(
+        Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => BrowsePage.global(
+              onSave: (_, _, _, {existing}) async => fail('Unexpected save'),
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'Orchid');
-    await tester.testTextInput.receiveAction(TextInputAction.search);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 200));
-    await tester.pumpAndSettle();
-    expect(library.queries.last, ('universal', 'Orchid', null, 8));
-    expect(_tile('River'), findsOneWidget);
-    expect(find.text(s.libraryModesMovies), findsNothing);
-    await tapVisible(tester, find.widgetWithText(ChoiceChip, s.libraryModesSeries));
-    await tester.pump(const Duration(milliseconds: 200));
-    await tester.pumpAndSettle();
-    expect(library.queries.last, ('series', 'Orchid', null, 24));
-    expect(_tile('River'), findsNothing);
-    expect(_tile('Orchid'), findsOneWidget);
-    await tapVisible(tester, find.widgetWithText(ChoiceChip, s.all));
-    await tester.pump(const Duration(milliseconds: 200));
-    await tester.pumpAndSettle();
-    expect(library.queries.last, ('universal', 'Orchid', null, 8));
-    expect(_tile('River'), findsOneWidget);
-    expect(settings.libraryModes.initial, LibraryMode.novels);
-    expect(tester.takeException(), isNull);
-  });
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Orchid');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+      expect(library.queries.last, ('universal', 'Orchid', null, 8));
+      expect(_tile('River'), findsOneWidget);
+      expect(find.text(s.libraryModesMovies), findsNothing);
+      await tapVisible(
+        tester,
+        find.widgetWithText(ChoiceChip, s.libraryModesSeries),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+      expect(library.queries.last, ('series', 'Orchid', null, 24));
+      expect(_tile('River'), findsNothing);
+      expect(_tile('Orchid'), findsOneWidget);
+      await tapVisible(tester, find.widgetWithText(ChoiceChip, s.all));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+      expect(library.queries.last, ('universal', 'Orchid', null, 8));
+      expect(_tile('River'), findsOneWidget);
+      expect(settings.libraryModes.initial, LibraryMode.novels);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'only Apply enables custom tabs and a tab tap leaves the default intact',
@@ -399,44 +403,40 @@ void main() {
     },
   );
 
-  testWidgets(
-    'large Arabic media rail keeps wide art and independent paging',
-    (tester) async {
-      final settings = _preferences();
-      await settings.saveLibraryModes(
-        LibraryModes(
-          enabled: true,
-          visible: const [LibraryMode.universal],
-          styles: const {
-            LibraryMode.universal: LibraryStyle(resume: false),
-          },
-        ),
-      );
-      final library = _Shelf();
-      await _mount(
-        tester,
-        library,
-        settings,
-        language: 'ar',
-        scale: 1.6,
-        size: const Size(320, 1000),
-      );
-      final s = tester.element(find.byType(LibraryShelf)).l10n;
-      final frame = find.descendant(
-        of: _tile('Garden'),
-        matching: find.byType(AspectRatio),
-      ).first;
-      final size = tester.getSize(frame);
-      expect(size.aspectRatio, closeTo(16 / 9, .001));
-      expect(size.width, lessThan(300));
-      expect(library.queries, [('universal', '', null, 8)]);
-      await tapVisible(tester, find.byTooltip(s.nextPage));
-      expect(library.queries.last, ('universal', '', 63, 8));
-      expect(_tile('Orchid'), findsOneWidget);
-      expect(_tile('River'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
+  testWidgets('large Arabic media rail keeps wide art and independent paging', (
+    tester,
+  ) async {
+    final settings = _preferences();
+    await settings.saveLibraryModes(
+      LibraryModes(
+        enabled: true,
+        visible: const [LibraryMode.universal],
+        styles: const {LibraryMode.universal: LibraryStyle(resume: false)},
+      ),
+    );
+    final library = _Shelf();
+    await _mount(
+      tester,
+      library,
+      settings,
+      language: 'ar',
+      scale: 1.6,
+      size: const Size(320, 1000),
+    );
+    final s = tester.element(find.byType(LibraryShelf)).l10n;
+    final frame = find
+        .descendant(of: _tile('Garden'), matching: find.byType(AspectRatio))
+        .first;
+    final size = tester.getSize(frame);
+    expect(size.aspectRatio, closeTo(16 / 9, .001));
+    expect(size.width, lessThan(300));
+    expect(library.queries, [('universal', '', null, 8)]);
+    await tapVisible(tester, find.byTooltip(s.nextPage));
+    expect(library.queries.last, ('universal', '', 63, 8));
+    expect(_tile('Orchid'), findsOneWidget);
+    expect(_tile('River'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('two taps before the next frame move the series cursor once', (
     tester,

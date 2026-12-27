@@ -196,7 +196,9 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
   // callback reaches this bench, including during disposal.
   SpeechState? _reported(SpeechState? fallback) {
     final device = speechRepository;
-    return device is LocalSpeechQueue ? device.latestSpeech ?? fallback : fallback;
+    return device is LocalSpeechQueue
+        ? device.latestSpeech ?? fallback
+        : fallback;
   }
 
   bool get _sameVoice {
@@ -708,7 +710,8 @@ class _VoiceBenchState extends State<StudioVoiceBench> {
                   VoiceAdjustments(
                     state: state,
                     server: server,
-                    awaiting: !widget.enabled ||
+                    awaiting:
+                        !widget.enabled ||
                         _busy ||
                         _stopping ||
                         blocked ||

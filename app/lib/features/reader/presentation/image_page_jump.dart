@@ -180,7 +180,8 @@ class _ImagePageJumpState extends State<_ImagePageJump> {
       actions: [
         TextButton(
           onPressed: () {
-            if (ModalRoute.of(context)?.isCurrent == true) Navigator.pop(context);
+            if (ModalRoute.of(context)?.isCurrent == true)
+              Navigator.pop(context);
           },
           child: Text(s.cancel),
         ),

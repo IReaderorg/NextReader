@@ -65,7 +65,9 @@ class ReaderChapter extends StatelessWidget {
           );
     final heading = Text(
       title,
-      style: paged ? theme.textTheme.titleMedium : theme.textTheme.headlineMedium,
+      style: paged
+          ? theme.textTheme.titleMedium
+          : theme.textTheme.headlineMedium,
       maxLines: paged ? 1 : null,
       overflow: paged ? TextOverflow.ellipsis : null,
     );

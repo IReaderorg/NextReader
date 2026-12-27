@@ -656,7 +656,8 @@ class _PeerControlsState extends State<_PeerControls>
         if (!_cancelling && request != null)
           OutlinedButton.icon(
             onPressed: () {
-              if (mounted && identical(_pendingReceive?.result, request.result)) {
+              if (mounted &&
+                  identical(_pendingReceive?.result, request.result)) {
                 setState(_cancelReceive);
               }
             },
@@ -745,7 +746,8 @@ class _PeerControlsState extends State<_PeerControls>
       onPressed: _busy || _savingAddress || address.isEmpty
           ? null
           : () {
-              if (!mounted || !(current?.call() ?? _address.text.trim() == address)) {
+              if (!mounted ||
+                  !(current?.call() ?? _address.text.trim() == address)) {
                 return;
               }
               unawaited(_bookmarkChange(address, saved));

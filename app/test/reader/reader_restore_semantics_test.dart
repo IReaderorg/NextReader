@@ -171,14 +171,19 @@ void main() {
       final action = find.semantics.byLabel(label).evaluate().single;
       expect(action, isSemantics(isButton: true, hasTapAction: true));
       expect(action.rect.width, greaterThanOrEqualTo(kMinInteractiveDimension));
-      expect(action.rect.height, greaterThanOrEqualTo(kMinInteractiveDimension));
+      expect(
+        action.rect.height,
+        greaterThanOrEqualTo(kMinInteractiveDimension),
+      );
 
       // Tap below the digits, within the counter's target. The surrounding
       // tap zone must neither turn the page nor restore the dock.
-      final button = find.ancestor(
-        of: find.byKey(const Key('reader-position')),
-        matching: find.byType(InkWell),
-      ).first;
+      final button = find
+          .ancestor(
+            of: find.byKey(const Key('reader-position')),
+            matching: find.byType(InkWell),
+          )
+          .first;
       await tester.tapAt(tester.getBottomRight(button) - const Offset(4, 4));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('reader-text-jump-input')), findsOneWidget);

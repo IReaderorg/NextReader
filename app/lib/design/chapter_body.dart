@@ -521,8 +521,10 @@ class _ParagraphColumn extends Column {
 }
 
 class _ParagraphFlex extends RenderFlex {
-  _ParagraphFlex({required super.crossAxisAlignment, required super.textDirection})
-    : super(direction: Axis.vertical);
+  _ParagraphFlex({
+    required super.crossAxisAlignment,
+    required super.textDirection,
+  }) : super(direction: Axis.vertical);
 
   @override
   void defaultPaint(PaintingContext context, Offset offset) {

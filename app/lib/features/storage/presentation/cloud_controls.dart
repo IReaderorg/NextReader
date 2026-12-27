@@ -640,7 +640,9 @@ class _CloudPanelState extends State<_CloudPanel> {
         RadioGroup<CloudChoice>(
           groupValue: selected,
           onChanged: (choice) {
-            if (choice == null || !editable() || !_canChoose(conflict, choice)) {
+            if (choice == null ||
+                !editable() ||
+                !_canChoose(conflict, choice)) {
               return;
             }
             setState(() => _choices[conflict] = choice);
@@ -673,7 +675,8 @@ class _CloudPanelState extends State<_CloudPanel> {
               onPressed: _busy
                   ? null
                   : () {
-                      if (editable()) unawaited(_resolve(state, conflict, selected));
+                      if (editable())
+                        unawaited(_resolve(state, conflict, selected));
                     },
               child: Text(s.libraryCareReviewDecision),
             ),

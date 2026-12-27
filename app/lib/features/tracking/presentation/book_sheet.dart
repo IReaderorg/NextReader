@@ -175,16 +175,12 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
     });
   }
 
-  late final _chapter = TextEditingController(
-    text: _book.chapter.toString(),
-  );
+  late final _chapter = TextEditingController(text: _book.chapter.toString());
   ReadingStatus? _supported(ReadingStatus status) =>
       status == ReadingStatus.repeating && !_account.rereading ? null : status;
   ReadingStatus? get _initialStatus => _supported(
     _link.last?.status ??
-        (_book.chapter == 0
-            ? ReadingStatus.planned
-            : ReadingStatus.reading),
+        (_book.chapter == 0 ? ReadingStatus.planned : ReadingStatus.reading),
   );
   late ReadingStatus? _status = _initialStatus;
   int _rating = 0;
@@ -308,7 +304,11 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
           reviewKey = rows.single.reviewKey;
         }
         if (confirmation != null &&
-            !await _confirm(confirmation.$1, confirmation.$2, confirmation.$3)) {
+            !await _confirm(
+              confirmation.$1,
+              confirmation.$2,
+              confirmation.$3,
+            )) {
           return;
         }
         if (!mounted || !current() || draft != _draft) return;
@@ -503,7 +503,10 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
             ),
           strings.trackerAccount(strings.trackerSend, reading.label(strings)),
           if (_account.scores && reading.score == null)
-            strings.trackerAccount(strings.trackerScore, strings.trackerNoChange),
+            strings.trackerAccount(
+              strings.trackerScore,
+              strings.trackerNoChange,
+            ),
         ].join('\n\n'),
         strings.trackerSend,
       ),
@@ -562,10 +565,7 @@ class _EditTrackingState extends _TrackerSheet<_EditTracking> {
             [
               if (issue == TrackIssue.conflict || _revisionChanged)
                 strings.trackerConflict,
-              strings.trackerLocalProgress(
-                _book.chapter,
-                _book.chapterCount,
-              ),
+              strings.trackerLocalProgress(_book.chapter, _book.chapterCount),
               if (saved != null)
                 strings.trackerAccount(
                   strings.libraryCareTrackerLastKnown,

@@ -352,7 +352,8 @@ class _RangeState extends State<_Range> {
       actions: [
         TextButton(
           onPressed: () {
-            if (ModalRoute.of(context)?.isCurrent == true) Navigator.pop(context);
+            if (ModalRoute.of(context)?.isCurrent == true)
+              Navigator.pop(context);
           },
           child: Text(strings.cancel),
         ),

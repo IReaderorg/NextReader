@@ -287,7 +287,8 @@ class _SourceIllustratedActionState extends State<SourceIllustratedAction> {
             generation == _revision &&
             route?.isCurrent == true &&
             destination?.isActive == true &&
-            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+            WidgetsBinding.instance.lifecycleState ==
+                AppLifecycleState.resumed &&
             identical(security, SecurityScope.maybeOf(context)) &&
             security?.sealed != true &&
             security?.busy != true &&

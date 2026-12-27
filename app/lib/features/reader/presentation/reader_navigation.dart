@@ -946,7 +946,11 @@ class _ReaderNavigationBarState extends State<ReaderNavigationBar> {
     late final progressSlider = Row(
       children: [
         if (showSteps)
-          step(labels.previousChapter, Icons.arrow_back_rounded, widget.previous),
+          step(
+            labels.previousChapter,
+            Icons.arrow_back_rounded,
+            widget.previous,
+          ),
         Expanded(
           child: SliderTheme(
             data: SliderTheme.of(context).copyWith(trackHeight: 6),

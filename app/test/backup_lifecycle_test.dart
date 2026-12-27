@@ -245,7 +245,10 @@ void main() {
     expect(find.text(f.strings.backupSaved), findsOneWidget);
     f.security.lockNow();
     expect(f.security.sealed, isTrue);
-    expect(await f.security.run(() => f.security.session.unlock('7241')), isTrue);
+    expect(
+      await f.security.run(() => f.security.session.unlock('7241')),
+      isTrue,
+    );
     await f.frames();
     expect(find.text(f.strings.backupSaved), findsNothing);
     expect(f.archive.writes, 1);
@@ -282,7 +285,9 @@ void main() {
         }
 
         Future<void> open({required bool selected}) async {
-          await tap(selected && delivered ? reuse : find.text(s.backupCustomize));
+          await tap(
+            selected && delivered ? reuse : find.text(s.backupCustomize),
+          );
           await tester.scrollUntilVisible(
             option,
             160,

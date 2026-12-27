@@ -54,7 +54,9 @@ class LibraryResume extends StatelessWidget {
         MetadataLabel(
           title,
           maxLines: 2,
-          style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
         ),
         if (details != null && details!.isNotEmpty)
           MetadataLabel(
@@ -93,7 +95,8 @@ class LibraryResume extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, box) {
             final compact = box.maxWidth < 340 || scaled > 20;
-            final inline = next != null && !compact && box.maxWidth >= Space.tablet;
+            final inline =
+                next != null && !compact && box.maxWidth >= Space.tablet;
             final width = ratio < 1
                 ? (compact ? 88.0 : 128.0)
                 : (compact ? 56.0 : 76.0);
@@ -117,7 +120,10 @@ class LibraryResume extends StatelessWidget {
                       Expanded(child: information),
                       if (!compact && !inline) ...[
                         const SizedBox(width: Space.sm),
-                        Icon(Icons.chevron_right_rounded, color: colors.primary),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          color: colors.primary,
+                        ),
                       ],
                     ],
                   ),
@@ -132,9 +138,13 @@ class LibraryResume extends StatelessWidget {
                     children: [
                       Expanded(child: open),
                       ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: box.maxWidth * .4),
+                        constraints: BoxConstraints(
+                          maxWidth: box.maxWidth * .4,
+                        ),
                         child: Padding(
-                          padding: const EdgeInsetsDirectional.only(end: Space.md),
+                          padding: const EdgeInsetsDirectional.only(
+                            end: Space.md,
+                          ),
                           child: next,
                         ),
                       ),
@@ -157,7 +167,10 @@ class LibraryResume extends StatelessWidget {
                 if (progress != null)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(
-                      Space.lg, 0, Space.lg, Space.md,
+                      Space.lg,
+                      0,
+                      Space.lg,
+                      Space.md,
                     ),
                     child: LinearProgressIndicator(
                       value: progress!.clamp(0.0, 1.0),

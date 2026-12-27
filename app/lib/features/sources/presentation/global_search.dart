@@ -286,10 +286,7 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
   Widget _footer(Source source, BrowseFeed feed) {
     final s = context.l10n;
     if (_pending(feed)) {
-      return Semantics(
-        label: source.name,
-        child: const LoadingBar(),
-      );
+      return Semantics(label: source.name, child: const LoadingBar());
     }
     if (feed.errors.isNotEmpty) {
       return SourceRecovery(
@@ -429,8 +426,7 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
               ],
             ),
           ),
-        if (pending)
-          Semantics(label: s.sources, child: const LoadingBar()),
+        if (pending) Semantics(label: s.sources, child: const LoadingBar()),
         if (_online && sources.length > 1)
           SizedBox(
             height: 32 + MediaQuery.textScalerOf(context).scale(20),
@@ -446,7 +442,8 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
                     source?.name ?? s.readerAllSources,
                     selected: _selected == source,
                     choose: () {
-                      if (source == null || _allowed(source)) _selected = source;
+                      if (source == null || _allowed(source))
+                        _selected = source;
                     },
                   ),
                 );
@@ -502,7 +499,8 @@ class _GlobalSearchState extends _CatalogState<_GlobalSearch>
     if (_online) return _onlineResults(s);
     final Object library = _downloads.library;
     final views = settings.libraryModes;
-    final queries = views.enabled &&
+    final queries =
+        views.enabled &&
             library is LibraryMediaQueries &&
             SavedMediaShelf.available(context)
         ? library
@@ -664,10 +662,7 @@ class _SearchConsentState extends State<_SearchConsent> {
                         }
                       },
                 child: Text(
-                  s.readerSourceCount(
-                    s.globalSearchOnline,
-                    _selected.length,
-                  ),
+                  s.readerSourceCount(s.globalSearchOnline, _selected.length),
                 ),
               ),
             ],

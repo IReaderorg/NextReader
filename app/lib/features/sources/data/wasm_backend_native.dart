@@ -385,7 +385,11 @@ final class NativeWasmBackend
         if (cancelled?.call() == true) {
           throw const SourceFailure(SourceIssue.cancelled);
         }
-        usedSession = await _solveAndCache(sourceId, request, cancelled: cancelled);
+        usedSession = await _solveAndCache(
+          sourceId,
+          request,
+          cancelled: cancelled,
+        );
       }
     }
   }

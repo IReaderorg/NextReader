@@ -922,7 +922,8 @@ Future<void> showPrivacyPreferences(
   context,
   settings,
   title: (s) => s.securityPrivacy,
-  observe: () => (settings.incognito, settings.trackReading, settings.showReadingJourney),
+  observe: () =>
+      (settings.incognito, settings.trackReading, settings.showReadingJourney),
   content: (context) {
     final strings = context.l10n;
     return [
@@ -949,7 +950,8 @@ Future<void> showPrivacyPreferences(
             value: settings.trackReading && settings.showReadingJourney,
             onChanged: settings.trackReading
                 ? (v) => savePreference(
-                    context, () => settings.update(showReadingJourney: v),
+                    context,
+                    () => settings.update(showReadingJourney: v),
                   )
                 : null,
           ),

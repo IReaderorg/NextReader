@@ -52,7 +52,9 @@ class _WithSync extends TrackingFixture implements ReviewedTrackerSync {
   }
 
   @override
-  Future<TrackerPolicy> clearSyncHistory({required TrackerPolicy expected}) async {
+  Future<TrackerPolicy> clearSyncHistory({
+    required TrackerPolicy expected,
+  }) async {
     calls.add('clear');
     return policy;
   }
@@ -391,7 +393,12 @@ void main() {
       await tap(tester, 'Search');
       await tap(tester, 'Tide');
       expect(find.byType(AlertDialog), findsOneWidget);
-      const other = TrackingBook(id: 8, title: 'Hill', chapter: 3, chapterCount: 6);
+      const other = TrackingBook(
+        id: 8,
+        title: 'Hill',
+        chapter: 3,
+        chapterCount: 6,
+      );
       await tester.pumpWidget(page(selected: other));
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
@@ -410,7 +417,10 @@ void main() {
     addTearDown(preferences.dispose);
     service.connected.add(Tracker.aniList);
     await tester.pumpWidget(
-      ReadingScope(preferences: preferences, child: page(selected: book)),
+      ReadingScope(
+        preferences: preferences,
+        child: page(selected: book),
+      ),
     );
     await tester.pumpAndSettle();
     await tap(tester, 'AniList');

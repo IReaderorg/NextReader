@@ -74,9 +74,11 @@ class _ReadingJourneyState extends State<_ReadingJourney>
   Widget _companion(AppStrings s, String preference) {
     // A reset or restored profile can remove a badge. Never put it back
     // merely because an accessory name is still saved on this device.
-    final selected = MiraAccessory.values
-        .where((item) => item.name == preference && _unlocked(item))
-        .firstOrNull ?? MiraAccessory.none;
+    final selected =
+        MiraAccessory.values
+            .where((item) => item.name == preference && _unlocked(item))
+            .firstOrNull ??
+        MiraAccessory.none;
     final celebrating =
         widget.profile.buddy == ReadingPrompt.goalReached ||
         widget.profile.buddy == ReadingPrompt.goalStreak ||
@@ -136,7 +138,8 @@ class _ReadingJourneyState extends State<_ReadingJourney>
                     label: Text(label(item)),
                     materialTapTargetSize: MaterialTapTargetSize.padded,
                     visualDensity: VisualDensity.standard,
-                    onSelected: _saving ||
+                    onSelected:
+                        _saving ||
                             (item == MiraAccessory.none &&
                                 preference == item.name)
                         ? null
@@ -210,9 +213,8 @@ class _ReadingJourneyState extends State<_ReadingJourney>
                             (
                               icon: Icons.calendar_today_rounded,
                               label: s.journeyBestDay(
-                                MaterialLocalizations.of(
-                                  context,
-                                ).formatFullDate(civilDate(best)),
+                                MaterialLocalizations.of(context)
+                                    .formatFullDate(civilDate(best)),
                               ),
                               value: s.insightDuration(journey.bestDaySeconds),
                             ),

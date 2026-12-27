@@ -10,7 +10,8 @@ import '../../../design/navigation.dart' show CountBadge, HomeToolbar;
 import '../../../design/open_book.dart';
 import '../../../design/theme.dart';
 import '../../../l10n/app_strings.dart';
-import '../../preferences/presentation/reader_controls.dart' show savePreference;
+import '../../preferences/presentation/reader_controls.dart'
+    show savePreference;
 import '../domain/quotes.dart';
 import '../../security/security_controller.dart';
 import '../domain/reading_clock.dart';
@@ -542,41 +543,46 @@ class _ReadingHubState extends State<ReadingHub> {
   Widget build(BuildContext context) => _sealed
       ? const SizedBox.shrink()
       : Scaffold(
-    body: SafeArea(
-      child: Column(
-        children: [
-          HomeToolbar(
-            context.l10n.readingHub,
-            leading: Navigator.canPop(context) ? const BackButton() : null,
-            actions: [
-              if (widget.quotes != null)
-                IconButton(
-                  onPressed: _resetting ? null : _quotes,
-                  tooltip: context.l10n.statsMyQuotes,
-                  icon: const Icon(Icons.format_quote_rounded),
+          body: SafeArea(
+            child: Column(
+              children: [
+                HomeToolbar(
+                  context.l10n.readingHub,
+                  leading: Navigator.canPop(context)
+                      ? const BackButton()
+                      : null,
+                  actions: [
+                    if (widget.quotes != null)
+                      IconButton(
+                        onPressed: _resetting ? null : _quotes,
+                        tooltip: context.l10n.statsMyQuotes,
+                        icon: const Icon(Icons.format_quote_rounded),
+                      ),
+                    IconButton(
+                      onPressed: _resetting ? null : _load,
+                      tooltip: context.l10n.refresh,
+                      icon: const Icon(Icons.refresh_rounded),
+                    ),
+                    IconButton(
+                      onPressed: _failed || _value == null || _resetting
+                          ? null
+                          : _reset,
+                      tooltip: context.l10n.resetStatistics,
+                      icon: const Icon(Icons.restart_alt_rounded),
+                    ),
+                  ],
                 ),
-              IconButton(
-                onPressed: _resetting ? null : _load,
-                tooltip: context.l10n.refresh,
-                icon: const Icon(Icons.refresh_rounded),
-              ),
-              IconButton(
-                onPressed: _failed || _value == null || _resetting
-                    ? null
-                    : _reset,
-                tooltip: context.l10n.resetStatistics,
-                icon: const Icon(Icons.restart_alt_rounded),
-              ),
-            ],
+                if (_resetting) const LoadingBar(),
+                Expanded(
+                  child: AbsorbPointer(
+                    absorbing: _resetting,
+                    child: _content(),
+                  ),
+                ),
+              ],
+            ),
           ),
-          if (_resetting) const LoadingBar(),
-          Expanded(
-            child: AbsorbPointer(absorbing: _resetting, child: _content()),
-          ),
-        ],
-      ),
-    ),
-  );
+        );
 }
 
 String _date(BuildContext context, int day) =>

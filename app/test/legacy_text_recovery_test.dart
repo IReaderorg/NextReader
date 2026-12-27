@@ -184,87 +184,84 @@ void main() {
     (true, true),
   ]) {
     final kind = illustrated ? 'illustrated chapters' : 'text';
-    testWidgets(
-      '$kind retries reselect exact slots without a blanket fallback'
-      '${failedStop ? " after a failed schedule stop" : ""}',
-      (tester) async {
-        tester.view.devicePixelRatio = 1;
-        tester.view.physicalSize = const Size(800, 1100);
-        addTearDown(tester.view.reset);
-        final library = _SelectedRecovery(
-          failedStop
-              ? const BackupScheduleUnconfirmed('private')
-              : RestoreIssue.stale,
-        );
-        final s = await _mount(tester, library);
-        final start = illustrated ? s.backupIllustrated : s.backupRecoverText;
-        final confirm = illustrated
-            ? s.backupIllustratedConfirm
-            : s.backupRecoverConfirm;
-        Finder row(int slot) => find.byKey(ValueKey(slot));
-        Future<void> tap(Finder target) async {
-          await tester.ensureVisible(target);
-          await tester.pumpAndSettle();
-          await tester.tap(target);
-          await tester.pumpAndSettle();
-        }
+    testWidgets('$kind retries reselect exact slots without a blanket fallback'
+        '${failedStop ? " after a failed schedule stop" : ""}', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(800, 1100);
+      addTearDown(tester.view.reset);
+      final library = _SelectedRecovery(
+        failedStop
+            ? const BackupScheduleUnconfirmed('private')
+            : RestoreIssue.stale,
+      );
+      final s = await _mount(tester, library);
+      final start = illustrated ? s.backupIllustrated : s.backupRecoverText;
+      final confirm = illustrated
+          ? s.backupIllustratedConfirm
+          : s.backupRecoverConfirm;
+      Finder row(int slot) => find.byKey(ValueKey(slot));
+      Future<void> tap(Finder target) async {
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
 
-        await tap(find.text(start));
-        await tap(row(7));
-        await tap(row(82));
-        await tap(find.text(s.recoveryReviewSelection));
-        await tap(find.text(s.libraryCareEditReviewed));
-        await tap(row(82));
-        await tap(find.text(s.recoveryReviewSelection));
-        expect(row(82), findsNothing);
-        expect(row(7), findsOneWidget);
-        expect(library.decisions, isEmpty);
-        await tap(find.text(confirm));
-        expect(
-          find.text(failedStop ? s.cloudScheduleError : s.backupRecoverChanged),
-          findsOneWidget,
-        );
-        expect(find.textContaining('private'), findsNothing);
-        expect(library.restores, 0);
-        expect(library.decisions.single, [7]);
-        expect(library.writes, 0);
-        expect(library.changes, 0);
+      await tap(find.text(start));
+      await tap(row(7));
+      await tap(row(82));
+      await tap(find.text(s.recoveryReviewSelection));
+      await tap(find.text(s.libraryCareEditReviewed));
+      await tap(row(82));
+      await tap(find.text(s.recoveryReviewSelection));
+      expect(row(82), findsNothing);
+      expect(row(7), findsOneWidget);
+      expect(library.decisions, isEmpty);
+      await tap(find.text(confirm));
+      expect(
+        find.text(failedStop ? s.cloudScheduleError : s.backupRecoverChanged),
+        findsOneWidget,
+      );
+      expect(find.textContaining('private'), findsNothing);
+      expect(library.restores, 0);
+      expect(library.decisions.single, [7]);
+      expect(library.writes, 0);
+      expect(library.changes, 0);
 
-        await tap(find.text(s.retry));
-        expect(library.restores, 0);
-        expect(row(7), findsNothing);
-        expect(tester.widget<CheckboxListTile>(row(45)).value, isFalse);
-        await tap(row(45));
-        await tap(find.text(s.cancel));
-        expect(library.decisions.last, isNull);
-        if (!illustrated) expect(library.fallbackApproved, isFalse);
-        expect(library.writes, 0);
-        expect(library.changes, 0);
+      await tap(find.text(s.retry));
+      expect(library.restores, 0);
+      expect(row(7), findsNothing);
+      expect(tester.widget<CheckboxListTile>(row(45)).value, isFalse);
+      await tap(row(45));
+      await tap(find.text(s.cancel));
+      expect(library.decisions.last, isNull);
+      if (!illustrated) expect(library.fallbackApproved, isFalse);
+      expect(library.writes, 0);
+      expect(library.changes, 0);
 
-        await tap(find.text(start));
-        expect(tester.widget<CheckboxListTile>(row(45)).value, isFalse);
-        await tap(row(45));
-        await tap(find.text(s.recoveryReviewSelection));
-        await tap(find.text(confirm));
-        expect(library.modes, [illustrated, illustrated, illustrated]);
-        expect(library.decisions, [
-          [7],
-          null,
-          [45],
-        ]);
-        expect(library.blanketRequests, 0);
-        expect(library.writes, 1);
-        expect(library.changes, 1);
-        expect(
-          find.text(
-            illustrated
-                ? s.backupIllustratedDone(5, 1)
-                : s.backupRecoverDone(5, 1),
-          ),
-          findsOneWidget,
-        );
-      },
-    );
+      await tap(find.text(start));
+      expect(tester.widget<CheckboxListTile>(row(45)).value, isFalse);
+      await tap(row(45));
+      await tap(find.text(s.recoveryReviewSelection));
+      await tap(find.text(confirm));
+      expect(library.modes, [illustrated, illustrated, illustrated]);
+      expect(library.decisions, [
+        [7],
+        null,
+        [45],
+      ]);
+      expect(library.blanketRequests, 0);
+      expect(library.writes, 1);
+      expect(library.changes, 1);
+      expect(
+        find.text(
+          illustrated
+              ? s.backupIllustratedDone(5, 1)
+              : s.backupRecoverDone(5, 1),
+        ),
+        findsOneWidget,
+      );
+    });
   }
 
   testWidgets('manual restore stays separate when recovery is unavailable', (

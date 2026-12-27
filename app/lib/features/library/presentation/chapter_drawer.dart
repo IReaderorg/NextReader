@@ -226,7 +226,8 @@ class _ChapterDrawerState extends State<ChapterDrawer>
       if (_visible) _pauseSearch();
     }
     _session = session;
-    if (visible && (!_visible || changed) &&
+    if (visible &&
+        (!_visible || changed) &&
         (_pending != null || _pages != null || _filtered)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _resumeSearch());
     }
@@ -236,8 +237,11 @@ class _ChapterDrawerState extends State<ChapterDrawer>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
-      if (_pages != null || _jumping || _jumpTarget != null ||
-          _pending != null || _marksDelay != null) {
+      if (_pages != null ||
+          _jumping ||
+          _jumpTarget != null ||
+          _pending != null ||
+          _marksDelay != null) {
         setState(() {
           _retireJump();
           _pauseSearch();
@@ -304,7 +308,9 @@ class _ChapterDrawerState extends State<ChapterDrawer>
       final query = _completed;
       if (_pending != null || query == null || query.pattern != null) return;
       final number = query.number;
-      if (number != null && number > 0 && number <= _total &&
+      if (number != null &&
+          number > 0 &&
+          number <= _total &&
           _included(number - 1) != (_matches?.isNotEmpty == true)) {
         setState(() => _applyQuery());
       }
@@ -314,9 +320,7 @@ class _ChapterDrawerState extends State<ChapterDrawer>
     for (var i = 0; i < widget.chapters.length; i++) {
       if (i > 0 && (i & 4095) == 0) {
         await WidgetsBinding.instance.endOfFrame;
-        if (!_open ||
-            request != _marksDelay ||
-            !identical(order, _prepared)) {
+        if (!_open || request != _marksDelay || !identical(order, _prepared)) {
           return;
         }
       }
@@ -782,7 +786,8 @@ class _ChapterDrawerState extends State<ChapterDrawer>
           unawaited(_scan(query));
           return;
         }
-        final clearSearch = query.term.isNotEmpty &&
+        final clearSearch =
+            query.term.isNotEmpty &&
             query.number != index + 1 &&
             query.pattern?.hasMatch(row.title) != true;
         final clearFilter = !_matchesFilter(index);

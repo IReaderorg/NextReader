@@ -772,7 +772,8 @@ class ReadingPreferences extends ChangeNotifier {
       _store?.getBool('onlyUpdateOnFinding.v1') ?? false;
   late bool showLastUpdateTime =
       _store?.getBool('showLastUpdateTime.v1') ?? true;
-  late bool showReadingJourney = _store?.getBool('showReadingJourney.v1') ?? true;
+  late bool showReadingJourney =
+      _store?.getBool('showReadingJourney.v1') ?? true;
   late bool showMira = _store?.getBool('showMira.v1') ?? true;
   static final _miraChoices = MiraAccessory.values.map((e) => e.name).toSet();
   late String miraAccessory = switch (_store?.get('miraAccessory.v1')) {
@@ -857,7 +858,10 @@ class ReadingPreferences extends ChangeNotifier {
     try {
       final store = _store;
       if (store != null &&
-          !await store.setString(_libraryModesKey, jsonEncode(value._record()))) {
+          !await store.setString(
+            _libraryModesKey,
+            jsonEncode(value._record()),
+          )) {
         throw StateError('Could not save the library display.');
       }
       _libraryModes = value;
@@ -1518,7 +1522,9 @@ class ReadingPreferences extends ChangeNotifier {
 
   Future<void> deleteSavedTheme(String name) async {
     final key = name.toLowerCase();
-    final next = _savedThemes.where((t) => t.name.toLowerCase() != key).toList();
+    final next = _savedThemes
+        .where((t) => t.name.toLowerCase() != key)
+        .toList();
     if (next.length != _savedThemes.length) await _persistSavedThemes(next);
   }
 
@@ -1560,7 +1566,9 @@ class ReadingPreferences extends ChangeNotifier {
       if (decoded['v'] != 1) return false;
       final bundle = decoded['themes'];
       if (bundle != null) {
-        if (bundle is! List || bundle.isEmpty || bundle.length > _maxSavedThemes) {
+        if (bundle is! List ||
+            bundle.isEmpty ||
+            bundle.length > _maxSavedThemes) {
           return false;
         }
         final merged = List<SavedTheme>.from(_savedThemes);

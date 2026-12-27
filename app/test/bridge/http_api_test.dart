@@ -2385,7 +2385,12 @@ void main() {
     expect(await api.downloadsPoll(db: db, revision: 44), isNull);
     final previous = response['jobs'];
     response['jobs'] = [
-      {...jobs.single, 'state': 'queued', 'failure': null, 'lastChapterBytesPerSecond': 4096},
+      {
+        ...jobs.single,
+        'state': 'queued',
+        'failure': null,
+        'lastChapterBytesPerSecond': 4096,
+      },
     ];
     final polled = await api.downloadsPoll(db: db, revision: 43);
     expect(polled?.revision, 44);
@@ -3314,7 +3319,10 @@ void main() {
       ),
     );
     expect((calls.last.params['change'] as Map)['title'], title);
-    expect((calls.last.params['change'] as Map).containsKey('reviewKey'), isFalse);
+    expect(
+      (calls.last.params['change'] as Map).containsKey('reviewKey'),
+      isFalse,
+    );
     final key = 'a' * 64;
     await api.trackingChange(
       db: db,
@@ -3443,33 +3451,49 @@ void main() {
     const db = 'ignored local path';
     const target = 'https://account.example.test';
     const login = wire.CommunityLogin(
-      email: 'reader@example.test', password: 'synthetic-pass', username: 'Reader',
+      email: 'reader@example.test',
+      password: 'synthetic-pass',
+      username: 'Reader',
     );
     final calls = <_Call>[];
-    api.configureHttpApi(_client((call) {
-      expect(call.params.containsKey('db'), isFalse);
-      return const _Failure('community.stale');
-    }, log: calls));
+    api.configureHttpApi(
+      _client((call) {
+        expect(call.params.containsKey('db'), isFalse);
+        return const _Failure('community.stale');
+      }, log: calls),
+    );
     final stale = throwsA(predicate((e) => e.toString() == 'community.stale'));
     for (final signup in [false, true]) {
       await expectLater(
         api.communityLoginAt(
-          db: db, input: login, signup: signup, revision: 9, approvedUrl: target,
+          db: db,
+          input: login,
+          signup: signup,
+          revision: 9,
+          approvedUrl: target,
         ),
         stale,
       );
       expect(calls.last.params, {
-        'input': login.toJson(), 'signup': signup, 'revision': 9, 'approvedUrl': target,
+        'input': login.toJson(),
+        'signup': signup,
+        'revision': 9,
+        'approvedUrl': target,
       });
     }
     await expectLater(
       api.communityResetPasswordAt(
-        db: db, email: login.email, revision: 9, approvedUrl: target,
+        db: db,
+        email: login.email,
+        revision: 9,
+        approvedUrl: target,
       ),
       stale,
     );
     expect(calls.last.params, {
-      'email': login.email, 'revision': 9, 'approvedUrl': target,
+      'email': login.email,
+      'revision': 9,
+      'approvedUrl': target,
     });
     await expectLater(
       api.communityClaimCheckIn(db: db, approval: 'example-review'),

@@ -66,7 +66,9 @@ Stream<TextRange?> paragraphHighlights(
       if (published && shown == range) return;
       published = true;
       shown = range;
-      sink.add(range == null ? null : TextRange(start: range.start, end: range.end));
+      sink.add(
+        range == null ? null : TextRange(start: range.start, end: range.end),
+      );
     }
 
     void visibilityChanged() {

@@ -91,7 +91,12 @@ extension _PersonalBookmarks on _PersonalSyncPanelState {
         String? previewId;
         int? total;
         while (current()) {
-          if (!await _checkReview(syncStore, state, current, 'reviewBookmarks') ||
+          if (!await _checkReview(
+                syncStore,
+                state,
+                current,
+                'reviewBookmarks',
+              ) ||
               !current()) {
             return null;
           }
@@ -173,7 +178,12 @@ extension _PersonalBookmarks on _PersonalSyncPanelState {
             continue;
           }
           if (answer.keep.isEmpty && answer.remove.isEmpty) return null;
-          if (!await _checkReview(syncStore, state, current, 'resolveBookmarks') ||
+          if (!await _checkReview(
+                syncStore,
+                state,
+                current,
+                'resolveBookmarks',
+              ) ||
               !current()) {
             return null;
           }

@@ -358,6 +358,7 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
       reviewed = next;
       return true;
     }
+
     final legacy = [
       for (final item in updates)
         if (item.entry.release == null) item.entry,
@@ -646,7 +647,8 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
               ? null
               : needsRefresh && !reviewOnly
               ? _refresh
-              : () => _install(item, expected: current, canInstall: !reviewOnly);
+              : () =>
+                    _install(item, expected: current, canInstall: !reviewOnly);
           final Widget? action;
           if (busy) {
             action = const SizedBox.square(
@@ -738,10 +740,8 @@ class _AvailableSourcesViewState extends State<AvailableSourcesView> {
                       ),
                     ),
                   ),
-                if (role != null)
-                  Text(role, style: theme.textTheme.labelSmall),
-                if (sourceTypesLabel(s, entry.supportedTypes)
-                    case final types?)
+                if (role != null) Text(role, style: theme.textTheme.labelSmall),
+                if (sourceTypesLabel(s, entry.supportedTypes) case final types?)
                   Text(types, style: theme.textTheme.labelSmall),
                 if (entry.release case final release?)
                   Text(

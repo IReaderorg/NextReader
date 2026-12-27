@@ -1231,7 +1231,9 @@ class _QuoteEditorSheetState extends State<QuoteEditorSheet> {
       try {
         await settings.savePreferredQuoteStyle(style.name);
       } catch (_) {
-        if (mounted && _style == style && ModalRoute.isCurrentOf(context) == true) {
+        if (mounted &&
+            _style == style &&
+            ModalRoute.isCurrentOf(context) == true) {
           notify(context, context.l10n.readerOptionFailed);
         }
       }
@@ -1273,7 +1275,10 @@ class _QuoteEditorSheetState extends State<QuoteEditorSheet> {
   }
 
   Future<void> _save({bool export = false}) async {
-    if (!mounted || _saving || _saved || ModalRoute.isCurrentOf(context) != true) {
+    if (!mounted ||
+        _saving ||
+        _saved ||
+        ModalRoute.isCurrentOf(context) != true) {
       return;
     }
     final security = SecurityScope.maybeOf(context);
@@ -1334,7 +1339,8 @@ class _QuoteEditorSheetState extends State<QuoteEditorSheet> {
           // editing, including when a single glyph spans several units.
           final tooLong = value.length > limit;
           void done(String text) {
-            if (text.length <= limit && ModalRoute.isCurrentOf(dialog) == true) {
+            if (text.length <= limit &&
+                ModalRoute.isCurrentOf(dialog) == true) {
               Navigator.pop(dialog, text);
             }
           }
@@ -1402,7 +1408,8 @@ class _QuoteEditorSheetState extends State<QuoteEditorSheet> {
       (_chapter, s.quoteChapter, 'quote-chapter'),
     ].where((item) => item.$1.text.length > _limit(item.$1)).firstOrNull;
     final ready = !_saving && tooLong == null && draft.text.trim().isNotEmpty;
-    final exportable = ready && ReadingScope.maybeOf(context)?.incognito != true;
+    final exportable =
+        ready && ReadingScope.maybeOf(context)?.incognito != true;
     return _QuoteStoryEditor(
       pages: _pages,
       previewKey: _previewKey,
@@ -1631,7 +1638,9 @@ Future<void> showQuoteExportSheet(
           update(() => busy = true);
           try {
             final result = await shareText(plain);
-            if (!sheetContext.mounted || privacy != privacyRevision || !active()) {
+            if (!sheetContext.mounted ||
+                privacy != privacyRevision ||
+                !active()) {
               return;
             }
             if (result == TextShareResult.unavailable) {

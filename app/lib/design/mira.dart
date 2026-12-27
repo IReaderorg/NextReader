@@ -37,9 +37,8 @@ class Mira extends StatelessWidget {
   Widget build(BuildContext context) {
     final preferences = ReadingScope.maybeOf(context);
     if (preferences?.showMira == false) return const SizedBox.shrink();
-    final celebrate = pose == MiraPose.celebrating &&
-        animate &&
-        activeMotion(context);
+    final celebrate =
+        pose == MiraPose.celebrating && animate && activeMotion(context);
     final art = switch (pose) {
       MiraPose.celebrating when celebrate => 'burst',
       MiraPose.reading when accessory != MiraAccessory.none =>

@@ -177,7 +177,10 @@ void main() {
       expect(calls, isEmpty);
       expect(find.text(s.cloudScheduleError), findsOneWidget);
       expect(find.textContaining('private details'), findsNothing);
-      expect(tester.widget<SwitchListTile>(find.byKey(schedule)).value, isFalse);
+      expect(
+        tester.widget<SwitchListTile>(find.byKey(schedule)).value,
+        isFalse,
+      );
 
       await tester.pump(const Duration(seconds: 6));
       await tester.pumpAndSettle();
@@ -190,7 +193,10 @@ void main() {
         );
         expect(tester.widget<ChoiceChip>(chip).selected, isTrue);
       }
-      final consent = find.widgetWithText(CheckboxListTile, s.backupRollingConsent);
+      final consent = find.widgetWithText(
+        CheckboxListTile,
+        s.backupRollingConsent,
+      );
       expect(tester.widget<CheckboxListTile>(consent).value, isFalse);
       expect(tester.widget<FilledButton>(find.byKey(accept)).onPressed, isNull);
       expect(calls, isEmpty);

@@ -84,11 +84,7 @@ LibraryMode savedMediaLayout(String kind) => switch (kind) {
   'webtoon' ||
   'cbz' => LibraryMode.manga,
   'movie' || 'film' || 'video' => LibraryMode.movies,
-  'series' ||
-  'serial' ||
-  'anime' ||
-  'tv' ||
-  'tv_series' => LibraryMode.series,
+  'series' || 'serial' || 'anime' || 'tv' || 'tv_series' => LibraryMode.series,
   'audio' || 'podcast' || 'audiobook' || 'radio' => LibraryMode.audio,
   _ => LibraryMode.universal,
 };

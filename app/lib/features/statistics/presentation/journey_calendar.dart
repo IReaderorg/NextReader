@@ -108,7 +108,9 @@ class _JourneyCalendarState extends State<_JourneyCalendar> {
               ),
               onPressed: () => setState(() => _show = !_show),
               icon: Icon(
-                _show ? Icons.expand_less_rounded : Icons.calendar_month_rounded,
+                _show
+                    ? Icons.expand_less_rounded
+                    : Icons.calendar_month_rounded,
               ),
               label: Text(s.journeyCalendar),
             ),

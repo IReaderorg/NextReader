@@ -65,113 +65,115 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('RTL rows follow the last measured rate without rebuilding titles', (
-    tester,
-  ) async {
-    var revision = 0;
-    DownloadSnapshot snapshot(int? rate, {bool paused = false}) =>
-        DownloadSnapshot(
-          revision: ++revision,
-          jobs: [
-            DownloadJob(
-              bookId: book.id,
-              title: book.title,
-              total: 3,
-              completed: 1,
-              state: paused ? DownloadState.paused : DownloadState.queued,
-              lastChapterBytesPerSecond: rate,
-            ),
-          ],
-        );
-    store.response = snapshot(null);
-    await mount(tester, const Locale('ar'));
-    final s = tester.element(find.byType(DownloadsPage)).l10n;
-    final title = tester.widget<Text>(find.text(book.title));
-    final rate = find.text(s.downloadLastRate(8192));
-    expect(rate, findsNothing);
-    expect(find.text(s.downloadActiveProgress(1, 3)), findsOneWidget);
-    for (final value in [8192, 0, 8192, null]) {
-      store.response = snapshot(value);
+  testWidgets(
+    'RTL rows follow the last measured rate without rebuilding titles',
+    (tester) async {
+      var revision = 0;
+      DownloadSnapshot snapshot(int? rate, {bool paused = false}) =>
+          DownloadSnapshot(
+            revision: ++revision,
+            jobs: [
+              DownloadJob(
+                bookId: book.id,
+                title: book.title,
+                total: 3,
+                completed: 1,
+                state: paused ? DownloadState.paused : DownloadState.queued,
+                lastChapterBytesPerSecond: rate,
+              ),
+            ],
+          );
+      store.response = snapshot(null);
+      await mount(tester, const Locale('ar'));
+      final s = tester.element(find.byType(DownloadsPage)).l10n;
+      final title = tester.widget<Text>(find.text(book.title));
+      final rate = find.text(s.downloadLastRate(8192));
+      expect(rate, findsNothing);
+      expect(find.text(s.downloadActiveProgress(1, 3)), findsOneWidget);
+      for (final value in [8192, 0, 8192, null]) {
+        store.response = snapshot(value);
+        await service.queue.load();
+        await tester.pumpAndSettle();
+        expect(rate, value == 8192 ? findsOneWidget : findsNothing);
+        expect(find.text(s.downloadLastRate(0)), findsNothing);
+        expect(tester.widget<Text>(find.text(book.title)), same(title));
+      }
+      store.response = snapshot(8192, paused: true);
       await service.queue.load();
       await tester.pumpAndSettle();
-      expect(rate, value == 8192 ? findsOneWidget : findsNothing);
-      expect(find.text(s.downloadLastRate(0)), findsNothing);
-      expect(tester.widget<Text>(find.text(book.title)), same(title));
-    }
-    store.response = snapshot(8192, paused: true);
-    await service.queue.load();
-    await tester.pumpAndSettle();
-    expect(find.text(s.downloadPausedProgress(1, 3)), findsOneWidget);
-    expect(rate, findsNothing);
-    expect(store.actions, isEmpty);
-    expect(tester.takeException(), isNull);
-  });
+      expect(find.text(s.downloadPausedProgress(1, 3)), findsOneWidget);
+      expect(rate, findsNothing);
+      expect(store.actions, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
-  testWidgets('resume retires a pending detail lookup without unlocking its replacement', (
-    tester,
-  ) async {
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    final settings = ReadingPreferences(null);
-    addTearDown(settings.dispose);
-    final opened = <int>[];
-    store.response = DownloadSnapshot(
-      revision: 1,
-      jobs: [
-        DownloadJob(
-          bookId: book.id,
-          title: book.title,
-          total: 3,
-          completed: 1,
-          state: DownloadState.paused,
-        ),
-      ],
-    );
-    await tester.pumpWidget(
-      ReadingScope(
-        preferences: settings,
-        child: DownloadScope(
-          downloads: service,
-          onOpenBook: (_, row) async {
-            opened.add(row.id);
-          },
-          child: MaterialApp(
-            localizationsDelegates: AppStrings.delegates,
-            supportedLocales: AppStrings.supportedLocales,
-            home: const DownloadsPage(),
+  testWidgets(
+    'resume retires a pending detail lookup without unlocking its replacement',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final settings = ReadingPreferences(null);
+      addTearDown(settings.dispose);
+      final opened = <int>[];
+      store.response = DownloadSnapshot(
+        revision: 1,
+        jobs: [
+          DownloadJob(
+            bookId: book.id,
+            title: book.title,
+            total: 3,
+            completed: 1,
+            state: DownloadState.paused,
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        ReadingScope(
+          preferences: settings,
+          child: DownloadScope(
+            downloads: service,
+            onOpenBook: (_, row) async {
+              opened.add(row.id);
+            },
+            child: MaterialApp(
+              localizationsDelegates: AppStrings.delegates,
+              supportedLocales: AppStrings.supportedLocales,
+              home: const DownloadsPage(),
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final s = tester.element(find.byType(DownloadsPage)).l10n;
-    final details = find.byTooltip(s.bookFlowOpenDetails(book.title));
-    final retired = Completer<void>();
-    library.delayNextRead = retired;
-    await tester.tap(details);
-    await tester.pump();
-    expect(library.delayNextRead, isNull);
+      );
+      await tester.pumpAndSettle();
+      final s = tester.element(find.byType(DownloadsPage)).l10n;
+      final details = find.byTooltip(s.bookFlowOpenDetails(book.title));
+      final retired = Completer<void>();
+      library.delayNextRead = retired;
+      await tester.tap(details);
+      await tester.pump();
+      expect(library.delayNextRead, isNull);
 
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pumpAndSettle();
-    final current = Completer<void>();
-    library.delayNextRead = current;
-    await tester.tap(details);
-    await tester.pump();
-    expect(library.delayNextRead, isNull);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      final current = Completer<void>();
+      library.delayNextRead = current;
+      await tester.tap(details);
+      await tester.pump();
+      expect(library.delayNextRead, isNull);
 
-    retired.complete();
-    await tester.pumpAndSettle();
-    expect(opened, isEmpty);
-    await tester.tap(details);
-    await tester.pumpAndSettle();
-    expect(opened, isEmpty);
-    current.complete();
-    await tester.pumpAndSettle();
-    expect(opened, [book.id]);
-    expect(store.actions, isEmpty);
-    expect(tester.takeException(), isNull);
-  });
+      retired.complete();
+      await tester.pumpAndSettle();
+      expect(opened, isEmpty);
+      await tester.tap(details);
+      await tester.pumpAndSettle();
+      expect(opened, isEmpty);
+      current.complete();
+      await tester.pumpAndSettle();
+      expect(opened, [book.id]);
+      expect(store.actions, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('a late poll preserves Restart after Resume hits a busy worker', (
     tester,

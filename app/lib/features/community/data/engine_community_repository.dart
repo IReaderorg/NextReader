@@ -760,12 +760,13 @@ final class EngineCommunityRepository
   );
 
   @override
-  Future<DailyCheckinResult> claimDailyCheckIn({required String approval}) => _run(
-    'check_in',
-    (db) async => _dailyCheckinResult(
-      await api.communityClaimCheckIn(db: db, approval: approval),
-    ),
-  );
+  Future<DailyCheckinResult> claimDailyCheckIn({required String approval}) =>
+      _run(
+        'check_in',
+        (db) async => _dailyCheckinResult(
+          await api.communityClaimCheckIn(db: db, approval: approval),
+        ),
+      );
 
   @override
   Future<int> redeemBadge({

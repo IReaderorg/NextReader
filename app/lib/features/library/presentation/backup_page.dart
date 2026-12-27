@@ -521,9 +521,10 @@ class _BackupPageState extends State<_BackupView> {
         BackupWriteUnconfirmed() => _BackupProblem.unconfirmed,
         // Android blocked the merge before it began. Retry opens the same
         // picker with a fresh decision, never the previous file or slots.
-        BackupScheduleUnconfirmed() => recovering
-            ? _BackupProblem.recoverSchedule
-            : _BackupProblem.restoreSchedule,
+        BackupScheduleUnconfirmed() =>
+          recovering
+              ? _BackupProblem.recoverSchedule
+              : _BackupProblem.restoreSchedule,
         RestoreIssue.illustratedUnsupported =>
           _BackupProblem.illustratedUnsupported,
         RestoreIssue.stale =>

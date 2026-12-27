@@ -330,7 +330,11 @@ class _WebDavControlsState extends State<WebDavControls> {
     final busy = _busy || widget.backupBusy;
     final canUpload = !busy && (!_uncertain || _checked);
     final review = _review;
-    final progress = _upload ? s.davUpload : _applying ? s.restore : s.davPreview;
+    final progress = _upload
+        ? s.davUpload
+        : _applying
+        ? s.restore
+        : s.davPreview;
     return ExpansionTile(
       tilePadding: EdgeInsets.zero,
       title: Text(s.davTitle),

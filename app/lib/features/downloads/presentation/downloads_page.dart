@@ -312,7 +312,9 @@ class _DownloadsPageState extends State<DownloadsPage>
           onPressed: actions.busy
               ? null
               : () {
-                  if (!_current(owner) || owner._busy || !owner.view.searching) {
+                  if (!_current(owner) ||
+                      owner._busy ||
+                      !owner.view.searching) {
                     return;
                   }
                   owner.search.clear();
@@ -626,7 +628,9 @@ class _DownloadsPageState extends State<DownloadsPage>
                             Text(
                               issue,
                               style: TextStyle(
-                                color: Theme.of(context).colorScheme.onErrorContainer,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onErrorContainer,
                               ),
                             ),
                             const SizedBox(height: Space.sm),
@@ -643,7 +647,9 @@ class _DownloadsPageState extends State<DownloadsPage>
                   ? Center(
                       child: SingleChildScrollView(
                         primary: false,
-                        padding: const EdgeInsets.symmetric(horizontal: Space.md),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: Space.md,
+                        ),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -896,7 +902,8 @@ class _DownloadRow extends StatelessWidget {
           );
     final paused = job.state == DownloadState.paused || verify;
     final retry = !verify && job.state == DownloadState.failed;
-    final recovery = !player &&
+    final recovery =
+        !player &&
         !selecting &&
         job.state == DownloadState.failed &&
         job.failure != null;
@@ -1030,7 +1037,9 @@ class _DownloadRow extends StatelessWidget {
                         strings.jobProgress(_displayed, active: active),
                         maxLines: player ? 2 : null,
                         overflow: player ? TextOverflow.ellipsis : null,
-                        style: theme.textTheme.labelMedium?.copyWith(color: ink),
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: ink,
+                        ),
                       ),
                     ),
                     if (job.state == DownloadState.queued)
