@@ -79,18 +79,26 @@ fn media_flat_and_nested_requests_share_permission_and_validation_gates() {
 
             let mut old = flat.clone();
             let mut current = nested.clone();
+            let mut combined = flat.clone();
+            old.as_object_mut().expect("params").remove(field);
+            current["request"]
+                .as_object_mut()
+                .expect("review")
+                .remove(field);
             if field == "replace" {
-                old.as_object_mut().expect("params").remove(field);
-                current["request"]
-                    .as_object_mut()
-                    .expect("caption")
-                    .remove(field);
                 assert_eq!(call(&old), denied, "flat omitted replace");
                 assert_eq!(call(&current), denied, "nested omitted replace");
                 old["replace"] = json!(0);
                 current["request"]["replace"] = json!(0);
                 assert_eq!(call(&old), denied, "flat replace index zero");
                 assert_eq!(call(&current), denied, "nested replace index zero");
+            } else {
+                invalid(&old, field);
+                invalid(&current, field);
+
+                // Complete legacy fields must never supply a missing reviewed value.
+                combined["request"] = current["request"].clone();
+                invalid(&combined, field);
             }
             let bad = match field.as_str() {
                 "approvedOrigins" => json!([origin, false]),
@@ -101,10 +109,13 @@ fn media_flat_and_nested_requests_share_permission_and_validation_gates() {
             invalid(&old, field);
             current["request"][field.as_str()] = bad;
             invalid(&current, field);
+
+            combined["request"] = current["request"].take();
+            invalid(&combined, field);
         }
 
         // Presence of request rules out falling back to valid legacy fields.
-        for second in [Value::Null, json!({}), json!([]), request] {
+        for second in [Value::Null, json!(false), json!({}), json!([]), request] {
             let mut mixed = flat.clone();
             mixed["request"] = second;
             invalid(&mixed, "request");
