@@ -304,6 +304,68 @@ void main() {
     expect(find.text(s.communityWalletSignIn), findsNothing);
   });
 
+  testWidgets('wallet rejects repeat taps and reports a prior claim', (
+    tester,
+  ) async {
+    final pending = Completer<DailyCheckinResult>();
+    final fixture = CommunityFixture()
+      ..profile = reader
+      ..pendingClaim = pending;
+    final s = await mountCommunity(
+      tester,
+      fixture,
+      SpiritStonesWalletPage(
+        repository: fixture,
+        onSignIn: showCloudProfilePage,
+      ),
+    );
+    final checkIn = find.widgetWithText(FilledButton, s.communityCheckIn);
+    await tester.scrollUntilVisible(
+      checkIn,
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await pressCommunity(tester, checkIn);
+    expect(fixture.dailyClaims, 0);
+    await pressCommunity(
+      tester,
+      find.descendant(of: find.byType(AlertDialog), matching: checkIn),
+    );
+    expect(fixture.dailyClaims, 1);
+    expect(tester.widget<FilledButton>(checkIn).onPressed, isNull);
+    await tester.tapAt(tester.getCenter(checkIn));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(fixture.dailyClaims, 1);
+
+    // The refreshed balance differs from both the old balance and old + reward.
+    fixture.profile = CloudProfile(
+      id: reader.id,
+      username: reader.username,
+      email: reader.email,
+      spiritStones: 13,
+      checkinStreak: 4,
+    );
+    pending.complete(
+      const DailyCheckinResult(alreadyClaimed: true, streakDay: 4, reward: 2),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(s.communityCheckedIn(4)), findsOneWidget);
+    expect(
+      find.text(s.communityClaimed(s.communityStones(2), 4)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.text(s.formatNumber(13)),
+      ),
+      findsOneWidget,
+    );
+    expect(fixture.dailyClaims, 1);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the wallet localizes a single daily reward', (tester) async {
     final fixture = CommunityFixture()..profile = reader;
     final s = await mountCommunity(

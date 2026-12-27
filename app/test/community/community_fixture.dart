@@ -84,6 +84,7 @@ class CommunityFixture extends Fake implements CommunityRepository {
   List<LeaderboardEntry> rankingRows = const [];
   Completer<List<LeaderboardEntry>>? pendingRanking;
   Completer<List<CommunityBookItem>>? pendingBooks;
+  Completer<DailyCheckinResult>? pendingClaim;
   Completer<CommunityReviewApproval?>? pendingSubmission;
   Object? rankingProblem;
   CommunityIssue? loginProblem;
@@ -224,6 +225,7 @@ class CommunityFixture extends Fake implements CommunityRepository {
   @override
   Future<DailyCheckinResult> claimDailyCheckIn() async {
     dailyClaims++;
+    if (pendingClaim != null) return pendingClaim!.future;
     return const DailyCheckinResult(
       alreadyClaimed: false,
       streakDay: 1,
