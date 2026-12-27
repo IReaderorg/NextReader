@@ -12,6 +12,20 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.Executors
 
+internal fun stopScheduledWork(method: String, disableLibrary: () -> Unit, revokeBackups: () -> Unit) {
+    when (method) {
+        "stopBackups" -> revokeBackups()
+        "revokeBackups" -> try {
+            disableLibrary()
+        } finally {
+            // A failed library withdrawal still blocks the lock or restore,
+            // but must not prevent revocation of the backup journal key.
+            revokeBackups()
+        }
+        else -> error("backup.invalid")
+    }
+}
+
 /** App-private data stays private. A document tree is used only for explicit exports. */
 internal class BackupFolders(private val activity: Activity, messenger: BinaryMessenger) {
     private val channel = MethodChannel(messenger, "dev.nextreader.app/folders")
@@ -44,9 +58,15 @@ internal class BackupFolders(private val activity: Activity, messenger: BinaryMe
                         true
                     }
                 }
-                "revokeBackups" -> background(result) {
-                    LibrarySchedule.disable(activity.applicationContext)
-                    if (Build.VERSION.SDK_INT >= 29) BackupSchedule.revoke(activity.applicationContext)
+                "stopBackups", "revokeBackups" -> background(result) {
+                    val context = activity.applicationContext
+                    stopScheduledWork(
+                        call.method,
+                        disableLibrary = { LibrarySchedule.disable(context) },
+                        revokeBackups = {
+                            if (Build.VERSION.SDK_INT >= 29) BackupSchedule.revoke(context)
+                        },
+                    )
                     true
                 }
                 "release" -> background(result) {

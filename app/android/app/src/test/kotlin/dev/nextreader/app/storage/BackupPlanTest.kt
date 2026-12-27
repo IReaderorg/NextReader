@@ -15,6 +15,33 @@ class BackupPlanTest {
     )
     private val plan = BackupPlan.create(job, device, input)
 
+    @Test fun manualStopPreservesLibraryUpdatesWhileLockAndRestoreWithdrawBothGrants() {
+        val stopped = mutableListOf<String>()
+        fun stop(method: String) = stopScheduledWork(
+            method,
+            disableLibrary = { stopped += "updates" },
+            revokeBackups = { stopped += "backups" },
+        )
+        stop("stopBackups")
+        assertEquals(listOf("backups"), stopped)
+        stopped.clear()
+        stop("revokeBackups")
+        assertEquals(listOf("updates", "backups"), stopped)
+    }
+
+    @Test fun combinedWithdrawalAttemptsBothGrantsAndPropagatesFailures() {
+        var backupsStopped = false
+        assertThrows(IllegalStateException::class.java) {
+            stopScheduledWork("revokeBackups", { error("updates") }, { backupsStopped = true })
+        }
+        assertTrue(backupsStopped)
+        var updatesStopped = false
+        assertThrows(IllegalStateException::class.java) {
+            stopScheduledWork("revokeBackups", { updatesStopped = true }, { error("backups") })
+        }
+        assertTrue(updatesStopped)
+    }
+
     @Test fun delayedApprovalsCannotOutliveTheirActivityOrOvertakeRevocation() {
         var open = true
         val detached = BackupApproval { open }

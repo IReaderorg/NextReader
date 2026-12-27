@@ -133,7 +133,7 @@ class _ScheduledBackupsState extends State<_ScheduledBackups>
         _draft = null;
       } else {
         _draft = null;
-        await platformBackupSchedule.revoke();
+        await platformBackupSchedule.stop();
       }
     } catch (_) {
       if (mounted) notify(context, context.l10n.cloudScheduleError);

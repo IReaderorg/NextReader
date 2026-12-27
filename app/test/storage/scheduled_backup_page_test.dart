@@ -32,6 +32,7 @@ void main() {
   Future<AppStrings> mount(
     WidgetTester tester, {
     bool protected = false,
+    bool stopSupported = true,
     String language = 'es',
     double scale = 1,
   }) async {
@@ -51,7 +52,8 @@ void main() {
           'covers': false,
           'saved': 0,
         };
-      } else if (call.method == 'revokeBackups') {
+      } else if (call.method == 'stopBackups') {
+        if (!stopSupported) throw MissingPluginException();
         policy = {'state': 'off'};
       }
       return true;
@@ -161,7 +163,7 @@ void main() {
   );
 
   testWidgets(
-    'turning off a running schedule does not request another grant',
+    'turning off a running schedule withdraws only the backup grant',
     (tester) async {
       await mount(tester);
       final tile = find.byKey(schedule);
@@ -170,9 +172,31 @@ void main() {
       await _press(tester, tile);
       expect(calls.map((call) => call.method), [
         'approveBackups',
-        'revokeBackups',
+        'stopBackups',
       ]);
       expect(tester.widget<SwitchListTile>(tile).value, isFalse);
+    },
+    variant: android,
+    skip: kIsWeb,
+  );
+
+  testWidgets(
+    'Stop cannot fall back to revoking library updates on an older adapter',
+    (tester) async {
+      final s = await mount(tester, stopSupported: false);
+      final tile = find.byKey(schedule);
+      await _press(tester, tile);
+      await _press(tester, find.byKey(accept));
+      policy = {'state': 'interrupted'};
+      await _press(tester, find.byKey(refresh));
+      await _press(tester, find.text(s.cloudScheduleStop));
+      expect(calls.map((call) => call.method), [
+        'approveBackups',
+        'stopBackups',
+      ]);
+      expect(find.text(s.cloudScheduleError), findsOneWidget);
+      expect(find.text(s.cloudScheduleInterrupted), findsOneWidget);
+      expect(find.text(s.cloudScheduleStop), findsOneWidget);
     },
     variant: android,
     skip: kIsWeb,

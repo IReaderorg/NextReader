@@ -81,10 +81,16 @@ final class PlatformBackupSchedule extends ChangeNotifier {
     if (granted != true) throw StateError('backup.unavailable');
   }
 
-  /// Missing or ambiguous support cannot be treated as successful revocation.
-  Future<void> revoke() async {
+  /// Manual Stop withdraws only the scheduled export. Never fall back to
+  /// the broader lock and restore operation on an older platform adapter.
+  Future<void> stop() => _withdraw('stopBackups');
+
+  /// Privacy changes and restores must also retire library update grants.
+  Future<void> revoke() => _withdraw('revokeBackups');
+
+  Future<void> _withdraw(String method) async {
     if (!supportedPlatform) return;
-    if (await _channel.invokeMethod<bool>('revokeBackups') != true) {
+    if (await _channel.invokeMethod<bool>(method) != true) {
       throw StateError('backup.unavailable');
     }
     notifyListeners();
