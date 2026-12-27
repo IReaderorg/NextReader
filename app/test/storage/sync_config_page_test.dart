@@ -15,7 +15,7 @@ final class _ManualLibrary extends PreviewLibrary {
   int copies = 0;
 
   @override
-  Future<bool> backup() async {
+  Future<bool> backup({bool Function()? stillApproved}) async {
     copies++;
     return true;
   }

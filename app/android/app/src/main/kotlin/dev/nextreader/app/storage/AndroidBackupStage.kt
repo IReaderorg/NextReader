@@ -14,6 +14,8 @@ internal fun StructStat.isPrivateRegular() =
 /** The cache is app-owned. Never follow or open a redirected, shared or
  * special file, even if the entry changes after the first inspection. */
 internal object AndroidBackupStage : BackupStage {
+    val manual = BackupTransfer.ManualStages(this, ::cacheKey)
+
     fun prepare(cache: File): String {
         require(cache.isAbsolute)
         val key = cacheKey(cache)

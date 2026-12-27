@@ -58,6 +58,22 @@ void main() {
     },
   );
 
+  test('locking during folder resolution blocks desktop export', () async {
+    final folder = NativeFolders.desktop(pickDirectory: () async => root.uri);
+    final grant = (await folder.pick())!;
+    final archive = RecordingArchive();
+    var approved = true;
+    final pending = folder.write(
+      grant.id,
+      name,
+      archive,
+      stillApproved: () => approved,
+    );
+    approved = false;
+    await expectLater(pending, throwsStateError);
+    expect(archive.requests, isEmpty);
+  });
+
   test('desktop refuses a grant replaced with a directory link', () async {
     final chosen = await Directory(path.join(root.path, 'chosen')).create();
     final folder = NativeFolders.desktop(pickDirectory: () async => chosen.uri);
@@ -88,12 +104,16 @@ void main() {
     const id = 'content://reader/tree/123';
     const stage = '.nextreader-0123456789abcdef0123456789abcdef.tmp';
     late NativeFolders folder;
+    late Directory staging;
+    Future<String> prepare() async =>
+        (await staging.create()).resolveSymbolicLinks();
     late List<String> messages;
     late bool revoked;
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
     setUp(() {
+      staging = Directory(path.join(root.path, 'nextreader-manual-backups'));
       messages = [];
       revoked = false;
       folder = NativeFolders.android(temporary: () async => root);
@@ -102,15 +122,15 @@ void main() {
         if (call.method == 'pick') return {'id': id, 'label': 'Test'};
         final args = call.arguments as Map<Object?, Object?>;
         expect(args['id'], id);
-        if (call.method == 'prepareWrite') return root.resolveSymbolicLinks();
+        if (call.method == 'prepareWrite') return prepare();
         if (call.method == 'write') {
           expect(args, {'id': id, 'name': name, 'staging': stage});
-          expect(await File(path.join(root.path, stage)).readAsBytes(), [
+          expect(await File(path.join(staging.path, stage)).readAsBytes(), [
             30,
             42,
           ]);
           // Kotlin unlinks the descriptor it owns before contacting SAF.
-          await File(path.join(root.path, stage)).delete();
+          await File(path.join(staging.path, stage)).delete();
           if (revoked) throw PlatformException(code: 'revoked');
         }
         return null;
@@ -128,11 +148,11 @@ void main() {
         };
       await folder.write(grant.id, name, archive);
       expect(archive.requests.single, (
-        directory: path.normalize(await root.resolveSymbolicLinks()),
+        directory: path.normalize(await staging.resolveSymbolicLinks()),
         name: name,
         stageForAndroid: true,
       ));
-      expect(await root.list().isEmpty, isTrue);
+      expect(await staging.list().isEmpty, isTrue);
       revoked = true;
       await expectLater(
         folder.write(grant.id, name, archive),
@@ -140,7 +160,7 @@ void main() {
           isA<PlatformException>().having((e) => e.code, 'code', 'revoked'),
         ),
       );
-      expect(await root.list().isEmpty, isTrue);
+      expect(await staging.list().isEmpty, isTrue);
       await folder.release(grant.id);
       expect(messages, [
         'pick',
@@ -152,10 +172,35 @@ void main() {
       ]);
     });
 
+    test('locking during staging discards only the private archive', () async {
+      var approved = true;
+      final file = File(path.join(staging.path, stage));
+      final archive = RecordingArchive()
+        ..onExport = (_, _) async {
+          await file.writeAsBytes([30, 42]);
+          approved = false;
+          return stage;
+        };
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        messages.add(call.method);
+        if (call.method == 'prepareWrite') return prepare();
+        expect(call.method, 'discardStage');
+        expect(call.arguments, {'name': name, 'staging': stage});
+        await file.delete();
+        return null;
+      });
+      await expectLater(
+        folder.write(id, name, archive, stillApproved: () => approved),
+        throwsStateError,
+      );
+      expect(messages, ['prepareWrite', 'discardStage']);
+      expect(await file.exists(), isFalse);
+    });
+
     test(
       'an unconfirmed delivery retains its cause without retry or cleanup',
       () async {
-        final file = File(path.join(root.path, stage));
+        final file = File(path.join(staging.path, stage));
         final archive = RecordingArchive()
           ..onExport = (_, _) async {
             await file.writeAsBytes([30, 42]);
@@ -163,7 +208,7 @@ void main() {
           };
         messenger.setMockMethodCallHandler(channel, (call) async {
           messages.add(call.method);
-          if (call.method == 'prepareWrite') return root.resolveSymbolicLinks();
+          if (call.method == 'prepareWrite') return prepare();
           expect(call.method, 'write');
           await file.delete();
           await file.writeAsString('replacement');
@@ -197,14 +242,14 @@ void main() {
     test(
       'a provider result cannot delete a replacement at the old staging name',
       () async {
-        final file = File(path.join(root.path, stage));
+        final file = File(path.join(staging.path, stage));
         final archive = RecordingArchive()
           ..onExport = (_, _) async {
             await file.writeAsBytes([30, 42]);
             return stage;
           };
         messenger.setMockMethodCallHandler(channel, (call) async {
-          if (call.method == 'prepareWrite') return root.resolveSymbolicLinks();
+          if (call.method == 'prepareWrite') return prepare();
           expect(call.method, 'write');
           await file.delete();
           await file.writeAsString('replacement');
@@ -229,7 +274,7 @@ void main() {
         messenger.setMockMethodCallHandler(channel, null);
         final archive = RecordingArchive()
           ..onExport = (_, _) async {
-            await File(path.join(root.path, stage)).writeAsBytes([30, 42]);
+            await File(path.join(staging.path, stage)).writeAsBytes([30, 42]);
             return stage;
           };
         await expectLater(
@@ -240,6 +285,19 @@ void main() {
         expect(await root.list().isEmpty, isTrue);
       },
     );
+
+    test('the general Android cache is not a backup staging folder', () async {
+      final unrelated = File(path.join(root.path, stage));
+      await unrelated.writeAsString('another export');
+      final archive = RecordingArchive();
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'prepareWrite');
+        return root.resolveSymbolicLinks();
+      });
+      await expectLater(folder.write(id, name, archive), throwsStateError);
+      expect(archive.requests, isEmpty);
+      expect(await unrelated.readAsString(), 'another export');
+    });
 
     test(
       'a mismatched Android cache or revoked grant stops before export',
@@ -263,7 +321,8 @@ void main() {
     test(
       'staging failures and invalid paths cause no transfer or unsafe cleanup',
       () async {
-        final unrelated = File(path.join(root.path, stage));
+        await staging.create();
+        final unrelated = File(path.join(staging.path, stage));
         await unrelated.writeAsString('another export');
         final failure = StateError('archive failed');
         final archive = RecordingArchive()

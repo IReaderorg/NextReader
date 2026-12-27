@@ -21,11 +21,14 @@ abstract interface class BackupArchive {
     required String directory,
     required String name,
     required bool stageForAndroid,
+    bool Function()? stillApproved,
   });
 }
 
 abstract interface class BackupDestination implements OnboardingRepository {
   bool get completed;
   String? get label;
-  Future<void> write(BackupArchive archive);
+
+  /// A pending manual export can be revoked until the destination takes over.
+  Future<void> write(BackupArchive archive, {bool Function()? stillApproved});
 }

@@ -21,13 +21,19 @@ final class ServerFolders implements FolderDriver {
   Future<void> release(String id) async {}
 
   @override
-  Future<void> write(String id, String name, BackupArchive archive) async {
+  Future<void> write(
+    String id,
+    String name,
+    BackupArchive archive, {
+    bool Function()? stillApproved,
+  }) async {
     // Older grants may contain the server's original filesystem path.
     // The active server always chooses its own destination.
     final stage = await archive.backupToFolder(
       directory: '',
       name: name,
       stageForAndroid: false,
+      stillApproved: stillApproved,
     );
     if (stage != null) throw StateError('Unexpected staged backup.');
   }

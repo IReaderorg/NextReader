@@ -466,7 +466,8 @@ class Collection {
 enum RestoreIssue implements Exception { stale, limit, illustratedUnsupported }
 
 abstract interface class BackupRepository {
-  Future<bool> backup();
+  /// Recheck the initiating session before handing bytes to the destination.
+  Future<bool> backup({bool Function()? stillApproved});
   Future<BackupReport?> restore(Future<bool> Function(BackupReport) approve);
 }
 

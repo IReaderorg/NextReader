@@ -53,7 +53,10 @@ class _FolderDelivery extends Fake implements BackupDestination {
   String get label => 'Carpeta';
 
   @override
-  Future<void> write(BackupArchive archive) async {
+  Future<void> write(
+    BackupArchive archive, {
+    bool Function()? stillApproved,
+  }) async {
     if (++attempts == 1) {
       throw const BackupWriteUnconfirmed('private-provider-error');
     }

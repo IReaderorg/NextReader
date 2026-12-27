@@ -8,6 +8,7 @@ import '../../../design/controls.dart';
 import '../../../design/chapter_body.dart' show ReadingScope;
 import '../../../design/navigation.dart';
 import '../../../design/theme.dart';
+import '../../../settings.dart' show ReadingPreferences;
 import '../../../shared/domain/numbers.dart' show positiveInteger;
 import '../domain/library.dart';
 import '../../../l10n/app_strings.dart';
@@ -46,11 +47,12 @@ class _BackupView extends StatefulWidget {
 final class _BackupSession {
   _BackupSession(this.page, this.security, this.reading) {
     security?.addListener(_check);
+    reading?.addListener(_checkPrivacy);
   }
 
   final ModalRoute<dynamic> page;
   final SecurityController? security;
-  final Listenable? reading;
+  final ReadingPreferences? reading;
   ModalRoute<dynamic>? _dialog;
   Completer<void>? _resume;
   bool _cancelled = false;
@@ -58,6 +60,12 @@ final class _BackupSession {
   bool approved = false;
 
   bool get active => !_cancelled && page.isCurrent && security?.sealed != true;
+
+  // A single rebuild can coalesce entering and leaving incognito mode.
+  // Once private, this session must never reuse the earlier approval.
+  void _checkPrivacy() {
+    if (reading?.incognito == true) cancel();
+  }
 
   void _check() {
     final owner = security!;
@@ -97,7 +105,10 @@ final class _BackupSession {
     });
   }
 
-  void detach() => security?.removeListener(_check);
+  void detach() {
+    security?.removeListener(_check);
+    reading?.removeListener(_checkPrivacy);
+  }
 }
 
 enum _BackupProblem {
@@ -191,7 +202,10 @@ class _BackupPageState extends State<_BackupView> {
     if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
-  _BackupSession? _begin({bool reviewing = false, Listenable? reading}) {
+  _BackupSession? _begin({
+    bool reviewing = false,
+    ReadingPreferences? reading,
+  }) {
     final route = ModalRoute.of(context);
     final owner = SecurityScope.maybeOf(context);
     if (busy || route == null || !route.isCurrent || owner?.sealed == true) {
@@ -324,7 +338,6 @@ class _BackupPageState extends State<_BackupView> {
         return;
       }
       if (afterRestore != null) {
-        reading?.addListener(guardReceipt);
         review.security?.addListener(guardReceipt);
       }
       if (recovery == null) {
@@ -496,7 +509,6 @@ class _BackupPageState extends State<_BackupView> {
       return;
     } finally {
       if (afterRestore != null) {
-        reading?.removeListener(guardReceipt);
         review.security?.removeListener(guardReceipt);
       }
       _finish(review);
@@ -588,10 +600,6 @@ class _BackupPageState extends State<_BackupView> {
     final draft = initial ?? _retrySections ?? const <BackupSection>{};
     final session = _begin(reviewing: true, reading: reading);
     if (session == null) return;
-    void watch() {
-      if (reading?.incognito == true) session.cancel();
-    }
-
     bool active() =>
         mounted &&
         session.active &&
@@ -601,7 +609,6 @@ class _BackupPageState extends State<_BackupView> {
         reading?.incognito != true;
 
     Set<BackupSection>? selection;
-    reading?.addListener(watch);
     try {
       if (reading?.incognito == true) {
         notify(context, context.l10n.backupPrivate);
@@ -635,7 +642,6 @@ class _BackupPageState extends State<_BackupView> {
         _failed(_BackupProblem.save, sections: selection ?? draft);
       }
     } finally {
-      reading?.removeListener(watch);
       _finish(session);
     }
   }
@@ -654,17 +660,20 @@ class _BackupPageState extends State<_BackupView> {
         mounted &&
         session.active &&
         identical(widget.library, archive) &&
-        identical(StorageScope.of(context), storage);
+        identical(StorageScope.of(context), storage) &&
+        identical(SecurityScope.maybeOf(context), session.security) &&
+        identical(ReadingScope.maybeOf(context), reading) &&
+        reading?.incognito != true;
     try {
       bool saved;
       if (!saveAs &&
           storage != null &&
           storage.label != null &&
           archive is BackupArchive) {
-        await storage.write(archive as BackupArchive);
+        await storage.write(archive as BackupArchive, stillApproved: active);
         saved = true;
       } else {
-        saved = await archive.backup();
+        saved = await archive.backup(stillApproved: active);
       }
       await session.waitForPicker();
       if (saved && active()) _completed();

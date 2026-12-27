@@ -15,6 +15,7 @@ class RecordingArchive implements BackupArchive {
     required String directory,
     required String name,
     required bool stageForAndroid,
+    bool Function()? stillApproved,
   }) async {
     requests.add((
       directory: directory,
@@ -37,11 +38,17 @@ class FakeDriver implements FolderDriver {
   @override
   Future<void> release(String id) async => releases.add(id);
   @override
-  Future<void> write(String id, String name, BackupArchive archive) async {
+  Future<void> write(
+    String id,
+    String name,
+    BackupArchive archive, {
+    bool Function()? stillApproved,
+  }) async {
     await archive.backupToFolder(
       directory: id,
       name: name,
       stageForAndroid: false,
+      stillApproved: stillApproved,
     );
     writes.add('$id/$name');
   }

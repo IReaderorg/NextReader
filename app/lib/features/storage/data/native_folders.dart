@@ -64,32 +64,43 @@ final class NativeFolders implements FolderDriver {
       path.equals(file.path, await file.resolveSymbolicLinks());
 
   @override
-  Future<void> write(String id, String name, BackupArchive archive) async {
+  Future<void> write(
+    String id,
+    String name,
+    BackupArchive archive, {
+    bool Function()? stillApproved,
+  }) async {
     if (!_filename.hasMatch(name)) throw ArgumentError('Invalid backup name.');
     final mobile = _temporary;
     if (mobile == null && (!path.isAbsolute(id) || path.normalize(id) != id)) {
       throw StateError('Invalid folder grant.');
     }
-    final root = await _directory(
+    var root = await _directory(
       mobile == null ? Directory(id) : await mobile(),
     );
     if (mobile == null && !path.equals(root, id)) {
       throw StateError('Folder changed.');
     }
     if (mobile != null) {
-      // Check the channel, grant and exact Android cache before creating
-      // private bytes. An unavailable writer must never start an export.
-      final cache = await _channel.invokeMethod<String>('prepareWrite', {
+      // Only the native owner may prepare the private staging directory.
+      // Reject the general cache, sibling directories and redirected paths.
+      final expected = path.join(root, 'nextreader-manual-backups');
+      final prepared = await _channel.invokeMethod<String>('prepareWrite', {
         'id': id,
       });
-      if (cache == null || !path.equals(cache, root)) {
+      if (prepared == null ||
+          !path.equals(prepared, expected) ||
+          !path.equals(await _directory(Directory(expected)), expected)) {
         throw StateError('Backup staging directory unavailable.');
       }
+      root = expected;
     }
+    if (stillApproved?.call() == false) throw StateError('Backup cancelled.');
     final staging = await archive.backupToFolder(
       directory: root,
       name: name,
       stageForAndroid: mobile != null,
+      stillApproved: stillApproved,
     );
     if (mobile == null) {
       if (staging != null) throw StateError('Unexpected staged backup.');
@@ -103,6 +114,15 @@ final class NativeFolders implements FolderDriver {
     }
     if (!await _isStagedFile(File(path.join(root, staging)))) {
       throw StateError('Backup staging file unavailable.');
+    }
+    if (stillApproved?.call() == false) {
+      // Let the native owner consume only the checked staging file.
+      // No document provider or folder grant is needed to discard it.
+      await _channel.invokeMethod<void>('discardStage', {
+        'name': name,
+        'staging': staging,
+      });
+      throw StateError('Backup cancelled.');
     }
     try {
       await _channel.invokeMethod<void>('write', {

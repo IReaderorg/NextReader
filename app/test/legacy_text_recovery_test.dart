@@ -13,7 +13,7 @@ class _Manual implements BackupRepository {
   int changes = 0;
 
   @override
-  Future<bool> backup() async => false;
+  Future<bool> backup({bool Function()? stillApproved}) async => false;
 
   @override
   Future<BackupReport?> restore(

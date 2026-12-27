@@ -10,6 +10,7 @@ import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 internal fun stopScheduledWork(method: String, disableLibrary: () -> Unit, revokeBackups: () -> Unit) {
@@ -26,6 +27,50 @@ internal fun stopScheduledWork(method: String, disableLibrary: () -> Unit, revok
     }
 }
 
+// Hold the tree through delivery. Another activity must not adopt a grant
+// while an older operation can still revoke it. Provider calls stay off main.
+internal class PendingFolderGrant(private val key: String) {
+    private var rollback: (() -> Unit)? = null
+
+    fun persist(missing: () -> Int, take: () -> Unit, release: (Int) -> Unit) {
+        check(owners.putIfAbsent(key, this) == null)
+        val added = missing()
+        if (added != 0) rollback = { release(added) }
+        take()
+    }
+
+    // Reserve before dispatch. Activity teardown drains queued worker calls,
+    // so a delayed release must not run after a new grant.
+    fun reserveRelease(access: () -> Int, release: (Int) -> Unit): (() -> Unit)? {
+        if (owners.putIfAbsent(key, this) != null) return null
+        return {
+            if (owners[key] === this) {
+                try {
+                    val held = access()
+                    if (held != 0) release(held)
+                } finally {
+                    commit()
+                }
+            }
+        }
+    }
+
+    fun cancel() {
+        if (owners[key] !== this) return
+        runCatching { rollback?.invoke() }
+        commit()
+    }
+
+    fun commit() {
+        rollback = null
+        owners.remove(key, this)
+    }
+
+    private companion object {
+        val owners = ConcurrentHashMap<String, PendingFolderGrant>()
+    }
+}
+
 /** App-private data stays private. A document tree is used only for explicit exports. */
 internal class BackupFolders(private val activity: Activity, messenger: BinaryMessenger) {
     private val channel = MethodChannel(messenger, "dev.nextreader.app/folders")
@@ -34,6 +79,7 @@ internal class BackupFolders(private val activity: Activity, messenger: BinaryMe
     private val executor = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private var picker: MethodChannel.Result? = null
+    private var reviewing: PendingFolderGrant? = null
     @Volatile private var closed = false
 
     init {
@@ -69,19 +115,36 @@ internal class BackupFolders(private val activity: Activity, messenger: BinaryMe
                     )
                     true
                 }
-                "release" -> background(result) {
-                    val tree = tree(call.argument<String>("id"))
-                    if (granted(tree)) resolver.releasePersistableUriPermission(tree, ACCESS)
-                    null
+                "release" -> {
+                    val id = (call.arguments as? Map<*, *>)?.get("id") as? String
+                    val release = id?.let { key ->
+                        val selected by lazy { tree(key) }
+                        PendingFolderGrant(key).reserveRelease({ access(selected) }) { held ->
+                            resolver.releasePersistableUriPermission(selected, held)
+                        }
+                    }
+                    if (release == null) result.error("folder", null, null)
+                    else background(result) {
+                        release()
+                        null
+                    }
                 }
                 "prepareWrite" -> background(result) {
                     require(granted(tree(call.argument<String>("id"))))
-                    AndroidBackupStage.prepare(activity.cacheDir)
+                    AndroidBackupStage.manual.prepare(activity.cacheDir, activity.noBackupFilesDir).path
+                }
+                "discardStage" -> background(result) {
+                    val name = requireNotNull(call.argument<String>("name"))
+                    val stage = requireNotNull(call.argument<String>("staging"))
+                    val directory = AndroidBackupStage.manual.current(activity.cacheDir)
+                    BackupTransfer.useStaged(directory, name, stage, AndroidBackupStage) { _, _ -> }
+                    null
                 }
                 "write" -> background(result) {
                     val name = requireNotNull(call.argument<String>("name"))
                     val stage = requireNotNull(call.argument<String>("staging"))
-                    documents.write(activity.cacheDir, name, stage) { tree(call.argument<String>("id")) }
+                    val directory = AndroidBackupStage.manual.current(activity.cacheDir)
+                    documents.write(directory, name, stage) { tree(call.argument<String>("id")) }
                     null
                 }
                 else -> result.notImplemented()
@@ -109,19 +172,20 @@ internal class BackupFolders(private val activity: Activity, messenger: BinaryMe
     fun handle(request: Int, status: Int, data: Intent?): Boolean {
         if (request != REQUEST) return false
         val result = picker ?: return true
-        picker = null
+        if (reviewing != null) return true
         val uri = data?.data
         if (status != Activity.RESULT_OK || uri == null) {
+            picker = null
             result.success(null)
             return true
         }
-        background(result) {
-            val selected = tree(uri.toString())
-            require(data.flags and ACCESS == ACCESS)
-            val existed = granted(selected)
-            try {
-                resolver.takePersistableUriPermission(selected, ACCESS)
-                require(granted(selected))
+        val grant = PendingFolderGrant(uri.toString())
+        reviewing = grant
+        executor.execute {
+            val selection = try {
+                check(!closed)
+                val selected = tree(uri.toString())
+                require(data.flags and ACCESS == ACCESS)
                 val columns = arrayOf(Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE, Document.COLUMN_FLAGS)
                 val label = resolver.query(backupRoot(selected), columns, null, null, null)?.use { row ->
                     require(row.moveToFirst() && row.getString(1) == Document.MIME_TYPE_DIR)
@@ -129,10 +193,30 @@ internal class BackupFolders(private val activity: Activity, messenger: BinaryMe
                     row.getString(0)?.trim()?.take(180)
                 }
                 require(!label.isNullOrBlank())
+                check(!closed)
+                grant.persist(
+                    missing = { ACCESS and access(selected).inv() },
+                    take = {
+                        resolver.takePersistableUriPermission(selected, ACCESS)
+                        require(granted(selected))
+                    },
+                    release = { resolver.releasePersistableUriPermission(selected, it) },
+                )
                 mapOf("id" to selected.toString(), "label" to label)
-            } catch (failure: Exception) {
-                if (!existed) runCatching { resolver.releasePersistableUriPermission(selected, ACCESS) }
-                throw failure
+            } catch (_: Exception) {
+                grant.cancel()
+                null
+            }
+            main.post {
+                if (closed) return@post
+                reviewing = null
+                picker = null
+                if (selection == null) {
+                    result.error("folder", "Check your folder access and free space.", null)
+                } else {
+                    grant.commit()
+                    result.success(selection)
+                }
             }
         }
         return true
@@ -141,8 +225,11 @@ internal class BackupFolders(private val activity: Activity, messenger: BinaryMe
     private fun tree(value: String?) = Uri.parse(requireNotNull(value)).also {
         require(it.scheme == "content" && DocumentsContract.isTreeUri(it))
     }
-    private fun granted(tree: Uri) = resolver.persistedUriPermissions.any {
-        it.uri == tree && it.isReadPermission && it.isWritePermission
+    private fun granted(tree: Uri) = access(tree) == ACCESS
+    private fun access(tree: Uri): Int {
+        val grant = resolver.persistedUriPermissions.firstOrNull { it.uri == tree } ?: return 0
+        return (if (grant.isReadPermission) Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or
+            (if (grant.isWritePermission) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
     }
 
     private fun background(result: MethodChannel.Result, action: () -> Any?) {
@@ -159,10 +246,14 @@ internal class BackupFolders(private val activity: Activity, messenger: BinaryMe
     }
 
     fun close() {
+        if (closed) return
         closed = true
         channel.setMethodCallHandler(null)
         picker?.success(null)
         picker = null
+        // Queue behind any in-flight provider call on this activity's worker.
+        reviewing?.let { grant -> executor.execute { grant.cancel() } }
+        reviewing = null
         executor.shutdown()
     }
 

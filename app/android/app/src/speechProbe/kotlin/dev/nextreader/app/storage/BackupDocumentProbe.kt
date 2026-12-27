@@ -31,7 +31,9 @@ internal object BackupDocumentProbe {
     fun run(app: Context): Int {
         check(app.packageName == "dev.nextreader.app.probe.voice")
         check(Looper.myLooper() != Looper.getMainLooper())
-        val cache = File(AndroidBackupStage.prepare(app.cacheDir))
+        val cache = AndroidBackupStage.manual.prepare(app.cacheDir, app.noBackupFilesDir)
+        check(cache == AndroidBackupStage.manual.current(app.cacheDir))
+        check(cache == File(app.cacheDir.canonicalFile, "nextreader-manual-backups"))
         val bytes = ByteArray(64 * 1024 + 1) { it.toByte() }
         for (case in Case.entries) {
             val id = UUID.randomUUID().toString().replace("-", "")

@@ -15,6 +15,82 @@ class BackupPlanTest {
     )
     private val plan = BackupPlan.create(job, device, input)
 
+    @Test fun retiringPickerReleasesOnlyItsNewAccessBeforeAnotherOwnerCanClaimTheTree() {
+        val first = PendingFolderGrant("tree")
+        val second = PendingFolderGrant("tree")
+        var held = 1 // Existing read-only permission.
+        fun persist(grant: PendingFolderGrant) = grant.persist(
+            missing = { 3 and held.inv() },
+            take = { held = 3 },
+            release = { bits ->
+                held = held and bits.inv()
+            },
+        )
+        persist(first)
+        assertThrows(IllegalStateException::class.java) { persist(second) }
+        first.cancel()
+        assertEquals(1, held)
+        persist(second)
+        second.commit()
+        first.cancel()
+        assertEquals(3, held)
+    }
+
+    @Test fun failedTreeValidationDoesNotRevokeAnExistingGrant() {
+        for (prior in 0..3) {
+            val grant = PendingFolderGrant("test-$prior")
+            var held = prior
+            assertThrows(IllegalStateException::class.java) {
+                grant.persist({ 3 and held.inv() }, { held = 3; error("verification") }) {
+                    held = held and it.inv()
+                }
+            }
+            grant.cancel()
+            assertEquals(prior, held)
+        }
+    }
+
+    @Test fun queuedReleaseReadsOnlyTheCurrentPermissionsOnce() {
+        for (mask in 0..3) {
+            var reads = 0
+            val released = mutableListOf<Int>()
+            val grant = PendingFolderGrant("mask-$mask")
+            val revoke = checkNotNull(grant.reserveRelease({ reads++; mask }) { released.add(it) })
+            assertEquals(0, reads)
+            revoke()
+            revoke()
+            assertEquals(1, reads)
+            if (mask == 0) assertTrue(released.isEmpty()) else assertEquals(listOf(mask), released)
+        }
+    }
+
+    @Test fun queuedReleaseOwnsTheTreeUntilItRunsEvenAfterItsActivityCloses() {
+        var held = true
+        val revoke = checkNotNull(PendingFolderGrant("queued").reserveRelease({ 3 }) { held = false })
+        val retry = PendingFolderGrant("queued")
+        assertThrows(IllegalStateException::class.java) { retry.persist({ 0 }, {}, {}) }
+        retry.cancel()
+        assertTrue(held)
+        revoke()
+        assertFalse(held)
+        retry.persist({ 3 }, { held = true }, {})
+        retry.commit()
+        revoke()
+        assertTrue(held)
+    }
+
+    @Test fun failedReleaseDoesNotBlockReselectingTheTree() {
+        val revoke = checkNotNull(PendingFolderGrant("failed").reserveRelease({ 2 }) { error("revoked") })
+        assertThrows(IllegalStateException::class.java) { revoke() }
+        var released = 0
+        val retry = checkNotNull(PendingFolderGrant("failed").reserveRelease({ 2 }) { released = it })
+        retry()
+        assertEquals(2, released)
+        val next = PendingFolderGrant("failed")
+        next.persist({ 3 }, {}, {})
+        next.commit()
+    }
+
     @Test fun manualStopPreservesLibraryUpdatesWhileLockAndRestoreWithdrawBothGrants() {
         val stopped = mutableListOf<String>()
         fun stop(method: String) = stopScheduledWork(

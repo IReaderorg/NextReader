@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nextreader/design/chapter_body.dart' show ReadingScope;
 import 'package:nextreader/features/library/domain/library.dart';
 import 'package:nextreader/features/library/presentation/backup_page.dart';
 import 'package:nextreader/features/security/domain/app_lock.dart';
 import 'package:nextreader/features/security/presentation/privacy_gate.dart';
 import 'package:nextreader/features/security/security_controller.dart';
 import 'package:nextreader/l10n/app_strings.dart';
+import 'package:nextreader/settings.dart' show ReadingPreferences;
 
 import 'security/session_case.dart' show TestVault, TestVerifier;
 
@@ -30,7 +32,12 @@ final class _Archive implements BackupRepository, LegacyTextRecovery {
   }
 
   @override
-  Future<bool> backup() async => false;
+  Future<bool> backup({bool Function()? stillApproved}) async {
+    await reading.future;
+    if (stillApproved?.call() == false) return false;
+    writes++;
+    return true;
+  }
 
   @override
   Future<BackupReport?> restore(Future<bool> Function(BackupReport) approve) =>
@@ -68,7 +75,11 @@ final class _Flow {
   late final NavigatorState navigator;
   late final AppStrings strings;
 
-  Future<void> start({LockDelay? delay = LockDelay.immediate}) async {
+  Future<void> start({
+    LockDelay? delay = LockDelay.immediate,
+    bool exporting = false,
+    ReadingPreferences? reading,
+  }) async {
     addTearDown(source.dispose);
     addTearDown(security.dispose);
     addTearDown(owner.dispose);
@@ -86,8 +97,12 @@ final class _Flow {
         localizationsDelegates: AppStrings.delegates,
         builder: (_, child) => ValueListenableBuilder<SecurityController>(
           valueListenable: owner,
-          builder: (_, controller, _) =>
-              PrivacyGate(controller: controller, child: child!),
+          builder: (_, controller, _) => PrivacyGate(
+            controller: controller,
+            child: reading == null
+                ? child!
+                : ReadingScope(preferences: reading, child: child!),
+          ),
         ),
         home: const Scaffold(),
       ),
@@ -110,7 +125,11 @@ final class _Flow {
     await tester.pumpAndSettle();
     strings = tester.element(find.byType(BackupPage)).l10n;
     final pick = find.text(
-      legacy ? strings.backupRecoverText : strings.restoreBackup,
+      exporting
+          ? strings.createBackup
+          : legacy
+          ? strings.backupRecoverText
+          : strings.restoreBackup,
     );
     await tester.ensureVisible(pick);
     await tester.pumpAndSettle();
@@ -169,6 +188,36 @@ final class _Flow {
 }
 
 void main() {
+  testWidgets('locking cancels a pending export even after unlock', (
+    tester,
+  ) async {
+    final f = _Flow(tester, false);
+    await f.start(exporting: true);
+    await f.lockAndUnlock();
+    f.archive.reading.complete();
+    await f.frames();
+    expect(f.archive.writes, 0);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a same-frame incognito toggle cancels a pending export', (
+    tester,
+  ) async {
+    final reading = ReadingPreferences(null);
+    addTearDown(reading.dispose);
+    final f = _Flow(tester, false);
+    await f.start(exporting: true, reading: reading);
+    // The scope rebuild will only see the final, non-private value.
+    await reading.update(incognito: true);
+    await reading.update(incognito: false);
+    f.archive.reading.complete();
+    await f.frames();
+    expect(f.archive.writes, 0);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final legacy in [false, true]) {
     final action = legacy ? 'legacy text' : 'restore';
     testWidgets('$action declines a preview during the exit animation', (

@@ -33,12 +33,91 @@ internal object BackupTransfer {
     private val staged = Regex("""\.nextreader-[a-f0-9]{32}\.tmp""")
     fun valid(name: String, staging: String) = archive.matches(name) && staged.matches(staging)
 
+    // One owner across Activity replacements. The OS releases the lock at process
+    // death. Keep it outside the evictable cache and across the Rust write.
+    class ManualStages(
+        private val files: BackupStage,
+        private val directoryKey: (File) -> Any,
+    ) : java.io.Closeable {
+        private var owner: java.io.RandomAccessFile? = null
+        private var identity: Any? = null
+        private var origin: Pair<Any, BackupStage.Entry>? = null
+        private var lock: java.nio.channels.FileLock? = null
+
+        private fun directory(cache: File): File {
+            require(cache.isAbsolute)
+            val root = cache.canonicalFile
+            require(directoryKey(cache) == directoryKey(root))
+            return File(root, "nextreader-manual-backups")
+        }
+
+        @Synchronized fun current(cache: File): File {
+            val dir = directory(cache)
+            check(lock?.isValid == true && directoryKey(dir) == identity)
+            return dir
+        }
+
+        @Synchronized fun prepare(cache: File, privateDir: File): File {
+            val dir = directory(cache)
+            val marker = File(privateDir, "nextreader-manual-backups.lock")
+            val rootKey = directoryKey(cache)
+            if (owner != null) {
+                check(lock?.isValid == true && origin == (rootKey to files.inspect(marker)))
+                // Only a fresh prepare may recover an evicted directory. An existing
+                // child must still match, and live attempts must never be swept.
+                if (dir.mkdir()) identity = directoryKey(dir)
+                return current(cache)
+            }
+            if (!marker.exists()) {
+                check(!dir.exists()) // Never adopt a pre-existing directory.
+                marker.createNewFile()
+            }
+            val key = files.inspect(marker)
+            check(key.size == 0L)
+            val handle = java.io.RandomAccessFile(marker, "rw")
+            try {
+                val claim = checkNotNull(handle.channel.tryLock())
+                check(files.inspect(marker) == key)
+                check(dir.mkdir() || dir.isDirectory)
+                val expected = directoryKey(dir)
+                for (stage in checkNotNull(dir.list())) {
+                    if (!staged.matches(stage)) continue
+                    check(directoryKey(dir) == expected)
+                    try {
+                        consume(File(dir, stage), files) { _, _ -> }
+                    } catch (_: Exception) {
+                        // Missing, redirected or unverifiable. Never retry by path.
+                    }
+                }
+                check(directoryKey(dir) == expected)
+                origin = rootKey to key
+                identity = expected
+                lock = claim
+                owner = handle
+                return dir
+            } finally {
+                if (owner == null) handle.close()
+            }
+        }
+
+        @Synchronized override fun close() {
+            owner?.close()
+            lock = null
+            owner = null
+        }
+    }
+
     fun useStaged(
         cache: File, name: String, staging: String, files: BackupStage,
         transfer: (InputStream, Long) -> Unit,
     ) {
         require(cache.isAbsolute && valid(name, staging))
-        val file = File(cache, staging)
+        consume(File(cache, staging), files, transfer)
+    }
+
+    private fun consume(
+        file: File, files: BackupStage, transfer: (InputStream, Long) -> Unit,
+    ) {
         val expected = files.inspect(file)
         files.open(file) { input, opened, detach ->
             require(opened == expected && files.inspect(file) == opened)

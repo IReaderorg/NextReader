@@ -70,6 +70,13 @@ class BackupStageTest {
         assertFalse(files.detached)
     }
 
+    @Test fun discardWithoutAWriterDetachesAndClosesWithoutReading() {
+        val files = Files()
+        BackupTransfer.useStaged(folder.root, name, stage, files) { _, _ -> }
+        assertTrue(files.detached)
+        assertTrue(files.closed)
+    }
+
     @Test fun invalidLengthConsumesOnlyTheVerifiedFileWithoutReadingIt() {
         for (invalid in listOf(0L, 128L * 1024 * 1024 + 1)) {
             val files = Files(invalid)

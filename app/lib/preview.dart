@@ -533,6 +533,6 @@ class PreviewLibrary
       if (c.value.contains(id)) c.key,
   };
   @override
-  Future<bool> backup() async =>
+  Future<bool> backup({bool Function()? stillApproved}) async =>
       throw UnsupportedError('Requires the native application.');
 }

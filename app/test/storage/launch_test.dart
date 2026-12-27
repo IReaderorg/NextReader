@@ -29,6 +29,7 @@ class _Library extends PreviewLibrary implements BackupArchive {
     required String directory,
     required String name,
     required bool stageForAndroid,
+    bool Function()? stillApproved,
   }) async {
     folders.add(directory);
     if (denied) throw StateError('sensitive-folder-path');
@@ -36,7 +37,7 @@ class _Library extends PreviewLibrary implements BackupArchive {
   }
 
   @override
-  Future<bool> backup() async {
+  Future<bool> backup({bool Function()? stillApproved}) async {
     manualExports++;
     return true;
   }

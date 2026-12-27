@@ -1810,15 +1810,25 @@ class NativeLibrary
     required String directory,
     required String name,
     required bool stageForAndroid,
-  }) async => api.backupLibraryToFolder(
-    db: await _db,
-    directory: directory,
-    name: name,
-    stageForAndroid: stageForAndroid,
-  );
+    bool Function()? stillApproved,
+  }) async {
+    final db = await _db;
+    if (stillApproved?.call() == false) throw StateError('Backup cancelled.');
+    return api.backupLibraryToFolder(
+      db: db,
+      directory: directory,
+      name: name,
+      stageForAndroid: stageForAndroid,
+    );
+  }
 
   @override
-  Future<bool> backup() async => _saver.backup(await backupBytes());
+  Future<bool> backup({bool Function()? stillApproved}) async {
+    if (stillApproved?.call() == false) return false;
+    final bytes = await backupBytes();
+    if (stillApproved?.call() == false) return false;
+    return _saver.backup(bytes);
+  }
 
   @override
   Future<bool> backupCustom(

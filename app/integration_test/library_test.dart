@@ -265,7 +265,10 @@ void main() {
           ),
         );
         expect(
-          await dir.list().where((item) => item.path.endsWith('.tmp')).isEmpty,
+          await dir
+              .list(recursive: true, followLinks: false)
+              .where((item) => item.path.endsWith('.tmp'))
+              .isEmpty,
           isTrue,
         );
         await expectLater(

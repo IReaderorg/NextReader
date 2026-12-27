@@ -14,6 +14,24 @@ class _Archive extends NativeLibrary {
 
 void main() {
   for (final browser in [true, false]) {
+    test('revoked export never opens a destination (web $browser)', () async {
+      var saves = 0;
+      final library = _Archive(
+        DocumentSaver(
+          browser: browser,
+          save: ({required fileName, required bytes, required mimeType}) async {
+            saves++;
+            return null;
+          },
+        ),
+      );
+      var approved = true;
+      final pending = library.backup(stillApproved: () => approved);
+      approved = false;
+      expect(await pending, isFalse);
+      expect(saves, 0);
+    });
+
     test(
       'backup hands off bytes exactly once before reporting success (web $browser)',
       () async {

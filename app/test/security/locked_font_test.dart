@@ -45,8 +45,12 @@ final class _AppOnly implements FolderDriver {
   @override
   Future<void> release(String id) async => fail('unexpected release');
   @override
-  Future<void> write(String id, String name, BackupArchive archive) async =>
-      fail('unexpected export');
+  Future<void> write(
+    String id,
+    String name,
+    BackupArchive archive, {
+    bool Function()? stillApproved,
+  }) async => fail('unexpected export');
 }
 
 Future<SharedPreferences> _saved() {

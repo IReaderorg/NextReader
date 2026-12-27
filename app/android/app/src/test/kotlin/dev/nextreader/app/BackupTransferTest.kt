@@ -20,6 +20,74 @@ class BackupTransferTest {
     private val stage = ".nextreader-" + "7".repeat(32) + ".tmp"
     private val name = "NextReader-2026-12-17T230645851121.nrb"
 
+    @Test fun onlyANewPrepareCanRecreateAnEvictedManualDirectory() {
+        val cache = folder.newFolder("cache")
+        val privateDir = folder.newFolder("private")
+        var generation = 1
+        BackupTransfer.ManualStages(JvmBackupStage) { dir ->
+            check(dir.isDirectory)
+            if (dir.canonicalFile == cache.canonicalFile) 0 else generation
+        }.use { owner ->
+            val child = owner.prepare(cache, privateDir)
+            assertTrue(child.delete())
+            assertThrows(IllegalStateException::class.java) { owner.current(cache) }
+            assertFalse(child.exists())
+
+            generation++
+            assertEquals(child, owner.prepare(cache, privateDir))
+            assertEquals(child, owner.current(cache))
+            val pending = File(child, stage).apply { writeText("pending") }
+            assertEquals(child, owner.prepare(cache, privateDir))
+            assertEquals("pending", pending.readText())
+
+            // Same path, different directory identity. Never adopt or clean it.
+            generation++
+            assertThrows(IllegalStateException::class.java) { owner.prepare(cache, privateDir) }
+            assertThrows(IllegalStateException::class.java) { owner.current(cache) }
+            assertEquals("pending", pending.readText())
+        }
+    }
+
+    @Test fun manualBackupRestartConsumesOnlyAbandonedPrivateStages() {
+        val cache = folder.newFolder("cache")
+        val privateDir = folder.newFolder("private")
+        val legacy = File(cache, stage).apply { writeText("unowned") }
+        fun process() = BackupTransfer.ManualStages(JvmBackupStage) { dir ->
+            check(dir.isDirectory)
+            dir.canonicalFile
+        }
+        val unclaimed = folder.newFolder("unknown")
+        val prior = File(unclaimed, "nextreader-manual-backups").apply { mkdir() }
+        val foreign = File(prior, stage).apply { writeText("kept") }
+        process().use { first ->
+            assertThrows(IllegalStateException::class.java) { first.prepare(unclaimed, privateDir) }
+            assertEquals("kept", foreign.readText())
+        }
+        val dir = process().use { first ->
+            val manual = first.prepare(cache, privateDir)
+            assertEquals(File(cache.canonicalFile, "nextreader-manual-backups"), manual)
+            val active = File(manual, stage).apply { writeText("pending") }
+            File(manual, "other.tmp").writeText("kept")
+            File(manual, "nested").mkdir()
+            File(manual, "nested/$stage").writeText("kept")
+            assertEquals(manual, first.prepare(cache, privateDir))
+            process().use { contender ->
+                assertThrows(java.nio.channels.OverlappingFileLockException::class.java) {
+                    contender.prepare(cache, privateDir)
+                }
+            }
+            assertEquals("pending", active.readText())
+            manual
+        }
+        process().use { next ->
+            assertEquals(dir, next.prepare(cache, privateDir))
+            assertFalse(File(dir, stage).exists())
+            assertEquals("kept", File(dir, "other.tmp").readText())
+            assertEquals("kept", File(dir, "nested/$stage").readText())
+            assertEquals("unowned", legacy.readText())
+        }
+    }
+
     @Test fun onlyOwnedStagingNamesAndCompleteDocumentsAreAccepted() {
         assertTrue(BackupTransfer.valid(name, stage))
         assertFalse(BackupTransfer.valid("../$name", stage))
